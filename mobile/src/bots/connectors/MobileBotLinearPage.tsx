@@ -66,6 +66,7 @@ export function MobileBotLinearPage(props: {
     bot,
     accessBot: props.accessBot,
     people: linearMembersOf(bot.members, workspace.workspaceId),
+    owner: linked && { name: linked.userName },
     requests: (props.access?.requests ?? []).filter(
       (request) => request.source === 'linear' && request.workspaceId === workspace.workspaceId
     ),

@@ -1,8 +1,8 @@
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
 import type { AgentAttentionUnreadWrite } from '@/attention/agent-attention-policy'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
-import type { HostScopedWorktreeKey } from '../../../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
+import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 
 /** sessionId: the chat a structured tab shows, whose markers sit under its conversation address. */
 export type OnScreenAttentionTarget = {

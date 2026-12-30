@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { Label } from '../../ui/label'
@@ -9,7 +9,7 @@ import {
   DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
   MAX_EDITOR_AUTO_SAVE_DELAY_MS,
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
-} from '../../../../../shared/editor/saving/editor-auto-save-delay'
+} from '#shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { Input } from '../../ui/input'
 import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
@@ -119,6 +119,15 @@ export function AutoSaveDelaySetting({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               void commitAutoSaveDelay()
+            }
+            if (
+              e.key === 'Escape' &&
+              autoSaveDelayDraft !== String(settings.editorAutoSaveDelayMs)
+            ) {
+              e.preventDefault()
+              setAutoSaveDelayDraftState(
+                createAutoSaveDelayDraftState(settings.editorAutoSaveDelayMs)
+              )
             }
           }}
           className="number-input-clean w-28 text-right tabular-nums"

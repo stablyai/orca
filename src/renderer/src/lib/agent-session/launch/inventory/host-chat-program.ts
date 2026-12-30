@@ -1,13 +1,14 @@
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { registeredAgentChatInstallable } from '../../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { registeredAgentChatInstallable } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY as CATALOG,
   STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY
-} from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentSessionChatProgram } from '../../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+} from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentSessionChatProgram } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { chatProviderAgents } from '../../../../runtime/native-chat/agent-catalogs/chat-provider-agents'
 import {
   resolveAgentLaunchRoute,
@@ -87,7 +88,7 @@ export function resolveChatProgramContext(
 /** Only absent publication uses older-host inference; present unknown wins. */
 export function readChatProgram(
   statuses: RuntimeStatuses,
-  agent: TuiAgent,
+  agent: string,
   host: { executionHostId: string; hostCapabilities: readonly string[] | null },
   detected: readonly TuiAgent[] | null
 ): ChatProgramObservation {
@@ -109,7 +110,7 @@ export function readChatProgram(
   const catalog = readHostStructuredAgentsForRuntime(executionHostId, runtimeId)
   return capabilities === null || runtimeId === undefined
     ? 'unlearned'
-    : detected?.includes(agent)
+    : isTuiAgent(agent) && detected?.includes(agent)
       ? 'available'
       : registeredAgentChatInstallable(catalog, agent, capabilities)
         ? 'installable'

@@ -1,16 +1,17 @@
-import type { PluginEventName } from '../../shared/plugins/contributions/plugin-event-contribution'
+import type { PluginEventName } from '#shared/plugins/contributions/plugin-event-contribution'
 import {
   capabilityKinds,
   type PluginCapabilityKind
-} from '../../shared/plugins/capabilities/plugin-capabilities'
+} from '#shared/plugins/capabilities/plugin-capabilities'
 import type {
   PluginActivationState,
   PluginConsentLists
-} from '../../shared/plugins/approval/plugin-consent-state'
+} from '#shared/plugins/approval/plugin-consent-state'
 import {
   discoverPlugins,
   getPluginsDataDir,
   getUserPluginsDir,
+  isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from './discovery/plugin-discovery'
@@ -25,12 +26,15 @@ import {
 } from './runtime/plugin-service-host-call'
 import { LazyPluginPanelBridge } from './panels/lazy-plugin-panel-bridge'
 import { LazyPluginPanelController } from './panels/lazy-plugin-panel-controller'
+import { pluginNeedsResidentWorker } from './workers/worker-admission/plugin-resident-worker'
 import { LazyPluginWorkerController } from './workers/lazy-plugin-worker-controller'
 import { PluginServiceHousekeeping } from './development/plugin-service-housekeeping'
 import {
   collectApprovedWorkerSpecs,
   isApprovedWorkerSpec
 } from './workers/worker-admission/plugin-worker-reconciliation'
+import { pluginHoldsConnection } from './workers/worker-admission/plugin-chat-app-connection'
+import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
 import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
@@ -40,7 +44,7 @@ import {
 } from './activation/plugin-activation-policy'
 import { createPluginContentPacks } from './contributions/plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
-import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
+import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
 import {
   PluginDiscoveryTracker,
   waitForPluginRefreshSettlement
@@ -268,6 +272,11 @@ export class PluginService {
   readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
     this.workerController.state(pluginKey)
 
+  /** Its live process, without starting one. */
+  runningWorker(pluginKey: string): PluginWorkerHandle | null {
+    return this.workerController.runningHandle(pluginKey)
+  }
+
   activationError(pluginKey: string): string | null {
     return (
       pluginPolicyBlockError(this.options, pluginKey) ??
@@ -314,16 +323,43 @@ export class PluginService {
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
 
-  setRemovalListener(listener: (() => void) | undefined): void {
-    this.installed.onRemovalChanged = listener
+  /** Its files are still there, but it must not come back. */
+  readonly isBeingRemoved = (pluginKey: string): boolean => {
+    const plugin = this.findValidPlugin(pluginKey)
+    return plugin !== null && this.installed.isRemoving(plugin)
   }
 
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 
+  /** Runs `replace`, which brings another version, while the plugin has no chat post under way: of one
+   *  that is cut off nobody knows whether it arrived. */
+  async replaceVersion<T>(pluginKey: string, replace: () => Promise<T>): Promise<T> {
+    const chat = this.runningWorker(pluginKey)?.chat
+    const resume = await chat?.holdPosts()
+    try {
+      if (chat && this.disposed) {
+        // The end of its process ended the wait.
+        throw new Error('Orca is quitting')
+      }
+      return await replace()
+    } finally {
+      resume?.()
+    }
+  }
+
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)
+  }
+
+  async restartPlugin(pluginKey: string): Promise<void> {
+    await this.deactivatePlugin(pluginKey)
+    const plugin = this.findApprovedPlugin(pluginKey)
+    if (plugin && pluginNeedsResidentWorker(plugin.manifest)) {
+      // Why not awaited: a worker that never becomes ready would hold the restart; ensure records its error.
+      void this.workerController.ensure(plugin).catch(() => undefined)
+    }
   }
 
   /** Reconcile consent/enablement without rereading files or starting workers. */
@@ -342,13 +378,27 @@ export class PluginService {
     this.notifyChanged(true)
   }
 
-  async dispose(): Promise<void> {
+  /** For an exit that skips the quit teardown: a plugin's connection must not outlive this app. */
+  async closeConnections(): Promise<void> {
+    const holdsConnection = this.installed.discovered.some(
+      (plugin) => !isInvalidDiscoveredPlugin(plugin) && pluginHoldsConnection(plugin.manifest)
+    )
+    if (holdsConnection) {
+      await this.dispose()
+    }
+  }
+
+  /** `closeWithinMs` shortens the time each worker gets to close. */
+  async dispose(closeWithinMs?: number): Promise<void> {
     this.disposed = true
     this.housekeeping.dispose()
     this.panels.dispose()
     this.panelBridge.dispose()
     // Why stop workers first: a refresh may be waiting on a worker slot only shutdown releases.
-    await Promise.all([this.workerController.dispose(), this.refreshChain.catch(() => undefined)])
+    await Promise.all([
+      this.workerController.dispose(closeWithinMs),
+      this.refreshChain.catch(() => undefined)
+    ])
     await this.audit.flush()
   }
 }

@@ -15,6 +15,7 @@ import {
   resetMockForkedChatsState
 } from './mock-server-forked-chats-scenario'
 import { handleMockGitRequest, resetMockGitState } from './mock-server-git-state'
+import { handleMockGroupRoomRequest } from './mock-server-group-room-scenario'
 import { handleMockHostMetadataRequest } from './mock-server-host-metadata-rpc'
 import { handleMockAccountRequest, resetMockAccountSubscriptions } from './mock-server-account-rpc'
 import { resetMockAccountState } from './mock-server-account-state'
@@ -32,6 +33,7 @@ export type MockRequestOptions = {
   nativeChat?: MockNativeChatOptions
   forkedChats?: boolean
   botItems?: boolean
+  groupRoom?: boolean
 }
 
 const MOCK_REPO_COUNT = readScenarioNumber('MOCK_REPO_COUNT', 2)
@@ -156,6 +158,7 @@ export function handleRequest(
 
   // Each returns false for methods it does not own; first owner wins.
   if (
+    handleMockGroupRoomRequest(request, respond, success, options?.groupRoom) ||
     handleMockBotItemsRequest(request, respond, success, options?.botItems) ||
     handleMockForkedChatsRequest(request, respond, success, options?.forkedChats) ||
     handleMockGitRequest(request, respond, success) ||

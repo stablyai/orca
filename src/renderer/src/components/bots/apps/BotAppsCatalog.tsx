@@ -5,12 +5,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotLark } from '@/lib/bot-lark-state'
+import { isAccountOfPluginApp, useBotPlugins } from '@/lib/bot-plugin-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botPluginAccounts, type Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
 import { localConnectorStartupError } from '../connectors/bot-connector-status'
 import { type BotConnector, useBotConnectorState } from '../connectors/bot-connectors'
+import { pluginSetup } from '../plugin-chat/plugin-setup-request'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { useBotTools } from '../tools/bot-tool-checks'
 import {
@@ -41,7 +43,13 @@ import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
-import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
+import {
+  BotAppsNoMatch,
+  DirectAppRow,
+  directRowKey,
+  useCustomApps,
+  type DirectRow
+} from './BotAppsRows'
 import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
 import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
@@ -85,6 +93,7 @@ export function BotAppsCatalog({
   const telegram = useBotTelegram(bot.hostId)
   const startupErrorOf = (id: BotConnector['id']) =>
     localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
+  const plugins = useBotPlugins(bot.hostId)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')
@@ -102,7 +111,15 @@ export function BotAppsCatalog({
   // Which apps the bot has, from its tools alone: no check starts its servers.
   const toolApps = botToolApps(useBotTools(bot, 'none').view)
   // A connector shows once it can be added or when the bot already has it.
-  const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
+  const pluginRows = (plugins.status === 'ready' ? plugins.apps : []).map((plugin): DirectRow => ({
+    app: { route: 'plugin', plugin, category: 'chat' },
+    name: plugin.name,
+    added: botPluginAccounts(bot).some((account) => isAccountOfPluginApp(account, plugin))
+  }))
+  const builtIn = DIRECT_APPS.flatMap((app): DirectRow[] => {
+    if (app.route === 'plugin') {
+      return []
+    }
     if (app.route === 'mcp') {
       const tool = toolApps.find((entry) => entry.app?.id === app.id)?.tool
       const tag = tool && botMcpAppUrlTag(app, tool.detail)
@@ -121,11 +138,13 @@ export function BotAppsCatalog({
             connector,
             name: connector.label,
             added,
-            ...(startupError ? { startupError } : {})
+            ...(startupError ? { startupError } : {}),
+            ...(connector.id === 'teams' && !state.available(connector) ? { full: true } : {})
           }
         ]
       : []
   })
+  const direct = [...builtIn, ...pluginRows]
   const signedIn = composioSignedIn(composio)
   const mineDirect = direct.filter((row) => row.added)
   const byUrl = toolApps.filter((entry) => entry.app === null)
@@ -263,14 +282,19 @@ export function BotAppsCatalog({
 
   const directRow = (row: DirectRow): React.JSX.Element => (
     <DirectAppRow
-      key={row.name}
+      key={directRowKey(row)}
       bot={bot}
       row={row}
-      onAdd={(picked) =>
-        'connector' in picked
-          ? onAdd(picked.connector.id)
-          : setStep({ kind: 'mcp', app: picked.app })
-      }
+      onAdd={(picked) => {
+        if ('connector' in picked) {
+          onAdd(picked.connector.id)
+        } else if (picked.app.route === 'plugin') {
+          close()
+          pluginSetup.open(bot, { app: picked.app.plugin })
+        } else {
+          setStep({ kind: 'mcp', app: picked.app })
+        }
+      }}
       onAnother={onAdd}
       onManage={manage}
     />

@@ -2,7 +2,10 @@ import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { DaemonHelloTimeoutError } from '../protocol/daemon-connection-error'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
+} from '../protocol/daemon-connection-error'
 import * as adoption from './daemon-endpoint-adoption'
 import * as exitWait from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -62,8 +65,10 @@ export async function cleanupDaemonForProtocol(
     }
   }
 
+  let controlAnswered = false
   // A stream timeout must never authorize PID fallback after control identified a replacement.
   const assertControlIdentity = (owner: DaemonEndpointIdentity | null): void => {
+    controlAnswered = true
     if (
       (expectedOwnerPid !== undefined && owner?.pid !== expectedOwnerPid) ||
       (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
@@ -150,7 +155,8 @@ export async function cleanupDaemonForProtocol(
       idleTransportFailed = true
     } else {
       const ownedTimeout =
-        error instanceof DaemonHelloTimeoutError &&
+        (error instanceof DaemonHelloTimeoutError ||
+          (error instanceof DaemonConnectTimeoutError && !controlAnswered)) &&
         typeof expectedOwner === 'object' &&
         options?.ownedLaunchNonce === expectedOwner.launchNonce &&
         beforeProbe &&
@@ -174,7 +180,8 @@ export async function cleanupDaemonForProtocol(
           tokenPath,
           protocolVersion,
           recordedOwner: beforeProbe?.owner ?? null,
-          requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
+          requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined,
+          isSilentAtRestart: Boolean(ownedTimeout) && !controlAnswered
         },
         isTargetKnownExited,
         killedRelayCount,

@@ -1,30 +1,86 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import {
-  removeFolderContextFile,
-  writeFolderContextFile
-} from '../../../acp/launch/acp-folder-context-file'
+import { removeFolderContextFile } from '../../../acp/launch/acp-folder-context-file'
+import type { ZcodeInputIdentity } from '../timeline/zcode-timeline-translator'
 
-// Verified in zai-org/ZCode `NodeContextSourceAdapter`: DEFAULT_MAX_BYTES = 100 * 1024.
-// ZCode silently truncates AGENTS.md past 100 KB, so fail closed before starting a chat.
-export const ZCODE_INSTRUCTIONS_FILE_MAX_BYTES = 100 * 1024
+const MAX_INSTRUCTION_BYTES = 100 * 1024
 
-const NOT_WRITTEN =
-  "Orca couldn't write this chat's instructions into the folder's AGENTS.md, which is where ZCode reads them, so it did not start without them."
-
-export async function writeZcodeInstructions(cwd: string, text: string): Promise<void> {
-  const written = await writeFolderContextFile(cwd, 'AGENTS.md', 'ZCode', text)
-  if (!written) {
-    throw new Error(NOT_WRITTEN)
+export class ZcodeSessionInstructions {
+  private context = new AbortController()
+  private delivered = false
+  private written = new WeakSet<ZcodeInputIdentity>()
+  private sending?: {
+    input: ZcodeInputIdentity
+    done: PromiseWithResolvers<void>
   }
-  const info = await stat(join(cwd, 'AGENTS.md')).catch(() => null)
-  if (info && info.size > ZCODE_INSTRUCTIONS_FILE_MAX_BYTES) {
-    throw new Error(
-      `ZCode reads only the first ${ZCODE_INSTRUCTIONS_FILE_MAX_BYTES / 1024} KB of AGENTS.md, and the one in ${cwd} is ${Math.ceil(info.size / 1024)} KB, so this chat's instructions would be cut off. Shorten that file; the chat did not start without them.`
-    )
+
+  constructor(private readonly text: string) {}
+
+  get signal(): AbortSignal {
+    return this.context.signal
+  }
+
+  get prefix(): string {
+    return this.delivered ? '' : this.text
+  }
+
+  pendingBefore(input: ZcodeInputIdentity): Promise<void> | undefined {
+    return this.sending?.input === input ? undefined : this.sending?.done.promise
+  }
+
+  beginDelivery(input: ZcodeInputIdentity): boolean {
+    if (this.sending) {
+      return this.sending.input === input
+    }
+    if (!this.delivered) {
+      this.sending = { input, done: Promise.withResolvers<void>() }
+    }
+    return true
+  }
+
+  markWritten(input: ZcodeInputIdentity): void {
+    if (this.sending?.input === input) {
+      this.written.add(input)
+    }
+  }
+
+  finishDelivery(input: ZcodeInputIdentity, confirmed: boolean): void {
+    if (this.sending?.input === input) {
+      this.sending.done.resolve()
+      this.sending = undefined
+    }
+    // A matching event can confirm delivery after a lost reply, but never across compaction.
+    if (confirmed && !this.delivered && this.written.has(input)) {
+      this.delivered = true
+      if (this.sending && !this.written.has(this.sending.input)) {
+        this.invalidateQueued()
+      }
+    }
+  }
+
+  compacted(): void {
+    this.delivered = false
+    // An unwritten input keeps its place while it goes back through host admission.
+    if (this.sending && this.written.has(this.sending.input)) {
+      this.finishDelivery(this.sending.input, false)
+    }
+    this.written = new WeakSet()
+    this.invalidateQueued()
+  }
+
+  private invalidateQueued(): void {
+    const previous = this.context
+    this.context = new AbortController()
+    previous.abort()
   }
 }
 
-export async function clearZcodeInstructions(cwd: string): Promise<void> {
-  await removeFolderContextFile(cwd, 'AGENTS.md', 'ZCode').catch(() => {})
+export async function prepareZcodeInstructions(cwd: string, text: string | null) {
+  if (text && Buffer.byteLength(text) > MAX_INSTRUCTION_BYTES) {
+    throw new Error(
+      "This chat's instructions exceed ZCode's 100 KB limit. Shorten them before starting the chat."
+    )
+  }
+
+  // Older Orca builds left ZCode's managed block in the shared workspace.
+  await removeFolderContextFile(cwd, 'AGENTS.md', 'ZCode')
+  return text ? `<orca_context>\n${text}\n</orca_context>\n\n` : undefined
 }

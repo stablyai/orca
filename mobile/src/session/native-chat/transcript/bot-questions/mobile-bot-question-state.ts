@@ -16,7 +16,7 @@ import {
   type BotItemEvent
 } from '../../../../../../src/shared/bots/items/bot-items'
 
-export type MobileBotQuestionAnswer = {
+type MobileBotQuestionAnswer = {
   key: string
   /** Names the send it came from, where the sender gave one. */
   requestId: string | null

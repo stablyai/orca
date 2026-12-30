@@ -3,7 +3,7 @@
 // full of frames and a hand-off drawing eight images can't each stay inside a budget of their own
 // while together going past what the window should hold.
 
-import { GENERATED_NOTE_IMAGE_MAX_BYTES } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
+import { GENERATED_NOTE_IMAGE_MAX_BYTES } from '#shared/native-chat/media-notes/generated-note-image'
 import { NATIVE_CHAT_NOTE_MAX_FRAMES } from './native-chat-media-notes'
 
 /** Clean frames kept by every open viewer in this window, together. */

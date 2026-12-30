@@ -1,5 +1,6 @@
 // agent.launch shares desktop/mobile policy; absent --surface uses the host's Chat | CLI choice for the agent.
 
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { randomUUID } from 'node:crypto'
 import type {
   AgentLaunchPrompt,
@@ -205,7 +206,7 @@ export async function callAgentLaunch(
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(
+    client.call<RpcResultByMethod['agent.launch' | 'agent.launchReplay']>(
       operationId ? 'agent.launchReplay' : 'agent.launch',
       params,
       request.target.kind === 'create-worktree'

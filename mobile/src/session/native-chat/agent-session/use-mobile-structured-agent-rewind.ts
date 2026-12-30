@@ -5,10 +5,7 @@ import {
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type {
-  AgentSessionRewindCheckpointAvailability,
-  AgentSessionRewindResult
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindCheckpointAvailability } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
@@ -16,6 +13,7 @@ import {
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import { isBotGroupMemberSession } from '../../../../../src/shared/bots/groups/bot-group'
 import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
@@ -143,7 +141,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
         return { kind: 'dropped' }
       }
       const { itemId, expectedEpoch, restoreFiles } = fields
-      const result = await requestStructuredAgentSessionMutation<AgentSessionRewindResult>({
+      const result = await requestStructuredAgentSessionMutation({
         client,
         method: 'agentSession.rewind',
         fingerprintMethod: 'agentSession.rewind',
@@ -217,18 +215,20 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     () =>
       surface
         ? null
-        : !args.enabled || !connected
-          ? { kind: 'notice', notice: 'unavailable' }
-          : args.hostSupport != null && !offered
-            ? { kind: 'host-update' }
-            : {
-                kind: 'notice',
-                notice:
-                  rewindSupport?.support.supported === false
-                    ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
-                    : 'unavailable'
-              },
-    [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface]
+        : isBotGroupMemberSession(sessionId)
+          ? { kind: 'notice', notice: 'unsupported' }
+          : !args.enabled || !connected
+            ? { kind: 'notice', notice: 'unavailable' }
+            : args.hostSupport != null && !offered
+              ? { kind: 'host-update' }
+              : {
+                  kind: 'notice',
+                  notice:
+                    rewindSupport?.support.supported === false
+                      ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+                      : 'unavailable'
+                },
+    [args.enabled, args.hostSupport, connected, offered, rewindSupport, sessionId, surface]
   )
   const { send } = args
   const sendWithOutcome = useCallback(

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -47,7 +47,7 @@ function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
 export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)

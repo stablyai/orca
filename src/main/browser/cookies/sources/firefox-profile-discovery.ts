@@ -1,4 +1,5 @@
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { isFirefoxCustomProfileId } from '#shared/browser/import/firefox-profile-labels'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   applyFirefoxProfileNames,
   firefoxPathSpelling,
@@ -12,8 +13,7 @@ import {
   firefoxInstallLocations,
   firefoxProfileDisplayName,
   firefoxProfileFolderKey,
-  firefoxProfileSortRank,
-  isFirefoxCustomProfileId
+  firefoxProfileSortRank
 } from './firefox-profiles-ini'
 
 const PROBE_CONCURRENCY = 8

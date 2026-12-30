@@ -1,5 +1,5 @@
-import { installKeptSharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
-import { app, ipcMain } from 'electron'
+import { app } from 'electron'
+import { keepServerSharedBotHosts } from '../../bots/shared-with-me/server-shared-bot-hosts'
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
@@ -8,9 +8,11 @@ import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/bro
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
+import { retireStateOfEndedSharedHosts } from '../../runtime/environments/saved-runtime-environments'
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
 import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
+import { installChatAppAccounts } from '../plugin-startup/install-chat-app-accounts'
 import {
   isMainProcessCloudFenced,
   mainProcessConnectorCloud,
@@ -41,6 +43,9 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       kind: serve ? 'serve' : 'desktop',
       isFenced: isMainProcessCloudFenced
     })
+    if (!serve) {
+      installChatAppAccounts(runtime, state.store, userDataPath)
+    }
     if (deferred) {
       connectWhenProxyReady()
       // Shares read while no connector ran found none.
@@ -63,24 +68,54 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {
-    installKeptSharedHosts(userDataPath)
+    const shared = keepServerSharedBotHosts(
+      userDataPath,
+      state.store,
+      retireStateOfEndedSharedHosts
+    )
+    shared.start(runtime, isMainProcessCloudFenced, state.initialProxyApplicationReady)
+    setMainProcessSharedBotHosts(shared.hosts)
     return
   }
   const store = state.store
   const sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
+    cloud: () => runtime.parts.bots.getConnectorCloud(),
     isFenced: isMainProcessCloudFenced,
-    runtime,
-    store,
-    registrar: ipcMain,
-    onFocus: (listener) => app.on('browser-window-focus', listener)
+    // Old homes go through the runtime's own delete, as a bot home's do.
+    homes: {
+      folderWorkspaceIds: () => store.getFolderWorkspaces().map((home) => home.id),
+      deleteFolderWorkspace: (id) =>
+        runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true })
+    },
+    phoneSharesChanged: () => runtime.parts.bots.notifySharedBotsChanged(),
+    ownAgents: () => ({
+      bots: store.getBots(),
+      hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
+    }),
+    onOwnKeyReady: (listener) => runtime.parts.bots.onBotShareHostKeyReady(listener)
   })
   setMainProcessSharedBotHosts(sharedBotHosts)
   onSystemResume(() => {
     host?.refreshLinearLogins()
     refreshSharedBotHosts()
   })
+  // A share made while this window was in the background shows on return, not at the next idle read.
+  let readOnFocusAt = 0
+  app.on('browser-window-focus', () => {
+    // The invite wake already said whether anything changed.
+    if (mainProcessConnectorCloud()?.invites.up) {
+      return
+    }
+    if (Date.now() - readOnFocusAt >= SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS) {
+      readOnFocusAt = Date.now()
+      refreshSharedBotHosts()
+    }
+  })
 }
+
+// At most one focus read a minute: switching windows must not poll the cloud.
+const SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS = 60_000
 
 let host: ConnectorHost | null = null
 let connectAsked = false

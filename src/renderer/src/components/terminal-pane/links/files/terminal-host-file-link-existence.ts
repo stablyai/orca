@@ -2,7 +2,7 @@ import { hasRemoteRuntimeOwner } from '@/runtime/files/runtime-file-routing'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { runtimeHostPathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { createPathExistenceBatch } from '../../../../../../shared/file-access/path-existence-batch'
+import { createPathExistenceBatch } from '#shared/file-access/path-existence-batch'
 import type { FileLinkTarget } from './terminal-file-link-target'
 import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import {

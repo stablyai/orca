@@ -82,7 +82,13 @@ export function searchKeywords(
   t: Translate = translate
 ): string[] {
   return uniqueKeywords(
-    terms.flatMap((term) => (typeof term === 'string' ? term : translateSearchKeyword(term, t)))
+    terms.flatMap((term) => {
+      if (typeof term === 'string') {
+        return term
+      }
+      // A malformed project row must not take down all of Settings.
+      return Array.isArray(term) ? translateSearchKeyword(term, t) : []
+    })
   )
 }
 

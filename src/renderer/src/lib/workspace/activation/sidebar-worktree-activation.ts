@@ -2,23 +2,23 @@ import {
   activateAndRevealFolderWorkspace,
   activateAndRevealWorktree
 } from '@/lib/workspace/activation/worktree-activation'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { EphemeralVmWorkspaceLifecycleResult } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { EphemeralVmWorkspaceLifecycleResult } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { showVmWakeFailure } from './vm-wake-failure-toast'
-import { ephemeralVmFailureFromError } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { ephemeralVmFailureFromError } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** Coded failures render through the catalog; a thrown IPC error only has its message. */
 async function settleLifecycleCall(
   call: Promise<EphemeralVmWorkspaceLifecycleResult>
-): Promise<EphemeralVmWorkspaceLifecycleResult & { lost?: true }> {
+): Promise<EphemeralVmWorkspaceLifecycleResult> {
   try {
     return await call
   } catch (error) {
-    return { ok: false, lost: true, ...ephemeralVmFailureFromError(error) }
+    return { ok: false, ...ephemeralVmFailureFromError(error) }
   }
 }
 
@@ -57,9 +57,7 @@ export async function resumeEphemeralVmWorkspace(worktreeId: string): Promise<vo
     return
   }
   // Start the wake before loading the store so activation never waits on a module import.
-  const resume = settleLifecycleCall(
-    window.api.ephemeralVm.resumeWorkspace({ workspaceId: worktreeId })
-  )
+  const resume = window.api.ephemeralVm.resumeWorkspace({ workspaceId: worktreeId })
   const store = (await import('@/store/index')).useAppStore
   // Every activation asks; only known VM workspaces pay for Waking state and a record re-read.
   const vmStatus = store.getState().ephemeralVmRuntimesByWorkspaceId[worktreeId]?.status
@@ -69,11 +67,10 @@ export async function resumeEphemeralVmWorkspace(worktreeId: string): Promise<vo
     store.getState().setEphemeralVmWorkspaceWaking(worktreeId, true)
   }
   try {
-    const result = await resume
+    const result = await settleLifecycleCall(resume)
     if (!result.ok) {
-      if (!result.lost || vmStatus !== undefined) {
-        showVmWakeFailure(result)
-      }
+      // The record keeps the reason for the row tooltip; the toast reports it now.
+      showVmWakeFailure(result)
       return
     }
     const runtime = result.runtime

@@ -38,10 +38,13 @@ const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 /**
  * `afterMainStart` attaches to the terminal main just started for the pane.
+ * `keepsOutput` is set for a pane whose terminal ended: true keeps its output instead of painting
+ * saved history, false paints that below it.
  * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
  */
 type ReattachOptions = {
   afterMainStart?: true
+  keepsOutput?: boolean
   startIfGone?: true
   userAct?: true
   wslUserAct?: true
@@ -94,7 +97,7 @@ function connectDeferredSessionReattach(
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
-  const mainStartAttach = options.afterMainStart ? {} : null
+  const mainStartAttach = options.afterMainStart ? { keepsOutput: options.keepsOutput } : null
   session.mainStartAttach = mainStartAttach
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 

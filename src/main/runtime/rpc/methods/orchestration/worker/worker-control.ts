@@ -3,7 +3,7 @@ import { cancelWorkerStartWait } from './start/readiness/worker-start-waits'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
+import type { OrchestrationWorkerReadResult } from '#shared/orchestration/workers/orchestration-worker-output'
 import { workerAbandonWarning } from './worker-abandon-warning'
 import {
   exposeDispatchContext,
@@ -41,7 +41,7 @@ import { settleRestartCutStart } from '../../../../orchestration/workers/turn-st
 import {
   WorkerDispatchParams,
   WorkerReadParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-control-params'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-control-params'
 
 export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
   defineOrchestrationMethod({
@@ -78,7 +78,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       } else if (
         worker.state === 'stopping' &&
         worker.runtime_epoch &&
-        worker.runtime_epoch !== runtime.getRuntimeId()
+        worker.runtime_epoch !== runtime.parts.host.getRuntimeId()
       ) {
         worker = db.workerStops.markWorkerStopUnknown(
           params.dispatch,
@@ -164,8 +164,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           ? {
               handle: orchestrationCompatibilityEvidence.terminalHandle,
               paneKey:
-                runtime.getTerminalPaneKey(orchestrationCompatibilityEvidence.terminalHandle) ??
-                orchestrationCompatibilityEvidence.paneKey
+                runtime.parts.records.getTerminalPaneKey(
+                  orchestrationCompatibilityEvidence.terminalHandle
+                ) ?? orchestrationCompatibilityEvidence.paneKey
             }
           : null
       if (
@@ -184,7 +185,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const abandoned = db.workerAbandonment.abandonWorkerDispatch(
         params.dispatch,
-        runtime.getRuntimeId(),
+        runtime.parts.host.getRuntimeId(),
         // Why: only a session caller is verified; terminal env could name anyone.
         orchestrationCaller?.address
       )

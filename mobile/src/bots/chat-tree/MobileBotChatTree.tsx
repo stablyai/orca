@@ -6,7 +6,7 @@ import { MobileNoMatchState, MobileStateView } from '../../components/feedback/M
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -60,7 +60,9 @@ export type BotChatTreeActions = {
 function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): string {
   const t = useMobileTranslation()
   if (chat.live === 'replying') {
-    return t('bots.chats.replying', 'Replying…')
+    return chat.waitsOnBackground
+      ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+      : t('bots.chats.replying', 'Replying…')
   }
   const place = botChatPlace(chat)
   if (chat.live === 'needs-you') {
@@ -165,7 +167,14 @@ const ChatGroup = memo(function ChatGroup({
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
             leading={
-              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+              underNewerRun ? null : (
+                <ChatBadgedIcon
+                  origin={chat.origin}
+                  live={chat.live}
+                  homeOf={chat.homeOf}
+                  waitsOnBackground={chat.waitsOnBackground}
+                />
+              )
             }
             emphasis="content"
             strong={chat.unread}
@@ -192,6 +201,7 @@ const ChatGroup = memo(function ChatGroup({
                       event.stopPropagation()
                       setBotChatFold(hostKey, bot.id, chat.chatId, open ? 'folded' : 'open')
                     }}
+                    style={({ pressed }) => pressed && pressedStyle}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
                       <ChevronDown size={16} color={colors.textMuted} />

@@ -10,46 +10,24 @@ export const ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_CORE_
 export const ORCA_DAEMON_JIT_RUNTIME_ENV = 'ORCA_DAEMON_JIT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
-const INSTALLED_PATH_SLOT = Symbol.for('orca.runtime.installedBunAotPath')
-const CHANGE_SLOT = Symbol.for('orca.runtime.installedBunAotChange')
-
-const HELPERS_HELD_SLOT = Symbol.for('orca.runtime.bunAotHelpersHeld')
-const STAGED_HELPER_SLOT = Symbol.for('orca.runtime.stagedBunAotHelperResolver')
-
 type StagedHelperResolver = (helper: BunAotStagedHelper) => string | null
 
-type InstalledSlot = {
-  [CHANGE_SLOT]?: () => void
-  [INSTALLED_PATH_SLOT]?: string | null
-  [STAGED_HELPER_SLOT]?: StagedHelperResolver | null
-  [HELPERS_HELD_SLOT]?: boolean
+type GlobalWithBunAotSlots = typeof globalThis & {
+  __orcaInstalledBunAotPath?: string | null
+  __orcaStagedBunAotHelperResolver?: StagedHelperResolver | null
+  __orcaBunAotHelpersHeld?: boolean
 }
 
-function installedSlot(): InstalledSlot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Symbol-keyed process-global slot matching app-environment.ts.
-  return globalThis as unknown as InstalledSlot
-}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal properties on globalThis avoid computed Symbol keys that taint globalThis for Bun AOT --trim.
+const bunAotGlobals = globalThis as GlobalWithBunAotSlots
 
 /** Records the verified on-demand AOT runtime path resolved at startup (zero sync fs on hot paths). */
 export function setInstalledBunAotRuntimePath(binaryPath: string | null): void {
-  installedSlot()[INSTALLED_PATH_SLOT] = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
-  installedSlot()[CHANGE_SLOT]?.()
-}
-
-export function observeInstalledBunAotRuntime(
-  publish: (path: string | null, held: boolean) => void
-): () => void {
-  const slot = installedSlot()
-  slot[CHANGE_SLOT] = () =>
-    publish(getInstalledBunAotRuntimePath(), slot[HELPERS_HELD_SLOT] === true)
-  slot[CHANGE_SLOT]()
-  return () => {
-    delete slot[CHANGE_SLOT]
-  }
+  bunAotGlobals.__orcaInstalledBunAotPath = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
 }
 
 export function getInstalledBunAotRuntimePath(): string | null {
-  return installedSlot()[INSTALLED_PATH_SLOT] ?? null
+  return bunAotGlobals.__orcaInstalledBunAotPath ?? null
 }
 
 /**
@@ -81,17 +59,16 @@ export function resolveDesktopBunAotRuntimePath(
 }
 
 export function setBunAotHelpersHeld(held: boolean): void {
-  installedSlot()[HELPERS_HELD_SLOT] = held
-  installedSlot()[CHANGE_SLOT]?.()
+  bunAotGlobals.__orcaBunAotHelpersHeld = held
 }
 
 /** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */
 export function resolveReadyDesktopBunAotRuntimePath(): string | null {
-  return installedSlot()[HELPERS_HELD_SLOT] ? null : resolveDesktopBunAotRuntimePath()
+  return bunAotGlobals.__orcaBunAotHelpersHeld ? null : resolveDesktopBunAotRuntimePath()
 }
 
 export function setStagedBunAotHelperResolver(resolver: StagedHelperResolver | null): void {
-  installedSlot()[STAGED_HELPER_SLOT] = resolver
+  bunAotGlobals.__orcaStagedBunAotHelperResolver = resolver
 }
 
 /**
@@ -102,7 +79,7 @@ export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper)
   if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }
-  const resolver = installedSlot()[STAGED_HELPER_SLOT]
+  const resolver = bunAotGlobals.__orcaStagedBunAotHelperResolver
   if (resolver) {
     return resolver(helper)
   }
@@ -125,7 +102,7 @@ export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env
   if (!helper || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }
-  const resolver = installedSlot()[STAGED_HELPER_SLOT]
+  const resolver = bunAotGlobals.__orcaStagedBunAotHelperResolver
   if (resolver) {
     return resolver(helper)
   }

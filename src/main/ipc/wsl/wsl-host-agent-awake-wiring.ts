@@ -99,17 +99,16 @@ export function createQuietWslHostStreamOpener(
 
 /** Watches ready WSL hosts only while keep-awake is Auto; mode changes start or tear it down. */
 export function startWslHostAgentAwake(service: AgentAwakeService): () => void {
-  return runWslHostAgentAwakeWhileAuto(service, () =>
-    watchWslHostAgents((id, statuses) => service.setWslHostStatuses(id, statuses))
+  const openStream = createQuietWslHostStreamOpener()
+  return runWslHostAgentAwakeWhileAuto(
+    service,
+    () =>
+      new WslHostAgentAwake({
+        listHosts: () => getWslHostService()?.getStatuses() ?? [],
+        onHostsChanged: onWslHostStatusesChanged,
+        openStream,
+        report: (environmentId, statuses) => service.setWslHostStatuses(environmentId, statuses),
+        now: Date.now
+      })
   )
-}
-
-export function watchWslHostAgents(report: WslHostAgentAwakeDeps['report']): WslHostAgentAwake {
-  return new WslHostAgentAwake({
-    listHosts: () => getWslHostService()?.getStatuses() ?? [],
-    onHostsChanged: onWslHostStatusesChanged,
-    openStream: createQuietWslHostStreamOpener(),
-    report,
-    now: Date.now
-  })
 }

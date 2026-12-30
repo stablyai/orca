@@ -9,6 +9,7 @@ import {
 import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-dictation-cancel-drop'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
+  heldPressDelay,
   heldPressStyle,
   keepHeldPressThroughLongPress,
   useHeldPressMenu
@@ -47,11 +48,14 @@ export function MobileNativeChatComposerMic({
   cancelRef,
   targetScope,
   disabled,
-  filled = false
+  filled = false,
+  prominent = false
 }: MobileNativeChatMicProps & {
   disabled: boolean
   /** On the control fill, like + beside it; a comment box's mic stays bare. */
   filled?: boolean
+  /** The launcher's, larger and at full strength. */
+  prominent?: boolean
   // The composer's ✕ that a held mic may be released over.
   cancelRef?: RefObject<HostInstance | null>
   /** Claims dictation for this composer's draft when starting from an unfocused field. */
@@ -101,6 +105,7 @@ export function MobileNativeChatComposerMic({
         dictationMode === 'hold' && heldPressStyle
       ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
+      {...(dictationMode === 'hold' && heldPressDelay)}
       onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
       onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
       onPressOut={dictationMode === 'hold' ? (event) => release(releaseEvent(event)) : undefined}
@@ -120,8 +125,9 @@ export function MobileNativeChatComposerMic({
         <MobileDictationMicIcon
           active={micActive}
           processing={micProcessing}
-          micSize={19}
+          micSize={prominent ? 21 : 19}
           micStroke={2}
+          prominent={prominent}
         />
       </MobileNativeChatControlSwap>
     </TouchableOpacity>

@@ -1,5 +1,4 @@
-import { replaceImageReferences } from '#shared/native-chat/attachments/native-chat-image-reference'
-import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import { nativeChatTextWithAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-with-attachment-paths'
 import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
@@ -22,17 +21,7 @@ import { basename } from '@/lib/path'
 type Input = { text: string; attachments: readonly NativeChatComposerImageAttachment[] }
 
 export function launchPromptText({ text, attachments }: Input): string {
-  const paths = new Map(attachments.map(({ id, path }) => [id, path]))
-  const referenced = new Set<string>()
-  const prompt = replaceImageReferences(text, (id) => {
-    referenced.add(id)
-    const path = paths.get(id)
-    return path ? formatNativeChatFileReference(path) : ''
-  })
-  const remaining = attachments
-    .filter(({ id }) => !referenced.has(id))
-    .map(({ path }) => formatNativeChatFileReference(path))
-  return [prompt, ...remaining].filter(Boolean).join('\n')
+  return nativeChatTextWithAttachmentPaths(text, attachments)
 }
 
 /** Where a launch's files wait. Long pastes stay inline where files can't be uploaded: from a browser,

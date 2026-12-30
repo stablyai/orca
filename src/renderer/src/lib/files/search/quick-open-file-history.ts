@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 
 const STORAGE_KEY = 'orca.quick-open-history.v1'
@@ -14,12 +14,21 @@ const MAX_HISTORY_FILES = 100
 let histories: Map<string, readonly string[]> | undefined
 const listeners = createListenerSet()
 
+// Another window saved: read its files again, or this window's next save would drop them.
+function onStorage({ key }: StorageEvent): void {
+  if (key === STORAGE_KEY) {
+    histories = undefined
+    listeners.notify()
+  }
+}
+
 function historyMap(): Map<string, readonly string[]> {
   if (histories) {
     return histories
   }
   histories = new Map()
   try {
+    window.addEventListener('storage', onStorage)
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     if (Array.isArray(saved)) {
       for (const entry of saved.slice(-MAX_HISTORY_SCOPES)) {
@@ -64,9 +73,13 @@ export function useQuickOpenHistory(
   return useSyncExternalStore(listeners.subscribe, () => readQuickOpenHistory(scope))
 }
 
-export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undefined): void {
+export function recordQuickOpenFileVisit(
+  state: AppState,
+  file: OpenFile | undefined,
+  isNewVisit = true
+): boolean {
   if (!file || file.mode !== 'edit' || file.isUntitled) {
-    return
+    return false
   }
   const route = file.operationProvenance?.generation.route
   const worktree = state.getKnownWorktreeById?.(
@@ -74,7 +87,7 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     route?.executionHostId ?? undefined
   )
   if (!worktree) {
-    return
+    return false
   }
   const currentRoute = resolveWorktreeOperationRoute(state, file.worktreeId)
   if (
@@ -82,7 +95,7 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     (route.executionHostId !== currentRoute?.executionHostId ||
       route.runtimeEnvironmentId !== currentRoute?.runtimeEnvironmentId)
   ) {
-    return
+    return false
   }
   const scope = quickOpenHistoryScope(
     state,
@@ -90,22 +103,27 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     workspaceFileRoot(worktree) ?? worktree.path
   )
   if (!scope) {
-    return
+    return false
   }
   const map = historyMap()
   const previous = map.get(scope) ?? EMPTY_HISTORY
-  if (previous[0] === file.relativePath) {
-    return
+  const isTopFile = previous[0] === file.relativePath
+  // Why: a reload of a file already recorded (e.g. in another split) is not a visit and must not reorder history.
+  if (!isNewVisit || (isTopFile && [...map.keys()].at(-1) === scope)) {
+    return true
   }
   map.delete(scope)
   map.set(
     scope,
-    [file.relativePath, ...previous.filter((path) => path !== file.relativePath)].slice(
-      0,
-      MAX_HISTORY_FILES
-    )
+    isTopFile
+      ? previous
+      : [file.relativePath, ...previous.filter((path) => path !== file.relativePath)].slice(
+          0,
+          MAX_HISTORY_FILES
+        )
   )
   saveHistories(map)
+  return true
 }
 
 /**

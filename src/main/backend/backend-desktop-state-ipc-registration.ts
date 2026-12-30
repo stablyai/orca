@@ -1,17 +1,15 @@
-import { flushPluginSettings } from './backend-plugins-ipc-registration'
 import {
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile
-} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   BACKEND_UI_JIRA_FILTER_IPC_CHANNELS
-} from '../../shared/backend/backend-desktop-state-ipc-channels'
-import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+} from '#shared/backend/backend-desktop-state-ipc-channels'
+import type { BackendCoreIpcHostSendChannel } from '#shared/backend/backend-runtime-contract'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isHookStartupQuitting } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
 import { setMainUiLanguage } from '../i18n/main-i18n'
@@ -30,7 +28,11 @@ import {
   trackChangedSettings,
   trackDashboardAndAccountSwitchingUpdate
 } from '../ipc/settings/shared-settings-side-effects'
-import { applyMainWindowUIUpdate, registerSharedUiHandlers } from '../ipc/shared-ui-handlers'
+import {
+  applyMainWindowUIUpdate,
+  onlyHostUIChanged,
+  registerSharedUiHandlers
+} from '../ipc/shared-ui-handlers'
 import type { Store } from '../persistence/loading-store/store'
 import {
   onCommittedStoreTrustedOrcaHooks,
@@ -149,9 +151,6 @@ export async function registerBackendDesktopStateIpcHandlers(
     const edit = await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
       applySideEffects: applyBackendSettingsSideEffects
     })
-    if (args && Object.hasOwn(args, 'pluginSystemEnabled')) {
-      await flushPluginSettings(store)
-    }
     await deliverAgentHookSettingsEditNotice(store, event.sender, edit)
     return readSettledSettings()
   })
@@ -172,11 +171,7 @@ export async function registerBackendDesktopStateIpcHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const prev = lastBroadcastUI
     lastBroadcastUI = ui
-    if (
-      prev &&
-      prev.botSidebarFolders !== ui.botSidebarFolders &&
-      persistedUIValuesEqual({ ...prev, botSidebarFolders: ui.botSidebarFolders }, ui)
-    ) {
+    if (prev && onlyHostUIChanged(prev, ui)) {
       return
     }
     if (hasLiveDesktopRenderer()) {

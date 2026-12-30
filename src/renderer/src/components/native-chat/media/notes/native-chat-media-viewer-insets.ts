@@ -1,4 +1,4 @@
-import type { PanZoomInsets } from '../../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomInsets } from '#shared/document-preview/pan-zoom-view'
 
 /** The edges of the viewer its floating controls cover: the top bar, and the dock at the bottom. */
 export const MEDIA_VIEWER_PAN_INSETS: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }

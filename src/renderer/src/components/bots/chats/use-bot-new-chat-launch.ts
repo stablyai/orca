@@ -15,16 +15,23 @@ export type BotNewChatLaunch = {
 }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
-export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
+export function botNewChatLaunch(
+  bot: Bot,
+  workspaceId?: string,
+  groupId?: string
+): BotNewChatLaunch {
   const onError = (error: unknown): void => void toast.error(botErrorMessage(error))
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
-  const opened = (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
+  const opened = (
+    start: () => ReturnType<typeof startWorkspaceAgentSession>,
+    resolved: ResolvedWorkspaceAction
+  ): void => {
     if (resolved.isOwnWorkspace) {
       startAndOpenBotChat(resolved.agent, start, onError)
       return
     }
     void start()
-      .then((sessionId) =>
+      .then(({ sessionId }) =>
         activateAiVaultStructuredSession(
           { structuredSession: { workspaceId: resolved.workspaceId, sessionId } },
           undefined,
@@ -36,8 +43,12 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
   return {
     startSideChat: (agent) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
+      const params =
+        resolved.isOwnWorkspace && resolved.workspaceId === workspaceId && groupId
+          ? { agent, tabGroupId: groupId }
+          : { agent }
       opened(
-        () => startWorkspaceAgentSession(resolved.agent, { agent }, resolved.workspaceId),
+        () => startWorkspaceAgentSession(resolved.agent, params, resolved.workspaceId),
         resolved
       )
     }

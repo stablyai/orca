@@ -2,7 +2,7 @@ import { ownerInputs } from '@/runtime/native-chat/tab-inventory/structured-agen
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
 import { shallow } from '@/store/shallow'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { getStructuredAgentSessionTabs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
@@ -17,8 +17,8 @@ import {
   type StructuredChatTabNames
 } from './structured-chat-tab-name'
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type NamingFeedStamp = { feed: unknown; revision: number }

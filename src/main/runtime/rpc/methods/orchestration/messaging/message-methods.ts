@@ -3,7 +3,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
-import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestration/orchestration-task-summary'
+import { abbreviateOrchestrationTasks } from '#shared/orchestration/orchestration-task-summary'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
@@ -16,7 +16,7 @@ import {
   InboxParams,
   TaskCreateParams,
   TaskListParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/rpc-contract/orchestration/orchestration-params'
 import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
 import { TaskUpdateParams } from './task-update-params'
 
@@ -64,8 +64,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       let otherMailboxes: string[] = []
       if (party && messages.length === 0 && !params.pendingQuestions) {
         const paneKey =
-          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
-          party.paneKey
+          (party.terminalHandle
+            ? runtime.parts.records.getTerminalPaneKey(party.terminalHandle)
+            : null) ?? party.paneKey
         const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
         if (mailboxes.length > 0) {
           otherMailboxes = await orchestrationReader().read(

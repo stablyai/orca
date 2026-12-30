@@ -1,4 +1,4 @@
-import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -89,9 +89,6 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
-    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
-      onSpeechWindowFocus()
-    }
     if (
       existing &&
       existing.row.windowId === row.windowId &&
@@ -311,6 +308,7 @@ export function installBackendWindowRelays(deps: {
       if (!awaitingRestore) {
         reminder.sync()
       }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -346,6 +344,11 @@ export function installBackendWindowRelays(deps: {
   const reminder = createStarNagWindows(dir, windowsPort)
 
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {

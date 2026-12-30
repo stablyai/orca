@@ -1,12 +1,12 @@
 // The startup a window tab's `terminal.create` hands main, and its pane-side fences.
-import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { toAgentLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-preferences'
 import { agentDeliversDraftViaNativePrefill } from '@/lib/agent-session/messaging/paste/agent-native-draft-prefill'
 import {
   agentStartupDeliveryKey,
   markAgentStartupDeliveryConsumed,
   releaseAgentStartupDeliveryConsumed
 } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../types'
 import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 

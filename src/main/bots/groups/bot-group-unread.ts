@@ -12,7 +12,9 @@ export async function markGroupUnread(
     return facts.sortStamps.noteWorkspaceNews(folderWorkspaceKey(folderWorkspaceId), at)
   }
   // An answer's mail can be older than what the group did since.
-  const current = runtime.requireStore().getFolderWorkspace(folderWorkspaceId)?.lastActivityAt
+  const current = runtime.parts.host
+    .requireStore()
+    .getFolderWorkspace(folderWorkspaceId)?.lastActivityAt
   await runtime.updateFolderWorkspace(folderWorkspaceId, {
     isUnread: true,
     lastActivityAt: Math.max(at, current ?? 0)

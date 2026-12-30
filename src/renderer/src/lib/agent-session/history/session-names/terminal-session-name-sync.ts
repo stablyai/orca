@@ -1,8 +1,8 @@
-import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { createAgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
   ownerInputsChanged,

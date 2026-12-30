@@ -84,17 +84,18 @@ export function checkWithReplyCache(root, host, entry, check) {
   ) {
     return check()
   }
-  const cache = openCloneResultCache(root, {
-    name: 'older-host-replies',
-    disableVariable: 'ORCA_OLDER_HOST_REPLY_CACHE',
-    signature: () => analysisSignature(entry, ['typescript-api']),
-    maxEntries: 3
-  })
   // An absolute import in a sibling worktree can still point into this one.
   const key = hash(
     'sha256',
     JSON.stringify([root, host.getDefaultLibLocation(), host.useCaseSensitiveFileNames()])
   )
+  // Keep each checkout's ~1 MiB input log separate. The cache retains four recent files per prefix.
+  const cache = openCloneResultCache(root, {
+    name: `older-host-replies/${key[0]}`,
+    disableVariable: 'ORCA_OLDER_HOST_REPLY_CACHE',
+    signature: () => hash('sha256', key + analysisSignature(entry, ['typescript-api'])),
+    maxEntries: 1
+  })
   const previous = cache.get(key)
   if (previous && matches(root, host, previous)) {
     cache.save()

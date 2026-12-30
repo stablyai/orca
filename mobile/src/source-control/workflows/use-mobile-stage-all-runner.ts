@@ -1,12 +1,13 @@
 import { useCallback } from 'react'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../src/shared/git/paths/git-stage-worktree-scope'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type Params = {
   status: MobileGitStatusResult | null
   stageablePaths: string[]
   runGitWorkflow: (actionId: string, runner: () => Promise<void>) => Promise<boolean>
-  sendGitRequest: <T>(method: string, params?: Record<string, unknown>) => Promise<T>
+  sendGitRequest: SendMobileGitRequest
 }
 
 export function useMobileStageAllRunner({
@@ -21,7 +22,7 @@ export function useMobileStageAllRunner({
     if (isStatusCapped) {
       // Send no paths: older hosts strip scope and must fail the receipt check rather than silently stage a partial list.
       await runGitWorkflow('stage-all', async () => {
-        const reply = await sendGitRequest<unknown>('git.bulkStage', {
+        const reply = await sendGitRequest('git.bulkStage', {
           filePaths: [],
           scope: 'all'
         })
@@ -33,7 +34,7 @@ export function useMobileStageAllRunner({
       return
     }
     await runGitWorkflow('stage-all', async () => {
-      await sendGitRequest<unknown>('git.bulkStage', { filePaths: stageablePaths })
+      await sendGitRequest('git.bulkStage', { filePaths: stageablePaths })
     })
   }, [isStatusCapped, runGitWorkflow, sendGitRequest, stageablePaths])
 }

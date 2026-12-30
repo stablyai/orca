@@ -1,4 +1,3 @@
-import type { PluginFrameTreeVerifier } from '../frame-serving/plugin-frame-integrity'
 import { app, session as electronSession, type Session, type WebContents } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -9,12 +8,12 @@ import {
   pluginDeclarativeHostUrl,
   pluginFrameUrl,
   readPluginFramePartitionKey
-} from '../../../../shared/plugins/frames/plugin-frame-guest'
-import type { PluginFrameGuest } from '../../../../shared/plugins/frames/plugin-frame-bridge'
-import type { PluginFrameSurface } from '../../../../shared/plugins/frames/plugin-panel-shell'
+} from '#shared/plugins/frames/plugin-frame-guest'
+import type { PluginFrameGuest } from '#shared/plugins/frames/plugin-frame-bridge'
+import type { PluginFrameSurface } from '#shared/plugins/frames/plugin-panel-shell'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import { pluginFrameContentRevision } from '../../development/plugin-dev-revision'
-import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { createPluginFrameRequestHandler } from '../plugin-frame-protocol'
 import { pluginFrameAttachKey } from './plugin-frame-request-policy'
 import { applyPluginFrameSessionPolicies } from './plugin-frame-session-policies'
@@ -45,9 +44,6 @@ export type PluginFrameGuestSource = {
   /** Installed, enabled and consented; null otherwise. */
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   listPluginKeys: () => readonly string[]
-  available?: () => boolean
-  revision?: (pluginKey: string) => string | undefined
-  verifyTree?: PluginFrameTreeVerifier
   /** Kill-listed plugins also lose their frame storage. */
   isKillListed?: (pluginKey: string) => boolean
   getKeybindings?: () => KeybindingOverrides | undefined
@@ -120,20 +116,7 @@ async function configureSession(frameKey: string): Promise<Session> {
       PLUGIN_FRAME_SCHEME,
       createPluginFrameRequestHandler(
         {
-          findApprovedPluginByFrameKey: (key) =>
-            source?.available?.() === false ? null : findApprovedPluginByFrameKey(key),
-          verifyTree: source?.verifyTree,
-          stillApproved: source?.available
-            ? (plugin) => {
-                const current =
-                  source?.available?.() === true && source.findApprovedPlugin(plugin.pluginKey)
-                return (
-                  !!current &&
-                  current.rootDir === plugin.rootDir &&
-                  current.contentHash === plugin.contentHash
-                )
-              }
-            : undefined,
+          findApprovedPluginByFrameKey,
           currentTheme: currentPluginFrameThemeSnapshot,
           log: (pluginKey, line) => console.warn(`[plugins] ${pluginKey}: ${line}`),
           readDeclarativeRuntime
@@ -186,7 +169,7 @@ function contributionUrl(
 
 // Part of the guest URL, so an update or a dev edit remounts the guest, and nothing else does.
 const withRevision = (url: string, plugin: ValidDiscoveredPlugin): string =>
-  `${url}${url.includes('?') ? '&' : '?'}rev=${encodeURIComponent(source?.revision?.(plugin.pluginKey) ?? pluginFrameContentRevision(plugin))}`
+  `${url}${url.includes('?') ? '&' : '?'}rev=${encodeURIComponent(pluginFrameContentRevision(plugin))}`
 
 /** Where a desktop frame loads; null when isolation is unavailable (the caller fails closed). */
 export async function preparePluginFrameGuest(
@@ -236,7 +219,6 @@ function admitAttach(partition: string, src: string): boolean {
   const frameKey = pluginFrameAttachKey(readPluginFramePartitionKey(partition), src)
   return (
     frameKey !== null &&
-    source?.available?.() !== false &&
     !dirtyFrameKeys.has(frameKey) &&
     readyKeys.has(frameKey) &&
     findApprovedPluginByFrameKey(frameKey) !== null
@@ -248,11 +230,7 @@ function attachGuest(guest: WebContents, host: WebContents): boolean {
   if (frameKey === undefined) {
     return false
   }
-  if (
-    dirtyFrameKeys.has(frameKey) ||
-    !readyKeys.has(frameKey) ||
-    (source?.available && (!source.available() || !findApprovedPluginByFrameKey(frameKey)))
-  ) {
+  if (dirtyFrameKeys.has(frameKey) || !readyKeys.has(frameKey)) {
     if (!guest.isDestroyed()) {
       guest.close({ waitForBeforeUnload: false })
     }

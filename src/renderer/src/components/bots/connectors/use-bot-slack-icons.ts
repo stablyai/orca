@@ -16,19 +16,16 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
-import { parseBotAvatar } from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
+import { parseBotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { BOTS_SLACK_ICON_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
-import {
-  botSlackIconLegacyLook,
-  botSlackIconLook
-} from '../../../../../shared/bots/connectors/bot-slack-icon'
-import { botHasSyncedConnector } from '../../../../../shared/bots/connectors/bot-synced-connector'
+} from '#shared/execution-host/execution-host'
+import { BOTS_SLACK_ICON_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { wornBotOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
+import { botSlackIconLegacyLook, botSlackIconLook } from '#shared/bots/connectors/bot-slack-icon'
+import { botHasSyncedConnector } from '#shared/bots/connectors/bot-synced-connector'
 import { allowOutfitReadsAgain } from '../avatars/bot-outfit-art'
 import { drawBotSlackIcon } from './bot-slack-icon-raster'
 import { botSlackIconWanted, uploadBotSlackIcon } from './bot-slack-icon-rpc'

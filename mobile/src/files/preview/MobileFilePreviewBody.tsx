@@ -38,6 +38,8 @@ type Props = {
   relativePath: string
   title: string
   editable: boolean
+  /** The editor was asked for, so it opens with the keyboard. */
+  autoFocus?: boolean
   /** Picked in the nav bar's Preview / Source switch (Markdown, HTML, SVG). */
   previewMode: MobilePreviewMode
   draftContent: string
@@ -145,6 +147,7 @@ export function MobileFilePreviewBody({
     ) : (
       <MobileMarkdownLinksContext value={markdownLinks}>
         <MobileFileMarkdownPreview
+          key={`${options.previewMode}:${linkParams?.anchor ?? ''}`}
           mode={options.previewMode}
           relativePath={options.relativePath}
           client={options.client}
@@ -154,6 +157,7 @@ export function MobileFilePreviewBody({
           truncated={preview.truncated}
           byteLength={preview.byteLength}
           initialLine={options.lineColumn?.line}
+          initialAnchor={linkParams?.anchor}
           onOpenFile={openFile}
         />
       </MobileMarkdownLinksContext>
@@ -214,6 +218,7 @@ function EditablePreviewSource(options: {
   draftContent: string
   saveError: string
   lineColumn: MobileFilePreviewLineColumn | null
+  autoFocus?: boolean
   onDraftChange: (content: string) => void
 }) {
   return (
@@ -222,6 +227,7 @@ function EditablePreviewSource(options: {
       draftContent={options.draftContent}
       saveError={options.saveError}
       lineColumn={options.lineColumn}
+      autoFocus={options.autoFocus === true}
       onDraftChange={options.onDraftChange}
     />
   )

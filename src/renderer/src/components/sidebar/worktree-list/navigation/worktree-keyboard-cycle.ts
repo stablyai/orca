@@ -1,3 +1,4 @@
+import { readWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import {
   isViewEntry,
   type WorktreeNavHistoryEntry
@@ -63,8 +64,11 @@ export function resolveCycleAnchorWorktreeId(args: {
     index--
   ) {
     const entry = args.navHistory[index]
-    if (entry !== undefined && !isViewEntry(entry) && cyclable.has(entry)) {
-      return entry
+    if (entry !== undefined && !isViewEntry(entry)) {
+      const { worktreeId } = readWorkspaceHistoryEntry(entry)
+      if (cyclable.has(worktreeId)) {
+        return worktreeId
+      }
     }
   }
   return null

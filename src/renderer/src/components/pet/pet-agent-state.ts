@@ -1,10 +1,10 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   agentAttentionTurnAt,
   isAgentTurnUnacknowledged
 } from '@/attention/agent-attention-acknowledgement'
-import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
+import type { PetAgentBaseAnimation } from '#shared/pets/pet-window-types'
 
 export type PetAgentBaseAnimationInput = {
   entries: Iterable<AgentStatusEntry>

@@ -2,9 +2,22 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { isEditorSavedEventFor } from '../../save/commands/editor-saved-event-view'
-import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import type { CsvCellEdit, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { editCsvTextCells } from '@/lib/editor/csv/csv-text-cell-edits'
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
+
+export function pendingCsvCellEdit(
+  document: CsvTextDocument | null,
+  draft: CsvCellEditSession | null
+): CsvCellEdit | null {
+  if (!draft) {
+    return null
+  }
+  const { sourceRow: row, value } = draft
+  const { column } = draft.position
+  // A short row shows blank cells without storing the extra separators.
+  return value === (document?.rows[row]?.[column] ?? '') ? null : { row, column, value }
+}
 
 export function useCsvPendingCell({
   fileId,
@@ -36,14 +49,7 @@ export function useCsvPendingCell({
           throw new Error('Resolve the pending CSV cell edit before saving.')
         }
       },
-      () => {
-        const draft = editingRef.current
-        return Boolean(
-          draft &&
-          draft.value !==
-            (latest.current.document?.rows[draft.sourceRow]?.[draft.position.column] ?? '')
-        )
-      },
+      () => pendingCsvCellEdit(latest.current.document, editingRef.current) !== null,
       () => preservePendingCell(editingRef, latest.current)
     )
     const saved = (event: Event): void => {
@@ -89,12 +95,9 @@ function preservePendingCell(
   if (!draft || !snapshot.document || draft.source !== snapshot.document.source) {
     return
   }
-  snapshot.onContentChange?.(
-    editCsvTextCells(
-      snapshot.document,
-      [{ row: draft.sourceRow, column: draft.position.column, value: draft.value }],
-      true
-    )
-  )
+  const edit = pendingCsvCellEdit(snapshot.document, draft)
+  if (edit) {
+    snapshot.onContentChange?.(editCsvTextCells(snapshot.document, [edit], true))
+  }
   editingRef.current = null
 }

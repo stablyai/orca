@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import {
+  isThreadHomeWorktree,
+  isThreadWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
 import { useMenuLineageParent } from './use-menu-lineage-parent'
@@ -11,7 +14,7 @@ import {
   hasSleepableWorkspaceActivity,
   useWorkspaceLineageMenuActions
 } from './workspace-lineage-menu-actions'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import {
   getSharedWorkspaceStatus,
@@ -112,6 +115,10 @@ export function useWorktreeContextMenuModel({
   const activeContextWorktrees = menuOpen ? contextWorktrees : effectiveSelectedWorktrees
   const statusAssignableWorktrees = useMemo(
     () => activeContextWorktrees.filter((item) => !isThreadHomeWorktree(item)),
+    [activeContextWorktrees]
+  )
+  const threadWorktrees = useMemo(
+    () => (activeContextWorktrees.every(isThreadWorktree) ? activeContextWorktrees : []),
     [activeContextWorktrees]
   )
   const { workspaceStatuses: rawWorkspaceStatuses, statusesForWorktree } =
@@ -298,6 +305,7 @@ export function useWorktreeContextMenuModel({
     showsUnread,
     sleepableWorktrees,
     subtreeSleepableWorktrees,
+    threadWorktrees,
     statusesForWorktree,
     updateWorktreeMeta,
     validParent,
@@ -357,6 +365,7 @@ export function useWorktreeContextMenuModel({
     createGroupDialogOpen,
     cyclicLineageIds,
     deleteLabel,
+    threadDeleteCount: threadWorktrees.length,
     deletingContext,
     deletingSubtree,
     developerMenuRevealed,

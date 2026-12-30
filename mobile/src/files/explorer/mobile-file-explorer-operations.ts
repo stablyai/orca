@@ -2,7 +2,6 @@ import * as z from 'zod'
 import { translate } from '../../i18n/mobile-i18n'
 import { defineHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import {
   rpcResultVariant,
@@ -10,15 +9,10 @@ import {
 } from '../../transport/rpc/rpc-operation-result-reader'
 import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../../../src/shared/file-listing/file-dir-page'
 import { compareDirEntries } from '../../../../src/shared/file-listing/file-name-sort'
-import {
-  fileDirectoryEntriesSchema,
-  fileDirectoryPageSchema,
-  legacyFileListSchema
-} from './file-explorer-reply-schema'
-import { directoryCacheFromFileList } from './file-list-fallback'
-import { DIRECTORY_PAGE_SIZE, type DirectoryCache, type MobileDirEntry } from './file-tree'
+import { fileDirectoryEntriesSchema, fileDirectoryPageSchema } from './file-explorer-reply-schema'
+import { DIRECTORY_PAGE_SIZE, type MobileDirEntry } from './file-tree'
 
-// Skip refusals so readDir can select the older-host fallback and files.list can supply display copy; the panel needs the raw refusal code.
+// Skip refusals so the panel shows the host's own message.
 // Malformed accepted listings throw into the panel’s inline load error instead of crashing a later tree render.
 export const fileDirectoryRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -41,22 +35,11 @@ export const fileDirectoryRead = bindDeferredRpcOperation(
   })
 )
 
-// Use a separate files.list reader: the explorer needs truncated as well as files; native-chat inventory shares a files-only projection with searchPaths.
-export const legacyFileListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.legacy-explorer-list-or-skip',
-    method: 'files.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('legacy-file-list', legacyFileListSchema)
-  })
-)
-
 const symlinkStatSchema = z.looseObject({
   isDirectory: z.boolean()
 })
 
-export const fileSymlinkStatRead = bindDeferredRpcOperation(
+const fileSymlinkStatRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.explorer-symlink-stat',
     method: 'files.stat',
@@ -66,7 +49,7 @@ export const fileSymlinkStatRead = bindDeferredRpcOperation(
   })
 )
 
-export type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
+type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
 
 export async function resolveSymlinkTargetKind(
   client: RpcClient,
@@ -93,12 +76,8 @@ export async function resolveSymlinkTargetKind(
   }
 }
 
-type DirectoryPage = { entries: MobileDirEntry[]; total: number; hasMore: boolean; whole?: boolean }
-
-export type DirectoryRead =
-  | ({ kind: 'directory' } & DirectoryPage)
-  // Older hosts: the whole tree from one capped files.list, so no folder reads its own listing.
-  | { kind: 'legacy'; cache: DirectoryCache; truncated: boolean }
+export type DirectoryRead = { entries: MobileDirEntry[]; total: number; hasMore: boolean }
+type DirectoryPage = DirectoryRead & { whole?: boolean }
 
 function loadFailed(): string {
   return translate('files.fileExplorerPanel.loadFailed', 'Unable to load files')
@@ -111,9 +90,8 @@ async function readDirectoryPage(
   after: MobileDirEntry | undefined,
   limit: number
 ): Promise<DirectoryRead> {
-  const worktree = `id:${worktreeId}`
   const response = await fileDirectoryRead.request(client, {
-    worktree,
+    worktree: `id:${worktreeId}`,
     relativePath,
     ...(after ? { after: { name: after.name, isDirectory: after.isDirectory } } : {}),
     limit
@@ -124,29 +102,9 @@ async function readDirectoryPage(
     // A host older than paging ignores the cursor and sends the whole folder; keep what follows it.
     const rows =
       whole && after ? entries.filter((entry) => compareDirEntries(entry, after) > 0) : entries
-    return { kind: 'directory', entries: rows, total, hasMore }
+    return { entries: rows, total, hasMore }
   }
-  const refusal = response.ok ? undefined : response.error
-  // Older desktops lack readDir in the mobile allowlist; fall back to capped files.list.
-  if (
-    relativePath === '' &&
-    !after &&
-    isMobileMethodUnavailableError(refusal?.code, refusal?.message)
-  ) {
-    const legacyReply = await legacyFileListRead.request(client, { worktree })
-    const legacy = legacyFileListRead.interpret(legacyReply)
-    if (legacy.accepted) {
-      return {
-        kind: 'legacy',
-        cache: directoryCacheFromFileList(legacy.value.files),
-        truncated: legacy.value.truncated
-      }
-    }
-    throw new Error(
-      (legacyReply.ok ? undefined : legacyReply.error)?.message || refusal?.message || loadFailed()
-    )
-  }
-  throw new Error(refusal?.message || loadFailed())
+  throw new Error((response.ok ? undefined : response.error.message) || loadFailed())
 }
 
 /** The page after `previous`'s last row, or null when that folder has no more to read. */
@@ -157,7 +115,7 @@ export async function readNextDirectoryPage(
   previous: DirectoryRead | undefined,
   limit: number
 ): Promise<DirectoryRead | null> {
-  if (previous?.kind !== 'directory' || !previous.hasMore) {
+  if (!previous?.hasMore) {
     return null
   }
   const next = await readDirectoryPage(
@@ -167,9 +125,7 @@ export async function readNextDirectoryPage(
     previous.entries.at(-1),
     limit
   )
-  return next.kind === 'directory'
-    ? { ...next, entries: [...previous.entries, ...next.entries] }
-    : null
+  return { ...next, entries: [...previous.entries, ...next.entries] }
 }
 
 // A refresh reads as many rows as were shown, so pages the user opened survive a reconnect.
@@ -179,11 +135,11 @@ async function readDirectory(
   relativePath: string,
   previous: DirectoryRead | undefined
 ): Promise<DirectoryRead> {
-  const shown = previous?.kind === 'directory' ? previous.entries.length : 0
+  const shown = previous?.entries.length ?? 0
   const pageLimit = (read: number) =>
     Math.min(FILE_READ_DIR_MAX_PAGE_ENTRIES, Math.max(DIRECTORY_PAGE_SIZE, shown - read))
   let read = await readDirectoryPage(client, worktreeId, relativePath, undefined, pageLimit(0))
-  while (read.kind === 'directory' && read.hasMore && read.entries.length < shown) {
+  while (read.hasMore && read.entries.length < shown) {
     const next = await readNextDirectoryPage(
       client,
       worktreeId,

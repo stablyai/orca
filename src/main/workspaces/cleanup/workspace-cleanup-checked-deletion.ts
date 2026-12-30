@@ -30,6 +30,7 @@ import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import { openWorkElsewhereBlocker, readCleanupOpenWork } from './workspace-cleanup-open-work'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
   evaluateWithCleanupBlocker,
@@ -145,7 +146,7 @@ export async function deleteCheckedWorkspace(args: {
       })
     const beforeItems = readOrchestration()
     assertNoOrchestrationHold(beforeItems, worktreeId)
-    const itemHost = runtime.botItems
+    const itemHost = runtime.parts.bots.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
     const checkedQuery = queryFor(beforeItems)
@@ -170,7 +171,7 @@ export async function deleteCheckedWorkspace(args: {
     assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
-      runtime.botItems !== itemHost ||
+      runtime.parts.bots.botItems !== itemHost ||
       itemHost?.itemWrites.value !== itemWrites ||
       (itemHost && itemProfile !== getProfileUserDataPath())
     ) {
@@ -183,6 +184,12 @@ export async function deleteCheckedWorkspace(args: {
     if (automationIndex.recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
+    const readOpenWorkBlocker = async () =>
+      openWorkElsewhereBlocker(
+        store,
+        workspace.ref,
+        await readCleanupOpenWork(runtime, store, signal)
+      )
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
       const members = readWorktreeMetaForHost(store, worktreeId, hostId)?.taskFolderMembers
@@ -202,6 +209,7 @@ export async function deleteCheckedWorkspace(args: {
           throw new WorkspaceCleanupHold(hidden)
         }
       }
+      const openWorkBlocker = await readOpenWorkBlocker()
       const evidence = await readWorkspaceCleanupRemovalEvidence(
         runtime,
         runtime.parts.overview,
@@ -217,7 +225,7 @@ export async function deleteCheckedWorkspace(args: {
           evidence.summary,
           readCleanupSession(store, runtime, worktreeId)
         ),
-        evidence.terminalBlocker,
+        evidence.terminalBlocker ?? openWorkBlocker,
         workspace.policy,
         now()
       )
@@ -227,10 +235,20 @@ export async function deleteCheckedWorkspace(args: {
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
       assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
+    // A tab moved away during the stops was not stopped with the rest.
+    const afterPtyStop = async (): Promise<void> => {
+      const blocker = await readOpenWorkBlocker()
+      if (blocker) {
+        throw new WorkspaceCleanupHold(
+          blocker === 'active-workspace' ? blocker : 'terminal-unknown'
+        )
+      }
+    }
     if (recheck.action === 'archive') {
       const archived = await runtime.parts.workspaces.archiveManagedWorktree(selector, {
         hostId,
-        beforePtyStop
+        beforePtyStop,
+        afterPtyStop
       })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
@@ -243,7 +261,9 @@ export async function deleteCheckedWorkspace(args: {
       hostId,
       waitForBackgroundRemoval: true,
       beforePtyStop,
-      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {}),
+      ...(workspace.input.git.missingCheckout
+        ? { requireMissingCheckout: true }
+        : { afterPtyStop }),
       ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {

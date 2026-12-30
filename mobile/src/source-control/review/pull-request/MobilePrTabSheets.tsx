@@ -127,7 +127,8 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   }
   const pr = data.pr
   const provider = data.provider ?? 'github'
-  const base = pr.baseRefName ?? 'main'
+  // Shown only: the GitHub PR schema drops its base, so no ref is picked from it; details still name it.
+  const base = pr.stack?.baseRefName || pr.baseRefName || data.details?.item.baseRefName || 'main'
   const merge = presentPrMerge(
     { ...pr, state: tab.actions.resolveState(pr.state) },
     method,
@@ -235,7 +236,7 @@ function PrEditTextSheet({
       return
     }
     const sent = draft
-    if (await textAction.save(field, sent, current)) {
+    if (await textAction.save(field, sent, current, base)) {
       // Only the saved edit; one typed since in a reopened sheet stays.
       let saved = false
       setKeptText((text) => {

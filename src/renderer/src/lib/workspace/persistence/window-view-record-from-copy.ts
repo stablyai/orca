@@ -1,14 +1,14 @@
 // Build WindowViewRecord directly from the window's saved partition copy using the Loader's shared per-workspace readers.
 
-import { editorFileKey } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { childRecord } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { workspaceKeys } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { duplicateEditorTabAliases } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-tabs'
-import { nameBasedUuid } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { childRecord } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { workspaceKeys } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { duplicateEditorTabAliases } from '#shared/workspace-layout/persistence/workspace-layout-load-tabs'
+import { nameBasedUuid } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   readStoredBrowserTabState,
   readStoredEditorDraft,
@@ -16,13 +16,13 @@ import {
   readStoredPaneScrollback,
   readStoredTerminalRowFacts,
   resolveStoredWorkspaceTabs
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-stored-views'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-stored-views'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { normalizeTerminalLayoutPtyOwnership } from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionSaveIndex } from './partition-save-index'
 
 type RecordMapName = Exclude<keyof WindowViewRecord, 'workspaces'>

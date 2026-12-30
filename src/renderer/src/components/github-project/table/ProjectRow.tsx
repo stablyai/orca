@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import { ExternalLink, Play } from 'lucide-react'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
@@ -14,7 +14,7 @@ import type {
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow as GitHubProjectRowType
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 const PROJECT_FROZEN_COLUMN_SURFACE_CLASS =
@@ -127,7 +127,7 @@ export default function ProjectRow({
       })}
       <div
         className={cn(
-          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100',
+          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100 has-[:focus-visible]:opacity-100',
           // The pointer leaves the row for the menu; its control stays drawn above it.
           sendTarget && 'has-[[data-state=open]]:opacity-100'
         )}

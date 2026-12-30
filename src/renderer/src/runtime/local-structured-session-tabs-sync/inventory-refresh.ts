@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { refreshLocalRuntimeCapabilities } from '../hosts/capabilities/local-runtime-capabilities'
 import {
   isCurrentLocalStructuredSessionGeneration,
@@ -11,7 +11,7 @@ import {
   startStructuredAgentLaunchCancellationCleanup
 } from '../../lib/agent-session/launch/structured-agent-session-launch-cancellation'
 import { closeStructuredAgentSession } from '../native-chat/requests/structured-agent-session-close'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 
@@ -92,11 +92,9 @@ export async function refreshLocalStructuredSessionWorktreeTabs(
 ): Promise<RuntimeMobileSessionTabsResult | null> {
   // Structured chat can be switched off mid-call, which wipes the mirror; a late answer must not re-seed it.
   const expectedGeneration = localStructuredSessionGeneration()
-  const snapshot = await callRuntimeRpc<RuntimeMobileSessionTabsResult>(
-    { kind: 'local' },
-    'session.tabs.list',
-    { worktree: toRuntimeWorktreeSelector(worktreeId) }
-  )
+  const snapshot = await callRuntimeRpc({ kind: 'local' }, 'session.tabs.list', {
+    worktree: toRuntimeWorktreeSelector(worktreeId)
+  })
   if (!isCurrentLocalStructuredSessionGeneration(expectedGeneration)) {
     return null
   }

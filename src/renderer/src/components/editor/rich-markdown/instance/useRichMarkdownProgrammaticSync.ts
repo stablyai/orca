@@ -6,6 +6,7 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { syncDocLinkMenu, type DocLinkMenuState } from '../doc-links/rich-markdown-commands'
 import { replaceChangedRichMarkdown } from '../document/rich-markdown-changed-ranges'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import {
   readRichMarkdownSelection,
   setClampedRichMarkdownSelection
@@ -198,6 +199,7 @@ function applyExternalRichMarkdownContent(
     lastCommittedMarkdownRef.current = content
     // Adopt external source style so later edits cannot revive the pre-reload formatting.
     originalSourceRef.current = content
+    keepLoadedCodeEmphasis(editor.state.doc)
     baseCanonicalRef.current = editor.getMarkdown()
     setClampedRichMarkdownSelection(editor, {
       ...selection,

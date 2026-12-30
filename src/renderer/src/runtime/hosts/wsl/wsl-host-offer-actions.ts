@@ -1,7 +1,7 @@
-import type { AddRepoExistingWorkspaceSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { WslHostAddResult } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type WslHostOffer = {
   path: string

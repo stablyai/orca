@@ -8,8 +8,8 @@ import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   AvatarImageAgentStatus
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
-import { pickAvatarAgent } from '../../../../../shared/avatar-generation/avatar-generation-agent-choice'
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { pickAvatarAgent } from '#shared/avatar-generation/avatar-generation-agent-choice'
 import { refreshAvatarCapability, useAvatarCapability } from './avatar-generation-capability-store'
 import {
   avatarRequestPending,

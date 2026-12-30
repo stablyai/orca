@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { View, Text } from 'react-native'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { gitLabTodoTargetLabel } from './mobile-tasks-item-mapping'
-import { COMMENT_REACTION_EMOJI } from '../task-list/mobile-tasks-options'
+import { GITHUB_REACTION_EMOJI } from '../../../../src/shared/github/comments/reaction-emoji'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
@@ -87,7 +88,14 @@ export function commentDate(value: string | undefined): string {
     return ''
   }
   const time = Date.parse(value)
-  return Number.isFinite(time) ? new Date(time).toLocaleDateString() : ''
+  return Number.isFinite(time)
+    ? new Date(time).toLocaleDateString(getUiIntlLocale(), {
+        year: 'numeric',
+        // A named month: 'en' alone would show day-first readers an ambiguous 4/7/2026.
+        month: 'short',
+        day: 'numeric'
+      })
+    : ''
 }
 
 export function commentSourceLabel(comment: DetailComment, t: Translate = translate): string {
@@ -178,6 +186,7 @@ export function renderCommentReactions(
   styles: MobileTasksStyles,
   comment: DetailComment
 ): ReactNode {
+  const emojiByContent: Partial<Record<string, string>> = GITHUB_REACTION_EMOJI
   const reactions = (comment.reactions ?? []).filter((reaction) => reaction.count > 0)
   if (reactions.length === 0) {
     return null
@@ -187,7 +196,7 @@ export function renderCommentReactions(
       {reactions.map((reaction) => (
         <View key={reaction.content} style={styles.reactionChip}>
           <Text style={styles.reactionText}>
-            {COMMENT_REACTION_EMOJI[reaction.content ?? '']} {reaction.count}
+            {emojiByContent[reaction.content ?? '']} {reaction.count}
           </Text>
         </View>
       ))}

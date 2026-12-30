@@ -52,7 +52,7 @@ export function AutomationPageBotEditor(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      // Its edits live only in this sheet, so it stays up while they or a save are pending.
+      // It stays up while edits or a save are pending, so only Cancel leaves them.
       dismissible={!changed}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
@@ -98,6 +98,7 @@ export function AutomationPageBotEditor(props: {
         <BotAutomationEditor
           key={row.automation.id}
           client={props.client}
+          hostKey={key}
           automationId={row.automation.id}
           expectedOwner={expectedOwner}
           bots={hostBots?.bots ?? []}

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { AlertCircle, CheckCircle2, ChevronDown, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ResumeToastRow, ResumeToastView } from './native-chat-resume-toast-view'
@@ -15,6 +16,7 @@ export type NativeChatResumeToastProps = {
   onResume: (sessionIds: readonly string[]) => void
   onOpen: (sessionId: string) => void
   /** Local only: deletes the durable offer. A server's chats can only be hidden by closing. */
+  onDismiss?: (sessionId: string) => void
   onDismissAll?: () => void
   onClose: () => void
 }
@@ -93,6 +95,7 @@ export function NativeChatResumeToast({
   defaultExpanded = false,
   onResume,
   onOpen,
+  onDismiss,
   onDismissAll,
   onClose
 }: NativeChatResumeToastProps): React.JSX.Element {
@@ -152,6 +155,8 @@ export function NativeChatResumeToast({
     <section
       aria-labelledby={titleId}
       className="relative w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating"
+      // A dismissal shifts the report, so a double-click's second click can land on another action.
+      onClickCapture={(event) => event.detail > 1 && event.stopPropagation()}
     >
       <NoticeCloseButton
         label={t('auto.components.NativeChatResumeToast.close', 'Close')}
@@ -192,17 +197,17 @@ export function NativeChatResumeToast({
         )}
       </div>
       {hasList && (
-        <div id={listId} hidden={!expanded}>
-          {/* Mounted only while open, so a closed report over hundreds of agents renders no rows. */}
-          {expanded && (
-            <NativeChatResumeToastList
-              rows={listed}
-              rowName={rowName}
-              onOpen={onOpen}
-              onDismissAll={offering ? onDismissAll : undefined}
-            />
-          )}
-        </div>
+        <Collapse id={listId} open={expanded}>
+          {/* Mounted only while open or closing, so a closed report over hundreds of agents renders no rows. */}
+          <NativeChatResumeToastList
+            rows={listed}
+            rowName={rowName}
+            onOpen={onOpen}
+            // A dismissal waits for a resume in flight.
+            onDismiss={view.phase === 'resuming' ? undefined : onDismiss}
+            onDismissAll={offering ? onDismissAll : undefined}
+          />
+        </Collapse>
       )}
     </section>
   )
