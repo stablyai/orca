@@ -155,7 +155,7 @@ export function applyWslMoveMenuMove(
     return replaced(applyWslMoveMenuMove(moved, now), now)
   }
   // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
-  const record = withoutWslMoveNeedsAttention(moved)
+  const { lostMove: _settled, ...record } = withoutWslMoveNeedsAttention(moved)
   const { state } = record
   const choice =
     state.kind === 'parked' &&
@@ -214,6 +214,7 @@ export function applyWslMoveUserAction(
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
     oneMoreTryUsed: undefined,
+    lostMove: undefined,
     appVersion,
     answer:
       record.state.kind === 'distro-replaced'
