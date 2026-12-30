@@ -19321,8 +19321,6 @@
           "d34a2021c8": "제목 2",
           "abb5100a3d": "제목 1",
           "b462641ed2": "본문 텍스트",
-          "91a843fb43": "더 많은 블록",
-          "2cd9e0bbb3": "제목",
           "b05e14620d": "제목 4",
           "6bbf827ef5": "제목 5",
           "d1bbf9a835": "접을 수 있는 섹션"
@@ -20228,8 +20226,6 @@
             "3ccd29d771": "{{value0}} 프로필로 전환됨",
             "569bce8eb1": "생성",
             "bf648471c5": "만드는 중…",
-            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2_other": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다.",
             "zoom": "확대/축소",
             "zoomOut": "축소",
             "zoomIn": "확대",
@@ -20239,9 +20235,7 @@
             "appearanceLight": "밝게",
             "appearanceDark": "어둡게",
             "fitWidth": "너비에 맞춤",
-            "zoomPercent": "확대/축소 {{value0}}%",
-            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2_one": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다."
+            "zoomPercent": "확대/축소 {{value0}}%"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "AI에 첨부",

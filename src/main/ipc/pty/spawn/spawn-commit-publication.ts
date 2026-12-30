@@ -237,6 +237,9 @@ function publishCodexLaunch(input: PtySpawnCommitInput) {
         (home.reconcileSharedRuntimeAuth &&
           codexHomePathsEqual(codexHomeOfSpawn(state.spawnOptions) ?? null, home.codexHomePath)))
     args.resumeProviderSession = confirmed ? session : { ...session, transcriptPath: undefined }
+    if (confirmed && input.paneKey && args.launchAgent === 'codex' && !args.connectionId) {
+      state.deps.runtime?.parts.resume.recordCodexLaunch(input.paneKey, result, session)
+    }
     if (input.response.resumeProviderSession) {
       input.response.resumeProviderSession = args.resumeProviderSession
     }
