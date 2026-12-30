@@ -1,10 +1,10 @@
-import { isChatAppSource, refSourceOf } from '#shared/connectors/chat-app-registry'
 import { slackPlaceOfConversation } from '../../../../../shared/connectors/slack-place'
 import { cloudConversation } from '../../../../../shared/connectors/connector-cloud-contract'
 import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../../../../shared/connector-cloud-features'
 import {
   dispatchLocalConnectorAction,
   enforceScopedSource,
+  readsPlace,
   scopeCloudResponse,
   withWhyNotAsThem
 } from './connector-act-scope'
@@ -189,9 +189,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   const { turnFor, person, notAlone } = posts
     ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn) }
     : await whomReadIsFor(runtime, bot.id, sessionId, verifiedSessionId, turn)
-  // Only what reads names its person: `check --join` joins the channel.
-  const reads = verb === 'read' || verb === 'find' || (verb === 'check' && args.join !== true)
-  const turnPerson = reads ? turnPersonOf(person) : undefined
+  const turnPerson = readsPlace(verb, args) ? turnPersonOf(person) : undefined
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
@@ -233,12 +231,10 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       botName: bot.name
     })
   }
-  // Only a chat app reads as the person.
-  const app = source ?? (place ? refSourceOf(place) : null)
-  const readsAsThem = reads && app !== null && isChatAppSource(app)
   const scoped = withWhyNotAsThem(
     scopeCloudResponse(source, answer.value),
-    readsAsThem ? notAlone : undefined,
+    { source, verb, ref: place, args },
+    notAlone,
     conversation !== null
   )
   if (verb === 'post' && !scheduled && scoped.ok) {

@@ -350,9 +350,9 @@ describe('a card’s answer', () => {
       // There the app's own record says who asked.
       [afterCard, true, 'No.']
     ] as const) {
-      vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue({
-        replyTarget: () => (inThread ? target : null)
-      } as never)
+      const seam = { replyTarget: () => (inThread ? target : null) }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a read asks the seam only for its reply target.
+      vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue(seam as never)
       turns(RANGER_THREAD, runOf(made))
       refusal = 'not_reachable'
       // Whether or not there is such a channel.

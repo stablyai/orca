@@ -8,6 +8,7 @@ import type {
 import { isRefOf } from '#shared/connector-place-names'
 import {
   explicitRefSourceOf,
+  isChatAppSource,
   isLocalChatAppSource,
   refSourceOf,
   wrongSourceRefusal
@@ -78,14 +79,29 @@ type LocalCaller = { verifiedSessionId: string | undefined; turn?: BotActingTurn
 
 type ReadIsFor = Awaited<ReturnType<typeof whomReadIsFor>>
 
+type Asked = {
+  source: ConnectorSource | undefined
+  verb: ConnectorActionVerb
+  ref: string | undefined
+  args: ConnectorActionArgs
+}
+
+/** Only what reads is made as its person: `check --join` joins the channel. */
+export const readsPlace = (verb: ConnectorActionVerb, args: ConnectorActionArgs): boolean =>
+  verb === 'read' || verb === 'find' || (verb === 'check' && args.join !== true)
+
 /** A refused read, with why it wasn't made as the person it is for. In a conversation the app's own
  *  record says who asked, so there the refusal is about them. */
 export function withWhyNotAsThem(
   answer: ConnectorActionResponse,
+  { source, verb, ref, args }: Asked,
   notAlone: ReadIsFor['notAlone'],
   answersConversation: boolean
 ): ConnectorActionResponse {
-  return !answer.ok && answer.refusal === 'not_reachable' && notAlone && !answersConversation
+  const refused = !answer.ok && answer.refusal === 'not_reachable' && readsPlace(verb, args)
+  // Only a chat app reads as the person.
+  const app = source ?? (ref ? refSourceOf(ref) : null)
+  return refused && notAlone && !answersConversation && app && isChatAppSource(app)
     ? { ...answer, message: `${answer.message} ${whyNotAsThem(notAlone)}` }
     : answer
 }
@@ -110,14 +126,7 @@ function localReadIsFor(
 
 /** Dispatches a local desktop connector action without requiring Orca Cloud, or returns null for cloud sources. */
 export async function dispatchLocalConnectorAction(
-  input: {
-    bot: Bot
-    sessionId: string
-    source: ConnectorSource | undefined
-    verb: ConnectorActionVerb
-    ref: string | undefined
-    args: ConnectorActionArgs
-  },
+  input: Asked & { bot: Bot; sessionId: string },
   context: RpcContext,
   caller: LocalCaller
 ): Promise<ConnectorActionResponse | null> {
@@ -165,5 +174,5 @@ export async function dispatchLocalConnectorAction(
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  return withWhyNotAsThem(answer, read?.notAlone, target !== null)
+  return withWhyNotAsThem(answer, input, read?.notAlone, target !== null)
 }
