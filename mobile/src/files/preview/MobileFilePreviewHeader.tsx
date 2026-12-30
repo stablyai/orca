@@ -73,7 +73,7 @@ export function MobileFilePreviewHeader({
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
-  const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
+  const previewSwitch = previewSourceSwitchLabels(preview, editing, t, displayPath)
   const typing = useJustUncovered(useKeyboardOcclusion() > 0 && editing)
 
   return (

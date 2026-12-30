@@ -2,19 +2,34 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
+import type { ListRows } from '../../components/motion/list-moves'
+import { ListMoves, ListMovesRow } from '../../components/motion/ListMoves'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
+import { useListTouched } from './use-list-touched'
 import { useSteadyEntries } from './use-steady-entries'
-import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { newTaskTabLists, useTaskListPlace, type TaskTabLists } from './use-task-list-place'
 
-// Within a row's height of the top, new rows above are in sight.
-const AT_TOP = 40
 const entryKey = (entry: TaskListEntry) => entry.key
+
+type TasksListProps = {
+  model: ConnectionPresentationModel
+  bottomBarHeight: number
+  tabLists: TaskTabLists
+}
+
+type Waiting = {
+  /** A waiting list loads no more: its next page belongs to the list that comes back. */
+  paused?: boolean
+  /** Counts the times the full list came back as a new one, at its top. */
+  restarts?: number
+}
 
 function listHeading(model: ConnectionPresentationModel): string {
   const { t, taskState, tasksView } = model
@@ -45,21 +60,10 @@ function Heading({ title, count, first }: { title: string; count?: number; first
   )
 }
 
-type TasksListProps = {
-  model: ConnectionPresentationModel
-  bottomBarHeight: number
-}
-
-type Waiting = {
-  /** A waiting list loads no more: its next page belongs to the list that comes back. */
-  paused?: boolean
-  /** Counts the times the full list came back as a new one, at its top. */
-  restarts?: number
-}
-
-// Another tab, order or filter is another list, which starts at its top.
+// Another order or filter is another list, which starts at its top.
 const listIdOf = (model: ConnectionPresentationModel): string =>
   [
+    model.hostId,
     model.tasksView,
     model.taskState,
     model.taskSort,
@@ -75,6 +79,8 @@ const listIdOf = (model: ConnectionPresentationModel): string =>
 export function MobileTasksList(props: TasksListProps) {
   const { model } = props
   const searching = model.searchText !== ''
+  // A search is a list of its own, so it leaves the tab's place alone.
+  const [searchPlaces] = useState(() => newTaskTabLists().places)
   // The full list waits as it was behind its search, then until GitHub's rows for it are back.
   const [waits, setWaits] = useState(false)
   const [restarts, setRestarts] = useState(0)
@@ -95,7 +101,7 @@ export function MobileTasksList(props: TasksListProps) {
   const nextWaits = searching || (waits && resumes && model.githubListPending)
   if (nextWaits !== waits) {
     setWaits(nextWaits)
-    if (!nextWaits && !resumes) {
+    if (!nextWaits && full && !resumes) {
       setRestarts(restarts + 1)
     }
   }
@@ -121,42 +127,49 @@ export function MobileTasksList(props: TasksListProps) {
           />
         </View>
       ) : null}
-      {searching ? <Tasks {...props} /> : null}
+      {searching ? (
+        <Tasks {...props} tabLists={{ places: searchPlaces, toTop: props.tabLists.toTop }} />
+      ) : null}
     </View>
   )
 }
 
-function Tasks({ model, bottomBarHeight, paused, restarts = 0 }: TasksListProps & Waiting) {
+function Tasks({ restarts = 0, ...props }: TasksListProps & Waiting) {
+  const { model, bottomBarHeight } = props
   const listState = renderMobileTasksListState(
     model,
     model.displayedEntries.length,
     bottomBarHeight
   )
-  return (
-    listState ?? (
-      <TaskRows
-        key={[listIdOf(model), model.searchText, restarts].join('\n')}
-        model={model}
-        bottomBarHeight={bottomBarHeight}
-        paused={paused}
-      />
-    )
-  )
+  if (listState) {
+    return listState
+  }
+  const listId = [listIdOf(model), model.searchText, restarts].join('\n')
+  return <TaskRows key={listId} {...props} listId={listId} />
 }
 
-function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) {
+function TaskRows({
+  model,
+  bottomBarHeight,
+  tabLists,
+  paused,
+  listId
+}: TasksListProps & Pick<Waiting, 'paused'> & { listId: string }) {
   const styles = useThemedStyles(stylesSheet)
   const {
     colorScheme,
     colors,
+    connState,
     githubCanLoadUncountedNextPage,
     githubCanRetryPage,
     githubCanShowPagination,
+    githubListPending,
     githubPages,
     githubPaginationLoading,
     githubTotalPages,
     handleGitHubPageChange,
     insets,
+    keptListPending,
     listsGitHub,
     loadMoreTaskStreams,
     loading,
@@ -171,18 +184,30 @@ function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) 
     streamsHasMore,
     streamsLoadingMore,
     streamsReading,
+    streamsSettled,
     taskSort,
     taskUiReady,
     tasksView,
     workspaceFor
   } = model
-  const [scrolled, setScrolled] = useState(false)
+  const [rows] = useState<ListRows>(() => new Map())
+  const place = useTaskListPlace({
+    tabLists,
+    tab: tasksView,
+    listId,
+    entries: model.displayedEntries,
+    filling:
+      githubListPending ||
+      (listsGitHub && keptListPending) ||
+      (connState === 'connected' && !streamsSettled)
+  })
+  const { touched, touchProps, keepTouched } = useListTouched()
   const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
   const admitForYouPages = tasksView === 'for-you'
   // Keep steady-anchor tracking on the watermarked list so kept older rows at the tail never block new pages.
   const steadyBaseEntries = useSteadyEntries(
     model.steadyBaseEntries,
-    scrolled,
+    { scrolled: place.scrolled, touched },
     admitRepoSortPages
       ? {
           admitGitHubPage: githubPaginationLoading && !refreshing && !loading,
@@ -195,13 +220,17 @@ function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) 
           }
         : undefined
   )
-  const displayedEntries = useMemo(
-    () =>
-      model.keptOtherEntries.length === 0
-        ? steadyBaseEntries
-        : [...steadyBaseEntries, ...model.keptOtherEntries],
-    [model.keptOtherEntries, steadyBaseEntries]
-  )
+  const displayedEntries = useMemo(() => {
+    if (model.keptOtherEntries.length === 0) {
+      return steadyBaseEntries
+    }
+    // A touched list still holds rows that have since become kept ones.
+    const steady = new Set(steadyBaseEntries.map(entryKey))
+    return [
+      ...steadyBaseEntries,
+      ...model.keptOtherEntries.filter((entry) => !steady.has(entry.key))
+    ]
+  }, [model.keptOtherEntries, steadyBaseEntries])
   const openItem = useCallback(
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
@@ -218,18 +247,21 @@ function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) 
     [colorScheme, workspaceFor, openItem]
   )
   const renderEntry = useCallback(
-    ({ item: entry, index }: { item: TaskListEntry; index: number }) =>
-      entry.type === 'section' ? (
-        <Heading title={entry.label} count={entry.count} first={index === 0} />
-      ) : (
-        <TaskListRow
-          item={entry.item}
-          section={entry.section}
-          workspace={workspaceFor(entry.item)}
-          onPress={openItem}
-        />
-      ),
-    [openItem, workspaceFor]
+    ({ item: entry, index }: { item: TaskListEntry; index: number }) => (
+      <ListMovesRow id={entry.key} rows={rows}>
+        {entry.type === 'section' ? (
+          <Heading title={entry.label} count={entry.count} first={index === 0} />
+        ) : (
+          <TaskListRow
+            item={entry.item}
+            section={entry.section}
+            workspace={workspaceFor(entry.item)}
+            onPress={openItem}
+          />
+        )}
+      </ListMovesRow>
+    ),
+    [openItem, rows, workspaceFor]
   )
   const canLoadMoreGitHub =
     listsGitHub &&
@@ -260,54 +292,69 @@ function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) 
         !loading &&
         !refreshing)
   return (
-    <FlatList
-      onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > AT_TOP)}
-      scrollEventThrottle={100}
-      {...dragDismissesKeyboard()}
-      data={displayedEntries}
-      extraData={extraData}
-      keyExtractor={entryKey}
-      contentContainerStyle={{
-        paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
+    <View
+      style={styles.list}
+      {...touchProps}
+      onTouchStart={() => {
+        place.stopRestoring()
+        touchProps.onTouchStart()
       }}
-      ListHeaderComponent={
-        displayedEntries[0]?.type === 'section' ? undefined : (
-          <Heading title={listHeading(model)} first />
-        )
-      }
-      refreshControl={<RefreshControl refreshing={pullingTasks} onRefresh={pullTasks} />}
-      onEndReached={
-        canLoadMore
-          ? () =>
-              void (listsGitHub
-                ? handleGitHubPageChange(githubPages.length)
-                : loadMoreTaskStreams())
-          : undefined
-      }
-      onEndReachedThreshold={0.5}
-      ListFooterComponent={
-        paginationLoading ? (
-          <View style={styles.footer}>
-            <ActivityIndicator size="small" color={colors.textMuted} />
-          </View>
-        ) : canRetryPage ? (
-          <View style={styles.footer}>
-            <MobileStateButton
-              label={model.t('common.retry', 'Retry')}
-              onPress={() => void (listsGitHub ? retryGitHubPage() : retryLoadMoreTaskStreams())}
-            />
-          </View>
-        ) : canLoadMoreStreams ? (
-          <View style={styles.footer}>
-            <MobileStateButton
-              label={model.t('tasks.providerItemList.showMore', 'Show more')}
-              onPress={() => void loadMoreTaskStreams()}
-            />
-          </View>
-        ) : undefined
-      }
-      renderItem={renderEntry}
-    />
+    >
+      <FlatList
+        ref={place.list}
+        initialNumToRender={place.initialNumToRender}
+        onScroll={(event) => {
+          keepTouched()
+          place.onScroll(event)
+        }}
+        scrollEventThrottle={100}
+        {...dragDismissesKeyboard()}
+        data={displayedEntries}
+        extraData={extraData}
+        keyExtractor={entryKey}
+        contentContainerStyle={{
+          paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
+        }}
+        ListHeaderComponent={
+          displayedEntries[0]?.type === 'section' ? undefined : (
+            <Heading title={listHeading(model)} first />
+          )
+        }
+        refreshControl={<RefreshControl refreshing={pullingTasks} onRefresh={pullTasks} />}
+        onEndReached={
+          canLoadMore
+            ? () =>
+                void (listsGitHub
+                  ? handleGitHubPageChange(githubPages.length)
+                  : loadMoreTaskStreams())
+            : undefined
+        }
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          paginationLoading ? (
+            <View style={styles.footer}>
+              <ActivityIndicator size="small" color={colors.textMuted} />
+            </View>
+          ) : canRetryPage ? (
+            <View style={styles.footer}>
+              <MobileStateButton
+                label={model.t('common.retry', 'Retry')}
+                onPress={() => void (listsGitHub ? retryGitHubPage() : retryLoadMoreTaskStreams())}
+              />
+            </View>
+          ) : canLoadMoreStreams ? (
+            <View style={styles.footer}>
+              <MobileStateButton
+                label={model.t('tasks.providerItemList.showMore', 'Show more')}
+                onPress={() => void loadMoreTaskStreams()}
+              />
+            </View>
+          ) : undefined
+        }
+        renderItem={renderEntry}
+      />
+      <ListMoves rows={rows} data={displayedEntries} still={place.restoring} />
+    </View>
   )
 }
 
@@ -317,6 +364,7 @@ const styles = StyleSheet.create({
 })
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  list: { flex: 1 },
   heading: {
     flexDirection: 'row',
     alignItems: 'baseline',

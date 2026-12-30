@@ -13,6 +13,8 @@ import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
 import { SearchScroll } from '../components/list/SearchScroll'
 import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
+import { scrollListToTop } from '../components/list/scroll-to-top'
+import { useTabPlaces } from '../components/list/use-tab-places'
 import {
   AutomationCatalogNotes,
   AutomationNewButton,
@@ -109,6 +111,12 @@ export function AutomationManager(props: {
   const runFilters = useAutomationRunFilters(catalog.rows)
   const listSearch = useAutomationListSearch(catalog, tab)
   const list = useRef<ScrollViewInstance>(null)
+  const { outcome, query } = runFilters
+  const tabPlaces = useTabPlaces(
+    list,
+    tab,
+    tab === 'runs' ? JSON.stringify([runFilters.scope, outcome, query]) : listSearch.query
+  )
   const toast = useTransientToast()
   const insets = useSafeAreaInsets()
   const startRun = useStartOnRun(
@@ -268,7 +276,11 @@ export function AutomationManager(props: {
   const tabs = onLeave ? null : (
     <AutomationTabs
       selected={tab}
-      onSelect={(next) => leaveThrough(props.leaveGuard, () => setTab(next))}
+      onSelect={(next) =>
+        next === tab
+          ? scrollListToTop(list.current)
+          : leaveThrough(props.leaveGuard, () => setTab(next))
+      }
       disabled={catalog.busy}
     />
   )
@@ -306,6 +318,7 @@ export function AutomationManager(props: {
       {header(listBar)}
       <ScrollView
         ref={list}
+        {...tabPlaces}
         style={styles.screen}
         contentContainerStyle={[styles.grouped, covered !== null && { paddingBottom: covered }]}
         keyboardShouldPersistTaps="handled"

@@ -51,6 +51,8 @@ export function MobileHomeWorkspaceList(props: {
   lineageScopeOf: (row: Worktree) => MobileLineageScope | undefined
   /** The computer a Simple row names; null when the list spans only one. */
   computerTitle: (row: Worktree) => string | null
+  /** Its computer isn't answering: the row is as last read, and only opens. */
+  isAway: (row: Worktree) => boolean
 }) {
   const styles = useThemedStyles(hostScreenStylesSheet)
   const colorScheme = useMobileColorScheme()
@@ -65,7 +67,7 @@ export function MobileHomeWorkspaceList(props: {
       }),
     [view.worktreeCardProperties, view.compactWorktreeCards, view.newCardStyle]
   )
-  const { computerOf } = props
+  const { computerOf, isAway } = props
   const openBotRow = useCallback(
     (row: Worktree, paneKey?: string) => onOpen(row, computerOf(row), paneKey),
     [onOpen, computerOf]
@@ -75,9 +77,9 @@ export function MobileHomeWorkspaceList(props: {
     ({ item: { row, view: rowView } }: { item: WorkspaceListItem }) => (
       <WorktreeListRow
         item={row}
-        view={rowView}
+        view={isAway(row) ? { ...rowView, dimmed: true } : rowView}
         isReadOnly={false}
-        status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+        status={!isAway(row) && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
         repoColor={
           repoLookById.get(homeRepoKey(computerOf(row) ?? '', row.repoId))?.color ??
           DEFAULT_REPO_BADGE_COLOR
@@ -88,13 +90,14 @@ export function MobileHomeWorkspaceList(props: {
         agentActivityDisplayMode={view.agentActivityDisplayMode}
         onPress={openBotRow}
         onAgentPress={openBotRow}
-        statusLive
+        statusLive={!isAway(row)}
         onToggleLineage={searching ? ignoreToggle : onToggleLineage}
       />
     ),
     [
       repoLookById,
       computerOf,
+      isAway,
       groupByRepo,
       cardDetails,
       view.agentActivityDisplayMode,
@@ -111,6 +114,7 @@ export function MobileHomeWorkspaceList(props: {
     searching,
     computerOf,
     computerTitle: props.computerTitle,
+    isAway: props.isAway,
     groupByRepo,
     onOpen,
     onOpenMenu: props.onOpenMenu,
