@@ -49,16 +49,15 @@ export function getRepoLocalPathOpenOwner(
 
 function evaluateCandidate(candidate: Repo): RepoFolderOpenTarget {
   const owner = getRepoLocalPathOpenOwner(candidate)
-  const trimmedPath = candidate.path.trim()
   if (
-    !trimmedPath ||
+    candidate.path.trim().length === 0 ||
     owner === 'unresolved' ||
     isWebClientLocation() ||
     isRevealOrEditorOpenBlocked(owner)
   ) {
     return { blocked: true, repo: candidate, owner, path: candidate.path }
   }
-  return { blocked: false, repo: candidate, owner, path: trimmedPath }
+  return { blocked: false, repo: candidate, owner, path: candidate.path }
 }
 
 /**

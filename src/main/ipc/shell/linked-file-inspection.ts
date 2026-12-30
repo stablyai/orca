@@ -1,6 +1,10 @@
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { classifyLinkedFile, type LinkedFileAction } from './launchable-file-type'
+import {
+  classifyLinkedFile,
+  isLaunchableDirectoryBundleName,
+  type LinkedFileAction
+} from './launchable-file-type'
 
 const HEAD_BYTES = 4096
 const MAX_SYMLINK_HOPS = 32
@@ -26,6 +30,40 @@ async function readHead(pathValue: string): Promise<Uint8Array> {
     return buffer.subarray(0, bytesRead)
   } finally {
     await handle.close()
+  }
+}
+
+async function collectDirectoryNames(pathValue: string): Promise<string[] | null> {
+  const names = [pathValue]
+  let current = pathValue
+  for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
+    let linkStats: Awaited<ReturnType<typeof lstat>>
+    try {
+      linkStats = await lstat(current)
+    } catch {
+      return names
+    }
+    if (!linkStats.isSymbolicLink()) {
+      const resolved = await realpath(pathValue).catch(() => current)
+      names.push(resolved)
+      return names
+    }
+    current = resolve(dirname(current), await readlink(current))
+    names.push(current)
+  }
+  return null
+}
+
+/** True when a directory or its symlink target is an OS-launchable bundle; fails closed on symlink loops or errors. */
+export async function isLaunchableDirectoryBundle(
+  pathValue: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  try {
+    const names = await collectDirectoryNames(pathValue)
+    return names === null ? true : isLaunchableDirectoryBundleName(names, platform)
+  } catch {
+    return true
   }
 }
 

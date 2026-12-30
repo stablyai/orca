@@ -1,6 +1,8 @@
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 import type * as BackgroundDistroGate from '../../wsl/discovery/wsl-background-distro-gate'
+import type * as LinkedFileInspection from './linked-file-inspection'
 
 const { inspectLinkedFile, launch, openPath, reveal, running, runProcess, statWithoutArchiveLock } =
   vi.hoisted(() => ({
@@ -39,7 +41,10 @@ vi.mock('../../external-editors/external-editor-launch', async (importOriginal) 
   ...(await importOriginal<object>()),
   launchExternalEditor: launch
 }))
-vi.mock('./linked-file-inspection', () => ({ inspectLinkedFile }))
+vi.mock('./linked-file-inspection', async (importOriginal) => ({
+  ...(await importOriginal<typeof LinkedFileInspection>()),
+  inspectLinkedFile
+}))
 vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   ...(await importOriginal<typeof AsarTransparentFs>()),
   statWithoutArchiveLock
@@ -154,7 +159,8 @@ it('opens a WSL project directory directly via shell.openPath using its Windows 
 })
 
 it('refuses shell:openDirectory for non-directory files and remote hosts', async () => {
-  await expect(invoke('shell:openDirectory', 'C:\\App\\file.txt', 'local')).resolves.toEqual({
+  const localFile = resolve('App', 'file.txt')
+  await expect(invoke('shell:openDirectory', localFile, 'local')).resolves.toEqual({
     ok: false,
     reason: 'not-found'
   })
@@ -165,12 +171,22 @@ it('refuses shell:openDirectory for non-directory files and remote hosts', async
   expect(openPath).not.toHaveBeenCalled()
 })
 
-it('reveals launchable bundle directories instead of executing them in shell:openDirectory', async () => {
+it('opens ordinary dotted directories like project.ts directly via shell.openPath', async () => {
   statWithoutArchiveLock.mockResolvedValue({ isFile: () => false, isDirectory: () => true })
-  inspectLinkedFile.mockResolvedValue('reveal')
-  await expect(invoke('shell:openDirectory', 'C:\\Apps\\Demo.app', 'local')).resolves.toEqual({
+  const dottedDir = resolve('code', 'project.ts')
+  await expect(invoke('shell:openDirectory', dottedDir, 'local')).resolves.toEqual({
     ok: true
   })
-  expect(reveal).toHaveBeenCalledWith('C:\\Apps\\Demo.app')
+  expect(openPath).toHaveBeenCalledWith(dottedDir)
+  expect(reveal).not.toHaveBeenCalled()
+})
+
+it('reveals launchable bundle directories instead of executing them in shell:openDirectory', async () => {
+  statWithoutArchiveLock.mockResolvedValue({ isFile: () => false, isDirectory: () => true })
+  const bundleDir = resolve('Apps', 'Demo.app')
+  await expect(invoke('shell:openDirectory', bundleDir, 'local')).resolves.toEqual({
+    ok: true
+  })
+  expect(reveal).toHaveBeenCalledWith(bundleDir)
   expect(openPath).not.toHaveBeenCalled()
 })

@@ -2,7 +2,7 @@ import { shell } from 'electron'
 import type { ShellOpenLocalPathResult } from '#shared/shell/opening/shell-open-types'
 import { openPathWithSystemDefault } from '../../system-default-open-path'
 import { wslMountedDriveEntryPath } from '../../wsl/filesystem/wsl-mounted-drive-path'
-import { inspectLinkedFile } from './linked-file-inspection'
+import { isLaunchableDirectoryBundle } from './linked-file-inspection'
 import type { ShellCorePort } from './shell-core-port'
 import { resolveOwnedPathTarget } from './shell-owned-path-target'
 
@@ -42,8 +42,7 @@ export async function openDirectoryInFileManager(
   }
   try {
     // Bundles such as `.app` or `.pkg` are directories the OS launches; reveal them instead of running.
-    const action = await inspectLinkedFile(target.path)
-    if (action !== 'open') {
+    if (await isLaunchableDirectoryBundle(target.path)) {
       shell.showItemInFolder(target.path)
       return { ok: true }
     }

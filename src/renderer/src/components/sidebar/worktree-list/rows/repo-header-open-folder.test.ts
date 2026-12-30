@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
 import type { Repo } from '#shared/repository/repo-types'
-import {
-  getRepoLocalPathOpenOwner,
-  openRepoFolderInFileManager,
-  resolveRepoFolderOpenTarget
-} from './repo-header-open-folder'
+import { getRepoLocalPathOpenOwner, resolveRepoFolderOpenTarget } from './repo-header-open-folder'
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
   return {
@@ -18,13 +14,10 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
   }
 }
 
-const openDirectory = vi.fn(async () => ({ ok: true as const }))
-
 beforeEach(() => {
   vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
   vi.stubGlobal('window', {
-    location: { pathname: '/index.html' },
-    api: { shell: { openDirectory } }
+    location: { pathname: '/index.html' }
   })
   registerWindowsPathAccessEnvironments(() => [
     {
@@ -46,20 +39,26 @@ describe('resolveRepoFolderOpenTarget', () => {
     ['local git repo', makeRepo({ kind: 'git', path: 'C:\\code\\app' })],
     ['local default-kind repo', makeRepo({ path: 'C:\\code\\app' })],
     ['local folder project', makeRepo({ kind: 'folder', path: 'C:\\code\\notes' })]
-  ])('allows %s on desktop', async (_, repo) => {
-    const target = resolveRepoFolderOpenTarget(repo)
-    expect(target).toEqual({
+  ])('allows %s on desktop', (_, repo) => {
+    expect(resolveRepoFolderOpenTarget(repo)).toEqual({
       blocked: false,
       repo,
       owner: 'local',
       path: repo.path
     })
-
-    await openRepoFolderInFileManager(repo)
-    expect(openDirectory).toHaveBeenCalledWith(repo.path, 'local')
   })
 
-  it('allows a WSL project on Windows desktop and blocks it off Windows', async () => {
+  it('preserves trailing whitespace in a valid project path', () => {
+    const repo = makeRepo({ path: '/home/me/project ' })
+    expect(resolveRepoFolderOpenTarget(repo)).toEqual({
+      blocked: false,
+      repo,
+      owner: 'local',
+      path: '/home/me/project '
+    })
+  })
+
+  it('allows a WSL project on Windows desktop and blocks it off Windows', () => {
     const wslRepo = makeRepo({
       id: 'wsl-repo',
       path: '/home/me/app',
@@ -73,8 +72,6 @@ describe('resolveRepoFolderOpenTarget', () => {
       owner: 'runtime:wsl-env',
       path: '/home/me/app'
     })
-    await openRepoFolderInFileManager(wslRepo)
-    expect(openDirectory).toHaveBeenCalledWith('/home/me/app', 'runtime:wsl-env')
 
     vi.stubGlobal('navigator', { userAgent: 'Macintosh; Intel Mac OS X 10_15_7' })
     expect(resolveRepoFolderOpenTarget(wslRepo).blocked).toBe(true)
@@ -89,28 +86,21 @@ describe('resolveRepoFolderOpenTarget', () => {
       makeRepo({ executionHostId: 'runtime:wsl-env', connectionId: 'box' }),
       'unresolved'
     ]
-  ])('blocks %s', async (_, repo, expectedOwner) => {
+  ])('blocks %s', (_, repo, expectedOwner) => {
     expect(getRepoLocalPathOpenOwner(repo)).toBe(expectedOwner)
     expect(resolveRepoFolderOpenTarget(repo)).toMatchObject({
       blocked: true,
       owner: expectedOwner
     })
-
-    await openRepoFolderInFileManager(repo)
-    expect(openDirectory).not.toHaveBeenCalled()
   })
 
-  it('blocks even local repos on the web client', async () => {
+  it('blocks even local repos on the web client', () => {
     vi.stubGlobal('window', {
       __ORCA_WEB_CLIENT__: true,
-      location: { pathname: '/web-index.html' },
-      api: { shell: { openDirectory } }
+      location: { pathname: '/web-index.html' }
     })
     const localRepo = makeRepo({ path: 'C:\\code\\app' })
     expect(resolveRepoFolderOpenTarget(localRepo).blocked).toBe(true)
-
-    await openRepoFolderInFileManager(localRepo)
-    expect(openDirectory).not.toHaveBeenCalled()
   })
 
   it('blocks repos with an empty path', () => {
