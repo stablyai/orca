@@ -13,6 +13,7 @@ import { findAntigravitySessionTranscript } from '../../antigravity/transcripts/
 import { getAntigravityAccountService } from '../../antigravity/accounts/native-account-host'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
+import { supportsInactiveAntigravityUsageOnPlatform } from '../../rate-limits/providers/antigravity/antigravity-usage-command'
 import { resolveAntigravityHostHome } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { antigravityHostAccountHome } from '../../antigravity/acp/antigravity-host-acp'
 import type { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
@@ -315,7 +316,7 @@ async function recheckBlockedAccounts(
   deps: Parameters<typeof switchAntigravityAfterLimit>[1]
 ) {
   if (
-    process.platform !== 'linux' ||
+    !supportsInactiveAntigravityUsageOnPlatform(process.platform, true) ||
     trigger.onward ||
     trigger.cut.switchOnly ||
     cacheOnly ||

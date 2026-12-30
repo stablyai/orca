@@ -1,3 +1,4 @@
+import { harness as nativeHarness } from '../../antigravity/accounts/native-account-test-fixtures'
 import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import { agyCooldownKey } from '../../antigravity/accounts/agy-quota-group'
 import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
@@ -450,9 +451,19 @@ vi.mock(
   })
 )
 
-it
-  .runIf(process.platform === 'linux')
-  .each(['room', 'removed', 'timeout', 'menu', 'terminal-menu', 'full'])(
+const recheckCases = [
+  'room',
+  'removed',
+  'timeout',
+  'menu',
+  'terminal-menu',
+  'full',
+  'darwin',
+  'win32',
+  'old-agy'
+]
+
+it.runIf(process.platform === 'linux').each(recheckCases)(
   'rechecks blocked Antigravity backups in order before giving up (%s)',
   async (mode) => {
     const root = mkdtempSync(join(tmpdir(), 'agy-last-check-'))
@@ -478,12 +489,32 @@ it
       h.settings().accountFallbackCooldowns = {
         antigravity: mode === 'menu' ? { [keys[1]]: marks[keys[1]] } : marks
       }
+      const platform =
+        mode === 'win32' ? 'win32' : mode === 'darwin' || mode === 'old-agy' ? 'darwin' : 'linux'
+      const isolated = platform !== 'linux'
+      if (isolated) {
+        // The platform under test cannot use the fixture host's filesystem permissions.
+        const native = nativeHarness(SOURCE)
+        h.service['backend'].read = native.backend.read
+        h.service['backend'].write = async (contents, expected, beforeWrite) => {
+          beforeWrite?.()
+          await native.backend.write(contents, expected)
+        }
+        const arch = platform === 'win32' ? 'x64' : 'arm64'
+        vi.stubGlobal(
+          'process',
+          Object.create(process, { platform: { value: platform }, arch: { value: arch } })
+        )
+      }
       vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
         homePath: root,
         env: {},
-        platform: 'linux',
+        platform,
         run: vi.fn(),
-        verifyVersion: async () => ({ supported: true, version: '1.6.5' })
+        verifyVersion: async () => ({
+          supported: true,
+          version: mode === 'old-agy' ? '1.6.4' : '1.6.5'
+        })
       })
       const seen: string[] = []
       let menu: Promise<void> | undefined
@@ -525,6 +556,11 @@ it
           }
         }
       })
+      if (isolated) {
+        await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen()
+        await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen(true)
+        expect(seen).toEqual([])
+      }
       const chatCut = await h.makeCut('limit', 'a', 'gemini-4-neon-high')
       const cut =
         mode === 'terminal-menu'
@@ -555,6 +591,22 @@ it
       finish.resolve()
       await pass
       await menu
+      if (isolated) {
+        if (mode === 'old-agy') {
+          expect(seen).toEqual([])
+          expect(result).toMatchObject({ reread: 'no_help' })
+          return
+        }
+        expect(h.vault().selectedAccountId).toBe('c')
+        expect(seen).toEqual(['c'])
+        expect(result).toMatchObject({ reread: 'helped', movedTo: 'c@example.invalid' })
+        const c = h.vault().accounts.find((a) => a.id === 'c')!
+        const reading = c.usage![0]
+        expect(reading.source).toBe('active')
+        const old = { ...c, usage: [{ ...reading, source: 'inactive' as const }] }
+        expect(storedAntigravityReading(old, reading.target, 'darwin')).toBeNull()
+        return
+      }
       if (mode === 'room' || mode === 'terminal-menu') {
         expect(result).toMatchObject({
           reread: 'helped',
@@ -583,74 +635,6 @@ it
       expect(h.rateLimits!.readOtherAccounts('antigravity', new Set(['b']))).toBeUndefined()
     } finally {
       finish.resolve()
-      vi.unstubAllEnvs()
-      stopAgyHarnessRateLimits()
-      vi.mocked(prepareHostAntigravityRunner).mockReset()
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockReset()
-      rmSync(root, { recursive: true, force: true })
-    }
-  }
-)
-
-it.each([
-  ['darwin', 'arm64'],
-  ['win32', 'x64']
-] as const)(
-  'only a switch can replace unverified Antigravity usage on %s',
-  async (platform, arch) => {
-    const root = mkdtempSync(join(tmpdir(), 'agy-check-'))
-    installFakeAppEnvironment({ getPath: () => root })
-    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
-    try {
-      const h = await createAgyHarness(root, {
-        withRateLimits: true,
-        accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
-      })
-      const target = { runtime: 'host', wslDistro: null } as const
-      const account = () => h.vault().accounts[1]
-      const limits = {
-        provider: 'antigravity',
-        session: null,
-        weekly: null,
-        status: 'ok',
-        error: null,
-        updatedAt: NOW
-      } as const
-      account().usage = [
-        { target, rateLimits: { ...limits, updatedAt: NOW - HOUR }, source: 'inactive' }
-      ]
-      vi.stubGlobal(
-        'process',
-        Object.create(process, { platform: { value: platform }, arch: { value: arch } })
-      )
-      let version = '1.6.4'
-      vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
-        homePath: root,
-        env: {},
-        platform,
-        run: vi.fn(),
-        verifyVersion: async () => ({ supported: true, version })
-      })
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue({ kind: 'ok', limits })
-      const read = () =>
-        h.rateLimits!.readOtherAccounts('antigravity', new Set(['b']), {
-          enough: () => true,
-          expired: () => false,
-          switchEnded: async () => {}
-        })
-      vi.useFakeTimers({ now: NOW })
-      await read()
-      expect(account().usage?.[0].rateLimits.updatedAt).toBe(NOW - HOUR)
-      version = '1.6.5'
-      vi.setSystemTime(NOW + HOUR)
-      await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen()
-      await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen(true)
-      expect(storedAntigravityReading(account(), target, 'darwin')).toBeNull()
-      await read()
-      expect(storedAntigravityReading(account(), target)?.updatedAt).toBe(NOW)
-      expect(account().usage?.[0].source).toBe('active')
-    } finally {
-      vi.useRealTimers()
       vi.unstubAllGlobals()
       vi.unstubAllEnvs()
       stopAgyHarnessRateLimits()
