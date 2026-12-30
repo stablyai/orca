@@ -1,3 +1,9 @@
+import {
+  CYCLE_MS,
+  FRAME_COUNT,
+  GRID_COLUMNS,
+  GRID_ROWS
+} from '../../../../src/shared/agent-status/presentation/agent-working-braille'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TextStyle } from 'react-native'
 import type { WorkingMotion } from './use-working-motion'
@@ -27,7 +33,7 @@ function useElementLoop(
     // The chat footer stays mounted while reading older messages. Resume on the shared phase.
     let observer: IntersectionObserver | undefined
     if (
-      (keyframes === PULSE || keyframes === SHIMMER) &&
+      (keyframes === BRAILLE || keyframes === PULSE || keyframes === SHIMMER) &&
       typeof IntersectionObserver === 'function'
     ) {
       observer = new IntersectionObserver((entries) => {
@@ -68,6 +74,17 @@ const SWEEP_TIMING: KeyframeAnimationOptions = {
 
 export function useWorkingRingRotation(active: boolean): WorkingMotion<never> {
   return { ref: useElementLoop(active, SPIN, SPIN_TIMING), style: undefined }
+}
+
+const BRAILLE: Keyframe[] = Array.from({ length: FRAME_COUNT }, (_, index) => ({
+  offset: index / FRAME_COUNT,
+  transform: `translate(${(-100 * (index % GRID_COLUMNS)) / GRID_COLUMNS}%, ${(-100 * Math.floor(index / GRID_COLUMNS)) / GRID_ROWS}%)`,
+  easing: 'step-end'
+}))
+const BRAILLE_TIMING: KeyframeAnimationOptions = { duration: CYCLE_MS }
+
+export function useWorkingBraille(active: boolean, _size: number): WorkingMotion<never> {
+  return { ref: useElementLoop(active, BRAILLE, BRAILLE_TIMING), style: undefined }
 }
 
 export function useWorkingPulse(active: boolean): WorkingMotion<never> {

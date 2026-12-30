@@ -41,15 +41,25 @@ export function filterRecordByKeys<T>(
   return filtered
 }
 
-export function mergeOwnedRecord<T>(
-  stored: Readonly<Record<string, T>> | undefined,
-  incoming: Readonly<Record<string, T>> | undefined,
-  isOwned: (key: string) => boolean,
-  onForeignRejected?: () => void,
-  omitIfUnchangedPatch?: boolean,
-  canDropStored?: (key: string) => boolean,
+type OwnedRecordMerge<T> = {
+  stored: Readonly<Record<string, T>> | undefined
+  incoming: Readonly<Record<string, T>> | undefined
+  isOwned: (key: string) => boolean
+  onForeignRejected?: () => void
+  omitIfUnchangedPatch?: boolean
+  canDropStored?: (key: string) => boolean
   mergeProtectedValue?: (storedValue: T, incomingValue: T) => T
-): Record<string, T> | undefined {
+}
+
+export function mergeOwnedRecord<T>({
+  stored,
+  incoming,
+  isOwned,
+  onForeignRejected,
+  omitIfUnchangedPatch,
+  canDropStored,
+  mergeProtectedValue
+}: OwnedRecordMerge<T>): Record<string, T> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
   }
@@ -145,18 +155,18 @@ export function mergeOwnedWorkspaceMaps({
     ) {
       return
     }
-    const merged = mergeOwnedRecord(
-      storedMap,
-      incomingMap ?? {},
+    const merged = mergeOwnedRecord({
+      stored: storedMap,
+      incoming: incomingMap ?? {},
       isOwned,
       onForeignRejected,
-      requireOwn,
+      omitIfUnchangedPatch: requireOwn,
       canDropStored,
-      canDropStored
+      mergeProtectedValue: canDropStored
         ? (storedValue, incomingValue) =>
             mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
         : undefined
-    )
+    })
     if (merged === undefined) {
       Reflect.deleteProperty(next, field)
     } else {

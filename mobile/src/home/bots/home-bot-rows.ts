@@ -238,7 +238,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
-      rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
+      rows.push(...keptRows(place, answer, entry, groups, lastActivity, input.now, input.t))
       if (entry.mode === 'offline') {
         nextTimeChangeAt = Math.min(nextTimeChangeAt, nextRowsAgeChangeAt(rows, first, input.now))
       }
