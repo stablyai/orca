@@ -84,8 +84,8 @@ async function startOrca(contentHash: string, consentFingerprint: string) {
   const load = async () => {
     await list.refresh().catch(() => undefined)
     await service.reconcileActivationState()
-    // ast-grep-ignore: test-no-real-time-wait -- a process that is not started tells nobody.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Asks for the process itself too: that ends when it runs or is refused.
+    await service.eventDelivery.ensureWorker(service.findValidPlugin(KEY)!).catch(() => undefined)
     return running
   }
   return { service, load, contentHash }
@@ -112,7 +112,7 @@ it('never runs a chat app plugin whose very files Orca has not checked', async (
 
 it('keeps a running plugin whatever is wrong with the list, also after a restart', async () => {
   const { contentHash, consentFingerprint } = await installChat()
-  const { load } = await startOrca(contentHash, consentFingerprint)
+  const { load, service } = await startOrca(contentHash, consentFingerprint)
   publish('2026-01-05T00:00:00Z', { contentHash })
   expect(await load()).toBe(1)
   const wrong: (() => void)[] = [
@@ -132,6 +132,7 @@ it('keeps a running plugin whatever is wrong with the list, also after a restart
     expect(await load()).toBe(1)
   }
   answer = () => new Response('gone', { status: 503 })
+  await service.dispose()
   const again = await startOrca(contentHash, consentFingerprint)
   expect(await again.load()).toBe(1)
 })
@@ -141,11 +142,17 @@ it.each([
   ['in words this Orca cannot read', { because: 1 }]
 ])('stops a version that Orca takes back %s', async (_name, withdrawn) => {
   const { contentHash, consentFingerprint } = await installChat()
-  const { load } = await startOrca(contentHash, consentFingerprint)
+  const { load, service } = await startOrca(contentHash, consentFingerprint)
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await load()).toBe(1)
   publish('2026-01-02T00:00:00Z', { contentHash, withdrawn })
   expect(await load()).toBe(0)
+  // A later list that forgets to say so.
+  publish('2026-01-03T00:00:00Z', { contentHash })
+  expect(await load()).toBe(0)
+  await service.dispose()
+  const again = await startOrca(contentHash, consentFingerprint)
+  expect(await again.load()).toBe(0)
 })
 
 it('installs a chat app plugin only once Orca has checked it, and any other as before', async () => {

@@ -123,7 +123,7 @@ export function devTargetParams(
 
 export function formatPluginRow(plugin: PluginHostListEntry): string {
   const tags = [plugin.execution, plugin.isDev ? 'dev' : null, plugin.official ? 'official' : null]
-  const why = plugin.error ?? plugin.blockedByKillList?.reason
+  const why = plugin.error ?? (plugin.chatApps?.length ? plugin.blockedByKillList?.reason : null)
   return `${plugin.pluginKey} ${plugin.version}  ${plugin.status}  ${tags.filter(Boolean).join(', ')}${why ? `\n  ${why}` : ''}`
 }
 

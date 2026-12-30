@@ -47,14 +47,17 @@ export function findApprovedChatApp(
   return entries.find(({ withdrawn }) => withdrawn) ?? entries[0] ?? null
 }
 
-/** `fetched`, and what only `current` has: an entry that is missing is a mistake in the list, and
- *  must not stop a plugin somebody uses. */
+/** `fetched`, with what it lacks from `current`. An entry that is missing is a mistake in the list and
+ *  must not stop a plugin somebody uses; a version taken back stays so, also when it says nothing. */
 export function mergeApprovedChatApps(
   current: ApprovedChatApps,
   fetched: ApprovedChatApps
 ): ApprovedChatApps {
-  const missing = current.plugins.filter(
-    ({ pluginKey, contentHash }) => !findApprovedChatApp(fetched, pluginKey, contentHash)
-  )
-  return { ...fetched, plugins: [...fetched.plugins, ...missing] }
+  const byFiles = new Map<string, ApprovedChatAppEntry>()
+  for (const entry of [...current.plugins, ...fetched.plugins]) {
+    const key = `${entry.pluginKey} ${entry.contentHash}`
+    const withdrawn = entry.withdrawn ?? byFiles.get(key)?.withdrawn
+    byFiles.set(key, withdrawn ? { ...entry, withdrawn } : entry)
+  }
+  return { ...fetched, plugins: [...byFiles.values()] }
 }
