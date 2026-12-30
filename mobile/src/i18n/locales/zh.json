@@ -3474,7 +3474,9 @@
         "runningInstancesCheckFailed": "无法检查是否有其他正在运行的 Orca 实例。Orca 将保持打开状态。请重试。如果检查持续失败，请关闭其他 Orca 实例和后台的 orca serve 服务器，然后退出 Orca 以在退出时安装更新。完成后再重新打开 Orca。",
         "serveRestartPrepareFailed": "无法准备受托管服务器的重启。Orca 将继续运行。",
         "serveNotSupervised": "此 orca serve 进程并非由支持更新的监控程序启动。请保持其运行，并通过对应的服务管理器更新 Orca。",
-        "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
+        "serveUpdateIncomplete": "服务器更新未完成：{{reason}}",
+        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
+        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查"
       }
     },
     "updateNotice": {
@@ -10799,5 +10801,9 @@
       "update": "需要更新",
       "waking": "唤醒中"
     }
+  },
+  "whatsNew": {
+    "title": "新功能",
+    "page": "第 {{number}} 页，共 {{count}} 页"
   }
 }
