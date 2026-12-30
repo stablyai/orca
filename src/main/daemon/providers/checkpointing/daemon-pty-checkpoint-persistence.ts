@@ -1,17 +1,31 @@
+import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   buildDurableCheckpointSnapshot,
   foldDurableHistorySnapshot
 } from './daemon-durable-history-snapshot'
-import { foldOnSleptScreen, sleptScreenAfter } from './daemon-slept-screen-fold'
+import {
+  foldOnSleptScreen,
+  sleptScreenAfter,
+  sleptScreenOfFiles,
+  type SleptScreen
+} from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
 import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-adapter-options'
-import type { HistoryReader } from '../../history/restoration/history-reader'
+import {
+  TerminalHistoryLockedError,
+  type HistoryReader
+} from '../../history/restoration/history-reader'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
-import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+import type {
+  GetSnapshotResult,
+  PendingOutputRecord,
+  TakePendingOutputResult
+} from '../../protocol/daemon-rpc-contract'
 import { TAKE_PENDING_OUTPUT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
@@ -25,6 +39,15 @@ type CheckpointPersistenceParts = {
   needs: CheckpointNeeds
   sessions: Pick<DaemonPtySessions, 'wslDistros'>
   markSessionDirty: (sessionId: string) => void
+}
+
+// A snapshot take always uses a sequence number; a gap would fail every later continuity proof.
+function recordsOrPlaceholder(drained: PendingOutputRecord[] | undefined): PendingOutputRecord[] {
+  return drained?.length ? drained : [{ kind: 'output', data: '' }]
+}
+
+function isOwed(checkpoint: HistoryCheckpointResult): boolean {
+  return checkpoint === 'retryable' || checkpoint === 'not-written'
 }
 
 /** Moves one session's output from the daemon into its history on disk. */
@@ -45,20 +68,25 @@ export class DaemonPtyCheckpointPersistence {
       })
       if (result.snapshot && this.parts.historyManager) {
         const checkpoint = await this.parts.historyManager.checkpoint(sessionId, result.snapshot)
-        return checkpoint === 'retryable' ? 'deferred' : 'done'
+        return isOwed(checkpoint) ? 'deferred' : 'done'
       }
       return 'done'
     }
-    if (opts.final || this.parts.needs.full.has(sessionId) || this.owesDamagedSave(sessionId)) {
+    if (opts.final || this.parts.needs.full.has(sessionId) || this.owesHeldSave(sessionId)) {
       if (!opts.final && this.parts.needs.isCoolingDown(sessionId)) {
         return 'deferred'
       }
       // Drain and snapshot atomically so warm reattach cannot append records already in the checkpoint.
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: opts.teardown,
+        // Quit tries all refused tabs again after one shared pause.
+        tryOnce: opts.final && !opts.teardown,
         forceLiveSnapshot: this.parts.needs.live.has(sessionId),
         requireContinuityProof: this.parts.needs.continuity.has(sessionId)
       })
+      if (checkpoint.checkpoint === 'not-written') {
+        return 'deferred'
+      }
       if (checkpoint.checkpoint === 'retryable') {
         this.parts.needs.full.add(sessionId)
         return 'deferred'
@@ -67,6 +95,14 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.needs.live.delete(sessionId)
       this.parts.needs.continuity.delete(sessionId)
       return 'done'
+    }
+    // Taking more first would only move it from the daemon into this app's memory.
+    const kept = await this.parts.historyManager?.appendKept(sessionId)
+    if (kept === 'not-written') {
+      return 'deferred'
+    }
+    if (kept === 'needs-checkpoint') {
+      return await this.replaceFullLog(sessionId)
     }
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
@@ -87,13 +123,14 @@ export class DaemonPtyCheckpointPersistence {
         teardown: false,
         forceLiveSnapshot: true
       })
-      if (checkpoint.checkpoint === 'retryable') {
+      if (isOwed(checkpoint.checkpoint)) {
         this.parts.needs.full.add(sessionId)
         return 'deferred'
       }
       return 'done'
     }
     if (take.records.length === 0) {
+      this.parts.historyManager?.confirmSaved(sessionId)
       return 'done'
     }
     if (!this.parts.historyManager) {
@@ -105,20 +142,10 @@ export class DaemonPtyCheckpointPersistence {
       take.records
     )
     if (appendResult === 'needs-checkpoint') {
-      // The emulator already contains these records; a full snapshot can replace the failed append.
-      if (this.parts.needs.isCoolingDown(sessionId)) {
-        this.deferLiveCheckpoint(sessionId)
-        return 'deferred'
-      }
-      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
-        teardown: false,
-        forceLiveSnapshot: true
-      })
-      if (checkpoint.checkpoint === 'retryable') {
-        this.parts.needs.full.add(sessionId)
-        return 'deferred'
-      }
-      return 'done'
+      return await this.replaceFullLog(sessionId)
+    }
+    if (appendResult === 'not-written') {
+      return 'deferred'
     }
     if (!this.parts.sessions.wslDistros.has(sessionId)) {
       const probedCwd = await readDaemonLiveSleepCwd(this.parts.client, sessionId)
@@ -137,6 +164,20 @@ export class DaemonPtyCheckpointPersistence {
     return 'done'
   }
 
+  /** The log took no more, so the save joins the files, the output it refused and the live screen. */
+  private async replaceFullLog(sessionId: string): Promise<'done' | 'deferred'> {
+    this.parts.needs.full.add(sessionId)
+    if (this.parts.needs.isCoolingDown(sessionId)) {
+      return 'deferred'
+    }
+    const { checkpoint } = await this.takeSnapshotAndCheckpoint(sessionId, { teardown: false })
+    if (isOwed(checkpoint)) {
+      return 'deferred'
+    }
+    this.parts.needs.full.delete(sessionId)
+    return 'done'
+  }
+
   private async compactHistoryLog(sessionId: string): Promise<'done' | 'deferred'> {
     try {
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
@@ -144,7 +185,7 @@ export class DaemonPtyCheckpointPersistence {
         requireContinuityProof: true,
         keepLogUnlessDurable: true
       })
-      return checkpoint.checkpoint === 'retryable' ? 'deferred' : 'done'
+      return isOwed(checkpoint.checkpoint) ? 'deferred' : 'done'
     } catch (error) {
       // The daemon may have drained records this reply lost; appending past that gap makes the log unreadable.
       if (this.parts.historyManager?.hasWriter(sessionId)) {
@@ -160,11 +201,9 @@ export class DaemonPtyCheckpointPersistence {
     sessionId: string,
     take: TakePendingOutputResult & { snapshot: TerminalSnapshot }
   ): Promise<SnapshotCheckpointResult> {
-    const drained = take.drainedRecords ?? []
-    // A snapshot take always uses a sequence number; a gap would fail every later continuity proof.
-    const records = drained.length > 0 ? drained : [{ kind: 'output' as const, data: '' }]
+    const records = recordsOrPlaceholder(take.drainedRecords)
     const appended = await this.parts.historyManager?.appendIncrements(sessionId, take.seq, records)
-    let checkpoint: HistoryCheckpointResult = 'unavailable'
+    let checkpoint: HistoryCheckpointResult = appended === 'not-written' ? appended : 'unavailable'
     if (appended === 'needs-checkpoint' && this.parts.historyManager) {
       // The full log refused the drained records, so only the live snapshot can put them on disk.
       checkpoint = await this.parts.historyManager.checkpoint(sessionId, take.snapshot, {
@@ -189,11 +228,23 @@ export class DaemonPtyCheckpointPersistence {
     sessionId: string,
     opts: {
       teardown: boolean
+      tryOnce?: boolean
       forceLiveSnapshot?: boolean
       requireContinuityProof?: boolean
       keepLogUnlessDurable?: boolean
     }
   ): Promise<SnapshotCheckpointResult> {
+    const wasUnsaved = this.parts.historyManager?.hasUnsavedOutput(sessionId) === true
+    let files: ColdRestoreInfo | null = null
+    try {
+      files = wasUnsaved ? await this.readFilesForHeldScreen(sessionId) : null
+    } catch (error) {
+      if (!(error instanceof TerminalHistoryLockedError)) {
+        throw error
+      }
+      this.parts.markSessionDirty(sessionId)
+      return { checkpoint: 'not-written', snapshot: null }
+    }
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
       {
@@ -206,31 +257,59 @@ export class DaemonPtyCheckpointPersistence {
     if (take?.snapshot && this.parts.historyManager) {
       // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
       // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
-      const durable = this.parts.historyManager.keepsDamagedFiles(sessionId)
-        ? await this.foldDamagedHistory(sessionId, { ...take, snapshot: take.snapshot })
-        : take.overflowTail
-          ? await buildDurableCheckpointSnapshot({
-              sessionId,
-              liveSnapshot: take.snapshot,
-              restoreInfo: { ...take.overflowTail.base, cwd: take.overflowTail.base.cwd ?? '' },
-              pendingRecords: take.overflowTail.records,
-              isFirstTake: false,
-              resizeModel: this.parts.historyManager.hostingResizeModel()
+      const live = take.overflowTail
+        ? await buildDurableCheckpointSnapshot({
+            sessionId,
+            liveSnapshot: take.snapshot,
+            restoreInfo: { ...take.overflowTail.base, cwd: take.overflowTail.base.cwd ?? '' },
+            pendingRecords: take.overflowTail.records,
+            isFirstTake: false,
+            resizeModel: this.parts.historyManager.hostingResizeModel()
+          })
+        : take.snapshot
+      const held =
+        this.parts.needs.sleptScreens.get(sessionId) ??
+        (wasUnsaved
+          ? sleptScreenOfFiles(files, this.parts.historyManager.keptOutput(sessionId), {
+              seq: take.seq,
+              snapshot: take.snapshot
             })
-          : take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
-            ? take.snapshot
-            : await this.buildDurableHistorySnapshot(
-                sessionId,
-                take.snapshot,
-                take.drainedRecords,
-                {
-                  isFirstTake: take.seq === 1,
-                  ...(opts.requireContinuityProof === true &&
-                  !(take.seq === 1 && this.parts.needs.seeded.has(sessionId))
-                    ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
-                    : {})
-                }
-              )
+          : undefined)
+      let durable: TerminalSnapshot | null
+      try {
+        durable =
+          held || this.parts.historyManager.keepsDamagedFiles(sessionId)
+            ? await this.foldHeldScreen(sessionId, held, { ...take, snapshot: live })
+            : take.drainedRecords === undefined ||
+                opts.forceLiveSnapshot === true ||
+                take.overflowed
+              ? live
+              : await this.buildDurableHistorySnapshot(
+                  sessionId,
+                  take.snapshot,
+                  take.drainedRecords,
+                  {
+                    isFirstTake: take.seq === 1,
+                    retryLocked: opts.teardown,
+                    ...(opts.requireContinuityProof === true &&
+                    !(take.seq === 1 && this.parts.needs.seeded.has(sessionId))
+                      ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
+                      : {})
+                  }
+                )
+      } catch (error) {
+        if (!(error instanceof TerminalHistoryLockedError)) {
+          throw error
+        }
+        const kept = {
+          seq: take.seq,
+          records: recordsOrPlaceholder(take.drainedRecords),
+          followsLog: !this.parts.needs.full.has(sessionId)
+        }
+        this.parts.historyManager.keepOutput(sessionId, kept, error)
+        this.parts.markSessionDirty(sessionId)
+        return { checkpoint: 'not-written', snapshot: take.snapshot }
+      }
       if (!durable) {
         // The old files hold more than this save would.
         this.parts.historyManager.suspendSession(sessionId)
@@ -248,8 +327,24 @@ export class DaemonPtyCheckpointPersistence {
           : null)
       const snapshot = probedCwd ? { ...durable, cwd: probedCwd } : durable
       const checkpoint = await this.parts.historyManager.checkpoint(sessionId, snapshot, {
-        pendingOutputSeq: take.seq
+        pendingOutputSeq: take.seq,
+        tryOnce: opts.tryOnce
       })
+      if (checkpoint === 'not-written') {
+        // Without the files' rows in it, the next save has to join the files and the live screen.
+        if (!held && !take.overflowed && durable !== live) {
+          this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(durable, take.seq))
+        }
+        this.parts.needs.full.add(sessionId)
+        // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
+        if (wasUnsaved) {
+          this.parts.needs.lastFullAt.set(sessionId, Date.now())
+        } else {
+          this.parts.needs.lastFullAt.delete(sessionId)
+        }
+        this.parts.markSessionDirty(sessionId)
+        return { checkpoint, snapshot: take.snapshot }
+      }
       if (checkpoint === 'retryable') {
         if (opts.keepLogUnlessDurable && !take.overflowed) {
           return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
@@ -278,16 +373,36 @@ export class DaemonPtyCheckpointPersistence {
     return { checkpoint: 'unavailable', snapshot: take?.snapshot ?? null }
   }
 
-  private owesDamagedSave(sessionId: string): boolean {
+  private owesHeldSave(sessionId: string): boolean {
     const history = this.parts.historyManager
-    return history?.keepsDamagedFiles(sessionId) === true && !history.isSessionDisabled(sessionId)
+    if (history?.keepsDamagedFiles(sessionId)) {
+      return !history.isSessionDisabled(sessionId)
+    }
+    if (!history?.hasUnsavedOutput(sessionId)) {
+      // A new shell on the same tab starts from the files, not from what an old save held.
+      this.parts.needs.sleptScreens.delete(sessionId)
+    }
+    return this.parts.needs.sleptScreens.has(sessionId)
   }
 
-  private async foldDamagedHistory(
+  private async readFilesForHeldScreen(sessionId: string): Promise<ColdRestoreInfo | null> {
+    if (!this.parts.historyReader || this.owesHeldSave(sessionId)) {
+      return null
+    }
+    const kept = this.parts.historyManager?.keptOutput(sessionId)
+    return await this.parts.historyReader.detectColdRestore(sessionId, {
+      ignoreCleanEnd: true,
+      throwIfLocked: true,
+      withoutBatchSeq: kept?.followsLog ? kept.seq : undefined,
+      wslDistro: this.parts.sessions.wslDistros.get(sessionId)
+    })
+  }
+
+  private async foldHeldScreen(
     sessionId: string,
+    slept: SleptScreen | undefined,
     take: TakePendingOutputResult & { snapshot: TerminalSnapshot }
   ): Promise<TerminalSnapshot | null> {
-    const slept = this.parts.needs.sleptScreens.get(sessionId)
     const folded = slept
       ? await foldOnSleptScreen(
           slept,
@@ -298,6 +413,9 @@ export class DaemonPtyCheckpointPersistence {
       : null
     if (folded) {
       this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(folded, take.seq))
+      if (this.parts.historyManager?.keptOutput(sessionId)) {
+        this.parts.historyManager.keepOutput(sessionId, null)
+      }
     }
     return folded
   }
@@ -308,6 +426,7 @@ export class DaemonPtyCheckpointPersistence {
     pendingRecords: TakePendingOutputResult['records'],
     opts: {
       isFirstTake: boolean
+      retryLocked: boolean
       requiredPreviousPendingOutputSeq?: number
     }
   ): Promise<NonNullable<TakePendingOutputResult['snapshot']>> {
@@ -315,7 +434,7 @@ export class DaemonPtyCheckpointPersistence {
       return liveSnapshot
     }
     try {
-      return await foldDurableHistorySnapshot({
+      const fold = {
         historyReader: this.parts.historyReader,
         sessionId,
         liveSnapshot,
@@ -324,8 +443,14 @@ export class DaemonPtyCheckpointPersistence {
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
         resizeModel: this.parts.historyManager?.hostingResizeModel()
-      })
+      }
+      return opts.retryLocked
+        ? await retryWindowsFileOperationAsync(() => foldDurableHistorySnapshot(fold))
+        : await foldDurableHistorySnapshot(fold)
     } catch (error) {
+      if (error instanceof TerminalHistoryLockedError) {
+        throw error
+      }
       console.warn('[history] durable history rebuild failed:', sessionId, error)
       return liveSnapshot
     }
