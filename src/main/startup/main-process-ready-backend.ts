@@ -15,6 +15,7 @@ import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refr
 import { installBackendBrowserRows } from '../backend-desktop/backend-browser-rows'
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
+import { installBackendAwayStatus } from '../backend-desktop/backend-away-status'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
@@ -199,6 +200,7 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  const disposeAwayStatus = installBackendAwayStatus(backend)
   setMainTelemetryForwarder((name, props) => {
     if (mainTrackDisposed || state.isQuitting) {
       return Promise.resolve(false)
@@ -287,7 +289,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     canonicalUserDataPath,
     onQuit: () => app.quit(),
-    onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
+    onBeforeRelaunch: (reason) => nativeUiWrites.preparePlainRestart(undefined, reason),
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
@@ -426,6 +428,7 @@ export async function initializeBackendOwnedMainProcessReady(
     unsubscribeInstall()
     unsubscribeMacQuit()
     unsubscribeBackendState()
+    disposeAwayStatus()
     windowGraphLifecycle.dispose()
     visibility.dispose()
     windowHostBridge.dispose()

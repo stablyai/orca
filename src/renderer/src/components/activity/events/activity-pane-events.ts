@@ -34,7 +34,7 @@ function historyEntrySnapshot(
 }
 
 /** Newest activity-eligible history entries, at most `cap`, oldest-first. */
-export function newestActivityHistoryEntries(
+function newestActivityHistoryEntries(
   history: readonly AgentStateHistoryEntry[],
   cap: number
 ): AgentStateHistoryEntry[] {

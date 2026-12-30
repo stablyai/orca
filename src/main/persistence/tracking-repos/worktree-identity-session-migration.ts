@@ -1,19 +1,19 @@
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
-} from '../../../shared/browser/workspaces/browser-page-doc-location'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/browser/workspaces/browser-page-doc-location'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import { moveMarkdownPreviewOwner } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { moveMarkdownPreviewOwner } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repoint'
 
 /** A new session with the worktree moved, or null; published sessions are never edited. */

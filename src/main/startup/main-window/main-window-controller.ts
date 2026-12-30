@@ -42,10 +42,7 @@ import {
 } from './main-window-lifecycle-flags'
 import { watchGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-fallback-recovered-launch-gate'
 import { presentGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-lifecycle'
-import {
-  resumeSyntheticTitleSpinnerTimer,
-  stopSyntheticTitleSpinnerTimer
-} from './synthetic-title-runtime'
+import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
 import { requireMainWindowServices } from './main-window-service-readiness'
 import { recordRendererLaunchFailureProbe } from '../../window/renderer-recovery/renderer-launch-failure-probe'
 import { watchBrowserMainWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
@@ -304,10 +301,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('hide', publishResourceVisibility)
   window.on('minimize', publishResourceVisibility)
   trackBrowserExtensionMainWindowIfLoaded(window)
-  window.on('show', resumeSyntheticTitleSpinnerTimer)
-  window.on('restore', resumeSyntheticTitleSpinnerTimer)
-  window.on('hide', stopSyntheticTitleSpinnerTimer)
-  window.on('minimize', stopSyntheticTitleSpinnerTimer)
   window.on('show', notifyMainWindowBecameVisible)
   window.on('restore', notifyMainWindowBecameVisible)
   window.on('focus', notifyMainWindowFocused)

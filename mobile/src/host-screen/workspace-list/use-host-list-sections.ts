@@ -54,6 +54,7 @@ export type HostListSectionsInputs = {
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
   /** First bot reads or relay discovery are still in flight for this screen. */
+  botsLive: boolean
   botsLoading?: boolean
   /** Relay discovery completed with no fresh snapshot for this connection. */
   botsDiscoveryFailed?: boolean
@@ -73,7 +74,7 @@ type BaseListInputs = HostListSectionsInputs & {
   lastVisited: LastVisitedWorktreeOnHost | null
 }
 
-export type HostListSections = {
+type HostListSections = {
   sections: Section[]
   rawSections: Section[]
   uniqueRepos: WorkspaceSectionRepo[]
@@ -281,6 +282,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    listingsLive: inputs.botsLive,
     loading: inputs.botsLoading,
     discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,

@@ -730,6 +730,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} já é um host.",
         "distroStopped": "{{distro}} parou após a leitura da lista. Escolha “Iniciar e adicionar” para iniciá-la.",
+        "setUpCommandFailed": "O Orca não conseguiu concluir a configuração de {{distro}}. Tente novamente.",
+        "setUpCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca a configurava. Tente novamente.",
         "distroStoppedInSetUp": "{{distro}} parou enquanto o Orca a configurava. Adicione-a novamente para iniciá-la.",
         "distroUnverifiable": "O WSL não respondeu se {{distro}} está em execução. Atualize a lista ou adicione-a pela caixa de diálogo, que a inicia se necessário.",
         "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
@@ -748,6 +750,7 @@
         "restartGaveUp_one": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativa",
         "restartGaveUp_other": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "restartGaveUp_many": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
+        "distroStoppedMeanwhile": "{{distro}} parou antes de o Orca terminar. O Orca só a inicia novamente quando você pedir.",
         "serviceUnconfirmed": "O serviço WSL não confirmou se a distribuição está em execução.",
         "peerCheckFailed": "O Orca não conseguiu consultar o host WSL para saber se outro Orca neste computador ainda o usa: {{detail}}",
         "removalUnrecorded": "O Orca não conseguiu registrar o que continuou em execução após esta remoção: {{detail}}",
@@ -1605,6 +1608,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Sua resposta não foi enviada. Tente novamente ou cancele e comece de novo."
+    },
     "history": {
       "clear": "Limpar histórico",
       "clearAllTime": "Todo o período",
@@ -2077,11 +2083,8 @@
       "retry": "Tentar novamente",
       "done": "Concluir",
       "title": "Importar dados de navegação",
-      "subtitle": "Escolha os dados que deseja importar para o navegador integrado",
-      "fromLabel": "Origem",
       "noBrowsers": "Nenhum navegador compatível foi encontrado neste dispositivo.",
       "detectingBrowsers": "Procurando navegadores instalados…",
-      "fromFile": "Arquivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
       "submit": "Importar",
@@ -2132,8 +2135,6 @@
         "writeRejected_other": "Não foi possível gravar {{count}} cookies na sessão."
       },
       "actionShort": "Importar",
-      "completeSubtitle": "Resumo de {{browser}}",
-      "completeSubtitleGeneric": "Confira abaixo os resultados da importação",
       "status": {
         "success": "Importado",
         "warning": "Importado com avisos",
@@ -2637,6 +2638,8 @@
         "unavailable": "A identidade do navegador não está disponível."
       },
       "sitePermissions": {
+        "unsaved": "Esta alteração já está em vigor, mas não foi possível salvá-la. Ela pode ser perdida quando você sair do Orca.",
+        "changeFailed": "Não foi possível alterar esta permissão. Tente novamente.",
         "allow": "Permitir",
         "block": "Bloquear",
         "ask": "Perguntar novamente",
@@ -3565,7 +3568,8 @@
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
         "chat": "Excluir um chat",
-        "phone": "Remover um celular"
+        "phone": "Remover um celular",
+        "thread": "Excluir uma thread"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",
@@ -3613,7 +3617,8 @@
           "orcaUpdates": "Atualizações do Orca",
           "aboutTitle": "Sobre",
           "nest": "aninhar",
-          "nonOrca": "fora do Orca"
+          "nonOrca": "fora do Orca",
+          "thread": "thread"
         }
       },
       "cli": {
@@ -4238,6 +4243,8 @@
     "automaticUpdates": {
       "title": "Comportamento de atualização",
       "description": "Verifique atualizações em segundo plano, instale automaticamente as elegíveis ou desative as atualizações.",
+      "serverTitle": "Atualizar {{host}} automaticamente",
+      "serverDescription": "O Orca instala as novas versões nele e reinicia somente quando não há nada em execução.",
       "saveFailed": "Não foi possível salvar a configuração de atualizações automáticas.",
       "modeOff": "Desativado",
       "modeNotify": "Verificar",
@@ -7922,10 +7929,8 @@
           "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
-          "b4c9450319": "{{value0}} usa o login do Codex CLI até você adicionar uma conta aqui.",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa o login do Claude CLI até você adicionar uma conta aqui.",
           "fcc4093fc1": "Usar o login do Codex em {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
@@ -7974,8 +7979,6 @@
           "remoteServerFallback": "o servidor remoto",
           "loadAccountsFailed": "Não foi possível carregar as contas de provedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa o login do Claude CLI. Adicione contas nesse servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa o login do Codex CLI. Adicione contas nesse servidor.",
           "codexSystemDefaultCustomProvider": "Provedor personalizado — nenhum uso rastreado.",
           "codexSystemDefaultNeedsSignIn": "Nenhum login do Codex foi encontrado para {{value0}}.",
           "codexConfigSyncMissingSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está ausente. Restaure esse arquivo para retomar a sincronização.",
@@ -28767,6 +28770,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Não foi possível alterar o fechamento automático. Tente novamente.",
         "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",
@@ -29321,6 +29325,8 @@
       "count": "{{count}} terminais em execução"
     },
     "restartedInputNotSent": "O terminal reiniciou enquanto você digitava, então parte da entrada pode não ter chegado a ele. Verifique o novo shell antes de digitar novamente.",
+    "typedTextMayBeLost": "Parte do texto digitado pode não ter chegado ao terminal.",
+    "orcaReconnecting": "Reconectando…",
     "typingBeforeStartNotSent": "Algumas teclas digitadas enquanto o terminal iniciava não foram enviadas.",
     "windowsFontWeight": {
       "title": "O texto do terminal no Windows agora está mais leve",
@@ -29892,8 +29898,15 @@
       "add": "Adicionar ao Orca",
       "addHint": "Entre mais uma vez para que a troca automática possa usar esta conta.",
       "name": "Login do {{agent}} CLI",
-      "foundHere": "A conta do {{agent}} CLI encontrada no seu sistema. A troca automática só usa contas salvas no Orca.",
-      "foundOnHost": "A conta do {{agent}} CLI encontrada em {{host}}. A troca automática só usa contas salvas no Orca."
+      "here": "Login deste computador, não salvo no Orca",
+      "hereSaved": "Login deste computador, também salvo no Orca",
+      "hereSignedOut": "Login deste computador, desconectado",
+      "onHost": "Login em {{host}}, não salvo no Orca",
+      "onHostSaved": "Login em {{host}}, também salvo no Orca",
+      "onHostSignedOut": "Login em {{host}}, desconectado",
+      "signIn": "Entrar",
+      "hereOnly": "Login deste computador",
+      "onHostOnly": "Login em {{host}}"
     }
   },
   "fileSearch": {
@@ -36984,8 +36997,8 @@
       "itsMe": {
         "title": "Conecte sua conta da Microsoft",
         "why": "para que seus bots reconheçam você no Teams",
-        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
-        "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
+        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “Link Orca account”. Ela será vinculada à sua conta do Orca.",
+        "again": "Cada botão “Link Orca account” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
         "goBack": "Volte ao Teams e pergunte de novo.",
         "done": "Sua conta da Microsoft está conectada"
       },
@@ -38147,8 +38160,8 @@
     "finishedUnread": "Agente concluído · Não lido",
     "delete": "Excluir thread",
     "deleteTitle": "Excluir a thread “{{title}}”?",
-    "deleteClosed": "A thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
-    "deleteOpen": "O painel será fechado, os agentes em execução serão interrompidos e a thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+    "deleteClosed": "Remove da barra lateral. As sessões salvas e os arquivos são mantidos.",
+    "deleteOpen": "Fecha o painel e interrompe qualquer agente em execução. As sessões salvas e os arquivos são mantidos.",
     "changed": "A thread mudou. Tente novamente.",
     "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente “Excluir thread” novamente.",
     "closeError": "Não foi possível fechar a thread.",
@@ -38157,8 +38170,9 @@
     "deleteCountMenu": "Excluir {{count}} threads",
     "deleteCount": "Excluir {{count}} threads",
     "deleteCountTitle": "Excluir {{count}} threads?",
-    "deleteWorkspace": "Todas as abas serão fechadas, as tarefas em execução serão interrompidas e as mensagens não enviadas serão descartadas. As sessões salvas serão mantidas.",
-    "filesKept": "Os arquivos criados aqui são mantidos.",
+    "deleteWorkspace": "Fecha as abas e interrompe tarefas em execução. As sessões salvas são mantidas.",
+    "deleteWorkspaceUnknownDrafts": "Fecha as abas, interrompe tarefas em execução e descarta mensagens não enviadas. As sessões salvas são mantidas.",
+    "filesKept": "Os arquivos são mantidos.",
     "showFiles": "Mostrar arquivos",
     "filesStayOnHost": "Os arquivos em {{hosts}} são mantidos.",
     "doneError": "Não foi possível salvar o status da thread.",

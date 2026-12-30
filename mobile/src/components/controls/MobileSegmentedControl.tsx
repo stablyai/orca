@@ -95,8 +95,11 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
         onLayout={(event) => {
           // Widths, not x: web reports only size changes, so a shifted segment's x goes stale.
           const width = event.nativeEvent.layout.width
+          // Zero is a covered screen; taking it would slide the thumb again as the screen returns.
           setWidths((known) =>
-            known[segment.value] === width ? known : { ...known, [segment.value]: width }
+            width === 0 || known[segment.value] === width
+              ? known
+              : { ...known, [segment.value]: width }
           )
         }}
         accessibilityRole={props.tabs ? 'tab' : 'radio'}

@@ -30,6 +30,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Votre réponse n'a pas été transmise. Réessayez, ou annulez et recommencez."
+    },
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
@@ -501,11 +504,8 @@
       "retry": "Réessayer",
       "done": "Terminé",
       "title": "Importer les données de navigation",
-      "subtitle": "Choisissez les données à importer dans le navigateur intégré",
-      "fromLabel": "Source",
       "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
       "detectingBrowsers": "Recherche des navigateurs installés…",
-      "fromFile": "Fichier de cookies…",
       "cancel": "Annuler",
       "importing": "Importation en cours…",
       "submit": "Importer",
@@ -551,8 +551,6 @@
         "writeRejected_other": "{{count}} cookies n’ont pas pu être enregistrés dans la session."
       },
       "actionShort": "Importer",
-      "completeSubtitle": "Récapitulatif pour {{browser}}",
-      "completeSubtitleGeneric": "Consultez les résultats de l’importation ci-dessous",
       "status": {
         "success": "Importé",
         "warning": "Importé avec des avertissements",
@@ -1381,6 +1379,8 @@
         "unavailable": "L'identité du navigateur n'est pas disponible."
       },
       "sitePermissions": {
+        "unsaved": "Cette modification s'applique maintenant, mais n'a pas pu être enregistrée. Elle peut être perdue lorsque vous quitterez Orca.",
+        "changeFailed": "Impossible de modifier cette autorisation. Réessayez.",
         "allow": "Autoriser",
         "block": "Bloquer",
         "search": {
@@ -2470,6 +2470,8 @@
     "automaticUpdates": {
       "title": "Comportement des mises à jour",
       "description": "Vérifiez les mises à jour en arrière-plan, installez automatiquement celles qui sont éligibles ou désactivez les mises à jour.",
+      "serverTitle": "Mettre à jour {{host}} automatiquement",
+      "serverDescription": "Orca y installe les nouvelles versions et redémarre uniquement quand rien n’y est en cours.",
       "saveFailed": "Impossible d’enregistrer le réglage des mises à jour automatiques.",
       "modeOff": "Désactivé",
       "modeNotify": "Vérifier",
@@ -2573,7 +2575,8 @@
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
         "chat": "Suppression d'un chat",
-        "phone": "Retrait d'un téléphone"
+        "phone": "Retrait d'un téléphone",
+        "thread": "Suppression d’un fil"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",
@@ -2621,7 +2624,8 @@
           "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
-          "nonOrca": "hors Orca"
+          "nonOrca": "hors Orca",
+          "thread": "fil"
         }
       },
       "cli": {
@@ -10707,10 +10711,8 @@
           "973741a871": "Conserver les sessions Gemini CLI existantes disponibles. Les identifiants Gemini ne vous connectent pas à Antigravity.",
           "0c64dc2a64": "Gemini CLI (hérité)",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
-          "b4c9450319": "{{value0}} utilise la connexion Codex CLI jusqu’à l’ajout d’un compte ici.",
           "94d351af4a": "Comptes IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} utilise la connexion Claude CLI jusqu’à l’ajout d’un compte ici.",
           "fcc4093fc1": "Utiliser la connexion Codex sur {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Échec de la mise à jour du compte Claude.",
@@ -10759,8 +10761,6 @@
           "remoteServerFallback": "le serveur distant",
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
-          "remoteEmptyClaudeAccounts": "{{value0}} utilise la connexion Claude CLI. Ajoutez des comptes sur ce serveur.",
-          "remoteEmptyCodexAccounts": "{{value0}} utilise la connexion Codex CLI. Ajoutez des comptes sur ce serveur.",
           "codexSystemDefaultCustomProvider": "Fournisseur personnalisé — aucune consommation suivie.",
           "codexSystemDefaultNeedsSignIn": "Aucune connexion Codex trouvée pour {{value0}}.",
           "codexConfigSyncMissingSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est absent. Restaurez ce fichier pour reprendre la synchronisation.",
@@ -27324,6 +27324,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Impossible de modifier la fermeture automatique. Réessayez.",
         "badgeTooltip": "Worker d’orchestration",
         "keepOpen": "Garder ouvert",
         "badge": "Worker",
@@ -28086,6 +28087,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} est déjà un hôte.",
         "distroStopped": "{{distro}} s'est arrêtée depuis la lecture de la liste. Choisissez « Démarrer et ajouter » pour la démarrer.",
+        "setUpCommandFailed": "Orca n’a pas pu terminer la configuration de {{distro}}. Réessayez.",
+        "setUpCommandUnanswered": "{{distro}} n’a pas répondu à temps pendant qu’Orca la configurait. Réessayez.",
         "distroStoppedInSetUp": "{{distro}} s’est arrêtée pendant qu’Orca la configurait. Ajoutez-la à nouveau pour la démarrer.",
         "distroUnverifiable": "WSL n’a pas répondu si {{distro}} est en cours d’exécution. Actualisez la liste, ou ajoutez-la depuis la boîte de dialogue, qui la démarre si nécessaire.",
         "distroListUnavailable": "Windows n’a pas fourni à Orca la liste des distributions WSL installées. Réessayez dans un instant.",
@@ -28104,6 +28107,7 @@
         "restartGaveUp_one": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentative",
         "restartGaveUp_other": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
         "restartGaveUp_many": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
+        "distroStoppedMeanwhile": "{{distro}} s’est arrêtée avant qu’Orca ait terminé. Orca ne la redémarre que si vous le demandez.",
         "serviceUnconfirmed": "Le service WSL n'a pas confirmé si la distro est en cours d'exécution.",
         "peerCheckFailed": "Orca n'a pas pu demander à l'hôte WSL si un autre Orca sur cet ordinateur l'utilise encore : {{detail}}",
         "removalUnrecorded": "Orca n'a pas pu enregistrer ce qui est resté en cours d'exécution après cette suppression : {{detail}}",
@@ -29609,8 +29613,15 @@
       "add": "Ajouter à Orca",
       "addHint": "Connectez-vous une fois de plus pour que le changement automatique puisse utiliser ce compte.",
       "name": "Connexion {{agent}} CLI",
-      "foundHere": "Le compte {{agent}} CLI trouvé sur votre système. Le changement automatique n’utilise que les comptes enregistrés dans Orca.",
-      "foundOnHost": "Le compte {{agent}} CLI trouvé sur {{host}}. Le changement automatique n’utilise que les comptes enregistrés dans Orca."
+      "here": "Connexion de cet ordinateur, non enregistrée dans Orca",
+      "hereSaved": "Connexion de cet ordinateur, aussi enregistrée dans Orca",
+      "hereSignedOut": "Connexion de cet ordinateur, déconnectée",
+      "onHost": "Connexion sur {{host}}, non enregistrée dans Orca",
+      "onHostSaved": "Connexion sur {{host}}, aussi enregistrée dans Orca",
+      "onHostSignedOut": "Connexion sur {{host}}, déconnectée",
+      "signIn": "Se connecter",
+      "hereOnly": "Connexion de cet ordinateur",
+      "onHostOnly": "Connexion sur {{host}}"
     }
   },
   "osDocumentOpen": {
@@ -29767,6 +29778,8 @@
       "count": "{{count}} terminaux en cours d'exécution"
     },
     "restartedInputNotSent": "Le terminal a redémarré pendant votre saisie, une partie ne lui est peut-être pas parvenue. Vérifiez le nouveau shell avant de la saisir à nouveau.",
+    "typedTextMayBeLost": "Une partie du texte saisi n’est peut-être pas parvenue au terminal.",
+    "orcaReconnecting": "Reconnexion…",
     "typingBeforeStartNotSent": "Certaines touches saisies pendant le démarrage du terminal n'ont pas été envoyées.",
     "windowsFontWeight": {
       "title": "Le texte du terminal sous Windows est désormais plus léger",
@@ -37077,8 +37090,8 @@
       "itsMe": {
         "title": "Connectez votre compte Microsoft",
         "why": "pour que vos bots vous reconnaissent dans Teams",
-        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
-        "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
+        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « Link Orca account ». Il sera associé à votre compte Orca.",
+        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
         "goBack": "Retournez dans Teams et posez de nouveau votre question.",
         "done": "Votre compte Microsoft est connecté"
       },
@@ -38131,8 +38144,8 @@
     "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
     "deleteTitle": "Supprimer le fil « {{title}} » ?",
-    "deleteClosed": "Le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
-    "deleteOpen": "Le volet sera fermé, tout agent en cours sera arrêté et le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+    "deleteClosed": "Le retire de la barre latérale. Les sessions enregistrées et les fichiers sont conservés.",
+    "deleteOpen": "Ferme le volet et arrête tout agent en cours. Les sessions enregistrées et les fichiers sont conservés.",
     "changed": "Le fil a changé. Réessayez.",
     "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
     "closeError": "Impossible de fermer le fil.",
@@ -38141,8 +38154,9 @@
     "deleteCountMenu": "Supprimer {{count}} fils",
     "deleteCount": "Supprimer {{count}} fils",
     "deleteCountTitle": "Supprimer {{count}} fils ?",
-    "deleteWorkspace": "Les onglets seront fermés, les tâches en cours arrêtées et les messages non envoyés supprimés. Les sessions enregistrées seront conservées.",
-    "filesKept": "Les fichiers créés ici sont conservés.",
+    "deleteWorkspace": "Ferme les onglets et arrête les tâches en cours. Les sessions enregistrées sont conservées.",
+    "deleteWorkspaceUnknownDrafts": "Ferme les onglets, arrête les tâches en cours et supprime les messages non envoyés. Les sessions enregistrées sont conservées.",
+    "filesKept": "Les fichiers sont conservés.",
     "showFiles": "Afficher les fichiers",
     "filesStayOnHost": "Les fichiers sur {{hosts}} sont conservés.",
     "doneError": "Impossible d’enregistrer l’état du fil.",

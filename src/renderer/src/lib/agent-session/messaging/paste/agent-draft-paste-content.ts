@@ -22,13 +22,11 @@ import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
-export const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
+const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
 const AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS = 256 * 1024
 
-export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
-export type AgentDraftPtyInputBatchWriter = (
-  chunks: readonly string[]
-) => boolean | Promise<boolean>
+type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
+type AgentDraftPtyInputBatchWriter = (chunks: readonly string[]) => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,

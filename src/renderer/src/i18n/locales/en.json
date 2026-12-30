@@ -190,6 +190,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
+        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
+        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
@@ -207,6 +209,7 @@
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
+        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
@@ -495,6 +498,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Your answer didn't go through. Try again, or cancel and start over."
+    },
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
@@ -989,11 +995,8 @@
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
-      "subtitle": "Choose data to bring over to the built-in browser",
-      "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
-      "fromFile": "Cookie file…",
       "cancel": "Cancel",
       "importing": "Importing…",
       "submit": "Import",
@@ -1031,8 +1034,6 @@
         "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
-      "completeSubtitle": "Summary for {{browser}}",
-      "completeSubtitleGeneric": "Review the import results below",
       "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
@@ -1886,6 +1887,8 @@
         "unavailable": "Browser identity is unavailable."
       },
       "sitePermissions": {
+        "unsaved": "This change applies now but couldn't be saved. It may be lost when you quit Orca.",
+        "changeFailed": "Couldn't change this permission. Try again.",
         "allow": "Allow",
         "block": "Block",
         "ask": "Ask again",
@@ -2355,7 +2358,8 @@
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
-        "phone": "Removing a phone"
+        "phone": "Removing a phone",
+        "thread": "Deleting a thread"
       },
       "pages": {
         "folder": "Workspace folder",
@@ -2403,7 +2407,8 @@
           "nonOrca": "non-Orca",
           "dotfiles": "dotfiles",
           "sync": "sync",
-          "backup": "backup"
+          "backup": "backup",
+          "thread": "thread"
         }
       },
       "cli": {
@@ -3140,6 +3145,8 @@
       }
     },
     "automaticUpdates": {
+      "serverTitle": "Update {{host}} automatically",
+      "serverDescription": "Orca installs new versions there and restarts only when nothing is running on it.",
       "saveFailed": "Could not save automatic updates.",
       "title": "Update behavior",
       "description": "Check for updates in the background, install eligible updates automatically or turn updates off.",
@@ -11043,10 +11050,8 @@
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
-          "b4c9450319": "{{value0}} uses the Codex CLI login until you add an account here.",
           "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} uses the Claude CLI login until you add an account here.",
           "fcc4093fc1": "Use the Codex login on {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude account update failed.",
@@ -11095,8 +11100,6 @@
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
           "accountScopeRemoteServerUnnamed": "Remote server",
-          "remoteEmptyClaudeAccounts": "{{value0}} uses the Claude CLI login. Add accounts on that server.",
-          "remoteEmptyCodexAccounts": "{{value0}} uses the Codex CLI login. Add accounts on that server.",
           "codexSystemDefaultCustomProvider": "Custom provider — no usage tracked.",
           "codexSystemDefaultNeedsSignIn": "No Codex sign-in was found for {{value0}}.",
           "codexConfigSyncMissingSource": "Codex is still using the settings it last synced because {{value0}} is missing. Restore that file to resume syncing.",
@@ -27421,6 +27424,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Couldn't change auto-close. Try again.",
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
@@ -28807,6 +28811,8 @@
       "count": "{{count}} running terminals"
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
+    "typedTextMayBeLost": "Some typed text may not have reached the terminal.",
+    "orcaReconnecting": "Reconnecting…",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
     "attentionDeprecated": {
       "badge": "Experimental"
@@ -29366,8 +29372,15 @@
       "add": "Add to Orca",
       "addHint": "Sign in once more so automatic switching can use this account.",
       "name": "{{agent}} CLI login",
-      "foundHere": "The {{agent}} CLI account found on your system. Automatic switching only uses accounts saved in Orca.",
-      "foundOnHost": "The {{agent}} CLI account found on {{host}}. Automatic switching only uses accounts saved in Orca."
+      "here": "This machine's login, not saved in Orca",
+      "hereSaved": "This machine's login, also saved in Orca",
+      "hereSignedOut": "This machine's login, signed out",
+      "onHost": "Login on {{host}}, not saved in Orca",
+      "onHostSaved": "Login on {{host}}, also saved in Orca",
+      "onHostSignedOut": "Login on {{host}}, signed out",
+      "signIn": "Sign in",
+      "hereOnly": "This machine's login",
+      "onHostOnly": "Login on {{host}}"
     }
   },
   "fileSearch": {
@@ -36393,8 +36406,8 @@
         "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
       },
       "itsMe": {
-        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
-        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
+        "which": "Sign in with the account you use in Teams at the company where you pressed Link Orca account. It will be linked to your Orca account.",
+        "again": "Each Link Orca account button works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
         "why": "so your bots know you in Teams",
@@ -37462,8 +37475,8 @@
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
-    "deleteClosed": "This removes the thread from the sidebar. Saved sessions and workspace files are kept.",
-    "deleteOpen": "This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.",
+    "deleteClosed": "Removes it from the sidebar. Saved sessions and files stay.",
+    "deleteOpen": "Closes the pane and stops any running agent. Saved sessions and files stay.",
     "changed": "The thread changed. Try again.",
     "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
     "closeError": "Could not close the thread.",
@@ -37472,8 +37485,9 @@
     "deleteCountMenu": "Delete {{count}} Threads",
     "deleteCount": "Delete {{count}} threads",
     "deleteCountTitle": "Delete {{count}} threads?",
-    "deleteWorkspace": "This closes all tabs, stops running tasks and discards unsent messages. Saved sessions are kept.",
-    "filesKept": "Files made here are kept.",
+    "deleteWorkspace": "Closes tabs and stops running tasks. Saved sessions stay.",
+    "deleteWorkspaceUnknownDrafts": "Closes tabs, stops running tasks, and discards unsent messages. Saved sessions stay.",
+    "filesKept": "Files are kept.",
     "showFiles": "Show files",
     "filesStayOnHost": "Files on {{hosts}} are kept.",
     "doneError": "Could not save the thread status.",

@@ -1,23 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type {
-  Project,
-  ProjectHostSetup,
-  ProjectMember
-} from '../../../../shared/project/project-types'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../../shared/repository/appearance/repo-badge-color'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Project, ProjectHostSetup, ProjectMember } from '#shared/project/project-types'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
-import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getProjectGroupSubtreeIds } from '#shared/project/groups/project-groups'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import {

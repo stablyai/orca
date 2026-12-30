@@ -4,16 +4,16 @@ import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAvatarUpload, botDelete, botUpdate } from '../core/bot-sheet-operations'
-import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
+import { botAvatarUpload, botDelete } from '../core/bot-sheet-operations'
+import { useBotSettingSaves } from './use-bot-setting-saves'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
@@ -73,14 +73,25 @@ export function MobileBotSettingsTab(props: {
 }) {
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
-  const { bot, applyBot } = props.routeBot
+  const { applyBot } = props.routeBot
+  const { bot, saving, setSaving, save, draw } = useBotSettingSaves({
+    ...props,
+    onFailed: (error, updates) => {
+      const refusal = updates.agent !== undefined ? botFailureMessage(error) : null
+      props.showToast(refusal ?? errorMessage(error), 1800)
+    }
+  })
+  const drawn = { ...props, routeBot: { ...props.routeBot, bot } }
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
-  const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
-  const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const offlineBanner = (
+    <RouteOfflineBanner
+      host={{ name: props.hostName, client: props.client, online: props.online }}
+    />
+  )
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
@@ -97,7 +108,7 @@ export function MobileBotSettingsTab(props: {
       : null
   )
   const access = props.accessRequests
-  const sharing = useMobileBotSharingSettings(props, offlineBanner)
+  const sharing = useMobileBotSharingSettings(drawn, offlineBanner)
   const backToSettings = {
     label: pageOnly
       ? t('bots.settings.backToChat', 'Back to chat')
@@ -107,38 +118,15 @@ export function MobileBotSettingsTab(props: {
 
   const errorMessage = (error: unknown) => botSaveErrorMessage(error, props.hostName)
 
-  const save = async (updates: BotUpdateParams['updates']): Promise<boolean> => {
-    if (!props.client) {
-      return false
-    }
-    setSaving(true)
-    try {
-      const reply = botUpdate.interpret(
-        await botUpdate.request(
-          props.client,
-          { botId: bot.id, updates },
-          { failWhenDisconnected: true }
-        )
-      )
-      applyBot(reply.bot)
-      return true
-    } catch (error) {
-      const refusal = updates.agent !== undefined ? botFailureMessage(error) : null
-      props.showToast(refusal ?? errorMessage(error), 1800)
-      return false
-    } finally {
-      setSaving(false)
-    }
-  }
-  const connectors = useMobileBotConnectorSettings(props, offlineBanner, {
+  const connectors = useMobileBotConnectorSettings(drawn, offlineBanner, {
     accessBot,
     locked,
     save,
     setSaving,
     initialPage: target?.kind === 'work-choice' ? undefined : target
   })
-  const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, backToSettings, save)
-  const schedule = useBotScheduleSettings(props, {
+  const knows = useBotSoulMemorySkills(drawn, offlineBanner, page, showPage, backToSettings, save)
+  const schedule = useBotScheduleSettings(drawn, {
     banner: offlineBanner,
     locked,
     page,
@@ -169,7 +157,7 @@ export function MobileBotSettingsTab(props: {
     page:
       page === 'who-can-ask' ? (
         <MobileBotWhoCanAskPage
-          {...props}
+          {...drawn}
           bot={accessBot}
           access={access}
           locked={locked}
@@ -181,7 +169,7 @@ export function MobileBotSettingsTab(props: {
       ) : null
   }
   // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
-  const sharedFrom = useBotSharedFromSettings(props, { banner: offlineBanner, page, setPage })
+  const sharedFrom = useBotSharedFromSettings(drawn, { banner: offlineBanner, page, setPage })
   const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {
@@ -206,8 +194,6 @@ export function MobileBotSettingsTab(props: {
 
   const deleteBot = async (client: RpcClient) => {
     setSaving(true)
-    // The destructive confirm press is also the send's start: one buzz, the confirm kind.
-    triggerMediumImpact()
     try {
       botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
@@ -352,7 +338,7 @@ export function MobileBotSettingsTab(props: {
         open={setPage}
         setActive={(active) => void save({ paused: !active })}
         setNotification={(key, on) =>
-          void save({ notifications: { ...bot.notifications, [key]: on } })
+          void draw((saved) => ({ notifications: { ...saved.notifications, [key]: on } }))
         }
         setWorkChoice={(updates) => void save(updates)}
         onDelete={() => setDeleting(true)}

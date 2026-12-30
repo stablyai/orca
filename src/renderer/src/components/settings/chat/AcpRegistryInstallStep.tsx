@@ -49,7 +49,7 @@ function defaultEnvForDistribution(
   return formatCustomAcpEnvText(env)
 }
 
-export function distributionLabel(kind: AcpRegistryDistributionKind, t: Translate): string {
+function distributionLabel(kind: AcpRegistryDistributionKind, t: Translate): string {
   switch (kind) {
     case 'binary':
       return t('settings.chat.acpRegistry.distBinary', 'Managed binary')

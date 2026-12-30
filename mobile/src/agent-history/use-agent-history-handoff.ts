@@ -52,9 +52,11 @@ export function useAgentHistoryHandoff(args: {
   isBusy: () => boolean
   setBusySessionId: (sessionId: string | null) => void
   showMessage: (message: string | null) => void
+  showToast: (message: string) => void
 }) {
   const t = useMobileTranslation()
-  const { client, connState, isBusy, claimOwnership, setBusySessionId, showMessage } = args
+  const { client, connState, isBusy, claimOwnership, setBusySessionId, showMessage, showToast } =
+    args
   // The session already open below gets the pane rather than a second copy of itself.
   const openLaunchedAgent = useOpenLaunchedAgent()
   // A computer too old to start an agent from a phone says so as the shared update line.
@@ -71,6 +73,10 @@ export function useAgentHistoryHandoff(args: {
     },
     [showMessage]
   )
+  const unreachable = useCallback(() => {
+    triggerError()
+    showToast(t('common.loadError.unreachable', "Couldn't reach your computer. Try again."))
+  }, [showToast, t])
 
   const open = useCallback(
     async (session: AiVaultSession): Promise<void> => {
@@ -78,7 +84,7 @@ export function useAgentHistoryHandoff(args: {
         return
       }
       if (!client || connState !== 'connected') {
-        fail(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        unreachable()
         return
       }
       const { assertCurrentOwner } = claimOwnership()
@@ -157,6 +163,7 @@ export function useAgentHistoryHandoff(args: {
       fail,
       setBusySessionId,
       showMessage,
+      unreachable,
       t
     ]
   )
@@ -169,7 +176,7 @@ export function useAgentHistoryHandoff(args: {
       }
       setTarget(null)
       if (!client) {
-        fail(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        unreachable()
         return
       }
       const { assertCurrentOwner } = claimOwnership()
@@ -223,7 +230,7 @@ export function useAgentHistoryHandoff(args: {
       openLaunchedAgent,
       setBusySessionId,
       showMessage,
-      t,
+      unreachable,
       target
     ]
   )

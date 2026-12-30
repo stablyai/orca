@@ -595,6 +595,8 @@
         "unavailable": "浏览器身份不可用"
       },
       "sitePermissions": {
+        "unsaved": "此更改现已生效，但无法保存。退出 Orca 后可能会丢失。",
+        "changeFailed": "无法更改此权限。请重试。",
         "allow": "允许",
         "block": "阻止",
         "search": {
@@ -1315,7 +1317,8 @@
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
         "chat": "删除聊天",
-        "phone": "移除手机"
+        "phone": "移除手机",
+        "thread": "删除对话"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1363,7 +1366,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "对话"
         }
       },
       "cli": {
@@ -1851,6 +1855,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在后台检查更新、自动安装符合条件的更新，或关闭更新。",
+      "serverTitle": "自动更新 {{host}}",
+      "serverDescription": "Orca 会在该设备上安装新版本，并仅在没有任务运行时重启。",
       "saveFailed": "无法保存自动更新设置",
       "modeOff": "关闭",
       "modeNotify": "检查",
@@ -9692,10 +9698,8 @@
           "973741a871": "保留现有的 Gemini CLI 会话，以便继续使用。无法使用 Gemini 凭据登录 Antigravity。",
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
-          "b4c9450319": "在此添加账户前，{{value0}} 使用 Codex CLI 登录。",
           "94d351af4a": "AI 账户",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "在此添加账户前，{{value0}} 使用 Claude CLI 登录。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登录信息。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 账户更新失败",
@@ -9744,8 +9748,6 @@
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
           "accountScopeRemoteServerUnnamed": "远程服务器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 使用 Claude CLI 登录。请在该服务器上添加账户。",
-          "remoteEmptyCodexAccounts": "{{value0}} 使用 Codex CLI 登录。请在该服务器上添加账户。",
           "codexSystemDefaultCustomProvider": "自定义提供商 — 不跟踪使用情况",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登录信息",
           "codexConfigSyncMissingSource": "由于缺少 {{value0}}，Codex 仍在使用上次同步的设置，请恢复该文件以恢复同步",
@@ -26096,6 +26098,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "无法更改自动关闭设置。请重试。",
         "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
         "badge": "工作者",
@@ -26507,6 +26510,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送达。请重试，或取消后重新开始。"
+    },
     "passwords": {
       "savePrompt": {
         "open": "保存密码提示",
@@ -26984,11 +26990,8 @@
       "retry": "重试",
       "done": "完成",
       "title": "导入浏览数据",
-      "subtitle": "选择要导入内置浏览器的数据",
-      "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
-      "fromFile": "Cookie 文件…",
       "cancel": "取消",
       "importing": "正在导入…",
       "submit": "导入",
@@ -27026,8 +27029,6 @@
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
-      "completeSubtitle": "{{browser}} 导入摘要",
-      "completeSubtitleGeneric": "请查看下方的导入结果",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",
@@ -27410,6 +27411,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
+        "setUpCommandFailed": "Orca 未能完成 {{distro}} 的设置。请重试。",
+        "setUpCommandUnanswered": "{{distro}} 在 Orca 设置期间未及时响应。请重试。",
         "distroStoppedInSetUp": "{{distro}} 在 Orca 设置期间停止了。再次添加即可启动它。",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
@@ -27426,6 +27429,7 @@
         "guestUnanswered": "发行版正在运行，但未响应 Orca 的检查",
         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
+        "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
         "peerCheckFailed": "Orca 无法向 WSL 主机询问此电脑上的另一个 Orca 是否仍在使用该主机：{{detail}}",
         "removalUnrecorded": "Orca 无法记录此次移除后仍在运行的内容：{{detail}}",
@@ -29078,8 +29082,15 @@
       "add": "添加到 Orca",
       "addHint": "再登录一次，自动切换即可使用此账户。",
       "name": "{{agent}} CLI 登录",
-      "foundHere": "在你的系统上找到的 {{agent}} CLI 账户。自动切换只会使用保存在 Orca 中的账户。",
-      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 账户。自动切换只会使用保存在 Orca 中的账户。"
+      "here": "这台电脑的登录，未保存在 Orca 中",
+      "hereSaved": "这台电脑的登录，也已保存在 Orca 中",
+      "hereSignedOut": "这台电脑的登录，已退出",
+      "onHost": "{{host}} 上的登录，未保存在 Orca 中",
+      "onHostSaved": "{{host}} 上的登录，也已保存在 Orca 中",
+      "onHostSignedOut": "{{host}} 上的登录，已退出",
+      "signIn": "登录",
+      "hereOnly": "这台电脑的登录",
+      "onHostOnly": "{{host}} 上的登录"
     }
   },
   "osDocumentOpen": {
@@ -29226,6 +29237,8 @@
       "count": "{{count}} 个正在运行的终端"
     },
     "restartedInputNotSent": "终端在你输入时重新启动，部分输入可能未送达，请先查看新的 shell，再重新输入",
+    "typedTextMayBeLost": "部分输入的文本可能未送达终端。",
+    "orcaReconnecting": "正在重新连接…",
     "typingBeforeStartNotSent": "终端启动期间输入的部分按键未发送",
     "stalledDaemonBanner": {
       "body": "此电脑上的后台工作已停滞，输入和新终端可能无法工作，重启终端服务会结束其正在运行的终端和命令",
@@ -36321,8 +36334,8 @@
       "itsMe": {
         "title": "连接你的 Microsoft 账户",
         "why": "让你的 bot 在 Teams 中认出你",
-        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
-        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "which": "请使用你在按下“Link Orca account”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“Link Orca account”按钮只能用一次，十分钟内有效。请在 Teams 中再按一次。",
         "goBack": "回到 Teams，再问一次。",
         "done": "你的 Microsoft 账户已连接"
       },
@@ -37454,8 +37467,8 @@
     "finishedUnread": "智能体已完成 · 未读",
     "delete": "删除对话",
     "deleteTitle": "删除对话“{{title}}”？",
-    "deleteClosed": "此操作会从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
-    "deleteOpen": "此操作会关闭窗格，停止正在运行的智能体，并从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
+    "deleteClosed": "从侧边栏移除。已保存的会话和文件会保留。",
+    "deleteOpen": "关闭窗格并停止正在运行的智能体。已保存的会话和文件会保留。",
     "changed": "对话已更改，请重试。",
     "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
     "closeError": "无法关闭对话。",
@@ -37464,8 +37477,9 @@
     "deleteCountMenu": "删除 {{count}} 个对话",
     "deleteCount": "删除 {{count}} 个对话",
     "deleteCountTitle": "删除 {{count}} 个对话？",
-    "deleteWorkspace": "这会关闭所有标签页，停止正在运行的任务，并丢弃未发送的消息。已保存的会话记录会保留。",
-    "filesKept": "在此创建的文件会保留。",
+    "deleteWorkspace": "关闭标签页并停止正在运行的任务。已保存的会话会保留。",
+    "deleteWorkspaceUnknownDrafts": "关闭标签页、停止正在运行的任务并丢弃未发送的消息。已保存的会话会保留。",
+    "filesKept": "文件会保留。",
     "showFiles": "显示文件",
     "filesStayOnHost": "{{hosts}} 上的文件会保留。",
     "doneError": "无法保存对话状态。",

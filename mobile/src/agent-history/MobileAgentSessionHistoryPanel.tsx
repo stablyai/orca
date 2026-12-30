@@ -19,9 +19,10 @@ import { stylesSheet } from './agent-history-styles'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import {
   AgentHistoryInterruptedNotice,
   AgentHistoryResumeNotice,
@@ -75,12 +76,8 @@ function MobileAgentSessionHistoryPanelContent({
     client,
     connState
   )
-  const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
-    client,
-    connState,
-    hostId,
-    worktreeId
-  )
+  const { worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
+    useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
   const [selectedAgents, setSelectedAgents] = useState<readonly AiVault.AiVaultAgent[] | null>(null)
   const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
@@ -100,8 +97,16 @@ function MobileAgentSessionHistoryPanelContent({
     scopeFilterPaths,
     onSelectScope,
     onRefresh,
+    readAt,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    reloadWorkspaceContext
+  })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
@@ -147,7 +152,8 @@ function MobileAgentSessionHistoryPanelContent({
     claimOwnership: claimResumeOwnership,
     isBusy: resume.isBusy,
     setBusySessionId: resume.setBusySessionId,
-    showMessage: setResumeMessage
+    showMessage: setResumeMessage,
+    showToast: resume.showResumeToast
   })
 
   // A failed scan explains the empty list, so it outranks every other notice.
@@ -186,6 +192,7 @@ function MobileAgentSessionHistoryPanelContent({
           }
         />
       </SafeAreaView>
+      <RouteOfflineBanner hasData={screenState.kind === 'ready'} asOf={readAt} />
 
       {screenState.kind === 'loading' ? (
         <MobileStateView
@@ -199,7 +206,7 @@ function MobileAgentSessionHistoryPanelContent({
           feature={t('agentHistory.panel.needsNewerOrca', 'Agent history needs a newer version.')}
         />
       ) : screenState.kind === 'error' && connState !== 'connected' ? (
-        <MobileOfflineState onReconnect={retry} bottomInset={searchBarHeight} />
+        <MobileOfflineState bottomInset={searchBarHeight} />
       ) : screenState.kind === 'error' ? (
         <MobileLoadErrorState
           error={screenState.message}

@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable } from 'react-native'
+import { ActivityIndicator } from 'react-native'
 import { Check, CircleAlert, Copy, ExternalLink } from 'lucide-react-native'
 import { agentCliManualUpdate } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
@@ -133,11 +133,7 @@ export function HostAgentCliUpdateRow(props: {
             ? t('common.copied', 'Copied')
             : t('host.updates.copyCommand', 'Copy {{command}}', { command })
         }
-        accessory={
-          <Pressable hitSlop={8} onPress={() => props.onCopy(command)}>
-            <CopyIcon size={17} color={colors.textSecondary} />
-          </Pressable>
-        }
+        accessory={<CopyIcon size={17} color={colors.textSecondary} />}
       />
     )
   }

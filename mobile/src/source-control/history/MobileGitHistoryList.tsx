@@ -2,11 +2,9 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -90,6 +88,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const [pushBarHeight, setPushBarHeight] = useState(0)
   const { loaded, error, pulling, moreState, loadMore, reload, pull, clearError } =
     useMobileGitHistoryPages({
+      hostId,
       client,
       connState,
       worktreeId,
@@ -110,13 +109,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     forceReconnect,
     reload
   })
-  const retry =
-    retryAction === null
-      ? null
-      : () => {
-          clearError()
-          retryAction()
-        }
+  const retry = () => {
+    clearError()
+    retryAction()
+  }
 
   const runHere = useCallback(
     (action: () => Promise<unknown>) => {
@@ -188,7 +184,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const listBottom = push ? pushBarHeight : bottomInset
   let body
   if (view.kind === 'waiting') {
-    body = <MobileOfflineState onReconnect={retry} bottomInset={bottomInset} />
+    body = <MobileOfflineState bottomInset={bottomInset} />
   } else if (view.kind === 'error') {
     body = <MobileLoadErrorState error={view.message} onRetry={retry} bottomInset={bottomInset} />
   } else if (view.kind === 'loading') {
@@ -255,6 +251,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   return (
     <View style={styles.screen}>
       {header}
+      <RouteOfflineBanner
+        hasData={view.kind === 'rows' || view.kind === 'empty'}
+        asOf={loaded?.readAt}
+      />
       {body}
       {push ? (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>

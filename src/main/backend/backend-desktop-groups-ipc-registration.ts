@@ -7,7 +7,10 @@ import {
 } from '../bun-runtime/bun-aot-runtime-download'
 import { daemonJitInstallPath } from '../bun-runtime/daemon-jit-download'
 import { findReadyDaemonJitRuntime } from '../bun-runtime/daemon-jit-store'
-import { observeInstalledBunAotRuntime } from '#shared/runtime/desktop-bun-aot-runtime'
+import {
+  bunAotGlobals,
+  getInstalledBunAotRuntimePath
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import {
   registerBunAotRuntimeHandlers,
@@ -112,6 +115,18 @@ export function createBackendBunRuntime(publish: (path: string | null, held: boo
       gate = ready.promise
     },
     cancel: () => ready.reject(new Error('Backend startup stopped'))
+  }
+}
+
+function observeInstalledBunAotRuntime(
+  publish: (path: string | null, held: boolean) => void
+): () => void {
+  const changed = (): void =>
+    publish(getInstalledBunAotRuntimePath(), bunAotGlobals.__orcaBunAotHelpersHeld === true)
+  bunAotGlobals.__orcaBunAotRuntimeChanged = changed
+  changed()
+  return () => {
+    delete bunAotGlobals.__orcaBunAotRuntimeChanged
   }
 }
 

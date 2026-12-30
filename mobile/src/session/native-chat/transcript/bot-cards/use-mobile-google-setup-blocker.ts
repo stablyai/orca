@@ -34,7 +34,7 @@ const AMBER_BLOCKERS: ReadonlySet<GoogleSetupBlocker['kind']> = new Set([
   'api-off'
 ])
 
-export type MobileGoogleSetupStuck = {
+type MobileGoogleSetupStuck = {
   /** Where it is stuck, or why the last press was refused. */
   problem: MobileNativeChatCardProblem
   /** The last press was refused. */
