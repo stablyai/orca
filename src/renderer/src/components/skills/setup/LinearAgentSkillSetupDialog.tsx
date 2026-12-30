@@ -63,7 +63,7 @@ export function LinearAgentSkillSetupDialog({
                 <DialogDescription>{successDescription}</DialogDescription>
               </DialogHeader>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 pr-14">
+            <div className="shrink-0 px-6 pr-14">
               <div className="mt-4 flex items-center gap-2">
                 <CheckCircle2 className="size-4 shrink-0 text-muted-foreground" />
                 <IntegrationStatusPill tone="connected">
