@@ -10,6 +10,7 @@ import {
 } from './runtime-environment-revision-guard'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { withRemoteRuntimeRequestUnsent } from '#shared/remote-runtime/remote-runtime-client-error'
+import { withWslHostRuntimeCallRequestUnsent } from '../../../wsl/host-lifecycle/wsl-host-gate'
 
 type Expected = { pairingRevision: number | undefined; runtimeId: string | undefined }
 
@@ -52,8 +53,14 @@ export async function prepareFencedRuntimeRequest(
     )
   } catch (error) {
     // Preparation can reconnect or wake a host, but the method frame does not exist yet. Only
-    // transport errors carry this proof; an arbitrary failure keeps its original uncertainty.
-    throw error instanceof Error ? withRemoteRuntimeRequestUnsent(error) : error
+    // coded transport errors and exact call-guard refusals carry proof; arbitrary failures do not.
+    if (!(error instanceof Error)) {
+      throw error
+    }
+    const unsent = withRemoteRuntimeRequestUnsent(error)
+    throw method === 'worktree.create' || method === 'agent.launch'
+      ? withWslHostRuntimeCallRequestUnsent(unsent)
+      : unsent
   }
   const { environment, wokenPairingRevision: woken } = prepared
   const failure =

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { wslHostRuntimeCallGuard } from '../../../wsl/host-lifecycle/wsl-host-gate'
 
 const prepareManagedRuntimeRequest = vi.hoisted(() => vi.fn())
 const environment = {
@@ -32,11 +32,14 @@ vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
 
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 
-it.each(['worktree.create', 'agent.launch'])(
-  'marks a WSL preparation refusal before the exact %s mutation was sent',
-  async (method) => {
+it.each([
+  ['worktree.create', 'parked'],
+  ['agent.launch', 'unavailable']
+] as const)(
+  'marks a real WSL %s preparation refusal before the exact mutation was sent',
+  async (method, reason) => {
     prepareManagedRuntimeRequest.mockRejectedValueOnce(
-      new RemoteRuntimeClientError('remote_runtime_unavailable', 'The WSL host is stopped.')
+      wslHostRuntimeCallGuard('The WSL host is stopped.', reason)
     )
 
     await expect(
@@ -53,3 +56,33 @@ it.each(['worktree.create', 'agent.launch'])(
     })
   }
 )
+
+it('preserves an arbitrary preparation failure without claiming the mutation was unsent', async () => {
+  const failure = new Error('unexpected preparation failure')
+  prepareManagedRuntimeRequest.mockRejectedValueOnce(failure)
+
+  await expect(
+    prepareFencedRuntimeRequest(
+      '/profile',
+      environment.id,
+      'worktree.create',
+      { wake: true, personAsked: true },
+      { pairingRevision: 1, runtimeId: 'runtime-1' }
+    )
+  ).rejects.toBe(failure)
+})
+
+it('does not add mutation custody to a WSL status read', async () => {
+  const refusal = wslHostRuntimeCallGuard('The WSL host is stopped.', 'parked')
+  prepareManagedRuntimeRequest.mockRejectedValueOnce(refusal)
+
+  await expect(
+    prepareFencedRuntimeRequest(
+      '/profile',
+      environment.id,
+      'status.get',
+      { wake: false, personAsked: false },
+      { pairingRevision: 1, runtimeId: 'runtime-1' }
+    )
+  ).rejects.toBe(refusal)
+})

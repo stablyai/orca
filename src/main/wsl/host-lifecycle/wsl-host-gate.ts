@@ -28,6 +28,8 @@ import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
+const runtimeCallRefusals = new WeakSet<Error>()
+
 // Fixed for the run once main reads the disk; nothing can create a host or a move while not open.
 let promoted: { hasSavedWslHost: boolean; hasWslMoveCutover: boolean } | null = null
 // Also fixed for the run: a mid-run flip could pull a live host or an in-flight move from under the user.
@@ -262,11 +264,22 @@ export function wslHostRuntimeCallGuard(
   reason: 'parked' | 'unavailable' | 'idle',
   data?: { terminalsGone: boolean }
 ): Error {
-  return noteWslHostFailure(
+  const error =
     // Only this class reaches a window with its code; IPC keeps nothing but another error's message.
     reason === 'idle'
       ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message, { data })
-      : new Error(message),
-    reason === 'parked' ? 'distro_stopped' : 'not_connected'
-  )
+      : new Error(message)
+  if (reason !== 'idle') {
+    runtimeCallRefusals.add(error)
+  }
+  return noteWslHostFailure(error, reason === 'parked' ? 'distro_stopped' : 'not_connected')
+}
+
+/** Marks the two call-guard refusals whose mutation frame has not been created yet. */
+export function withWslHostRuntimeCallRequestUnsent(error: Error): Error {
+  return runtimeCallRefusals.has(error)
+    ? new RemoteRuntimeClientError('remote_runtime_unavailable', error.message, {
+        data: { requestSent: false }
+      })
+    : error
 }
