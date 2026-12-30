@@ -1,4 +1,4 @@
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useMemo } from 'react'
 import DOMPurify from 'dompurify'
 import { INERT_HTML_FRAME_HEAD } from '@/lib/inert-html-frame-head'
@@ -39,6 +39,7 @@ function ModScene({
   store: ModSiteStore
   mode: string
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const tree = useModThemePart(store, 'backdrop')?.tree
   const still = usePrefersReducedMotion()
   const picture = useMemo(() => pictureOf(readModPaneTree(tree)), [tree])
@@ -51,7 +52,7 @@ function ModScene({
     return (
       <iframe
         aria-hidden
-        title={translate('auto.components.settings.TerminalWindowSection.cc1b2ffeb2', 'Background')}
+        title={t('auto.components.settings.TerminalWindowSection.cc1b2ffeb2', 'Background')}
         // SECURITY: never add allow-same-origin or allow-scripts; plugin markup is untrusted.
         sandbox=""
         referrerPolicy="no-referrer"

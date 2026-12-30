@@ -3,7 +3,6 @@ import {
   EMPTY_AGENT_SESSION_MOD_PANE_ROSTER,
   type AgentSessionModPaneEvent,
   type AgentSessionModPaneOperation,
-  type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster,
   type AgentSessionModPlacedRow
 } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
@@ -115,7 +114,7 @@ export function MobileModsProvider({
     () =>
       source &&
       ((operation) =>
-        callAgentSession<AgentSessionModPaneResult>(
+        callAgentSession(
           source.client,
           'agentSession.modPane',
           { sessionId: source.sessionId, operation: phoneOperation(operation, reader) },
