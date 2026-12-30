@@ -22,6 +22,10 @@ import {
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { botRefKey } from '@/lib/bot-hosts'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { getActiveWorkspaceExecutionHostId } from '@/lib/workspace/ownership/active-workspace-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
@@ -38,11 +42,13 @@ import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
+const ACTIVE_WORKSPACE_HOST_FIELDS = ['activeWorktreeId', 'activeWorkspaceExecutionHostId'] as const
 
 export type TabGroupBodyState = {
   activeTabId: string | null
   activeTabEntityId: string | null
   activeTabContentType: TabContentType | null
+  activeTabExecutionHostId: ExecutionHostId | null
   activeTabIsStructured: boolean
   showsSplitLanding: boolean
   groupIsEmpty: boolean
@@ -89,6 +95,7 @@ export function createTabGroupBodyStateSelector(): (
     const activeTabId = activeTab?.id ?? null
     const activeTabEntityId = activeTab?.entityId ?? null
     const activeTabContentType = activeTab?.contentType ?? null
+    const activeTabExecutionHostId = activeTab?.executionHostId ?? null
     const activeTabIsStructured =
       activeTab !== undefined && (isStructuredTab(activeTab) || activeTab.contentType === 'room')
     const showsSplitLanding = isSplitLandingGroup(state, worktreeId, group)
@@ -98,6 +105,7 @@ export function createTabGroupBodyStateSelector(): (
       last.activeTabId === activeTabId &&
       last.activeTabEntityId === activeTabEntityId &&
       last.activeTabContentType === activeTabContentType &&
+      last.activeTabExecutionHostId === activeTabExecutionHostId &&
       last.activeTabIsStructured === activeTabIsStructured &&
       last.showsSplitLanding === showsSplitLanding &&
       last.groupIsEmpty === groupIsEmpty
@@ -108,6 +116,7 @@ export function createTabGroupBodyStateSelector(): (
       activeTabId,
       activeTabEntityId,
       activeTabContentType,
+      activeTabExecutionHostId,
       activeTabIsStructured,
       showsSplitLanding,
       groupIsEmpty
@@ -157,6 +166,7 @@ export default function TabGroupPanel({
     activeTabId,
     activeTabEntityId,
     activeTabContentType,
+    activeTabExecutionHostId,
     activeTabIsStructured,
     showsSplitLanding,
     groupIsEmpty
@@ -165,8 +175,17 @@ export default function TabGroupPanel({
   const allTabsElsewhere = useAllTabsElsewhere(worktreeId, isVisible && groupIsEmpty)
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
+  const activeWorkspaceHostId = useAppStoreFieldsWhen(
+    reserveClosedExplorerToggleSpace && activeTabExecutionHostId === null,
+    ACTIVE_WORKSPACE_HOST_FIELDS,
+    (state) => getActiveWorkspaceExecutionHostId(state, worktreeId),
+    null
+  )
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
-  const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const bot = useBotForWorkspace(
+    reserveClosedExplorerToggleSpace ? worktreeId : null,
+    activeTabExecutionHostId ?? activeWorkspaceHostId ?? undefined
+  )
 
   const focusGroup = useCallback(() => {
     useAppStore.getState().focusGroup(worktreeId, groupId)
@@ -263,6 +282,7 @@ export default function TabGroupPanel({
 
       {bot?.paused ? (
         <BotPausedBanner
+          key={botRefKey(bot)}
           bot={bot}
           {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
         />
