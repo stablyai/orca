@@ -97,7 +97,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
       const folder = await import('../../browser/import/browser-import-folder')
       return mode === 'counts'
         ? folder.previewImportFolderCounts(sender, id)
-        : folder.previewImportFolder(sender, id)
+        : folder.previewImportFolder(sender, id, mode === 'allow-pending' ? mode : 'review')
     }
   )
   ipc.handle(

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BrowserImportFolderPreview,
   BrowserImportPreview
@@ -13,7 +14,9 @@ import {
 } from '@/lib/browser/cookies/browser-data-import-model'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { getBrowserSettingsHostId } from '@/store/slices/browser/hosts/browser-host-state'
+import { pageCookieImportHostId } from '@/store/slices/browser/profiles/browser-page-cookie-import-route'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
 
@@ -43,13 +46,26 @@ function useInstalledSources(
   {
     detectedBrowsers: propBrowsers,
     detectedBrowsersLoaded: propLoaded,
+    destinationRoute,
     onFetchDetectedBrowsers
   }: BrowserDataImportDialogProps,
   cookiesOnlyRemote: boolean
 ) {
   const mountedRef = useMountedRef()
+  const settingsHostId = useAppStoreFieldsWhen(
+    !propBrowsers,
+    ['browserSessionHostIdOverride', 'settings'],
+    getBrowserSettingsHostId,
+    null
+  )
+  // When a host disappears, Settings renders the fallback before updating its store.
+  const targetHostId =
+    destinationRoute?.kind === 'remote-runtime'
+      ? toRuntimeExecutionHostId(destinationRoute.environmentId)
+      : pageCookieImportHostId(destinationRoute)
+  const ready = !settingsHostId || !targetHostId || settingsHostId === targetHostId
   const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
-    propBrowsers ? null : detectedBrowsers
+    propBrowsers || !ready ? null : detectedBrowsers
   )
   const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
     propBrowsers ? true : detectedBrowsersLoaded
@@ -58,7 +74,7 @@ function useInstalledSources(
     propBrowsers ? undefined : host?.machine
   )
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
-  const detectedBrowsersLoaded = propLoaded ?? storeLoaded
+  const detectedBrowsersLoaded = ready && (propLoaded ?? storeLoaded)
 
   const groups = useMemo(
     () => buildBrowserImportGroups(detectedBrowsers, sourceMachine, cookiesOnlyRemote),
@@ -75,14 +91,21 @@ function useInstalledSources(
     setSearchFailed(false)
     await appStoreActions.fetchDetectedBrowsers()
     // Settling without a result means the search itself never ran.
-    if (mountedRef.current && !useAppStore.getState().detectedBrowsersLoaded) {
+    const state = useAppStore.getState()
+    if (
+      mountedRef.current &&
+      settingsHostId === getBrowserSettingsHostId(state) &&
+      !state.detectedBrowsersLoaded
+    ) {
       setSearchFailed(true)
     }
-  }, [mountedRef])
+  }, [mountedRef, settingsHostId])
 
   useEffect(() => {
-    void searchForBrowsers()
-  }, [searchForBrowsers])
+    if (ready) {
+      void searchForBrowsers()
+    }
+  }, [ready, searchForBrowsers])
 
   return {
     groups,
@@ -161,7 +184,7 @@ export function useBrowserImportPreview(
   showExtensions: boolean
 ) {
   const [preview, setPreview] = useState<
-    (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue'>) | null
+    (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue' | 'pendingHistory'>) | null
   >(null)
   const [version, setVersion] = useState(0)
   const lifetime = useRef<AbortSignal | null>(null)
@@ -178,7 +201,13 @@ export function useBrowserImportPreview(
     lifetime.current = signal
     namesRequested.current = false
     const request = folder
-      ? api.previewFolder(profileDirectory)
+      ? api.previewFolder(profileDirectory, 'allow-pending').then((result) => {
+          if (signal.aborted || !result.pendingHistory) {
+            return result
+          }
+          setPreview(result)
+          return api.previewFolder(profileDirectory)
+        })
       : previewInstalledBrowser(signal, () => api.previewBrowser(browserFamily, profileDirectory))
     void request
       .then((result) => {
@@ -222,7 +251,7 @@ export function useBrowserImportPreview(
   }, [api, browserFamily, profileDirectory, loadingNames, preview])
   return {
     preview: preview ?? {},
-    pending: Boolean((enabled && !preview) || loadingNames),
+    pending: Boolean((enabled && !preview) || preview?.pendingHistory || loadingNames),
     retry: () => {
       setPreview(null)
       setVersion((v) => v + 1)

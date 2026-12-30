@@ -181,7 +181,7 @@ function needsHistory(profile: PreparedProfile): boolean {
   return profile.preview.historyCount > 0 && !profile.history
 }
 
-type PreviewMode = 'counts' | 'review' | 'finish-count'
+type PreviewMode = 'counts' | 'review' | 'finish-count' | 'allow-pending'
 
 export async function previewImportFolder(
   owner: Electron.WebContents,
@@ -205,12 +205,21 @@ export async function previewImportFolder(
     }
     return previewImportFolder(owner, id, 'finish-count')
   }
+  const waitingForSibling = mode === 'allow-pending' && selection.pending?.countsOnly
   delete selection.pending
   const cached = selection.prepared.get(id)
-  if (cached && !cached.preview.issue && (countsOnly || !needsHistory(cached))) {
-    selection.prepared.delete(id)
-    selection.prepared.set(id, cached)
+  if (cached && countsOnly && cached.history) {
     return cached.preview
+  }
+  if (cached && !cached.preview.issue) {
+    if (countsOnly || !needsHistory(cached)) {
+      selection.prepared.delete(id)
+      selection.prepared.set(id, cached)
+      return cached.preview
+    }
+    if (waitingForSibling) {
+      return { ...cached.preview, pendingHistory: true }
+    }
   }
   const task: Promise<BrowserImportFolderPreview> = prepareFolderProfile(
     owner,

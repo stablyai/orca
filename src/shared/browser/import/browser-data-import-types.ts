@@ -52,6 +52,8 @@ export type BrowserImportPreview = {
 export type BrowserImportFolderPreview = {
   historyCount: number
   extensions: BrowserImportExtension[]
+  /** The checklist can be shown while the worker finishes another profile. */
+  pendingHistory?: boolean
   issue?:
     | 'empty'
     | 'locked'
@@ -84,7 +86,7 @@ export type BrowserImportFileChoice =
 export type BrowserImportSourcesApi = {
   chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
   previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
-  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
+  previewFolder: (id: string, mode?: 'allow-pending') => Promise<BrowserImportFolderPreview>
   previewBrowser: (
     family: string,
     directory: string,
