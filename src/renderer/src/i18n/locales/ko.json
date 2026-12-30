@@ -6984,20 +6984,9 @@
             "remaining": "{{value0}}% 남음",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "사용량이 이제 간략하게 표시됩니다",
-            "compactBody": "공급자별로 주요 지표 하나를 표시합니다. 더 많은 한도를 보려면 사용량 메뉴에서 <detailed>상세</detailed>를 선택하세요."
-          },
           "usageUnitLabel": {
             "used": "사용",
             "remaining": "남음"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "사용량이 이제 사용된 %로 표시됩니다",
-            "body": "남은 양 표시를 원하시나요? 설정에서 변경할 수 있습니다.",
-            "dismiss": "닫기",
-            "openSettings": "설정 열기",
-            "gotIt": "확인"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL 사용량은 아직 표시되지 않습니다",
@@ -8472,7 +8461,6 @@
         "SidebarNav": {
           "80611a8b10": "검색",
           "0c3395fd32": "워크트리 및 브라우저 탭 검색",
-          "c86d83b5c3": "신규",
           "1b5c41caee": "Orca 모바일",
           "f323383e9a": "자동화",
           "e7ad3c540d": "Jira 작업 열기",
@@ -8515,7 +8503,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "워크스페이스 보드가 하단 바로 옮겨졌습니다",
           "a30e34eb5c": "워크스페이스 보드 닫기",
           "49f62c5665": "워크스페이스 보드"
         },
@@ -21921,6 +21908,7 @@
         "close": "닫기",
         "listLabel": "에이전트",
         "untitled": "제목 없는 에이전트",
+        "dismiss": "무시",
         "dismissAll": "모두 무시",
         "retry": "다시 시도",
         "stateStopped": "중지됨",
@@ -27096,7 +27084,7 @@
       "cookiesPartitionSkipped_one": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
       "cookiesUndecryptable_one": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "passwordsUndecryptableCsvHint_one": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
-      "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
+      "detectFailed": "설치된 브라우저를 검색하지 못했습니다.",
       "unavailable": "이 프로필에서 가져올 수 있는 데이터가 없습니다.",
       "folder": {
         "copyAddress": "{{address}} 복사",
@@ -27282,13 +27270,6 @@
         "addressInUse": "다른 프로세스가 포트를 사용 중일 수 있습니다. Orca를 다시 시작한 후 다시 시도하세요.",
         "unknown": "Orca를 다시 시작한 후 다시 시도하세요."
       }
-    }
-  },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "에이전트를 더 쉽게 찾을 수 있습니다",
-      "description": "에이전트 보기가 이제 사이드바 전용 탭이 되었습니다. 활동과 필터는 그대로 유지됩니다.",
-      "dismiss": "확인"
     }
   },
   "notifications": {
@@ -29253,10 +29234,7 @@
       "title": "Claude Code는 넓은 터미널에서 채팅 옆에 자체 diff 패널을 열 수 있습니다. 이 패널은 Orca가 아닌 Claude의 패널입니다."
     },
     "attentionDeprecated": {
-      "badge": "실험 기능",
-      "title": "터미널 주의 알림 지원 중단됨",
-      "body": "탭 및 알림 표시는 계속 작동합니다.",
-      "gotIt": "확인"
+      "badge": "실험 기능"
     },
     "inputAriaLabel": "터미널 입력",
     "close": {
@@ -30968,7 +30946,11 @@
     "bots": "봇",
     "models": "모델",
     "searchBotsAndModels": "봇 및 모델 검색",
-    "countMore": "{{count}}개 더 보기"
+    "countMore": "{{count}}개 더 보기",
+    "showFewer": "간략히 표시",
+    "jumpTo": "이동",
+    "runsOn": "실행에 사용",
+    "botOwnSettings": "모델과 추론은 각 봇의 설정에서 정합니다."
   },
   "wslMove": {
     "entry": {
@@ -35599,6 +35581,12 @@
       "sessionRefused": "\"{{automation}}\"을(를) 시작하지 못했습니다.",
       "askedYou": "{{bot}}이(가) 질문했습니다",
       "accessAsked": "{{person}}님이 {{bot}} 사용을 요청했습니다",
+      "answerNotSent": "{{bot}}의 답변이 {{app}}에 전달되지 않았습니다",
+      "answerRefused": "{{app}}에서 거부했습니다. 답변은 Orca에 있습니다.",
+      "answerLate": "{{app}}에서 아직 받지 않습니다. Orca가 하루 동안 계속 시도합니다.",
+      "answerTooOld": "{{app}}에서 하루 안에 받지 않았습니다. 답변은 Orca에 있습니다.",
+      "answerMayMiss": "{{app}}에서 {{bot}} 답변의 일부가 빠졌을 수 있습니다",
+      "answerUnsure": "{{app}}에서 다음 부분을 확인하지 않았습니다:",
       "webhookNeedsLook": "{{bot}}의 웹훅을 확인해야 합니다",
       "webhookRefusals": "\"{{automation}}\"이(가) 최근 10분 동안 호출 {{refused}}건을 거부했습니다. 예상하지 못한 호출이라면 일시 중지하세요.",
       "webhookHourlyCap": "\"{{automation}}\"이(가) 시간당 실행 한도 {{limit}}회에 도달해 이후 호출은 대기합니다. 멈추려면 일시 중지하세요.",
@@ -35923,7 +35911,16 @@
       "removeConfirm": "제거",
       "removeFailed": "{{app}}을(를) 제거할 수 없습니다.",
       "through": "{{plugin}} 플러그인을 통해 연결됨",
-      "removeAction": "{{app}} 제거…"
+      "removeAction": "{{app}} 제거…",
+      "notRunning": "{{plugin}} 플러그인이 실행 중이 아닙니다.",
+      "loginRejected": "{{service}}에서 해당 로그인 정보를 받아들이지 않았습니다.",
+      "otherAccount": "다른 계정의 로그인 정보입니다.",
+      "signedOut": "{{app}}에서 {{name}}을(를) 로그아웃했습니다. 계속하려면 다시 연결하세요.",
+      "blocked": "{{app}}에서 {{name}}의 접근을 허용하지 않습니다.",
+      "loginLost": "저장된 로그인 정보가 없습니다. 계속하려면 다시 연결하세요.",
+      "credentialsUnreadable": "{{host}}에 저장된 플러그인 채팅 앱의 로그인 정보를 읽을 수 없습니다. 다른 Orca에서 저장했을 수 있습니다. 다시 설정하면 이 컴퓨터의 모든 에이전트에 대해 로그인 정보를 전부 다시 입력해야 합니다.",
+      "howToAsk": "<code>{{handle}}</code>에 다이렉트 메시지를 보내거나 그룹에서 멘션하세요. 계속하려면 메시지에 답장하세요.",
+      "says": "{{app}} 메시지: {{text}}"
     },
     "lark": {
       "setup": {
@@ -36206,23 +36203,6 @@
       "titleWithModel": "{{name}}을(를) {{agent}} · {{model}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환",
       "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 그룹도 함께 전환됩니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
-    },
-    "followUpsChangeNotice": {
-      "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
-      "details": "자세히"
-    },
-    "followUpsChangeDialog": {
-      "title": "작업 중인 봇에게 보내는 메시지",
-      "description": "봇이 작업 중일 때 보낸 메시지가 어떻게 처리되는지 알아보세요.",
-      "steerTitle": "다음 단계에서 처리",
-      "steerTag": "새 기본값",
-      "steerDescription": "수정 사항이 더 빨리 반영됩니다. 봇이 작업 도중 방향을 바꿀 수 있습니다.",
-      "queueTitle": "작업이 끝날 때까지 대기",
-      "queueTag": "이전 방식",
-      "queueDescription": "현재 작업은 중단되지 않으며 메시지는 순서대로 대기합니다.",
-      "footnote": "Slack 메시지에는 영향을 주지 않습니다. 설정 › 봇에서 언제든지 변경할 수 있습니다.",
-      "usePrevious": "이전 방식 사용",
-      "keepNew": "새 기본값 유지"
     },
     "folders": {
       "none": "폴더 없음",

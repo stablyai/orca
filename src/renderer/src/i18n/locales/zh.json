@@ -6984,20 +6984,9 @@
             "remaining": "剩余 {{value0}}%",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "用量显示现已精简",
-            "compactBody": "每个服务提供商显示一个主要指标，在用量菜单中选择“<detailed>详细</detailed>”即可查看更多限额"
-          },
           "usageUnitLabel": {
             "used": "已用",
             "remaining": "剩余"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "用量现在显示已用百分比",
-            "body": "更喜欢剩余额度？请在设置中更改",
-            "dismiss": "关闭",
-            "openSettings": "打开设置",
-            "gotIt": "知道了"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL 使用量暂不显示",
@@ -8467,7 +8456,6 @@
         "SidebarNav": {
           "80611a8b10": "搜索",
           "0c3395fd32": "搜索工作树和浏览器标签页",
-          "c86d83b5c3": "新功能",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "自动化",
           "e7ad3c540d": "打开 Jira 任务",
@@ -8510,7 +8498,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "工作区板已移到底部栏",
           "a30e34eb5c": "关闭工作区板",
           "49f62c5665": "工作区板"
         },
@@ -21921,6 +21908,7 @@
         "close": "关闭",
         "listLabel": "智能体",
         "untitled": "无标题智能体",
+        "dismiss": "忽略",
         "dismissAll": "全部忽略",
         "retry": "重试",
         "stateStopped": "已停止",
@@ -22436,6 +22424,7 @@
         "send": "发送",
         "sendShortcutHint": "{{shortcut}} 发送",
         "alternateSteerHint": "{{shortcut}} 立即发送",
+        "escapeAgainToStop": "再按一次 Esc 停止",
         "alternateInterruptHint": "{{shortcut}} 中断并发送",
         "previewQueue": "加入队列",
         "previewSteer": "立即发送",
@@ -25207,6 +25196,15 @@
         "sendShortcutCopy": "选择 {{shortcut}} 或 {{shiftShortcut}} 后，按 Enter 换行。",
         "sendShortcutSearchNewLine": "换行",
         "sendShortcutSearchShortcut": "键盘快捷键",
+        "escapeToStopTitle": "用 Esc 停止",
+        "escapeToStopCopy": "在消息框中按几次 Esc 才会停止智能体。点击一次停止按钮始终会停止。",
+        "escapeToStopOptionStop": "按一次",
+        "escapeToStopOptionConfirm": "按两次",
+        "escapeToStopOptionIgnore": "不执行操作",
+        "escapeToStopSearchEscape": "退出键",
+        "escapeToStopSearchStop": "停止",
+        "escapeToStopSearchTwice": "按两次",
+        "escapeToStopSearchNothing": "不执行操作",
         "followUpBehaviorCopy": "消息和图片等待至本轮结束。Cmd/Ctrl+Enter 可对单条消息反向操作。输入框为空时，会立即发送首条排队消息。",
         "inlineVisualsTitle": "内嵌可视化",
         "inlineVisualsCopy": "允许智能体在新聊天中加入图表、示意图和原型图。",
@@ -27289,13 +27287,6 @@
       }
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "智能体更容易找到了",
-      "description": "智能体视图现在是侧边栏的专用标签页，你的活动和筛选条件都会保留",
-      "dismiss": "知道了"
-    }
-  },
   "notifications": {
     "agentStatus": {
       "needsInput": "需要输入",
@@ -29263,10 +29254,7 @@
       "failedDescription": "请在设置中开启"
     },
     "attentionDeprecated": {
-      "badge": "实验性",
-      "title": "终端提醒功能已弃用",
-      "body": "标签页和通知提醒仍然有效。",
-      "gotIt": "知道了"
+      "badge": "实验性"
     },
     "inputAriaLabel": "终端输入",
     "close": {
@@ -30865,7 +30853,11 @@
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜索 Bots 和模型",
-    "countMore": "还有 {{count}} 个"
+    "countMore": "还有 {{count}} 个",
+    "showFewer": "收起",
+    "jumpTo": "跳转到",
+    "runsOn": "运行于",
+    "botOwnSettings": "模型和推理在各个 Bot 的设置中指定。"
   },
   "wslMove": {
     "entry": {
@@ -35514,6 +35506,12 @@
       "sessionRefused": "“{{automation}}”无法启动",
       "askedYou": "{{bot}} 向你提问",
       "accessAsked": "{{person}} 请求使用 {{bot}}",
+      "answerNotSent": "{{bot}} 的回答未送达 {{app}}",
+      "answerRefused": "{{app}} 拒绝了它。回答保存在 Orca 中。",
+      "answerLate": "{{app}} 暂未接受它。Orca 会在一天内继续尝试。",
+      "answerTooOld": "{{app}} 在一天内未接受它。回答保存在 Orca 中。",
+      "answerMayMiss": "{{app}} 中可能缺少 {{bot}} 的部分回答",
+      "answerUnsure": "{{app}} 未确认收到这一部分：",
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "“{{automation}}”在过去 10 分钟内拒绝了 {{refused}} 次调用。如果这些调用不在预期内，请暂停它",
       "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它",
@@ -35827,7 +35825,16 @@
       "removeConfirm": "移除",
       "removeFailed": "无法移除 {{app}}。",
       "through": "通过插件 {{plugin}}",
-      "removeAction": "移除 {{app}}…"
+      "removeAction": "移除 {{app}}…",
+      "notRunning": "插件 {{plugin}} 未在运行。",
+      "loginRejected": "{{service}} 未接受该登录信息。",
+      "otherAccount": "该登录信息属于另一个账户。",
+      "signedOut": "{{app}} 已让 {{name}} 退出登录。请重新连接以继续。",
+      "blocked": "{{app}} 不允许 {{name}} 访问。",
+      "loginLost": "保存的登录信息已不存在。请重新连接以继续。",
+      "credentialsUnreadable": "无法读取 {{host}} 上保存的插件聊天应用登录信息。它们可能由另一个 Orca 副本保存。如果重新设置，此计算机上所有智能体的这些登录信息都需要重新输入。",
+      "howToAsk": "直接私信 <code>{{handle}}</code>，或在群组中提及它。回复其消息即可继续对话。",
+      "says": "{{app}} 提示：{{text}}"
     },
     "lark": {
       "setup": {
@@ -36104,23 +36111,6 @@
       "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
       "action": "切换到 {{agent}}",
       "body": "主聊天、新聊天和自动化将使用 {{agent}}。群组也会切换。其他聊天和 Slack 话题不会改变。"
-    },
-    "followUpsChangeNotice": {
-      "title": "新变化：机器人会更早读取消息",
-      "details": "详情"
-    },
-    "followUpsChangeDialog": {
-      "title": "给正在工作的机器人发消息",
-      "description": "机器人正在工作时，你发的新消息会如何处理？",
-      "steerTitle": "在下一步处理",
-      "steerTag": "新的默认方式",
-      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
-      "queueTitle": "等待任务完成",
-      "queueTag": "原来的方式",
-      "queueDescription": "当前任务不会中断，新消息会排队等待。",
-      "footnote": "Slack 消息不受影响。你可以随时在“设置 › 机器人”中更改此选项。",
-      "usePrevious": "恢复原来的方式",
-      "keepNew": "保留新默认方式"
     },
     "folders": {
       "none": "无文件夹",
