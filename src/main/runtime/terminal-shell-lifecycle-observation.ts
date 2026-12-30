@@ -13,7 +13,7 @@ export function terminalShellLifecycleObservation(
     phase: 'unknown',
     confidence: 'none',
     source: 'none',
-    reason: failure,
+    reason: failure === 'old_host' ? 'old-host' : failure,
     generation: null,
     signalAgeMs: null,
     runtimeId,
@@ -33,7 +33,7 @@ export function terminalShellLifecycleObservation(
     return unknown
   }
   if (inspection.verdict === 'unverifiable') {
-    return { ...unknown, reason: inspection.reason }
+    return { ...unknown, reason: inspection.reason === 'old_host' ? 'old-host' : inspection.reason }
   }
   const signal = inspection.shellLifecycle
   if (!signal) {

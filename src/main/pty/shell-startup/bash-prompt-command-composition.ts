@@ -78,9 +78,9 @@ __orca_run_user_debug_trap() {
   local __orca_debug_status="\${1:-$?}"
   if [[ -n "\${__orca_user_debug_trap:-}" ]]; then
     if (( __orca_debug_status == 0 )); then
-      eval "$__orca_user_debug_trap" || true
+      eval "$__orca_user_debug_trap"
     else
-      __orca_restore_prompt_status "$__orca_debug_status" || eval "$__orca_user_debug_trap" || true
+      __orca_restore_prompt_status "$__orca_debug_status" || eval "$__orca_user_debug_trap"
     fi
   fi
 }

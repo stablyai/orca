@@ -43,9 +43,18 @@ export async function abortTerminalHostHandover(
   const prepared = preparedSessions.get(access.sessions)
   const sessions = prepared?.sessions ?? []
   await rustClient.abortHandover(5000, invalidateLifecycleOnGap(sessions))
+  // Another abort may already have retired this export and allowed the next one to start.
+  if (!prepared || preparedSessions.get(access.sessions) !== prepared) {
+    return true
+  }
   preparedSessions.delete(access.sessions)
   // The in-flight record can prepare its lease after the output flush. The exporter reports errors.
-  await prepared?.pendingRecord?.catch(() => {})
+  if (prepared.pendingRecord) {
+    await prepared.pendingRecord.catch(() => {})
+    if (preparedSessions.has(access.sessions)) {
+      return true
+    }
+  }
   await Promise.all(sessions.map((s) => s.abortShellLifecycleHandover()))
   return true
 }

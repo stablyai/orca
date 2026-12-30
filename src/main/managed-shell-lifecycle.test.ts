@@ -28,6 +28,19 @@ describe.skipIf(process.platform === 'win32')('managed shell lifecycle', () => {
     expect(await lifecycle.observe('no-children')).toMatchObject({ phase: 'prompt' })
   })
 
+  it('filters a revoked split prompt but still accepts the next sequence', async () => {
+    const frame = event(1, 'prompt')
+    for (let split = 1; split < frame.length; split++) {
+      const lifecycle = new ManagedShellLifecycle('test-launch', statePath)
+      expect(lifecycle.accept(event(1, 'prompt').slice(0, split))).toBe('')
+      lifecycle.invalidateInput()
+      expect(lifecycle.accept(`${frame.slice(split)}visible`)).toBe('visible')
+      expect(await lifecycle.observe('no-children')).toMatchObject({ phase: 'unknown' })
+      lifecycle.accept(event(2, 'running'))
+      expect(await lifecycle.observe('no-children')).toMatchObject({ phase: 'running' })
+    }
+  })
+
   it('strips private events across every split without hiding ordinary output', async () => {
     const input = `before${event(1, 'prompt')}after`
     for (let split = 0; split <= input.length; split++) {

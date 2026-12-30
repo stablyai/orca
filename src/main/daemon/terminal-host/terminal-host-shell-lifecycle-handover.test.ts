@@ -216,6 +216,34 @@ describe.skipIf(process.platform === 'win32')('private lifecycle handover', () =
     }
   })
 
+  it('keeps a newer export and its lease when a duplicate abort finishes late', async () => {
+    const f = await fixture()
+    const reply = Promise.withResolvers<void>()
+    try {
+      await f.export()
+      const client = controllers.current as { abortHandover: () => Promise<void> }
+      const first = f.abort()
+      client.abortHandover = () => reply.promise
+      const late = f.abort()
+      await first
+      const exportRecord = f.oldSession.exportHandoverRecord
+      f.oldSession.exportHandoverRecord = async () => {
+        const record = await exportRecord()
+        reply.resolve()
+        await late
+        return record
+      }
+      const path = await f.export()
+      f.oldPty.handleExit(0)
+      await f.oldSession.physicalCompletion
+      expect(existsSync(f.path!)).toBe(true)
+      expect((await readBundle(path)).sessions).toHaveLength(1)
+    } finally {
+      reply.resolve()
+      await f.dispose()
+    }
+  })
+
   it('rolls back a lease prepared after disconnect during bundle writing', async () => {
     const f = await fixture()
     try {

@@ -81,6 +81,25 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
     rmSync(tempHome, { recursive: true, force: true })
   })
 
+  itWithBash('honors extdebug command vetoes with private-only lifecycle hooks', () => {
+    const output = runInteractiveBash(
+      `shopt -s extdebug
+trap 'if [[ "$BASH_COMMAND" == "echo SKIP_ME" ]]; then false; fi' DEBUG`,
+      tempHome,
+      'echo SKIP_ME\necho CONTROL\nexit 0\n',
+      getDaemonBashShellReadyRcfileContent(),
+      'bash',
+      {
+        ORCA_SHELL_FEATURES: 'codex',
+        _ORCA_SHELL_LIFECYCLE_BINDING: 'extdebug',
+        _ORCA_SHELL_LIFECYCLE_STATE: join(tempHome, 'state')
+      }
+    )
+    const lines = output.replaceAll('\x07', '\n').split('\n')
+    expect(lines).toContain('CONTROL')
+    expect(lines).not.toContain('SKIP_ME')
+  })
+
   itWithBash('keeps private lifecycle frames independent of public ble.sh markers', () => {
     const output = runInteractiveBash(
       '_ble_attached=1\nblehook() { return 0; }',

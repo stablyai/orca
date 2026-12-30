@@ -101,6 +101,30 @@ describe('terminal show shell lifecycle', () => {
       shellLifecycle: { phase: 'unknown', reason: 'transport_loss' }
     })
   })
+  it.each([true, false])(
+    'reports old-host for unsupported inspections (throws=%s)',
+    async (throws) => {
+      const { runtime, handle } = await createPane({
+        processInspection: {
+          foregroundProcess: null,
+          hasChildProcesses: false,
+          verdict: 'unverifiable',
+          reason: 'old_host'
+        },
+        ...(throws
+          ? {
+              inspect: async () => {
+                throw new Error('unsupported method')
+              }
+            }
+          : {})
+      })
+      expect(await showTerminalWithShellLifecycle(runtime, handle)).toMatchObject({
+        shellLifecycle: { phase: 'unknown', reason: 'old-host' }
+      })
+    }
+  )
+
   it('preserves unexpected inspection errors instead of reporting a timeout', async () => {
     const error = new TypeError('invalid inspection result')
     const { runtime, handle } = await createPane({

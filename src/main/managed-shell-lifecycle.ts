@@ -16,6 +16,7 @@ export type ManagedShellLifecycleHandoverState = {
   dropping: boolean
   sequence: number
   afterGap?: boolean
+  revokedTail?: boolean
 }
 
 export function isManagedShellLifecycleHandoverState(
@@ -38,6 +39,7 @@ export function isManagedShellLifecycleHandoverState(
     typeof value.sequence === 'number' &&
     Number.isSafeInteger(value.sequence) &&
     value.sequence >= 0 &&
+    (!('revokedTail' in value) || typeof value.revokedTail === 'boolean') &&
     (!('afterGap' in value) || typeof value.afterGap === 'boolean')
   )
 }
@@ -45,6 +47,7 @@ export function isManagedShellLifecycleHandoverState(
 /** Live process-host evidence only; never restore this state from terminal history. */
 export class ManagedShellLifecycle {
   private tail = ''
+  private revokedTail = false
   private dropping = false
   private afterGap = false
   private sequence = 0
@@ -60,6 +63,7 @@ export class ManagedShellLifecycle {
   ) {
     if (handover) {
       this.tail = handover.tail
+      this.revokedTail = handover.revokedTail === true
       this.dropping = handover.dropping
       this.sequence = handover.sequence
       this.afterGap = handover.afterGap === true
@@ -71,6 +75,7 @@ export class ManagedShellLifecycle {
       ? {
           binding: this.binding,
           tail: this.tail,
+          ...(this.revokedTail ? { revokedTail: true } : {}),
           dropping: this.dropping,
           sequence: this.sequence,
           ...(this.afterGap ? { afterGap: true } : {})
@@ -86,12 +91,16 @@ export class ManagedShellLifecycle {
     if (!this.binding) {
       return data
     }
+    // Filter pre-input bytes and consume their sequence without restoring their authority.
+    const revoked = this.revokedTail
     let input = this.tail + data
     this.tail = ''
+    this.revokedTail = false
     if (this.afterGap) {
       const resumed = filterShellLifecycleGap(input, this.binding)
       if (resumed === null) {
         this.tail = input
+        this.revokedTail = revoked
         return ''
       }
       this.afterGap = false
@@ -106,6 +115,7 @@ export class ManagedShellLifecycle {
           held--
         }
         this.tail = held === 0 ? '' : input.slice(-held)
+        this.revokedTail = revoked && held > data.length
         return output + input.slice(0, input.length - held)
       }
       output += input.slice(0, start)
@@ -131,11 +141,15 @@ export class ManagedShellLifecycle {
           this.tail = input.endsWith('\x1b') ? '\x1b' : ''
         } else {
           this.tail = input
+          this.revokedTail = revoked && input.length > data.length
         }
         return output
       }
       if (!this.dropping && end <= MAX_EVENT_LENGTH) {
         this.record(input.slice(PREFIX.length, end))
+        if (revoked && input.length > data.length) {
+          this.invalidate('input')
+        }
       } else {
         this.invalidate('invalid-event')
       }
@@ -147,12 +161,14 @@ export class ManagedShellLifecycle {
 
   invalidateOutputGap(): void {
     this.tail = ''
+    this.revokedTail = false
     this.dropping = false
     this.afterGap = true
     this.invalidate('output-gap')
   }
 
   invalidateInput(): void {
+    this.revokedTail = this.tail.length > 0
     this.invalidate('input')
   }
 

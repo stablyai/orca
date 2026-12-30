@@ -131,7 +131,10 @@ __orca_osc133_preexec() {
     __bp_*) [[ -n "\${__orca_in_prompt_command:-}" ]] && return 0 ;;
   esac
   [[ -n "\${__orca_in_command:-}" ]] || __orca_osc133_observe running
-  __orca_run_user_debug_trap "$__orca_preexec_status"
+  __orca_run_user_debug_trap "$__orca_preexec_status" || {
+    local __orca_debug_result=$?
+    if shopt -q extdebug; then return "$__orca_debug_result"; fi
+  }
   # Chain the framework trap captured before each prompt's lifecycle re-arm.
   if [[ -n "\${__orca_chained_debug_trap:-}" ]]; then
     eval "$__orca_chained_debug_trap" || true
