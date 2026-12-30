@@ -3,7 +3,7 @@
 import {
   mcpAppVersion,
   type AgentJournalMcpApp
-} from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
@@ -14,8 +14,8 @@ import {
   type AgentSessionMcpAppModelContextResult,
   type AgentSessionMcpAppReadResourceResult,
   type AgentSessionMcpAppRequestResult
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+import { errorMessage } from '#shared/errors/error-message'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'

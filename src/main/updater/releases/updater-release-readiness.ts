@@ -3,9 +3,9 @@ import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL
-} from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+} from '#shared/updater/release-channel'
+import type { RemoteServerUpdateInstallMode } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { readManifestDaemonProtocolVersion } from '#shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from './github-release-storage-hosts'

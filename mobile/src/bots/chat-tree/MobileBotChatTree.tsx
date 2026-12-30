@@ -7,7 +7,7 @@ import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MovingRows } from '../../components/list/moving-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -202,6 +202,7 @@ const ChatGroup = memo(function ChatGroup({
                       event.stopPropagation()
                       setBotChatFold(hostKey, bot.id, chat.chatId, open ? 'folded' : 'open')
                     }}
+                    style={({ pressed }) => pressed && pressedStyle}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
                       <ChevronDown size={16} color={colors.textMuted} />

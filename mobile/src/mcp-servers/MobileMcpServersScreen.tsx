@@ -10,16 +10,10 @@ import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
-import {
-  HostOfflineBanner,
-  useHostOfflineBanner
-} from '../components/host-connection/HostOfflineBanner'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -46,7 +40,7 @@ import type { PhoneMcpServer } from './mcp-server-operations'
 import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
-import { useMcpHostName } from './use-mcp-host-name'
+import { useHostName } from '../host-catalog/use-host-name'
 
 export function MobileMcpServersScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -58,7 +52,7 @@ export function MobileMcpServersScreen() {
   const executionHost = useWorkspaceExecutionHost()
   const { client, state: connState, workspaceServer } = useWorkspaceClient(hostId)
   const online = connState === 'connected'
-  const pairedHostName = useMcpHostName(hostId)
+  const pairedHostName = useHostName(hostId)
   const hostName = workspaceServer?.name?.trim() || pairedHostName
   const forceReconnect = useForceReconnect()
   const { statusPending, statusReadable } = useHostProtocolGates()
@@ -110,34 +104,9 @@ export function MobileMcpServersScreen() {
   // A sheet opens only once the one before it has gone: iOS refuses a second presentation mid-close.
   const signInAfterAdd = useRef<PhoneMcpServer | null>(null)
 
-  const reconnect = useMemo(
-    () =>
-      hostId && !workspaceServer && forceReconnect
-        ? () => void forceReconnect(hostId)
-        : client
-          ? () => client.notifyForeground('focus')
-          : null,
-    [client, forceReconnect, hostId, workspaceServer]
+  const banner = (
+    <RouteOfflineBanner hasData={data.list !== null || adding} asOf={data.listUpdatedAt} live />
   )
-  const lastConnectedAt = client?.getLastConnectedAt() ?? null
-  const offlineBanner = useHostOfflineBanner({
-    client,
-    connState,
-    lastConnectedAt,
-    // Only a first connect that failed is sure: a resume or a brief drop reads as disconnected too.
-    outage: connState === 'disconnected' && lastConnectedAt === null,
-    forceReconnect: reconnect,
-    hasData: data.list !== null || adding,
-    asOf: data.listUpdatedAt
-  })
-  const banner = offlineBanner ? (
-    <HostOfflineBanner
-      hostName={hostName}
-      offline={offlineBanner.offline}
-      asOf={data.list !== null ? offlineBanner.asOf : null}
-      onRetry={offlineBanner.retry}
-    />
-  ) : null
 
   const onRefresh = useCallback(() => {
     if (!capable || !online || refreshing) {
@@ -172,7 +141,7 @@ export function MobileMcpServersScreen() {
     connectionInputs,
     t,
     showList ? undefined : hostId,
-    reconnect
+    () => void forceReconnect(hostId)
   )
   const list = (
     <McpPageFrame
@@ -258,85 +227,88 @@ export function MobileMcpServersScreen() {
     ) : null
 
   return (
-    <BottomDrawerModalHost>
+    // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
+    <>
       <View style={styles.page}>
         <OptionPager pager={pager} fill main={list} page={pager.page ? serverPage : null} />
         <TransientToast message={message} action={action} bottomInset={insets.bottom} />
       </View>
-      <BottomDrawer
-        visible={adding}
-        dismissible={!unsaved}
-        onClose={() => setAdding(false)}
-        onAfterClose={() => {
-          setSigningIn(signInAfterAdd.current)
-          signInAfterAdd.current = null
-        }}
-        fillAvailable
-        contentScrollable={false}
-        dragContentToDismiss={false}
-      >
-        <View style={styles.sheet}>
-          <SheetPageScroll style={styles.sheet}>
-            <MobileMcpAddSheet
-              onUnsavedChange={setUnsaved}
-              client={client}
-              hostName={hostName}
-              servers={servers}
-              online={online}
-              banner={banner}
-              onClose={() => setAdding(false)}
-              onOpen={(server) => {
-                setAdding(false)
-                data.applyServer(server)
-                open(server)
-                if (
-                  !server.keyMissing &&
-                  server.signIn &&
-                  server.signIn.state !== 'signed-in' &&
-                  server.transport === 'http'
-                ) {
-                  signInAfterAdd.current = server
-                }
-              }}
-              onAddedMany={(addedServers) => {
-                setAdding(false)
-                data.applyServers(addedServers)
-                showToast(
-                  t('mcpServers.addedMany', 'Added {{count}} servers', {
-                    count: addedServers.length
-                  })
-                )
-              }}
-            />
-          </SheetPageScroll>
-        </View>
-      </BottomDrawer>
-      <MobileMcpSignInSheet
-        client={client}
-        server={signingIn}
-        hostName={hostName}
-        online={online}
-        onClose={() => setSigningIn(null)}
-        onSignedIn={(server) => {
-          setSigningIn(null)
-          void data.reread()
-          showToast(t('mcpServers.signedInTo', 'Signed in to {{app}}', { app: server }))
-        }}
-      />
-      <ConfirmModal
-        visible={actions.confirm !== null}
-        title={actions.confirm?.title ?? ''}
-        message={actions.confirm?.message}
-        confirmLabel={actions.confirm?.confirmLabel}
-        destructive={actions.confirm?.destructive}
-        onCancel={actions.closeConfirm}
-        onConfirm={() => {
-          const confirmed = actions.confirm
-          actions.closeConfirm()
-          confirmed?.onConfirm()
-        }}
-      />
-    </BottomDrawerModalHost>
+      <BottomDrawerModalHost>
+        <BottomDrawer
+          visible={adding}
+          dismissible={!unsaved}
+          onClose={() => setAdding(false)}
+          onAfterClose={() => {
+            setSigningIn(signInAfterAdd.current)
+            signInAfterAdd.current = null
+          }}
+          fillAvailable
+          contentScrollable={false}
+          dragContentToDismiss={false}
+        >
+          <View style={styles.sheet}>
+            <SheetPageScroll style={styles.sheet}>
+              <MobileMcpAddSheet
+                onUnsavedChange={setUnsaved}
+                client={client}
+                hostName={hostName}
+                servers={servers}
+                online={online}
+                banner={banner}
+                onClose={() => setAdding(false)}
+                onOpen={(server) => {
+                  setAdding(false)
+                  data.applyServer(server)
+                  open(server)
+                  if (
+                    !server.keyMissing &&
+                    server.signIn &&
+                    server.signIn.state !== 'signed-in' &&
+                    server.transport === 'http'
+                  ) {
+                    signInAfterAdd.current = server
+                  }
+                }}
+                onAddedMany={(addedServers) => {
+                  setAdding(false)
+                  data.applyServers(addedServers)
+                  showToast(
+                    t('mcpServers.addedMany', 'Added {{count}} servers', {
+                      count: addedServers.length
+                    })
+                  )
+                }}
+              />
+            </SheetPageScroll>
+          </View>
+        </BottomDrawer>
+        <MobileMcpSignInSheet
+          client={client}
+          server={signingIn}
+          hostName={hostName}
+          online={online}
+          onClose={() => setSigningIn(null)}
+          onSignedIn={(server) => {
+            setSigningIn(null)
+            void data.reread()
+            showToast(t('mcpServers.signedInTo', 'Signed in to {{app}}', { app: server }))
+          }}
+        />
+        <ConfirmModal
+          visible={actions.confirm !== null}
+          title={actions.confirm?.title ?? ''}
+          message={actions.confirm?.message}
+          confirmLabel={actions.confirm?.confirmLabel}
+          destructive={actions.confirm?.destructive}
+          onCancel={actions.closeConfirm}
+          onConfirm={() => {
+            const confirmed = actions.confirm
+            actions.closeConfirm()
+            confirmed?.onConfirm()
+          }}
+        />
+      </BottomDrawerModalHost>
+    </>
   )
 }
 
