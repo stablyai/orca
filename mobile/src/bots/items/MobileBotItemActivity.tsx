@@ -40,6 +40,13 @@ import { useMobileMessageTime } from '../../session/native-chat/transcript/messa
 
 const ICON = 14
 
+/** Where a card starts within the Activity, whatever the scroll. The page only draws on the web. */
+function topWithin(root: unknown, card: unknown): number | null {
+  return root instanceof HTMLElement && card instanceof HTMLElement
+    ? card.getBoundingClientRect().top - root.getBoundingClientRect().top
+    : null
+}
+
 export function MobileBotItemActivity({
   viewer,
   item,
@@ -83,8 +90,8 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
-  /** Earlier entries were just drawn above the ones on screen, so the page can keep the reader's place. */
-  onEarlierShown?: () => void
+  /** Earlier activity the reader asked for was drawn, moving what they saw down by `added`. */
+  onEarlierShown?: (added: number) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -125,21 +132,22 @@ export function MobileBotItemActivity({
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
-  const firstShown = shownEntries[0]?.key
-  const lastFirstShown = useRef(firstShown)
+  const root = useRef<HostInstance>(null)
+  // The first comment shown when the reader asked for earlier activity, and its place in the Activity.
+  const kept = useRef<{ id: string; top: number } | null>(null)
+  const keepPlace = () => {
+    const id = shownEntries.find((entry) => cards.current.has(entry.key))?.key
+    const top = id === undefined ? null : topWithin(root.current, cards.current.get(id))
+    kept.current = id === undefined || top === null ? null : { id, top }
+  }
   useLayoutEffect(() => {
-    const before = lastFirstShown.current
-    lastFirstShown.current = firstShown
-    // A tapped quote scrolls to its question itself.
-    if (
-      before !== undefined &&
-      before !== firstShown &&
-      !pendingReveal &&
-      shownEntries.some((entry) => entry.key === before)
-    ) {
-      onEarlierShown?.()
+    const place = kept.current
+    const top = place && topWithin(root.current, cards.current.get(place.id))
+    if (place && top !== null && top !== place.top) {
+      kept.current = null
+      onEarlierShown?.(top - place.top)
     }
-  }, [firstShown, onEarlierShown, pendingReveal, shownEntries])
+  })
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
@@ -266,19 +274,21 @@ export function MobileBotItemActivity({
   const loadEarlier =
     hasEarlier && onLoadEarlier
       ? () => {
+          keepPlace()
           onExpandEarlier?.()
           setFoldVisit('open')
           onLoadEarlier()
         }
       : null
   return (
-    <View>
+    <View ref={root}>
       {earlierFolded ? (
         <Pressable
           testID="bot-item-show-earlier"
           accessibilityRole="button"
           accessibilityState={{ expanded: false }}
           onPress={() => {
+            keepPlace()
             onExpandEarlier?.()
             setFoldVisit('open')
           }}

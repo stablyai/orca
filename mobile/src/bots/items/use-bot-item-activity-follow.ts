@@ -116,16 +116,21 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     [pin, recheckEnd]
   )
   const isFollowing = tail.pageListProps.isFollowing
-  /** Earlier activity was just added above: scrolls down by its height before paint, so what the reader
-   *  sees stays put. The browser does this itself only when the page is scrolled and its anchor stays. */
-  const onEarlierShown = useCallback(() => {
-    const node = scroll.current?.getScrollableNode()
-    if (isFollowing() || !(node instanceof HTMLElement)) {
-      return
-    }
-    offset.current += Math.max(0, node.scrollHeight - contentHeight.current)
-    scroll.current?.scrollTo({ y: offset.current, animated: false })
-  }, [isFollowing])
+  /** Follows what the reader saw down by `added`, before paint. The browser does this itself only when the
+   *  page is scrolled and what it holds on to stays. */
+  const onEarlierShown = useCallback(
+    (added: number) => {
+      const node = scroll.current?.getScrollableNode()
+      // A scroll to a question on its way keeps its own target.
+      if (isFollowing() || centring.current || !(node instanceof HTMLElement)) {
+        return
+      }
+      const max = Math.max(0, node.scrollHeight - node.clientHeight)
+      offset.current = Math.min(Math.max(0, offset.current + added), max)
+      scroll.current?.scrollTo({ y: offset.current, animated: false })
+    },
+    [isFollowing]
+  )
   const pinOnLayout = tail.pinToTail
   const onLayout = useCallback(
     (event: { nativeEvent: { layout: { height: number } } }) => {
