@@ -50,7 +50,7 @@ export function TaskPageGitLabFilters({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { gitLabIssueFilters, gitLabMRFilters } = groups.listOptions
-  const { gitlabTodosLoading } = groups.gitlabTodoList
+  const { gitlabTodosLoading, gitlabTodoSearch, setGitlabTodoSearch } = groups.gitlabTodoList
   const {
     setGitlabFilter,
     setGitlabReloads,
@@ -65,14 +65,18 @@ export function TaskPageGitLabFilters({
   } = groups.gitlabPage
   const { gitlabLoading } = groups.gitlabList
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const gitlabSearchLabel =
-    gitlabView === 'issues'
+  const isTodos = gitlabView === 'todos'
+  const searchInput = isTodos ? gitlabTodoSearch : gitlabSearchInput
+  const setSearchInput = isTodos ? setGitlabTodoSearch : setGitlabSearchInput
+  const gitlabSearchLabel = isTodos
+    ? t('auto.components.TaskPage.gitlabSearchTodos', 'Search My Todos')
+    : gitlabView === 'issues'
       ? t('auto.components.TaskPage.gitlabSearchIssues', 'Search GitLab issues or #123')
       : t('auto.components.TaskPage.gitlabSearchMrs', 'Search GitLab merge requests')
   const refresh = (
     <RailPageRefreshButton
       label={
-        gitlabView === 'todos'
+        isTodos
           ? t('auto.components.TaskPage.c679af7ad9', 'Refresh My Todos')
           : t('auto.components.TaskPage.d4c2830063', 'Refresh GitLab work items')
       }
@@ -131,13 +135,13 @@ export function TaskPageGitLabFilters({
       </Popover>
     ) : null
   const search = (
-    <RailPageSearch inputRef={searchInputRef} hasValue={Boolean(gitlabSearchInput)}>
+    <RailPageSearch inputRef={searchInputRef} hasValue={Boolean(searchInput)}>
       <div className="relative w-full min-w-0">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
           ref={searchInputRef}
-          value={gitlabSearchInput}
-          onChange={(e) => setGitlabSearchInput(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') {
               return
@@ -151,6 +155,9 @@ export function TaskPageGitLabFilters({
               return
             }
             e.preventDefault()
+            if (isTodos) {
+              return
+            }
             const trimmed = gitlabSearchInput.trim()
             setGitlabSearchInput(trimmed)
             setAppliedGitlabSearch(trimmed)
@@ -162,16 +169,18 @@ export function TaskPageGitLabFilters({
           density="compact"
           surface="background"
           inset="leadingIcon"
-          adornment={gitlabSearchInput ? 'trailing' : 'shortcut'}
+          adornment={searchInput ? 'trailing' : 'shortcut'}
         />
-        {gitlabSearchInput ? (
+        {searchInput ? (
           <button
             type="button"
             aria-label={t('auto.components.TaskPage.b797bdd7c3', 'Clear search')}
             onClick={() => {
               searchInputRef.current?.focus({ preventScroll: true })
-              setGitlabSearchInput('')
-              setAppliedGitlabSearch('')
+              setSearchInput('')
+              if (!isTodos) {
+                setAppliedGitlabSearch('')
+              }
             }}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
           >
@@ -200,12 +209,10 @@ export function TaskPageGitLabFilters({
       }
       actions={refresh}
       controls={
-        controls ? (
-          <>
-            {controls}
-            {search}
-          </>
-        ) : null
+        <>
+          {controls}
+          {search}
+        </>
       }
     />
   )
