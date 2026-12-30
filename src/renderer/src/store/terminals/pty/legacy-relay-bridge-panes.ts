@@ -69,13 +69,6 @@ function ensureSubscribed(): void {
       }
     }
     listeners.notify()
-    if (!backendLost) {
-      for (const id of closing) {
-        if (!pendingCloses.has(id)) {
-          closing.delete(id)
-        }
-      }
-    }
   }
   let generation = 0
   const list = (): Promise<void> => {
