@@ -16,6 +16,7 @@ type StatusReaders = Pick<
   | 'sidebar'
   | 'input'
   | 'usageLimits'
+  | 'threads'
 >
 
 /** Feeds the hook status rows to every part that reads them; returns the detach. */
@@ -53,9 +54,11 @@ export function attachAgentStatusStore(
     }),
     subscribe((row) => input.settleHookTurnStart(row))
   ]
+  const detachEnds = store.subscribeStatusRowEnds?.((row) => parts.threads.agentEnded(row))
   return () => {
     detachCrew()
     detachRows()
+    detachEnds?.()
     crewChanges.notify(new Set(['status', 'names']))
     detachHookStatus?.forEach((detach) => detach())
     detachTransitions()
