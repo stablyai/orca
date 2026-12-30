@@ -149,7 +149,10 @@ export async function searchWorkspaceSymbols(
   }
   const goFiles = mentions.files.filter((file) => file.relativePath.endsWith('.go'))
   const unreadGo = goFiles.filter((file) => !parsedFiles.has(file.filePath))
-  if (!capped && (unreadGo.length === 0 || firstHits.some((hit) => hit.name === query))) {
+  // An object function in another file does not replace a Go declaration.
+  const isExactDeclaration = (hit: ScoredSymbolHit): boolean =>
+    hit.name === query && !hit.isObjectFunction
+  if (!capped && (unreadGo.length === 0 || firstHits.some(isExactDeclaration))) {
     return firstHits
   }
   if (firstHits.length > 0) {
@@ -226,7 +229,7 @@ export async function searchWorkspaceSymbols(
     !request.signal?.aborted &&
     /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
     goFiles.length > 0 &&
-    !hits.some((hit) => hit.name === query)
+    !hits.some(isExactDeclaration)
   ) {
     const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
     hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
@@ -253,7 +256,7 @@ function buildObjectFunctionPattern(name: string): string {
 
 /** For ranking only: writes and calls that look the same would fill the declaration search. */
 function buildMemberRankingPattern(name: string): string {
-  const classFunction = `^\\s+(${name})\\s*(?:${FUNCTION_VALUE}|\\(\\s*$)`
+  const classFunction = `^\\s+(${name})\\??\\s*(?:${FUNCTION_VALUE}|\\((?:\\s*$|[^)\\n]{0,160}\\)\\s*:))`
   const destructuredExport = `^export\\s+(?:const|let|var)\\s*[{[](?:[^=\\n]{0,160}?[^\\w$=])?(${name})(?![\\w$])`
   return `${buildObjectFunctionPattern(name)}|${classFunction}|${destructuredExport}`
 }
@@ -314,6 +317,7 @@ async function findSymbolsInFiles(
       if (!grammar) {
         return null
       }
+      const inTestFile = isTestFile(normalizedRel, grammar.family)
       let fileScore = 0
       for (const m of file.matches) {
         const member = grammar.family === 'ecmascript' && memberPattern.exec(m.lineContent)
@@ -325,7 +329,9 @@ async function findSymbolsInFiles(
             query
           )
           // Rank these below named declarations but above calls in const initializers.
-          fileScore = Math.max(fileScore, matchScore / (declaredName ? 10 : 20))
+          // Callbacks in test files are mostly mocks, so they rank below lines that match no pattern.
+          const callbackDivisor = callback && inTestFile ? 45 : 20
+          fileScore = Math.max(fileScore, matchScore / (declaredName ? 10 : callbackDivisor))
         }
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
@@ -339,7 +345,7 @@ async function findSymbolsInFiles(
           fileScore = Math.max(fileScore, 20)
         }
       }
-      if (isTestFile(normalizedRel, grammar.family)) {
+      if (inTestFile) {
         fileScore -= 25
       }
       return { filePath: file.filePath, relativePath: normalizedRel, grammar, fileScore }
