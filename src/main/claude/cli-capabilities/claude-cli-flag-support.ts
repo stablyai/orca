@@ -323,20 +323,16 @@ export function createClaudeCliFlagSupport(
       if (key === null) {
         return { program: launch.command, version: null }
       }
-      const lastRead = () => {
+      const current = () => {
         const read = known.get(key)?.read
-        return read && read.at >= updatedAt ? read : null
-      }
-      const current = (): boolean => {
-        const read = lastRead()
         const ttl = read?.version ? INSTALLED_VERSION_TTL_MS : UNREAD_VERSION_RETRY_MS
-        return read !== null && deps.now() - read.at <= ttl
+        return read && read.at >= updatedAt && deps.now() - read.at <= ttl ? read : null
       }
       // A second read replaces one that was already running when an update ended.
       for (let reads = 0; reads < 2 && !current(); reads += 1) {
         await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
       }
-      return { program: key, version: lastRead()?.version ?? null }
+      return { program: key, version: current()?.version ?? null }
     },
     observeExit: (launch, error) => {
       const { options, perAccount } = refusedOptions(error.message)
