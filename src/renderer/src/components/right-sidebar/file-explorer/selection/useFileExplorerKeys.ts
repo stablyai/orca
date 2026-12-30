@@ -283,9 +283,15 @@ export function useFileExplorerKeys(opts: {
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
       if (!inToolbar && wantsReveal) {
-        // Reveal one item. Focus can stay on a row the user just deselected.
+        // Focus can stay on a deselected row. Hiding dotfiles can also hide the active
+        // selection while leaving other selected rows visible.
+        const selected = selectedPathsRef.current
         const target =
-          node && selectedPathsRef.current.has(node.path) ? node : (selectedNodeRef.current ?? node)
+          node && selected.has(node.path)
+            ? node
+            : (selectedNodeRef.current ??
+              rowProjectionRef.current.getRowsByPaths(selected)[0] ??
+              node)
         revealSelection(e, target, pathOwnerRef.current)
         return
       }
