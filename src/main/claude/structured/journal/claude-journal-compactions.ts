@@ -7,16 +7,18 @@ import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import {
   agentSessionFailureFact,
+  MAX_PROVIDER_DIAGNOSTIC_CHARS,
   providerDiagnostic,
   type ProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureWords,
+  isClaudeCompactionReason
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import { providerContextFullFailure } from '#shared/agent-session/failures/provider-context-full'
-import { quotedProviderDetail } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 
 export function claudeCompactionIdentity(
   message: Record<string, unknown>
@@ -77,7 +79,6 @@ type HeldCompactionFailure = {
   identity: AgentJournalItemIdentity
   body: AgentJournalItemBody
   detail: ProviderDiagnostic | undefined
-  rawError: string | null
 }
 
 /** Per turn writer: the automatic compaction failure its turn's ending decides on. */
@@ -99,8 +100,8 @@ function holdClaudeAutoCompactionFailure(
   heldFailures.set(turn, {
     turnId: turn.id,
     identity: { provider: 'claude', sessionId, uuid },
-    detail,
-    rawError: words,
+    // A bounded prefix alone cannot prove that two provider errors are the same.
+    detail: detail?.text === words?.trim() ? detail : undefined,
     body: {
       kind: 'status',
       ...agentSessionFailureWords(agentSessionFailureFact('compactionFailed', { detail }), {
@@ -112,81 +113,66 @@ function holdClaudeAutoCompactionFailure(
   })
 }
 
-export type ClaudePendingAutoCompactionFailure = HeldCompactionFailure
-
-function resultAlreadyReportsCompactionError(
-  held: HeldCompactionFailure,
-  displayedResultText: string | null
-): boolean {
-  const raw = held.rawError?.trim()
-  const quoted = held.detail ? quotedProviderDetail(held.detail.text) : ''
-  if (
-    !raw ||
-    !quoted ||
-    !displayedResultText ||
-    held.body.kind !== 'status' ||
-    !held.body.text.includes(quoted)
-  ) {
+function repeatsCompaction(detail: ProviderDiagnostic | undefined, display: unknown): boolean {
+  if (!detail || typeof display !== 'string' || isClaudeCompactionReason(detail.text)) {
     return false
   }
-  const marker = displayedResultText.toLowerCase().indexOf('compaction failed:')
-  return (
-    marker !== -1 &&
-    displayedResultText
-      .slice(marker + 'compaction failed:'.length)
-      .trim()
-      .includes(raw)
-  )
+  for (const marker of display.matchAll(/\bcompaction failed:\s*/gi)) {
+    const start = marker.index + marker[0].length
+    const end = start + detail.text.length
+    if (
+      display.startsWith(detail.text, start) &&
+      (end === display.length || display[end] === '\n')
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
-/** At a root result: consumes the turn's held compaction failure, returning the full-context
- *  result display when confirmed, or the pending row to emit after final result selection. */
-export function takeClaudeAutoCompactionFailure(
+/** At a root result: writes the turn's held compaction failure when the turn failed, or returns how
+ *  the result itself reads when the chat is full. */
+export function writeClaudeAutoCompactionFailure(
+  sink: ClaudeMessageJournalContext['sink'],
   turn: ClaudeOpenTurn,
-  message: Record<string, unknown>
-): {
-  contextFull: ReturnType<typeof claudeResultFailure>
-  pending: ClaudePendingAutoCompactionFailure | null
-} {
+  message: Record<string, unknown>,
+  shown: ReturnType<typeof claudeResultFailure>,
+  onlyIfStopped: (identity: AgentJournalItemIdentity, body: AgentJournalItemBody) => void
+): ReturnType<typeof claudeResultFailure> {
   const held = heldFailures.get(turn)
   if (!held || held.turnId !== turn.id) {
-    return { contextFull: null, pending: null }
+    return null
   }
   heldFailures.delete(turn)
   // Claude also reports compactions it declined (too_few_groups) or a Stop cut as failed and
   // carries on; only a turn that then failed was hurt by it.
-  if (claudeResultOutcome(message) !== 'failure') {
-    return { contextFull: null, pending: null }
-  }
-  // Claude's other reasons leave the chat able to go on.
-  const full =
-    held.detail?.text === 'exhausted' &&
-    providerContextFullFailure({
-      code:
-        message.terminal_reason === 'prompt_too_long' ? 'prompt_too_long' : message.api_error_type,
-      status: message.api_error_status,
-      message: message.result
-    })
-  if (full) {
-    const failure = { ...full, detail: held.detail }
-    return {
-      contextFull: {
+  if (claudeResultOutcome(message) === 'failure') {
+    // Claude's other reasons leave the chat able to go on.
+    const full =
+      shown &&
+      held.detail?.text === 'exhausted' &&
+      providerContextFullFailure({
+        code:
+          message.terminal_reason === 'prompt_too_long'
+            ? 'prompt_too_long'
+            : message.api_error_type,
+        status: message.api_error_status,
+        // Claude 2.1.358 separates the failure from its compaction detail with a middle dot.
+        message: claudeText(message.result)
+          ?.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS)
+          .split(/\s·\s/, 1)[0]
+      })
+    if (full || repeatsCompaction(held.detail, shown?.display)) {
+      onlyIfStopped(held.identity, held.body)
+    } else {
+      sink.appendItem(held.identity, held.body, { turnScope: turn.turnScope })
+    }
+    if (full) {
+      const failure = { ...full, detail: held.detail }
+      return {
         display: { ...agentSessionFailureWords(failure, { surface: 'row' }), tone: 'error' }
-      },
-      pending: null
+      }
     }
   }
-  return { contextFull: null, pending: held }
-}
-
-/** Writes the pending compaction failure unless the actually displayed result row repeats it. */
-export function writePendingClaudeAutoCompactionFailure(
-  sink: ClaudeMessageJournalContext['sink'],
-  turnScope: AgentJournalTurnScope,
-  pending: ClaudePendingAutoCompactionFailure,
-  displayedResultText: string | null
-): void {
-  if (!resultAlreadyReportsCompactionError(pending, displayedResultText)) {
-    sink.appendItem(pending.identity, pending.body, { turnScope })
-  }
+  return null
 }

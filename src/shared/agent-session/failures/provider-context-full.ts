@@ -25,7 +25,7 @@ const GENERIC_ERROR_CODES = new Set([
   'other'
 ])
 const CONTEXT_FULL_MESSAGES = [
-  /^(?:the )?prompt is too long(?:$|[:.!]|\s+·\s+)/i,
+  /^(?:the )?prompt is too long(?:$|[:.!])/i,
   /^request (?:size )?exceeds (?:the )?model(?:'s)? context window\b/i,
   /^context (?:length|window) (?:has been )?exceeded\b/i,
   /^Codex ran out of room in the model's context window(?:$|[.!])/i

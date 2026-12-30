@@ -325,11 +325,6 @@ export class ClaudeAssistantFailures {
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }
   }
 
-  willSuppressResult(message: Record<string, unknown>): boolean {
-    const shownUuid = this.shown.get(this.scopeKey(message))
-    return shownUuid !== undefined && this.matchesShownResult(message, shownUuid)
-  }
-
   resultAlreadyShown(message: Record<string, unknown>): boolean {
     const key = this.scopeKey(message)
     const shownUuid = this.shown.get(key)
@@ -337,10 +332,6 @@ export class ClaudeAssistantFailures {
       return false
     }
     this.shown.delete(key)
-    return this.matchesShownResult(message, shownUuid)
-  }
-
-  private matchesShownResult(message: Record<string, unknown>, shownUuid: string | null): boolean {
     const resultUuids = Array.isArray(message.user_message_uuids)
       ? message.user_message_uuids.filter(
           (uuid): uuid is string => typeof uuid === 'string' && uuid.length > 0
