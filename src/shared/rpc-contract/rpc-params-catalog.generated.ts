@@ -239,6 +239,7 @@ import {
   BotLinearMembers,
   BotLinearWorkspace,
   BotLinkedAccount,
+  BotPluginDisconnect,
   BotResultPlacesAsk,
   BotSlackBot,
   BotSlackGrant,
@@ -456,7 +457,8 @@ import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-
 import {
   ChatMoveDiscardParams,
   ChatMovePackParams,
-  ChatMoveReadParams
+  ChatMoveReadParams,
+  ChatMoveStageParams
 } from './chat-move/chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
@@ -1254,7 +1256,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { ThreadsListParams } from './threads/threads-params'
+import { ThreadsChangeParams, ThreadsListParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -1694,6 +1696,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reservation': BotOfferKey,
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
+  'bots.plugin.disconnect': BotPluginDisconnect,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
@@ -1710,6 +1713,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.forgetGrant': BotSlackTeam,
   'bots.slack.handOff': BotSlackSetUp,
   'bots.slack.members': BotSlackMembers,
+  'bots.slack.ownerSignInOffered': null,
   'bots.slack.remove': BotSlackBot,
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
@@ -1909,6 +1913,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'chatMove.discard': ChatMoveDiscardParams,
   'chatMove.pack': ChatMovePackParams,
   'chatMove.readChunk': ChatMoveReadParams,
+  'chatMove.stageChunk': ChatMoveStageParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -2697,6 +2702,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'threads.change': ThreadsChangeParams,
   'threads.list': ThreadsListParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
