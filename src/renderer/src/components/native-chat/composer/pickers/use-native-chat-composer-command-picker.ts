@@ -97,8 +97,8 @@ export function useNativeChatComposerCommandPicker(
     ...(mode === 'launch'
       ? {
           launchWorktreeId: structuredTransport?.worktreeId,
-          launchHostId: structuredTransport?.executionHostId,
-          launchRepoId: structuredTransport?.repoId
+          launchHostId: structuredTransport?.skillHostId,
+          launchRepoId: structuredTransport?.skillRepoId
         }
       : {}),
     ...editor,

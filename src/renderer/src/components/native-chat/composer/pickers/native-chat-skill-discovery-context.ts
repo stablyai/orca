@@ -222,8 +222,11 @@ function resolveLaunchHostSkillDiscoveryContext(
       discoveryTarget: cwd ? { cwd } : { sourceKinds: GLOBAL_LAUNCH_SKILL_SOURCE_KINDS }
     }
   }
+  // The lookup goes by id alone, so give it only this host's copy of the repo.
   const projectRuntime =
-    cwd && repo ? getLocalRepoProjectExecutionRuntimeContext(state, repo.id) : undefined
+    cwd && repo
+      ? getLocalRepoProjectExecutionRuntimeContext({ ...state, repos: [repo] }, repo.id)
+      : undefined
   const projectRuntimeKey =
     projectRuntime?.status === 'resolved'
       ? projectRuntime.runtime.cacheKey

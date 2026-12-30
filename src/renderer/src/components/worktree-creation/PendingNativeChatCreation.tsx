@@ -179,8 +179,6 @@ export default function PendingNativeChatCreation({
       harnessSwitch: options.harnessSwitch,
       pendingCreationId: creationId,
       worktreeId: sourceWorktreeId,
-      ...(entry?.request.repoId ? { repoId: entry.request.repoId } : {}),
-      ...(executionHostId ? { executionHostId } : {}),
       attachmentStagingScope: pendingCreationChatDraftScopeKey(creationId),
       onError: reportComposerError,
       runtime: 'local',
@@ -196,8 +194,6 @@ export default function PendingNativeChatCreation({
     options.surface,
     reportComposerError,
     sourceWorktreeId,
-    executionHostId,
-    entry?.request.repoId,
     status,
     t
   ])

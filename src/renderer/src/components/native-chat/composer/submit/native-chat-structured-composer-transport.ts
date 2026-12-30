@@ -74,8 +74,8 @@ export type NativeChatStructuredComposerTransport = {
   pendingCreationId?: string
   worktreeId?: string
   /** Launch host and repo used for skill discovery before a worktree exists. */
-  executionHostId?: ExecutionHostId
-  repoId?: string
+  skillHostId?: ExecutionHostId
+  skillRepoId?: string
   /** Present only where the host can set this session's goal. */
   threadGoal?: {
     setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>

@@ -23,7 +23,8 @@ export type StartPageTaskBoxProps = {
   contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
   worktreeId: string | undefined
-  repoId?: string
+  skillHostId?: ExecutionHostId | null
+  skillRepoId?: string
   hostId?: ExecutionHostId | null
   /** No workspace says yet where files go, but it will be on this machine. */
   holdsFiles: boolean
@@ -114,7 +115,9 @@ export type StartPageComposerProps = {
     box: RefObject<NativeChatComposerHandle | null>
     hasTask: boolean
     worktreeId: string | undefined
-    repoId?: string
+    /** Whose skills it can name while there is no worktree; a new VM's are not known yet. */
+    skillHostId?: ExecutionHostId | null
+    skillRepoId?: string
     /** The machine that will read the task's files. */
     hostId: ExecutionHostId | null | undefined
     holdsFiles: boolean

@@ -364,6 +364,12 @@ export function useStartPage(args: StartPageArgs) {
       cardProps.onClearSmartNameSelection()
     }
   }
+  const taskHostId = contacts.picked
+    ? contacts.picked.hostId
+    : noProject.active
+      ? noProject.hostId
+      : cardProps.selectedRepoExecutionHostId
+  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
@@ -388,18 +394,14 @@ export function useStartPage(args: StartPageArgs) {
           box,
           hasTask,
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
-          repoId: contacts.picked ? undefined : placement.sourceRepoId,
-          hostId: contacts.picked
-            ? contacts.picked.hostId
-            : noProject.active
-              ? noProject.hostId
-              : cardProps.selectedRepoExecutionHostId,
+          skillHostId: startsVm && !contacts.picked ? undefined : taskHostId,
+          skillRepoId: contacts.picked ? undefined : placement.sourceRepoId,
+          hostId: taskHostId,
           holdsFiles: contacts.picked
             ? contacts.holdsFiles
             : noProject.active
               ? noProject.hostId === LOCAL_EXECUTION_HOST_ID
-              : (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) ===
-                  LOCAL_EXECUTION_HOST_ID && !cardProps.selectedEphemeralVmRecipeId,
+              : !startsVm && (taskHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID,
           onUploadingChange: setUploading,
           onUploadFailed
         },

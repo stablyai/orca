@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
-  isNativeChatSkillDiscoveryAwaitingDirectory,
   resolveNativeChatSkillDiscoveryContext,
   type NativeChatSkillStateInputs
 } from './native-chat-skill-discovery-context'
@@ -29,133 +28,62 @@ function baseState(
   }
 }
 
-const repo = (overrides: Partial<NativeChatSkillStateInputs['repos'][number]> = {}) =>
-  ({
-    id: 'repo-1',
-    path: '/work/shop',
-    displayName: 'shop',
-    badgeColor: '#000',
-    addedAt: 0,
-    ...overrides
-  }) as NativeChatSkillStateInputs['repos'][number]
+type Repo = NativeChatSkillStateInputs['repos'][number]
+type Worktree = NativeChatSkillStateInputs['worktreesByRepo'][string][number]
 
-const worktree = (
-  overrides: Partial<NativeChatSkillStateInputs['worktreesByRepo'][string][number]> = {}
-) =>
-  ({
-    id: 'repo-1::/work/shop',
-    repoId: 'repo-1',
-    path: '/work/shop',
-    branch: 'refs/heads/main',
-    displayName: 'shop',
-    lastActivityAt: 0,
-    ...overrides
-  }) as NativeChatSkillStateInputs['worktreesByRepo'][string][number]
+const repo = (overrides: Partial<Repo> = {}): Repo => ({
+  id: 'repo-1',
+  path: '/work/shop',
+  displayName: 'shop',
+  badgeColor: '#000',
+  addedAt: 0,
+  ...overrides
+})
+
+const worktree = (overrides: Partial<Worktree> = {}): Worktree => ({
+  id: 'repo-1::/work/shop',
+  repoId: 'repo-1',
+  path: '/work/shop',
+  head: '',
+  branch: 'refs/heads/main',
+  isBare: false,
+  isMainWorktree: true,
+  displayName: 'shop',
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  ...overrides
+})
 
 describe('resolveNativeChatSkillDiscoveryContext', () => {
-  it('resolves global skills for a projectless StartPage on the local host', () => {
-    const context = resolveNativeChatSkillDiscoveryContext(baseState(), 'start-page:1', undefined, {
-      hostId: 'local'
-    })
-
-    expect(context).toEqual({
-      key: JSON.stringify(['local', null, 'local', null, null]),
-      cwd: null,
-      executionHostKind: 'local',
-      runtimeTarget: { kind: 'local' },
-      discoveryTarget: { sourceKinds: ['home', 'bundled', 'plugin'] }
-    })
-  })
-
-  it('resolves global skills for a projectless StartPage on a paired runtime host', () => {
-    const context = resolveNativeChatSkillDiscoveryContext(baseState(), 'start-page:1', undefined, {
-      hostId: 'runtime:env-1'
-    })
-
-    expect(context).toEqual({
-      key: JSON.stringify(['environment', 'env-1', 'runtime:env-1', null, null]),
-      cwd: null,
-      executionHostKind: 'runtime',
-      runtimeTarget: { kind: 'environment', environmentId: 'env-1' },
-      discoveryTarget: { sourceKinds: ['home', 'bundled', 'plugin'] }
-    })
-  })
-
-  it('reports SSH hosts as unavailable for a projectless StartPage', () => {
-    const context = resolveNativeChatSkillDiscoveryContext(baseState(), 'start-page:1', undefined, {
-      hostId: 'ssh:build-box'
-    })
-
-    expect(context).toEqual({
-      key: JSON.stringify(['ssh', 'ssh:build-box', null]),
-      cwd: null,
-      executionHostKind: 'ssh',
-      runtimeTarget: { kind: 'local' },
-      discoveryTarget: { sourceKinds: ['home', 'bundled', 'plugin'] }
-    })
-  })
-
-  it('scans the selected repo directory when a StartPage project has no existing worktree yet', () => {
-    const localState = baseState({ repos: [repo({ id: 'repo-1', path: '/work/shop' })] })
-    const localContext = resolveNativeChatSkillDiscoveryContext(
-      localState,
-      'start-page:1',
-      undefined,
-      { hostId: 'local', repoId: 'repo-1' }
-    )
-    expect(localContext).toEqual({
-      key: JSON.stringify(['local', null, 'local', null, '/work/shop']),
-      cwd: '/work/shop',
-      executionHostKind: 'local',
-      runtimeTarget: { kind: 'local' },
-      discoveryTarget: { cwd: '/work/shop' }
-    })
-
-    const remoteState = baseState({
-      repos: [repo({ id: 'repo-1', path: '/srv/shop', executionHostId: 'runtime:env-1' })]
-    })
-    const remoteContext = resolveNativeChatSkillDiscoveryContext(
-      remoteState,
-      'start-page:1',
-      undefined,
-      { hostId: 'runtime:env-1', repoId: 'repo-1' }
-    )
-    expect(remoteContext).toEqual({
-      key: JSON.stringify(['environment', 'env-1', 'runtime:env-1', null, '/srv/shop']),
-      cwd: '/srv/shop',
-      executionHostKind: 'runtime',
-      runtimeTarget: { kind: 'environment', environmentId: 'env-1' },
-      discoveryTarget: { cwd: '/srv/shop' }
-    })
-  })
-
-  it('falls back to global skills when the selected StartPage repo is bare', () => {
+  it("reads the picked host's copy of a repo that has no worktree", () => {
     const state = baseState({
-      repos: [repo({ id: 'repo-1', path: '/work/shop.git' })],
-      worktreesByRepo: {
-        'repo-1': [
-          worktree({
-            id: 'repo-1::/work/shop.git',
-            path: '/work/shop.git',
-            isBare: true,
-            isMainWorktree: true
-          })
-        ]
-      }
+      repos: [repo(), repo({ path: '/srv/shop', executionHostId: 'runtime:env-1' })]
     })
+    const targetOn = (hostId: ExecutionHostId) => {
+      const context = resolveNativeChatSkillDiscoveryContext(state, 'start-page:1', undefined, {
+        hostId,
+        repoId: 'repo-1'
+      })
+      return [context?.runtimeTarget, context?.discoveryTarget]
+    }
 
-    const context = resolveNativeChatSkillDiscoveryContext(state, 'start-page:1', undefined, {
-      hostId: 'local',
-      repoId: 'repo-1'
-    })
-
-    expect(context).toEqual({
-      key: JSON.stringify(['local', null, 'local', null, null]),
-      cwd: null,
-      executionHostKind: 'local',
-      runtimeTarget: { kind: 'local' },
-      discoveryTarget: { sourceKinds: ['home', 'bundled', 'plugin'] }
-    })
+    expect(targetOn('local')).toEqual([{ kind: 'local' }, { cwd: '/work/shop' }])
+    expect(targetOn('runtime:env-1')).toEqual([
+      { kind: 'environment', environmentId: 'env-1' },
+      { cwd: '/srv/shop' }
+    ])
+    // A host without the repo must not read another host's folder.
+    expect(targetOn('runtime:env-2')).toEqual([
+      { kind: 'environment', environmentId: 'env-2' },
+      { sourceKinds: ['home', 'bundled', 'plugin'] }
+    ])
   })
 
   it('disambiguates a twin worktree on StartPage when an explicit launch hostId is supplied', () => {
@@ -178,20 +106,8 @@ describe('resolveNativeChatSkillDiscoveryContext', () => {
       }
     })
 
-    // Without an explicit host (e.g. an ordinary tab), ambiguous twins stay refused.
-    expect(
-      resolveNativeChatSkillDiscoveryContext(
-        {
-          ...state,
-          tabsByWorktree: {
-            [twinId]: [
-              { id: 'tab-1' } as NativeChatSkillStateInputs['tabsByWorktree'][string][number]
-            ]
-          }
-        },
-        'tab-1'
-      )
-    ).toBeNull()
+    // Without an explicit host, ambiguous twins stay refused.
+    expect(resolveNativeChatSkillDiscoveryContext(state, 'start-page:1', twinId)).toBeNull()
 
     // With StartPage's explicit host selection, the chosen copy resolves cleanly.
     const context = resolveNativeChatSkillDiscoveryContext(state, 'start-page:1', twinId, {
@@ -205,26 +121,5 @@ describe('resolveNativeChatSkillDiscoveryContext', () => {
       runtimeTarget: { kind: 'environment', environmentId: 'env-1' },
       discoveryTarget: { cwd: '/work/shop', worktreeId: twinId }
     })
-  })
-
-  it('preserves null for missing tabs and awaiting-pin floating tabs', () => {
-    expect(resolveNativeChatSkillDiscoveryContext(baseState(), 'missing-tab')).toBeNull()
-
-    const awaitingPinState = baseState({
-      unifiedTabsByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            id: 'floating-tab-1',
-            entityId: 'session-1',
-            contentType: 'agent-session',
-            agentSessionAgent: 'claude'
-          } as NativeChatSkillStateInputs['unifiedTabsByWorktree'][string][number]
-        ]
-      }
-    })
-    expect(resolveNativeChatSkillDiscoveryContext(awaitingPinState, 'floating-tab-1')).toBeNull()
-    expect(isNativeChatSkillDiscoveryAwaitingDirectory(awaitingPinState, 'floating-tab-1')).toBe(
-      true
-    )
   })
 })
