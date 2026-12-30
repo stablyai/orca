@@ -162,7 +162,10 @@ export function TaskPageJiraSavedFilters({
             </div>
           ) : error && filters.length === 0 ? null : (
             <Command filter={composedCommandFilter}>
-              <CommandInput placeholder={t('jira.savedFilters.find', 'Find a saved filter')} />
+              <CommandInput
+                autoFocus
+                placeholder={t('jira.savedFilters.find', 'Find a saved filter')}
+              />
               <CommandList className="max-h-72">
                 {filters.length > 0 ? (
                   <CommandEmpty>
