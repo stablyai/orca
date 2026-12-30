@@ -54,9 +54,10 @@ export function NativeChatToolOutput({
     { expanded, fullLoaded: Boolean(full) }
   )
   const whole = Boolean(full) || expanded
-  const preview = command && !whole ? nativeChatCommandOutputPreview(output) : null
+  const preview = command && !full ? nativeChatCommandOutputPreview(output) : null
   const shown = whole ? output : (preview?.text ?? truncateToolDetail(output))
-  const showsEnd = preview?.atEnd
+  // Opening up a shortened output leaves the reader where they are.
+  const showsEnd = expanded ? preview?.atEnd || undefined : preview?.atEnd
   const box = useRef<HTMLPreElement>(null)
   const atEnd = useRef(true)
   useLayoutEffect(() => {
