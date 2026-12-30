@@ -271,18 +271,17 @@ export class SharedBotHosts {
   }
 
   // Its host's connections go even where no link was made here (the window's calls open them too).
-  private closeEntryLink(shareId: string, environmentId: string | undefined): void {
+  private readonly closeLink = (shareId: string): void => {
     const link = this.links.get(shareId)
     if (link) {
       link.close()
       this.links.delete(shareId)
-    } else if (environmentId) {
+      return
+    }
+    const environmentId = this.store.get(shareId)?.environmentId
+    if (environmentId) {
       endSharedBotHostConnections(environmentId)
     }
-  }
-
-  private readonly closeLink = (shareId: string): void => {
-    this.closeEntryLink(shareId, this.store.get(shareId)?.environmentId)
   }
 
   /** Removes, without asking the cloud, what is kept for an account other than `account`; null, all. */
@@ -290,16 +289,26 @@ export class SharedBotHosts {
     await this.ready()
     const others = this.store.keptForOthers(account)
     if (others.size > 0) {
+      const environmentIds: string[] = []
+      // Detach all retiring links before closing any transport so close diagnostics do not fan out across them.
       this.closingBatch += 1
       try {
         for (const entry of this.store.list()) {
           const { shareId } = entry
           if (others.has(shareId)) {
-            this.closeEntryLink(shareId, entry.environmentId)
+            const link = this.links.get(shareId)
+            if (link) {
+              link.detach()
+              this.links.delete(shareId)
+            }
+            environmentIds.push(entry.environmentId)
           }
         }
       } finally {
         this.closingBatch -= 1
+      }
+      for (const environmentId of environmentIds) {
+        endSharedBotHostConnections(environmentId)
       }
       this.store.remove(others)
     }

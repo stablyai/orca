@@ -2,7 +2,7 @@
 // 1. rpcMissAccountChecks: 0 account checks on unrelated RPC misses at N=100 and N=1,000.
 // 2. listProfileResolutions: 0 profile-index resolutions when enumerating N=100 and N=1,000 offered shares.
 // 3. cleanupIdVisits: <= N entry visits locating foreign connections during leaveOtherAccounts at N=100 and N=1,000.
-// 4. liveSwitchFanout: 0 intermediate publications/refreshes during leaveOtherAccounts across N=100 and N=1,000 live links under 503.
+// 4. liveSwitchFanout: 0 intermediate publications/refreshes and 0 unrelated close-diagnostics link deliveries during leaveOtherAccounts across N=100 and N=1,000 live links under 503.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,7 +32,11 @@ import {
   sharedHostEndedAnswer
 } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import * as requestConnections from '../runtime/environments/connections/runtime-environment-request-connections'
-import { publishRuntimeEnvironmentDiagnostics } from '../runtime/environments/status/runtime-environment-diagnostics-broadcast'
+import {
+  onRuntimeEnvironmentDiagnostics,
+  publishRuntimeEnvironmentDiagnostics,
+  type RuntimeEnvironmentDiagnosticsEvent
+} from '../runtime/environments/status/runtime-environment-diagnostics-broadcast'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { registerSharedBotHostsHandlers } from './shared-bot-hosts'
 
@@ -410,11 +414,64 @@ describe('desktop shared hosts scale contracts', () => {
               }
             : null
       )
+      let inTestConsumer = false
+      const observedClosedEnvs: string[] = []
+      cleanups.push(
+        onRuntimeEnvironmentDiagnostics((event) => {
+          inTestConsumer = true
+          try {
+            if (event.diagnostics.state === 'closed') {
+              observedClosedEnvs.push(event.environmentId)
+            }
+          } finally {
+            inTestConsumer = false
+          }
+        })
+      )
+      const makeTrackedEvent = (
+        envId: string,
+        state: 'ready' | 'closed',
+        onLinkVisit: () => void,
+        transportGeneration = 1
+      ): RuntimeEnvironmentDiagnosticsEvent => {
+        const event: RuntimeEnvironmentDiagnosticsEvent = {
+          environmentId: envId,
+          transportGeneration,
+          diagnostics: {
+            state,
+            pendingRequestCount: 0,
+            subscriptionCount: 0,
+            reconnectAttempt: 0,
+            lastConnectedAt: state === 'ready' ? 3_000 : 1_000,
+            lastClose: state === 'closed' ? { code: 1000, reason: 'closed' } : null,
+            lastError: null
+          }
+        }
+        Object.defineProperty(event, 'environmentId', {
+          get: () => {
+            if (!inTestConsumer) {
+              onLinkVisit()
+            }
+            return envId
+          },
+          enumerable: true,
+          configurable: true
+        })
+        return event
+      }
+
       const closedEnvs: string[] = []
+      let closeDiagnosticsLinkVisits = 0
       vi.spyOn(requestConnections, 'closeRemoteRuntimeRequestConnection').mockImplementation(
         (envId) => {
           closedEnvs.push(envId)
-          openEnvs.delete(envId)
+          if (openEnvs.delete(envId)) {
+            publishRuntimeEnvironmentDiagnostics(
+              makeTrackedEvent(envId, 'closed', () => {
+                closeDiagnosticsLinkVisits += 1
+              })
+            )
+          }
         }
       )
 
@@ -508,6 +565,8 @@ describe('desktop shared hosts scale contracts', () => {
 
       published.length = 0
       closedEnvs.length = 0
+      observedClosedEnvs.length = 0
+      closeDiagnosticsLinkVisits = 0
 
       // Live A -> B switch while Orca Cloud stays 503.
       openAccount(dir, 'account-b', true)
@@ -517,6 +576,8 @@ describe('desktop shared hosts scale contracts', () => {
       expect(teardownPublications).toBe(0)
       expect(teardownRefreshes).toBe(0)
       expect(teardownAccountChecks).toBe(0)
+      expect(closeDiagnosticsLinkVisits).toBe(0)
+      expect(observedClosedEnvs).toEqual(closedEnvs)
       expect(published).toEqual([{ hosts: [], sharing: true, requests: [] }])
       expect(refreshRequests).toBe(1)
       expect(closedEnvs).toHaveLength(count)
@@ -575,19 +636,18 @@ describe('desktop shared hosts scale contracts', () => {
       expect(hosts.store.list().map((e) => ({ shareId: e.shareId, account: e.account }))).toEqual([
         { shareId: 'share-b1', account: 'account-b' }
       ])
-      publishRuntimeEnvironmentDiagnostics({
-        environmentId: 'shared-bot-share-b1',
-        transportGeneration: 1,
-        diagnostics: {
-          state: 'ready',
-          pendingRequestCount: 0,
-          subscriptionCount: 0,
-          reconnectAttempt: 0,
-          lastConnectedAt: 3_000,
-          lastClose: null,
-          lastError: null
-        }
-      })
+      let positiveControlLinkVisits = 0
+      publishRuntimeEnvironmentDiagnostics(
+        makeTrackedEvent(
+          'shared-bot-share-b1',
+          'ready',
+          () => {
+            positiveControlLinkVisits += 1
+          },
+          1
+        )
+      )
+      expect(positiveControlLinkVisits).toBe(1)
       expect(published.at(-1)?.hosts).toMatchObject([{ shareId: 'share-b1', link: 'live' }])
     }
   )
