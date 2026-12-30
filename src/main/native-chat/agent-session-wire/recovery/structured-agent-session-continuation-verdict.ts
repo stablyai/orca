@@ -1,5 +1,6 @@
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { structuredAgentSessionStartFailureSaid } from './structured-agent-session-start-failure-said'
 import { retryableStart } from './structured-agent-session-restart-retry-wave'
 // Preserve dispatch outcomes; transport success alone cannot prove continuation.
 
@@ -233,6 +234,12 @@ export function restartNoteWriter(
     const session = host.sessions.get(sessionId)
     const fence = host.conversationFence(sessionId)
     if (!session || fence === null) {
+      return
+    }
+    if (
+      text === AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE &&
+      (await structuredAgentSessionStartFailureSaid(session.journal))
+    ) {
       return
     }
     await session.journal.appendItem(
