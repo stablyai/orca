@@ -276,30 +276,10 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     return
   }
   if (input.terminal) {
-    const opened = await sessionTabCreateTerminal
-      .request(
-        client,
-        {
-          worktree: `id:${created.worktreeId}`,
-          clientMutationId: randomV4Uuid(),
-          sourceChatFork: {
-            sessionId: input.forkFrom.sessionId,
-            throughEntryId: input.forkFrom.throughItemId
-          },
-          activate: false,
-          select: true,
-          navigation: 'caller' as const
-        },
-        { timeoutMs: 120_000 }
-      )
-      .then((response) => sessionTabCreateTerminal.interpret(response))
-      // A host refusal is definitive and has its own guidance; anything else may still have opened.
-      .catch((error: unknown) => (error instanceof RpcRefusedError ? error : null))
+    const failure = await openTerminalFork(client, created.worktreeId, input.forkFrom, agentName)
     input.openWorktree(created.worktreeId, created.name, created.warning)
-    if (opened instanceof RpcRefusedError) {
-      report(mobileChatForkRefusalMessage(agentName, opened.code))
-    } else if (!opened) {
-      report(mobileWorktreeForkCopy.unconfirmed(agentName))
+    if (failure) {
+      report(failure)
     }
     return
   }
@@ -336,6 +316,35 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
       )
     )
   }
+}
+
+/** Opens the terminal fork in the new worktree; the message to show when it did not open, or null. */
+async function openTerminalFork(
+  client: RpcClient,
+  worktreeId: string,
+  forkFrom: StructuredAgentSessionForkSource,
+  agentName: string
+): Promise<string | null> {
+  const opened = await sessionTabCreateTerminal
+    .request(
+      client,
+      {
+        worktree: `id:${worktreeId}`,
+        clientMutationId: randomV4Uuid(),
+        sourceChatFork: { sessionId: forkFrom.sessionId, throughEntryId: forkFrom.throughItemId },
+        activate: false,
+        select: true,
+        navigation: 'caller' as const
+      },
+      { timeoutMs: 120_000 }
+    )
+    .then((response) => sessionTabCreateTerminal.interpret(response))
+    // A host refusal is definitive and has its own guidance; anything else may still have opened.
+    .catch((error: unknown) => (error instanceof RpcRefusedError ? error : null))
+  if (opened instanceof RpcRefusedError) {
+    return mobileChatForkRefusalMessage(agentName, opened.code)
+  }
+  return opened ? null : mobileWorktreeForkCopy.unconfirmed(agentName)
 }
 
 async function readProject(
