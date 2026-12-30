@@ -1,8 +1,8 @@
 /** After refresh/filter/delete removes a focused row, prefer the next row, previous row, then caller fallback control; avoid dropping keyboard navigation to document body. */
 
-export type AutomationListFocusTarget = { kind: 'row'; rowKey: string } | { kind: 'picker' }
+type AutomationListFocusTarget = { kind: 'row'; rowKey: string } | { kind: 'picker' }
 
-export type AutomationListFocusRecoveryInput = {
+type AutomationListFocusRecoveryInput = {
   /** Row order before the change, including the row that is now gone. */
   previousRowKeys: readonly string[]
   nextRowKeys: readonly string[]
