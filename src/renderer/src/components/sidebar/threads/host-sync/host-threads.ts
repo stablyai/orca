@@ -162,7 +162,8 @@ async function run(keeper: ExecutionHostId, host: FollowedHost): Promise<void> {
 async function sync(keeper: ExecutionHostId, host: FollowedHost): Promise<boolean> {
   const support = await structuredAgentSessionHostCapabilityState(
     host.target,
-    THREAD_SYNC_RUNTIME_CAPABILITY
+    THREAD_SYNC_RUNTIME_CAPABILITY,
+    true
   )
   if (support !== 'supported') {
     if (support === 'unsupported') {
