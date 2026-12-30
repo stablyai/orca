@@ -116,9 +116,8 @@ export function AntigravityAgyAccountRows({
     showCurrent &&
     state &&
     !signingIn &&
-    (!state.currentAccount ||
+    ((state.currentAccount ? !state.activeAccountId : !adc) ||
       unread ||
-      !state.activeAccountId ||
       state.accounts.some((account) => account.id === state.activeAccountId))
   )
   const cards: React.ReactNode[] = []
@@ -151,7 +150,7 @@ export function AntigravityAgyAccountRows({
   }
   if (error && state && error.accountId === null && !currentCard) {
     cards.push(
-      <p key="error" className="text-xs">
+      <p key="error" className="text-xs last:pb-3">
         <ActionError message={error.message} />
       </p>
     )

@@ -185,19 +185,14 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 
-  it('keeps a pending send single across remounts and drains later messages when it settles', async () => {
+  it('keeps sends ordered across remounts without blocking another chat', async () => {
     const delivered: string[] = []
-    let finishFirst: ((sent: boolean) => void) | undefined
-    const send: Send = (text) => {
+    const first = Promise.withResolvers<boolean>()
+    pendingSend = first.promise
+    releasePending = () => first.resolve(false)
+    const send: Send = async (text) => {
       delivered.push(text)
-      pendingSend =
-        text === 'first'
-          ? new Promise<boolean>((resolve) => {
-              finishFirst = resolve
-              releasePending = () => resolve(false)
-            })
-          : Promise.resolve(true)
-      return pendingSend
+      return text === 'first' ? first.promise : true
     }
     await mount('disconnected', send)
     await act(async () => {
@@ -205,10 +200,14 @@ describe('useMobileNativeChatOfflineQueue', () => {
       await queue?.send('second')
     })
     await reconnect(send)
+    await reconnect(send, OTHER_SCOPE)
+    await act(async () => {
+      await queue?.send('other')
+    })
     await act(async () => renderer?.unmount())
     await mount(null, send)
 
-    expect(delivered).toEqual(['first'])
+    expect(delivered).toEqual(['first', 'other'])
     const [pending, later] = readMobileNativeChatOfflineSends(SCOPE)
     expect(pending.text).toBe('first')
     let resent: (boolean | undefined)[] = []
@@ -217,9 +216,9 @@ describe('useMobileNativeChatOfflineQueue', () => {
     })
     expect(resent).toEqual([false, false])
 
-    await act(async () => finishFirst?.(true))
+    await act(async () => first.resolve(true))
 
-    expect(delivered).toEqual(['first', 'second'])
+    expect(delivered).toEqual(['first', 'other', 'second'])
     expect(queue?.sends).toEqual([])
   })
 

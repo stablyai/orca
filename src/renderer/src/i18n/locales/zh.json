@@ -1701,7 +1701,12 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
-      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
+      "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网",
+      "viewsBanner": {
+        "title": "移动端即将推出“对话”",
+        "body": "工作区和 Bots 现已可在移动端使用。“对话”将随下次应用更新推出",
+        "eta": "预计 {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的团队已关闭“计算机控制”"
@@ -2398,17 +2403,6 @@
         "killSwitched": "已被远程安全策略暂时暂停。Orca 将使用标准 Electron 运行时。",
         "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
         "stayOnStandard": "继续使用标准运行时"
-      },
-      "slackQuestionCards": {
-        "title": "Bots 的 Slack 提问卡片",
-        "description": "事项需要你回答时，Bots 会在 Slack 中通过卡片提问。",
-        "kw": {
-          "slack": "slack",
-          "question": "问题",
-          "cards": "卡片",
-          "bots": "机器人",
-          "items": "事项"
-        }
       },
       "shallowCloneRepack": {
         "title": "整理浅克隆中的 Git 存储",
@@ -3499,7 +3493,8 @@
       "composerCreateHandoff": {
         "reopen": "重新打开",
         "preparationTimedOut": "工作树准备超时",
-        "needsInput": "需要更多输入，因此未创建工作树"
+        "needsInput": "需要更多输入，因此未创建工作树",
+        "needsSetupChoice": "未为 {{project}} 创建工作区。请重新选择该项目，并选择是否运行其设置。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "正在检出文件… {{percent}}%",
@@ -5875,7 +5870,8 @@
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Orca 无法在此重新附加它，请打开新终端以继续",
             "copyErrorDetails": "复制错误详情",
             "wslBridgeDistroMissing": "此项目的文件位于该发行版中，若已移除该发行版，请重新安装或导入，或从 Orca 中移除此项目",
-            "connectHost": "连接"
+            "connectHost": "连接",
+            "hostStoppedIdle": "此主机在空闲时停止了。打开其工作区或启动终端，即可重启该主机"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已达到 Git Bash 控制台上限",
@@ -16519,7 +16515,6 @@
             "panel": {
               "content": {
                 "755be805f6": "暂无评论",
-                "751f7c6e5c": "显示每个来源的前 100 条评论",
                 "94557d68e2": "评论",
                 "3fff651d32": "添加 PR 评论",
                 "ea9fd5ed6a": "开始对话...",
@@ -16534,7 +16529,6 @@
                 "d3923d18fe": "前往评论",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多评论动作",
-                "cbcc4ab3db": "显示前 100 项检查",
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
@@ -24094,6 +24088,10 @@
           },
           "telegram": {
             "message": "消息"
+          },
+          "teams": {
+            "mentioned": "提及",
+            "message": "消息"
           }
         },
         "afterThirtyDays": "已过 30 天",
@@ -24118,7 +24116,8 @@
         "waiting": "等待中",
         "waitsFor": "等待条件",
         "lark": "飞书 / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -26018,6 +26017,9 @@
           "threads": "扁平的智能体列表",
           "workspaces": "按 git worktree 分组的智能体",
           "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
           "done": "完成"
         }
       }
@@ -26514,6 +26516,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页",
+      "pairedServerWorkspaceCreate": "此工作区在配对服务器上运行，请使用该服务器的浏览器标签页，或加上 --on-this-device，改用此电脑的网络打开页面",
+      "wslHostNotRunning": "此工作区的 WSL 主机未运行。请在 Orca 中打开此工作区以启动该主机",
+      "notOnThisDevice": "此工作区无法在此设备上打开标签页。请去掉 --on-this-device，以使用此工作区自己的浏览器设置",
+      "noWorkspaceForWslFolder": "Orca 列出的工作区都不包含 {{folder}}。请加上 --worktree 指定一个工作区",
       "floatingWorkspaceDisabled": "此桌面端已停用浮动工作区。"
     },
     "managedProfile": {
@@ -26868,7 +26874,8 @@
         "installCanceled": "安装已取消",
         "manifestV2Unsupported": "已不再支持 Manifest V2 扩展",
         "onlyChromeWebStore": "仅支持导入 Chrome Web Store 扩展",
-        "turnedOff": "浏览器扩展已在设置中关闭。"
+        "turnedOff": "浏览器扩展已在设置中关闭。",
+        "alreadyDisabled": "已安装。请在“扩展”中启用。"
       },
       "historyNotFound": "未在 {{browser}} 中找到浏览记录。",
       "historyPermissionDenied": "macOS 拒绝访问 {{browser}} 浏览记录。请在“系统设置”中为 Orca 授予“完全磁盘访问权限”。",
@@ -27393,7 +27400,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
@@ -28307,7 +28314,6 @@
     "pathInstructions": "从仓库中选择文件夹，或输入任意相对于仓库根目录的路径",
     "retryLoad": "重试加载预设",
     "fullCheckout": "完整检出",
-    "checkoutPreset": "检出预设",
     "search": "查找预设…",
     "noMatches": "没有匹配的预设",
     "allFiles": "仓库中的所有文件",
@@ -28328,7 +28334,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切换到新账户",
-      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本"
+      "description": "它在 {{workspace}} 中的输入框可能还有未发送的文本",
+      "descriptionUnnamed": "它的输入框中可能还有未发送的文本"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中应用账户选择",
@@ -28343,6 +28350,9 @@
       "system": "系统默认",
       "remove": "移除",
       "removeTitle": "移除托管账户？",
+      "removeFilesInUse": "另一个程序仍在使用此账号的文件。请关闭该程序后重试。",
+      "removeOpenCode": "此账号上正在运行的 OpenCode 聊天将停止。聊天会保留，并使用其他登录账号继续。",
+      "systemHistory": "届时，OpenCode 会将这些聊天保存到本机的历史记录中。",
       "removeDescription": "请先停止使用此配置的智能体，移除将删除其保存的凭据和对话数据，系统登录不受影响",
       "cancel": "取消"
     },
@@ -28755,6 +28765,10 @@
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的终端中运行。未停止任何内容。",
+      "heldShell": "{{workspace}} 的终端中仍在运行其他程序或 Shell。未停止任何内容。",
+      "heldTitleMany": "{{count}} 个终端未重启",
+      "heldMany": "其中仍在运行其他程序或 Shell。未停止任何内容。",
       "cancel": "取消",
       "restarting": "正在重启…",
       "restartAllCount": "全部重启 ({{count}})",
@@ -29022,6 +29036,8 @@
       "createdBranchSkipped": "设置脚本未运行：此工作区分支中的 orca.yaml 设置命令与你批准的命令不同",
       "runFailed": "无法启动设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
+      "checkFailed": "设置脚本未运行：Orca 无法检查 {{repo}} 的设置脚本",
+      "unreadable": "{{repo}} 的 orca.yaml 设置脚本未运行：文件有误或无法读取",
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "reviewAction": "审查设置脚本",
       "branchDiffersTitle": "此工作区的分支包含不同的设置命令",
@@ -30244,7 +30260,7 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "所选 Orca 服务器版本过旧，无法与此客户端兼容。请更新服务器上的 Orca。服务器协议版本为 {{serverProtocol}}，客户端要求的服务器协议版本为 {{requiredProtocol}}"
+      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",
@@ -30663,7 +30679,8 @@
       "tooLargeRunHistoryStep": "请每次少移动一些项目，或删除不再需要的自动化（其运行历史也会一并删除）",
       "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
       "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
-      "tooLargeStep": "请每次少移动一些项目"
+      "tooLargeStep": "请每次少移动一些项目",
+      "notMainWindow": "移到 WSL 主机的操作需要在 Orca 的主窗口中开始。如果此项目在独立窗口中打开，请先将它移回主窗口"
     },
     "step": {
       "preparing": "准备中",
@@ -30699,6 +30716,9 @@
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
+      "closeTerminal": "关闭此终端，然后重新检查",
+      "closeTerminals": "关闭这些终端，然后重新检查",
+      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束这些项目中没有标签页的终端，然后重新检查",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },
@@ -30867,7 +30887,13 @@
       "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
       "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。",
       "moveToDrive": "移到 Windows 驱动器…",
-      "workspaceMoveInSettings": "Orca 不再从 Windows 打开 WSL 内的文件夹。若要继续使用此工作区，请在项目设置的“项目运行时”中将它移到你的 Windows 驱动器。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（其文件会留在 WSL）。"
+      "workspaceMoveInSettings": "Orca 不再从 Windows 打开 WSL 内的文件夹。若要继续使用此工作区，请在项目设置的“项目运行时”中将它移到你的 Windows 驱动器。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（其文件会留在 WSL）。",
+      "mainWindowWhy": "Orca 不再从 Windows 打开 WSL 项目，且移到 {{distro}} 主机的操作需要在主窗口中开始。请先选择“{{action}}”。你的文件会保留在原处。",
+      "notInstalledWhy": "WSL 不再将 {{distro}} 列为已安装，因此 Orca 无法打开其中的项目。如果你以相同名称重新安装了它，请选择“再次检查”。否则，你可以将此条目从 Orca 中移除。",
+      "driveProjectRefusalPaired": "此工作区位于另一台电脑上的 {{distro}} 内，那里的 Orca 不再从 Windows 打开它。请在那台电脑上将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
+      "driveRefusalPaired": "在另一台电脑上通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在那台电脑上以其 Windows 驱动器路径打开，或从 Orca 中移除。",
+      "refusalPaired": "在另一台电脑上从 Windows 打开的 {{distro}} 项目已离线。请在那台电脑上将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先在那里转换：{{command}}",
+      "removeNotInstalled": "此操作仅将 {{name}} 从 Orca 中移除。其文件原本位于 {{distro}} 中，而 WSL 不再将该发行版列为已安装。"
     },
     "typingLock": {
       "title": "正在完成项目移动…",
@@ -30980,6 +31006,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -31038,6 +31065,7 @@
       "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
+      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "prompt": "它要做什么？",
       "when": "运行时机",
@@ -31113,7 +31141,10 @@
         "telegramGroup_one": "一个 Telegram 群组",
         "telegramBot_one": "一个 Telegram 机器人",
         "telegramGroup_other": "{{count}} 个 Telegram 群组",
-        "telegramBot_other": "{{count}} 个 Telegram 机器人"
+        "telegramBot_other": "{{count}} 个 Telegram 机器人",
+        "teamsChannel_one": "一个 Microsoft Teams 频道",
+        "teamsChannel_other": "{{count}} 个 Microsoft Teams 频道",
+        "teamsChannel": "{{count}} 个 Microsoft Teams 频道"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
@@ -33699,7 +33730,9 @@
         "gmailNewEmail": "收到新邮件时",
         "calendarStartingSoon": "会议开始前",
         "larkMessage": "收到飞书 / Lark 消息时",
-        "telegramMessage": "收到 Telegram 消息时"
+        "telegramMessage": "收到 Telegram 消息时",
+        "teamsMentioned": "在 Microsoft Teams 中被提及时",
+        "teamsMessage": "收到 Microsoft Teams 消息时"
       },
       "google": {
         "minutesBefore": "提前 {{count}} 分钟",
@@ -37429,6 +37462,9 @@
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
-    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。",
+    "menuItem": "移至工作区…",
+    "title": "将标签页移至工作区",
+    "description": "选择同一主机上的工作区。"
   }
 }
