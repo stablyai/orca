@@ -35,3 +35,7 @@ that lead nowhere may take 100 ms together, so 5 each, less what the last step b
 
 Run 52704967773: the build failed before anything was measured (a package was not built). Only the install step changed.
 Run 52706046972: every timing job failed before the first measurement (the path of Electron was read wrongly). Only that line changed.
+
+Run 52710172677 (PR 788c251f6ec, main 24766cdf74b): complete, 4,800 processes, no fault. Not passed.
+Rule 1: calm passed on Linux in both engines and on Windows in Bun; on Windows in Node one check of 4,800 took 44.1 ms, with nothing like it in `pause`, so it counts. Loaded passed only on
+Windows in Node. Rule 2 passed only on Linux in Bun; the highest sums elsewhere were 110.2 to 126.8 ms. Rule 3 passed everywhere.
