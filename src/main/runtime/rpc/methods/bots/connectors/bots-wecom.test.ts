@@ -188,10 +188,10 @@ describe('bots.wecom.disconnect', () => {
         }
       }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the disconnect handler reads only the wecom host and records update.
     const pending = call(
       'bots.wecom.disconnect',
       { botId: SHARED_BOT_ID, wecomBotId: 'wecom_one' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the disconnect handler reads only the wecom host and records update.
       ctx as unknown as RpcContext
     )
     await Promise.resolve()
