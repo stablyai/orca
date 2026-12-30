@@ -143,7 +143,8 @@ export function MobileMcpCustomServerPage(props: {
         : preset
           ? { source: typed, name }
           : { source: typed }
-    void sendAdd(props.client, mcpServerAdd.operation.method, (host, writeId) =>
+    const entered = JSON.stringify([typed, sent])
+    void sendAdd(props.client, mcpServerAdd.operation.method, entered, (host, writeId) =>
       mcpServerAdd.request(host, { ...params, ...writeId }, { failWhenDisconnected: true })
     )
       .then((reply) => {

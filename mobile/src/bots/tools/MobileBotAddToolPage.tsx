@@ -50,7 +50,7 @@ export function MobileBotAddToolPage(props: {
     }
     setSaving(true)
     setError(null)
-    void sendAdd(props.client, botToolAdd.operation.method, (host, writeId) =>
+    void sendAdd(props.client, botToolAdd.operation.method, typed, (host, writeId) =>
       botToolAdd.request(
         host,
         { botId: props.bot.id, source: typed, name, ...writeId },

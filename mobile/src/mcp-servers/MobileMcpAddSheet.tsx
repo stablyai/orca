@@ -135,7 +135,7 @@ export function MobileMcpAddSheet(props: {
     }
     setAdding(entry.id)
     setError(null)
-    void sendAdd(props.client, mcpServerAdd.operation.method, (host, writeId) =>
+    void sendAdd(props.client, mcpServerAdd.operation.method, entry.id, (host, writeId) =>
       mcpServerAdd.request(
         host,
         { source, name: entry.id, ...writeId },
