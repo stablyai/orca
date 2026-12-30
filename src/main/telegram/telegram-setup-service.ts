@@ -1,5 +1,5 @@
 // Setup service for Telegram one-tap pairing, webhook guard, privacy check, candidate people & disconnect.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   extractTelegramBotIdFromToken,
@@ -10,7 +10,7 @@ import {
   type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramPairingPollResult,
   type ConnectorTelegramPairingStartResult
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'

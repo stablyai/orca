@@ -8,7 +8,7 @@ import {
 } from '../terminal-font-style'
 import { terminalFontPxForScale } from '../terminal-text-scales'
 
-export type TerminalFontPreviewLook = {
+type TerminalFontPreviewLook = {
   family: string
   px: number
   lineHeight: number

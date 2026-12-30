@@ -37,7 +37,7 @@ export type ScrollMotion = {
   upwardPxPerMs?: number
 }
 
-export type RowDisclosure = Pick<
+type RowDisclosure = Pick<
   MobileNativeChatTurnRow,
   | 'foldedAway'
   | 'hasReceipt'
@@ -134,7 +134,7 @@ export function resolvedRowState(
   return state
 }
 
-export function createRowHeightsState(
+function createRowHeightsState(
   scope: string,
   layoutKey: string,
   initial?: ReadonlyMap<string, MeasuredRowHeight>

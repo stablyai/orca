@@ -35,7 +35,7 @@ import {
   usePrSidebarDemand
 } from './use-gitlab-mr-sidebar-read'
 
-export type PrSidebarControllerInput = {
+type PrSidebarControllerInput = {
   hostId: string
   client: RpcClient | null
   connState: ConnectionState
@@ -53,7 +53,7 @@ export type PrSidebarLoadOptions = {
   refresh?: boolean
 }
 
-export function buildMobilePrSidebarIdentity(args: {
+function buildMobilePrSidebarIdentity(args: {
   worktreeId: string
   branch: string | null
 }): string | null {

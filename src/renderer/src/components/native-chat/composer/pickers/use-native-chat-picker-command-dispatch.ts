@@ -5,6 +5,7 @@ import {
   emitNativeChatPickerItemAccepted
 } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
+  backendChatDelivery,
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
   type NativeChatSendHandle
@@ -89,6 +90,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         agent === 'codex'
           ? sendNativeChatTypedCommand(target.ptyId, text)
           : sendNativeChatMessage(target.ptyId, text, {
+              ...backendChatDelivery(target.ptyId),
               onWriteRejected: () => {
                 writeRefused = true
               }
