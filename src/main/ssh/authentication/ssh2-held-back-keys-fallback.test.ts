@@ -20,6 +20,7 @@ const keyBPath = join(tempDir, 'key_b')
 const keyXPath = join(tempDir, 'key_x')
 const encAPath = join(tempDir, 'enc_a')
 const encBPath = join(tempDir, 'enc_b')
+const encCPath = join(tempDir, 'enc_c')
 
 const plainA = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
 const plainB = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
@@ -97,6 +98,7 @@ beforeAll(async () => {
   writeFileSync(keyXPath, plainX, { mode: 0o600 })
   writeFileSync(encAPath, encA, { mode: 0o600 })
   writeFileSync(encBPath, encB, { mode: 0o600 })
+  writeFileSync(encCPath, encA, { mode: 0o600 })
 
   const pubA = parseUserKey(plainA).getPublicSSH()
   const pubB = parseUserKey(plainB).getPublicSSH()
@@ -394,5 +396,32 @@ describe('ssh2 held-back keys and multi-factor credential fallback regressions',
     // First socket: stage 0 tries X then A (accepted); stage 1 skips consumed A, tries X then B.
     // Retry socket: replays only accepted keys A then B in stage order (never X).
     expect(publicKeySequence).toEqual([pubX, pubA, pubX, pubB, pubA, pubB])
+
+    // Locally skipped encrypted keys after partial success must not consume MFA stages
+    // or be recorded as accepted first factors.
+    publicKeySequence = []
+    cachedPassword = null
+    const mfaWithLockedResolved = makeResolved(port, [
+      `identityfile ${keyAPath}`,
+      `identityfile ${encAPath}`,
+      `identityfile ${encBPath}`,
+      `identityfile ${encCPath}`,
+      `identityfile ${keyBPath}`
+    ])
+    const mfaLockedPrompt = vi.fn(async () => 'mfa-pass')
+    const mfaLockedConfig = buildConnectConfig(target, mfaWithLockedResolved)
+    let lockedFirstErr: unknown
+    try {
+      await connectClient(mfaLockedConfig)
+    } catch (err) {
+      lockedFirstErr = err
+    }
+    await recoverFailedSsh2Attempt(
+      lockedFirstErr,
+      { config: mfaLockedConfig, resolved: mfaWithLockedResolved, effectiveProxy: undefined },
+      { ...host, requestCredential: mfaLockedPrompt }
+    )
+    expect(mfaLockedPrompt).toHaveBeenCalledTimes(1)
+    expect(publicKeySequence).toEqual([pubA, pubB, pubA, pubB])
   })
 })

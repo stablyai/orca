@@ -137,6 +137,7 @@ export function configurePrivateKeyAuthentication(
   // the list exhausted — reported to the user as "All configured authentication methods failed".
   let queue: (AuthenticationType | AnyAuthMethod)[] = []
   let partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
+  let lastAuthsLeft: readonly string[] | null = null
   let agentSigned = false
   let passwordSent = false
   let lastSentPassword: string | undefined
@@ -151,6 +152,10 @@ export function configurePrivateKeyAuthentication(
     return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
   }
   config.authHandler = (authsLeft, partialSuccess, next) => {
+    // ssh2 passes a new methods array for each server USERAUTH_FAILURE, and reuses the same
+    // reference (with unchanged partialSuccess) when it skips an unparseable key locally.
+    const isNewServerResponse = authsLeft != null && authsLeft !== lastAuthsLeft
+    lastAuthsLeft = authsLeft
     const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
     if (hostListsPassword) {
       passwordListedByHost.add(config)
@@ -161,13 +166,13 @@ export function configurePrivateKeyAuthentication(
         firstMethodsListedByHost.set(config, authsLeft)
       }
     }
-    if (partialSuccess) {
+    if (isNewServerResponse && partialSuccess) {
       firstFactorAcceptedByHost.add(config)
       if (keyOffered && lastOfferedKey) {
         recordAcceptedKey(config, lastOfferedKey, acceptedKeysOnSocket)
       }
     }
-    if (passwordSent && authsLeft != null && !partialSuccess) {
+    if (isNewServerResponse && passwordSent && !partialSuccess) {
       passwordRefusedByHost.add(config)
       if (lastSentPassword !== undefined) {
         refusedPasswords.add(lastSentPassword)
@@ -187,7 +192,7 @@ export function configurePrivateKeyAuthentication(
         acceptedKeysOnSocket
       )
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
-    } else if (partialSuccess && partialSuccessStagesLeft > 0) {
+    } else if (isNewServerResponse && partialSuccess && partialSuccessStagesLeft > 0) {
       // A stage was accepted and the host now demands another method. Restart from a fresh queue
       // narrowed to what it still offers: re-offering keys it has stopped accepting is what
       // exhausts MaxAuthTries before the challenge is ever shown.
