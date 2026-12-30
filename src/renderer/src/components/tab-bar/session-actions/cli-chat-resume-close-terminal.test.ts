@@ -7,6 +7,8 @@ import * as tabActions from '@/components/terminal/tab-lifecycle/terminal-tab-ac
 import * as closeGuard from '@/components/terminal/tab-lifecycle/running-terminal-close-guard'
 import * as splitClose from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
 import { useTerminalPaneCloseActions } from '@/components/terminal-pane/layout/close/use-terminal-pane-close-actions'
+import { reconcileMountedPanesToLayout } from '@/components/terminal-pane/layout/reconciliation/terminal-pane-frame-reconciliation'
+import * as layoutOwnerCommand from '@/runtime/workspace-layout/commands/layout-owner-command'
 import * as runtimeRpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import * as resumeSource from './cli-chat-resume-source'
 import * as resumeAdmission from './cli-chat-resume-close-admission'
@@ -214,80 +216,32 @@ it('closes only the source leaf when a sibling split is added during confirmatio
 
 it('rolls back only when the exact incarnation is confirmed live and keeps the replacement otherwise', async () => {
   type StopFault = 'live' | 'unverifiable' | 'missing' | 'throw'
-  type ProbeState = 'live' | 'gone' | 'replaced' | 'unreachable'
-  const cases: {
-    fault: StopFault
-    probe: ProbeState
-    expectRollback: boolean
-    expectClosed: boolean
-    expectSurfaceClose: boolean
-  }[] = [
-    {
-      fault: 'live',
-      probe: 'live',
-      expectRollback: true,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'live',
-      expectRollback: true,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'throw',
-      probe: 'live',
-      expectRollback: true,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'gone',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: true
-    },
-    {
-      fault: 'missing',
-      probe: 'gone',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: true
-    },
-    {
-      fault: 'throw',
-      probe: 'gone',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: true
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'replaced',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'unreachable',
-      expectRollback: false,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'throw',
-      probe: 'unreachable',
-      expectRollback: false,
-      expectClosed: false,
-      expectSurfaceClose: false
-    }
+  type ProbeState =
+    | 'live'
+    | 'gone'
+    | 'replaced'
+    | 'unreachable'
+    | 'disconnected'
+    | 'disconnected-absent'
+    | 'missing-incarnation'
+    | 'no-connected-pty'
+  const cases: readonly [StopFault, ProbeState, boolean, boolean, boolean][] = [
+    ['live', 'live', true, false, false],
+    ['unverifiable', 'live', true, false, false],
+    ['throw', 'live', true, false, false],
+    ['unverifiable', 'gone', false, true, true],
+    ['missing', 'gone', false, true, true],
+    ['throw', 'gone', false, true, true],
+    ['unverifiable', 'replaced', false, true, false],
+    ['unverifiable', 'unreachable', false, false, false],
+    ['throw', 'unreachable', false, false, false],
+    ['unverifiable', 'disconnected', false, false, false],
+    ['unverifiable', 'disconnected-absent', false, false, false],
+    ['unverifiable', 'missing-incarnation', false, false, false],
+    ['throw', 'no-connected-pty', false, false, false]
   ]
 
-  for (const { fault, probe, expectRollback, expectClosed, expectSurfaceClose } of cases) {
+  for (const [fault, probe, expectRollback, expectClosed, expectSurfaceClose] of cases) {
     seedSinglePane()
     const steps: string[] = []
     const step = (name: string) => () => void steps.push(name)
@@ -317,6 +271,24 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
             terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run-2', connected: true }
           } as never
         }
+        if (probe === 'disconnected') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates lost contact for the matching incarnation.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', connected: false }
+          } as never
+        }
+        if (probe === 'disconnected-absent') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates disconnected absent PTY.
+          return {
+            terminal: { handle: 'term', ptyId: null, connected: false }
+          } as never
+        }
+        if (probe === 'missing-incarnation') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates missing incarnation identity.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: null, connected: true }
+          } as never
+        }
       }
       if (method === 'terminal.inspectProcess') {
         if (probe === 'gone') {
@@ -324,6 +296,9 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
         }
         if (probe === 'unreachable') {
           throw new Error('connection lost')
+        }
+        if (probe === 'no-connected-pty') {
+          throw new Error('no_connected_pty')
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields reconciliation reads.
         return {
@@ -395,15 +370,24 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
 
 it('keeps replacement chat and saved draft on uncertain stop and verifies live text on rollback', async () => {
   const cases = [
-    ['unverifiable', 'gone', '', true, '', 'keep lost reply'],
-    ['unverifiable', 'unreachable', '', true, '', 'keep lost reply'],
-    ['throw', 'gone', '', true, '', 'keep lost reply'],
-    ['throw', 'unreachable', '', true, '', 'keep lost reply'],
-    ['live', 'live', 'keep lost reply', false, '', ''],
-    ['live', 'live', '', false, 'keep lost reply', '']
+    ['unverifiable', 'gone', '', true, true, '', 'keep lost reply'],
+    ['unverifiable', 'unreachable', '', true, false, '', 'keep lost reply'],
+    ['unverifiable', 'disconnected', '', true, false, '', 'keep lost reply'],
+    ['throw', 'gone', '', true, true, '', 'keep lost reply'],
+    ['throw', 'unreachable', '', true, false, '', 'keep lost reply'],
+    ['live', 'live', 'keep lost reply', false, false, '', ''],
+    ['live', 'live', '', false, false, 'keep lost reply', '']
   ] as const
 
-  for (const [fault, probe, liveLine, keepChat, expectedSource, expectedDest] of cases) {
+  for (const [
+    fault,
+    probe,
+    liveLine,
+    keepChat,
+    closeSource,
+    expectedSource,
+    expectedDest
+  ] of cases) {
     clearNativeChatComposerDraftsForTests()
     setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
     seedSinglePane()
@@ -485,6 +469,12 @@ it('keeps replacement chat and saved draft on uncertain stop and verifies live t
         if (probe === 'unreachable') {
           throw new Error('connection lost')
         }
+        if (probe === 'disconnected') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates lost contact for the matching incarnation.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', connected: false }
+          } as never
+        }
       }
       const line = stopCalled ? liveLine : 'keep lost reply'
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
@@ -499,8 +489,11 @@ it('keeps replacement chat and saved draft on uncertain stop and verifies live t
         }
       } as never
     })
+    let closedSourceSurface = false
     vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
-      if (options.beforeClose && !options.beforeClose()) {
+      if (!options.beforeClose) {
+        closedSourceSurface = true
+      } else if (!options.beforeClose()) {
         options.onCancel?.()
       }
     })
@@ -510,6 +503,7 @@ it('keeps replacement chat and saved draft on uncertain stop and verifies live t
     const label = `${fault}/${probe}/${liveLine || 'empty'}`
     expect(await gatePromise, label).toBe(keepChat)
     expect(dropped, label).toEqual(keepChat ? [] : ['chat-tab-1'])
+    expect(closedSourceSurface, label).toBe(closeSource)
     expect(readNativeChatDraftCache(paneKey), label).toBe(expectedSource)
     expect(
       readNativeChatDraftCache(structuredAgentSessionDraftScopeKey('chat-session-1')),
@@ -520,49 +514,103 @@ it('keeps replacement chat and saved draft on uncertain stop and verifies live t
   }
 })
 
-it('does not fall back to force-closing the tab in closeLeafById when the store already lists a sibling leaf', () => {
-  seedSinglePane()
-  addSiblingPane()
-  const closeTabSpy = vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation(() => {})
-  const manager = {
-    getNumericIdForLeaf: (id: string) => (id === LEAF ? 1 : null),
-    getPanes: () => [{ id: 1 }]
-  }
-  const { unmount } = renderHook(() =>
-    useTerminalPaneCloseActions({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only the members closeLeafById reads.
-      tabSurface: { tabId: 'tab-1', worktreeId: 'workspace-1', onCloseTab: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies a stale single-pane manager ref for closeLeafById.
-      paneHost: {
-        managerRef: { current: manager },
-        paneTransportsRef: { current: new Map() }
-      } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      dialogs: { pendingCloseConfirmation: null, setPendingCloseConfirmation: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      errors: { setTerminalErrorsByPaneId: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      storeActions: { updateSettings: async () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      bannerActions: { clearSessionRestoredBannerForPane: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      ptyBindings: { syncPanePtyLayoutBinding: () => {} } as never
+it('materializes and keeps an unmounted store sibling instead of orphaning it or force-closing the tab', () => {
+  for (const layoutOwnerOwned of [false, true] as const) {
+    seedSinglePane()
+    addSiblingPane()
+    const closeTabSpy = vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation(() => {})
+    const panes: { id: number; leafId: string; ptyId?: string }[] = [{ id: 1, leafId: LEAF }]
+    let nextPaneId = 2
+    const suppressLayoutPersistRef = { current: false }
+    const suppressStatesDuringMount: boolean[] = []
+    const mountPane = (leafId: string, ptyId?: string) => {
+      suppressStatesDuringMount.push(suppressLayoutPersistRef.current)
+      const pane = { id: nextPaneId++, leafId, ...(ptyId ? { ptyId } : {}) }
+      panes.push(pane)
+      return pane
+    }
+    const manager = {
+      getNumericIdForLeaf: (id: string) => panes.find((pane) => pane.leafId === id)?.id ?? null,
+      getLeafId: (paneId: number) => panes.find((pane) => pane.id === paneId)?.leafId ?? null,
+      getPanes: () => [...panes],
+      applyLayoutGeometry: () => false,
+      splitPaneAroundLeafIds: (
+        _sourceLeafIds: readonly string[],
+        _fallbackPaneId: number,
+        _direction: 'vertical' | 'horizontal',
+        opts?: { leafId?: string; ptyId?: string }
+      ) => (opts?.leafId ? mountPane(opts.leafId, opts.ptyId) : null),
+      splitPane: (
+        _paneId: number,
+        _direction: 'vertical' | 'horizontal',
+        opts?: { leafId?: string; ptyId?: string }
+      ) => (opts?.leafId ? mountPane(opts.leafId, opts.ptyId) : null),
+      closePane: (paneId: number) => {
+        const index = panes.findIndex((pane) => pane.id === paneId)
+        if (index !== -1) {
+          panes.splice(index, 1)
+        }
+      }
+    }
+    vi.spyOn(layoutOwnerCommand, 'sendLayoutCommandToOwner').mockImplementation(() => {
+      return layoutOwnerOwned
     })
-  )
-  try {
-    splitClose.closeTerminalSplitPane({
-      paneKey: `tab-1:${LEAF}`,
-      worktreeId: 'workspace-1',
-      tabId: 'tab-1',
-      leafId: LEAF
-    })
-    expect(closeTabSpy).not.toHaveBeenCalled()
-    expect(useAppStore.getState().terminalLayoutsByTabId['tab-1']?.root).toEqual({
-      type: 'leaf',
-      leafId: SIBLING
-    })
-  } finally {
-    unmount()
+    const { unmount } = renderHook(() =>
+      useTerminalPaneCloseActions({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only the members closeLeafById reads.
+        tabSurface: { tabId: 'tab-1', worktreeId: 'workspace-1', onCloseTab: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies a stale single-pane manager ref for closeLeafById.
+        paneHost: {
+          managerRef: { current: manager },
+          paneTransportsRef: { current: new Map() }
+        } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        dialogs: { pendingCloseConfirmation: null, setPendingCloseConfirmation: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        errors: { setTerminalErrorsByPaneId: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        storeActions: { updateSettings: async () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        bannerActions: { clearSessionRestoredBannerForPane: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        ptyBindings: { syncPanePtyLayoutBinding: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verifies sibling materialization suppresses layout write-back.
+        persistence: { suppressLayoutPersistRef } as never
+      })
+    )
+    try {
+      splitClose.closeTerminalSplitPane({
+        paneKey: `tab-1:${LEAF}`,
+        worktreeId: 'workspace-1',
+        tabId: 'tab-1',
+        leafId: LEAF
+      })
+      if (layoutOwnerOwned) {
+        const changed = reconcileMountedPanesToLayout({
+          tabId: 'tab-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: implements the PaneManager members reconcileMountedPanesToLayout calls.
+          manager: manager as never,
+          layout: {
+            root: { type: 'leaf', leafId: SIBLING },
+            activeLeafId: SIBLING,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [SIBLING]: 'pty-sibling' }
+          },
+          isAttached: () => true,
+          isExpanded: false,
+          movedToAnotherTab: () => false,
+          closePane: (paneId) => manager.closePane(paneId)
+        })
+        expect(changed).toBe(true)
+      }
+      expect(closeTabSpy).not.toHaveBeenCalled()
+      expect(panes).toEqual([{ id: 2, leafId: SIBLING, ptyId: 'pty-sibling' }])
+      expect(suppressStatesDuringMount).toEqual([true])
+      expect(suppressLayoutPersistRef.current).toBe(false)
+    } finally {
+      unmount()
+      vi.restoreAllMocks()
+    }
   }
 })
 
