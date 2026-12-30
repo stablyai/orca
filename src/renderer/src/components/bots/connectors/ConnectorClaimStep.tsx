@@ -1,0 +1,45 @@
+// @protected-copy: drawn inside the security-surface setup dialog
+import React from 'react'
+import { Loader2 } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { Button } from '@/components/ui/button'
+import { DialogFooter } from '@/components/ui/dialog'
+import { useTranslate } from '@/i18n/use-translate'
+import { ConnectorSetupHeader } from './connector-connect-parts'
+
+/** Connected without an owner: waits for whoever sends the pair code in the chat app. */
+export function ConnectorClaimStep(p: {
+  connector: React.ComponentProps<typeof ConnectorSetupHeader>['connector']
+  title: string
+  lead: string
+  code: string
+  link?: React.ReactNode
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <ConnectorSetupHeader connector={p.connector} title={p.title} intro="" />
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm text-muted-foreground">{p.lead}</p>
+        <div className="flex items-center gap-2 self-stretch rounded-md bg-muted py-1 pr-1 pl-2.5">
+          <code className="min-w-0 flex-1 truncate font-mono text-sm">{p.code}</code>
+          <CopyTextButton
+            text={p.code}
+            label={t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: p.code })}
+          />
+        </div>
+        {p.link}
+        <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="size-3 animate-spin" />
+          <span>{t('bots.telegram.setup.claimWaiting', 'Waiting for your message…')}</span>
+        </p>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={p.onClose}>
+          {t('bots.telegram.setup.close', 'Close')}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
