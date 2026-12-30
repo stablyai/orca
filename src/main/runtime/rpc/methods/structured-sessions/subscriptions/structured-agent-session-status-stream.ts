@@ -14,8 +14,7 @@ import type {
   AgentSessionStatusSummary
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { agentSessionRecordLastUsedAt } from '../../../../agent-session/records/agent-session-record-forget'
+import { structuredAgentSessionChatPlace } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
@@ -81,7 +80,7 @@ function scopedRemovals(
   }
 }
 
-/** Adds each chat's place in note order: -1 when it is not on this computer or never started. */
+/** Adds each chat's place in note order. */
 function chatPlacesPacker(part: AgentSessionChatPlaces['part']) {
   const chatPlaces: AgentSessionChatPlaces = {
     workspaces: [],
@@ -92,17 +91,17 @@ function chatPlacesPacker(part: AgentSessionChatPlaces['part']) {
   return {
     chatPlaces,
     add: (record: AgentSessionConversationView): void => {
-      const { location, neverStarted } = record
-      if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID || neverStarted) {
+      const { workspaceId, lastUsedAt } = structuredAgentSessionChatPlace(record)
+      if (workspaceId === null) {
         chatPlaces.positions.push(-1, 0)
         return
       }
-      let index = indexes.get(location.workspaceId)
+      let index = indexes.get(workspaceId)
       if (index === undefined) {
-        index = chatPlaces.workspaces.push(location.workspaceId) - 1
-        indexes.set(location.workspaceId, index)
+        index = chatPlaces.workspaces.push(workspaceId) - 1
+        indexes.set(workspaceId, index)
       }
-      chatPlaces.positions.push(index, agentSessionRecordLastUsedAt(record))
+      chatPlaces.positions.push(index, lastUsedAt)
     }
   }
 }

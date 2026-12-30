@@ -10,6 +10,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/j
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
+  structuredAgentSessionChatPlace,
   structuredAgentSessionNamingSnapshot,
   structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
@@ -167,13 +168,13 @@ export class StructuredAgentSessionStatusFeed {
   /** Tells place readers alone where a chat is and when it was last used, as its record now says. */
   publishPlace(sessionId: string): void {
     const record = this.deps.getConversation(sessionId)
-    const readers = record ? this.subscriptions.placeReaders(record.provider) : []
-    if (record) {
-      this.notePlaced(record)
+    if (!record) {
+      return
     }
-    if (record && readers.length > 0) {
-      const event = structuredAgentSessionNamingSnapshot(this.deps, [record])
-      readers.forEach((reader) => this.subscriptions.emit(reader, event))
+    this.notePlaced(record)
+    const place = structuredAgentSessionChatPlace(record)
+    for (const reader of this.subscriptions.placeReaders(record.provider)) {
+      this.subscriptions.emit(reader, { type: 'place', sessionId, ...place })
     }
   }
 
