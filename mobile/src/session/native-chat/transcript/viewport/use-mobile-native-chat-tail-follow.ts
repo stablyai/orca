@@ -173,7 +173,7 @@ export function useMobileNativeChatTailFollow(args: {
     setFollowing(false)
   }, [clearUserScrollSettle, setFollowing])
 
-  const { onRowToggle, onLaidOut } = useMobileNativeChatRowToggle({
+  const { onRowToggle, onLaidOut, detachedByOpenRow } = useMobileNativeChatRowToggle({
     listRef,
     viewport,
     pinned,
@@ -343,7 +343,6 @@ export function useMobileNativeChatTailFollow(args: {
   )
 
   const isFollowing = useCallback(() => followingRef.current, [])
-  const detachedByOpenRow = useCallback(() => detachedByOpenRowRef.current, [])
 
   // The list commits before this view's chat-change effect, so the scope says which chat it restored.
   const onPlaceRestored = useCallback(

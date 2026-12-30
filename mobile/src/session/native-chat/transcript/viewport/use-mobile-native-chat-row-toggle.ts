@@ -16,7 +16,11 @@ export function useMobileNativeChatRowToggle(args: {
   detachedByOpenRowRef: RefObject<boolean>
   setFollowing: (next: boolean) => void
   releaseFollow: () => void
-}): { onRowToggle: (opening: boolean) => void; onLaidOut: () => void } {
+}): {
+  onRowToggle: (opening: boolean) => void
+  onLaidOut: () => void
+  detachedByOpenRow: () => boolean
+} {
   const { listRef, viewport, pinned, followingRef, toggledRowRef, detachedByOpenRowRef } = args
   const { setFollowing, releaseFollow } = args
 
@@ -53,5 +57,7 @@ export function useMobileNativeChatRowToggle(args: {
     [detachedByOpenRowRef, followIfAtEnd, followingRef, listRef, releaseFollow, toggledRowRef]
   )
 
-  return { onRowToggle, onLaidOut }
+  const detachedByOpenRow = useCallback(() => detachedByOpenRowRef.current, [detachedByOpenRowRef])
+
+  return { onRowToggle, onLaidOut, detachedByOpenRow }
 }
