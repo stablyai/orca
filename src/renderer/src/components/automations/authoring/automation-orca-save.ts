@@ -50,7 +50,7 @@ export async function saveOrcaAutomation(
     draftAtOpen,
     setEditorNotice,
     setEditorNoticeHost,
-    moveCreationKeysRef
+    moveAttemptsRef
   } = local
   const {
     automationHostTarget,
@@ -272,7 +272,7 @@ export async function saveOrcaAutomation(
         automationDispatchContext,
         editingRowKey,
         automationDialogTarget,
-        moveCreationKeysRef,
+        moveAttemptsRef,
         invalidateWrittenHost
       },
       currentAutomation,
