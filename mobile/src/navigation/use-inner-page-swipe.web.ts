@@ -109,7 +109,11 @@ export function useInnerPageSwipe(page: InnerPage, open: boolean): void {
     }
     // A page suspended mid-swipe may never hear its end.
     const hidden = () => {
-      if (document.visibilityState === 'hidden' && drag !== null) {
+      if (document.visibilityState !== 'hidden') {
+        return
+      }
+      declined = false
+      if (drag !== null) {
         drag = null
         slide.value = 0
         hold(false)
