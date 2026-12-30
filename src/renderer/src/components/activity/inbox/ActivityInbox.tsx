@@ -465,7 +465,8 @@ export default function ActivityInbox({
 // Read when the list rebuilds; a rename or tab move shows on the next rebuild.
 function questionWhere(question: AgentQuestion): string {
   const state = useAppStore.getState()
-  const worktreeId = locateAskingPane(state, question.paneKey)?.worktreeId ?? question.worktreeId
+  const pane = locateAskingPane(state, question.paneKey)
+  const worktreeId = pane && pane !== 'gone' ? pane.worktreeId : question.worktreeId
   if (!worktreeId) {
     return ''
   }

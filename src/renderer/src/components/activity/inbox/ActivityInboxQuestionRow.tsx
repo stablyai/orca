@@ -73,35 +73,45 @@ function choicesHint(decision: BotItemAskQuestion): string | undefined {
 
 type AskingPane = { worktreeId: string; tabId: string; paneKey: string }
 
-/** Where the asking pane is now. Its leaf id survives moves, and this window can hear of a move
+/** Where the asking pane is now; 'gone' when its tab's layout is loaded without it; null when
+ *  this window has not loaded it. Its leaf id survives moves, and this window can hear of a move
  *  before the host's rekeyed question reaches it. */
 export function locateAskingPane(
   state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
   paneKey: string
-): AskingPane | null {
+): AskingPane | 'gone' | null {
   const parsed = parsePaneKey(paneKey)
   if (!parsed) {
-    return null
+    return 'gone'
   }
-  let byTabId: AskingPane | null = null
+  let byTabId: AskingPane | 'gone' | null = null
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
-      if (layoutContainsLeafId(state.terminalLayoutsByTabId[tab.id]?.root ?? null, parsed.leafId)) {
+      const layout = state.terminalLayoutsByTabId[tab.id]
+      if (layoutContainsLeafId(layout?.root ?? null, parsed.leafId)) {
         return { worktreeId, tabId: tab.id, paneKey: makePaneKey(tab.id, parsed.leafId) }
       }
       if (tab.id === parsed.tabId) {
-        byTabId = { worktreeId, tabId: tab.id, paneKey }
+        byTabId = layout ? 'gone' : { worktreeId, tabId: tab.id, paneKey }
       }
     }
   }
   return byTabId
 }
 
-// The sidebar's agent-row path works before the pane has an Activity thread. A closed pane opens
-// nothing: that path would drop a live agent row it cannot find.
+// The sidebar's agent-row path works before the pane has an Activity thread or its tab hydrates.
+// A pane known gone opens nothing: that path would drop a live agent row it cannot find.
 function revealAskingPane(question: AgentQuestion): void {
   const pane = locateAskingPane(useAppStore.getState(), question.paneKey)
+  if (pane === 'gone') {
+    return
+  }
   if (pane) {
     activateWorktreeAgentPane(pane.worktreeId, pane.tabId, pane.paneKey)
+    return
+  }
+  const tabId = parsePaneKey(question.paneKey)?.tabId
+  if (question.worktreeId && tabId) {
+    activateWorktreeAgentPane(question.worktreeId, tabId, question.paneKey)
   }
 }

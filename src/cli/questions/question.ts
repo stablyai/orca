@@ -11,7 +11,12 @@ import { resolveCoordinatorTerminalHandle } from '../orchestration/identity/term
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getClientErrorCode } from '../runtime/connection/client-error-code'
 import type { RuntimeClient } from '../runtime/client'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
+import { wasForeignTerminalHandleDropped } from '../runtime/connection/runtime-source-fence'
 
 export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
   'question add': async ({ flags, client, json }) => {
@@ -39,7 +44,8 @@ async function askingTerminal(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
 ): Promise<string> {
-  if (!readInjectedAgentSessionId()) {
+  const inChat = readInjectedAgentSessionId() !== undefined
+  if (!inChat) {
     try {
       const handle = await resolveCoordinatorTerminalHandle(flags, client)
       if (handle) {
@@ -51,10 +57,31 @@ async function askingTerminal(
       }
     }
   }
-  throw new RuntimeClientError(
-    'no_active_sender_terminal',
-    'orca question add works only from a live Orca terminal, and this command has none: ' +
-      'ORCA_TERMINAL_HANDLE is missing or no longer names a live pane. In an Orca bot chat, ask ' +
-      "with `orca bot item set <id> --status needs-you --ask '<question>'` instead."
-  )
+  throw new RuntimeClientError('no_active_sender_terminal', noAskingTerminalText(inChat))
+}
+
+function noAskingTerminalText(inChat: boolean): string {
+  const terminalOnly = 'orca question add works only from a live Orca terminal'
+  if (inChat || (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE)) {
+    return readInjectedBotToken()
+      ? `${terminalOnly}. A bot asks its owner with \`orca bot item set <id> --status needs-you --ask '<question>'\` instead.`
+      : `${terminalOnly}, and an Orca chat is not one.`
+  }
+  if (wasForeignTerminalHandleDropped()) {
+    return (
+      'This terminal was opened by a different Orca than the one this command reached (for example, ' +
+      'a WSL shell started from a Windows Orca pane), so its terminal handle means nothing here. ' +
+      `${terminalOnly}: run it from a terminal of the Orca you want to reach.`
+    )
+  }
+  // Codex sets CODEX_THREAD_ID after the env filter that can drop Orca identity (#25775).
+  if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE) {
+    return (
+      'Codex ran this command without ORCA_TERMINAL_HANDLE. If Codex was started in an Orca ' +
+      'terminal, its shell_environment_policy removed it, and relaunching the same way will not ' +
+      'restore it. Start Codex by typing `codex` in an Orca terminal, or set inherit = "all" with ' +
+      'include_only listing the variables to keep plus "ORCA_*".'
+    )
+  }
+  return `${terminalOnly}, and this command has none: ORCA_TERMINAL_HANDLE is missing or no longer names a live pane.`
 }
