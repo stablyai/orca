@@ -26048,7 +26048,7 @@
           "keptWithFolder": "Se conserva con la carpeta",
           "pinned": "Fijado",
           "short": "Fijar y conservar",
-          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
+          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desancles.",
           "named": "Fijar y conservar {{name}}"
         },
         "chatHistory": {
