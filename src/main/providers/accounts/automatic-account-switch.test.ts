@@ -1,3 +1,6 @@
+import * as telemetry from '../../telemetry/client'
+import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
+import { AutomaticSwitchContinuationTracker } from '../../telemetry/automatic-account-switch-telemetry'
 import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -177,6 +180,38 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
     }
   }
 }
+
+it.each(['claude', 'codex', 'antigravity'] as const)(
+  'reports a late %s move and start after the source reset',
+  (provider) => {
+    const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+    const limits = new AutomaticSwitchLimitReachedDeduper()
+    const now = () => NOW + 2 * HOUR
+    const starts = new AutomaticSwitchContinuationTracker(now)
+    const c = makeCut('/a', 'late', NOW)
+    c.record = agentSessionRecordFixture({ sessionId: c.id, provider })
+    c.spentHost = () => false
+    const key = `chat:${c.id}:${c.cut.turnItemId}`
+    limits.emitOnce(key, {
+      provider,
+      runtime: 'local',
+      surface: 'chat',
+      switchingOn: () => true,
+      resetAt: c.cut.resetsAt
+    })
+    limits.batch(undefined, undefined, false, now)(c, true, key)
+    starts.noteMoved(key, c, undefined)
+    starts.emit(key, 'turn_started', false)
+    expect(track.mock.calls).toEqual([
+      ['automatic_account_switch_limit_reached', expect.objectContaining({ provider })],
+      ['automatic_account_switch_attempt', expect.objectContaining({ provider, outcome: 'moved' })],
+      [
+        'automatic_account_switch_continued',
+        expect.objectContaining({ provider, result: 'turn_started' })
+      ]
+    ])
+  }
+)
 
 it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick & late rollback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-auto-switch-ban-safety-'))
