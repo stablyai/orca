@@ -7,6 +7,7 @@ import {
   AgentQuestionsClearParams
 } from '#shared/rpc-contract/agent-questions/agent-questions-params'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 
 function requireUIStore(host: { requireStore: () => RuntimeStore }) {
@@ -25,8 +26,12 @@ export const AGENT_QUESTION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentQuestionAddParams,
-    handler: (params, { runtime }) => {
-      const { records, agents, host } = runtime.parts
+    handler: (params, context) => {
+      // The handle is the only pane identity a CLI call carries, as with orchestration's --from.
+      if (context.plugin || !isAgentRpcCaller(context.caller)) {
+        throw new InvalidArgumentError('Only an agent in an Orca terminal can add a question.')
+      }
+      const { records, agents, host } = context.runtime.parts
       const paneKey = records.getLiveTerminalPaneKey(params.terminal)
       if (!paneKey) {
         throw new Error('terminal_gone')

@@ -10,7 +10,7 @@ export const QUESTION_ADD_COMMAND_SPEC: CommandSpec = {
   allowedFlags: [...GLOBAL_FLAGS, 'title', 'context', 'option', 'recommended'],
   repeatableFlags: ['option'],
   notes: [
-    'Run it from an agent in an Orca terminal: the question shows in Activity with that agent and its workspace, and stays until your user clears it.',
+    "Run it from an agent in an Orca terminal: the question shows in Activity on that terminal's Orca host, with the agent and its workspace, and stays until your user clears it. A bot chat asks with `orca bot item set --status needs-you --ask` instead.",
     'Each --option is one choice; text after | says what that choice leads to. --recommended counts options from 1.'
   ],
   examples: [

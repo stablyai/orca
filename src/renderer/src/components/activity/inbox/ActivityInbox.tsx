@@ -14,6 +14,8 @@ import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import type { AgentQuestion } from '#shared/orca-profiles/persisted-ui-state-types'
+import { locateAskingPane } from './ActivityInboxQuestionRow'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -161,7 +163,7 @@ export default function ActivityInbox({
             key: `question:${question.id}`,
             at: question.at,
             question,
-            where: questionWhere(question.worktreeId),
+            where: questionWhere(question),
             read: false
           })
         }
@@ -460,11 +462,13 @@ export default function ActivityInbox({
   )
 }
 
-// Read when the list rebuilds; a rename shows on the next rebuild.
-function questionWhere(worktreeId: string | null): string {
+// Read when the list rebuilds; a rename or tab move shows on the next rebuild.
+function questionWhere(question: AgentQuestion): string {
+  const state = useAppStore.getState()
+  const worktreeId = locateAskingPane(state, question.paneKey)?.worktreeId ?? question.worktreeId
   if (!worktreeId) {
     return ''
   }
-  const labels = getNotificationWorkspaceLabels(useAppStore.getState(), worktreeId)
+  const labels = getNotificationWorkspaceLabels(state, worktreeId)
   return [labels.repoLabel, labels.worktreeLabel].filter(Boolean).join(' · ')
 }
