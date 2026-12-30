@@ -135,6 +135,7 @@ export function useVirtualRowMeasurementSync(args: {
     getItemElementRect: getVirtualRowAnchorRect,
     getRowKey: getRenderRowKey,
     itemElementSelector: '[data-worktree-virtual-row]',
+    keepPlaceOnReorder: true,
     rows: renderRows,
     rowIndexByKey: virtualization.rowIndexByKey,
     restoreSignal: virtualization.restoreSignal,
