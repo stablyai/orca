@@ -36938,7 +36938,14 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
-      "cursorModelsPool": "Cursor Models"
+      "cursorModelsPool": "Cursor Models",
+      "pace": {
+        "expectedUsed": "Pace: {{percent}}% used",
+        "expectedRemaining": "Pace: {{percent}}% left",
+        "ahead": "{{percent}}% ahead of pace",
+        "behind": "{{percent}}% behind pace",
+        "onPace": "On pace"
+      }
     }
   },
   "files": {

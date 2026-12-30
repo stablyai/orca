@@ -251,7 +251,10 @@ function AccountLimit({
   blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()
-  const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
+  const now = useResetCountdownClock(
+    [blocker?.resetsAt, section.window.resetsAt],
+    blocker !== undefined || section.window.resetsAt !== null
+  )
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
   const { usedPercent } = section.window
   const stale = limits.status === 'error' || !Number.isFinite(usedPercent)
@@ -279,7 +282,9 @@ function AccountLimit({
             usedPercent={usedPercent}
             display={display}
             tone={blocker ? 'plain' : 'health'}
-            className="h-1 w-full motion-reduce:[&>span]:transition-none"
+            paceWindow={section.window}
+            now={now}
+            className="h-1 w-full"
             trackClassName="bg-foreground/10"
           />
           <span

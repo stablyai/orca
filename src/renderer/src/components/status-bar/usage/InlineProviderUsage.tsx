@@ -10,13 +10,13 @@ import type {
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
-  getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
   clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
-import { STRONG_USAGE_TRACK_CLASS, usageBarClass } from './usage-health-tone'
+import { STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
+import { UsageBar } from './usage-meter'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
@@ -119,12 +119,15 @@ export function InlineUsageBars({
             aria-label={`${window.label}: ${formatUsagePercentageLabel(window.used, display, t)}${resetCaption ? `, ${resetCaption}` : ''}${blockedReason ? `, ${blockedReason}` : ''}`}
           >
             <span className="truncate">{window.label}</span>
-            <div className={`h-1 overflow-hidden rounded-full ${STRONG_USAGE_TRACK_CLASS}`}>
-              <div
-                className={`h-full rounded-full ${usageBarClass(window.used, blocker ? 'plain' : 'health')}`}
-                style={{ width: `${getDisplayedUsagePercentage(window.used, display)}%` }}
-              />
-            </div>
+            <UsageBar
+              usedPercent={window.used}
+              display={display}
+              tone={blocker ? 'plain' : 'health'}
+              paceWindow={window.source}
+              now={now}
+              className="h-1 w-full"
+              trackClassName={STRONG_USAGE_TRACK_CLASS}
+            />
             <span className="text-right tabular-nums">
               {formatBareUsagePercentage(window.used, display, t)}
             </span>

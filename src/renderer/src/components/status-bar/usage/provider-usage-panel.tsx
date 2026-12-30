@@ -50,6 +50,7 @@ function ProviderRateLimitWindowSection({
   textClass,
   mutedClass,
   emptyBarClass,
+  inverted,
   usagePercentageDisplay,
   now,
   blockedReason
@@ -59,6 +60,7 @@ function ProviderRateLimitWindowSection({
   textClass: string
   mutedClass: string
   emptyBarClass: string
+  inverted: boolean
   usagePercentageDisplay: UsagePercentageDisplay
   now: number
   /** Set while a spent window blocks this one; null once that window's known reset has passed. */
@@ -95,6 +97,9 @@ function ProviderRateLimitWindowSection({
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
         tone={blockedReason !== undefined ? 'plain' : 'health'}
+        paceWindow={window}
+        now={now}
+        inverted={inverted}
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
@@ -269,6 +274,7 @@ export function ProviderPanel({
           textClass={textClass}
           mutedClass={mutedClass}
           emptyBarClass={emptyBarClass}
+          inverted={inverted}
           usagePercentageDisplay={usagePercentageDisplay}
           now={now}
           blockedReason={

@@ -118,7 +118,7 @@ export function AccountUsageGauge({
     (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt])
+  const now = useResetCountdownClock([resetAt, headline?.window.resetsAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
@@ -198,6 +198,8 @@ export function AccountUsageGauge({
           usedPercent={headline.window.usedPercent}
           display={display}
           tone="health"
+          paceWindow={headline.window}
+          now={now}
           className="h-[5px] w-[30px] shrink-0"
           trackClassName={STRONG_USAGE_TRACK_CLASS}
         />

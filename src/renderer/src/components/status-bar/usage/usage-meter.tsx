@@ -6,10 +6,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  computeUsagePace,
+  type UsagePaceWindow
+} from '../../../../../shared/agent-usage/display/usage-pace'
+import {
   getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { formatUsagePaceTitle } from './usage-pace-title'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { usageBarClass, type UsageBarTone } from './usage-health-tone'
 import { appStoreActions } from '@/store/actions'
@@ -22,24 +27,58 @@ export function UsageBar({
   usedPercent,
   display,
   tone = 'plain',
+  paceWindow,
+  now,
+  showPaceTitle = true,
+  inverted = false,
   className,
-  trackClassName = 'bg-muted'
+  trackClassName = 'bg-muted',
+  fillClassName
 }: {
   usedPercent: number
   display: UsagePercentageDisplay
   tone?: UsageBarTone
+  paceWindow?: UsagePaceWindow | null
+  now?: number
+  showPaceTitle?: boolean
+  inverted?: boolean
   className?: string
   trackClassName?: string
+  fillClassName?: string
 }): React.JSX.Element {
+  const t = useTranslate()
+  const pace =
+    paceWindow && now !== undefined
+      ? computeUsagePace({ ...paceWindow, usedPercent }, now, display)
+      : null
+  const paceTitle = pace && showPaceTitle ? formatUsagePaceTitle(pace, display, t) : undefined
+
   return (
     <span
       data-usage-bar
-      className={cn('block overflow-hidden rounded-full', trackClassName, className)}
+      title={paceTitle}
+      className={cn('relative block rounded-full', trackClassName, className)}
     >
-      <span
-        className={`block h-full rounded-full transition-all duration-300 ${usageBarClass(usedPercent, tone)}`}
-        style={{ width: `${getDisplayedUsagePercentage(usedPercent, display)}%` }}
-      />
+      <span className="block h-full w-full overflow-hidden rounded-full">
+        <span
+          className={cn(
+            'block h-full rounded-full transition-all duration-300 motion-reduce:transition-none',
+            fillClassName ?? usageBarClass(usedPercent, tone)
+          )}
+          style={{ width: `${getDisplayedUsagePercentage(usedPercent, display)}%` }}
+        />
+      </span>
+      {pace ? (
+        <span
+          data-usage-pace
+          aria-hidden="true"
+          className={cn(
+            'absolute -inset-y-[1.5px] w-[1.5px] -translate-x-1/2 rounded-full ring-1 transition-[left] duration-300 motion-reduce:transition-none',
+            inverted ? 'bg-background/85 ring-foreground/80' : 'bg-foreground/80 ring-background/80'
+          )}
+          style={{ left: `${pace.markerPercent}%` }}
+        />
+      ) : null}
     </span>
   )
 }
