@@ -209,16 +209,6 @@ export function setupImportExample() {
     return {
       ...result,
       categories: {
-        extensions:
-          categories.extensions && !runId
-            ? {
-                status: 'success',
-                installedCount: preview.extensions.length,
-                alreadyInstalledCount: 0,
-                installedNames: preview.extensions.map((entry) => entry.name),
-                skippedItems: []
-              }
-            : undefined,
         passwords: categories.passwords
           ? {
               status: 'success',
