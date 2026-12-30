@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 const REDIAL_MS = 2_000
 
 /** A Reconnect and its answer: `redialing` from the tap until the dial has had time to land. */
-export function useRedial(reconnect: () => void) {
+export function useRedial(reconnect: (() => void) | null) {
   const [redialing, setRedialing] = useState(false)
   useEffect(() => {
     if (!redialing) {
@@ -15,7 +15,7 @@ export function useRedial(reconnect: () => void) {
   }, [redialing])
   const redial = useCallback(() => {
     setRedialing(true)
-    reconnect()
+    reconnect?.()
   }, [reconnect])
   return { redialing, redial }
 }

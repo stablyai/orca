@@ -9,7 +9,9 @@ import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useRouteHandoff } from '../../navigation/route-handoff'
+import { useClientState } from '../../query/host-mutation'
 import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
+import { redialClient } from '../../transport/connection/connection-retry-action'
 import { formatOfflineAsOfTime } from './offline-as-of-time'
 import { useRedial } from './use-redial'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -21,7 +23,8 @@ type HostOfflineState = {
   refused: boolean
   /** When the shown data was read from the host. */
   asOf: number | null
-  retry: () => void
+  /** Null while only a server behind a connected computer is out: the phone has nothing to redial. */
+  retry: (() => void) | null
 }
 
 /** The banner's state for a screen that shows data, or null while it should stay hidden. */
@@ -46,6 +49,7 @@ export function useHostOfflineBanner({
   live?: boolean
 }): HostOfflineState | null {
   const state = useCalmConnectionState(connState, lastConnectedAt)
+  const link = useClientState(client)
   const [mountedAt] = useState(Date.now)
   const [droppedAt, setDroppedAt] = useState<number | null>(null)
   useEffect(() => {
@@ -78,8 +82,7 @@ export function useHostOfflineBanner({
     refused,
     // Data from an earlier launch was current only until it was read.
     asOf: live && (asOf === null || asOf >= mountedAt) ? (droppedAt ?? asOf) : asOf,
-    // An app-resume nudge redials now and restarts the reconnect backoff.
-    retry: () => client?.notifyForeground('app-resume')
+    retry: client && link !== 'connected' ? () => redialClient(client) : null
   }
 }
 
@@ -139,7 +142,7 @@ function OfflineLine({
           </Text>
         ) : null}
       </View>
-      {offline ? (
+      {offline && (refused || retry) ? (
         <Pressable
           style={({ pressed }) => [styles.retry, pressed && pressedStyle]}
           onPress={refused ? () => router.push('/pair-scan') : redial}
