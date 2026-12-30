@@ -1,8 +1,15 @@
+import { BACKEND_PROFILE_OWNER } from '#shared/backend/backend-service-constants'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
-import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
+} from '#shared/backend/backend-control-lane'
+import {
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
+} from '#shared/backend/backend-telemetry-ipc-channels'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -70,6 +77,9 @@ import { setBackendMainWindowLoadedListener } from './main-window/main-window-co
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
+import { setMainTelemetryForwarder } from '../telemetry/client'
+import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
+import { createBackendProfileTelemetryOwnerSync } from './profile-startup/desktop-profile-instance-lock'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
@@ -157,6 +167,7 @@ export async function initializeBackendOwnedMainProcessReady(
   let handleRuntimeControl:
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
+  let mainTrackDisposed = false
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
@@ -169,6 +180,26 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  setMainTelemetryForwarder((name, props) => {
+    if (mainTrackDisposed || state.isQuitting) {
+      return Promise.resolve(false)
+    }
+    const conn = backend.getConnectionState()
+    if (!conn.connected && conn.phase !== 'starting') {
+      return Promise.resolve(false)
+    }
+    return backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+        channel: BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
+        senderId: 0,
+        args: [name, props]
+      })
+      .then(
+        (accepted) => accepted === true,
+        () => false
+      )
+  })
+  initializeMainObservabilityAndHangReporting()
   const backendBrowser = startBackendBrowserStartup({
     orcaProfileId: profile.profile.id,
     profileDirectory: profile.profileDirectory,
@@ -247,6 +278,11 @@ export async function initializeBackendOwnedMainProcessReady(
   let currentBackendIncarnation: string | null = null
   let notifiedLoadedIncarnation: string | null = null
   let notifyingLoadedIncarnation: string | null = null
+  const profileOwnerSync = createBackendProfileTelemetryOwnerSync((owned) => {
+    void backend.callRuntimeControl(BACKEND_PROFILE_OWNER, owned).catch((error) => {
+      console.warn('[telemetry] Profile ownership connection lost', error)
+    })
+  })
   const deliverMainWindowLoadedIfReady = (): void => {
     const incarnation = currentBackendIncarnation
     if (
@@ -308,6 +344,7 @@ export async function initializeBackendOwnedMainProcessReady(
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
     currentBackendIncarnation = connected ? (incarnation ?? 'connected') : null
+    profileOwnerSync.onConnectionChanged(connected, incarnation)
     deliverMainWindowLoadedIfReady()
   }
   const initialConnection = backend.getConnectionState()
@@ -344,6 +381,9 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    mainTrackDisposed = true
+    setMainTelemetryForwarder(null)
+    profileOwnerSync.dispose()
     notifications.dispose()
     mainWindowLoadedDisposed = true
     currentBackendIncarnation = null
