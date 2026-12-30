@@ -31,6 +31,9 @@ export function buildDeclarationPattern(name: string, family?: LanguageFamilyId)
   const modifiersAndType = `\\b(?:${MEMBER_MODIFIERS})\\s(?:[^:;=(){}\\n]{0,160}[^\\w$.])?`
   // Not `[ \t]*` before the name: ripgrep expands it, loses its literal prefilter and takes 15 s.
   const alternatives = [`${keyword}${ownerOrReceiver}(${name})(?::?$|:?[^\\w$:])`]
+  if (!family || family === 'rust') {
+    alternatives.push(`\\bmacro_rules!\\s*(${name})(?:$|[^\\w$])`)
+  }
   // In Python this shape is a call: `async with name(`.
   if (family !== 'python') {
     alternatives.push(

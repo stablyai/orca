@@ -1,4 +1,4 @@
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -7,7 +7,7 @@ import type {
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
@@ -40,6 +40,7 @@ import type {
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
 import type {
+  ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
   PendingProjectGitHubMerge,
@@ -47,6 +48,7 @@ import type {
   ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
+import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
@@ -193,13 +195,29 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [error, setError] = useState('')
-  const itemState = useMobileTasksItemState()
-  const itemSelection = useMobileTasksSelection(
-    client,
-    itemState.readDetailPayload,
-    itemState.reconcilePrFileConnection
+  const [error, setListError] = useState('')
+  const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
+  // An item's failure is kept under its name; without an item the text is the list's own.
+  const setError = useCallback(
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+      if (item) {
+        failItem(item, typeof update === 'function' ? update('') : update, action)
+      } else {
+        setListError(update)
+      }
+    },
+    [failItem]
   )
+  // An action on an item starts with nothing said about it, and the list's error read.
+  const clearErrors = useCallback(
+    (item: ActionableTaskItem) => {
+      setListError('')
+      clearItemFailure(taskItemResultKey(item))
+    },
+    [clearItemFailure]
+  )
+  const itemState = useMobileTasksItemState()
+  const itemSelection = useMobileTasksSelection(hostId, client)
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
   const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
@@ -339,6 +357,9 @@ export function useMobileTasksRouteAndItemState() {
     setTasksSupportState,
     error,
     setError,
+    clearErrors,
+    itemFailures,
+    clearItemFailure,
     ...itemSelection,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,

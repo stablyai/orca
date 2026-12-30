@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
 import {
   MobileLoadErrorState,
@@ -68,7 +69,6 @@ type Loaded = {
   pages: MobileGitHistoryPages
   baseRef: string | null
   review: SourceControlReviewBase | null
-  nowMs: number
 }
 
 // Memoize the hidden, mounted history list so commit-message keystrokes do not reconcile its FlatList.
@@ -114,10 +114,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const reloadingFirstPage = useRef(false)
 
   const items = useMemo(
-    () =>
-      loaded
-        ? buildMobileCommitsListItems(buildMobileCommitsView(loaded.pages, loaded.nowMs, t), t)
-        : null,
+    () => (loaded ? buildMobileCommitsListItems(buildMobileCommitsView(loaded.pages, t), t) : null),
     [loaded, t]
   )
 
@@ -176,8 +173,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
           setLoaded({
             pages: appendMobileGitHistoryPage(null, history.result),
             baseRef: history.baseRef,
-            review,
-            nowMs: Date.now()
+            review
           })
         }
       } catch (err) {
