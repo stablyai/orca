@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check unchanged Vitest resolution and measure the combined key path
+run-name: Verify Vitest cache peaks on fresh runners in the opposite order
 on:
   workflow_dispatch:
 
@@ -17,13 +17,13 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            order: head
+            order: parent
           - os: ubuntu-24.04-arm
-            order: parent
-          - os: macos-15
             order: head
-          - os: windows-2022
+          - os: macos-15
             order: parent
+          - os: windows-2022
+            order: head
     timeout-minutes: 27
     env:
       PAIR: ${{ matrix.order }}
