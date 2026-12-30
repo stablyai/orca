@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
 import { createClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
+import { notifyAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
 import { createNewerClaudeCheck } from '../../cli-capabilities/claude-newer-cli'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -286,5 +287,21 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
 
   expect(await asks('second', null)).toBe(true)
   expect(await asks('second', null)).toBe(true)
-  expect(await asks('third', null)).toBe(false)
+  expect(await asks('third', 'dev')).toBe(false)
+
+  // An update can leave the script in front of Claude as it was, even while its version is read.
+  const read = Promise.withResolvers<string | null>()
+  now += 60_000
+  probe.mockReturnValueOnce(read.promise)
+  const reading = asks('third', '2.1.300')
+  await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(3))
+  installed = '2.1.332'
+  now += 1
+  notifyAgentCliUpdateFinished('claude')
+  read.resolve('2.1.300')
+  expect(await reading).toBe(true)
+  installed = '2.1.340'
+  now += 1
+  notifyAgentCliUpdateFinished('claude')
+  expect(await asks('fourth', '2.1.332')).toBe(true)
 })
