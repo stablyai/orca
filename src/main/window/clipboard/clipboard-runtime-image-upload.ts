@@ -1,7 +1,7 @@
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard/clipboard-image'
+import { assertClipboardImageByteLengthWithinLimit } from '#shared/clipboard/clipboard-image'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
 

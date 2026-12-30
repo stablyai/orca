@@ -8,7 +8,7 @@ import type {
 } from '../../../../src/shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackAppResponse } from '../../../../src/shared/connector-bot-slack-contract'
 
-export type InstallLink = { authorizeUrl: string; expiresAt: number | null }
+type InstallLink = { authorizeUrl: string; expiresAt: number | null }
 
 export type PhoneSlackSetupStep =
   | { kind: 'checking' }

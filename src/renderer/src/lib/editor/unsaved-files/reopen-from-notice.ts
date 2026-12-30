@@ -6,8 +6,8 @@ import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-sur
 import { useAppStore } from '@/store/index'
 import { holdsText, isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 
 /** Shows a text's workspace, not as the user's own switch: that would start a stopped distro. */

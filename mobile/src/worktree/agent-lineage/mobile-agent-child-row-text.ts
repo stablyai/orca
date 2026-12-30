@@ -10,7 +10,7 @@ import { mobileBackgroundTaskSay } from '../../session/native-chat/input/tasks/m
 import type { Translate } from '../../i18n/mobile-i18n'
 import { agentStateLabel } from './agent-row-display'
 
-export function mobileAgentChildStateLabel(state: AgentChildDisplayState, t: Translate): string {
+function mobileAgentChildStateLabel(state: AgentChildDisplayState, t: Translate): string {
   return state === 'unverifiable'
     ? t('session.agentChildRow.noRecentUpdate', 'No recent update')
     : agentStateLabel(state, t)

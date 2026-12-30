@@ -7,26 +7,26 @@ import {
   type BrowserHistoryRows,
   type RemovedBrowserHistory
 } from '#shared/workspace-session/browser-history-edit'
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
-import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserSlice } from '../browser-slice-contract'
 
-import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
   normalizeBrowserHistoryEntries,
   normalizeBrowserHistoryUrl
-} from '../../../../../../shared/workspace-session/workspace-session-browser-history'
+} from '#shared/workspace-session/workspace-session-browser-history'
 import {
   type WorkspaceDocHistoryEntry,
   MAX_WORKSPACE_DOC_HISTORY_ENTRIES,
   normalizeWorkspaceDocHistoryEntries,
   normalizeWorkspaceDocHistoryTitle,
   workspaceDocHistoryEntriesEqual
-} from '../../../../../../shared/workspace-session/workspace-doc-history'
-import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+} from '#shared/workspace-session/workspace-doc-history'
+import { browserPageDocLocationsEqual } from '#shared/browser/workspaces/browser-page-doc-location'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserHistoryActions(

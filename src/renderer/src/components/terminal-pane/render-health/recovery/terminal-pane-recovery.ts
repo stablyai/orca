@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { isPtyDetachedFromWindow } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
@@ -14,8 +15,8 @@ import {
 } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 
 import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
-import type { TerminalPaneRecoveryReason } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { TerminalPaneRecoveryReason } from '#shared/workspace-layout/terminal-tab-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { armTerminalInputQuarantine } from '../../input/terminal-input-quarantine'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { setHostReconnectHandlers } from '../../pty-transport/delivery/pty-dispatcher'
@@ -394,14 +395,30 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
   if (droppedInputPtyIds.length === 0) {
     return
   }
-  const { tabsByWorktree = {}, ptyIdsByTabId = {} } = useAppStore.getState()
+  const {
+    tabsByWorktree = {},
+    ptyIdsByTabId = {},
+    terminalLayoutsByTabId = {}
+  } = useAppStore.getState()
   const dropped = new Set(droppedInputPtyIds)
   for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
-    if (
-      (tab.ptyId && dropped.has(tab.ptyId)) ||
-      ptyIdsByTabId[tab.id]?.some((id) => dropped.has(id))
-    ) {
+    let lost = tab.ptyId ? dropped.delete(tab.ptyId) : false
+    for (const id of ptyIdsByTabId[tab.id] ?? []) {
+      lost = dropped.delete(id) || lost
+    }
+    const byLeaf = terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
+    for (const id of byLeaf ? Object.values(byLeaf) : []) {
+      if (id) {
+        lost = dropped.delete(id) || lost
+      }
+    }
+    if (lost) {
       notifyTerminalInputNotSent(tab.id)
+    }
+  }
+  for (const id of dropped) {
+    if (isPtyDetachedFromWindow(id)) {
+      notifyTerminalInputNotSent(id)
     }
   }
 }
@@ -455,8 +472,7 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
         localIds.length > 0 && !interrupted ? 'input-undeliverable' : 'spawn-left-pane-unbound',
       trigger: 'backend-restarted',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
-      terminalRecoveryInstanceId: instanceId,
-      endpointReplaced: true
+      terminalRecoveryInstanceId: instanceId
     })
   }
 }

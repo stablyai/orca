@@ -1,4 +1,4 @@
-import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { HOST_LOST_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 
 export function emitPtyListeners<T>(listeners: readonly T[], emit: (listener: T) => void): void {

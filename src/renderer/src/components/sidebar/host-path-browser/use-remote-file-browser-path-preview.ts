@@ -19,7 +19,7 @@ import {
   type PreviewState
 } from './remote-file-browser-path-preview-resolver'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 const PATH_DEBOUNCE_MS = 300
 
@@ -145,6 +145,11 @@ export function useRemoteFileBrowserPathPreview({
         return
       }
 
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
+      }
+
       const parsed = parsePathInput(raw, pathFlavor)
       // An unchanged committed prefix needs only local filtering, without another directory read.
       if (
@@ -154,14 +159,14 @@ export function useRemoteFileBrowserPathPreview({
         !parsed.invalid &&
         committedPrefix(raw) === lastCommittedPrefixRef.current
       ) {
-        // Allow local filter edits during loading; the committed path is unchanged.
         setPreview({ ...preview, filter: parsed.trailingFilter })
-        return
+        if (!preview.loading) {
+          return
+        }
+        // The read in flight may be for another prefix: drop it and resolve this one again.
+        previewGenRef.current++
       }
 
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
-      }
       debounceTimerRef.current = setTimeout(() => {
         debounceTimerRef.current = null
         resolvePathInput(raw)

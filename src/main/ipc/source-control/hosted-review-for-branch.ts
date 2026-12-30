@@ -1,18 +1,18 @@
 import { posix, resolve } from 'node:path'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import {
   type HostedReviewForBranchArgs,
   hostedReviewForBranchReply
-} from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { readTaskFolderReview } from '../../source-control/task-folder-review'
 import { readHostedReviewForBranch } from '../../source-control/hosted-review'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getLocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'

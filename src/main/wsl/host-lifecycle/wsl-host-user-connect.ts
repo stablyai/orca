@@ -4,7 +4,7 @@
  * started (usually an SSH host), ending its terminals as Remove does but keeping the host, so the
  * connect that follows starts it as a WSL host.
  */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import type { WslHostStatusBoard } from './wsl-host-status-board'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
@@ -19,6 +19,7 @@ import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-
 import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { rereadWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
+import { askAgainAfterSleep } from './wsl-host-failure-reason'
 import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
 export type WslHostUserConnectPort = {
@@ -92,7 +93,12 @@ async function connectWslHost(
       await rereadWslDistroRegistryIdShared(distro)
       return connectReplacedWslDistro(port, record, replacedGuid, connect)
     }
-    await connect().catch(async (error: unknown) => {
+    // Only a plain Connect: the others may end terminals or a server, which the user confirmed once.
+    const plain = !noBoot && !background && !intent && !pastLiveTerminals && !setAsideLeftovers
+    const connecting = plain
+      ? askAgainAfterSleep((attempt) => connect(undefined, attempt))
+      : connect()
+    await connecting.catch(async (error: unknown) => {
       // #49180: an unpinned host's paired server may run under another Linux user of the distro.
       if (!mayRunAsPairedWslAccount(record, error)) {
         throw error

@@ -9,7 +9,7 @@ export const botItemCommentDrafts = new Map<string, string>()
 const listeners = new Map<string, Set<() => void>>()
 
 /** A late photo, a refused comment or dictation can reach the same item in more than one box. */
-export function writeBotItemCommentDraft(key: string, text: string): void {
+function writeBotItemCommentDraft(key: string, text: string): void {
   if (text) {
     botItemCommentDrafts.set(key, text)
   } else {

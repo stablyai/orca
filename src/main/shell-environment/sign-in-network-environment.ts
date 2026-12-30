@@ -10,18 +10,19 @@ export const SHELL_NETWORK_ENVIRONMENT_KEYS = [
 export function withSignInNetwork(
   inherited: NodeJS.ProcessEnv,
   chatBase: Record<string, string>,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  keys = SHELL_NETWORK_ENVIRONMENT_KEYS
 ): NodeJS.ProcessEnv {
   const normalize = (key: string): string => (platform === 'win32' ? key.toUpperCase() : key)
   const env = { ...inherited }
   for (const key of Object.keys(env)) {
-    if (SHELL_NETWORK_ENVIRONMENT_KEYS.includes(normalize(key))) {
+    if (keys.includes(normalize(key))) {
       delete env[key]
     }
   }
   for (const [key, value] of Object.entries(chatBase)) {
     const name = normalize(key)
-    if (SHELL_NETWORK_ENVIRONMENT_KEYS.includes(name)) {
+    if (keys.includes(name)) {
       env[name] = value
     }
   }

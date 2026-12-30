@@ -1,12 +1,12 @@
 /** Keep live, parked-watcher and side-effect completion policy aligned without importing pane/xterm dependencies. */
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 // Shared with the windowless host, which times its own phone pushes the same way.
 export {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
   AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS
-} from '../../../../../shared/notifications/terminal-notification-timing'
+} from '#shared/notifications/terminal-notification-timing'
 export const AGENT_TASK_COMPLETE_NOTIFICATION_DETAIL_MAX_AGE_MS = 10_000
 
 type NotificationSettingsState = {

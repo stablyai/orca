@@ -1,7 +1,7 @@
 import type {
   FleetModelWait,
   OrchestrationFleetWorker
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { exposeDispatchContext } from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
 import { OrchestrationError } from '../orchestration-error'

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 const { postConnectorAction, journal } = vi.hoisted(() => {
   const journal: {
@@ -249,7 +249,7 @@ async function sends(verb: 'read' | 'post' | 'edit', callerSessionId?: string): 
 }
 
 /** An app this computer reads; `seen` gets whom each read there is for. */
-function larkReads(seen: (asker: BotRequestAsker) => unknown): void {
+function larkReads(seen: (asker: BotRequestAsker, verified?: boolean) => unknown): void {
   onTestFinished(
     registerLocalChatActions({
       source: 'lark',
@@ -257,15 +257,15 @@ function larkReads(seen: (asker: BotRequestAsker) => unknown): void {
       capabilities: async () => null,
       resultPlaces: async () => ({ places: [], state: 'complete' as const }),
       resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
-      act: async (_input, { readIsFor }) => {
-        seen(await readIsFor())
+      act: async (_input, { readIsFor, verified }) => {
+        seen(await readIsFor(), verified)
         return { ok: true, result: {} }
       }
     })
   )
 }
 
-const readsLark = (caller: string) =>
+const readsLark = (caller?: string) =>
   CONNECTOR_ACT_METHOD.handler(
     { sessionId: CHAT, verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
     context(caller)
@@ -528,15 +528,14 @@ describe('whom a turn is for, in its reads and its posts', () => {
     postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
   })
   afterEach(() => {
-    journal.thread = SLACK_THREAD
-    journal.request = null
-    journal.unreadable = false
+    Object.assign(journal, { thread: SLACK_THREAD, request: null, unreadable: false })
   })
 
   describe.each([
     ['on a Slack thread', SLACK_THREAD],
     ['on a Lark chat', { source: 'lark', externalId: 'cli_1:oc_1' }],
     ['on a Telegram chat', { source: 'telegram', externalId: '7:9' }],
+    ['on a chat of a plugin', { source: 'plugin', externalId: 'acme.chat/harbor//b1:9:direct' }],
     ['on no thread', null]
   ])('%s', (_where, thread) => {
     it.each(CASES)('%s', async (_who, chat, turn, read, after) => {
@@ -569,15 +568,16 @@ describe('whom a turn is for, in its reads and its posts', () => {
     })
   })
 
-  it('names nobody to an app this computer reads when another chat calls', async () => {
+  it('names nobody to an app this computer reads when another chat, or nobody known, calls', async () => {
     const whom: unknown[] = []
-    larkReads((asker) => whom.push(asker))
+    larkReads((asker, verified) => whom.push({ ...asker, verified }))
     journal.thread = null
     run([OWNER], { opens: fromDana })
-    for (const caller of [CHAT, OTHER_CHAT]) {
+    for (const caller of [CHAT, OTHER_CHAT, undefined]) {
       await readsLark(caller)
     }
-    expect(whom).toMatchObject([{ userId: 'U_DANA' }, { kind: 'unknown', notOwner: true }])
+    const nobody = { kind: 'unknown', notOwner: true, verified: false }
+    expect(whom).toMatchObject([{ userId: 'U_DANA', verified: true }, nobody, nobody])
   })
 
   it('keeps the owner’s own next message theirs, though it names no sender', async () => {
@@ -594,7 +594,7 @@ describe('whom a turn is for, in its reads and its posts', () => {
     }
   })
 
-  it.each(['lark', 'telegram', 'discord', 'teams'])(
+  it.each(['lark', 'telegram', 'discord', 'teams', 'plugin'])(
     'goes by who asked in %s when the read is in Slack',
     async (source) => {
       journal.thread = { source, externalId: 'chat-1' }

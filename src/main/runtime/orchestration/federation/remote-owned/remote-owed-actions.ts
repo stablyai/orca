@@ -1,6 +1,6 @@
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import { PeerRunCancelResult } from '../../../../../shared/orchestration/remote-owned-wire'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { PeerRunCancelResult } from '#shared/orchestration/remote-owned-wire'
+import { errorMessage } from '#shared/errors/error-message'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -34,6 +34,7 @@ const NO_ANSWER_CODES = new Set([
   ...REMOTE_SERVER_UNREACHABLE_CODES,
   'invalid_runtime_response',
   'peer_changed',
+  'runtime_compat_block',
   'runtime_environment_changed',
   'server_required',
   'server_pairing_changed',

@@ -1,5 +1,7 @@
 // An MCP App's document, tool call and result, kept in the chat's attachment store so it renders after its agent is gone.
 
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import { access, readFile } from 'node:fs/promises'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { jsonStringFitsByteLimit } from '#shared/json-stream/node-bounded-json-stringify'
@@ -13,13 +15,13 @@ import {
   type AgentJournalMcpApp,
   type McpAppSnapshot,
   type McpAppToolResult
-} from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type McpAppCaptureTarget = {
   server: string
@@ -210,6 +212,73 @@ export async function hasMcpAppFiles(app: AppFiles): Promise<boolean> {
   }
 }
 
+type ToolOrigin = { name: string; connector_id: string; link_id: string }
+
+// Snapshots are addressed by content. Keep only routing fields for follow-up calls.
+const MAX_ORIGIN_BYTES = 16 * 1024
+const originReads = new InFlightPromiseDedupe<ToolOrigin | null>()
+const origins = new BoundedMap<string, ToolOrigin | null>({
+  maxEntries: 256,
+  maxEntryBytes: MAX_ORIGIN_BYTES,
+  sizeOf: (origin, path) =>
+    2 *
+    (path.length +
+      (origin ? origin.name.length + origin.connector_id.length + origin.link_id.length : 0))
+})
+
+function originKey(app: AppFiles): string {
+  return JSON.stringify([app.snapshotPath, app.documentPath])
+}
+
+function rememberToolOrigin(key: string, call: unknown) {
+  const tool = isPlainRecord(call) && isPlainRecord(call.tool) ? call.tool : null
+  const meta = tool?._meta
+  const origin =
+    typeof tool?.name === 'string' &&
+    isPlainRecord(meta) &&
+    typeof meta.connector_id === 'string' &&
+    meta.connector_id.trim() &&
+    typeof meta.link_id === 'string' &&
+    meta.link_id.trim()
+      ? { name: tool.name, connector_id: meta.connector_id, link_id: meta.link_id }
+      : null
+  if (!origins.set(key, origin)) {
+    origins.set(key, null)
+    return null
+  }
+  return origin
+}
+
+async function readCall(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, 'utf8'))
+}
+
+export async function readMcpAppToolOrigin(app: AppFiles): Promise<ToolOrigin | null> {
+  if (!(await storedAppFiles(app))) {
+    return null
+  }
+  const key = originKey(app)
+  if (2 * key.length > MAX_ORIGIN_BYTES) {
+    return null
+  }
+  const known = origins.get(key)
+  if (known !== undefined) {
+    return known
+  }
+  // A paired app can outlive the host process that loaded it.
+  return originReads.run(key, async () => {
+    try {
+      await access(app.documentPath)
+      return rememberToolOrigin(key, await readCall(app.snapshotPath))
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        origins.set(key, null)
+      }
+      return null
+    }
+  })
+}
+
 /** Only this app's files inside this host's store; null for any other path or a gone file. */
 export async function readMcpAppSnapshot(app: AppFiles): Promise<McpAppSnapshot | null> {
   if (!(await storedAppFiles(app))) {
@@ -217,9 +286,10 @@ export async function readMcpAppSnapshot(app: AppFiles): Promise<McpAppSnapshot 
   }
   try {
     const [call, html] = await Promise.all([
-      readFile(app.snapshotPath, 'utf8').then((text): unknown => JSON.parse(text)),
+      readCall(app.snapshotPath),
       readFile(app.documentPath, 'utf8')
     ])
+    rememberToolOrigin(originKey(app), call)
     return isPlainRecord(call)
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote it from a checked snapshot.
         { ...(call as Omit<McpAppSnapshot, 'html'>), html }

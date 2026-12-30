@@ -14,7 +14,7 @@ import {
   type SerializedPaneScrollback
 } from './terminal-shutdown-layout-capture'
 import { resolveLeafScrollbackBuffers } from './leaf-scrollback-resolution'
-import { shouldPreserveTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+import { shouldPreserveTerminalScrollbackBuffers } from '#shared/workspace-session/workspace-session-terminal-buffers'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalShutdownBufferCapture({

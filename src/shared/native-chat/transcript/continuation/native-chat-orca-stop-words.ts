@@ -14,10 +14,10 @@ export const NATIVE_CHAT_ORCA_STOP_COPY = {
   unnamedServer: 'the remote server'
 } as const
 
-export type NativeChatOrcaStopCopyId = keyof typeof NATIVE_CHAT_ORCA_STOP_COPY
+type NativeChatOrcaStopCopyId = keyof typeof NATIVE_CHAT_ORCA_STOP_COPY
 export type NativeChatOrcaStopSay = (id: NativeChatOrcaStopCopyId, machine?: string) => string
 
-export const sayNativeChatOrcaStopEnglish: NativeChatOrcaStopSay = (id, machine) =>
+const sayNativeChatOrcaStopEnglish: NativeChatOrcaStopSay = (id, machine) =>
   machine === undefined
     ? NATIVE_CHAT_ORCA_STOP_COPY[id]
     : NATIVE_CHAT_ORCA_STOP_COPY[id].replace('{{machine}}', () => machine)
@@ -29,6 +29,10 @@ export function nativeChatOrcaStopRowText(
   options: { continueAvailable: boolean; remoteHost: boolean },
   say: NativeChatOrcaStopSay = sayNativeChatOrcaStopEnglish
 ): string {
+  // Shown only beside Continue; a move says elsewhere why the reply stopped.
+  if (cause === 'move') {
+    return say('canContinue')
+  }
   // The unnamed server's words fit after "The app on", not at a sentence's start.
   const unnamedReboot = cause === 'reboot' && machine === say('unnamedServer')
   const stopped = unnamedReboot

@@ -1,5 +1,5 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 import {
   hasPendingDisplayNamePersistence,

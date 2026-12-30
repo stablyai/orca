@@ -5,9 +5,9 @@ import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-t
 import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../../shared/workspace/identity/floating-workspace-id'
+import { agentMenuRowSupportsChat } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 export type HarnessSwitchSource = Pick<

@@ -16,7 +16,7 @@ export type WorkspaceSpaceEntryIdentity = {
   sizeBytes: number
 }
 
-export type ParentSlot<TEntry> = {
+type ParentSlot<TEntry> = {
   frame: DirectoryFrame<TEntry>
   index: number
 }

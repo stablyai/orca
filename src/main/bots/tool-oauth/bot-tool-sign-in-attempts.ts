@@ -3,10 +3,7 @@
 // listener; a phone, the web or the CLI pastes the address its browser ended on and sends only its
 // query. Tokens and the PKCE verifier never leave this host.
 import { randomInt, randomUUID } from 'node:crypto'
-import type {
-  BotToolSignInAttemptView,
-  BotToolSignInFailure
-} from '../../../shared/bot-tool-sign-in'
+import type { BotToolSignInAttemptView, BotToolSignInFailure } from '#shared/bot-tool-sign-in'
 import { readBotToolOAuth } from '../tools/bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'

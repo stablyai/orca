@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 
 const SEAM_TITLE_SCOPE_FIELDS = ['tabsByWorktree', 'unifiedTabsByWorktree'] as const
 export const [TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE] = SEAM_TITLE_SCOPE_FIELDS

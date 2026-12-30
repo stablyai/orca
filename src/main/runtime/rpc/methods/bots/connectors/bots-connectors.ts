@@ -15,6 +15,7 @@ import {
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
 import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
+import { pluginWorkspaceRef } from '#shared/connectors/plugin-chat-accounts'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
@@ -161,27 +162,37 @@ async function readLocalChatConnectors(
   const pluginAccounts = botPluginAccounts(bot)
   if (pluginAccounts.length > 0) {
     const host = await pluginAccountHost?.startIfConfigured()
-    const connected = new Set(
+    const connected = new Map(
       host
         ?.list()
-        .flatMap(({ botId, listedId, state }) =>
-          botId === bot.id && state === 'connected' ? [listedId] : []
+        .flatMap(({ account, botId, listedId, state }) =>
+          botId === bot.id && state === 'connected'
+            ? [[listedId, host.connection(account)?.limits.writesFirst] as const]
+            : []
         )
     )
+    const ownerPost = await ownerPostTarget(runtime, bot.id).catch(() => null)
     for (const { id, appName, name } of pluginAccounts) {
       const available = connected.has(id)
+      const isOwnerPost =
+        ownerPost?.source === 'plugin' && ownerPost.externalId.startsWith(`${id}:`)
       services.push({
         source: 'plugin',
         name: appName,
         actsAs: 'bot',
         available,
         ...(available ? {} : { unavailableReason: `Orca has no connection to ${appName} now.` }),
-        tool: 'orca bot reply',
-        detail: 'replies in waking chats'
+        ...(connected.get(id)
+          ? {
+              tool: 'orca chat-app',
+              verbs: ['find', 'post'],
+              ...(isOwnerPost ? { detail: `\`${OWNER_POST}\` goes here` } : {})
+            }
+          : { tool: 'orca bot reply', detail: 'replies in waking chats' })
       })
       workspaces.push({
         source: 'plugin',
-        ref: `plugin:${id}:workspace`,
+        ref: pluginWorkspaceRef(id),
         label: name ? `${appName} · ${name}` : appName
       })
     }

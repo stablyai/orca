@@ -7,7 +7,7 @@ import { SignJWT, exportJWK, generateKeyPair, type CryptoKey } from 'jose'
 import { vi } from 'vitest'
 import { nodeObjectSql } from './object-sqlite-fake'
 
-export const DIRECTOR_HOST = 'director-next.relay.example'
+const DIRECTOR_HOST = 'director-next.relay.example'
 export const DIRECTOR_URL = `https://${DIRECTOR_HOST}`
 export const EDGE_URL = 'https://edge.relay.example'
 export const FRONT_DOOR_URL = `https://cn.${DIRECTOR_HOST}`
@@ -166,7 +166,7 @@ export function stubObjectGlobals(): void {
 type Listener = (event: { data?: unknown; code?: number; reason?: string }) => void
 
 // One end of a WebSocketPair, as the Worker uses it (accept, addEventListener, send, close).
-export class FakeServerSocket {
+class FakeServerSocket {
   readonly sent: string[] = []
   closed: { code: number; reason: string } | null = null
   private readonly listeners = new Map<string, Listener[]>()

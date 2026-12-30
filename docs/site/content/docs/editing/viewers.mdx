@@ -7,7 +7,7 @@ Orca includes built-in viewers for the formats that show up in most repos.
 
 ## HTML
 
-Open a local, SSH, or paired-runtime `.html` file with **Open in Orca Browser** or **Open Preview to the Side**. Orca renders the document locally in a sandboxed browser tab and reads the file and its relative assets through the workspace's file connection, so a remote design document stays crisp without exposing your desktop filesystem.
+Open a local, SSH, or paired-runtime `.html` file with **Open in Orca Browser** or the editor header's **Preview** button. Orca renders the document locally in a sandboxed browser tab and reads the file and its relative assets through the workspace's file connection, so a remote design document stays crisp without exposing your desktop filesystem.
 
 The preview asks before reading additional folders, and grants only the folders you approve for that tab. External HTTP(S) links require confirmation and open in a normal Orca browser tab; downloads are disabled inside document previews. Pages that request web fonts from a provider you have authorized — for example a Google Fonts link — render them instead of falling back. Use **Preview options** to reload from disk, open the source file, or copy its full or workspace-relative path.
 
@@ -29,7 +29,7 @@ PDFs open fit to the preview pane width unless you have saved another zoom; fit-
 
 ## Audio & video
 
-Audio and video files play inside Orca with native controls — `.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.mp4`, `.mov`, `.webm`, `.mkv`, and `.avi`. The desktop streams local, SSH, and paired-server previews, so a large clip starts playing without loading the whole file first, and a local file offers **Open in Default App** when you want your OS player instead. A file Orca cannot decode reads as a playback error rather than a blank pane.
+Audio and video files play inside Orca with native controls — `.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.mp4`, `.mov`, `.webm`, `.mkv`, and `.avi`. The desktop streams local, SSH, and paired-server previews, so a large clip starts playing without loading the whole file first, and a local file offers **Open with default app** when you want your OS player instead. A file Orca cannot decode reads as a playback error rather than a blank pane.
 
 To send feedback on a video, open it in an editor tab, pause on a frame, and choose **Annotate**. Draw or type notes, then send them to an agent from the viewer. Delivered notes clear after sending. See [Chat UI](/docs/agents/native-chat) for notes on videos linked in chat.
 
