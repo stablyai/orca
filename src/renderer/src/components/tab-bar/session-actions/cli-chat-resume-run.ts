@@ -274,9 +274,10 @@ export async function runCliChatResume(
         source,
         () => isCurrent() && settled?.mayClose() !== false,
         {
-          // The chat took a moment to open: anything typed or begun since is asked about anew.
+          // Opening the chat and the close's questions take time: anything typed or begun since is
+          // asked about anew.
           recheck: async () => {
-            while (settled && !(await settled.holds())) {
+            while (settled && !(await settled.holds(true))) {
               settled = await ready()
             }
             return settled !== null

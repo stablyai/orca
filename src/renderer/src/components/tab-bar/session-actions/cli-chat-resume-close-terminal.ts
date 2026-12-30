@@ -18,7 +18,7 @@ import {
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {
-  /** Last, once every pane is found: false when the person said no after all. */
+  /** Last, once every other question is answered: false when the person said no after all. */
   recheck: () => Promise<boolean>
   /** The host answered for every pane; what follows waits on the user or on the exits. */
   prepared: () => void
@@ -106,12 +106,10 @@ export async function closeCliChatResumeTerminal(
       return terminal
     })
   )
-  if (!(await hooks.recheck())) {
-    return false
-  }
   hooks.prepared()
-  return await new Promise<boolean>((resolve) => {
+  return await new Promise<boolean>((resolve, reject) => {
     let started = false
+    let recheck: 'due' | 'running' | 'done' = 'due'
     const cancel = () => {
       if (started) {
         return
@@ -147,6 +145,19 @@ export async function closeCliChatResumeTerminal(
         }
         return false
       }
+      if (recheck === 'due') {
+        recheck = 'running'
+        void hooks.recheck().then((holds) => {
+          recheck = 'done'
+          if (holds) {
+            hooks.prepared()
+            close(true)
+          } else {
+            cancel()
+          }
+        }, reject)
+        return false
+      }
       started = true
       signal.removeEventListener('abort', cancel)
       // Skip the already-checked compatibility await so every handle's wait is sent before close.
@@ -156,12 +167,8 @@ export async function closeCliChatResumeTerminal(
           callRuntimeRpc(
             target,
             'terminal.wait',
-            {
-              terminal: terminal.handle,
-              for: 'exit',
-              // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
-              timeoutMs: 30_000
-            },
+            // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
+            { terminal: terminal.handle, for: 'exit', timeoutMs: 30_000 },
             { signal, timeoutMs: 31_000, skipCompatibilityCheck: true }
           )
         )
@@ -170,21 +177,10 @@ export async function closeCliChatResumeTerminal(
       void exited.then(() => resolve(!signal.aborted))
       return true
     }
-    if (!split) {
-      closeTerminalTab(source.tabId, {
-        reason: 'user',
-        // The person agreed to stop this pane's agent, so only another job in it asks.
-        ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
-        // The chat opens in this worktree, so emptying it must not leave it.
-        preserveWorktreeSelection: true,
-        onCancel: cancel,
-        beforeClose
-      })
-      return
-    }
+    const onCancel = (): void => (recheck === 'running' ? undefined : cancel())
     const closePane = (): void => {
       if (!beforeClose()) {
-        cancel()
+        onCancel()
       } else {
         closeTerminalSplitPane({
           paneKey: source.paneKey,
@@ -194,16 +190,31 @@ export async function closeCliChatResumeTerminal(
         })
       }
     }
-    if (consents) {
-      closePane()
-      return
+    const close = (isAnswered: boolean): void => {
+      if (split && (consents || isAnswered)) {
+        closePane()
+      } else if (split) {
+        guardRunningTerminalClose({
+          terminalTabId: source.tabId,
+          leafId,
+          worktreeId: source.workspaceId,
+          onClose: closePane,
+          onCancel
+        })
+      } else {
+        closeTerminalTab(source.tabId, {
+          reason: 'user',
+          force: isAnswered,
+          skipRunningProcessConfirm: isAnswered,
+          // The person agreed to stop this pane's agent, so only another job in it asks.
+          ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
+          // The chat opens in this worktree, so emptying it must not leave it.
+          preserveWorktreeSelection: true,
+          onCancel,
+          beforeClose
+        })
+      }
     }
-    guardRunningTerminalClose({
-      terminalTabId: source.tabId,
-      leafId,
-      worktreeId: source.workspaceId,
-      onClose: closePane,
-      onCancel: cancel
-    })
+    close(false)
   })
 }
