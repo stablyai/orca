@@ -160,6 +160,12 @@ COST    Added before any run, asked for by the coordinator. "frozen" FAILED on v
           leave    one round each: nothing pressed for 6 min, Orca quit and opened again: what has ended by then, and does the shell live after the service goes on.
           Judged: Bun and Node equal in clicks, shells, rows, processes left. Restart on Bun at most 10 s slower in the median; about 5 s are known (a Bun service is asked twice
           before it is counted as hung, see SILENT). The hang is counted on Bun only. A Bun-only fault = no-go for widening. Equal on both = reported, not a no-go.
+          Run 52806994881 (arm64): "restart" passed: the same four clicks, a new shell, all 3,000 saved rows, the 100 of the closed time lost, one process left after 7 min on both;
+          median 52.0 s Node, 56.7 s Bun; only the Bun hang counted. "thaw" and "leave" FAILED: 2 of 8 processes ended on Node, 1 on Bun. Which ones wasn't noted. In "thaw" the pane
+          did not come back with Retry within 50 s on either; the row never did what the message says, quit and reopen.
+          Added before the next run: names of the processes; root's processes are looked up with ps (kill(pid, 0) may not see them); "none", the same without a stop, shows what ends
+          anyway; "thaw" then quits and reopens. Judged: after reopening the same shell with all 3,100 rows on both. A process ending or staying on Bun only, that "none"
+          doesn't show too, is a Bun-only fault unless its name shows it is part of the service's own start. More ending on Node only is reported. Both runs reported.
 
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).

@@ -2278,6 +2278,11 @@ async function cost() {
   for (const [n, order] of [['node', 'bun'], ['bun', 'node'], ['node', 'bun']].entries()) for (const r of order) plan.push([r, 'restart', n + 1])
   for (const n of [1, 2]) for (const r of ['bun', 'node']) plan.push([r, 'thaw', n])
   for (const r of ['node', 'bun']) plan.push([r, 'leave', 1])
+  const extra = process.env.HANG_EXTRA
+  if (extra === 'named') plan.splice(0, 99, ['node', 'none', 1], ['bun', 'none', 1], ['bun', 'restart', 1], ['node', 'restart', 1], ['node', 'leave', 1], ['bun', 'leave', 1])
+  if (extra === 'reopen') plan.splice(0, 99, ...[1, 2, 3].flatMap((n) => (n % 2 ? ['node', 'bun'] : ['bun', 'node']).map((r) => [r, 'thaw', n])))
+  // process.kill(pid, 0) refuses root's `login` and would call it gone.
+  const here = (pid) => sh(`/bin/ps -o pid= -p ${exact(pid)}`) !== ''
   const below = (pid) => {
     const all = sh('/bin/ps axww -o pid=,ppid=').split('\n').map((l) => l.trim().split(/\s+/).map(Number))
     const found = [pid]
@@ -2297,11 +2302,13 @@ async function cost() {
     await m.quit()
     await delay(25_000)
     const tree = below(d.pid), gone = {}
-    process.kill(exact(d.pid), 'SIGSTOP')
+    const names = Object.fromEntries(tree.map((x) => [x, sh(`/bin/ps -o user=,args= -p ${x}`).replace(/\s+/g, ' ').slice(0, 150)]))
+    say(`COST ${why}: processes ${JSON.stringify(names)}`)
+    if (how !== 'none') process.kill(exact(d.pid), 'SIGSTOP')
     const t = Date.now(), s = (from = t) => Math.round((Date.now() - from) / 100) / 10
     await m.open()
     const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
-    const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+    let p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
     const row = { runtime, how, round, clicks: [], processes: tree.length }
     const press = async (name, scope = p) => {
       const ok = await scope.getByRole('button', { name }).first().click({ timeout: 3000 }).then(() => true, () => false)
@@ -2335,12 +2342,19 @@ async function cost() {
       const seen = new Set([...(text ?? '').matchAll(/T2 row (\d+);/g)].map((x) => Number(x[1])))
       return { saved: [...seen].filter((x) => x <= 3000).length, whileClosed: [...seen].filter((x) => x > 3000).length }
     }
-    row.messageAt = (await until(issue, 120_000, 250)) ? s() : null
+    row.messageAt = (await until(issue, how === 'none' ? 20_000 : 120_000, 250)) ? s() : null
     row.message = ((await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Terminal issue.{0,420}/) ?? [''])[0]
     await p.screenshot({ path: join(LAB, `cost-${runtime}-${how}-${round}.png`), timeout: 15_000 }).catch(() => {})
-    const watch = () => tree.forEach((x) => { if (!alive(x)) gone[x] ??= s(pressed) })
+    const watch = () => tree.forEach((x) => { if (!here(x)) gone[x] ??= s(pressed) })
     let pressed = t
-    if (how === 'restart') {
+    if (how === 'none') {
+      await delay(Math.max(0, t + 100_000 - Date.now()))
+      const shell = await pane()
+      row.sameShell = shell === w2
+      row.rows = await rows()
+      watch()
+      row.ended = Object.keys(gone).length
+    } else if (how === 'restart') {
       row.buttonAt = (await until(service, 90_000, 250)) ? s() : null
       await press(/^restart service$/i)
       pressed = Date.now()
@@ -2380,9 +2394,30 @@ async function cost() {
         await until(async () => !(await issue()), 30_000, 250)
       }
       const shell = await pane()
-      row.worksAfterThaw = s(thawed)
-      row.sameShell = shell === w2
-      row.rows = await rows()
+      row.worksAfterRetry = shell > 0
+      if (!shell) {
+        // What the message says.
+        await browser.close()
+        await m.quit()
+        watch()
+        row.endedBeforeReopen = Object.keys(gone).length
+        const again = Date.now()
+        await m.open()
+        const b2 = await chromium.connectOverCDP('http://127.0.0.1:9333')
+        p = b2.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+        await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => {})
+        await delay(5000)
+        const back = await pane()
+        row.sameShellAfterReopen = back === w2
+        row.rowsAfterReopen = await rows()
+        row.issueAfterReopen = await issue()
+        row.worksAfterReopen = s(again)
+        await p.screenshot({ path: join(LAB, `cost-${runtime}-reopened-${round}.png`), timeout: 15_000 }).catch(() => {})
+        await b2.close()
+      } else {
+        row.sameShell = shell === w2
+        row.rows = await rows()
+      }
       watch()
       row.ended = Object.keys(gone).length
     } else {
@@ -2403,6 +2438,8 @@ async function cost() {
     }
     row.services = m.daemons().map((x) => `${x.runtime}${x.pid === d.pid ? ' (old)' : ''}`)
     row.marker = markers() || 'none'
+    row.endedNames = Object.keys(gone).map((x) => names[x])
+    row.stayNames = tree.filter((x) => !gone[x]).map((x) => names[x])
     say(`COST ${JSON.stringify(row)}`)
     sums.push(row)
     await browser.close().catch(() => {})
@@ -2412,10 +2449,12 @@ async function cost() {
   }
   const of = (r, how) => sums.filter((x) => x.runtime === r && x.how === how)
   const mid = (list) => list.sort((a, b) => a - b)[list.length >> 1]
-  for (const how of ['restart', 'thaw', 'leave']) {
-    const [n, b] = ['node', 'bun'].map((r) => of(r, how).map((x) => JSON.stringify([x.clicks.map((c) => c.replace(/^\S+ s /, '')), x.sameShell, x.newShell, x.rows, x.left, x.byItself, x.ended, x.ended6min, x.endedAfterReopen, x.shellAlive])).sort())
+  for (const how of ['restart', 'thaw', 'leave', 'none']) {
+    if (!of('node', how).length) continue
+    const [n, b] = ['node', 'bun'].map((r) => of(r, how).map((x) => JSON.stringify([x.clicks.map((c) => c.replace(/^\S+ s /, '')), x.sameShell, x.newShell, x.rows, x.left, x.byItself, x.ended, x.ended6min, x.endedAfterReopen, x.shellAlive, x.sameShellAfterReopen, x.rowsAfterReopen, x.endedBeforeReopen])).sort())
     verdict(JSON.stringify([...new Set(n)]) === JSON.stringify([...new Set(b)]), `${how}: Bun costs the same clicks, shells, rows and processes as Node`, `node ${[...new Set(n)]} bun ${[...new Set(b)]}`)
   }
+  if (!of('node', 'restart').length) return
   const n = mid(of('node', 'restart').map((x) => x.worksAfterPress)), b = mid(of('bun', 'restart').map((x) => x.worksAfterPress))
   verdict(b - n <= 10, 'restart: Bun is at most 10 s slower than Node', `node ${n} s, bun ${b} s`)
   verdict(of('bun', 'restart').every((x) => x.marker !== 'none') && of('node', 'restart').every((x) => x.marker === 'none'), 'restart: a hung Bun service is counted, a Node one is not')
