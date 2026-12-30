@@ -83,8 +83,16 @@ export function resolveStructuredNativeChatSupport(
   if (input.reusesTerminal === true) {
     return { supported: false, blocker: 'reused-terminal' }
   }
-  const builtInAgent = isAgentSessionHandleProvider(input.agent)
-  if (!builtInAgent && !input.hostStructuredAgents?.includes(input.agent)) {
+  const builtInAgent = input.agent === 'claude' || input.agent === 'codex'
+  if (
+    input.hostStructuredAgents &&
+    input.agent !== 'claude' &&
+    input.agent !== 'codex' &&
+    !input.hostStructuredAgents.includes(input.agent)
+  ) {
+    return { supported: false, blocker: 'agent-without-structured-session' }
+  }
+  if (!builtInAgent && !input.hostStructuredAgents && !isAgentSessionHandleProvider(input.agent)) {
     return { supported: false, blocker: 'agent-without-structured-session' }
   }
   if (input.startsOutsideWorkspaceRoot === true) {
