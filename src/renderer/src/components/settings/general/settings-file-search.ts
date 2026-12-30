@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { SETTINGS_FILE_NAME } from '../../../../../shared/settings/settings-file/settings-file-types'
+import { SETTINGS_FILE_NAME } from '#shared/settings/settings-file/settings-file-types'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export const getSettingsFileSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({

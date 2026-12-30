@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
-import { createMembershipStore } from '../../../../../shared/collections/membership-store'
+import { createMembershipStore } from '#shared/collections/membership-store'
 import {
   NativeChatWaitingAgentMailActions,
   NativeChatWaitingAgentMailContext,

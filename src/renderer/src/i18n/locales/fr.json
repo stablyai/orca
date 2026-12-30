@@ -693,6 +693,7 @@
         "needJson": "Les cookies de {{browser}} nécessitent un fichier JSON.",
         "another": "Choisir un autre fichier",
         "add": "Ajouter un fichier exporté",
+        "cookiesExpired": "Ces cookies ont expiré. Exportez un nouveau fichier et réessayez.",
         "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       },
       "historyShared": "Partagé entre tous vos profils du navigateur Orca",

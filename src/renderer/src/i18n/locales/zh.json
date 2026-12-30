@@ -27164,6 +27164,7 @@
         "needJson": "导入 {{browser}} 的 Cookie 需要 JSON 文件。",
         "another": "选择其他文件",
         "add": "添加已导出的文件",
+        "cookiesExpired": "这些 Cookie 已过期。请重新导出文件后再试。",
         "expired": "请重新选择导出的文件以继续。"
       },
       "historyShared": "所有 Orca 浏览器配置文件共享此记录",
