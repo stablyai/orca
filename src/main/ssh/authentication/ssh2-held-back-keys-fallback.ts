@@ -10,6 +10,7 @@ import {
 } from '../connection/reconnect/ssh-reconnect-error-classification'
 import {
   canUnlockPrivateKey,
+  canUnlockPrivateKeyFile,
   readHeldBackEncryptedKeys,
   readHeldBackUnencryptedKeys,
   type PrivateKeyFile,
@@ -21,7 +22,8 @@ import {
   didHostListAuthMethods,
   didHostRefusePassword,
   didOfferKeyboardInteractive,
-  doesHostStillListPublicKey
+  doesHostStillListPublicKey,
+  getPassphrasePrivateKeyPath
 } from './ssh-private-key-authentication'
 
 type HeldBackKeysHost = {
@@ -38,6 +40,10 @@ type HeldBackKeysHost = {
 type HeldBackKeysContext = {
   host: HeldBackKeysHost
   config: ConnectConfig
+  /** Config that already ran direct keys (e.g., no-agent first dial or post-agent key dial). */
+  sourceConfig?: ConnectConfig
+  /** Optional method-discovery config from earlier GSSAPI check. */
+  discoveredConfig?: ConnectConfig
   resolved: SshResolvedConfig | null
   skippedIdentityFiles?: SkippedIdentityFiles
   authError: Error
@@ -65,18 +71,58 @@ type EncryptedKeysRunState = {
   hostStoppedPublicKey: boolean
 }
 
-function mayHostAcceptPublicKey(config: ConnectConfig): boolean {
+export function mayHostAcceptPublicKey(config: ConnectConfig): boolean {
   return !didHostListAuthMethods(config) || doesHostStillListPublicKey(config)
+}
+
+export async function forgetFailedPassphrase(
+  host: Pick<
+    HeldBackKeysHost,
+    'target' | 'cachedPassphrase' | 'setCachedPassphrase' | 'isCurrentAttempt'
+  >,
+  config: ConnectConfig,
+  error: Error,
+  resolved: SshResolvedConfig | null
+): Promise<void> {
+  const { privateKey, passphrase } = config
+  if (!privateKey || typeof passphrase !== 'string' || passphrase !== host.cachedPassphrase()) {
+    return
+  }
+  const encryptedPath = getPassphrasePrivateKeyPath(config)
+  if (isPassphraseError(error)) {
+    // Before dialing, no other identity was tried; keep the passphrase if it unlocks another key.
+    const encryptedKeys = await readHeldBackEncryptedKeys(host.target, resolved)
+    if (!host.isCurrentAttempt()) {
+      throw createCancelledConnectAttemptError()
+    }
+    const matchesAnotherKey = encryptedKeys.some(
+      (key) => key.path !== encryptedPath && canUnlockPrivateKey(key.contents, passphrase)
+    )
+    if (!matchesAnotherKey && host.cachedPassphrase() === passphrase) {
+      host.setCachedPassphrase(null)
+    }
+    return
+  }
+  if (encryptedPath && !(await canUnlockPrivateKeyFile(encryptedPath, passphrase))) {
+    if (!host.isCurrentAttempt()) {
+      throw createCancelledConnectAttemptError()
+    }
+    if (host.cachedPassphrase() === passphrase) {
+      host.setCachedPassphrase(null)
+    }
+  }
 }
 
 function buildHeldBackKeyConfig(
   buildKeylessConfig: () => ConnectConfig,
   config: ConnectConfig,
+  sourceConfig: ConnectConfig,
   keys: PrivateKeyFile[],
   options: {
     passphraseKeyPath?: string
     tryKeyboard?: boolean
     deferKeyboardInteractive?: () => boolean
+    onPasswordRefused?: () => void
   } = {}
 ): ConnectConfig {
   const keyConfig = buildKeylessConfig()
@@ -84,10 +130,12 @@ function buildHeldBackKeyConfig(
   // The agent is here for forwarding only; its sign-in already failed.
   keyConfig.agent = config.agent
   keyConfig.agentForward = config.agentForward
+  const passwordRefused = didHostRefusePassword(config) || didHostRefusePassword(sourceConfig)
   configurePrivateKeyAuthentication(keyConfig, keys, options.passphraseKeyPath, {
     offerAgent: false,
-    passwordAfterKey: didHostRefusePassword(config) ? undefined : config.password,
-    deferKeyboardInteractive: options.deferKeyboardInteractive
+    passwordAfterKey: passwordRefused ? undefined : (sourceConfig.password ?? config.password),
+    deferKeyboardInteractive: options.deferKeyboardInteractive,
+    onPasswordRefused: options.onPasswordRefused
   })
   return keyConfig
 }
@@ -100,16 +148,26 @@ async function dialEncryptedKey(
   hasMoreKeys: boolean
 ): Promise<Error | null> {
   const { host, config, buildKeylessConfig, connectOrContinue } = context
+  const sourceConfig = context.sourceConfig ?? config
   const tryKeyboard = host.hasCredentialPrompter()
   const deferChallenge =
-    hasMoreKeys || didOfferKeyboardInteractive(config) || state.offeredKeyboardInteractive
-  const keyConfig = buildHeldBackKeyConfig(buildKeylessConfig, config, [key], {
+    hasMoreKeys ||
+    didOfferKeyboardInteractive(config) ||
+    didOfferKeyboardInteractive(sourceConfig) ||
+    state.offeredKeyboardInteractive
+  const keyConfig = buildHeldBackKeyConfig(buildKeylessConfig, config, sourceConfig, [key], {
     passphraseKeyPath: key.path,
     tryKeyboard,
-    deferKeyboardInteractive: () => deferChallenge
+    deferKeyboardInteractive: () => deferChallenge,
+    onPasswordRefused: () => {
+      if (host.isCurrentAttempt()) {
+        host.markCachedPasswordRefused()
+      }
+    }
   })
   keyConfig.passphrase = passphrase
-  if (tryKeyboard && !deferChallenge && didHostRefusePassword(config)) {
+  // Partial success overrides challenge deferral, so mark a refused password before any held-back dial.
+  if (tryKeyboard && (didHostRefusePassword(config) || didHostRefusePassword(sourceConfig))) {
     host.markCachedPasswordRefused()
   }
   const keyError = await connectOrContinue(keyConfig)
@@ -264,7 +322,24 @@ async function tryUnencryptedHeldBackKeys(
   if (unencryptedKeys.length === 0) {
     return false
   }
-  const unencryptedConfig = buildHeldBackKeyConfig(buildKeylessConfig, config, unencryptedKeys)
+  const unencryptedConfig = buildHeldBackKeyConfig(
+    buildKeylessConfig,
+    config,
+    context.sourceConfig ?? config,
+    unencryptedKeys,
+    {
+      tryKeyboard: host.hasCredentialPrompter(),
+      deferKeyboardInteractive: () => true,
+      onPasswordRefused: () => {
+        if (host.isCurrentAttempt()) {
+          host.markCachedPasswordRefused()
+        }
+      }
+    }
+  )
+  if (host.hasCredentialPrompter() && didHostRefusePassword(config)) {
+    host.markCachedPasswordRefused()
+  }
   const unencryptedError = await connectOrContinue(unencryptedConfig)
   if (!unencryptedError) {
     return true
@@ -274,10 +349,64 @@ async function tryUnencryptedHeldBackKeys(
     throw unencryptedError
   }
   state.lastKeyConfig = unencryptedConfig
+  state.offeredKeyboardInteractive ||= didOfferKeyboardInteractive(unencryptedConfig)
   state.authError = unencryptedError
   state.hostStoppedPublicKey =
     didHostAcceptFirstFactor(unencryptedConfig) || !mayHostAcceptPublicKey(unencryptedConfig)
   return false
+}
+
+function selectRemainingEncryptedKeys(
+  allEncryptedKeys: PrivateKeyFile[],
+  sourceConfig: ConnectConfig,
+  authError: Error,
+  agentWithExplicitKey: boolean
+): PrivateKeyFile[] {
+  if (agentWithExplicitKey || isPassphraseError(authError)) {
+    return allEncryptedKeys
+  }
+  const sourcePassphrase =
+    typeof sourceConfig.passphrase === 'string' ? sourceConfig.passphrase : undefined
+  if (!sourcePassphrase) {
+    return allEncryptedKeys
+  }
+  return allEncryptedKeys.filter((key) => !canUnlockPrivateKey(key.contents, sourcePassphrase))
+}
+
+function classifyHeldBackMode(
+  context: HeldBackKeysContext,
+  sourceConfig: ConnectConfig
+): 'none' | 'agent' | 'unfinished' | 'pre-dial-cached' {
+  const { host, config, authError } = context
+  if (didHostAcceptFirstFactor(sourceConfig)) {
+    return 'none'
+  }
+  const methodConfig = didHostListAuthMethods(sourceConfig)
+    ? sourceConfig
+    : (context.discoveredConfig ?? sourceConfig)
+  if (
+    sourceConfig.privateKey &&
+    getPassphrasePrivateKeyPath(sourceConfig) &&
+    isPassphraseError(authError) &&
+    host.cachedPassphrase() &&
+    mayHostAcceptPublicKey(methodConfig)
+  ) {
+    return 'pre-dial-cached'
+  }
+  if (!isAgentFallbackError(authError) || !doesHostStillListPublicKey(sourceConfig)) {
+    return 'none'
+  }
+  if (config.agent && config.privateKey) {
+    return 'agent'
+  }
+  if (
+    sourceConfig.privateKey &&
+    didHostListAuthMethods(sourceConfig) &&
+    getPassphrasePrivateKeyPath(sourceConfig)
+  ) {
+    return 'unfinished'
+  }
+  return 'none'
 }
 
 /**
@@ -287,20 +416,10 @@ async function tryUnencryptedHeldBackKeys(
 export async function connectWithHeldBackKeys(
   context: HeldBackKeysContext
 ): Promise<HeldBackKeysOutcome> {
-  const { host, config, resolved, skippedIdentityFiles, authError } = context
-  const state: EncryptedKeysRunState = {
-    authError,
-    offeredKeyboardInteractive: false,
-    passphraseHandled: false,
-    hostStoppedPublicKey: false
-  }
-  if (
-    !config.agent ||
-    !config.privateKey ||
-    !isAgentFallbackError(authError) ||
-    !doesHostStillListPublicKey(config) ||
-    didHostAcceptFirstFactor(config)
-  ) {
+  const { host, resolved, skippedIdentityFiles, authError } = context
+  const sourceConfig = context.sourceConfig ?? context.config
+  const mode = classifyHeldBackMode(context, sourceConfig)
+  if (mode === 'none') {
     return {
       connected: false,
       authError,
@@ -308,21 +427,42 @@ export async function connectWithHeldBackKeys(
       passphraseHandled: false
     }
   }
+  const state: EncryptedKeysRunState = {
+    authError,
+    offeredKeyboardInteractive: false,
+    passphraseHandled: false,
+    hostStoppedPublicKey: false
+  }
+  const agentWithExplicitKey = mode === 'agent'
 
-  if (await tryUnencryptedHeldBackKeys(context, state)) {
+  if (agentWithExplicitKey && (await tryUnencryptedHeldBackKeys(context, state))) {
     return { connected: true }
   }
   if (!state.hostStoppedPublicKey) {
-    const encryptedKeys = await readHeldBackEncryptedKeys(host.target, resolved)
+    const allEncryptedKeys = await readHeldBackEncryptedKeys(host.target, resolved)
     if (!host.isCurrentAttempt()) {
       throw createCancelledConnectAttemptError()
     }
+    const encryptedKeys = selectRemainingEncryptedKeys(
+      allEncryptedKeys,
+      sourceConfig,
+      authError,
+      agentWithExplicitKey
+    )
     if (encryptedKeys.length > 0) {
       const initialCachedPassphrase = host.cachedPassphrase()
       const { cachedMatches, remainingKeys } = partitionByCachedPassphrase(
         encryptedKeys,
         initialCachedPassphrase
       )
+      if (mode === 'pre-dial-cached' && cachedMatches.length === 0) {
+        return {
+          connected: false,
+          authError,
+          offeredKeyboardInteractive: false,
+          passphraseHandled: false
+        }
+      }
       if (initialCachedPassphrase && cachedMatches.length === 0) {
         host.setCachedPassphrase(null)
       }

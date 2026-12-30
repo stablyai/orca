@@ -108,7 +108,14 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   }
 
   const skippedIdentityFiles: SkippedIdentityFiles = new Map()
-  const config = buildConnectConfig(target, resolved, { skippedIdentityFiles })
+  const config = buildConnectConfig(target, resolved, {
+    skippedIdentityFiles,
+    onPasswordRefused: () => {
+      if (attempts.isCurrent(connectGeneration)) {
+        signIn.markCachedPasswordRefused()
+      }
+    }
+  })
   const effectiveProxy = resolveEffectiveProxy(target, resolved)
   if (effectiveProxy) {
     ssh2.spawnProxy(config, effectiveProxy)

@@ -221,6 +221,14 @@ export function isUnencryptedPrivateKey(contents: Buffer): boolean {
   return canUnlockPrivateKey(contents)
 }
 
+export async function canUnlockPrivateKeyFile(
+  keyPath: string,
+  passphrase: string
+): Promise<boolean> {
+  const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(keyPath))
+  return Boolean(contents && canUnlockPrivateKey(contents, passphrase))
+}
+
 function isEncryptedPrivateKey(contents: Buffer): boolean {
   const { utils } = loadSsh2()
   const parsed = utils.parseKey(contents)
