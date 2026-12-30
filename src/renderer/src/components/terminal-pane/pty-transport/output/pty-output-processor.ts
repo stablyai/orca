@@ -67,7 +67,7 @@ export function createPtyOutputProcessor({
   onAgentStatus,
   initialAgentTitle
 }: PtyOutputProcessorOptions) {
-  const bellDetector = createBellDetector()
+  let bellDetector = createBellDetector()
   let processAgentStatusChunk = createAgentStatusOscProcessor()
   let scanProgramStatus = createProgramStatusSideEffectScanner()
   let partialEscapeTail = ''
@@ -80,6 +80,7 @@ export function createPtyOutputProcessor({
   /** Where the output before the last images ended, and in what: an older host goes on there behind its image. */
   let outputBeforeImage: {
     seq: number
+    bellDetector: typeof bellDetector
     processAgentStatusChunk: typeof processAgentStatusChunk
     partialEscapeTail: string
     titleScanTail: string
@@ -213,10 +214,7 @@ export function createPtyOutputProcessor({
     const continuesOutput = before?.seq === startSeq
     partialEscapeTail = continuesOutput ? before.partialEscapeTail : ''
     titleScanTail = continuesOutput ? before.titleScanTail : ''
-    bellDetector.reset()
-    if (!mayStartStatusRecord(partialEscapeTail)) {
-      bellDetector.chunkContainsBell(partialEscapeTail)
-    }
+    bellDetector = before?.bellDetector ?? createBellDetector()
     const endsRecord =
       startSeq > (before?.seq ?? Infinity) &&
       before?.partialEscapeTail.startsWith(STATUS_RECORD_START) === true &&
@@ -246,6 +244,7 @@ export function createPtyOutputProcessor({
     if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
       outputBeforeImage ??= {
         seq: outputSeq,
+        bellDetector,
         processAgentStatusChunk,
         partialEscapeTail,
         titleScanTail
@@ -272,7 +271,7 @@ export function createPtyOutputProcessor({
       const openEscape = options.pendingEscapeTailAnsi ?? escapeBefore
       if (openEscape) {
         // The end of a record that the reader held back until now must not ring.
-        bellDetector.reset()
+        bellDetector = createBellDetector()
         bellDetector.chunkContainsBell(openEscape)
       }
     }
