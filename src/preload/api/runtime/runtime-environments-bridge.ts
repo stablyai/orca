@@ -1,4 +1,12 @@
 import type { BootstrapPairingProbe } from '#shared/remote-runtime/pairing/bootstrap-pairing-probe'
+import {
+  backendUsageTransport,
+  documentIpcEnabled,
+  invokeDirect,
+  onStream,
+  sendStream,
+  unsubscribeStream
+} from '../../usage/backend-port-client'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -32,6 +40,9 @@ import {
   type WslOrcadAccountNotAppliedEvent
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
+  closeRuntimeEnvironmentSubscriptions,
+  type RuntimeEnvironmentSubscriptionEvent,
+  type RuntimeEnvironmentSubscriptionIpc,
   subscribeRuntimeEnvironmentFromPreload,
   cancelRuntimeEnvironmentSubscriptionFromPreload,
   type RuntimeEnvironmentSubscriptionHandle
@@ -40,6 +51,40 @@ import type { PreloadApi } from '../../api-types'
 import { managedOrcadApi } from './managed-orcad-api'
 import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
+
+let detach: (() => void) | undefined
+const direct: RuntimeEnvironmentSubscriptionIpc = {
+  invoke(channel, args) {
+    return channel === 'runtimeEnvironments:unsubscribe'
+      ? unsubscribeStream({ t: 'server', c: channel, p: args })
+      : invokeDirect(channel, args)
+  },
+  send(channel, args) {
+    if (!sendStream({ t: 'server', c: channel, p: args })) {
+      throw new Error('Server stream disconnected.')
+    }
+  },
+  on(channel, listener) {
+    detach = onStream(channel, (event) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the saved server endpoint sends events on this port channel.
+      listener(undefined, event as RuntimeEnvironmentSubscriptionEvent)
+    )
+  },
+  removeListener() {
+    detach?.()
+    detach = undefined
+  }
+}
+
+if (documentIpcEnabled) {
+  backendUsageTransport.onConnectionChanged((connected, state) => {
+    if (!connected && !state?.initial) {
+      closeRuntimeEnvironmentSubscriptions(direct)
+    }
+  })
+}
+
+const serverSubscriptionIpc = documentIpcEnabled ? direct : ipcRenderer
 
 export const runtimeEnvironmentsApi = {
   desktopCreatedChatIds: (): Promise<string[]> =>
@@ -166,7 +211,7 @@ export const runtimeEnvironmentsApi = {
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
-    cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
+    cancelRuntimeEnvironmentSubscriptionFromPreload(serverSubscriptionIpc, args.subscriptionId),
   subscribe: async (
     args: {
       subscriptionId?: string
@@ -187,7 +232,7 @@ export const runtimeEnvironmentsApi = {
       onClose?: () => void
     }
   ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
-    subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
+    subscribeRuntimeEnvironmentFromPreload(serverSubscriptionIpc, args, callbacks),
   managedOrcad: managedOrcadApi,
   portForwards: runtimePortForwardsApi,
   wslHosts: getWslHostsApi()

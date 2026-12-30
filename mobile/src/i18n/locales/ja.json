@@ -261,7 +261,6 @@
       "invalidPairingCode": "ペアリングコードが無効です。コンピュータからコピーして、もう一度貼り付けてください。",
       "invalidQrCode": "Orca の有効な QR コードではありません",
       "openSettings": "設定を開く",
-      "pairingFailed": "ペアリングに失敗しました：{{error}}",
       "pasteCodeMessage": "コンピュータの QR コードの下に表示されているコードをコピーしてください。",
       "pasteCodePlaceholder": "orca://pair?code=... またはコードを貼り付け",
       "pasteCodeTitle": "ペアリングコードを貼り付け",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "予測テキストのスタイル"
     },
     "pairing": {
-      "connectTimedOut": "{{seconds}} 秒以内にコンピュータから応答がありませんでした。",
       "codeExpired": "このコードは期限切れか、すでに使用されています。コンピュータで新たにコードを表示してください。",
       "noAnswer": "コンピュータから応答がありませんでした。スリープしておらず、Orca が開いていることを確認して、もう一度お試しください。",
       "looking": "コンピュータを探しています…",
@@ -3287,7 +3285,8 @@
     },
     "emptyState": {
       "connectComputer": "コンピュータを接続",
-      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。"
+      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。",
+      "getOrca": "コンピュータにまだ Orca がありませんか？orca.dev で入手できます"
     },
     "automationsTab": {
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
@@ -11098,7 +11097,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "このコンピュータでアーティファクトの共有を確認できませんでした。もう一度お試しください。",
     "openError": "リンクを開けませんでした",
     "back": "アーティファクトに戻る",
     "phone": "スマートフォン用レイアウトを使用",

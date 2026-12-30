@@ -265,7 +265,6 @@
       "invalidPairingCode": "Code d'appairage invalide — copiez-le depuis votre ordinateur et collez-le à nouveau.",
       "invalidQrCode": "QR code Orca invalide",
       "openSettings": "Ouvrir les paramètres",
-      "pairingFailed": "Échec de l'appairage : {{error}}",
       "pasteCodeMessage": "Copiez le code affiché sous le QR code sur votre ordinateur.",
       "pasteCodePlaceholder": "orca://pair?code=... ou collez le code",
       "pasteCodeTitle": "Coller le code d'appairage",
@@ -337,7 +336,6 @@
       "predictiveEchoStyle": "Style du texte prédit"
     },
     "pairing": {
-      "connectTimedOut": "Votre ordinateur n’a pas répondu en {{seconds}} secondes.",
       "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur.",
       "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il n’est pas en veille et qu’Orca est ouvert, puis réessayez.",
       "looking": "Recherche de votre ordinateur…",
@@ -3374,7 +3372,8 @@
     },
     "emptyState": {
       "connectComputer": "Connectez votre ordinateur",
-      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile."
+      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile.",
+      "getOrca": "Pas encore Orca sur votre ordinateur ? Téléchargez-le sur orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Connectez {{desktop}} pour afficher et exécuter des automatisations.",
@@ -11331,7 +11330,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Impossible de vérifier le partage d’artefacts. Réessayez pour vérifier cet ordinateur.",
     "openError": "Impossible d’ouvrir le lien",
     "back": "Retour aux artefacts",
     "phone": "Utiliser la mise en page pour téléphone",

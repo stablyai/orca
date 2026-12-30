@@ -37005,8 +37005,8 @@
         "failedNext": "No se ha perdido nada. Vuelve a intentarlo para continuar desde ahí. Si sigue fallando, desconecta y configura {{name}} de nuevo."
       },
       "prepare": {
-        "seen": "Así lo ve la gente en Teams.",
-        "check": "Comprueba primero el nombre y la imagen. Cambiarlos después requiere otra vez a tu administrador de Teams."
+        "seen": "En Teams, la gente ve este nombre, no esta imagen.",
+        "check": "Comprueba primero el nombre. Cambiarlo después requiere otra vez a tu administrador de Teams."
       },
       "done": {
         "title": "{{name}} está en Teams",
@@ -37112,9 +37112,9 @@
       },
       "update": {
         "button": "Actualizar en Teams",
-        "old": "Teams todavía muestra el nombre o la imagen antiguos de {{name}}.",
+        "old": "Teams todavía muestra el nombre antiguo de {{name}}.",
         "title": "Actualizar {{name}} en Teams",
-        "how": "Teams todavía muestra el nombre y la imagen antiguos. Tu administrador de Teams los actualiza con este archivo.",
+        "how": "Teams todavía muestra el nombre antiguo. Tu administrador de Teams lo actualiza con este archivo.",
         "message": "Actualiza el asistente {{name}} en el centro de administración de Teams: ábrelo en Administrar aplicaciones, elige Cargar archivo y selecciona el archivo adjunto.",
         "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos."
       },

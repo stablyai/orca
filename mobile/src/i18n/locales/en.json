@@ -449,7 +449,6 @@
     "pairScan": {
       "invalidQrCode": "Not a valid Orca QR code",
       "invalidPairingCode": "Not a valid pairing code — copy it from your computer and paste again",
-      "pairingFailed": "Pairing failed: {{error}}",
       "openSettings": "Open Settings",
       "pasteCodeTitle": "Paste pairing code",
       "pasteCodeMessage": "Copy the code shown under the QR on your computer.",
@@ -524,7 +523,6 @@
       "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
-      "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
       "codeExpired": "This code expired or was already used. Show a new one on your computer.",
       "noAnswer": "Your computer didn’t answer. Make sure it’s awake with Orca open, then try again.",
       "looking": "Looking for your computer…",
@@ -1001,7 +999,8 @@
     },
     "emptyState": {
       "connectComputer": "Connect your computer",
-      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile."
+      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile.",
+      "getOrca": "No Orca on your computer yet? Get it at orca.dev"
     },
     "listFooter": {
       "openTasksOn": "Open Tasks on"
@@ -11372,7 +11371,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",

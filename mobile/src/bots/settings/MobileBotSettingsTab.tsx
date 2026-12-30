@@ -44,6 +44,7 @@ import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { MobileRunsOnPage, runsOnValue, useRunsOnChoices } from '../../fleet/mobile-runs-on'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Pages that claim Back themselves, for the pages they open. */
 const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
@@ -79,7 +80,7 @@ export function MobileBotSettingsTab(props: {
     ...props,
     onFailed: (error, updates) => {
       const refusal = updates.agent !== undefined ? botFailureMessage(error) : null
-      props.showToast(refusal ?? errorMessage(error), 1800)
+      failToast(props.showToast, refusal ?? errorMessage(error), 1800)
     }
   })
   const drawn = { ...props, routeBot: { ...props.routeBot, bot } }
@@ -189,7 +190,7 @@ export function MobileBotSettingsTab(props: {
       applyBot(reply.bot)
       return true
     } catch (error) {
-      props.showToast(errorMessage(error), 1800)
+      failToast(props.showToast, errorMessage(error), 1800)
       return false
     }
   }
@@ -281,7 +282,7 @@ export function MobileBotSettingsTab(props: {
             // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
             if ((await save({ agent, launch: null })) && props.client) {
               await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
-                ({ refusal }) => refusal && props.showToast(refusal, 3000)
+                ({ refusal }) => refusal && failToast(props.showToast, refusal, 3000)
               )
             }
           }}

@@ -189,7 +189,6 @@
       "invalidPairingCode": "配对码无效，请从电脑上复制后重新粘贴",
       "invalidQrCode": "无效的 Orca 二维码",
       "openSettings": "打开设置",
-      "pairingFailed": "配对失败：{{error}}",
       "pasteCodeMessage": "复制电脑上二维码下方显示的配对码",
       "pasteCodePlaceholder": "orca://pair?code=... 或粘贴配对码",
       "pasteCodeTitle": "粘贴配对码",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "预测文本样式"
     },
     "pairing": {
-      "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",
       "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码",
       "noAnswer": "你的电脑没有响应。请确认电脑未休眠且已打开 Orca，然后重试",
       "looking": "正在查找你的电脑…",
@@ -3218,7 +3216,8 @@
     },
     "emptyState": {
       "connectComputer": "连接你的电脑",
-      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”"
+      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”",
+      "getOrca": "电脑上还没有 Orca？前往 orca.dev 获取"
     },
     "automationsTab": {
       "connectDesktop": "请连接 {{desktop}}，才能查看和运行自动化",
@@ -11032,7 +11031,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "无法检查产物分享状态。请重试以检查此电脑。",
     "openError": "无法打开链接",
     "back": "返回产物",
     "phone": "使用手机布局",
