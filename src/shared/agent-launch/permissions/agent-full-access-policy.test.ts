@@ -79,6 +79,31 @@ describe('a team that blocks full access', () => {
     )
   })
 
+  it.each([
+    '--permission-mode bypass_permissions',
+    '--permission-mode=bypass_permissions',
+    '--permission-mode yolo',
+    '--permission-mode YOLO',
+    '--permission-mode bypass-permissions',
+    '--permission-mode=bypassPermissions',
+    '--YOLO',
+    '--yolo=true'
+  ])('strips Qoder bypass spelling %s from Arguments and command', (flag) => {
+    for (const agent of ['qoder', 'qoder-cn'] as const) {
+      const argsPlan = launch(agent, 'own', { args: `${flag} --model q` })
+      expect(unquoted(argsPlan.launchConfig.agentArgs), agent).toBe('--model q')
+    }
+    const commandPlan = launch('qoder', 'own', { command: `qoder ${flag} --model q` })
+    expect(unquoted(commandPlan.launchCommand)).toBe('qoder --model q')
+  })
+
+  it('keeps non-bypass Qoder permission modes', () => {
+    const argsPlan = launch('qoder', 'own', { args: '--permission-mode accept_edits --model q' })
+    expect(unquoted(argsPlan.launchConfig.agentArgs)).toBe('--permission-mode accept_edits --model q')
+    const commandPlan = launch('qoder', 'own', { command: 'qoder --permission-mode auto --model q' })
+    expect(unquoted(commandPlan.launchCommand)).toBe('qoder --permission-mode auto --model q')
+  })
+
   it('keeps a prompt that mentions a flag', () => {
     expect(
       launch('claude', 'full-access', { prompt: 'explain --dangerously-skip-permissions' })

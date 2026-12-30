@@ -9,7 +9,11 @@ import {
 import { agentPermissionArgs } from './tui-agent-permission-choice'
 import { analyzeAgentChoiceWords } from './agent-permission-args'
 import { permissionEnvNameMatches } from './agent-permission-env'
-import { EXTRA_FULL_ACCESS_FORMS, type FullAccessForm } from './agent-full-access-flags'
+import {
+  EXTRA_FULL_ACCESS_FORMS,
+  qoderFullAccessLength,
+  type FullAccessForm
+} from './agent-full-access-flags'
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
 
@@ -53,6 +57,12 @@ function fullAccessLength(
       return 2
     } else if (token === `${flag}=${value}` || (/^-\w$/.test(flag) && token === flag + value)) {
       return 1
+    }
+  }
+  if (agent === 'qoder' || agent === 'qoder-cn') {
+    const qoder = qoderFullAccessLength(tokens, index)
+    if (qoder) {
+      return qoder
     }
   }
   if (agent === 'codex') {

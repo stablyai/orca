@@ -3,6 +3,32 @@ import type { TuiAgent } from '../catalog/tui-agent'
 /** A bare switch, or an option and the value that makes it full access. */
 export type FullAccessForm = readonly [flag: string, value?: string]
 
+const QODER_TRUE_VALUE = /^(?:true|yes|on|1|y)$/
+function qoderMode(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+function qoderBypassMode(value: string): boolean {
+  const mode = qoderMode(value)
+  return mode === 'bypasspermissions' || mode === 'yolo'
+}
+
+/** Length of a Qoder/Qoder CN full-access argument at `index`; 0 when it is not a bypass. */
+export function qoderFullAccessLength(tokens: readonly string[], index: number): number {
+  const token = tokens[index]!
+  const lower = token.toLowerCase()
+  if (lower === '--yolo' || (lower.startsWith('--yolo=') && QODER_TRUE_VALUE.test(lower.slice('--yolo='.length)))) {
+    return 1
+  }
+  if (token === '--permission-mode') {
+    const next = tokens[index + 1]
+    return next !== undefined && qoderBypassMode(next) ? 2 : 0
+  }
+  if (token.startsWith('--permission-mode=')) {
+    return qoderBypassMode(token.slice('--permission-mode='.length)) ? 1 : 0
+  }
+  return 0
+}
+
 const CLAUDE_FORMS: readonly FullAccessForm[] = [
   ['--dangerously-skip-permissions'],
   ['--allow-dangerously-skip-permissions'],
