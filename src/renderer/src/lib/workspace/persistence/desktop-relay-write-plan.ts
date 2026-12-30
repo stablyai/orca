@@ -14,6 +14,7 @@ import type {
 } from '#shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
+import { isPureClientPartitionFrozenHost } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 /** A write main accepted but could not fully apply (a fenced partition): resend these fields later. */
 export type SessionWriteOutcome = {
@@ -67,7 +68,7 @@ export type SnapshotSetApi = {
   ) => Promise<WorkspaceSessionSetResult | void>
 }
 
-/** Write full snapshots to each partition; false when main did not store this computer's. */
+/** Write full snapshots to each partition; false when main did not store a required partition. */
 export async function setSnapshots(
   api: SnapshotSetApi,
   snapshots: readonly {
@@ -81,6 +82,6 @@ export async function setSnapshots(
   const results = await Promise.all(sets)
   return !snapshots.some(
     ({ hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
-      hostId === LOCAL_EXECUTION_HOST_ID && results[index]?.status === 'skipped'
+      !isPureClientPartitionFrozenHost(hostId) && results[index]?.status === 'skipped'
   )
 }

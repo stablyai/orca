@@ -26,6 +26,7 @@ import {
 import { loadStoredBotGroups } from '../bots/groups/bot-group-runtime-registry'
 import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import {
@@ -206,6 +207,7 @@ export async function composeDesktopCore(
     setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
   const { windowOwnership } = runtime.parts.window
+  const { remoteServerLayouts } = runtime.parts.layout
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
@@ -216,6 +218,18 @@ export async function composeDesktopCore(
       updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
       hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
       runtimeRehydration: windowOwnership.runtimeRehydration
+    },
+    {
+      isRuntimePartitionFrozen: (hostId) => remoteServerLayouts.isRuntimePartitionFrozen(hostId),
+      stageDesktopOverlayPatch: (environmentId, windowKey, patch) => {
+        if (!remoteServerLayouts.partitions.isAcceptingDesktopOverlay(environmentId)) {
+          return false
+        }
+        applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, windowKey, patch)
+        return true
+      },
+      ready: () => remoteServerLayouts.partitions.ready(),
+      flushPendingOverlayOrThrow: () => remoteServerLayouts.partitions.overlay.flushPendingOrThrow()
     }
   )
   core.automations = desktopAutomationService(runtime, {

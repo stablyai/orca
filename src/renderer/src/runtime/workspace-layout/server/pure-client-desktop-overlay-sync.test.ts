@@ -6,6 +6,16 @@ import type { PureClientDesktopOverlayPatch } from '../../../../../shared/worksp
 import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { createShutdownCheckpointPersist } from '@/app-shell/shutdown/shutdown-checkpoint-persist'
+import { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
+import { fetchWorkspaceSessionWithRuntimeHostOwners } from '@/lib/workspace/persistence/workspace-session-host-hydration'
+import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence/workspace-session-host-write-subscriber'
+import {
+  isPureClientPartitionFrozenHost,
+  setPureClientPartitionFrozen
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
@@ -514,5 +524,255 @@ describe('flushPureClientDesktopOverlays', () => {
       { filePath, dirtyDraftContent: 'typed more' }
     ])
     controller.close(false)
+  })
+})
+
+describe('window-wide frozen overlay owner across refused pairing, cold launch, and unload', () => {
+  afterEach(() => {
+    setPureClientPartitionFrozen(ENV_ID, false)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps persisting edits before and after refused pairing and rolls back failed unload staging', async () => {
+    // Capture real uptime before fake timers so advancing always clears any prior TAB_MOVE_WINDOW_MS.
+    const clearAtOnceMs = Math.ceil(performance.now()) + 20_000
+    vi.useFakeTimers()
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const frozenListeners = new Set<(event: { environmentId: string; frozen: boolean }) => void>()
+    const sessionApi = {
+      get: async () => getDefaultWorkspaceSession(),
+      patch: async () => {},
+      patchEntries: async () => ({ status: 'applied' as const }),
+      savePureClientDesktopOverlay: async (
+        _envId: string,
+        patch: PureClientDesktopOverlayPatch
+      ) => {
+        patches.push(patch)
+        return true
+      },
+      onPureClientFrozenChanged: (
+        cb: (event: { environmentId: string; frozen: boolean }) => void
+      ) => {
+        frozenListeners.add(cb)
+        return () => {
+          frozenListeners.delete(cb)
+        }
+      }
+    }
+    vi.stubGlobal('window', {
+      api: { session: sessionApi },
+      addEventListener() {},
+      removeEventListener() {}
+    })
+    const store = createTestStore()
+    const filePath = '/srv/ws-1/a.txt'
+    const tabKey = pureClientDraftTabKey(WORKTREE_ID, filePath)
+    const base = makeBaseState()
+    const openFile = {
+      id: filePath,
+      filePath,
+      relativePath: 'a.txt',
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      mode: 'edit' as const,
+      isDirty: true,
+      runtimeEnvironmentId: ENV_ID
+    }
+    store.setState({
+      ...base,
+      workspaceSessionReady: true,
+      hydrationSucceeded: true,
+      groupsByWorktree: {
+        [WORKTREE_ID]: [
+          { id: 'g-1', worktreeId: WORKTREE_ID, activeTabId: filePath, tabOrder: [filePath] }
+        ]
+      },
+      openFiles: [openFile],
+      editorDrafts: { [filePath]: 'initial' }
+    })
+
+    const stopWrites = subscribeWorkspaceSessionHostWrites({
+      store,
+      api: sessionApi,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries()
+    })
+    const controller = createPureClientFreezeController(ENV_ID, store.getState)
+    try {
+      // Advance past TAB_MOVE_WINDOW_MS from any prior flushPureClientDesktopOverlays test so debounce applies.
+      await vi.advanceTimersByTimeAsync(clearAtOnceMs)
+      controller.settle(true, false)
+      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(true)
+      patches.length = 0
+
+      // Edit within <500ms before pairing refusal closes the live stream (notifyMain = false).
+      store.getState().setEditorDraft(filePath, 'before-refusal')
+      controller.close(true)
+      controller.unfreeze(false)
+      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(true)
+
+      // Post-refusal edit while stream is closed must still debounce and flush into overlay.
+      store.getState().setEditorDraft(filePath, 'after-refusal')
+      await vi.advanceTimersByTimeAsync(600)
+      expect(patches.at(-1)?.draftsSet?.[tabKey]?.dirtyDraftContent).toBe('after-refusal')
+      expect(patches.at(-1)?.workspacesGone).toBeUndefined()
+
+      // Unsent edit staged synchronously on beforeunload; if staging throws, retry still sends it.
+      store.getState().setEditorDraft(filePath, 'typed-before-quit')
+      let failFirst = true
+      const stagedPayloads: unknown[] = []
+      const persist = createShutdownCheckpointPersist({
+        shouldCaptureSession: () => true,
+        captureTerminalBuffers: () => {},
+        captureSleepingAgentSessions: () => {},
+        buildSessionSnapshots: () => [],
+        buildUiPatch: () => ({}),
+        hasDirtyOpenFiles: () => true,
+        isDegradableShutdownInProgress: () => false,
+        stageBeforeUnloadSync: (args) => {
+          stagedPayloads.push(args)
+          if (failFirst) {
+            failFirst = false
+            throw new Error('stage refused')
+          }
+        }
+      })
+      expect(() => persist.run()).toThrow('stage refused')
+      expect(() => persist.run()).not.toThrow()
+      expect(stagedPayloads).toHaveLength(2)
+      expect(stagedPayloads[0]).toMatchObject({
+        pureClientOverlays: [
+          {
+            environmentId: ENV_ID,
+            patch: { draftsSet: { [tabKey]: { dirtyDraftContent: 'typed-before-quit' } } }
+          }
+        ]
+      })
+      expect(stagedPayloads[1]).toMatchObject({
+        pureClientOverlays: [
+          {
+            environmentId: ENV_ID,
+            patch: { draftsSet: { [tabKey]: { dirtyDraftContent: 'typed-before-quit' } } }
+          }
+        ]
+      })
+
+      // Main broadcasting unfreeze (Disconnect / Re-pair / Remove) unfreezes cleanly.
+      for (const listener of frozenListeners) {
+        listener({ environmentId: ENV_ID, frozen: false })
+      }
+      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(false)
+    } finally {
+      stopWrites()
+    }
+  })
+
+  it('incurs zero startup IPC on untouched cold-launch frozen hosts, persists later edits/discards without workspacesGone, and reconciles startup unfreeze races', async () => {
+    vi.useFakeTimers()
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const frozenListeners = new Set<(event: { environmentId: string; frozen: boolean }) => void>()
+    const emitFrozenChanged = (event: { environmentId: string; frozen: boolean }): void => {
+      for (const listener of frozenListeners) {
+        listener(event)
+      }
+    }
+    const sessionApi = {
+      get: async () => getDefaultWorkspaceSession(),
+      patch: async () => {},
+      patchEntries: async () => ({ status: 'applied' as const }),
+      listPureClientFrozen: async () => [ENV_ID],
+      savePureClientDesktopOverlay: async (
+        _envId: string,
+        patch: PureClientDesktopOverlayPatch
+      ) => {
+        patches.push(patch)
+        return true
+      },
+      onPureClientFrozenChanged: (
+        cb: (event: { environmentId: string; frozen: boolean }) => void
+      ) => {
+        frozenListeners.add(cb)
+        return () => {
+          frozenListeners.delete(cb)
+        }
+      }
+    }
+    vi.stubGlobal('window', {
+      api: { session: sessionApi },
+      addEventListener() {},
+      removeEventListener() {}
+    })
+    const store = createTestStore()
+    const filePath = '/srv/ws-1/cold.txt'
+    const tabKey = pureClientDraftTabKey(WORKTREE_ID, filePath)
+    const openFile = {
+      id: filePath,
+      filePath,
+      relativePath: 'cold.txt',
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      mode: 'edit' as const,
+      isDirty: true,
+      runtimeEnvironmentId: ENV_ID
+    }
+    const stopWrites = subscribeWorkspaceSessionHostWrites({
+      store,
+      api: sessionApi,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries()
+    })
+    try {
+      await fetchWorkspaceSessionWithRuntimeHostOwners(sessionApi, [])
+      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(true)
+
+      // Hydrate restored session and open persistence gate: untouched host must emit 0 startup IPC.
+      store.setState({
+        ...makeBaseState(),
+        workspaceSessionReady: true,
+        hydrationSucceeded: true,
+        groupsByWorktree: {
+          [WORKTREE_ID]: [
+            { id: 'g-1', worktreeId: WORKTREE_ID, activeTabId: filePath, tabOrder: [filePath] }
+          ]
+        },
+        openFiles: [openFile],
+        editorDrafts: { [filePath]: 'restored-offline' }
+      })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(patches).toEqual([])
+
+      // Subsequent edit persists via overlay without false workspacesGone.
+      store.getState().setEditorDraft(filePath, 'edited-offline')
+      await vi.advanceTimersByTimeAsync(600)
+      expect(patches.at(-1)?.draftsSet?.[tabKey]?.dirtyDraftContent).toBe('edited-offline')
+      expect(patches.at(-1)?.workspacesGone).toBeUndefined()
+
+      // Subsequent discard clears overlay draft without false workspacesGone.
+      store.getState().clearEditorDraft(filePath)
+      store.getState().markFileDirty(filePath, false)
+      expect(patches.at(-1)?.draftsRemove).toEqual([tabKey])
+      expect(patches.at(-1)?.draftsEnded).toEqual([tabKey])
+      expect(patches.at(-1)?.workspacesGone).toBeUndefined()
+
+      // Window-wide listener unfreezes when main broadcasts Disconnect / Remove / Downgrade.
+      emitFrozenChanged({ environmentId: ENV_ID, frozen: false })
+      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(false)
+
+      // Startup race: unfreeze broadcast arriving during in-flight listPureClientFrozen wins over stale list.
+      let resolveList!: (envs: string[]) => void
+      const listPromise = new Promise<string[]>((resolve) => {
+        resolveList = resolve
+      })
+      const hydrationPromise = fetchWorkspaceSessionWithRuntimeHostOwners(
+        { ...sessionApi, listPureClientFrozen: () => listPromise },
+        []
+      )
+      await Promise.resolve()
+      emitFrozenChanged({ environmentId: ENV_ID, frozen: false })
+      resolveList([ENV_ID])
+      await hydrationPromise
+      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(false)
+    } finally {
+      stopWrites()
+    }
   })
 })

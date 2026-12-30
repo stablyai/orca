@@ -9,7 +9,8 @@ const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>(
 const pureClientBlockedWorkspaceByEnvironment = new Map<string, (worktreeId: string) => boolean>()
 /** Pure-client paired servers whose handover settled (or loaded offline from last-seen): renderer skips all runtime:* saves. */
 const frozenPureClientEnvs = new Set<string>()
-const unfrozenListeners = new Set<(environmentId: string) => void>()
+const coldStartFrozenEnvs = new Set<string>()
+const frozenChangedListeners = new Set<(environmentId: string, frozen: boolean) => void>()
 
 /** Replace this environment’s frame-drawn set; leaving workspaces retain frames until resyncMirroredServerWorkspace replaces them. */
 export function setFrameDrawnServerWorkspaces(
@@ -72,25 +73,61 @@ export function isServerFrameDrawnWorkspace(environmentId: string, worktreeId: s
   return isFrameDrawnServerWorkspace(environmentId, worktreeId)
 }
 
-export function setPureClientPartitionFrozen(environmentId: string, frozen: boolean): void {
+export function setPureClientPartitionFrozen(
+  environmentId: string,
+  frozen: boolean,
+  options?: { readonly coldStart?: boolean }
+): void {
   if (frozen) {
+    const coldStart = options?.coldStart === true
+    if (frozenPureClientEnvs.has(environmentId)) {
+      if (!coldStart) {
+        coldStartFrozenEnvs.delete(environmentId)
+      }
+      return
+    }
     frozenPureClientEnvs.add(environmentId)
+    if (coldStart) {
+      coldStartFrozenEnvs.add(environmentId)
+    }
+    for (const listener of frozenChangedListeners) {
+      listener(environmentId, true)
+    }
     return
   }
+  coldStartFrozenEnvs.delete(environmentId)
   if (frozenPureClientEnvs.delete(environmentId)) {
-    for (const listener of unfrozenListeners) {
-      listener(environmentId)
+    for (const listener of frozenChangedListeners) {
+      listener(environmentId, false)
     }
+  }
+}
+
+export function listFrozenPureClientEnvs(): string[] {
+  return [...frozenPureClientEnvs]
+}
+
+export function isColdStartFrozenPureClientEnv(environmentId: string): boolean {
+  return coldStartFrozenEnvs.has(environmentId)
+}
+
+export function onPureClientPartitionFrozenChanged(
+  listener: (environmentId: string, frozen: boolean) => void
+): () => void {
+  frozenChangedListeners.add(listener)
+  return () => {
+    frozenChangedListeners.delete(listener)
   }
 }
 
 export function onPureClientPartitionUnfrozen(
   listener: (environmentId: string) => void
 ): () => void {
-  unfrozenListeners.add(listener)
-  return () => {
-    unfrozenListeners.delete(listener)
-  }
+  return onPureClientPartitionFrozenChanged((environmentId, frozen) => {
+    if (!frozen) {
+      listener(environmentId)
+    }
+  })
 }
 
 export function hasFrozenPureClientPartitions(): boolean {

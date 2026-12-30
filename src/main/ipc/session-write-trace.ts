@@ -218,20 +218,29 @@ export function registerSessionReadAndFlushHandlers(
   )
   ipc.handle(
     'session:save-pure-client-desktop-overlay',
-    async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
+    async (
+      event,
+      environmentId: string,
+      patch: PureClientDesktopOverlayPatch
+    ): Promise<boolean> => {
       if (
-        typeof environmentId === 'string' &&
-        environmentId &&
-        patch &&
-        typeof patch === 'object'
+        typeof environmentId !== 'string' ||
+        !environmentId ||
+        !patch ||
+        typeof patch !== 'object'
       ) {
-        const sender = resolveSender(event)
-        if (!sender) {
-          return
-        }
-        await partitions.ready()
-        applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+        return false
       }
+      const sender = resolveSender(event)
+      if (!sender) {
+        return false
+      }
+      await partitions.ready()
+      if (!partitions.isAcceptingDesktopOverlay(environmentId)) {
+        return false
+      }
+      applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+      return true
     }
   )
   ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {

@@ -8,7 +8,6 @@ import type {
   PureClientTabSelection
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { shallow } from '@/store/shallow'
-import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
 import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
@@ -16,6 +15,7 @@ import {
   diffDraftOverlayEntries,
   diffTabSelectionEntries,
   goneWorkspaces,
+  hasServerWorkspaceInWindow,
   type TrackedAnnotations,
   type TrackedDraft,
   type TrackedPages
@@ -46,6 +46,7 @@ const overlayFields = (state: AppState) => ({
 
 export type PureClientDesktopOverlaySyncOptions = {
   readonly debounceMs?: number
+  readonly initialState?: AppState
   readonly readStateForUnload?: () => AppState | null
   readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => unknown
 }
@@ -69,6 +70,11 @@ export function createPureClientDesktopOverlaySync(
   sync: (state: AppState, force?: boolean) => void
   /** False when a text did not reach main; the next flush sends it again. */
   flush: (state: AppState) => Promise<boolean>
+  /** Synchronous beforeunload patch extraction with rollback when staging fails. */
+  takeUnloadPatch: (state: AppState) => {
+    readonly patch: PureClientDesktopOverlayPatch
+    readonly rollback: () => void
+  } | null
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
   const debounceMs = options?.debounceMs ?? DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS
@@ -128,7 +134,7 @@ export function createPureClientDesktopOverlaySync(
     }
     for (const key of patch.workspacesGone ?? []) {
       // Re-add only if the workspace is still missing; returning while the send was pending clears it.
-      if (!drawsServerWorkspaceFrames(lastSeen?.groupsByWorktree ?? {}, environmentId, key)) {
+      if (!hasServerWorkspaceInWindow(lastSeen?.groupsByWorktree, environmentId, key)) {
         workspacesGone.add(key)
       }
     }
@@ -138,7 +144,12 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  const flushState = (state: AppState): void => {
+  const buildPatch = (
+    state: AppState
+  ): {
+    readonly patch: PureClientDesktopOverlayPatch
+    readonly removedAnnotationWorktrees: Map<string, string>
+  } => {
     clearTimer()
     pendingState = null
     const drafts = draftFields(state)
@@ -186,18 +197,29 @@ export function createPureClientDesktopOverlaySync(
       // A workspace whose texts leave with a later change is still missing then.
       if (
         patch.workspacesGone ||
-        drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key)
+        hasServerWorkspaceInWindow(state.groupsByWorktree, environmentId, key)
       ) {
         workspacesGone.delete(key)
       }
     }
     initializedSent = true
+    return { patch, removedAnnotationWorktrees }
+  }
+
+  const flushState = (state: AppState): void => {
+    const { patch, removedAnnotationWorktrees } = buildPatch(state)
     if (Object.keys(patch).length === 0) {
       return
     }
     const earlier = arrivals
     arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
-      () => earlier,
+      (accepted) => {
+        if (accepted === false) {
+          resendAfterFailure(patch, removedAnnotationWorktrees)
+          return false
+        }
+        return earlier
+      },
       () => {
         resendAfterFailure(patch, removedAnnotationWorktrees)
         return false
@@ -205,12 +227,12 @@ export function createPureClientDesktopOverlaySync(
     )
   }
 
-  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
-  const noteDraftChanges = (state: AppState): void => {
-    if (pendingState && endsUnsentEdit(pendingState, state)) {
-      flushState(pendingState)
-    }
-    // After that send, which would take these along and forget them.
+  if (options?.initialState) {
+    lastSeen = overlayFields(options.initialState)
+    buildPatch(options.initialState)
+  }
+
+  const recordNonSendingDraftChanges = (state: AppState): void => {
     if (state.groupsByWorktree !== lastSeen?.groupsByWorktree) {
       goneWorkspaces(state, environmentId, sentDrafts, sentPages, sentAnnotations).forEach((key) =>
         workspacesGone.add(key)
@@ -231,13 +253,24 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
+  const noteDraftChanges = (state: AppState): void => {
+    if (pendingState && endsUnsentEdit(pendingState, state)) {
+      flushState(pendingState)
+    }
+    // After that send, which would take these along and forget them.
+    recordNonSendingDraftChanges(state)
+  }
+
+  const hasUnsentChanges = (state: AppState): boolean =>
+    pendingState !== null ||
+    !initializedSent ||
+    !shallow(flushedDraftFields, draftFields(state)) ||
+    !shallow(flushedBrowserFields, browserFields(state)) ||
+    !shallow(flushedSelectionFields, selectionFields(state))
+
   const flush = async (state: AppState): Promise<boolean> => {
-    if (
-      pendingState !== null ||
-      !shallow(flushedDraftFields, draftFields(state)) ||
-      !shallow(flushedBrowserFields, browserFields(state)) ||
-      !shallow(flushedSelectionFields, selectionFields(state))
-    ) {
+    if (hasUnsentChanges(state)) {
       noteDraftChanges(state)
       lastSeen = overlayFields(state)
       flushState(state)
@@ -245,6 +278,55 @@ export function createPureClientDesktopOverlaySync(
     const sent = arrivals
     arrivals = Promise.resolve(true)
     return sent
+  }
+
+  const takeUnloadPatch = (
+    state: AppState
+  ): {
+    readonly patch: PureClientDesktopOverlayPatch
+    readonly rollback: () => void
+  } | null => {
+    if (!hasUnsentChanges(state)) {
+      return null
+    }
+    const prevLastSeen = lastSeen
+    const prevInitializedSent = initializedSent
+    const maps: [Map<string, unknown>, Map<string, unknown>][] = [
+      [sentDrafts, new Map(sentDrafts)],
+      [sentPages, new Map(sentPages)],
+      [sentMeta, new Map(sentMeta)],
+      [sentAnnotations, new Map(sentAnnotations)],
+      [sentSelection, new Map(sentSelection)]
+    ]
+    const sets: [Set<string>, Set<string>][] = [
+      [endedDrafts, new Set(endedDrafts)],
+      [startedDrafts, new Set(startedDrafts)],
+      [workspacesGone, new Set(workspacesGone)]
+    ]
+    recordNonSendingDraftChanges(state)
+    lastSeen = overlayFields(state)
+    const { patch } = buildPatch(state)
+    if (Object.keys(patch).length === 0) {
+      return null
+    }
+    return {
+      patch,
+      rollback: () => {
+        lastSeen = prevLastSeen
+        initializedSent = prevInitializedSent
+        flushedDraftFields = null
+        flushedBrowserFields = null
+        flushedSelectionFields = null
+        for (const [target, prev] of maps) {
+          target.clear()
+          prev.forEach((value, key) => target.set(key, value))
+        }
+        for (const [target, prev] of sets) {
+          target.clear()
+          prev.forEach((key) => target.add(key))
+        }
+      }
+    }
   }
 
   const onBeforeUnload = (): void => {
@@ -292,6 +374,7 @@ export function createPureClientDesktopOverlaySync(
       }, debounceMs)
     },
     flush,
+    takeUnloadPatch,
     dispose: (flushBeforeDispose) => {
       if (hasUnloadListener) {
         window.removeEventListener('beforeunload', onBeforeUnload)

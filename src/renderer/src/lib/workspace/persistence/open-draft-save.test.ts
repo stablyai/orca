@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store'
 import {
   registerSessionWriteFlush,
@@ -15,11 +16,15 @@ const calls: string[] = []
 let received = ''
 let onDisk = ''
 const refuses = { overlay: false, session: false, disk: false }
-const answer = async (what: keyof typeof refuses, sent?: object): Promise<void> => {
+let refusesOverlayReturnFalse = false
+const answer = async (what: keyof typeof refuses, sent?: object): Promise<boolean | void> => {
   calls.push(what)
   await Promise.resolve()
   if (refuses[what]) {
     throw new Error(`${what} refused`)
+  }
+  if (what === 'overlay' && refusesOverlayReturnFalse) {
+    return false
   }
   received += JSON.stringify(sent ?? '')
 }
@@ -54,7 +59,9 @@ beforeEach(() => {
     get: async () => {
       throw new Error('unused')
     },
-    patch: (...sent: unknown[]) => answer('session', sent),
+    patch: async (...sent: unknown[]) => {
+      await answer('session', sent)
+    },
     patchEntries: async (...sent: unknown[]) => {
       await answer('session', skips || lacksTab ? undefined : sent)
       if (lacksTab) {
@@ -89,10 +96,12 @@ beforeEach(() => {
   onDisk = ''
   skips = false
   lacksTab = false
+  refusesOverlayReturnFalse = false
 })
 
 afterEach(() => {
   stops.forEach((stop) => stop())
+  setPureClientPartitionFrozen(ENV, false)
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
@@ -164,4 +173,25 @@ it('rejects when a pending text cannot be written yet', async () => {
   openUnsaved('kept here')
   useAppStore.setState({ hydrationSucceeded: false })
   await expect(saveOpenDraftsNow()).rejects.toThrow()
+})
+
+it('rejects when a keyed session write is skipped by main', async () => {
+  openUnsaved('first')
+  await saveOpenDraftsNow()
+  // Local partition is settled in acknowledged entries; changing a global keyed field uses patchWorkspaceSessionEntriesByHost.
+  useAppStore.setState({ activeWorktreeId: 'app::/home/dev/app' })
+  skips = true
+  await expect(saveOpenDraftsNow()).rejects.toThrow()
+  skips = false
+  await saveOpenDraftsNow()
+  expect(onDisk).toContain('app::/home/dev/app')
+})
+
+it('rejects when main refuses an overlay patch by returning false, and retries cleanly', async () => {
+  openUnsaved('refused-draft', ENV)
+  refusesOverlayReturnFalse = true
+  await expect(saveOpenDraftsNow()).rejects.toThrow()
+  refusesOverlayReturnFalse = false
+  await saveOpenDraftsNow()
+  expect(onDisk).toContain('refused-draft')
 })

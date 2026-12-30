@@ -127,7 +127,9 @@ export class RemoteServerPureClientPartitions {
       this.settledWindowsByEnv.get(environmentId)?.delete(windowKey)
       if (this.handoverSettledEnvs.delete(environmentId)) {
         this.notifyExclusion(environmentId)
-        this.hooks.onFreezeChanged?.(environmentId, false)
+        if (!this.isRuntimePartitionFrozen(toRuntimeExecutionHostId(environmentId))) {
+          this.hooks.onFreezeChanged?.(environmentId, false)
+        }
       }
       return false
     }
@@ -201,16 +203,20 @@ export class RemoteServerPureClientPartitions {
 
   readDesktopOverlay = (envId: string) => this.overlay.getMerged(envId)
 
+  isAcceptingDesktopOverlay(envId: string): boolean {
+    return (
+      !this.verifiedNonPureEnvs.has(envId) &&
+      (this.activePureEnvs.has(envId) || this.isKnownPureOrFrozen(envId))
+    )
+  }
+
   applyDesktopOverlayPatch(
     envId: string,
     windowKey: string,
     patch: PureClientDesktopOverlayPatch,
     heldOutside?: Parameters<RemoteServerDesktopOverlayStore['applyPatch']>[4]
   ): boolean {
-    if (
-      this.verifiedNonPureEnvs.has(envId) ||
-      (!this.activePureEnvs.has(envId) && !this.isKnownPureOrFrozen(envId))
-    ) {
+    if (!this.isAcceptingDesktopOverlay(envId)) {
       return false
     }
     if (this.isKnownPureOrFrozen(envId)) {

@@ -328,6 +328,14 @@ export class RemoteServerDesktopOverlayStore {
     this.file.flushOrThrow()
   }
 
+  /** Flushes pending overlay edits to disk; no-op when clean. */
+  flushPendingOrThrow(): void {
+    if (!this.file.hasPendingWrite()) {
+      return
+    }
+    this.file.flushOrThrow()
+  }
+
   remove(environmentId: string, keepsUnread = false): void {
     this.removedHere.forget(environmentId)
     this.recoveredTexts.forgetServer(environmentId)

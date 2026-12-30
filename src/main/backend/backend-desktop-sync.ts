@@ -15,6 +15,7 @@ import {
   type RendererShutdownCapture,
   type ShutdownCheckpointResult
 } from '../core-desktop/renderer-shutdown-checkpoint-service'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import type { RegisterBackendDesktopStateIpcOptions } from './backend-desktop-state-ipc-registration'
 import { syncBackendWindowSettings } from './backend-window-settings-ipc-registration'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
@@ -28,6 +29,7 @@ export function installBackendDesktopSync(
   const { store, runtime, registrar } = deps
   const unsubscribeSettings = syncBackendWindowSettings(store, notifyHost)
   const { windowOwnership } = runtime.parts.window
+  const { remoteServerLayouts } = runtime.parts.layout
   const checkpoints = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
@@ -38,6 +40,18 @@ export function installBackendDesktopSync(
       updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
       hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
       runtimeRehydration: windowOwnership.runtimeRehydration
+    },
+    {
+      isRuntimePartitionFrozen: (hostId) => remoteServerLayouts.isRuntimePartitionFrozen(hostId),
+      stageDesktopOverlayPatch: (environmentId, windowKey, patch) => {
+        if (!remoteServerLayouts.partitions.isAcceptingDesktopOverlay(environmentId)) {
+          return false
+        }
+        applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, windowKey, patch)
+        return true
+      },
+      ready: () => remoteServerLayouts.partitions.ready(),
+      flushPendingOverlayOrThrow: () => remoteServerLayouts.partitions.overlay.flushPendingOrThrow()
     }
   )
   registrar.handle(

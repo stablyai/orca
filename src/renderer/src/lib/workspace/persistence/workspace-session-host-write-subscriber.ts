@@ -1,4 +1,5 @@
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { installFrozenPureClientOverlayOwner } from '@/runtime/workspace-layout/server/frozen-pure-client-overlay-owner'
 import {
   createSessionWriteSubscriber,
   type SessionWriteSubscriberDeps
@@ -23,7 +24,8 @@ export function subscribeWorkspaceSessionHostWrites({
   api: SessionApi
   acknowledged: AcknowledgedWorkspaceSessionEntries
 }): () => void {
-  return createSessionWriteSubscriber({
+  const stopOverlayOwner = installFrozenPureClientOverlayOwner(store)
+  const stopSessionWrites = createSessionWriteSubscriber({
     store,
     onPersistError,
     hasUnkeptDrafts: () => acknowledged.isUnkept('openFilesByWorktree'),
@@ -41,4 +43,8 @@ export function subscribeWorkspaceSessionHostWrites({
       ((fields, build) =>
         patchWorkspaceSessionEntriesByHost(api, fields, build, store.getState(), acknowledged))
   })
+  return () => {
+    stopSessionWrites()
+    stopOverlayOwner()
+  }
 }

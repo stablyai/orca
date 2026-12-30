@@ -8,7 +8,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { setPureClientPartitionFrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  onPureClientPartitionFrozenChanged,
+  setPureClientPartitionFrozen
+} from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
@@ -40,6 +43,9 @@ type SessionReadApi = {
   listHostIds?: () => Promise<ExecutionHostId[]>
   /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
   listPureClientFrozen?: () => Promise<string[]>
+  onPureClientFrozenChanged?: (
+    callback: (payload: { environmentId: string; frozen: boolean }) => void
+  ) => () => void
   /** Moves rows between the partitions read, before each contested key picks its primary. */
   arrange?: (slices: HostSessionSlices) => HostSessionSlices
 }
@@ -195,16 +201,36 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     ...additionalRuntimeHostIds
   ])
   if (api.listPureClientFrozen) {
+    const eventsDuringRead = new Map<string, boolean>()
+    const record = (envId: string, frozen: boolean): void => {
+      eventsDuringRead.set(envId, frozen)
+    }
+    const stopLocalWatch = onPureClientPartitionFrozenChanged(record)
+    const stopIpcWatch = (
+      api.onPureClientFrozenChanged ??
+      (typeof window !== 'undefined' ? window.api?.session?.onPureClientFrozenChanged : undefined)
+    )?.(({ environmentId, frozen }) => record(environmentId, frozen))
     try {
       for (const envId of await api.listPureClientFrozen()) {
-        setPureClientPartitionFrozen(envId, true)
+        if (!eventsDuringRead.has(envId)) {
+          setPureClientPartitionFrozen(envId, true, { coldStart: true })
+        }
         runtimeHostIds.add(toRuntimeExecutionHostId(envId))
+      }
+      for (const [envId, frozen] of eventsDuringRead) {
+        setPureClientPartitionFrozen(envId, frozen)
+        if (frozen) {
+          runtimeHostIds.add(toRuntimeExecutionHostId(envId))
+        }
       }
     } catch (err) {
       if (isBackendUnavailableError(err)) {
         throw err
       }
       // Older main without listPureClientFrozen falls back to catalog-driven hydration.
+    } finally {
+      stopIpcWatch?.()
+      stopLocalWatch()
     }
   }
   const sshHostIds = new Set<ExecutionHostId>(listKnownSshHostIds(repos))

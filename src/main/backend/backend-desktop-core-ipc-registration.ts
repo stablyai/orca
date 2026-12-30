@@ -69,21 +69,30 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return true
       }
       if (req.call === 'prepareRestart') {
+        const pureClientPartitions = runtime.parts?.layout?.remoteServerLayouts?.partitions
         if (req.reason === 'windows-administrator') {
           const { preserveAgentAuthBeforeRestart } =
             await import('../providers/accounts/agent-auth-restart-preservation')
           await preserveAgentAuthBeforeRestart({ codexRuntimeHome: services?.codexRuntimeHome })
-          await store.flushPendingOrThrowAsync({
-            drainToStableGeneration: false,
-            trackedOnly: true
-          })
+          await Promise.all([
+            store.flushPendingOrThrowAsync({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            }),
+            pureClientPartitions
+              ? pureClientPartitions
+                  .ready()
+                  .then(() => pureClientPartitions.overlay.flushPendingOrThrow())
+              : Promise.resolve()
+          ])
           return true
         }
         const { preserveStateBeforeUpdateRestart } =
           await import('../core-desktop/update-restart-preservation')
         await preserveStateBeforeUpdateRestart({
           codexRuntimeHome: services?.codexRuntimeHome,
-          store
+          store,
+          pureClientPartitions
         })
         return true
       }
