@@ -4,9 +4,10 @@ import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RemoteServerUpdateEntry,
-  RemoteServerUpdateTransport
+import {
+  inspectRemoteServerUpdate,
+  type RemoteServerUpdateEntry,
+  type RemoteServerUpdateTransport
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import {
   RuntimeRpcCallError,
@@ -17,6 +18,9 @@ import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-upda
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { waitsForChatMove } from '#shared/updater/updater-failure-copy'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
+import { isRuntimeHostContactRevoked } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getManagedOrcadApi } from '@/runtime/hosts/installation/managed-orcad-api-availability'
 import { errorMessage } from '#shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -147,7 +151,27 @@ export function createTransport(
 /** How often a waiting row asks whether the move there is over. */
 const WAITING_RECHECK_MS = 5000
 
-/** Keeps a waiting row true: offers the update again once no chat moves, or shows what else failed. */
+/** Nothing to ask: no contact with the server now, or it refused this pairing. */
+function isOutOfContact(get: () => AppState, environmentId: string): boolean {
+  const entry = get().runtimeStatusByEnvironmentId.get(environmentId)
+  return (
+    !entry?.snapshot ||
+    isRuntimeHostKnownUnreachable(entry.snapshot) ||
+    isRuntimeHostContactRevoked(entry)
+  )
+}
+
+function contactRegained(environmentId: string): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = subscribeRuntimeHostContactRegained(environmentId, () => {
+      stop()
+      resolve()
+    })
+  })
+}
+
+/** Keeps a waiting row true: offers the update again once no chat moves, or shows what else failed.
+ *  A server out of contact is asked again the moment it is back, not before. */
 export async function followWaitingEntry(
   get: () => AppState,
   set: (updates: Pick<AppState, 'remoteServerUpdates'>) => void,
@@ -157,17 +181,31 @@ export async function followWaitingEntry(
   const transport = createTransport(undefined, owned)
   while (own.phase === 'waiting' && owned()) {
     await transport.wait(WAITING_RECHECK_MS)
+    while (owned() && isOutOfContact(get, own.environmentId)) {
+      await contactRegained(own.environmentId)
+    }
     const answer = await transport.getUpdaterStatus(own.environmentId).catch(() => null)
     if (!answer || (answer.status.state === 'error' && waitsForChatMove(answer.status))) {
       continue
     }
     const failure =
       answer.status.state === 'error' ? new RemoteServerUpdaterStatusError(answer.status) : null
-    replaceOwnEntry(get, set, own, {
-      ...own,
-      phase: failure ? 'failed' : 'available',
-      error: failure && remoteServerUpdateErrorMessage(failure)
-    })
+    const environment = get().runtimeEnvironments.find(({ id }) => id === own.environmentId)
+    // It may have come back on another version, so a restarted server is checked afresh.
+    const next: RemoteServerUpdateEntry =
+      !failure && environment && answer.runtimeId !== own.runtimeId
+        ? await inspectRemoteServerUpdate(
+            environment,
+            await window.api.updater.getVersion(),
+            transport
+          )
+        : {
+            ...own,
+            runtimeId: answer.runtimeId,
+            phase: failure ? 'failed' : 'available',
+            error: failure && remoteServerUpdateErrorMessage(failure)
+          }
+    replaceOwnEntry(get, set, own, next)
   }
 }
 

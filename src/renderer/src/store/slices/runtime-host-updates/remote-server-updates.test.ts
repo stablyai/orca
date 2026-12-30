@@ -5,7 +5,10 @@ import {
 } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { useAppStore } from '@/store/index'
 import { createTestStore } from '../../testing/app-store-test-fixture'
+import { checkingRemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-checking-entry'
+import { followWaitingEntry } from './remote-server-update-store-transport'
 
 const HOST = 'fixture-host'
 const SUPPORT: RemoteServerUpdateSupport = {
@@ -62,7 +65,10 @@ function setup() {
   }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 it('does not start an update on a server that has revoked this pairing', async () => {
   const { store, state, call } = setup()
@@ -213,4 +219,59 @@ it('retries a failed server while its batch still updates another, and keeps tha
   await retry
   expect(state().remoteServerUpdates.get('server-b')?.phase).toBe('failed')
   expect(state().remoteServerUpdatesRunning).toBe(false)
+})
+
+it('asks a waiting server nothing while it is offline, and at once when it is back', async () => {
+  vi.useFakeTimers()
+  const { result } = createCompatibleRuntimeStatusResponse()
+  const { runtimeId } = result
+  const answer = (status: object) => ({ ok: true, result: { status, runtimeId } })
+  const call = vi
+    .fn()
+    .mockResolvedValue(
+      answer({ state: 'error', message: 'Waits', messageCode: 'chatMoveInstallHeld' })
+    )
+  vi.stubGlobal('window', { setTimeout, api: { runtimeEnvironments: { call } } })
+  const { getState, setState } = useAppStore
+  const [environment] = paired(1)
+  const waiting = {
+    ...checkingRemoteServerUpdateEntry(environment!),
+    runtimeId,
+    phase: 'waiting' as const,
+    error: 'Waits'
+  }
+  setState({
+    runtimeEnvironments: [environment!],
+    runtimeEnvironmentCatalogHydrated: true,
+    remoteServerUpdates: new Map([[HOST, waiting]])
+  })
+  const online = (sequence: number, up: boolean) =>
+    getState().applyRuntimeHostStatusSnapshot({
+      environmentId: HOST,
+      pairingRevision: 1,
+      sequence,
+      checkedAt: sequence,
+      status: result,
+      verification: up ? 'verified' : 'unavailable',
+      transport: up ? 'ready' : 'disconnected'
+    })
+  online(1, true)
+  void followWaitingEntry(getState, setState, waiting)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(call).toHaveBeenCalledTimes(1)
+
+  online(2, false)
+  call.mockRejectedValue(new Error('Fixture server offline'))
+  await vi.advanceTimersByTimeAsync(30 * 5000)
+  expect(call).toHaveBeenCalledTimes(1)
+  expect(getState().remoteServerUpdates.get(HOST)?.phase).toBe('waiting')
+
+  call.mockResolvedValue(answer({ state: 'downloaded', version: '1.4.276' }))
+  online(3, true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(call).toHaveBeenCalledTimes(2)
+  expect(getState().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    error: null
+  })
 })
