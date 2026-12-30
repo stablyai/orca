@@ -72,6 +72,7 @@ export function resolveWorktreeHostPath(
   worktreePath: string,
   options: GitMetadataPathOptions = {}
 ): string | null {
-  const resolved = resolveGitMetadataPath('', worktreePath, options)
-  return resolved === worktreePath.trim() ? worktreePath : resolved
+  const value = worktreePath.startsWith('/') ? worktreePath : worktreePath.trim()
+  const resolved = resolveGitPathValue('', value, options)
+  return resolved === value ? worktreePath : resolved
 }
