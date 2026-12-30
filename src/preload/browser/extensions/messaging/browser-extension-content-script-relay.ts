@@ -14,7 +14,7 @@ import type {
  * sends every sync change back to its tabs the same way. The messages carry this key; Orca hides
  * them from the extension's own onMessage listeners.
  */
-export const CONTENT_SCRIPT_RELAY_KEY = 'orcaContentScriptRelay'
+const CONTENT_SCRIPT_RELAY_KEY = 'orcaContentScriptRelay'
 
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown

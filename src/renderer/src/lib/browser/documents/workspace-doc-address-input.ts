@@ -16,7 +16,7 @@ function workspaceHostKey(state: AppState, workspaceId: string): string | null {
   return match.kind === 'resolved' ? authorityKey(match.owner) : null
 }
 
-export type WorkspaceDocAddressTarget =
+type WorkspaceDocAddressTarget =
   | { status: 'workspace-doc'; docLocation: BrowserPageDocLocation }
   | { status: 'unsupported'; message: string }
   | { status: 'not-a-workspace-doc' }

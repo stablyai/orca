@@ -289,7 +289,11 @@
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
-      "unreachable": "Couldn't reach the desktop. Try again."
+      "unreachable": "Couldn't reach your computer. Try again.",
+      "denied": "Your computer didn’t give Orca permission for this.",
+      "exists": "Something with this name already exists.",
+      "missing": "This is no longer on your computer.",
+      "diskFull": "Your computer’s disk is full."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
@@ -305,7 +309,8 @@
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
-    "listOr": "{{head}} or {{last}}"
+    "listOr": "{{head}} or {{last}}",
+    "slowWait": "Taking longer than usual"
   },
   "host": {
     "edit": {
@@ -2012,6 +2017,10 @@
       "title": "Something went wrong",
       "tryAgain": "Try again",
       "home": "Home"
+    },
+    "rowBoundary": {
+      "item": "Can’t show this item",
+      "message": "Can’t show this message"
     },
     "pullDownMenu": {
       "close": "Close menu"
@@ -3943,7 +3952,6 @@
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
       "connecting": "Connecting…",
-      "tabsStalled": "Tabs are taking longer than expected",
       "tabsAsOf": "Tabs as of {{time}}"
     },
     "presentation": {
