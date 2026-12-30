@@ -44,12 +44,12 @@ export class ClaudeRunningPaneMoves {
   readonly restartedPanes = new Map<string, RestartedClaudePane>()
   /** Bumped by every switch, so a restart can tell its spawn may have read another selection. */
   selectionEpoch = 0
-  /** What the latest switch said here; one that never reached `move` goes by the setting. */
-  private latestPolicy: { epoch: number; keeps: boolean } | undefined
   /** The last switch that left panes running under Ask, for its answer to restart them. */
   private askedMove: AskedClaudeMove | undefined
   /** Counts the switches that moved the host's account: a plan from before the latest opens no Ask. */
   private hostSwitches = 0
+  /** Whether the latest host switch chose Keep, so waiting and mid-restart panes stay put. */
+  private latestHostSwitchKeeps = false
 
   constructor(
     private readonly panes: RunningAgentPanes,
@@ -71,15 +71,13 @@ export class ClaudeRunningPaneMoves {
     }
     this.selectionEpoch += 1
     const move = answered?.change ?? change
-    const { runningSessions } = move
-    this.latestPolicy = runningSessions && {
-      epoch: this.selectionEpoch,
-      keeps: runningSessions === 'keep'
-    }
     // A selection that moves nothing on the host (the same account again, a WSL lane) leaves the Ask open.
     if (answered || claudeHostAccountSwitch(change).movesHost) {
       this.askedMove = undefined
       this.hostSwitches += 1
+      const policy =
+        move.runningSessions ?? this.host.getSettings()?.claudeAccountSwitchRunningSessions ?? 'ask'
+      this.latestHostSwitchKeeps = policy === 'keep'
     }
     const hostSwitch = this.hostSwitches
     // The switch is already saved: a failed plan must not fail its reply.
@@ -246,18 +244,23 @@ export class ClaudeRunningPaneMoves {
     }
   }
 
-  private async restartPanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
+  private async restartPanes(
+    panes: readonly (ClaudePaneRestart & { justRestarted?: true })[]
+  ): Promise<void> {
     for (const pane of panes) {
       const { pty, paneKey } = pane
+      let requeued = false
       try {
-        await this.restartOnSelectedAccount(pane)
+        requeued = await this.restartOnSelectedAccount(pane)
       } catch (error) {
         console.warn('[runtime] could not move a running Claude terminal', {
           ptyId: pty.ptyId,
           error
         })
       } finally {
-        this.restartingPanes.delete(paneKey)
+        if (!requeued) {
+          this.restartingPanes.delete(paneKey)
+        }
       }
     }
   }
@@ -270,6 +273,9 @@ export class ClaudeRunningPaneMoves {
     session: AgentProviderSessionMetadata,
     justRestarted: boolean
   ): Promise<boolean> {
+    if (this.latestHostSwitchKeeps) {
+      return false
+    }
     const pty = this.panes.ptys.get(ptyId)
     const pane = pty?.connected ? this.paneOf(pty) : null
     if (!pane || pane.session?.id !== session.id || this.panes.isAgentTeamsLead(ptyId)) {
@@ -293,18 +299,14 @@ export class ClaudeRunningPaneMoves {
     )
   }
 
-  private latestSwitchKeeps(): boolean {
-    return this.latestPolicy?.epoch === this.selectionEpoch
-      ? this.latestPolicy.keeps
-      : this.host.getSettings()?.claudeAccountSwitchRunningSessions === 'keep'
-  }
-
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
-   *  then, unless that switch chose Keep. */
-  private async restartOnSelectedAccount(pane: ClaudePaneRestart): Promise<void> {
+   *  then, and past the limit hand the pane, still reserved, to a fresh pass. True when handed on. */
+  private async restartOnSelectedAccount(
+    pane: ClaudePaneRestart & { justRestarted?: true }
+  ): Promise<boolean> {
     const { session, keepsUnsentText } = pane
     let ptyId = pane.pty.ptyId
-    for (let attempt = 0; ; attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       const epoch = this.selectionEpoch
       const restarting = ptyId
       let heldForUnsentText = false
@@ -312,7 +314,11 @@ export class ClaudeRunningPaneMoves {
         restarting,
         { agent: 'claude', providerSession: session },
         async () => {
-          const moves = await this.stillMoves(restarting, session, attempt > 0)
+          const moves = await this.stillMoves(
+            restarting,
+            session,
+            attempt > 0 || pane.justRestarted === true
+          )
           // The switch already said this restarts, so only text surely typed since holds it.
           heldForUnsentText =
             moves && keepsUnsentText && (await this.restarts.readUnsentText(restarting)) === true
@@ -332,15 +338,12 @@ export class ClaudeRunningPaneMoves {
           ptyId: restarting,
           reason: result.reason
         })
-        return
+        return false
       }
       ptyId = result.ptyId
       if (this.selectionEpoch !== epoch) {
         // Its launch-seeded row still names the old folder; only a hook will name the real one.
         this.restartedPanes.set(ptyId, { session, accountId: undefined })
-        if (this.latestSwitchKeeps()) {
-          return
-        }
         continue
       }
       const accounts = this.host.getAccounts()
@@ -348,7 +351,15 @@ export class ClaudeRunningPaneMoves {
         session,
         accountId: claudeLaunchAccountId(accounts, accounts.activeAccountId)
       })
-      return
+      return false
     }
+    const replaced = this.panes.ptys.get(ptyId)
+    if (!replaced) {
+      return false
+    }
+    this.restartQueue = this.restartQueue.then(() =>
+      this.restartPanes([{ ...pane, pty: replaced, justRestarted: true }])
+    )
+    return true
   }
 }

@@ -370,14 +370,26 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
   expect([own?.session?.id, own?.cannotFollow]).toEqual(['own-job', undefined])
 })
 
-function claudeSwitchRaceFixture(
-  slowShell: boolean,
-  setting: 'restart' | 'keep' | 'ask' = 'restart'
-) {
-  const managed = ['Z', 'A', 'B', 'C', 'D'].map((id) =>
+type SwitchRacePaneSpec = readonly [ptyId: string, paneKey: string, sessionId: string]
+
+function claudeSwitchRaceFixture(options: {
+  slowShell: boolean
+  setting?: 'restart' | 'keep' | 'ask'
+  accounts?: readonly string[]
+  panes?: readonly SwitchRacePaneSpec[]
+  onForegroundRead?: (ptyId: string) => Promise<void> | void
+}) {
+  const {
+    slowShell,
+    setting = 'restart',
+    accounts: accountIds = ['Z', 'A', 'B', 'C', 'D'],
+    panes: paneSpecs = [['p0', 'tab-1:11111111-1111-4111-8111-111111111101', 's1']],
+    onForegroundRead
+  } = options
+  const managed = accountIds.map((id) =>
     makeManagedAccount(id, `${id}@example.test`, `/tmp/claude-${id}`)
   )
-  let active = 'Z'
+  let active = accountIds[0]!
   const state = (): ClaudeRateLimitAccountsState => ({
     accounts: managed.map((m) => ({
       id: m.id,
@@ -391,34 +403,48 @@ function claudeSwitchRaceFixture(
     activeAccountId: active,
     activeAccountIdsByRuntime: { host: active, wsl: {} }
   })
-  const ptys = new Map<string, RuntimePtyWorktreeRecord>([
-    ['p0', { ...makePty('p0'), launchAgent: 'claude' }]
-  ])
-  const front = new Map<string, string>([['p0', 'claude']])
+  const ptys = new Map<string, RuntimePtyWorktreeRecord>()
+  const paneKeys = new Map<string, string>()
+  const sessionsByPane = new Map<string, { key: 'session_id'; id: string }>()
+  const front = new Map<string, string>()
+  for (const [ptyId, paneKey, sessionId] of paneSpecs) {
+    ptys.set(ptyId, { ...makePty(ptyId), launchAgent: 'claude' })
+    paneKeys.set(ptyId, paneKey)
+    sessionsByPane.set(paneKey, { key: 'session_id', id: sessionId })
+    front.set(ptyId, 'claude')
+  }
   const launches: string[] = []
-  const during: ((nextPtyId: string) => void)[] = []
+  const during: ((nextPtyId: string, sessionId: string) => void)[] = []
   let seq = 0
-  const session = { key: 'session_id' as const, id: 's1' }
   const moves = new ClaudeRunningPaneMoves(
     {
       ptys,
-      paneKeyOf: () => 'tab-1:11111111-1111-4111-8111-111111111101',
+      paneKeyOf: (pty) => paneKeys.get(pty.ptyId) ?? null,
       statusRowsOf: () => [],
-      savedSessionOf: () => ({
-        paneKey: 'tab-1:11111111-1111-4111-8111-111111111101',
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        agent: 'claude',
-        providerSession: session,
-        prompt: '',
-        state: 'done',
-        capturedAt: 1,
-        updatedAt: 1
-      }),
+      savedSessionOf: (_pty, paneKey) => {
+        const providerSession = sessionsByPane.get(paneKey)
+        if (!providerSession) {
+          return undefined
+        }
+        return {
+          paneKey,
+          tabId: paneKey.split(':')[0]!,
+          worktreeId: 'wt-1',
+          agent: 'claude',
+          providerSession,
+          prompt: '',
+          state: 'done',
+          capturedAt: 1,
+          updatedAt: 1
+        }
+      },
       isAgentTeamsLead: () => false,
       foregroundName: async (id) => front.get(id) ?? null,
       restartRead: 'retry',
-      readForeground: async (id) => front.get(id) === 'claude'
+      readForeground: async (id) => {
+        await onForegroundRead?.(id)
+        return front.get(id) === 'claude'
+      }
     },
     {
       refusalBeforeStop: () => null,
@@ -434,11 +460,14 @@ function claudeSwitchRaceFixture(
           return { ok: false, reason: 'busy' }
         }
         ptys.set(id, { ...current, connected: false })
-        const nextId = `p${++seq}`
-        launches.push(`${active}/${nextSession.providerSession?.id ?? ''}`)
+        const nextId = `p-next-${++seq}`
+        const paneKey = paneKeys.get(id)!
+        const sessionId = nextSession.providerSession?.id ?? ''
+        launches.push(`${active}/${sessionId}`)
         ptys.set(nextId, { ...makePty(nextId), launchAgent: 'claude' })
+        paneKeys.set(nextId, paneKey)
         front.set(nextId, slowShell ? 'bash' : 'claude')
-        during.shift()?.(nextId)
+        during.shift()?.(nextId, sessionId)
         return { ok: true, ptyId: nextId }
       }
     },
@@ -452,33 +481,40 @@ function claudeSwitchRaceFixture(
       tellWindowPaneHeld: () => {}
     }
   )
-  moves.restartedPanes.set('p0', { session, accountId: 'Z' })
-  const pick = (to: string, runningSessions: 'restart' | 'keep' | 'ask' = 'restart') => {
+  for (const [ptyId, paneKey] of paneSpecs) {
+    moves.restartedPanes.set(ptyId, { session: sessionsByPane.get(paneKey)!, accountId: active })
+  }
+  const pick = (
+    to: string,
+    opts?: {
+      runningSessions?: 'restart' | 'keep' | 'ask'
+      target?: { runtime: 'host' } | { runtime: 'wsl'; distro: string }
+    }
+  ) => {
+    const target = opts?.target ?? { runtime: 'host' as const }
     const before = { state: state(), accountId: active }
-    active = to
+    if (target.runtime === 'host') {
+      active = to
+    }
+    const runningSessions =
+      opts && 'runningSessions' in opts ? opts.runningSessions : ('restart' as const)
     return moves.move({
-      target: { runtime: 'host' },
+      target,
       before,
-      after: { state: state(), accountId: to },
+      after: { state: state(), accountId: target.runtime === 'host' ? to : active },
       runningSessions
     })
   }
-  const idle = async () => {
-    for (let i = 0; i < 40; i += 1) {
+  const idle = async (ticks = 60) => {
+    for (let i = 0; i < ticks; i += 1) {
       await new Promise<void>((resolve) => setImmediate(resolve))
     }
   }
-  const close = (ptyId: string) => {
-    const pty = ptys.get(ptyId)
-    if (pty) {
-      ptys.set(ptyId, { ...pty, connected: false })
-    }
-  }
-  return { moves, close, during, launches, pick, idle }
+  return { moves, during, launches, pick, idle }
 }
 
-it('follows overlapping Claude switches past three on a slow shell, stops on Keep, and ends when idle or closed', async () => {
-  const four = claudeSwitchRaceFixture(true)
+it('reaches the last account past three overlapping Claude switches on a slow shell', async () => {
+  const four = claudeSwitchRaceFixture({ slowShell: true })
   four.during.push(
     () => void four.pick('B'),
     () => void four.pick('C'),
@@ -487,30 +523,159 @@ it('follows overlapping Claude switches past three on a slow shell, stops on Kee
   await four.pick('A')
   await four.idle()
   expect(four.launches).toEqual(['A/s1', 'B/s1', 'C/s1', 'D/s1'])
-  expect(four.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p4'])
+  expect(four.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p-next-4'])
+})
 
-  const kept = claudeSwitchRaceFixture(false)
-  kept.during.push(() => void kept.pick('B', 'keep'))
-  await kept.pick('A')
-  await kept.idle()
-  expect(kept.launches).toEqual(['A/s1'])
-  expect(kept.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p1'])
+it('stops retrying when Keep lands during a Claude host restart', async () => {
+  const explicit = claudeSwitchRaceFixture({ slowShell: false })
+  explicit.during.push(() => void explicit.pick('B', { runningSessions: 'keep' }))
+  await explicit.pick('A')
+  await explicit.idle()
+  expect(explicit.launches).toEqual(['A/s1'])
+  expect(explicit.moves.restartedPanes.get('p-next-1')?.accountId).toBeUndefined()
 
-  const unchanged = claudeSwitchRaceFixture(true)
-  await unchanged.pick('A')
-  await unchanged.idle()
-  expect(unchanged.launches).toEqual(['A/s1'])
-  expect(unchanged.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p1'])
+  const fallback = claudeSwitchRaceFixture({ slowShell: false, setting: 'keep' })
+  fallback.during.push(() => void fallback.pick('B', { runningSessions: undefined }))
+  await fallback.pick('A', { runningSessions: 'restart' })
+  await fallback.idle()
+  expect(fallback.launches).toEqual(['A/s1'])
+  expect(fallback.moves.restartedPanes.get('p-next-1')?.accountId).toBeUndefined()
+})
 
-  const closed = claudeSwitchRaceFixture(true)
-  closed.during.push((nextPtyId) => {
-    closed.close(nextPtyId)
-    void closed.pick('B')
+it('leaves waiting terminals and splits where they were after Keep', async () => {
+  const queued = claudeSwitchRaceFixture({
+    slowShell: false,
+    panes: [
+      ['p0', 'tab-1:11111111-1111-4111-8111-111111111101', 's0'],
+      ['p1', 'tab-2:11111111-1111-4111-8111-111111111102', 's1'],
+      ['p2', 'tab-1:11111111-1111-4111-8111-111111111103', 's2']
+    ]
   })
-  await closed.pick('A')
-  await closed.idle()
-  expect(closed.launches).toEqual(['A/s1'])
-  expect(closed.moves.listPanes()).toEqual([])
+  queued.during.push(() => void queued.pick('B', { runningSessions: 'keep' }))
+  await queued.pick('A')
+  await queued.idle()
+  expect(queued.launches).toEqual(['A/s0'])
+  expect(queued.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p1', 'p2', 'p-next-1'])
+
+  let releasePlan!: () => void
+  let paused = false
+  const planning = claudeSwitchRaceFixture({
+    slowShell: false,
+    onForegroundRead: () => {
+      if (paused) {
+        return
+      }
+      paused = true
+      return new Promise<void>((resolve) => {
+        releasePlan = resolve
+      })
+    }
+  })
+  const first = planning.pick('A')
+  await planning.idle(4)
+  const second = planning.pick('B', { runningSessions: 'keep' })
+  releasePlan()
+  await Promise.all([first, second])
+  await planning.idle()
+  expect(planning.launches).toEqual([])
+})
+
+it('ignores WSL and same-account switches when tracking the host Keep choice', async () => {
+  const wslAfterKeep = claudeSwitchRaceFixture({ slowShell: false })
+  wslAfterKeep.during.push(() => {
+    void wslAfterKeep.pick('B', { runningSessions: 'keep' })
+    void wslAfterKeep.pick('C', {
+      runningSessions: 'restart',
+      target: { runtime: 'wsl', distro: 'Ubuntu' }
+    })
+  })
+  await wslAfterKeep.pick('A')
+  await wslAfterKeep.idle()
+  expect(wslAfterKeep.launches).toEqual(['A/s1'])
+
+  const sameAfterKeep = claudeSwitchRaceFixture({ slowShell: false })
+  sameAfterKeep.during.push(() => {
+    void sameAfterKeep.pick('B', { runningSessions: 'keep' })
+    void sameAfterKeep.pick('B', { runningSessions: 'restart' })
+  })
+  await sameAfterKeep.pick('A')
+  await sameAfterKeep.idle()
+  expect(sameAfterKeep.launches).toEqual(['A/s1'])
+
+  const wslKeepAfterRestart = claudeSwitchRaceFixture({ slowShell: false })
+  wslKeepAfterRestart.during.push(() => {
+    void wslKeepAfterRestart.pick('B', { runningSessions: 'restart' })
+    void wslKeepAfterRestart.pick('C', {
+      runningSessions: 'keep',
+      target: { runtime: 'wsl', distro: 'Ubuntu' }
+    })
+  })
+  await wslKeepAfterRestart.pick('A')
+  await wslKeepAfterRestart.idle()
+  expect(wslKeepAfterRestart.launches).toEqual(['A/s1', 'B/s1'])
+
+  const sameKeepAfterRestart = claudeSwitchRaceFixture({ slowShell: false })
+  sameKeepAfterRestart.during.push(() => {
+    void sameKeepAfterRestart.pick('B', { runningSessions: 'restart' })
+    void sameKeepAfterRestart.pick('B', { runningSessions: 'keep' })
+  })
+  await sameKeepAfterRestart.pick('A')
+  await sameKeepAfterRestart.idle()
+  expect(sameKeepAfterRestart.launches).toEqual(['A/s1', 'B/s1'])
+})
+
+it('moves to a later Restart after an intervening Keep', async () => {
+  const midRestart = claudeSwitchRaceFixture({ slowShell: false })
+  midRestart.during.push(() => {
+    void midRestart.pick('B', { runningSessions: 'keep' })
+    void midRestart.pick('C', { runningSessions: 'restart' })
+  })
+  await midRestart.pick('A')
+  await midRestart.idle()
+  expect(midRestart.launches).toEqual(['A/s1', 'C/s1'])
+
+  let releasePlan!: () => void
+  let paused = false
+  const planning = claudeSwitchRaceFixture({
+    slowShell: false,
+    onForegroundRead: () => {
+      if (paused) {
+        return
+      }
+      paused = true
+      return new Promise<void>((resolve) => {
+        releasePlan = resolve
+      })
+    }
+  })
+  const first = planning.pick('A')
+  await planning.idle(4)
+  const second = planning.pick('B', { runningSessions: 'keep' })
+  const third = planning.pick('C', { runningSessions: 'restart' })
+  releasePlan()
+  await Promise.all([first, second, third])
+  await planning.idle()
+  expect(planning.launches).toEqual(['C/s1'])
+})
+
+it('starts waiting Claude terminals no later than on main under 4 and 40 overlapping switches', async () => {
+  for (const count of [4, 40]) {
+    const accounts = ['Z', ...Array.from({ length: count }, (_, i) => `A${i + 1}`)]
+    const race = claudeSwitchRaceFixture({
+      slowShell: true,
+      accounts,
+      panes: [
+        ['p0', 'tab-1:11111111-1111-4111-8111-111111111101', 's0'],
+        ['p1', 'tab-2:11111111-1111-4111-8111-111111111102', 's1']
+      ]
+    })
+    for (let next = 2; next <= count; next += 1) {
+      race.during.push(() => void race.pick(`A${next}`))
+    }
+    await race.pick('A1')
+    await race.idle(120)
+    expect(race.launches.findIndex((entry) => entry.endsWith('/s1'))).toBe(3)
+  }
 })
 
 it.each([
