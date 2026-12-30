@@ -5,10 +5,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import {
-  NO_LINKED_SKILLS,
-  type LinkedSkills
-} from '../../../native-chat/native-chat-skill-roots'
+import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -30,7 +27,7 @@ import {
   type PiSessionlessProbeConnection
 } from './rpc-model-catalog-probe'
 import { readPiRpcCommands } from './rpc-options'
-import { piProbeSkillDirs } from './pi-probe-skill-dirs'
+import { resolvePiProbeSkillDirs } from './pi-probe-skill-dirs'
 
 export type PiAtRestCommandDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
@@ -111,10 +108,15 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
             }
             admitted()
             const tools = piSessionlessToolLimit(version, prefixArgs)
-            const [ownSkills, linked] = await Promise.all([
-              deps.resolveOwnSkills?.(record) ?? Promise.resolve([]),
-              deps.resolveLinkedSkills?.(record) ?? Promise.resolve(NO_LINKED_SKILLS)
-            ])
+            const skillDirs = await resolvePiProbeSkillDirs({
+              resolveOwnSkills: deps.resolveOwnSkills
+                ? () => deps.resolveOwnSkills!(record)
+                : undefined,
+              resolveLinkedSkills: deps.resolveLinkedSkills
+                ? () => deps.resolveLinkedSkills!(record)
+                : undefined,
+              signal
+            })
             const launch = buildPiRpcLaunch({
               command,
               prefixArgs,
@@ -122,7 +124,7 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               ...piRpcSessionlessEnvironment(env),
               fullAccess: true,
               tools,
-              skillDirs: piProbeSkillDirs({ ownSkills, linked })
+              skillDirs
             })
             const result = await runAgentModelCatalogSession(
               () =>

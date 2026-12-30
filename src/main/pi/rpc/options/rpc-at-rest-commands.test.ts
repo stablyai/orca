@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { piProbeSkillDirs } from './pi-probe-skill-dirs'
+import { piProbeSkillDirs, resolvePiProbeSkillDirs } from './pi-probe-skill-dirs'
 
 const linked = (projects: readonly string[], root: string | null) => ({
   root: root ? { skillsRoot: root, pluginDir: root, linksOut: true as const } : null,
@@ -20,5 +20,18 @@ describe('piProbeSkillDirs', () => {
     expect(
       piProbeSkillDirs({ ownSkills: ['/bots/two/skills/beta'], linked: linked([], null) })
     ).toEqual(['/bots/two/skills/beta'])
+  })
+})
+
+describe('resolvePiProbeSkillDirs', () => {
+  it('rejects when the scan signal aborts while a skill resolver is pending', async () => {
+    const controller = new AbortController()
+    const pending = new Promise<string[]>(() => {})
+    const result = resolvePiProbeSkillDirs({
+      resolveOwnSkills: () => pending,
+      signal: controller.signal
+    })
+    controller.abort(new Error('scan cancelled'))
+    await expect(result).rejects.toThrow('scan cancelled')
   })
 })
