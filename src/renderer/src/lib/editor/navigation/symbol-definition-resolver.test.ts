@@ -751,6 +751,8 @@ it('opens the parameter or local variable that a plain name means, not a same-na
     ['a.ts', "import * as opts from './other'\nfunction run(opts: |opts.Node) {}"],
     ['a.ts', "import * as opts from './other'\nfunction run(opts: |opts.sub.Node) {}"],
     ['a.ts', 'const run = function opts(^opts) {\n  return |opts\n}'],
+    ['a.ts', 'const run = function* opts(^opts) {\n  yield |opts\n}'],
+    ['a.ts', 'const run = function ^|opts(opts) {}'],
     ['a.ts', 'function ^|opts(opts) {}'],
     [
       'a.ts',

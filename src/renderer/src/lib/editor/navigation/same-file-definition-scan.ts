@@ -332,8 +332,12 @@ function findLocalBinding(
     return scope !== null && isInScope(scope, user) && isInScope(bindings[0].scope, scope)
   })
   // In `function opts(opts) {}` the parameter hides the expression's own name.
+  const isExpressionName = ({ node }: { node: Node }) =>
+    /^(?:function_expression|generator_function)$/.test(node.parent?.type ?? '')
   const binding =
-    bindings.find(({ node }) => node.parent?.type !== 'function_expression') ?? bindings[0]
+    bindings.find((found) => isExpressionName(found) && found.node.id === user.id) ??
+    bindings.find((found) => !isExpressionName(found)) ??
+    bindings[0]
   return isImported ? null : binding.node
 }
 
