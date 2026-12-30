@@ -438,6 +438,38 @@ it('leaves the editor and the file alone when Discard runs while the formatter d
   }
 })
 
+// Data loss: closing "View all" while the formatter ran dropped the save, and with it the typed text.
+it('writes the formatted text when the tab closes while the formatter runs', async () => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  let finishFormat = (_response: unknown): void => {}
+  const formatText = vi.fn(() => new Promise((resolve) => (finishFormat = resolve)))
+  Object.assign(window.api, { runtime: { call: formatText } })
+  const { settings } = useAppStore.getState()
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/dev'), editorFormatOnSave: true }
+  })
+  try {
+    let isTabOpen = true
+    const section = editedSection(() => {})
+    section.operation!.assertCurrent = () => {
+      if (!isTabOpen) {
+        throw new Error(getOwnerChangedMessage())
+      }
+    }
+    const { result, unmount } = renderSectionSave(() => {}, null, section)
+    const save = result.current.handleSectionSaveRef.current(0)
+    await vi.waitFor(() => expect(formatText).toHaveBeenCalledOnce())
+    isTabOpen = false
+    unmount()
+    finishFormat({ id: '1', ok: true, result: { kind: 'formatted', text: 'formatted\n' } })
+    await save
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('formatted\n')
+  } finally {
+    useAppStore.setState({ settings })
+  }
+})
+
 // Race: the next auto save compared the disk with the text before the last write, so it was refused.
 it('auto saves what was typed while the auto save before it was writing', async () => {
   let finishWrite = (): void => {}

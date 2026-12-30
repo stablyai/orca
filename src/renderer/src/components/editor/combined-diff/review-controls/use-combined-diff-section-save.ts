@@ -149,7 +149,8 @@ export function useCombinedDiffSectionSave({
             typed: content,
             modifiedEditor,
             editorText,
-            assertCurrent: writer.assertCurrent,
+            // Why not the open tab: a save started before it closed still has to reach the disk.
+            assertCurrent: writer.assertAuthorityCurrent,
             isAutoSaveBlocked,
             setSections
           })
