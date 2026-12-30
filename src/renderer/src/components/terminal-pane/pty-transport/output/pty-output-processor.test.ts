@@ -83,6 +83,26 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onData.mock.lastCall?.[1]).not.toHaveProperty('escapeBefore')
   })
 
+  it.each([
+    ['cuts a folder', 'text\x1b]', '7;file://h/new\x07', ['text', '7;file://h/new\x07']],
+    [
+      'joins two status reports',
+      'text\x1b]9999;{"state":"working","prompt":"',
+      'other","agentType":"claude"}\x07end',
+      ['text', 'end']
+    ]
+  ])('never %s with what it held back before a gap', (_what, before, behind, drawn) => {
+    const onAgentStatus = vi.fn()
+    const onData = vi.fn()
+    const processor = createPtyOutputProcessor({ onAgentStatus })
+    processor.processData(before, { onData }, {}, { seq: 100, rawLength: before.length })
+    processor.processData(behind, { onData }, {}, { seq: 200, rawLength: behind.length })
+    processor.flushPendingSideEffects()
+
+    expect(onData.mock.calls.map(([data]) => data)).toEqual(drawn)
+    expect(onAgentStatus).not.toHaveBeenCalled()
+  })
+
   it('keeps the start of an image that replaces output cut inside a status record', () => {
     const { processor, feed } = createWorkingProcessor()
     const image = '\x1b[2J\x1b[3J\x1b[H\x1b]8;;\x1b\\screen'

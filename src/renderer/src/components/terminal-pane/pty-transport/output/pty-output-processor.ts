@@ -226,15 +226,18 @@ export function createPtyOutputProcessor({
     partialEscapeTail = continuesOutput ? before.partialEscapeTail : ''
     titleScanTail = continuesOutput ? before.titleScanTail : ''
     bellDetector = before?.bellDetector ?? createBellDetector()
-    const endsRecord =
-      startSeq > (before?.seq ?? Infinity) &&
-      before?.partialEscapeTail.startsWith(STATUS_RECORD_START) === true &&
-      REST_OF_STATUS_RECORD.test(data)
     if (continuesOutput) {
       processAgentStatusChunk = before.processAgentStatusChunk
-    } else if (endsRecord) {
+    } else if (startSeq > (before?.seq ?? Infinity)) {
+      leaveStatusRecord(before?.partialEscapeTail ?? '', data)
+    }
+  }
+
+  /** Output is missing between `heldBack` and `data`. */
+  function leaveStatusRecord(heldBack: string, data: string): void {
+    processAgentStatusChunk = createAgentStatusOscProcessor()
+    if (heldBack.startsWith(STATUS_RECORD_START) && REST_OF_STATUS_RECORD.test(data)) {
       // The end of a status record must not show, but what is left of it is no report.
-      processAgentStatusChunk = createAgentStatusOscProcessor()
       processAgentStatusChunk(`${STATUS_RECORD_START}!`)
       ignoresOpenStatusRecord = true
     }
@@ -260,7 +263,8 @@ export function createPtyOutputProcessor({
       startSeq >= shown.hiddenEscapeAt
     const followsLostOutput = escapeUnknown && startSeq !== shown.hiddenEscapeAt
     const escapeBefore = partialEscapeTail
-    const followsOutput = startSeq !== undefined && startSeq === outputSeq
+    const lastSeq = outputSeq
+    const followsOutput = startSeq !== undefined && startSeq === lastSeq
     if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
       outputBeforeImage ??= {
         seq: outputSeq,
@@ -309,6 +313,9 @@ export function createPtyOutputProcessor({
     }
     if (options.snapshotSeq !== undefined) {
       imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
+    }
+    if (!shown && startSeq !== undefined && startSeq > (lastSeq ?? Infinity)) {
+      leaveStatusRecord(processAgentStatusChunk.heldBack(), data)
     }
     if (ignoresOpenStatusRecord) {
       const rest = REST_OF_STATUS_RECORD.exec(data)
