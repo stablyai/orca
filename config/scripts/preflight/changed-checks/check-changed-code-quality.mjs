@@ -5,8 +5,9 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
   createFileCache,
-  isDesignSystemFile,
+  DESIGN_SYSTEM_CONFIG,
   REACT_DOCTOR_CONFIG,
+  selectDesignSystemFiles,
   selectReactDoctorFiles
 } from './changed-code-quality-scan-files.mjs'
 import { VENDORED_SOURCE_PREFIXES } from '../../static-analysis/repository-layout/vendored-source.mjs'
@@ -82,9 +83,8 @@ export const OXLINT_SCANS = [
   {
     // The design-system config enables rules only for non-test renderer TSX files.
     label: 'design system',
-    matches: (files) => files.some(isDesignSystemFile),
-    selectFiles: (files) => files.filter(isDesignSystemFile),
-    args: ['--config', 'config/oxlint-design-system.json']
+    selectFiles: selectDesignSystemFiles,
+    args: ['--config', DESIGN_SYSTEM_CONFIG]
   }
 ]
 
@@ -555,9 +555,6 @@ export function main(
   )
 
   for (const scan of OXLINT_SCANS) {
-    if (scan.matches && !scan.matches(files)) {
-      continue
-    }
     const scanFiles = scan.selectFiles ? scan.selectFiles(files, { root, sourceByFile }) : files
     if (scanFiles.length === 0) {
       continue

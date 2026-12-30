@@ -3,6 +3,7 @@ import path from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 
 export const REACT_DOCTOR_CONFIG = 'config/oxlint-react-doctor.json'
+export const DESIGN_SYSTEM_CONFIG = 'config/oxlint-design-system.json'
 const ANY_DISABLE_DIRECTIVE_PATTERN = /(?:oxlint|eslint)-disable/
 
 function isRuleEnabled(severity) {
@@ -20,7 +21,7 @@ function readReactDoctorDisabledPrefixes(root) {
   const enabledRules = Object.entries(config?.rules ?? {})
     .filter(([, severity]) => isRuleEnabled(severity))
     .map(([rule]) => rule)
-  if (enabledRules.length === 0) {
+  if (enabledRules.length === 0 || Object.values(config.categories ?? {}).some(isRuleEnabled)) {
     return []
   }
   const prefixes = []
@@ -35,7 +36,8 @@ function readReactDoctorDisabledPrefixes(root) {
     }
     for (const pattern of override.files ?? []) {
       const match = /^\*\*\/([^/*][^*]*)\/\*\*$/.exec(pattern)
-      if (match) {
+      // Oxlint matches files beside its config relative to that directory, so **/config/** misses them.
+      if (match && match[1] !== path.posix.dirname(REACT_DOCTOR_CONFIG)) {
         prefixes.push(`${match[1]}/`)
       }
     }
@@ -61,10 +63,30 @@ export function selectReactDoctorFiles(files, { root, sourceByFile } = {}) {
   })
 }
 
-const DESIGN_SYSTEM_RENDERER_TSX = /(?:^|\/)src\/renderer\/.+\.tsx$/
+const DESIGN_SYSTEM_RENDERER_TSX = /(?:^|\/)src\/renderer\/.+\.tsx$/s
 
-export function isDesignSystemFile(file) {
+function isDesignSystemFile(file) {
   return DESIGN_SYSTEM_RENDERER_TSX.test(file) && !file.endsWith('.test.tsx')
+}
+
+// Any other config shape scans every file, so a new glob or rule cannot be skipped silently.
+function lintsOnlyRendererTsx(config) {
+  const [renderer, tests, ...others] = config.overrides ?? []
+  return (
+    others.length === 0 &&
+    ![config.rules, config.categories].some((group) =>
+      Object.values(group ?? {}).some(isRuleEnabled)
+    ) &&
+    String(renderer?.files) === '**/src/renderer/**/*.tsx' &&
+    String(tests?.files) === '**/*.test.tsx' &&
+    Object.keys(renderer.rules).every((rule) => !isRuleEnabled(tests.rules[rule])) &&
+    !Object.values(tests.rules).some(isRuleEnabled)
+  )
+}
+
+export function selectDesignSystemFiles(files, { root }) {
+  const config = parseJsonc(readFileSync(path.join(root, DESIGN_SYSTEM_CONFIG), 'utf8'))
+  return lintsOnlyRendererTsx(config) ? files.filter(isDesignSystemFile) : files
 }
 
 export function createFileCache() {
