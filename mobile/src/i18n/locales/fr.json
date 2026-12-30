@@ -6305,7 +6305,7 @@
       "stageAll": "Tout indexer",
       "mergedCleanly": "Fusionnés sans conflit",
       "unstageAll": "Tout désindexer",
-      "onThisBranch": "Sur cette branche",
+      "onThisBranchHeading": "Sur cette branche",
       "versusBase": "par rapport à {{base}}"
     },
     "diff": {

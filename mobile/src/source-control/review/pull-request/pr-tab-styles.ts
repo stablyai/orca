@@ -32,6 +32,8 @@ export const prTabStylesSheet = themedStyleSheet((colors) => ({
   additions: { color: colors.gitDecorationAdded },
   deletions: { color: colors.gitDecorationDeleted },
   descriptionHeader: {
+    // Over the text under it, which Edit's tap area reaches into.
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

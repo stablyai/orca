@@ -136,7 +136,7 @@ export function MobileSourceControlFileList({
   const compare = state.branchCompareResult
   if (state.shouldShowBranchCompareSection) {
     const ready = state.branchCompareState.kind === 'ready' && compare?.summary.status === 'ready'
-    const onThisBranch = t('sourceControl.fileList.onThisBranch', 'On this branch')
+    const onThisBranch = t('sourceControl.fileList.onThisBranchHeading', 'On this branch')
     sections.push({
       key: 'committed',
       title: ready ? `${onThisBranch} ${state.branchEntries.length}` : onThisBranch,

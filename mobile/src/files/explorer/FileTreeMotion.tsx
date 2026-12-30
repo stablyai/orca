@@ -26,7 +26,8 @@ const FOLD_CLOSE_MS = 200
 const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, easing: EASE_OUT_CSS } as const
 
 type RowElements = Map<string, HTMLElement>
-type SeenRow = { node: HTMLElement; top: number; height: number; opacity: number }
+/** `top` is where it is drawn, `rest` where it is going. */
+type SeenRow = { node: HTMLElement; top: number; rest: number; height: number; opacity: number }
 /** The rows as last painted: every one's place in the tree, and where the drawn ones were. */
 type Before = { order: ReadonlyMap<string, number>; rows: ReadonlyMap<string, SeenRow> }
 type MovingRow = { node: HTMLElement; from: number; top: number; height: number }
@@ -87,13 +88,19 @@ export class FileTreeMotion extends Component<Props> {
   private readonly ghosts = new Map<string, HTMLElement>()
   private frame: HTMLElement | null = null
   private before: Before | null = null
+  /** Watches the list grow towards `pendingScroll`. */
+  private growth: ResizeObserver | null = null
   /** The scroll to come back to, until the list is long enough for it or a finger takes over. */
   private pendingScroll = fileTreePlace(this.props.scope).scrollTop
 
   componentDidMount() {
     this.restoreScroll()
-    // The list knows how tall the rows it has not drawn are once it has measured the first ones.
-    requestAnimationFrame(this.restoreScroll)
+    const content = this.content()
+    if (this.pendingScroll !== 0 && content) {
+      // The list knows how tall the rows it has not drawn are once it has measured the first ones.
+      this.growth = new ResizeObserver(this.restoreScroll)
+      this.growth.observe(content)
+    }
   }
 
   getSnapshotBeforeUpdate(previous: Props): null {
@@ -116,7 +123,7 @@ export class FileTreeMotion extends Component<Props> {
 
   componentWillUnmount() {
     this.before = null
-    this.pendingScroll = 0
+    this.endRestore()
     this.stop()
   }
 
@@ -132,10 +139,10 @@ export class FileTreeMotion extends Component<Props> {
 
   private readonly setFrame = (node: unknown) => {
     this.frame?.removeEventListener('scroll', this.onScroll, { capture: true })
-    this.frame?.removeEventListener('pointerdown', this.onPointerDown, { capture: true })
+    this.frame?.removeEventListener('pointerdown', this.endRestore, { capture: true })
     this.frame = node instanceof HTMLElement ? node : null
     this.frame?.addEventListener('scroll', this.onScroll, { capture: true, passive: true })
-    this.frame?.addEventListener('pointerdown', this.onPointerDown, {
+    this.frame?.addEventListener('pointerdown', this.endRestore, {
       capture: true,
       passive: true
     })
@@ -147,8 +154,10 @@ export class FileTreeMotion extends Component<Props> {
     }
   }
 
-  private readonly onPointerDown = () => {
+  private readonly endRestore = () => {
     this.pendingScroll = 0
+    this.growth?.disconnect()
+    this.growth = null
   }
 
   private readonly restoreScroll = () => {
@@ -158,7 +167,7 @@ export class FileTreeMotion extends Component<Props> {
     }
     scroller.scrollTop = this.pendingScroll
     if (scroller.scrollTop >= this.pendingScroll - 1) {
-      this.pendingScroll = 0
+      this.endRestore()
     }
   }
 
@@ -169,13 +178,15 @@ export class FileTreeMotion extends Component<Props> {
   }
 
   private capture(rows: readonly FileExplorerRow[]): Before | null {
-    if (this.pendingScroll !== 0) {
+    const content = this.content()
+    if (this.pendingScroll !== 0 || !content) {
       return null
     }
+    const contentTop = content.getBoundingClientRect().top
     const seen = [...this.ghosts, ...this.elements].map(([id, node]): [string, SeenRow] => {
       const { top, height } = node.getBoundingClientRect()
       const opacity = this.running.has(node) ? Number(getComputedStyle(node).opacity) : 1
-      return [id, { node, top, height, opacity }]
+      return [id, { node, top, rest: contentTop + node.offsetTop, height, opacity }]
     })
     return { order: orderOf(rows), rows: new Map(seen) }
   }
@@ -215,21 +226,23 @@ export class FileTreeMotion extends Component<Props> {
       moving.push({ node, from, top, height })
     }
     if (!this.props.reduceMotion) {
-      for (const [id, { node, top: from, height, opacity }] of before.rows) {
+      for (const [id, { node, top: from, rest, height, opacity }] of before.rows) {
         if (this.elements.has(id) || !crosses(from, from + height)) {
           continue
         }
         const was = before.order.get(id)
         const index = order.get(id)
-        // Pushed past what the list draws, it still covers the files on its way out.
-        const pushed = index !== undefined && was !== undefined
-        const top = pushed ? from + (index - was) * height : from
-        this.addGhost(content, id, node, top - contentTop, pushed)
-        if (pushed) {
-          moving.push({ node, from, top, height })
-        } else {
+        if (index === undefined || was === undefined) {
           leaving = true
+          this.addGhost(content, id, node, from - contentTop, false)
           this.run(node, [{ opacity }, { opacity: 0 }], FADE)
+          continue
+        }
+        // Pushed past what the list draws, it still covers the files on its way out.
+        const top = rest + (index - was) * height
+        if (Math.abs(from - top) >= 1) {
+          this.addGhost(content, id, node, top - contentTop, true)
+          moving.push({ node, from, top, height })
         }
       }
       const duration = leaving && arriving.length === 0 ? FOLD_CLOSE_MS : CONTENT_RESIZE_MS

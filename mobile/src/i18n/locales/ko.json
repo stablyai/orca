@@ -6148,7 +6148,7 @@
       "stageAll": "모두 스테이징",
       "mergedCleanly": "충돌 없이 병합됨",
       "unstageAll": "모두 언스테이징",
-      "onThisBranch": "이 브랜치의 변경 사항",
+      "onThisBranchHeading": "이 브랜치의 변경 사항",
       "versusBase": "{{base}} 대비"
     },
     "diff": {

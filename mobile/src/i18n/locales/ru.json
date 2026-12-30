@@ -6389,7 +6389,7 @@
       "stageAll": "Добавить все в индекс",
       "mergedCleanly": "Слито без конфликтов",
       "unstageAll": "Убрать все из индекса",
-      "onThisBranch": "В этой ветке",
+      "onThisBranchHeading": "В этой ветке",
       "versusBase": "относительно {{base}}"
     },
     "diff": {

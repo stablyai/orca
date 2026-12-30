@@ -58,6 +58,11 @@ function withSymlinkDirMoved(
   )
 }
 
+/** The links opened in `scope`: those held, or what its last visit left while another scope's are. */
+function openedIn(held: { scope: string; paths: Set<string> }, scope: string): Set<string> {
+  return held.scope === scope ? held.paths : fileTreePlace(scope).openedLinks
+}
+
 /** Resolves tapped symlink rows via `files.stat` so folder symlinks expand instead of failing file preview. */
 export function useMobileFileExplorerSymlinks(args: {
   scope: string
@@ -99,10 +104,7 @@ export function useMobileFileExplorerSymlinks(args: {
     (from: string, to: string | null) => {
       tapSeqRef.current += 1
       setScopedOpened((previous) => {
-        if (previous.scope !== scope || previous.paths.size === 0) {
-          return previous
-        }
-        const next = withSymlinkDirMoved(previous.paths, from, to)
+        const next = withSymlinkDirMoved(openedIn(previous, scope), from, to)
         return next ? { scope, paths: next } : previous
       })
     },
@@ -139,8 +141,7 @@ export function useMobileFileExplorerSymlinks(args: {
               triggerSelection()
             }
             setScopedOpened((previous) => {
-              const current =
-                previous.scope === sentScope ? previous.paths : fileTreePlace(sentScope).openedLinks
+              const current = openedIn(previous, sentScope)
               if (current.has(node.relativePath)) {
                 return previous
               }
@@ -165,10 +166,7 @@ export function useMobileFileExplorerSymlinks(args: {
           }
           // Target is no longer a directory: drop any remembered override (and descendants) before previewing.
           setScopedOpened((previous) => {
-            if (previous.scope !== sentScope || previous.paths.size === 0) {
-              return previous
-            }
-            const next = withSymlinkDirMoved(previous.paths, node.relativePath, null)
+            const next = withSymlinkDirMoved(openedIn(previous, sentScope), node.relativePath, null)
             return next ? { scope: sentScope, paths: next } : previous
           })
           handlersRef.current.previewFile(node.relativePath, node.name)

@@ -313,9 +313,11 @@ export function MobileSourceControlPanel({
       <MobileStateView
         loading
         title={
-          activeTab === 'pr'
-            ? t('components.prSidebar.loading', 'Loading pull request…')
-            : t('sourceControl.panel.loading', 'Loading changes…')
+          activeTab !== 'pr'
+            ? t('sourceControl.panel.loading', 'Loading changes…')
+            : prController.prSidebarProvider === 'gitlab'
+              ? t('components.prSidebar.loadingMr', 'Loading merge request…')
+              : t('components.prSidebar.loading', 'Loading pull request…')
         }
       />
     ) : screenState.kind === 'unavailable' ? (
