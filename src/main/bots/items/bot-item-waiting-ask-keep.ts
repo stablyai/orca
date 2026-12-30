@@ -22,6 +22,7 @@ import {
   type BotItemActor
 } from '../../../shared/bots/items/bot-items'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemBotActor, BotItemSetInput } from './bot-items-input'
 import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
@@ -106,23 +107,48 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
   return rows.map(eventRecordOf)
 }
 
+/** An asker but for the name, and for `relayed`, which every answer's mail sets. */
+const askerRights = (one: BotRequestAsker) =>
+  one.kind === 'person'
+    ? [one.source, one.userId, one.workspaceId, one.role, one.viaAccount, one.placeKind, one.asked]
+    : one.kind
+
+/** Never for somebody Orca can't name, or an ask from before it kept whom one was for. */
+const askedForSame = (earlier: unknown, now: readonly BotRequestAsker[] = []): boolean =>
+  Array.isArray(earlier) &&
+  now.length > 0 &&
+  now.every(({ kind }) => kind !== 'unknown') &&
+  JSON.stringify(earlier.map(askerRights)) === JSON.stringify(now.map(askerRights))
+
 /** `ask` led by the waiting ask's unanswered questions, as they were asked; one it asks again is asked
- *  once. Refused unless both asks show, and take their answers, in the same place. */
+ *  once. Refused unless both asks are for the same people in the same way, and show, and take their answers,
+ *  in the same place. */
 export function askWithUnanswered(
   db: SyncDatabase,
   uid: string,
   ask: BotItemAsk,
-  place: Pick<BotItemSetInput, 'askedInConversation' | 'suppressSlackOriginCard'>,
+  place: Pick<BotItemSetInput, 'askedFor' | 'askedInConversation' | 'suppressSlackOriginCard'>,
   actor: BotItemBotActor
 ): BotItemAsk {
   const events = itemEventRecords(db, uid).map(eventViewOf)
   const waiting = botItemWaitingAsk({ status: 'working' }, events)
   const earlier = events.find((event) => event.id === waiting?.askId)
-  const asked = new Set(ask.questions.map((question) => question.prompt))
-  const kept = (botItemAskOf(earlier?.data ?? {})?.questions ?? []).filter(
-    (question, index) => waiting?.answers[index] === null && !asked.has(question.prompt)
+  const unanswered = (botItemAskOf(earlier?.data ?? {})?.questions ?? []).filter(
+    (_, index) => waiting?.answers[index] === null
   )
-  if (!earlier || kept.length === 0) {
+  if (!earlier || unanswered.length === 0) {
+    return ask
+  }
+  // One ask names its people for all its answers. First, as the other refusal says to drop the flag.
+  if (!askedForSame(earlier.data.askedFor, place.askedFor)) {
+    throw new BotItemError(
+      'invalid_argument',
+      '--keep-unanswered was refused and the item was not changed. Orca has no record that its unanswered questions and this turn are for the same people, with the same details (such as role, linked account and where they asked). Wait until those questions are answered, then ask the new one. Without --keep-unanswered the new question replaces them, and any you ask again count as asked for the people this turn is for.'
+    )
+  }
+  const asked = new Set(ask.questions.map((question) => question.prompt))
+  const kept = unanswered.filter((question) => !asked.has(question.prompt))
+  if (kept.length === 0) {
     return ask
   }
   const samePlace =

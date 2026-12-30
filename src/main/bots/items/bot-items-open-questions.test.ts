@@ -93,6 +93,11 @@ function item(path = ':memory:') {
   return { store, uid, ask, comment, view, lastComment }
 }
 
+const OWNERS = [{ kind: 'owner' as const }]
+const inSlack = (userId: string, role: 'owner' | 'member', name?: string) => [
+  { kind: 'person' as const, source: 'slack' as const, userId, name, workspaceId: 'T1', role }
+]
+
 it('carries the unanswered questions, as asked, into a later set that keeps them', () => {
   const { store, uid, ask, comment, view, lastComment } = item()
   const go = {
@@ -103,13 +108,19 @@ it('carries the unanswered questions, as asked, into a later set that keeps them
   }
   const merge = { prompt: MERGE, options: [{ label: 'Yes' }] }
   const hosts = { prompt: HOSTS, options: [] }
-  store.set(uid, { status: 'needs_you', ask: { questions: [hosts, go] } }, AGENT, NOW)
+  const askFirst = { status: 'needs_you' as const, ask: { questions: [hosts, go] } }
+  store.set(uid, { ...askFirst, askedFor: OWNERS }, AGENT, NOW)
   const first = store.get(uid)!.questionEvent!
   comment(`${HOSTS} → Yes`, first)
   const askToo = (question: typeof merge) =>
     store.set(
       uid,
-      { status: 'needs_you', ask: { questions: [question] }, keepUnanswered: true },
+      {
+        status: 'needs_you',
+        ask: { questions: [question] },
+        askedFor: OWNERS,
+        keepUnanswered: true
+      },
       AGENT,
       NOW
     )
@@ -127,9 +138,10 @@ it('carries the unanswered questions, as asked, into a later set that keeps them
   expect(lastComment().data.ask).toMatchObject({ questions: [{ prompt: HOSTS }] })
 })
 
-const asks = (prompt: string) => ({
+const asks = (...prompts: string[]) => ({
   status: 'needs_you' as const,
-  ask: { questions: [{ prompt, options: [] }] }
+  ask: { questions: prompts.map((prompt) => ({ prompt, options: [] })) },
+  askedFor: OWNERS
 })
 const IN_THREAD = { askedInConversation: 'thread' }
 const PRIVATE = { suppressSlackOriginCard: true as const }
@@ -162,19 +174,38 @@ it('keeps questions within one conversation, also after a /clear gave it a new s
   })
 })
 
-it('writes nothing when the unanswered and the new questions together pass the limit', () => {
-  const { store, uid, ask, view } = item()
-  const first = ask([HOSTS, GO, MERGE])
-  const before = store.events(uid, 0, 200)
-  const questions = ['A?', 'B?', 'C?'].map((prompt) => ({ prompt, options: [] }))
+// Else an answer starts work with the rights of someone its question was never asked for.
+it.each([
+  ['someone else', inSlack('U_DANA', 'member'), GO],
+  ['someone else, and are asked again', inSlack('U_DANA', 'member'), HOSTS],
+  ['the owner in Slack, not in Orca', inSlack('U_OWNER', 'owner'), GO],
+  ["somebody Orca can't name", [{ kind: 'unknown' as const, notOwner: true as const }], GO],
+  ['nobody Orca kept', undefined, GO]
+])('writes nothing when the unanswered questions were asked for %s', (_, askedFor, later) => {
+  const { store, uid } = item()
+  store.set(uid, { ...asks(HOSTS), askedFor }, AGENT, NOW)
+  const before = [store.events(uid, 0, 200), store.get(uid)]
   expect(() =>
-    store.set(
-      uid,
-      { title: 'New title', status: 'needs_you', ask: { questions }, keepUnanswered: true },
-      AGENT,
-      NOW
-    )
-  ).toThrow(/up to 5/)
+    store.set(uid, { ...asks(later), title: 'New title', keepUnanswered: true }, AGENT, NOW)
+  ).toThrow(/no record that .* are for the same people/)
+  expect([store.events(uid, 0, 200), store.get(uid)]).toEqual(before)
+})
+
+it('keeps questions asked for one person, also under another name', () => {
+  const { store, uid, lastComment } = item()
+  store.set(uid, { ...asks(HOSTS), askedFor: inSlack('U_DANA', 'member') }, AGENT, NOW)
+  const renamed = { askedFor: inSlack('U_DANA', 'member', 'Dana') }
+  store.set(uid, { ...asks(GO), ...renamed, keepUnanswered: true }, AGENT, NOW)
+  expect(lastComment().data.ask).toMatchObject({ questions: [{ prompt: HOSTS }, { prompt: GO }] })
+})
+
+it('writes nothing when the unanswered and the new questions together pass the limit', () => {
+  const { store, uid, view } = item()
+  store.set(uid, asks(HOSTS, GO, MERGE), AGENT, NOW)
+  const first = store.get(uid)!.questionEvent!
+  const before = store.events(uid, 0, 200)
+  const later = { ...asks('A?', 'B?', 'C?'), title: 'New title', keepUnanswered: true }
+  expect(() => store.set(uid, later, AGENT, NOW)).toThrow(/up to 5/)
   expect(store.events(uid, 0, 200)).toEqual(before)
   expect(store.get(uid)?.title).toBe('Ship it')
   expect(view().replyingTo).toMatchObject({ eventId: botItemEventId(first), line: HOSTS })
