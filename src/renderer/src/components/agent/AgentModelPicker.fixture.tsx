@@ -50,8 +50,10 @@ function entry(
     label,
     rows: [
       surfaces.includes('chat')
-        ? { kind: 'chat', agent }
-        : { kind: noChat ? 'cli' : 'terminal', agent },
+        ? ({ kind: 'chat', agent } as const)
+        : noChat
+          ? ({ kind: 'cli', agent } as const)
+          : ({ kind: 'terminal', agent } as const),
       ...(noChat ? [{ kind: 'chat-unavailable' as const, agent, reason: noChat }] : [])
     ],
     surfaces,
@@ -76,7 +78,7 @@ const CLAUDE = models(
     ['claude-fable-5-1', 'Fable 5.1']
   ],
   LEVELS,
-  { supportsFastMode: true, chatEfforts: ULTRACODE }
+  { supportsFastMode: true, chatEfforts: ULTRACODE, ultracodeAtAnyLevel: true }
 )
 const CODEX = models(
   [
@@ -186,6 +188,7 @@ function Picker({
       label: name,
       icon: <Bot className="size-4" />,
       searchDetail: 'Bot',
+      bot: { runsOn: index % 2 ? 'GPT-6.1-Sol' : 'Opus 5.6' },
       leading: index < 2,
       searchOnly: index >= 2 && pick.bot !== name,
       checked: pick.bot === name,
@@ -207,8 +210,7 @@ function Picker({
             refresh: async () => []
           }
         }}
-        inline="chip"
-        variant="switcher"
+        chip
         entries={entries}
         agent={pick.agent}
         value={pick.draft}
@@ -346,7 +348,8 @@ export const moreModels = defineFixture({
   render: () => <Picker />,
   interact: async () => {
     await open()
-    await clickRow('More models')
+    document.querySelector<HTMLElement>('[data-jump="more:claude"]')?.click()
+    await settle()
   }
 })
 export const picked = defineFixture({

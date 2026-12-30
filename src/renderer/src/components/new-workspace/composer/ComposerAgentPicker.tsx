@@ -9,6 +9,8 @@ import {
   type AgentPickerChoice
 } from '@/components/agent/agent-picker-search-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
 import { useTranslate } from '@/i18n/use-translate'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
@@ -17,7 +19,7 @@ const loading = { state: 'loading', placeholderCount: 2 } as const
 const terminalIcon = <Terminal className="size-3" />
 const NO_CONTACTS: readonly AgentPickerChoice[] = []
 
-/** The create form's agent field: `inline` for the start page's prompt box. */
+/** The create form's agent field: `chip` for the start page's prompt box. */
 export function ComposerAgentPicker({
   quickAgent,
   agentSurfaceRows,
@@ -37,7 +39,7 @@ export function ComposerAgentPicker({
   stepEffortRef,
   contacts = NO_CONTACTS,
   contact,
-  inline = false
+  chip = false
 }: Pick<
   NewWorkspaceComposerCardProps,
   | 'quickAgent'
@@ -62,11 +64,9 @@ export function ComposerAgentPicker({
     contacts?: readonly AgentPickerChoice[]
     /** The picked one, shown in place of the agent. */
     contact?: { name: string; picture: React.ReactNode }
-  } & Pick<
-    ComponentProps<typeof AgentLaunchPicker>,
-    'inline' | 'stepEffortRef'
-  >): React.JSX.Element {
+  } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'chip' | 'stepEffortRef'>): React.JSX.Element {
   const t = useTranslate()
+  const draftScope = useAgentPickerDraftScope(agentSurfaceRows?.contextKey)
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
@@ -133,15 +133,17 @@ export function ComposerAgentPicker({
   const pick = useLatestHandler<
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
-  >((agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry))
+  >((agent, picked, entry) => {
+    const draft = chip && picked && entry ? withShownTerminalEffort(entry, picked) : picked
+    onQuickAgentChange(agent, draft?.surface, draft, entry)
+  })
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
+      draftScope={draftScope}
       disabled={disabled}
-      inline={inline}
-      modelPicker={inline === 'chip'}
+      chip={chip}
       agentsLoading={pending && agentSurfaceRows !== undefined}
-      seedSource={inline === 'chip' ? 'chat' : 'configured'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
       effort={modelPill?.effort}
@@ -154,18 +156,18 @@ export function ComposerAgentPicker({
       getPendingEntries={pending ? getPendingEntries : undefined}
       setupDisabled={agentSetupDisabled}
       // The start page's button is a menu; its own Send and the task box create.
-      onTriggerEnter={createDisabled || inline === 'chip' ? undefined : create}
+      onTriggerEnter={createDisabled || chip ? undefined : create}
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}
-      triggerIcon={contact?.picture ?? (inline && quickAgent === null ? terminalIcon : undefined)}
+      triggerIcon={contact?.picture ?? (chip && quickAgent === null ? terminalIcon : undefined)}
       choices={choices}
       onCloseAutoFocus={onPicked ? close : undefined}
       onSelectBlankTerminal={blank}
       onPick={pick}
     />
   )
-  return inline ? (
+  return chip ? (
     <div ref={field} className="flex min-w-0">
       {picker}
     </div>

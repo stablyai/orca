@@ -17,7 +17,8 @@ import { installSetWindowSelectionSync } from '@/app-shell/window-ownership/set-
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import {
   installBotOpenRoutingListener,
-  installWindowOwnershipAgentLaunchListener
+  installWindowOwnershipAgentLaunchListener,
+  installWindowOwnershipNotesSendListener
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
 import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -84,6 +85,8 @@ import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-cat
 import { registerWorkspaceShortcutIpcBridge } from '@/app-shell/app-commands/workspace-shortcut-ipc-bridge'
 import { registerZoomIpcBridge } from '@/app-shell/ipc-events/native-app/zoom-ipc-bridge'
 import { registerWslAccountNoticeIpcBridge } from '@/runtime/hosts/wsl/wsl-account-notice-ipc-bridge'
+import { hasNoOwnProjectInWslDistro } from '@/components/wsl-move/wsl-own-distro-projects'
+import { setNoOwnWslProjectCheck } from '@/runtime/errors/wsl-bridge-offline-refusal-text'
 import { registerWslHostIpcBridge } from '@/runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 
@@ -189,6 +192,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     startBotItemMarkHostSync()
   )
   registerBackgroundWorktreeRemovalBridge(unsubs)
+  setNoOwnWslProjectCheck((distro) => hasNoOwnProjectInWslDistro(useAppStore.getState(), distro))
   if (
     window.api.platform?.get?.().platform === 'win32' ||
     window.api.runtimeEnvironments?.wslHosts !== undefined
@@ -222,6 +226,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
+  installWindowOwnershipNotesSendListener(unsubs)
   installEditorOpensFromOtherWindows(unsubs, useAppStore.getState)
   registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
 
@@ -236,7 +241,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerSessionTabIpcBridge(unsubs)
   registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)
   registerUpdaterStatusIpcBridge(unsubs)
-  registerBrowserStateIpcBridge(unsubs, isRuntimeEnvironmentActive)
+  registerBrowserStateIpcBridge(unsubs)
   registerContentCreationIpcBridge(unsubs, isRuntimeEnvironmentActive)
   registerBrowserRequestIpcBridge(unsubs)
   signalBrowserTabRequestsReadyAfterRestore(unsubs)
@@ -248,10 +253,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
-  const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
-    unsubs,
-    isRuntimeEnvironmentActive
-  )
+  const disposeMobileDriverHydration = registerMobileDriverIpcBridge(unsubs)
 
   return () => {
     agentStatusBridge.disposeAsyncState()

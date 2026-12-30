@@ -74,6 +74,7 @@ export type ParentPrChecksRow = {
   summary: string
   detailNames: string[]
   checks: PRCheckDetail[]
+  checksRead: boolean
   isRefreshing: boolean
   hasLinkedReview: boolean
 }

@@ -18,7 +18,10 @@ import {
 import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
-import type { PluginPolicySource } from '../activation/plugin-activation-policy'
+import {
+  livePluginActivationState,
+  type PluginPolicySource
+} from '../activation/plugin-activation-policy'
 import {
   installCatalogReleaseWithApproval,
   readApprovedPredecessor,
@@ -158,7 +161,11 @@ export async function settlePluginCliCandidate(
   const { service, applyConsent } = deps
   const { pluginKey } = candidate
   const previous = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey] ?? null
-  const predecessor = readApprovedPredecessor(service.options, service.findValidPlugin(pluginKey))
+  const discovered = service.findValidPlugin(pluginKey)
+  const predecessor = readApprovedPredecessor(service.options, discovered)
+  const approvedDevCopy =
+    discovered?.isDev === true &&
+    livePluginActivationState(service.options, discovered) === 'approved'
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
   const growth = predecessor ? await readPreviewAccessGrowth(predecessor, candidate) : null
   const keepsApproval =
@@ -223,6 +230,7 @@ export async function settlePluginCliCandidate(
     contentHash: outcome.contentHash,
     resolvedCommit: outcome.resolvedCommit,
     approval,
+    ...(approvedDevCopy ? { approvedDevCopy } : {}),
     source: candidate.source
   }
 }

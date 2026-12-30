@@ -2,11 +2,9 @@ import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useCallback } from 'react'
-import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
-  githubProjectCommentUpdate,
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
@@ -18,24 +16,16 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
-    isProjectRowOpen,
-    patchOpenProjectRowDetail,
-    projectEditingCommentDraft,
     projectMutating,
     reportProjectRowError,
     setGithubProjectTable,
-    setProjectEditingCommentDraft,
-    setProjectEditingCommentId,
     setProjectMutating,
     setProjectRowDetailError,
     setProjectRowItem
   } = model
   const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const mutateProjectRowIssueOrPr = useCallback(
-    async (
-      row: GitHubProjectRow,
-      updates: { title?: string; body?: string; state?: 'open' | 'closed' }
-    ): Promise<void> => {
+    async (row: GitHubProjectRow, updates: { state: 'open' | 'closed' }): Promise<void> => {
       if (!client || projectMutating) {
         return
       }
@@ -50,7 +40,9 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
         )
         return
       }
-      const syncTaskLists = captureProjectBoardTaskSync()
+      const repo = findProjectRowRepo(row, activeGitHubProjectHost)
+      const task = projectRowTaskItem(row, repo, type, activeGitHubProjectHost)
+      const syncTaskLists = captureProjectBoardTaskSync(task, repo?.id)
       setProjectMutating(true)
       try {
         // Keep host selection on each typed provider send; source checks verify Project calls route to their owning host.
@@ -93,12 +85,6 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
         const stateChanged =
           (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
           (updates.state === 'open' && priorState === 'CLOSED')
-        const task = projectRowTaskItem(
-          row,
-          findProjectRowRepo(row, activeGitHubProjectHost),
-          type,
-          activeGitHubProjectHost
-        )
         syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
@@ -108,11 +94,7 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
             ...current,
             content: {
               ...current.content,
-              ...(updates.title !== undefined ? { title: updates.title } : {}),
-              ...(updates.body !== undefined ? { body: updates.body } : {}),
-              ...(updates.state !== undefined
-                ? { state: updates.state === 'closed' ? 'CLOSED' : 'OPEN' }
-                : {})
+              state: updates.state === 'closed' ? 'CLOSED' : 'OPEN'
             }
           }
         })
@@ -126,11 +108,7 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
                         ...candidate,
                         content: {
                           ...candidate.content,
-                          ...(updates.title !== undefined ? { title: updates.title } : {}),
-                          ...(updates.body !== undefined ? { body: updates.body } : {}),
-                          ...(updates.state !== undefined
-                            ? { state: updates.state === 'closed' ? 'CLOSED' : 'OPEN' }
-                            : {})
+                          state: updates.state === 'closed' ? 'CLOSED' : 'OPEN'
                         }
                       }
                     : candidate
@@ -138,9 +116,6 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
               }
             : table
         )
-        if (updates.body !== undefined) {
-          patchOpenProjectRowDetail(row, (detail) => ({ ...detail, body: updates.body ?? '' }))
-        }
       } catch (err) {
         triggerError()
         reportProjectRowError(
@@ -164,73 +139,5 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
 
   const post = useProjectRowCommentPost(model)
 
-  const updateProjectRowComment = useCallback(
-    async (row: GitHubProjectRow, comment: DetailComment): Promise<void> => {
-      if (!client || projectMutating) {
-        return
-      }
-      const slug = splitRepositorySlug(row.content.repository)
-      const commentId = Number(comment.id)
-      const body = projectEditingCommentDraft.trim()
-      if (!slug || !Number.isInteger(commentId) || commentId <= 0 || !body) {
-        setProjectRowDetailError(
-          translate(
-            'tasks.projectBoard.commentNotEditableOnMobile',
-            'This project comment cannot be edited from mobile.'
-          )
-        )
-        return
-      }
-      setProjectMutating(true)
-      setProjectRowDetailError('')
-      try {
-        const reply = await githubProjectCommentUpdate.request(
-          client,
-          {
-            owner: slug.owner,
-            repo: slug.repo,
-            host: activeGitHubProjectHost,
-            commentId,
-            body
-          },
-          { timeoutMs: 30_000 }
-        )
-        const result = githubProjectCommentUpdate.interpret(reply)
-        if (result.ok === false) {
-          throw new Error(
-            typeof result.error === 'string'
-              ? result.error
-              : (result.error?.message ??
-                  translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment'))
-          )
-        }
-        patchOpenProjectRowDetail(row, (detail) => ({
-          ...detail,
-          comments: detail.comments.map((candidate) =>
-            Number(candidate.id) === commentId ? { ...candidate, body } : candidate
-          )
-        }))
-        if (isProjectRowOpen(row)) {
-          setProjectEditingCommentId(null)
-          setProjectEditingCommentDraft('')
-        }
-      } catch (err) {
-        triggerError()
-        reportProjectRowError(
-          row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment')
-        )
-      } finally {
-        setProjectMutating(false)
-      }
-    },
-    [activeGitHubProjectHost, client, projectEditingCommentDraft, projectMutating]
-  )
-  return {
-    mutateProjectRowIssueOrPr,
-    ...post,
-    updateProjectRowComment
-  }
+  return { mutateProjectRowIssueOrPr, ...post }
 }

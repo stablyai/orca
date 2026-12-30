@@ -196,18 +196,7 @@ function InstallSlotCollapse({
     return () => window.clearTimeout(timer)
   }, [closing])
   return (
-    <div
-      className="min-h-0 shrink bg-chat-pane"
-      onAnimationEnd={
-        closing
-          ? (event) => {
-              if (event.animationName === 'collapsible-up') {
-                onCloseEnd()
-              }
-            }
-          : undefined
-      }
-    >
+    <div className="min-h-0 shrink bg-chat-pane">
       <CollapsePresence value={ready ? active : null}>
         {(shown) => (
           <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">

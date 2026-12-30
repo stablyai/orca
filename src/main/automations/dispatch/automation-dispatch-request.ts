@@ -1,4 +1,8 @@
-import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
+import {
+  botAutomationPrecheckEnv,
+  type BotPrecheckHomeOf,
+  type BotPrecheckRefusal
+} from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -32,6 +36,7 @@ import {
   isOrcadFencedAutomation,
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
+import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
@@ -196,6 +201,13 @@ export async function requestAutomationDispatch(
       dispatcher: async (request) => {
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()
+        // The chat can hit a limit or a card while the precheck runs.
+        if (
+          run.trigger === 'scheduled' &&
+          (await earlierRunWaitsInChat(ctx.store, automation, launchTarget))
+        ) {
+          throw new AutomationDispatchRefusedError(automationRunFailure('earlierRunQueued'))
+        }
         if (readRun().status !== 'dispatching') {
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'
@@ -260,7 +272,8 @@ export async function runAutomationRequestPrecheck(
   runId: string,
   resolveTarget: (automation: Automation) => AutomationRunTargetResult,
   signal: AbortSignal,
-  botPrecheckHomeOf?: BotPrecheckHomeOf
+  botPrecheckHomeOf?: BotPrecheckHomeOf,
+  botPrecheckRefusal?: BotPrecheckRefusal
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -276,6 +289,11 @@ export async function runAutomationRequestPrecheck(
   const target = resolveTarget(automation)
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
+  }
+  const refusal =
+    automation.bot && 'bot' in target && botPrecheckRefusal?.(target.bot, automation.bot)
+  if (refusal) {
+    return failedPrecheckResult(automation.precheck, Date.now(), refusal)
   }
   // cmd.exe cannot start in a UNC folder and silently runs in C:\Windows instead.
   const localCwd =

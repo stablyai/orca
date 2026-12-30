@@ -50,7 +50,7 @@ export function findModuleQualifier(
   // A local variable or parameter that shares the module's name hides it, unless the import sits further in.
   return importScope &&
     (isPython || namespaceSpecifier) &&
-    !findNameBindings(sourceText, name, qualifier).some((node) => isInScope(importScope, node))
+    !findNameBindings(sourceText, name, qualifier).some(({ node }) => isInScope(importScope, node))
     ? {
         name,
         importStatementsText: imports.map((statement) => statement.text).join('\n'),
