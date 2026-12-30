@@ -13,6 +13,7 @@ const Attachment = lazyZodSchema(() =>
 export const GmailDraftParams = lazyZodSchema(() =>
   z.object({
     ...GoogleCallParams,
+    from: z.string().trim().min(1).max(512).optional(),
     to: People,
     cc: People,
     bcc: People,
