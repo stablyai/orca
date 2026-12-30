@@ -15,7 +15,11 @@ import {
 
 const POLL_MS = 2_000
 
-export function useResourceShownMachine(open: boolean, resourceViewActive: boolean) {
+export function useResourceShownMachine(
+  open: boolean,
+  resourceViewActive: boolean,
+  machineOpened: boolean
+) {
   const usageMachine = useUsageMachine(open)
   const shownHost = parseExecutionHostId(usageMachine.shownHostId)
   // SSH workspaces run through this computer's relay, so they show this computer.
@@ -28,13 +32,18 @@ export function useResourceShownMachine(open: boolean, resourceViewActive: boole
         : { ...usageMachine, shownHostId: LOCAL_EXECUTION_HOST_ID, shownLabel: localLabel },
     [usageMachine, serverEnvironmentId, localLabel]
   )
-  const server = useRuntimeHostResources(resourceViewActive, serverEnvironmentId, POLL_MS)
+  const showsMachineList = machine.hasOtherMachines && !machineOpened
+  // The list reads its own light samples, so a machine's processes are swept only once it is opened.
+  const machineViewActive = resourceViewActive && !showsMachineList
+  const server = useRuntimeHostResources(machineViewActive, serverEnvironmentId, POLL_MS)
   const t = useTranslate()
   const serverProblem =
     server.result && server.result.status !== 'sampled' ? server.result.status : null
   const value0 = machine.shownLabel ?? serverEnvironmentId ?? ''
   return {
     machine,
+    showsMachineList,
+    machineViewActive,
     localLabel,
     serverEnvironmentId,
     serverHostId: serverEnvironmentId ? toRuntimeExecutionHostId(serverEnvironmentId) : null,

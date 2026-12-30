@@ -1,6 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Activity, BrushCleaning, Terminal } from 'lucide-react'
-import React from 'react'
+import React, { useState } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from '../pty/ResourcePtyPanel'
 import type { useResourceUsageStatusController } from '../use-resource-usage-status-controller'
@@ -13,6 +13,7 @@ import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
 import { OrphanTerminalsBanner, ResourceUsageCleanupPanel } from './resource-usage-cleanup-panel'
 import { HostRecoveryBlock } from './resource-usage-host-notice-row'
 import { LocalOnlyGate } from './resource-usage-machine-scope'
+import { OpenedMachineBar, ResourceMachines } from '../machines/ResourceMachines'
 import { UsageMachineSwitcher } from '../../usage/UsageMachineSwitcher'
 
 export { ResourceUsageDialogs } from './ResourceUsageDialogs'
@@ -66,6 +67,13 @@ export function ResourceUsagePopoverPanel({
     endingOrphans,
     openSpaceResults
   } = controller
+  const listShown = controller.selectedTab === 'resources' && controller.showsMachineList
+  // Focus follows a move between the list and a machine, but never the popover's opening.
+  const [navigated, setNavigated] = useState(false)
+  const showMachine = (opened: boolean): void => {
+    setNavigated(true)
+    controller.setMachineOpened(opened)
+  }
 
   return (
     <Tabs
@@ -118,11 +126,14 @@ export function ResourceUsagePopoverPanel({
             {renderResourceUsagePopoverHeaderActions(
               {
                 daemonActions,
-                beforeMenu: controller.machine.hasOtherMachines && (
-                  <UsageMachineSwitcher machine={controller.machine} iconOnly />
-                ),
+                // Resources moves between machines through its list.
+                beforeMenu: controller.machine.hasOtherMachines &&
+                  controller.selectedTab !== 'resources' && (
+                    <UsageMachineSwitcher machine={controller.machine} iconOnly />
+                  ),
                 serverShown: serverEnvironmentId !== null,
                 stale:
+                  !listShown &&
                   (controller.selectedTab === 'resources' ||
                     controller.selectedTab === 'cleanup') &&
                   !daemonUnreachable &&
@@ -131,15 +142,17 @@ export function ResourceUsagePopoverPanel({
                   controller.resourcesObservedAt === null
                     ? null
                     : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
-                onRefresh: serverEnvironmentId
-                  ? controller.selectedTab === 'resources'
-                    ? controller.refreshResources
-                    : undefined
-                  : controller.selectedTab === 'ptys'
-                    ? () => void controller.localPtyInventory.refreshSessions()
-                    : controller.selectedTab === 'cleanup'
-                      ? controller.refreshCleanupSessions
-                      : controller.refreshResources
+                onRefresh: listShown
+                  ? undefined
+                  : serverEnvironmentId
+                    ? controller.selectedTab === 'resources'
+                      ? controller.refreshResources
+                      : undefined
+                    : controller.selectedTab === 'ptys'
+                      ? () => void controller.localPtyInventory.refreshSessions()
+                      : controller.selectedTab === 'cleanup'
+                        ? controller.refreshCleanupSessions
+                        : controller.refreshResources
               },
               t
             )}
@@ -149,70 +162,88 @@ export function ResourceUsagePopoverPanel({
           value="resources"
           className="flex min-h-0 flex-col data-[state=inactive]:hidden"
         >
-          {controller.actionError && (
-            <p role="alert" className="px-3 py-2 text-xs text-destructive">
-              {controller.actionError}
-            </p>
-          )}
-          {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-          {(ownerSplit || serverProblem) && (
-            <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-              {renderResourceUsageSummary(
+          {controller.showsMachineList ? (
+            <ResourceMachines
+              active={controller.resourceViewActive}
+              shownHostId={controller.machine.shownHostId}
+              focusShown={navigated}
+              onOpenMachine={() => showMachine(true)}
+            />
+          ) : (
+            <>
+              {controller.machine.hasOtherMachines && (
+                <OpenedMachineBar
+                  label={controller.machine.shownLabel ?? serverEnvironmentId ?? ''}
+                  autoFocus={navigated}
+                  onBack={() => showMachine(false)}
+                />
+              )}
+              {controller.actionError && (
+                <p role="alert" className="px-3 py-2 text-xs text-destructive">
+                  {controller.actionError}
+                </p>
+              )}
+              {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
+              {(ownerSplit || serverProblem) && (
+                <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
+                  {renderResourceUsageSummary(
+                    {
+                      ownerSplit,
+                      hostTotalMemory: resourceSnapshot?.host.totalMemory,
+                      commitBadgeLabel,
+                      commitToneClass,
+                      agentsUnknown: controller.agentsUnknown,
+                      unknownReason: controller.serverUnknownReason
+                    },
+                    t
+                  )}
+                </div>
+              )}
+              <OrphanTerminalsBanner
+                orphanCount={orphanCount}
+                endingOrphans={endingOrphans}
+                onEndOrphans={handleKillOrphans}
+                onOpenCleanup={() => controller.setSelectedTab('cleanup')}
+                t={t}
+              />
+              {renderResourceUsagePopoverBody(
                 {
-                  ownerSplit,
-                  hostTotalMemory: resourceSnapshot?.host.totalMemory,
-                  commitBadgeLabel,
-                  commitToneClass,
-                  agentsUnknown: controller.agentsUnknown,
-                  unknownReason: controller.serverUnknownReason
+                  setPopoverBodyNode,
+                  unifiedRepos,
+                  teammateRows,
+                  resourceSnapshot,
+                  memoryUnavailable,
+                  sortOption,
+                  setSortOption,
+                  memoryMetricCopy,
+                  collapsedRepos,
+                  toggleRepo,
+                  collapsedWorktrees,
+                  activeWorktreeId,
+                  toggleWorktree,
+                  navigateToWorktree,
+                  navigateToTab,
+                  openChat,
+                  sharedAgentUsage,
+                  deleteWorktree,
+                  handleKillSession,
+                  appCollapsed,
+                  setAppCollapsed,
+                  daemonUnreachable,
+                  hostRecovery:
+                    serverEnvironmentId && serverProblem ? (
+                      <HostRecoveryBlock
+                        problem={serverProblem}
+                        environmentId={serverEnvironmentId}
+                        hostLabel={controller.machine.shownLabel ?? serverEnvironmentId}
+                        onLeave={() => setOpen(false)}
+                        onReconnected={controller.refreshResources}
+                      />
+                    ) : null
                 },
                 t
               )}
-            </div>
-          )}
-          <OrphanTerminalsBanner
-            orphanCount={orphanCount}
-            endingOrphans={endingOrphans}
-            onEndOrphans={handleKillOrphans}
-            onOpenCleanup={() => controller.setSelectedTab('cleanup')}
-            t={t}
-          />
-          {renderResourceUsagePopoverBody(
-            {
-              setPopoverBodyNode,
-              unifiedRepos,
-              teammateRows,
-              resourceSnapshot,
-              memoryUnavailable,
-              sortOption,
-              setSortOption,
-              memoryMetricCopy,
-              collapsedRepos,
-              toggleRepo,
-              collapsedWorktrees,
-              activeWorktreeId,
-              toggleWorktree,
-              navigateToWorktree,
-              navigateToTab,
-              openChat,
-              sharedAgentUsage,
-              deleteWorktree,
-              handleKillSession,
-              appCollapsed,
-              setAppCollapsed,
-              daemonUnreachable,
-              hostRecovery:
-                serverEnvironmentId && serverProblem ? (
-                  <HostRecoveryBlock
-                    problem={serverProblem}
-                    environmentId={serverEnvironmentId}
-                    hostLabel={controller.machine.shownLabel ?? serverEnvironmentId}
-                    onLeave={() => setOpen(false)}
-                    onReconnected={controller.refreshResources}
-                  />
-                ) : null
-            },
-            t
+            </>
           )}
         </TabsContent>
         <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
