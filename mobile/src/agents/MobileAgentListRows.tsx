@@ -15,6 +15,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -117,8 +118,7 @@ export function MobileAgentListRows(props: {
   return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
 }
 
-// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
-export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
+type AgentListRowProps = {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
@@ -136,7 +136,18 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   feedLead?: FeedRowLead
   /** A Threads row names it under its text. */
   project?: ActivityProject
-}) {
+}
+
+// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
+export const MobileAgentListRow = memo(function MobileAgentListRow(props: AgentListRowProps) {
+  return (
+    <RowBoundary of={[props.row]}>
+      <AgentListRowContent {...props} />
+    </RowBoundary>
+  )
+}, areStructurallyEqual)
+
+function AgentListRowContent(props: AgentListRowProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
@@ -384,7 +395,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       }}
     </RowSwipe>
   )
-}, areStructurallyEqual)
+}
 
 /** On Threads a thread's row swipes to Snooze and Done; every other row keeps Read and Clear. */
 function RowSwipe(props: {

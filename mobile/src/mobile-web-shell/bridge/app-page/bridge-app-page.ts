@@ -109,7 +109,7 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('set-language'), value: z.string().min(1).max(16) }),
   z.strictObject({ action: z.literal('retry-credential-cleanup') }),
-  // Something on this screen is dragged sideways, so only a swipe from the edge may go back.
+  // Only apps up to 0.0.89 act on it; later ones always go back from the edge alone.
   z.strictObject({ action: z.literal('back-from-edge-only'), on: z.boolean() }),
   z.strictObject({ action: z.literal('notification-permission'), request: z.boolean() }),
   z.strictObject({

@@ -54,6 +54,13 @@ const baseStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary,
     fontSize: 15
   },
+  workLiveRegion: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0
+  },
   syncText: {
     marginLeft: 'auto',
     color: colors.textSecondary,
@@ -90,9 +97,9 @@ const baseStylesSheet = themedStyleSheet((colors) => ({
   feedbackError: {
     color: colors.statusRed
   },
-  // About six lines; a long hook log scrolls here instead of pushing the files away.
+  // A plain line and about six of Git's; a long hook log scrolls here instead of pushing the files away.
   feedbackScroll: {
-    maxHeight: 116,
+    maxHeight: 142,
     flexGrow: 0
   }
 }))
