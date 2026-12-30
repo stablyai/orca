@@ -38,15 +38,9 @@ export function ClaudeUsageLoadingState({
 
       <div className={`grid gap-3 ${summaryGridClassName}`}>
         {Array.from({ length: summaryCardCount }, (_, index) => (
-          <div
-            key={index}
-            className="flex items-center gap-3 rounded-lg border border-border/50 bg-card/60 px-4 py-3"
-          >
-            <div className="size-9 shrink-0 animate-pulse rounded-md bg-muted/60 motion-reduce:animate-none" />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="h-5 w-20 animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
-              <div className="h-3.5 w-24 animate-pulse rounded bg-muted/50 motion-reduce:animate-none" />
-            </div>
+          <div key={index} className="space-y-3 rounded-lg border border-border/60 bg-card/40 p-4">
+            <div className="h-3 w-24 animate-pulse rounded bg-muted/70" />
+            <div className="h-7 w-20 animate-pulse rounded bg-muted/60" />
           </div>
         ))}
       </div>

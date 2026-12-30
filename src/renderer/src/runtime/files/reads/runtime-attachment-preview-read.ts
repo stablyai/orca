@@ -1,11 +1,9 @@
-import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../shared/agent-session/agent-session-attachments'
 import { AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { readAttachmentBase64InRanges } from '../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { IMAGE_FILE_MIME_TYPES } from '../../../../../shared/file-preview/image-mime-types'
 import { filePreviewExtension } from '../../../../../shared/file-preview/file-preview-kind'
-import type { AttachmentTextChunk } from '#shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import { readChatImageInPieces, type ChatImageRead } from './runtime-chat-image-pieces'
 import { assertStillWanted, type RendererRuntimeFilePreviewResult } from './runtime-paged-file-read'
@@ -39,7 +37,7 @@ export async function readRuntimeAttachmentPreview(
       maxBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
       readPiece: async (offset, wanted) => {
         const length = Math.min(wanted, MAX_FILE_RANGE_READ_BYTES)
-        const piece = await callRuntimeRpc<AttachmentTextChunk>(
+        const piece = await callRuntimeRpc(
           target,
           'agentSessionAttachment.readTextChunk',
           { path, offset, length, expectedSnapshot },
@@ -54,12 +52,7 @@ export async function readRuntimeAttachmentPreview(
     }
   }
   try {
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(
-      target,
-      'agentSessionAttachment.read',
-      { path },
-      options
-    )
+    return await callRuntimeRpc(target, 'agentSessionAttachment.read', { path }, options)
   } catch (error) {
     if (
       !(error instanceof RuntimeRpcCallError && error.message === 'file_too_large') ||

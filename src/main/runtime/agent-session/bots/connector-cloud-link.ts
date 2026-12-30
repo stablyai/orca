@@ -1,6 +1,7 @@
 import { cloudTriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { botsCloudClient } from '../../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
+import { CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE } from '#shared/connector-cloud-features'
 import type { ConnectorCloudFeature } from '#shared/connectors/connector-cloud-contract'
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 
@@ -8,7 +9,7 @@ import type { RuntimeCommands } from '../../construction/runtime-commands-contra
 export class ConnectorCloudLink {
   private cloud: ConnectorCloud | null = null
 
-  constructor(private readonly automation: () => RuntimeCommands['automation']) {}
+  constructor(private readonly automation: () => RuntimeCommands['automationController']) {}
 
   current(): ConnectorCloud | null {
     return this.cloud
@@ -30,7 +31,8 @@ export class ConnectorCloudLink {
       workflows: takes('triggers.workflows'),
       ciFinished: takes('triggers.ci_finished'),
       except: takes('triggers.except'),
-      project: takes('triggers.project')
+      project: takes('triggers.project'),
+      teams: cloud?.cloudFeatures()?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? false
     })
   }
 }
