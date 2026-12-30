@@ -4,6 +4,10 @@ import type {
   BrowserAgentViewportEvent
 } from '#shared/browser/automation/browser-agent-activity-contract'
 import type { DesktopBrowserBridgeHostNotice } from '#shared/browser/client-hosting/desktop-browser-bridge-host-control-contract'
+import type {
+  BrowserAgentPreviewCaptureArgs,
+  BrowserAgentPreviewFrame
+} from '#shared/browser/automation/browser-agent-preview-contract'
 import type { BrowserScreencastHostViewportEvent } from '#shared/browser/runtime/runtime-browser-screencast-contracts'
 
 /** window.api.browser members through which main shows an agent driving a page. */
@@ -15,6 +19,10 @@ export type BrowserAgentPresenceApi = {
   agentInputFocusGuardReady: (token: string, composing: boolean) => void
   /** Main marks the pages an agent drives; the tab strip badges them. */
   onAgentActivity: (callback: (data: BrowserAgentActivityEvent) => void) => () => void
+  /** A downscaled still of a page an agent drives now; null when it is idle or not this window's. */
+  captureAgentPreview?: (
+    args: BrowserAgentPreviewCaptureArgs
+  ) => Promise<BrowserAgentPreviewFrame | null>
   /** Main shows the agent's pointer before its input; `agentCursorArrived` answers awaited moves. */
   onAgentCursor: (callback: (data: BrowserAgentCursorEvent) => void) => () => void
   agentCursorArrived: (sequence: number) => void
