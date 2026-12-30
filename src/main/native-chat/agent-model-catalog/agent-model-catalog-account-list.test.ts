@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import { readClaudeCatalogObservation } from '../../claude/model-catalog/claude-model-catalog-observation'
+import { acpModelCatalogStampWithConfig } from '../../acp/discovery/acp-model-catalog-input-stamp'
+import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
 import { seedAccountList } from './agent-model-catalog-account-list'
 import { createAgentModelCatalogService } from './agent-model-catalog-service'
 import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service-contract'
@@ -144,6 +146,12 @@ it.each([
     readers: [undefined, '/workspace'],
     runs: ['', '/workspace'],
     answers: [{ origin: 'unknown', listingInProgress: true }, { models: [{ id: 'folder-model' }] }]
+  },
+  {
+    order: 'folder, then a chat in the home folder',
+    readers: ['/workspace', '/test-home'],
+    runs: ['/workspace'],
+    answers: [{ models: [{ id: 'folder-model' }] }, { models: [{ id: 'folder-model' }] }]
   }
 ])('gives a folder reader its own list and lets an account reader join it: $order', async (row) => {
   const store = new AgentModelCatalogStore()
@@ -166,9 +174,13 @@ it.each([
       kilo: Object.assign(async () => list(''), {
         resolve: async (_home: unknown, folder: string) => ({
           identity: folder,
-          inputStamp: folder ? 'workspace' : 'account',
-          alternateInputStamp: folder ? 'account' : 'workspace',
-          ...(folder ? {} : { joinsFolderListing: true as const }),
+          ...(await acpModelCatalogStampWithConfig(KILO_LAUNCH_SPEC, {
+            command: '/test-home/kilo',
+            prefixArgs: [],
+            env: {},
+            homePath: '/test-home',
+            workspace: folder
+          })),
           run: () => list(folder)
         })
       })

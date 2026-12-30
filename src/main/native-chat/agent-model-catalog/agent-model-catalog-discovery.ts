@@ -33,7 +33,7 @@ export type AgentModelCatalogResolvedProbe = {
   alternateInputStamp?: string
   /** The only folder whose chats get this stamp; absent when every folder shares it. */
   stampFolder?: string
-  /** Names no folder, so a running folder listing under the alternate stamp also answers it. */
+  /** Names no folder or the home folder, so a running folder listing under the alternate stamp also answers it. */
   joinsFolderListing?: true
   /** Adds the models this program can run but doesn't list; never saved. */
   withPublished?: (listed: AgentModelCatalogSuccess['models']) => AgentModelCatalogSuccess['models']

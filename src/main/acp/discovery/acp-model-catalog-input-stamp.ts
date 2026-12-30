@@ -97,7 +97,7 @@ export async function acpModelCatalogStampWithConfig(
     inputStamp,
     alternateInputStamp,
     ...(followsFolder ? { stampFolder: workspace } : {}),
-    ...(workspace === '' ? { joinsFolderListing: true } : {}),
+    ...(workspace === '' || workspace === homePath ? { joinsFolderListing: true } : {}),
     configInput: {
       env,
       homePath,
