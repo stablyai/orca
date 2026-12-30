@@ -46,8 +46,8 @@ Every job counts, except one that ends without a finished counted round for a re
 When a client confirms output too slowly, the server drops held text and sends a screen image. The flag must not cause more of that.
 
 - Edge: at the end of each round, 40 blocks. In a block each build prints 10 MB while the client stands still at 6 MB, for the same time in all builds. `off` alone moves that time for the next block, 10 ms down after a drop and 10 ms up otherwise, so it drops about half the time on every machine. The six orders take turns. Number: share of floods with a drop per round, `on` minus `off`, in percentage points, mean and 95% t interval over all rounds.
-- Control: `same` inside ±7 points and `off` between 30 and 70%, otherwise NO ANSWER.
-- LOSS if the lower end is above 0. Passed if not and the upper end is at most +7 points. Otherwise NO ANSWER, run once more like the other numbers.
+- Control: `same` inside ±10 points and `off` between 30 and 70%, otherwise NO ANSWER.
+- LOSS if the lower end is above 0. Passed if not and the upper end is at most +10 points. Otherwise NO ANSWER, run once more like the other numbers.
 - Without a pause: rounds with a drop per build, warm-up included, over the whole row set. LOSS if so many or more in `on` had a chance below 2.5% with all builds equal.
 - A LOSS in either means the PR doesn't merge.
 
@@ -68,5 +68,7 @@ The self-update check first failed because its folder lacked the command that ma
 Its job `linux 4` ended in the uncounted warm-up with the PR build, waiting 180 s for an end mark. Very likely the mark came in a screen image, which the client didn't search: a client that pauses 300 ms at 6 of 10 MB caused this every time, on main and on the PR (run 52687475533). Not proven for this job, and not shown to be independent of the flag.
 
 The other 11 jobs are void too: their files don't say whether text was dropped, and a drop would shorten a flood time unseen. No result of any of them was read. The lead decided this and the repeat of the whole run. The client now finds the mark in images, counts bytes and frames, and records server log and process state when a wait runs out.
+
+A dry run of main alone (52691129285, not counted) saw every forced drop and wrote the record of a wait that ran out. `off` dropped half the time at pauses of about 175 ms (Linux), 200 ms (Windows) and 240 ms (Windows over SSH); 10 points there are about 5 to 7 ms of pause. The two copies of main differed by up to 25 points in single rounds, so 48 rounds give about ±5 to 6. The limit of 10 points comes from that.
 
 The section on dropped text, the order and the rule for broken jobs were added before the repeat. Nothing else changed.

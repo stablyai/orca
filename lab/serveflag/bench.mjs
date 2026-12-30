@@ -92,7 +92,7 @@ async function output(x, mb) {
   return { mb, ms, cpu: cpu(x.pid) - c0, ...seen(x.t1) }
 }
 
-const seen = (t) => ({ dropped: t.dropped(), where: t.where, ...t.seen })
+const seen = (t) => structuredClone({ dropped: t.dropped(), where: t.where, ...t.seen })
 
 /** Waits for text or an image with the mark. If neither comes, records what the server is doing. */
 async function endMark(x, t, mark, ms) {

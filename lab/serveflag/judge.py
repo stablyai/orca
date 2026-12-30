@@ -5,7 +5,7 @@ from collections import defaultdict
 
 TRIAL = '--trial' in sys.argv
 name, want, *files = [a for a in sys.argv[1:] if not a.startswith('--')]
-LIMIT = 7  # percentage points
+LIMIT = 10  # percentage points
 T = {1: 12.706, 2: 4.303, 4: 2.776, 9: 2.262, 11: 2.201, 23: 2.069, 29: 2.045, 39: 2.023, 47: 2.012, 59: 2.001, 79: 1.990, 95: 1.985}
 
 

@@ -134,6 +134,7 @@ export async function connect(ready, data) {
       /** Counts what arrives from now on. Dropped output shows as an image with this reason. */
       s.count = () => {
         s.seen = { bytes: 0, frames: {}, reasons: [], errors: [] }
+        s.where = null
       }
       s.dropped = () => s.seen.reasons.includes('ack-pending-overflow')
       s.type = (t) => send(7, id, C.encodeTerminalStreamText(t))
