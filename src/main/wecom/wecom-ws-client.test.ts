@@ -266,6 +266,20 @@ describe('WeComWsClient against FakeWeComServer', () => {
     expect(server.commands('aibot_respond_msg')).toHaveLength(1)
   })
 
+  it('rejects a reply already queued when its callback times out', async () => {
+    const server = await startServer()
+    const client = connect(server, BOT_ID, { limits: { ...limits, replyAckTimeoutMs: 30 } })
+    await client.start()
+    server.pauseAcks()
+    const body = { msgtype: 'stream', stream: { id: 's1', content: 'x', finish: false } }
+    const first = client.reply('cb_queue', body)
+    const queued = client.reply('cb_queue', body)
+    await expect(first).rejects.toThrow('wecom_ack_timeout')
+    await expect(queued).rejects.toThrow('wecom_callback_invalid')
+    // The queued frame was never sent, so a proactive fallback cannot duplicate it.
+    expect(server.commands('aibot_respond_msg')).toHaveLength(1)
+  })
+
   it('drops a socket that stops answering pings and connects again', async () => {
     const server = await startServer()
     const states: string[] = []

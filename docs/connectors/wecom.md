@@ -124,7 +124,7 @@ So pairing is manual:
    - A non-zero `errcode`: nothing is saved and the card shows **Bot ID or Secret refused**, with the `errmsg` text.
    - The socket cannot be opened: nothing is saved, and the card says WeCom could not be reached.
 5. The same dialog's **Reconnect** replaces the Secret for an existing link when it was regenerated in the console. A refused replacement restores the previous Secret and its connection; if saving the bot-record link fails, the new credential and socket are rolled back (to the previous installation when there was one).
-6. `bots.wecom.connect` calls for one Bot ID are serialized, so two overlapping setups cannot both claim it. A bot record holds at most `BOT_MAX_CONNECTOR_WORKSPACES` WeCom links; the ninth is refused before the socket opens, because the record schema would otherwise drop every link on the next load. Teammates may connect a new link for the shared bot, but their `bots.wecom.state` reads only that bot and never its pairing code.
+6. `bots.wecom.connect`, `retry` and `disconnect` calls for one Bot ID are serialized, so two overlapping setups cannot both claim it. A bot record holds at most `BOT_MAX_CONNECTOR_WORKSPACES` WeCom links; the ninth is refused before the socket opens and again as the record edit is made, because the record schema would otherwise drop every link on the next load. Teammates may connect a new link for the shared bot, but their `bots.wecom.state`, `connect` and `retry` answers never carry its pairing code. A workspace teammate's `connect` re-checks full access at the save point and closes the opened socket if access ended during the subscribe.
 
 The owner pairs with a code, as Feishu/Lark does and as the two earlier WeCom pull requests (#68701, #70945) proposed: while the bot has no owner, its state shows a six-digit code and the owner sends `pair <code>` to the bot in a **direct message**. The first message a stranger happens to send can never make them the owner. Until someone pairs, the bot answers nobody. The code lasts an hour, at most three are minted per hour, and it accepts at most ten guesses, five per sender. The owner is recorded on the link and is the only one who can ask until more people are added under **Who can ask**. A group message never pairs.
 
@@ -168,7 +168,7 @@ WeCom closes a callback if the bot has not replied within 5 seconds. An agent tu
 - A frame's `content` may be at most 20480 bytes of UTF-8 (from the SDK types). Longer text is split across several streams.
 - Progress coalesces behind an in-flight frame: only the newest update is sent after the throttle interval, and a failed background send closes that stream so later text takes the proactive path.
 - Multipart progress is keyed by answer identity, so two answers in the same conversation never share a sent-part counter. A wake received during a drain causes another journal read, and queued words are drained before files are uploaded.
-- User-visible reply lines (pairing confirmation, recovery and unsupported notices) are resolved from intent-named localization IDs in the host's UI language; a headless host sends the English fallback.
+- User-visible reply lines (pairing confirmation, recovery and unsupported notices) are resolved from literal intent-named localization IDs in the host's UI language, with their English defaults synchronized into `en.json`; a headless host sends the English fallback.
 
 ### The 6-minute limit and the async fallback
 

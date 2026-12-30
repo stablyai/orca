@@ -193,17 +193,26 @@ export class WeComHostService {
     })
     this.cache.set(saved.wecomBotId, saved)
     try {
-      await this.deps.updateBot(saved.botId, (existing) => ({
-        wecomBots: [
-          ...(existing.wecomBots ?? []).filter((link) => link.wecomBotId !== saved.wecomBotId),
-          {
-            wecomBotId: saved.wecomBotId,
-            ...(saved.ownerWeComUserId ? { ownerWeComUserId: saved.ownerWeComUserId } : {})
-          }
-        ]
-      }))
+      await this.deps.updateBot(saved.botId, (existing) => {
+        const others = (existing.wecomBots ?? []).filter(
+          (link) => link.wecomBotId !== saved.wecomBotId
+        )
+        // Asked as the edit is made: another setup may have committed its link since the early check.
+        if (others.length >= BOT_MAX_CONNECTOR_WORKSPACES) {
+          throw new Error(WECOM_CONNECT_ERRORS.tooManyLinks)
+        }
+        return {
+          wecomBots: [
+            ...others,
+            {
+              wecomBotId: saved.wecomBotId,
+              ...(saved.ownerWeComUserId ? { ownerWeComUserId: saved.ownerWeComUserId } : {})
+            }
+          ]
+        }
+      })
     } catch (error) {
-      await this.rollbackSave(saved.wecomBotId, previous)
+      await this.rollbackSave(saved.wecomBotId, previous, saved)
       throw error
     }
     this.deps.onStateChanged?.()
@@ -213,13 +222,21 @@ export class WeComHostService {
   /** A setup whose link never landed leaves no unlinked installation. */
   private async rollbackSave(
     wecomBotId: string,
-    previous: WeComBotCredential | null
+    previous: WeComBotCredential | null,
+    saved: WeComBotCredential
   ): Promise<void> {
+    // Only this operation's own installation may be restored, and never after shutdown.
+    if (this.closed || this.cache.get(wecomBotId) !== saved) {
+      return
+    }
     if (!previous) {
       await this.disconnectBot(wecomBotId, { deleteCredentials: true })
       return
     }
     await this.credentialStore.saveBot(previous).catch(() => undefined)
+    if (this.closed || this.cache.get(wecomBotId) !== saved) {
+      return
+    }
     this.cache.set(wecomBotId, previous)
     this.replies.bind(wecomBotId, previous.installationId)
     await this.wsManager.connectBot({ wecomBotId, secret: previous.secret }).catch(() => undefined)

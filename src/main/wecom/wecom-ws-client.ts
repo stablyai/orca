@@ -96,10 +96,12 @@ export class WeComWsClient {
 
   /** Replies to the callback `reqId`; frames for one callback are sent one at a time. */
   reply(reqId: string, body: unknown): Promise<WeComFrame & { errcode: number }> {
-    if (this.invalidCallbacks.has(reqId)) {
-      return Promise.reject(new Error('wecom_callback_invalid'))
-    }
-    return this.serialized(reqId, () => this.request(WECOM_MSG_COMMAND, reqId, body))
+    return this.serialized(reqId, () =>
+      // Recheck at execution time: a reply queued behind a timed-out frame must not be sent.
+      this.invalidCallbacks.has(reqId)
+        ? Promise.reject(new Error('wecom_callback_invalid'))
+        : this.request(WECOM_MSG_COMMAND, reqId, body)
+    )
   }
 
   /** A proactive message, which needs no callback; WeCom takes it for a day after the chat's last message. */

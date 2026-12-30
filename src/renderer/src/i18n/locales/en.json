@@ -37428,5 +37428,15 @@
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host."
+  },
+  "wecom": {
+    "replies": {
+      "claimed": "You are now the owner of this bot in Orca.",
+      "notStarted": "That request could not be started. Please try again.",
+      "unsupported": "I cannot read that kind of message here yet. Please send text.",
+      "mediaFailed": "I could not read the attachment. Please send it again.",
+      "closing": "Still working. The answer follows in a new message.",
+      "working": "Working…"
+    }
   }
 }

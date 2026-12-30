@@ -91,7 +91,9 @@ export function wecomConnectRefusal(bots: Bot[], input: WeComConnectInput): stri
 export async function connectAndSaveWecomBot(
   host: WeComHostService | null,
   input: WeComConnectInput,
-  recovery?: WeComCredentialRecovery
+  recovery?: WeComCredentialRecovery,
+  /** Asked at the save point: a teammate whose access ended during the subscribe must not save. */
+  requireAccess?: () => void
 ): Promise<ConnectorWeComConnectResult> {
   if (!host && !recovery) {
     throw new Error('wecom_off')
@@ -115,6 +117,13 @@ export async function connectAndSaveWecomBot(
       await active.disconnectBot(input.wecomBotId, { deleteCredentials: true })
     }
     return failed(outcome)
+  }
+  try {
+    requireAccess?.()
+  } catch (error) {
+    // The subscribe already opened a socket; leave no installation from a caller that lost access.
+    await active.disconnectBot(input.wecomBotId, { deleteCredentials: !host })
+    throw error
   }
   await active.saveBot(credInput)
   return connected(active, input.botId, input.wecomBotId)

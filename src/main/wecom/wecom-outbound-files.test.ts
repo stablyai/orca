@@ -232,11 +232,11 @@ describe('WeCom outbound files (RPC -> shared owner -> three-step upload)', () =
       }
       return []
     }
-    void bridge.repliesFilled()
+    const first = bridge.drainReplies()
     await Promise.resolve()
     void bridge.repliesFilled()
     release!()
-    await bridge.drainReplies()
+    await first
     expect(reads).toBeGreaterThanOrEqual(2)
   })
 

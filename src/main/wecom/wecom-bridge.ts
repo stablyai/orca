@@ -193,8 +193,9 @@ export class WeComBridge {
     this.startWatching()
     const previous = this.openFor.get(routed.externalId)
     if (previous && previous !== reqId) {
-      // Only one stream may represent a conversation; the earlier one must not outlive its callback.
-      await this.streams.finish(previous).catch(() => undefined)
+      // Retire the earlier stream now (finish abandons its slot synchronously), but do not hold up
+      // message admission while WeCom acknowledges it.
+      void this.streams.finish(previous).catch(() => undefined)
       this.reqOwners.delete(previous)
     }
     this.openFor.set(routed.externalId, reqId)

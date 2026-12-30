@@ -24,7 +24,11 @@ import {
 import type { WeComHostService } from '../../../../../wecom/wecom-host-service'
 import { wecomConnectorOn } from '../../../../../wecom/wecom-switch'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
-import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  holdToSharedAgent,
+  requireStillFullAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { botShareLocalConnectorAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { defineMethod, type RpcContext } from '../../../core'
 
@@ -37,13 +41,31 @@ const withoutPairingCode = (bot: ConnectorWeComBotStatus): ConnectorWeComBotStat
   return state
 }
 
+/** Only the owner may pair, so a teammate's setup and retry answers never carry the code. */
+const teammateAnswer = <T>(
+  answer: { ok: true; value: T } | { ok: false; error: string }
+): { ok: true; value: T } | { ok: false; error: string } => {
+  const filtered = botShareLocalConnectorAnswer(answer)
+  if (!filtered.ok || typeof filtered.value !== 'object' || filtered.value === null) {
+    return filtered
+  }
+  const value: T & { pairingCode?: string; bot?: ConnectorWeComBotStatus } = {
+    ...filtered.value
+  }
+  delete value.pairingCode
+  if (value.bot) {
+    value.bot = withoutPairingCode(value.bot)
+  }
+  return { ok: true, value }
+}
+
 const wecomRpc = createLocalConnectorRpc<RpcContext, WeComHostService, WeComBotCredentialInput>({
   offError: BOT_WECOM_OFF,
   isEnabled: wecomConnectorOn,
   getHost: (ctx) => ctx.runtime.parts.bots.wecomHost,
   getLifecycle: (ctx) => ctx.runtime.parts.bots.wecomHostLifecycle,
   isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
-  teammateAnswer: botShareLocalConnectorAnswer,
+  teammateAnswer,
   overwriteCredentials: (filePath, cred) =>
     new WeComCredentialStore(filePath).overwriteWithBot(cred)
 })
@@ -82,7 +104,13 @@ export const BOT_WECOM_METHODS = [
           // Before the Secret is saved: a failed record update would orphan it, and a Bot ID another
           // bot holds would silently re-point it. The lock keeps the second call's check honest.
           const refusal = wecomConnectRefusal(ctx.runtime.parts.bots.records.list(), params)
-          return refusal ? fail(refusal) : ok(await connectAndSaveWecomBot(host, params, recovery))
+          return refusal
+            ? fail(refusal)
+            : ok(
+                await connectAndSaveWecomBot(host, params, recovery, () =>
+                  requireStillFullAccess(ctx)
+                )
+              )
         })
       )
   }),
@@ -96,13 +124,15 @@ export const BOT_WECOM_METHODS = [
       { botId, wecomBotId },
       ctx
     ): Promise<ConnectorWeComResult<ConnectorWeComConnectResult>> =>
-      wecomRpc.withHost(ctx, async (host) => {
-        const stored = await host.credentialStore.getBot(wecomBotId)
-        if (!stored || stored.botId !== botId) {
-          return fail('bot_not_found')
-        }
-        return ok(await retryWecomBot(host, wecomBotId))
-      })
+      serializeWecomConnect(wecomBotId, () =>
+        wecomRpc.withHost(ctx, async (host) => {
+          const stored = await host.credentialStore.getBot(wecomBotId)
+          if (!stored || stored.botId !== botId) {
+            return fail('bot_not_found')
+          }
+          return ok(await retryWecomBot(host, wecomBotId))
+        })
+      )
   }),
   defineMethod({
     name: 'bots.wecom.disconnect',
@@ -111,25 +141,27 @@ export const BOT_WECOM_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotWeComBot,
     handler: ({ botId, wecomBotId }, ctx): Promise<ConnectorWeComResult<undefined>> =>
-      wecomRpc.withHost(ctx, async (host) => {
-        const stored = await host.credentialStore.getBot(wecomBotId)
-        if (stored && stored.botId !== botId) {
-          return fail('bot_not_found')
-        }
-        await host.disconnectBot(wecomBotId, { deleteCredentials: true })
-        await ctx.runtime.parts.bots.records
-          .update(botId, (saved) => ({
-            wecomBots: (saved.wecomBots ?? []).filter((link) => link.wecomBotId !== wecomBotId),
-            members: saved.members.filter(
-              (m) => !(m.source === 'wecom' && m.workspaceId === wecomBotId)
-            )
-          }))
-          .catch((error: unknown) => {
-            if (!(error instanceof Error && error.message === 'bot_not_found')) {
-              throw error
-            }
-          })
-        return ok(undefined)
-      })
+      serializeWecomConnect(wecomBotId, () =>
+        wecomRpc.withHost(ctx, async (host) => {
+          const stored = await host.credentialStore.getBot(wecomBotId)
+          if (stored && stored.botId !== botId) {
+            return fail('bot_not_found')
+          }
+          await host.disconnectBot(wecomBotId, { deleteCredentials: true })
+          await ctx.runtime.parts.bots.records
+            .update(botId, (saved) => ({
+              wecomBots: (saved.wecomBots ?? []).filter((link) => link.wecomBotId !== wecomBotId),
+              members: saved.members.filter(
+                (m) => !(m.source === 'wecom' && m.workspaceId === wecomBotId)
+              )
+            }))
+            .catch((error: unknown) => {
+              if (!(error instanceof Error && error.message === 'bot_not_found')) {
+                throw error
+              }
+            })
+          return ok(undefined)
+        })
+      )
   })
 ]

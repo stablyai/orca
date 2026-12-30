@@ -269,7 +269,7 @@ export function installConnectorHost({
   runtime.parts.bots.telegramHostLifecycle = telegramInstall
   stops.push(() => {
     runtime.parts.bots.telegramHostLifecycle = null
-    telegramInstall.stop()
+    return telegramInstall.stop()
   })
   const larkInstall = installLarkHost({
     deps: {
@@ -302,7 +302,7 @@ export function installConnectorHost({
   runtime.parts.bots.larkHostLifecycle = larkInstall
   stops.push(() => {
     runtime.parts.bots.larkHostLifecycle = null
-    larkInstall.stop()
+    return larkInstall.stop()
   })
   const wecomInstall = installWecomHost({
     deps: {
@@ -320,7 +320,7 @@ export function installConnectorHost({
   runtime.parts.bots.wecomHostLifecycle = wecomInstall
   stops.push(() => {
     runtime.parts.bots.wecomHostLifecycle = null
-    wecomInstall.stop()
+    return wecomInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.

@@ -22,10 +22,14 @@ const until = async (read: () => boolean): Promise<void> => {
   }
 }
 
+const admitted: string[] = []
 const seamStub = {
   watch: () => () => undefined,
   linkedChat: () => null,
-  start: async () => ({ initial: { outcome: 'accepted' } }),
+  start: async (_host: unknown, _key: unknown, _id: unknown, input: { prompt: string }) => {
+    admitted.push(input.prompt)
+    return { initial: { outcome: 'accepted' } }
+  },
   send: async () => ({ outcome: 'accepted' })
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam stub answers only start/send/linkedChat/watch.
@@ -38,6 +42,7 @@ describe('WeComBridge conversation streams', () => {
   let bridge: WeComBridge
 
   beforeEach(async () => {
+    admitted.splice(0)
     server = await FakeWeComServer.listen()
     stateStore = new WeComStateStore(':memory:')
     client = new WeComWsClient({
@@ -73,6 +78,28 @@ describe('WeComBridge conversation streams', () => {
     client.close()
     bridge.stopWatching()
     await server.close()
+  })
+
+  it('admits three callbacks in order without waiting on the previous acknowledgement', async () => {
+    const push = (msgid: string, reqId: string, content: string) =>
+      server.pushCallback(
+        {
+          msgid,
+          chattype: 'single',
+          from: { userid: 'u1' },
+          msgtype: 'text',
+          text: { content }
+        },
+        reqId
+      )
+    push('m1', 'cb_1', 'first words')
+    await until(() => admitted.length === 1)
+    // Hold acknowledgements so a blocking finish would reorder the next two messages.
+    server.pauseAcks()
+    push('m2', 'cb_2', 'later words')
+    push('m3', 'cb_3', 'third words')
+    await until(() => admitted.length === 3)
+    expect(admitted).toEqual(['first words', 'later words', 'third words'])
   })
 
   it('finishes the earlier callback stream before the later one takes the conversation', async () => {
