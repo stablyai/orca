@@ -121,18 +121,22 @@ export async function checkHostOrcaUpdate(
   hostId: string
 ): Promise<void> {
   const { snapshot, entry, busy } = read(hostId)
-  const state = snapshot?.status.state
+  const status = snapshot?.status
+  // A failed check is worth repeating; a failed download or install is a result to keep.
+  const checkable =
+    status?.state === 'idle' ||
+    status?.state === 'not-available' ||
+    (status?.state === 'error' && !status.failurePhase)
   if (
     busy ||
     entry ||
     !snapshot?.support.automatic ||
     snapshot.support.installMode !== 'supervised-headless-serve' ||
-    (state !== 'idle' && state !== 'not-available')
+    !checkable
   ) {
     return
   }
   const owner = ownerOf(hostId)
-  const readNumber = startSnapshotRead(owner)
   const transport = stageTransport(connections, hostId, () => owners.get(hostId) === owner)
   try {
     const first = await transport.check(hostId, {})
@@ -146,7 +150,8 @@ export async function checkHostOrcaUpdate(
             () => {}
           )
         : first
-    showSnapshot(hostId, owner, readNumber, checked)
+    // Numbered now, not when asked: a visit in between may have read "checking" and must not outrank the answer.
+    showSnapshot(hostId, owner, startSnapshotRead(owner), checked)
   } catch {
     // Nobody asked for this check, so a failed one shows nothing.
   }
