@@ -12,8 +12,7 @@ import {
   type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
-import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
-import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
+import { editTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import {
   buildKiroStandaloneHooksFile,
   getKiroStandaloneHooksFileConflict,
@@ -97,15 +96,18 @@ export async function installKiroStandaloneHooksRemote(
   command: string
 ): Promise<AgentHookInstallStatus> {
   try {
-    const body = await readTextFileRemote(sftp, configPath)
-    if (body !== null) {
-      const existing = getExistingFileStatus(configPath, parseHooksJsonText(body))
-      if (existing.state === 'error') {
-        return existing
+    return await editTextFileRemote<AgentHookInstallStatus>(sftp, configPath, async (body) => {
+      if (body !== null) {
+        const existing = getExistingFileStatus(configPath, parseHooksJsonText(body))
+        if (existing.state === 'error') {
+          return { text: null, result: existing }
+        }
       }
-    }
-    await writeHooksJsonRemote(sftp, configPath, buildKiroStandaloneHooksFile(command))
-    return standaloneStatus(configPath, 'installed', null, true)
+      return {
+        text: `${JSON.stringify(buildKiroStandaloneHooksFile(command), null, 2)}\n`,
+        result: standaloneStatus(configPath, 'installed', null, true)
+      }
+    })
   } catch (err) {
     return standaloneStatus(configPath, 'error', errorMessage(err))
   }

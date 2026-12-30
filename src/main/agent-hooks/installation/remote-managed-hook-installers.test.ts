@@ -74,6 +74,26 @@ describe.skipIf(process.platform === 'win32')('user settings during a hook insta
     }
   )
 
+  it("leaves a file saved meanwhile at the path of Orca's own Kiro hooks alone", async () => {
+    const hooksFile = join(home, '.kiro/hooks/orca-agent-status.json')
+    const mine = '{"version":"v1","hooks":[{"name":"mine"}]}'
+    const warn = vi.spyOn(console, 'warn').mockReturnValue()
+    const sftp = localDiskSftp({
+      home,
+      onBeforeWrite: (staged) => {
+        if (dirname(staged) === dirname(hooksFile)) {
+          writeFileSync(hooksFile, mine)
+        }
+      }
+    })
+
+    const [status] = await installRemoteManagedAgentHooks(sftp, home, { agents: ['kiro'] })
+
+    expect(readFileSync(hooksFile, 'utf8')).toBe(mine)
+    expect(status.detail).toContain(hooksFile)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(hooksFile))
+  })
+
   it.each<[AgentHookTarget, string, string]>([
     ['command-code', '.commandcode/settings.json', '{"hooks":{"Stop":{"command":"mine"}}}'],
     ['cursor', '.cursor/hooks.json', '{"hooks":{"stop":{"command":"mine"}}}'],

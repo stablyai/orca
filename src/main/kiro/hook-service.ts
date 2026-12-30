@@ -227,6 +227,11 @@ export class KiroHookService {
         getKiroRemoteStandaloneHooksFilePath(remoteHome, kiroHomeDir),
         getKiroRemoteStandaloneManagedCommand(scriptPath)
       )
+      if (standalone.state === 'error') {
+        console.warn(
+          `[agent-hooks] Kiro hooks not added to ${standalone.configPath}: ${standalone.detail}`
+        )
+      }
       const fileNames = ((await listRemoteDirectory(sftp, agentsDir)) ?? [])
         .filter(isKiroAgentConfigFileName)
         .sort()
