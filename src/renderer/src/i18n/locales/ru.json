@@ -28727,6 +28727,10 @@
         "close": "Закрыть",
         "closeAgent": "Закрыть агента"
       }
+    },
+    "paneHeader": {
+      "split": "Разделить",
+      "buttons": "Кнопки заголовка"
     }
   },
   "dashboardPopout": {
