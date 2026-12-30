@@ -14,6 +14,8 @@ import {
 } from '../extensions/permissions/browser-extension-install-prompt'
 import { downloadWebStoreCrx } from '../extensions/web-store/browser-extension-webstore-download'
 import { notifyChromeWebStoreInstalled } from '../extensions/web-store/browser-extension-webstore-events'
+import { isTeamBrowserExtensionsBlocked } from '../browser-team-policy'
+import { isBrowserExtensionSupportEnabled } from '../extensions/browser-extension-support'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
@@ -165,6 +167,17 @@ export async function installWithApproval(
     }
     try {
       const installed = await withBrowserExtensionLock(id, () => {
+        if (signal?.aborted) {
+          throw new Error(extensionImportCanceledReason())
+        }
+        if (!isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
+          throw new Error(
+            t(
+              'browser.import.extensions.turnedOff',
+              'Browser extensions are turned off in Settings.'
+            )
+          )
+        }
         // commitStagedWebStoreExtension owns discarding staged on failure once entered under the lock.
         uncommitted.delete(staged)
         return commitStagedWebStoreExtension(staged, profileId, { notifyListChanged: false })
