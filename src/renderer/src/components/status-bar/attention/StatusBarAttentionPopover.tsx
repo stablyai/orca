@@ -1,13 +1,19 @@
-import React, { useId } from 'react'
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
+import React, { Fragment } from 'react'
+import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Server, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { MiddleEllipsisLabel } from '../../new-workspace/run-target/MiddleEllipsisLabel'
+import { AgentCliUpdateBatchActions } from '../updates/AgentCliUpdateBatchActions'
 import {
+  agentCliUpdateGroupsNamed,
   AgentCliUpdateList,
   type AgentCliUpdateGroup,
   type AgentCliUpdateRow
 } from '../updates/AgentCliUpdateList'
+import type { AppUpdateFailure } from '../updates/app-update-failure'
+import { AppUpdateProgressLabel } from '../updates/AppUpdateProgress'
+import { StatusBarListRow } from '../updates/StatusBarListRow'
 import type { ResumeHostSummary } from './attention-summary'
 import type { AttentionUpdateId, AttentionUpdateNotice } from './attention-update-notices'
 
@@ -27,8 +33,10 @@ export type AttentionPopoverActions = Readonly<{
   onOpenUpdate: (id: AttentionUpdateId) => void
   onUpdateCli: (row: AgentCliUpdateRow) => void
   onUpdateAllClis: () => void
-  onRetryFailedClis?: () => void
-  onDismiss?: () => void
+  onRetryFailedClis: () => void
+  /** Null while a retry already runs, or would restart Orca under a CLI update. */
+  onRetryApp: ((failure: AppUpdateFailure) => void) | null
+  onShowAppFailure: (failure: AppUpdateFailure) => void
 }>
 
 const ICON = 'size-3.5 shrink-0'
@@ -50,37 +58,9 @@ function SectionHeading({
 }): React.JSX.Element {
   // Same end inset as the rows, so a heading action lines up with their buttons.
   return (
-    <div className="flex min-h-7 items-center gap-2 pe-1 ps-2">
+    <div className="col-span-full flex min-h-7 items-center justify-between gap-2 ps-2 pe-1.5 not-first:mt-1.5">
       <span className="text-2xs font-medium text-muted-foreground">{label}</span>
-      {action ? <span className="ms-auto">{action}</span> : null}
-    </div>
-  )
-}
-
-function Row({
-  icon,
-  name,
-  status,
-  action
-}: {
-  icon: React.ReactNode
-  name: React.ReactNode
-  status: string
-  action?: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="flex h-9 items-center gap-2 rounded-md pe-1 ps-2">
-      {icon}
-      {name}
-      {/* Why it may shrink: a long translated status must not squeeze the name to nothing. */}
-      {/* dir="auto": the translated string sets its own direction, so a count never trails its label. */}
-      <span
-        dir="auto"
-        className="ms-auto min-w-0 max-w-[45%] truncate text-2xs text-muted-foreground tabular-nums"
-      >
-        {status}
-      </span>
-      {action}
+      <span className="flex flex-wrap justify-end gap-1">{action}</span>
     </div>
   )
 }
@@ -89,6 +69,7 @@ type HostLine = {
   id: string
   icon: React.ReactNode
   status: string
+  failed?: boolean
   action?: 'resume' | 'retry'
 }
 
@@ -112,7 +93,10 @@ function hostLines(summary: ResumeHostSummary, t: Translate): HostLine[] {
     lines.push({
       id: 'pending',
       icon: <RotateCcw className={`${ICON} text-muted-foreground`} />,
-      status: String(summary.pendingIds.length),
+      status: t('sidebar.agentSummary.agentCount', '{{count}} agents', {
+        count: summary.pendingIds.length,
+        defaultValue_one: '{{count}} agent'
+      }),
       action: 'resume'
     })
   }
@@ -131,6 +115,7 @@ function hostLines(summary: ResumeHostSummary, t: Translate): HostLine[] {
             count,
             defaultValue_one: '{{count}} failed'
           }),
+      failed: !summary.unconfirmed,
       action: summary.retryIds.length > 0 ? 'retry' : undefined
     })
   }
@@ -149,39 +134,50 @@ function hostLines(summary: ResumeHostSummary, t: Translate): HostLine[] {
 
 function UpdateRow({
   notice,
-  onOpen
+  actions
 }: {
   notice: AttentionUpdateNotice
-  onOpen: () => void
+  actions: AttentionPopoverActions
 }): React.JSX.Element {
   const t = useTranslate()
-  const detailId = useId()
-  const open = t('statusBar.attention.open', 'Open')
+  const { app } = notice
+  const Icon = app ? OrcaLogoSettingsIcon : notice.id === 'skills' ? Sparkles : Server
+  const failure = app?.failure
+  const running = app?.phase === 'downloading' || app?.phase === 'checking'
   return (
-    <Row
-      icon={notice.icon}
-      name={
-        <span title={notice.tooltip} className="min-w-0 flex-1 truncate text-[13px]">
-          {notice.name}
-          {/* The hover detail, readable from keyboard focus on Open too. */}
-          <span id={detailId} className="sr-only">
-            {notice.tooltip}
-          </span>
-        </span>
+    <StatusBarListRow
+      icon={<Icon className={app ? 'size-4' : ICON} />}
+      name={notice.name}
+      detail={running || failure ? undefined : notice.tooltip}
+      target={notice.name}
+      version={app?.version}
+      status={
+        app?.phase === 'downloading' ? (
+          <AppUpdateProgressLabel />
+        ) : app?.phase === 'failed' && app.downloadFailed ? (
+          t('statusBar.attention.downloadFailed', 'Download failed')
+        ) : (
+          notice.status
+        )
       }
-      status={notice.status}
+      failed={notice.failed}
+      onShowFailure={failure ? () => actions.onShowAppFailure(failure) : undefined}
       action={
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          aria-label={actionFor(open, notice.name, t)}
-          aria-describedby={detailId}
-          data-attention-row-action=""
-          onClick={onOpen}
-        >
-          {open}
-        </Button>
+        running
+          ? null
+          : failure
+            ? {
+                label:
+                  failure.phase === 'install'
+                    ? t('auto.components.UpdateCard.2c2d3e03ca', 'Try Again')
+                    : t('statusBar.attention.retry', 'Retry'),
+                disabled: !actions.onRetryApp,
+                onClick: () => actions.onRetryApp?.(failure)
+              }
+            : {
+                label: t('statusBar.attention.open', 'Open'),
+                onClick: () => actions.onOpenUpdate(notice.id)
+              }
       }
     />
   )
@@ -212,7 +208,7 @@ export function StatusBarAttentionPopoverBody({
   const sections: React.ReactNode[] = []
   if (hosts.length > 0) {
     sections.push(
-      <div key="agents" className="flex flex-col p-1">
+      <Fragment key="agents">
         <SectionHeading
           label={t('statusBar.attention.agents', 'Agents')}
           action={
@@ -235,7 +231,7 @@ export function StatusBarAttentionPopoverBody({
           const name = hostName(host)
           const hostBusy = busy.has(host.key)
           return hostLines(host.summary, t).map((line) => (
-            <Row
+            <StatusBarListRow
               key={`${host.key}:${line.id}`}
               icon={line.icon}
               name={
@@ -248,70 +244,56 @@ export function StatusBarAttentionPopoverBody({
                     name,
                     t
                   )}
-                  className="-mx-1 flex min-w-0 flex-1 cursor-pointer items-center rounded px-1 text-start text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="-mx-1 flex min-w-0 flex-1 cursor-pointer items-center rounded px-1 text-start hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   onClick={() => actions.onShowHost(host.key)}
                 >
                   <MiddleEllipsisLabel text={name} />
                 </button>
               }
               // Another action still runs there; the button stays so it can be pressed again.
+              target={name}
               status={hostBusy && line.action ? busyLabel : line.status}
+              failed={line.failed && !hostBusy}
               action={
-                line.action === 'resume' ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    aria-label={actionFor(resume, name, t)}
-                    data-attention-row-action=""
-                    onClick={() => actions.onResumeHost(host.key)}
-                  >
-                    {resume}
-                  </Button>
-                ) : line.action === 'retry' ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    aria-label={actionFor(retry, name, t)}
-                    data-attention-row-action=""
-                    onClick={() => actions.onRetryHost(host.key)}
-                  >
-                    {retry}
-                  </Button>
-                ) : null
+                line.action && {
+                  label: line.action === 'resume' ? resume : retry,
+                  onClick: () =>
+                    line.action === 'resume'
+                      ? actions.onResumeHost(host.key)
+                      : actions.onRetryHost(host.key)
+                }
               }
             />
           ))
         })}
-      </div>
+      </Fragment>
     )
   }
-  if (notices.length > 0) {
+  const cliRows = cliGroups.flatMap((group) => group.rows)
+  if (notices.length + cliRows.length > (hosts.length > 0 ? 0 : 1)) {
     sections.push(
-      <div key="updates" className="flex flex-col p-1">
-        <SectionHeading label={t('statusBar.attention.updates', 'Updates')} />
-        {notices.map((notice) => (
-          <UpdateRow
-            key={notice.id}
-            notice={notice}
-            onOpen={() => actions.onOpenUpdate(notice.id)}
+      <SectionHeading
+        key="updates"
+        label={t('statusBar.attention.updates', 'Updates')}
+        action={
+          <AgentCliUpdateBatchActions
+            rows={cliRows}
+            onUpdateAll={actions.onUpdateAllClis}
+            onRetryFailed={actions.onRetryFailedClis}
           />
-        ))}
-      </div>
-    )
-  }
-  if (cliGroups.some((group) => group.rows.length > 0)) {
-    sections.push(
-      <AgentCliUpdateList
-        key="clis"
-        groups={cliGroups}
-        onUpdate={actions.onUpdateCli}
-        onUpdateAll={actions.onUpdateAllClis}
-        onRetryFailed={actions.onRetryFailedClis}
-        onDismiss={actions.onDismiss}
+        }
       />
     )
   }
-  return <div className="flex flex-col gap-1">{sections}</div>
+  const noticeRows = notices.map((notice) => (
+    <UpdateRow key={notice.id} notice={notice} actions={actions} />
+  ))
+  // Named computers come last, so no other update seems to belong to one of them.
+  const cliIndex = agentCliUpdateGroupsNamed(cliGroups) ? notices.length : notices[0]?.app ? 1 : 0
+  sections.push(
+    ...noticeRows.slice(0, cliIndex),
+    <AgentCliUpdateList key="clis" groups={cliGroups} onUpdate={actions.onUpdateCli} />,
+    ...noticeRows.slice(cliIndex)
+  )
+  return <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 p-1">{sections}</div>
 }

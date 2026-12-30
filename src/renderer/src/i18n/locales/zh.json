@@ -7027,9 +7027,7 @@
             "updatingTooltip": "远程 Orca 服务器更新正在进行中",
             "failedTooltip": "打开远程 Orca 服务器更新以查看并重试",
             "updatedTooltip": "远程 Orca 服务器更新已完成",
-            "failedCount_other": "{{count}} 个服务器更新失败",
             "updatedCount_other": "已更新 {{count}} 个服务器",
-            "failedCount_one": "{{count}} 台服务器更新失败",
             "updatedCount_one": "已更新 {{count}} 台服务器"
           },
           "resource": {
@@ -36752,15 +36750,8 @@
     "modelSectionSwitchTarget": "切换到 {{target}}",
     "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
     "retry": "重试",
-    "allUpToDate": "所有 CLI 均为最新",
-    "dismiss": "关闭",
-    "dismissShortcut": "关闭 (Esc)",
     "hideCommand": "隐藏命令",
     "hideInstructions": "隐藏说明",
-    "machinesCount": "{{count}} 台计算机",
-    "machinesCount_one": "{{count}} 台计算机",
-    "machinesCount_other": "{{count}} 台计算机",
-    "popoverTitle": "CLI 更新",
     "retryFailedCount": "重试失败项 ({{count}})",
     "retryFailedCount_one": "重试失败项 ({{count}})",
     "retryFailedCount_other": "重试失败项 ({{count}})",
@@ -36980,7 +36971,10 @@
       "needAttention_one": "{{count}} 个需要处理",
       "needAttention_other": "{{count}} 个需要处理",
       "busy": "处理中",
-      "busyOn": "处理中：{{names}}"
+      "busyOn": "处理中：{{names}}",
+      "downloading": "下载中… {{percent}}%",
+      "downloadFailedDescription": "Orca 无法下载 <strong>v{{version}}</strong>",
+      "downloadFailed": "下载失败"
     },
     "plugins": {
       "unavailableOnPage": "在此页面不可用"

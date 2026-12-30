@@ -23,9 +23,9 @@ const failed = (offered: AgentCliUpdateRow): AgentCliUpdateRow => ({
 const ignore = (): void => {}
 
 export const failedRows = defineFixture({
-  width: 360,
+  width: 300,
   render: () => (
-    <div className="rounded-md border border-border bg-popover">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 rounded-md border border-border bg-popover p-1">
       <AgentCliUpdateList
         groups={[
           {
@@ -40,8 +40,6 @@ export const failedRows = defineFixture({
           }
         ]}
         onUpdate={ignore}
-        onUpdateAll={ignore}
-        onDismiss={ignore}
       />
     </div>
   )
@@ -53,9 +51,9 @@ const awaitingChoice = (offered: AgentCliUpdateRow): AgentCliUpdateRow => ({
 })
 
 export const automaticOnceChosen = defineFixture({
-  width: 360,
+  width: 300,
   render: () => (
-    <div className="rounded-md border border-border bg-popover">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 rounded-md border border-border bg-popover p-1">
       <AgentCliUpdateList
         groups={[
           {
@@ -74,8 +72,6 @@ export const automaticOnceChosen = defineFixture({
           }
         ]}
         onUpdate={ignore}
-        onUpdateAll={ignore}
-        onDismiss={ignore}
       />
     </div>
   )

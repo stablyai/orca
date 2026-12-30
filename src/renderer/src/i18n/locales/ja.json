@@ -7025,9 +7025,7 @@
             "updatingTooltip": "リモート Orca サーバーの更新が進行中",
             "failedTooltip": "リモート Orca サーバーの更新を開いて確認し、再試行してください",
             "updatedTooltip": "リモート Orca サーバーの更新が完了しました",
-            "failedCount_other": "{{count}} 台のサーバーを更新できませんでした",
             "updatedCount_other": "{{count}} 台のサーバーを更新しました",
-            "failedCount_one": "{{count}} 台のサーバーの更新に失敗",
             "updatedCount_one": "{{count}} 台のサーバーを更新しました"
           },
           "resource": {
@@ -36725,15 +36723,8 @@
     "modelSectionSwitchTarget": "{{target}} に切り替え",
     "modelSectionChannelLag": "{{product}} {{version}}+ が必要（チャンネル v{{latest}}）",
     "retry": "再試行",
-    "allUpToDate": "すべての CLI は最新です",
-    "dismiss": "閉じる",
-    "dismissShortcut": "閉じる (Esc)",
     "hideCommand": "コマンドを隠す",
     "hideInstructions": "手順を隠す",
-    "machinesCount": "{{count}} 台のマシン",
-    "machinesCount_one": "{{count}} 台のマシン",
-    "machinesCount_other": "{{count}} 台のマシン",
-    "popoverTitle": "CLI の更新",
     "retryFailedCount": "失敗を再試行 ({{count}})",
     "retryFailedCount_one": "失敗を再試行 ({{count}})",
     "retryFailedCount_other": "失敗を再試行 ({{count}})",
@@ -36967,7 +36958,10 @@
       "needAttention_one": "{{count}} 件に対応が必要",
       "needAttention_other": "{{count}} 件に対応が必要",
       "busy": "処理中",
-      "busyOn": "処理中：{{names}}"
+      "busyOn": "処理中：{{names}}",
+      "downloading": "ダウンロード中… {{percent}}%",
+      "downloadFailedDescription": "Orca は <strong>v{{version}}</strong> をダウンロードできませんでした。",
+      "downloadFailed": "ダウンロード失敗"
     },
     "plugins": {
       "unavailableOnPage": "このページでは使用できません"

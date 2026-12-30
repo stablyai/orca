@@ -7027,8 +7027,6 @@
             "updatingTooltip": "원격 Orca 서버 업데이트 진행 중",
             "failedTooltip": "원격 Orca 서버 업데이트를 열어 확인하고 다시 시도하세요",
             "updatedTooltip": "원격 Orca 서버 업데이트 완료",
-            "failedCount_one": "서버 {{count}}개 업데이트 실패",
-            "failedCount_other": "서버 {{count}}개 업데이트 실패",
             "updatedCount_one": "서버 {{count}}개 업데이트됨",
             "updatedCount_other": "서버 {{count}}개 업데이트됨"
           },
@@ -36754,14 +36752,8 @@
     "modelSectionSwitchTarget": "{{target}}(으)로 전환",
     "modelSectionChannelLag": "{{product}} {{version}}+ 필요 (채널 v{{latest}})",
     "retry": "다시 시도",
-    "allUpToDate": "모든 CLI가 최신 상태입니다",
-    "dismiss": "닫기",
-    "dismissShortcut": "닫기 (Esc)",
     "hideCommand": "명령 숨기기",
     "hideInstructions": "안내 숨기기",
-    "machinesCount_one": "컴퓨터 {{count}}대",
-    "machinesCount_other": "컴퓨터 {{count}}대",
-    "popoverTitle": "CLI 업데이트",
     "retryFailedCount_one": "실패 항목 다시 시도 ({{count}})",
     "retryFailedCount_other": "실패 항목 다시 시도 ({{count}})",
     "runInTerminal": "터미널에서 실행",
@@ -36771,7 +36763,6 @@
     "showInstructions": "안내 보기",
     "updateAllCount_one": "모두 업데이트 ({{count}})",
     "updateAllCount_other": "모두 업데이트 ({{count}})",
-    "machinesCount": "컴퓨터 {{count}}대",
     "retryFailedCount": "실패 항목 다시 시도 ({{count}})",
     "updateAllCount": "모두 업데이트 ({{count}})",
     "updateAvailable": "업데이트 가능"
@@ -36996,7 +36987,10 @@
       "needAttention_one": "{{count}}개 확인 필요",
       "needAttention_other": "{{count}}개 확인 필요",
       "busy": "처리 중",
-      "busyOn": "처리 중: {{names}}"
+      "busyOn": "처리 중: {{names}}",
+      "downloading": "다운로드 중… {{percent}}%",
+      "downloadFailedDescription": "Orca가 <strong>v{{version}}</strong>을(를) 다운로드하지 못했습니다.",
+      "downloadFailed": "다운로드 실패"
     },
     "plugins": {
       "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"

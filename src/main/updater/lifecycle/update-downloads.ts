@@ -361,7 +361,7 @@ export class UpdateDownloads {
     )
   }
 
-  download(automatic = false): void {
+  download(automatic = false): void | Promise<void> {
     const { feed, available, status, teamRules } = this.updater
     if (
       this.isDownloadBusy(automatic) ||
@@ -391,7 +391,8 @@ export class UpdateDownloads {
     const offerGeneration = available.offerGeneration
     const isRoutineRelease = available.isRoutineOffer
     this.checkingLinuxInstallabilityGeneration = offerGeneration
-    void isExternallyManagedLinuxInstall({ version, isRoutineRelease })
+    // Reply after the Linux check so a renderer can distinguish refusal from a pending start.
+    return isExternallyManagedLinuxInstall({ version, isRoutineRelease })
       .catch(() => false)
       .then((externallyManaged) => {
         if (this.checkingLinuxInstallabilityGeneration === offerGeneration) {

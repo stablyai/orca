@@ -7231,9 +7231,6 @@
             "updatingTooltip": "As atualizações do Servidor Orca Remoto estão em andamento",
             "failedTooltip": "Abra as atualizações do Servidor Orca Remoto para revisar e tentar novamente",
             "updatedTooltip": "Atualizações do Servidor Orca Remoto concluídas",
-            "failedCount_one": "{{count}} atualização de servidor falhou",
-            "failedCount_other": "{{count}} atualizações de servidores falharam",
-            "failedCount_many": "{{count}} atualizações de servidores falharam",
             "updatedCount_one": "{{count}} servidor atualizado",
             "updatedCount_other": "{{count}} servidores atualizados",
             "updatedCount_many": "{{count}} servidores atualizados"
@@ -37419,16 +37416,8 @@
     "modelSectionSwitchTarget": "Alternar para {{target}}",
     "modelSectionChannelLag": "Requer {{product}} {{version}}+ (canal v{{latest}})",
     "retry": "Tentar novamente",
-    "allUpToDate": "Todas as CLIs estão atualizadas",
-    "dismiss": "Dispensar",
-    "dismissShortcut": "Dispensar (Esc)",
     "hideCommand": "Ocultar comando",
     "hideInstructions": "Ocultar instruções",
-    "machinesCount": "{{count}} máquinas",
-    "machinesCount_one": "{{count}} máquina",
-    "machinesCount_many": "{{count}} máquinas",
-    "machinesCount_other": "{{count}} máquinas",
-    "popoverTitle": "Atualizações de CLI",
     "retryFailedCount": "Tentar falhas novamente ({{count}})",
     "retryFailedCount_one": "Tentar falha novamente ({{count}})",
     "retryFailedCount_many": "Tentar falhas novamente ({{count}})",
@@ -37677,7 +37666,10 @@
       "failed_many": "{{count}} com falha",
       "resumed_many": "{{count}} retomados",
       "updatesNeedAttention_many": "{{count}} atualizações precisam de atenção",
-      "needAttention_many": "{{count}} precisam de atenção"
+      "needAttention_many": "{{count}} precisam de atenção",
+      "downloading": "Baixando… {{percent}}%",
+      "downloadFailedDescription": "O Orca não conseguiu baixar a <strong>v{{version}}</strong>.",
+      "downloadFailed": "Falha no download"
     },
     "plugins": {
       "unavailableOnPage": "Não disponível nesta página"

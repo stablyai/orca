@@ -7,7 +7,7 @@ import type { AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
 import { EMPTY_RESUME_HOST, type ResumeHostSummary } from './attention-summary'
 import {
   agentCliUpdatesFact,
-  appUpdateNotice,
+  appUpdateRowNotice,
   serverUpdatesNotice,
   skillUpdateNotice,
   type AttentionUpdateNotice
@@ -104,6 +104,9 @@ type Scenario = {
   updates: 'all' | 'none' | 'cli' | 'two-clis' | 'failed-cli' | 'multi-host-clis'
   /** Buttons above the bar that clear and republish everything (stale open-state check). */
   toggles?: boolean
+  /** Orca's own update beside `updates`; `all` alone shows it ready. */
+  app?: AppState['updateStatus']
+  servers?: 'failed'
 }
 
 // Read back from the page as window.__attentionLog during the interaction check.
@@ -133,10 +136,11 @@ const handlersFor = (hosts: readonly AttentionHostRow[]): StatusBarAttentionHand
   },
   onOpenUpdate: (id) => log(`open ${id}`),
   onUpdateCli: (row) => log(`update cli ${row.hostKey || 'local'}:${row.agent}`),
-  onUpdateAllClis: () => log('update all clis')
+  onUpdateAllClis: () => log('update all clis'),
+  onRetryFailedClis: () => log('retry failed clis')
 })
 
-function Bar({ hosts, updates, toggles }: Scenario): React.JSX.Element {
+function Bar({ hosts, updates, toggles, app, servers }: Scenario): React.JSX.Element {
   const t = useTranslate()
   const [cleared, setCleared] = useState(false)
   const cliGroups = {
@@ -147,27 +151,25 @@ function Bar({ hosts, updates, toggles }: Scenario): React.JSX.Element {
     'failed-cli': FAILED_CLI_GROUPS,
     'multi-host-clis': MULTI_HOST_CLI_GROUPS
   }[updates]
-  const notices: AttentionUpdateNotice[] =
-    updates === 'all'
-      ? [
-          appUpdateNotice(READY, t),
-          serverUpdatesNotice(
+  const all = updates === 'all'
+  const notices = [
+    app || all ? appUpdateRowNotice(app ?? READY, null, null, t) : null,
+    servers
+      ? serverUpdatesNotice([{ phase: 'failed' }], false, t)
+      : all
+        ? serverUpdatesNotice(
             [{ phase: 'updated' }, { phase: 'downloading' }, { phase: 'queued' }],
             true,
             t
-          ),
-          skillUpdateNotice(
-            {
-              state: 'error',
-              targetKey: 'local',
-              names: ['example'],
-              finishedAt: 1,
-              message: 'x'
-            },
-            t
           )
-        ].filter((notice): notice is AttentionUpdateNotice => notice !== null)
-      : []
+        : null,
+    all || (servers && hosts.length > 0)
+      ? skillUpdateNotice(
+          { state: 'error', targetKey: 'local', names: ['example'], finishedAt: 1, message: 'x' },
+          t
+        )
+      : null
+  ].filter((notice): notice is AttentionUpdateNotice => notice !== null)
   const input: StatusBarAttentionInput = cleared
     ? { hosts: [], notices: [], cliGroups: [], cliFact: null }
     : {
@@ -208,6 +210,11 @@ function scenario(value: Scenario, width = 600) {
   return defineFixture({
     width,
     setup: () => Reflect.set(window, '__attentionLog', actionLog),
+    store: value.app && { updateStatus: value.app },
+    interact: (frame) =>
+      value.toggles
+        ? undefined
+        : frame.querySelector<HTMLElement>('[data-status-bar-attention]')?.click(),
     render: () => <Bar {...value} />
   })
 }
@@ -290,3 +297,33 @@ export const staleOpenCheck = scenario({
 })
 
 export const calm = scenario({ hosts: [], updates: 'none' })
+
+const DOWNLOAD_FAILED: AppState['updateStatus'] = {
+  state: 'error',
+  message: 'net::ERR_CONNECTION_RESET',
+  failurePhase: 'download',
+  version: '1.4.321'
+}
+const DOWNLOADING: AppState['updateStatus'] = {
+  state: 'downloading',
+  version: '1.4.321',
+  percent: 42
+}
+
+export const appFailed = scenario({ hosts: [], updates: 'none', app: DOWNLOAD_FAILED })
+
+export const appDownloading = scenario({ hosts: [], updates: 'none', app: DOWNLOADING })
+
+export const appFailedWithOthers = scenario({
+  hosts: [],
+  updates: 'cli',
+  app: DOWNLOAD_FAILED,
+  servers: 'failed'
+})
+
+export const appFailedWithEverything = scenario({
+  hosts: [host('local', null, { pendingIds: ids('l', 3) })],
+  updates: 'two-clis',
+  app: DOWNLOAD_FAILED,
+  servers: 'failed'
+})

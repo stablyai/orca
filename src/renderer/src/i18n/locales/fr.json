@@ -7931,9 +7931,6 @@
             "updatingTooltip": "Des mises à jour de serveurs Orca distants sont en cours",
             "failedTooltip": "Ouvrez les mises à jour des serveurs Orca distants pour vérifier et relancer",
             "updatedTooltip": "Mises à jour des serveurs Orca distants terminées",
-            "failedCount_one": "{{count}} mise à jour de serveur a échoué",
-            "failedCount_other": "{{count}} mises à jour de serveurs ont échoué",
-            "failedCount_many": "{{count}} mises à jour de serveurs ont échoué",
             "updatedCount_one": "{{count}} serveur mis à jour",
             "updatedCount_other": "{{count}} serveurs mis à jour",
             "updatedCount_many": "{{count}} serveurs mis à jour"
@@ -37403,16 +37400,8 @@
     "modelSectionSwitchTarget": "Passer à {{target}}",
     "modelSectionChannelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
     "retry": "Réessayer",
-    "allUpToDate": "Toutes les CLI sont à jour",
-    "dismiss": "Ignorer",
-    "dismissShortcut": "Ignorer (Échap)",
     "hideCommand": "Masquer la commande",
     "hideInstructions": "Masquer les instructions",
-    "machinesCount": "{{count}} machines",
-    "machinesCount_one": "{{count}} machine",
-    "machinesCount_many": "{{count}} machines",
-    "machinesCount_other": "{{count}} machines",
-    "popoverTitle": "Mises à jour CLI",
     "retryFailedCount": "Réessayer les échecs ({{count}})",
     "retryFailedCount_one": "Réessayer l’échec ({{count}})",
     "retryFailedCount_many": "Réessayer les échecs ({{count}})",
@@ -37661,7 +37650,10 @@
       "failed_many": "{{count}} en échec",
       "resumed_many": "{{count}} repris",
       "updatesNeedAttention_many": "{{count}} mises à jour requièrent votre attention",
-      "needAttention_many": "{{count}} requièrent votre attention"
+      "needAttention_many": "{{count}} requièrent votre attention",
+      "downloading": "Téléchargement… {{percent}} %",
+      "downloadFailedDescription": "Orca n'a pas pu télécharger <strong>v{{version}}</strong>.",
+      "downloadFailed": "Échec"
     },
     "plugins": {
       "unavailableOnPage": "Non disponible sur cette page"

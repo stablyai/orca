@@ -54,9 +54,6 @@
     "hermesProduct": "Hermes Agent",
     "kiloProduct": "Kilo CLI",
     "kimiProduct": "Kimi Code",
-    "machinesCount": "{{count}} machines",
-    "machinesCount_one": "{{count}} machine",
-    "machinesCount_other": "{{count}} machines",
     "mimoCodeProduct": "MiMo Code",
     "ompProduct": "OMP",
     "opencode2Product": "OpenCode 2",
@@ -1190,8 +1187,6 @@
             "portsTooltip_other": "Ports — {{count}} workspace ports"
           },
           "RemoteServerUpdateStatusSegment": {
-            "failedCount_one": "{{count}} server update failed",
-            "failedCount_other": "{{count}} server updates failed",
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
           },

@@ -74,8 +74,8 @@ export class UpdaterSetup {
     this.updater.checks.checkFromMenu(options)
   }
 
-  downloadUpdate(automatic = false): void {
-    this.updater.downloads.download(automatic)
+  downloadUpdate(automatic = false): void | Promise<void> {
+    return this.updater.downloads.download(automatic)
   }
 
   applyAutomaticUpdatesSetting(): void {

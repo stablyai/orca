@@ -8341,8 +8341,6 @@
             "updatingTooltip": "Uzak Orca Sunucusu güncellemeleri sürüyor",
             "failedTooltip": "İncelemek ve tekrar denemek için Uzak Orca Sunucusu güncellemelerini aç",
             "updatedTooltip": "Uzak Orca Sunucusu güncellemeleri tamamlandı",
-            "failedCount_other": "{{count}} sunucu güncellemesi başarısız",
-            "failedCount_one": "{{count}} sunucu güncellemesi başarısız",
             "updatedCount_other": "{{count}} sunucu güncellendi",
             "updatedCount_one": "{{count}} sunucu güncellendi"
           },
@@ -36776,15 +36774,8 @@
     "modelSectionSwitchTarget": "{{target}} hedefine geç",
     "modelSectionChannelLag": "{{product}} {{version}}+ gerekir (kanal v{{latest}})",
     "retry": "Yeniden dene",
-    "allUpToDate": "Tüm CLI’ler güncel",
-    "dismiss": "Kapat",
-    "dismissShortcut": "Kapat (Esc)",
     "hideCommand": "Komutu gizle",
     "hideInstructions": "Talimatları gizle",
-    "machinesCount": "{{count}} makine",
-    "machinesCount_one": "{{count}} makine",
-    "machinesCount_other": "{{count}} makine",
-    "popoverTitle": "CLI güncellemeleri",
     "retryFailedCount": "Başarısızları yeniden dene ({{count}})",
     "retryFailedCount_one": "Başarısızı yeniden dene ({{count}})",
     "retryFailedCount_other": "Başarısızları yeniden dene ({{count}})",
@@ -36997,7 +36988,10 @@
       "needAttention_one": "{{count}} dikkat gerektiriyor",
       "needAttention_other": "{{count}} dikkat gerektiriyor",
       "busy": "Meşgul",
-      "busyOn": "Meşgul: {{names}}"
+      "busyOn": "Meşgul: {{names}}",
+      "downloading": "İndiriliyor… %{{percent}}",
+      "downloadFailedDescription": "Orca, <strong>v{{version}}</strong> sürümünü indiremedi.",
+      "downloadFailed": "İndirilemedi"
     },
     "plugins": {
       "unavailableOnPage": "Bu sayfada kullanılamaz"
