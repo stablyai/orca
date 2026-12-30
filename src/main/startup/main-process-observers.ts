@@ -12,7 +12,8 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { startPRRefreshEaseMonitor } from '../power/pr-refresh-ease-monitor'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
-import { holdDesktopForBackgroundRun } from '../power/desktop-background-run-hold'
+import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
+import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -22,15 +23,12 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { startAnimationOffloadTelemetry } from '../telemetry/animation-offload-telemetry'
 import { initTelemetry } from '../telemetry/client'
 import { installTelemetryReporters, registerCodexServerTelemetry } from './telemetry-reporters'
 import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
 import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
-import { mainWindow } from '../window/app-window-registry'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 export { registerCodexServerTelemetry }
@@ -55,7 +53,14 @@ export function initializeMainProcessObservers(store: Store): void {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }
   // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine where the OS allows it.
-  installBackgroundRunAwakeHold(holdDesktopForBackgroundRun)
+  installBackgroundRunAwakeHold(() => {
+    if (isKeepAwakeBlockedByTeam()) {
+      return () => {}
+    }
+    return process.platform === 'win32'
+      ? holdWindowsAwakeWithFallback('An Orca bot is working')
+      : holdPowerSaveBlocker('prevent-app-suspension')
+  })
   const prRefreshEase = startPRRefreshEaseMonitor()
   const stopPresenceReporter = startDesktopPresenceReporter({
     onSample: prRefreshEase.sample,
@@ -91,12 +96,7 @@ export function initializeMainProcessObservers(store: Store): void {
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
-  const stopTitles = initializeSyntheticTitleRuntime(agentHookServer, {
-    runtime: () => state.core.runtime,
-    windowFor: (ptyId) => resolvePtyHolderWindow(ptyId) ?? mainWindow(),
-    isVisible: (window) => window.isVisible() && !window.isMinimized(),
-    getSettings: () => store.getSettings()
-  })
+  initializeSyntheticTitleRuntime()
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
     (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
@@ -119,7 +119,6 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   state.unsubscribeAgentAwakeStatusChanges = () => {
     wslAwakeDisposed = true
-    stopTitles()
     unsubscribeHookStatus()
     unsubscribeKeepAwakePolicy()
     stopWslHostAgentAwake?.()
@@ -134,7 +133,6 @@ export function initializeMainProcessObservers(store: Store): void {
       ? { desktopCoreOwner: 'main_after_backend_failure' }
       : undefined
   )
-  startAnimationOffloadTelemetry(store)
   installTelemetryReporters(store, { profileStateStartup: state.profileStateStartup })
   initializeMainObservabilityAndHangReporting()
 }

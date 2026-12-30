@@ -18,7 +18,7 @@ export const DESKTOP_WINDOW_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (): Promise<RpcResultByMethod['desktop.openWindowInBackground']> => ({
-      requested: await requestBackgroundWindowOpen()
+      requested: requestBackgroundWindowOpen()
     })
   }),
   // Opens Settings > Mobile on screen; owner desktop only, never mints or returns credentials.
@@ -28,12 +28,12 @@ export const DESKTOP_WINDOW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopOpenMobilePairingParamsSchema,
-    handler: async ({ environmentId }, ctx) => {
+    handler: ({ environmentId }, ctx) => {
       if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
         throw new Error('desktop_owner_required')
       }
       return {
-        opened: await requestMobilePairingUiOpen(environmentId),
+        opened: requestMobilePairingUiOpen(environmentId),
         host: environmentId ?? 'local'
       }
     }

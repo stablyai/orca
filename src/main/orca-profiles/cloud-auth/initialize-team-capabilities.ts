@@ -11,10 +11,9 @@ export type TeamCapabilitiesLoadStatus = 'known' | 'unknown'
 
 export async function initializeTeamCapabilities(
   userDataPath: string,
-  profile: OrcaProfileSummary,
-  managedPolicy = initializeManagedPolicy()
+  profile: OrcaProfileSummary
 ): Promise<TeamCapabilitiesLoadStatus> {
-  await managedPolicy
+  await initializeManagedPolicy()
   const finish = initializeActiveTeamProfile(userDataPath, profile)
   if (!profile.cloud) {
     return 'known'
@@ -22,6 +21,6 @@ export async function initializeTeamCapabilities(
   const result = await (loadDesktopSession(profile.id, userDataPath) ??
     readStoredTeamPolicySession(profile.id, userDataPath))
   const session = result?.status === 'found' ? result.session : undefined
-  finish(session, result?.status === 'unreadable')
+  finish(session)
   return session && sessionBelongsToProfile(session, profile.cloud) ? 'known' : 'unknown'
 }

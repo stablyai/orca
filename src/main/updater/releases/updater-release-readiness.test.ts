@@ -19,11 +19,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ isPackaged: () => appState.isPackaged })
 }))
 vi.mock('../../network/http-client', () => ({
-  getMainHttpClient: () => ({
-    request: netRequestMock,
-    fetch: mainHttpFetchMock,
-    proxySession: () => null
-  })
+  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
 }))
 
 const ORIGINAL_PLATFORM = process.platform

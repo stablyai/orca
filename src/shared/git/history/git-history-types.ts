@@ -108,5 +108,7 @@ export type GitHistoryResult = {
 export type GitHistoryExecutor = (
   args: string[],
   cwd: string,
-  stdin?: string
+  stdin?: string,
+  /** A read that must stay offline and may be cancelled. */
+  optionalRead?: { signal: AbortSignal }
 ) => Promise<{ stdout: string; stderr?: string }>

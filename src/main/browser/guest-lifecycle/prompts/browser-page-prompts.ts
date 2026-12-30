@@ -30,7 +30,6 @@ type SettlePrompt<A> = (answer: A | null) => void | 'failed' | Promise<void | 'f
 
 type PendingPrompt = {
   kind: BrowserPagePromptKind
-  signal?: AbortSignal
   coalesceKey: string | undefined
   requester: Electron.WebContents
   /** Null until the tab registers its window. */
@@ -174,7 +173,6 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   requester: Electron.WebContents
   target: BrowserPagePromptTarget | null
   details: () => BrowserPagePromptDetails<K>
-  signal?: AbortSignal
   coalesceKey?: string
   /** For the page's own dialogs: no timeout, and asked even when other prompts are open or quieted. */
   waitsForAnswer?: boolean
@@ -209,7 +207,6 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
         args.coalesceKey !== undefined &&
         pending.requester.id === requester.id &&
         pending.kind === args.kind &&
-        pending.signal === args.signal &&
         pending.coalesceKey === args.coalesceKey
       ) {
         pending.settles.push(bindSettle(args.parseAnswer, args.settle))
@@ -221,7 +218,6 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   const requestId = randomUUID()
   const pending: PendingPrompt = {
     kind: args.kind,
-    signal: args.signal,
     coalesceKey: args.coalesceKey,
     requester,
     browserPageId: null,
@@ -235,12 +231,6 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
       ? undefined
       : setTimeout(() => closePrompt(requestId, true), BROWSER_PAGE_PROMPT_TIMEOUT_MS),
     unwatch: [closeWhenGone(requestId, requester, { orNavigates: true })]
-  }
-  const signal = args.signal
-  if (signal) {
-    const cancel = () => closePrompt(requestId, false)
-    signal.addEventListener('abort', cancel, { once: true })
-    pending.unwatch.push(() => signal.removeEventListener('abort', cancel))
   }
   pendingPrompts.set(requestId, pending)
   const shown = streamed

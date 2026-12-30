@@ -1,4 +1,4 @@
-import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import { BrowserWindow } from 'electron'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
@@ -12,13 +12,26 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
+function broadcast(channel: string, ...args: unknown[]): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (window.isDestroyed()) {
+      continue
+    }
+    try {
+      window.webContents.send(channel, ...args)
+    } catch {
+      // A renderer can disappear between isDestroyed() and send().
+    }
+  }
+}
+
 export function broadcastOrcaProfileAuthStatusChanged(): void {
-  broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
+  broadcast(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
 }
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 
-export function broadcastTeamPolicyChanges(): () => void {
+export function broadcastTeamPolicyChanges(): void {
   const snapshot = (): string => {
     const team = getActiveTeamCapabilities()
     const gate = getActiveManagedAuthGate()
@@ -55,7 +68,7 @@ export function broadcastTeamPolicyChanges(): () => void {
     graceTimer.unref?.()
   }
 
-  const stop = onTeamCapabilitiesInvalidated(() => {
+  onTeamCapabilitiesInvalidated(() => {
     const next = snapshot()
     if (next !== previous) {
       previous = next
@@ -64,14 +77,10 @@ export function broadcastTeamPolicyChanges(): () => void {
     scheduleGraceExpiryCheck()
   })
   scheduleGraceExpiryCheck()
-  return () => {
-    stop()
-    clearTimeout(graceTimer)
-  }
 }
 
 export function broadcastOrcaProfileSignInProgressChanged(
   progress: OrcaCloudSignInProgress | null
 ): void {
-  broadcastToAllWindows(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, progress)
+  broadcast(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, progress)
 }

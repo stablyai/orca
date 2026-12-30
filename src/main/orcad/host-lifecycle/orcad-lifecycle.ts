@@ -1,4 +1,3 @@
-import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
@@ -13,6 +12,7 @@ import { BackendServiceLifetime } from '../../backend/service-composition'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { OrcadManagedStopInstance } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { acquireOrcadInstanceLock } from '../instance-lock/orcad-instance-lock'
+import { endedContainerLockNonce } from '../instance-lock/orcad-lock-holder-socket'
 import {
   markOrcadRunFailed,
   orcadRunFailed,
@@ -198,12 +198,10 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopOrcadStructuredAgentSessions(
-  reason: AgentSessionResumeTrigger = 'quit'
-): Promise<void> {
+export async function stopOrcadStructuredAgentSessions(): Promise<void> {
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
-  await stopHostStructuredAgentSessionsWithRelayHandback(reason)
+  await stopHostStructuredAgentSessionsWithRelayHandback()
 }
 
 export async function startOrcadWithLifecycle<T extends object>(
@@ -262,7 +260,9 @@ export async function startOrcadWithHost<T extends object>(
   runQuitHandlers: () => void | Promise<void>,
   checkpoint: () => Promise<void> = async () => {}
 ): Promise<T & { stop(): Promise<void>; instance: OrcadManagedStopInstance }> {
+  const endedNonce = await endedContainerLockNonce(userDataPath)
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
+    reclaimConfirmed: (record, role) => role === 'holder' && record.nonce === endedNonce,
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
     onExclusivityLost: () => {
       console.error('[orcad] Stopping so only one runtime writes this data root.')

@@ -326,12 +326,7 @@ export function MobilePane(): React.JSX.Element {
   })
 
   // Refresh ahead of expiry; the old code stays valid for a phone mid-scan.
-  usePairingOfferExpiry(
-    pairingUrl != null ? qrExpiresAt : null,
-    () => void generateQR(),
-    undefined,
-    pairingUrl != null
-  )
+  usePairingOfferExpiry(pairingUrl != null ? qrExpiresAt : null, () => void generateQR())
 
   useMobilePairingDevicePolling({
     deviceCountAtQr,

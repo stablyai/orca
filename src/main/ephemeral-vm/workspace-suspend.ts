@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { suspendEphemeralVmRuntime } from './runtime-service'
@@ -13,7 +13,7 @@ export async function suspendEphemeralVmWorkspace(
   store: Store,
   workspaceId: string
 ): Promise<void> {
-  const userDataPath = getAppEnvironment().getPath('userData')
+  const userDataPath = app.getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   const runtime = readRuntime()
   if (!runtime) {

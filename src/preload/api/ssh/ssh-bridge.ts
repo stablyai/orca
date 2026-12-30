@@ -29,11 +29,13 @@ import type { PreloadApi } from '../../api-types'
 export const sshApi = {
   ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
     ? {
-        onBackendConnectionChanged: (callback: (connected: boolean) => void) =>
+        onBackendDisconnected: (callback: () => void) =>
           subscribeToIpc(
             BACKEND_CONNECTION_CHANGED,
             (_event: Electron.IpcRendererEvent, state: BackendConnectionStatus) => {
-              callback(state.connected)
+              if (!state.connected) {
+                callback()
+              }
             }
           )
       }

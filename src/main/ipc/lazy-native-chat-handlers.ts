@@ -53,9 +53,7 @@ export function registerLazyNativeChatHandlers(
     const subscriptionId = args.subscriptionId
     void loadedModule
       .then((mod) => {
-        if (!disposed && !event.sender.isDestroyed()) {
-          mod.teardownSubscription(senderId, subscriptionId)
-        }
+        mod.teardownSubscription(senderId, subscriptionId)
       })
       .catch(() => undefined)
   }

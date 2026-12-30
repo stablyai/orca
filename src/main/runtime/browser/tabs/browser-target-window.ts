@@ -16,16 +16,10 @@ const NO_WINDOW = 'No renderer window available'
 const MAX_TRANSFER_HOPS = 3
 
 function resolveWindow(host: BrowserTargetWindowHost, target: BrowserOwnerWindowTarget) {
+  const desktop = getRuntimeDesktopSurface()
   const envId = !target.hostId ? remoteCliBrowserScopeController()?.environmentId : undefined
   const scoped = envId ? { ...target, hostId: toRuntimeExecutionHostId(envId) } : target
   const windowKey = host.ownerWindowKeyForBrowserTarget?.(scoped) ?? null
-  return windowKey instanceof Promise
-    ? windowKey.then((key) => windowForKey(host, key))
-    : windowForKey(host, windowKey)
-}
-
-function windowForKey(host: BrowserTargetWindowHost, windowKey: string | null) {
-  const desktop = getRuntimeDesktopSurface()
   if (windowKey === null || !desktop.windowIdOfKey) {
     return { windowId: host.getAuthoritativeWindowId(), waitMain: true }
   }
@@ -41,12 +35,11 @@ function windowForKey(host: BrowserTargetWindowHost, windowKey: string | null) {
 }
 
 /** Window whose renderer handles a browser tab request; throws when the target's owning window is closed or crashed. */
-function resolveBrowserTargetWindowId(
+export function resolveBrowserTargetWindowId(
   host: BrowserTargetWindowHost,
   target: BrowserOwnerWindowTarget
-): number | Promise<number> {
-  const result = resolveWindow(host, target)
-  return result instanceof Promise ? result.then((window) => window.windowId) : result.windowId
+): number {
+  return resolveWindow(host, target).windowId
 }
 
 export const MIN_BROWSER_TAB_REPLY_TIMEOUT_MS = 3_000
@@ -68,28 +61,23 @@ export async function resolveReadyBrowserTargetWindow(
   }
 ): Promise<ReadyBrowserTargetWindow> {
   const desktop = getRuntimeDesktopSurface()
+  const initial = resolveWindow(host, target)
   const startedAt = Date.now()
-  const lookup = resolveWindow(host, target)
-  const initial = lookup instanceof Promise ? await lookup : lookup
   const totalDeadline = startedAt + totalTimeoutMs
   const remainingTotal = () => Math.min(totalTimeoutMs, Math.max(0, totalDeadline - Date.now()))
   if (!desktop.whenBrowserTabsReady) {
     if (options?.waitForMainWindowReady && initial.waitMain) {
       await options.waitForMainWindowReady()
-      const next = resolveBrowserTargetWindowId(host, target)
       return {
-        windowId: next instanceof Promise ? await next : next,
+        windowId: resolveWindow(host, target).windowId,
         remainingMs: remainingTotal()
       }
     }
-    return {
-      windowId: initial.windowId,
-      remainingMs: lookup instanceof Promise ? remainingTotal() : totalTimeoutMs
-    }
+    return { windowId: initial.windowId, remainingMs: totalTimeoutMs }
   }
   let windowId = initial.windowId
   if (desktop.isBrowserTabsReady?.(windowId)) {
-    return { windowId, remainingMs: lookup instanceof Promise ? remainingTotal() : totalTimeoutMs }
+    return { windowId, remainingMs: totalTimeoutMs }
   }
   const defaultReadinessCap = Math.min(
     MAX_BROWSER_TAB_READINESS_WAIT_MS,
@@ -109,8 +97,7 @@ export async function resolveReadyBrowserTargetWindow(
       return { windowId, remainingMs: remainingTotal() }
     }
     await desktop.whenBrowserTabsReady(windowId, remainingReadiness)
-    const next = resolveBrowserTargetWindowId(host, target)
-    const nextId = next instanceof Promise ? await next : next
+    const nextId = resolveWindow(host, target).windowId
     if (nextId === windowId || desktop.isBrowserTabsReady?.(nextId)) {
       return { windowId: nextId, remainingMs: remainingTotal() }
     }
@@ -141,17 +128,14 @@ export function createBrowserTargetWindowMessenger(
   waitForMainWindowReady: () => Promise<unknown>,
   readinessTimeoutMs: number
 ) {
-  const send = async (
-    channel: string,
-    payload: unknown,
-    worktreeId: string | undefined,
-    id: string
-  ) => {
+  const send = (channel: string, payload: unknown, worktreeId: string | undefined, id: string) => {
     try {
       const target = { worktreeId: worktreeId ?? worktreeIdOfPage(id), browserPageId: id }
-      const lookup = resolveBrowserTargetWindowId(host, target)
-      const windowId = lookup instanceof Promise ? await lookup : lookup
-      getRuntimeDesktopSurface().sendToWindow(windowId, channel, payload)
+      getRuntimeDesktopSurface().sendToWindow(
+        resolveWindow(host, target).windowId,
+        channel,
+        payload
+      )
     } catch {}
   }
   return {
@@ -176,14 +160,9 @@ export function createBrowserTargetWindowMessenger(
       }
     },
     navigation: (browserPageId: string, url: string, title: string) =>
-      void send(
-        'browser:navigation-update',
-        { browserPageId, url, title },
-        undefined,
-        browserPageId
-      ),
+      send('browser:navigation-update', { browserPageId, url, title }, undefined, browserPageId),
     paneFocus: (worktreeId: string | undefined, browserPageId: string) =>
-      void send(
+      send(
         'browser:pane-focus',
         { worktreeId: worktreeId ?? null, browserPageId },
         worktreeId,

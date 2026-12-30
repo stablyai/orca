@@ -1,4 +1,5 @@
-import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clearMiniMaxApiKeyCredential,
   clearMiniMaxSessionCookieCredential,
@@ -10,7 +11,7 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 
 export function registerMiniMaxCredentialsHandlers(
   rateLimits: RateLimitService | null,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('minimaxCredentials:getStatus', () => getMiniMaxCredentialsStatus())
   ipc.handle('minimaxCredentials:saveCookie', (_event, cookie: unknown) =>

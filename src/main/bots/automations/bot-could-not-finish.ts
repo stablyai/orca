@@ -38,7 +38,7 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
       ) {
         return
       }
-      runtime.dispatchOwnerNotice(
+      runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
         notice,
         runtime.parts.host.requireStore().getSettings().notifications
       )

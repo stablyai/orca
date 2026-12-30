@@ -1,5 +1,4 @@
 import { ipcRenderer } from 'electron'
-import { coreIpc, subscribeCore } from '../core-ipc'
 import type {
   NativeChatAppendedPayload,
   NativeChatReadSessionOptions,
@@ -16,9 +15,10 @@ import {
 
 const nativeChatAppendedListeners = new Map<string, (frame: NativeChatSubscriptionFrame) => void>()
 
-let stopAppended: (() => void) | undefined
-
-function dispatchNativeChatAppended(payload: NativeChatAppendedPayload): void {
+function dispatchNativeChatAppended(
+  _event: Electron.IpcRendererEvent,
+  payload: NativeChatAppendedPayload
+): void {
   nativeChatAppendedListeners.get(payload.subscriptionId)?.(payload.frame)
 }
 
@@ -34,7 +34,7 @@ export const nativeChatApi = {
     transcriptPath?: string,
     options?: NativeChatReadSessionOptions
   ): Promise<NativeChatReadSessionResult> =>
-    coreIpc.invoke('nativeChat:readSession', {
+    ipcRenderer.invoke('nativeChat:readSession', {
       agent,
       sessionId,
       limit,
@@ -43,7 +43,7 @@ export const nativeChatApi = {
       beforeOffset: options?.beforeOffset
     }),
   resolveGrokTranscriptPath: (lookup: GrokTranscriptLookup): Promise<string | null> =>
-    coreIpc.invoke('nativeChat:resolveGrokTranscriptPath', lookup),
+    ipcRenderer.invoke('nativeChat:resolveGrokTranscriptPath', lookup),
   subscribe: (
     args: {
       subscriptionId: string
@@ -56,10 +56,10 @@ export const nativeChatApi = {
     onFrame: (frame: NativeChatSubscriptionFrame) => void
   ): (() => void) => {
     if (nativeChatAppendedListeners.size === 0) {
-      stopAppended = subscribeCore('nativeChat:appended', dispatchNativeChatAppended)
+      ipcRenderer.on('nativeChat:appended', dispatchNativeChatAppended)
     }
     nativeChatAppendedListeners.set(args.subscriptionId, onFrame)
-    coreIpc.send('nativeChat:subscribe', args)
+    ipcRenderer.send('nativeChat:subscribe', args)
     let unsubscribed = false
     return () => {
       if (unsubscribed) {
@@ -70,10 +70,9 @@ export const nativeChatApi = {
         nativeChatAppendedListeners.delete(args.subscriptionId)
       }
       if (nativeChatAppendedListeners.size === 0) {
-        stopAppended?.()
-        stopAppended = undefined
+        ipcRenderer.removeListener('nativeChat:appended', dispatchNativeChatAppended)
       }
-      coreIpc.send('nativeChat:unsubscribe', { subscriptionId: args.subscriptionId })
+      ipcRenderer.send('nativeChat:unsubscribe', { subscriptionId: args.subscriptionId })
     }
   },
   captureFrame: (rect: {
@@ -84,5 +83,5 @@ export const nativeChatApi = {
   }): Promise<{ png: Uint8Array; width: number; height: number }> =>
     ipcRenderer.invoke('nativeChat:captureFrame', rect),
   getConversationNameFailureOutput: (sessionId: string): Promise<string | null> =>
-    coreIpc.invoke('nativeChat:conversationNameFailureOutput', sessionId)
+    ipcRenderer.invoke('nativeChat:conversationNameFailureOutput', sessionId)
 } satisfies PreloadApi['nativeChat']

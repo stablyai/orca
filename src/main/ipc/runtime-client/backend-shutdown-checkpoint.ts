@@ -1,4 +1,3 @@
-import { isOutdatedMovePage } from './backend-wsl-move-windows'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
@@ -48,9 +47,6 @@ export function createBackendShutdownCheckpointService(
       senderWindowKey?: string,
       writer?: WindowWriteAttribution
     ) {
-      if (isOutdatedMovePage(writer?.webContentsId)) {
-        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
-      }
       const windowKey = senderWindowKey ?? writer?.windowKey ?? MAIN_WINDOW_KEY
       const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout> | null = null
@@ -140,22 +136,11 @@ export function createBackendShutdownCheckpointService(
   }
 }
 
-export function flushBackendOnSessionEnd(backend: BackendSupervisor | null): void {
-  if (backend?.getConnectionState().connected) {
-    void createBackendDesktopCoreCalls(backend)
-      .settleCloudSessions()
-      .catch((error: unknown) => console.warn('[quit] Session end flush failed:', error))
-  }
-}
-
 /** Drains backend shutdown checkpoints at quit and logs unconfirmed saves before stopping backend. */
 export async function drainBackendShutdownCheckpoint(
   awaitPending: (() => Promise<ShutdownCheckpointResult>) | null,
   deadlineMs: number,
-  backend?: Pick<
-    BackendSupervisor,
-    'getConnectionState' | 'callRuntimeControl' | 'readRuntimeControl'
-  > | null
+  backend?: Pick<BackendSupervisor, 'getConnectionState' | 'callRuntimeControl'> | null
 ): Promise<void> {
   if (!awaitPending) {
     return

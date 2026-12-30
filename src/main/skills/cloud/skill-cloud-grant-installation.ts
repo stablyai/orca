@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { app } from 'electron'
 import {
   SKILL_BUNDLE_INSTALL_CAPABILITY,
   SKILL_INSTALL_CAPABILITY,
@@ -110,7 +110,7 @@ export async function installSkillBundleCloudGrant(
         value: await runtime.installSharedSkillBundleRequest(request, signal, onProgress)
       }
     }
-    const userDataPath = getAppEnvironment().getPath('userData')
+    const userDataPath = app.getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
     throwIfSkillTransferCancelled(signal)
     if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
@@ -140,7 +140,7 @@ export async function installSkillBundleCloudGrant(
             environmentId,
             request: handedOver,
             capabilities,
-            requireHttps: getAppEnvironment().isPackaged(),
+            requireHttps: app.isPackaged,
             signal,
             onProgress
           })
@@ -190,7 +190,7 @@ export async function installSkillCloudGrant(
         value: await runtime.installSharedSkillRequest(request, signal)
       }
     }
-    const userDataPath = getAppEnvironment().getPath('userData')
+    const userDataPath = app.getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
     throwIfSkillTransferCancelled(signal)
     if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
@@ -218,7 +218,7 @@ export async function installSkillCloudGrant(
             environmentId,
             request: handedOver,
             capabilities,
-            requireHttps: getAppEnvironment().isPackaged(),
+            requireHttps: app.isPackaged,
             signal
           })
       )

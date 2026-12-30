@@ -1,14 +1,7 @@
-import { SSH_TERMINAL_INPUT } from './backend-ssh-ipc-channels'
-import { isDocumentPushChannel } from './backend-document-ipc'
 import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
-export type BackendStreamFrame = {
-  t: 'ssh' | 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
-  c: string
-  p?: unknown
-  bytes?: number
-}
+export type BackendStreamFrame = { t: 'pty' | 'tp'; c: string; p?: unknown }
 type Direction = 'toBackend' | 'toRenderer'
 
 const channels = {
@@ -32,14 +25,11 @@ const channels = {
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',
-    'terminalPreview:serverFrame',
-    'terminalPreview:serverClose',
     'terminalPreview:ack',
     'terminalPreview:unsubscribe'
   ]),
   toRenderer: new Set([
     'pty:data',
-    'pty:inputSettled',
     'pty:replay',
     'pty:modelRestoreNeeded',
     'pty:hiddenOutputActivity',
@@ -53,20 +43,16 @@ const channels = {
     'pty:resetInputModes:request',
     'pty:requestDeliveryResync',
     'pty:writeUnavailable',
-    'terminalPreview:serverEvent',
     'terminalPreview:data'
   ])
 }
 const directMethods = new Set([
-  'runtimeEnvironments:subscribe',
-  'runtimeEnvironments:sendSubscriptionBinary',
   'pty:writeAccepted',
   'pty:evaluateDraftHook',
   'pty:reportRendererDeliveryState',
   'pty:kill',
   'pty:killFenced',
   'pty:sleepAdmitted',
-  'terminalPreview:serverOpen',
   'terminalPreview:connect',
   'terminalPreview:input',
   'terminalPreview:fit'
@@ -77,7 +63,7 @@ export function allowsTerminalChannel(binding: BackendDocumentBinding, channel: 
     (binding.role === 'main' && binding.trust === 'full') ||
     (binding.role === 'popout' &&
       binding.trust === 'companion' &&
-      (channel.startsWith('terminalPreview:') || channel === 'runtime:received'))
+      channel.startsWith('terminalPreview:'))
   )
 }
 
@@ -92,54 +78,17 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     !('c' in value) ||
     typeof value.c !== 'string' ||
     value.c.length > 64 ||
-    ('bytes' in value &&
-      (direction !== 'toRenderer' ||
-        typeof value.bytes !== 'number' ||
-        !Number.isSafeInteger(value.bytes) ||
-        value.bytes <= 0))
+    !channels[direction].has(value.c) ||
+    value.t !== (value.c.startsWith('pty:') ? 'pty' : 'tp')
   ) {
     return false
   }
   for (const key in value) {
-    if (key !== 't' && key !== 'c' && key !== 'p' && key !== 'bytes') {
+    if (key !== 't' && key !== 'c' && key !== 'p') {
       return false
     }
   }
-  switch (value.t) {
-    case 'ssh':
-      return (
-        direction === 'toBackend' && 'p' in value && SSH_TERMINAL_INPUT.some((c) => c === value.c)
-      )
-    case 'server':
-      return (
-        'p' in value &&
-        (direction === 'toRenderer'
-          ? value.c === 'runtimeEnvironments:subscriptionEvent'
-          : value.c === 'runtimeEnvironments:subscriptionBinary' ||
-            value.c === 'runtimeEnvironments:unsubscribe')
-      )
-    case 'receipt':
-      return (
-        direction === 'toBackend' &&
-        value.c === 'runtime:received' &&
-        'p' in value &&
-        typeof value.p === 'number' &&
-        Number.isSafeInteger(value.p)
-      )
-    case 'runtime':
-      return direction === 'toRenderer' && value.c.startsWith('desktop-') && 'p' in value
-    case 'push':
-      return (
-        direction === 'toRenderer' &&
-        isDocumentPushChannel(value.c) &&
-        'p' in value &&
-        Array.isArray(value.p)
-      )
-    default:
-      return (
-        channels[direction].has(value.c) && value.t === (value.c.startsWith('pty:') ? 'pty' : 'tp')
-      )
-  }
+  return true
 }
 
 /** One listener preserves port order. Tagged traffic never enters the RPC parser or credit pool. */

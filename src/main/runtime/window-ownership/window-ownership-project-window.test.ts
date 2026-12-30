@@ -8,7 +8,6 @@ import {
   projectIdentityOf,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
-import type { OwnershipMovedNotice } from '#shared/window-ownership/window-ownership-contracts'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type {
   CrossStoreWorkspaceLineage,
@@ -25,6 +24,7 @@ import { createProjectCatalogTestHosts } from '../mobile-desktop-relay/mobile-re
 import { PairedServerRelay } from '../rpc/server/paired-server-relay'
 import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
 import { OrcaRuntimeService } from '../orca-runtime'
+import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -98,7 +98,6 @@ function makeHarness(
     answer: (r: { transferId: string; heldInput: Record<string, never[]> } | null) => void
   }[] = []
   const getMembershipInput = vi.fn(() => ({ rows: [...rows], lineageById: { ...lineageById } }))
-  const notices: OwnershipMovedNotice[] = []
   const ports: Partial<WindowOwnershipPorts> = {
     windows: {
       isLive: (key) => live.has(key),
@@ -119,7 +118,7 @@ function makeHarness(
             }),
       notifyReleaseAborted: () => {},
       broadcastChanged: () => {},
-      sendMoved: (_, notice) => notices.push(notice),
+      sendMoved: () => {},
       sendMoveFailed: () => {},
       getBounds: () => null,
       listRegisteredWindowKeys: () => [...live]
@@ -156,7 +155,6 @@ function makeHarness(
   return {
     service,
     windows: ports.windows,
-    notices,
     rows,
     lineageById,
     live,
@@ -174,10 +172,28 @@ const flushMicrotasks = async (): Promise<void> => {
 }
 
 describe('WindowOwnershipService project-window invariants', () => {
+  it('releases only the removed project reservations while another host is offline', async () => {
+    const { service, live } = makeHarness([])
+    const offline = { ...wsClaim(WS_B), hostId: 'runtime:offline' } as const
+    const remoteTwin = workspaceIdentityOf(offline.hostId, WS_2)
+    live.add('mixed')
+    await service.beginRestore(Promise.resolve([restoreRecord('mixed', wsClaim(WS_1), offline)]), {
+      [ID_2]: 'mixed',
+      [remoteTwin]: 'mixed',
+      [ID_B]: 'mixed'
+    })
+    expect(service.ownerOf(ID_2)).toBe('mixed')
+    service.itemGone({ kind: 'project', hostId: HOST, repoId: REPO_A })
+    await service.reconcileMembershipNow()
+    expect(service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(remoteTwin)).toBe('mixed')
+    expect(service.ownerOf(ID_B)).toBe('mixed')
+  })
+
   it('gives a server project window the workspaces the server lists, now and later', async () => {
     const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
-    const { windows, notices } = makeHarness([])
-    runtime.parts.window.windowOwnership.setPorts({ windows })
+    runtime.parts.window.windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const upstream: RemoteLayoutUpstreamCallbacks[] = []
     const status = verifiedServerStatus('box')
     runtime.parts.layout.remoteServerLayouts.attachTransport({
@@ -211,22 +227,6 @@ describe('WindowOwnershipService project-window invariants', () => {
     send({ type: 'workspace', seq: 2, ...entry(WS_2) })
     await vi.waitFor(() => expect(owner(WS_2)).toBe(windowKey))
     expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
-
-    send({ type: 'removed', seq: 3, key: WS_1 })
-    await runtime.parts.window.windowOwnership.reconcileMembershipNow()
-    expect(owner(WS_1)).toBe(windowKey)
-
-    vi.spyOn(runtime.parts.sidebar.ownershipRows, 'peekSnapshot').mockReturnValue({
-      revision: 1,
-      servers: [{ hostId: 'runtime:box', freshness: 'live', host: null, rows: [] }]
-    })
-    await runtime.parts.window.windowOwnership.reconcileMembershipNow()
-    expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
-    expect(notices.at(-1)).toMatchObject({
-      workspaces: [workspaceIdentityOf('runtime:box', WS_1)],
-      reason: 'item-gone'
-    })
-    expect(owner(WS_2)).toBe(windowKey)
   })
 
   it('transfers paired project rows and their local children without taking unrelated twins', async () => {

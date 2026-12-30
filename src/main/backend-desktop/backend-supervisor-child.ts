@@ -1,9 +1,6 @@
-import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { hostedBrowserDisconnected, hostedBrowserReady } from './backend-hosted-browser-control'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
-import { MessageChannelMain, session, utilityProcess, type UtilityProcess } from 'electron'
-import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
+import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { scheduleCrashpadDumpPrune } from '../crash-reporting/capture/crashpad-capture'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
@@ -54,10 +51,9 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
   // The shipped Bun AOT binary has only the usage role; the core needs an explicit dev build.
   const desktopAotRuntime =
     role === 'usage' ? resolveReadyDesktopBunAotRuntimePath() : resolveDevBunAotCoreRuntimePath()
-  const runtimeSession = !desktopAotRuntime && role === 'runtime' ? session.defaultSession : null
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
-    runtimeSession ? 'electron-backend-entry.js' : 'backend-entry.js'
+    'backend-entry.js'
   )
   const healthProbe = startBunAotHelperHealthProbe('backend', Boolean(desktopAotRuntime))
   const bridge = desktopAotRuntime
@@ -97,9 +93,6 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
     ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
       (bridge as unknown as UtilityProcess)
     : utilityProcess.fork(entry, [], {
-        ...(runtimeSession
-          ? { session: runtimeSession, respondToAuthRequestsFromMainProcess: true }
-          : {}),
         serviceName: BACKEND_UTILITY_PROCESS_NAME,
         // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
         execArgv: [
@@ -107,18 +100,13 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
             ? '--js-flags=--max-semi-space-size=4'
             : '--js-flags=--max-semi-space-size=8'
         ],
-        ...withInheritedWorkerCompileCacheEnv(
-          process.env,
-          role === 'runtime' ? { portable: true } : undefined
-        ),
+        ...withInheritedWorkerCompileCacheEnv(),
         stdio: ['ignore', 'ignore', 'pipe']
       })
-  return { child, bridge, healthProbe, runtimeSession }
+  return { child, bridge, healthProbe }
 }
 
 export function spawnBackendChild(args: {
-  windowRestoresTerminals: boolean
-  coreReadyAt?: number
   role: BackendSupervisorRole
   store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
@@ -135,8 +123,7 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
-  let heavyWorkers: ReturnType<typeof createBackendHeavyWorkers> | undefined
-  const control: BackendPortRpc = new BackendPortRpc(
+  const control = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
     createBackendDesktopCapabilities(
@@ -145,10 +132,9 @@ export function spawnBackendChild(args: {
       args.options?.onRuntimeControl,
       args.role === 'runtime'
         ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
-        : undefined,
-      () => control
+        : undefined
     ),
-    () => hostedBrowserDisconnected(control),
+    undefined,
     undefined,
     {
       limits:
@@ -171,17 +157,8 @@ export function spawnBackendChild(args: {
     port2.close()
     throw error
   }
-  const { child, bridge, healthProbe, runtimeSession } = processHandle
-  if (args.role === 'runtime') {
-    heavyWorkers = createBackendHeavyWorkers(child)
-  }
-  if (runtimeSession) {
-    child.on('login', (event, details, authInfo, callback) => {
-      if (details.firstAuthAttempt && args.isCurrent(child)) {
-        handleElectronProxyLogin(event, null, details, authInfo, callback, runtimeSession)
-      }
-    })
-  }
+  const { child, bridge, healthProbe } = processHandle
+  const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
     disposed = false,
@@ -247,7 +224,6 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
-    hostedBrowserDisconnected(control)
     heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
@@ -300,9 +276,6 @@ export function spawnBackendChild(args: {
         startupTimer.clear()
         healthProbe.markReady(childPid ?? child.pid, () => !exitHandled)
         control.notePeerActivity()
-        if (args.role === 'runtime') {
-          hostedBrowserReady(control)
-        }
         args.onReady(child, incarnation)
         resolve()
       } else if (message.type === 'failed') {
@@ -328,7 +301,6 @@ export function spawnBackendChild(args: {
   child.once('exit', (code) => finalizeExit(code))
   const bootstrapFailed = (): void => {
     if (!settled && args.isCurrent(child)) {
-      port2.close()
       failed(new Error(msg.startFailed))
       killAndWatch()
     }
@@ -342,20 +314,17 @@ export function spawnBackendChild(args: {
     port2,
     () => args.isCurrent(child),
     args.role,
-    args.options,
-    bootstrapFailed,
-    args.windowRestoresTerminals,
-    args.coreReadyAt
+    args.options?.readWindowRestore,
+    bootstrapFailed
   )
-  const stop = (deadlineMs: number, reason: AgentSessionResumeTrigger): Promise<void> =>
+  const stop = (deadlineMs: number): Promise<void> =>
     stopBackendUtilityChild({
       child,
       control,
       closeOwnerWatch,
       exited,
       isCurrentChild: args.isCurrent,
-      deadlineMs,
-      reason
+      deadlineMs
     })
   return { child, control, ready, exited, stop }
 }

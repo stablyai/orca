@@ -31,14 +31,13 @@ import {
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
-import { registerEphemeralVmLifecycleHandlers } from './ephemeral-vm/ephemeral-vm-lifecycle-handlers'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
-  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime.parts.events.subscriptions)
   const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, handler)
@@ -49,7 +48,23 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
 
-  registerEphemeralVmLifecycleHandlers(runtime, { handle: replaceHandler })
+  // The window's wake shares the runtime's single VM wake path with its sleep's suspend.
+  replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
+    const { toWorkspaceLifecycleResult } =
+      await import('../ephemeral-vm/workspace-lifecycle-result')
+    return toWorkspaceLifecycleResult(() =>
+      runtime.parts.workspaces.wakeWorkspaceVm(args.workspaceId)
+    )
+  })
+  // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
+  replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
+    const { toWorkspaceLifecycleResult } =
+      await import('../ephemeral-vm/workspace-lifecycle-result')
+    return toWorkspaceLifecycleResult(async () => {
+      await runtime.parts.workspaces.suspendWorkspaceVm(args.workspaceId)
+      return null
+    })
+  })
 
   ipcMain.handle(
     'runtime:syncWindowGraph',

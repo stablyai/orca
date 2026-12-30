@@ -32,5 +32,5 @@ export type StarNagApi = {
   forceShow: () => Promise<void>
   onRecorderChanged: (callback: (enabled: boolean) => void) => () => void
   agentValueMoment: (count: number) => Promise<StarNagAgentValueMomentResult>
-  showAgentValueMoment: () => Promise<'prepare-again' | void>
+  showAgentValueMoment: () => Promise<void>
 }

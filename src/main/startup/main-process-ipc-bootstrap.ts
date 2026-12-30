@@ -1,6 +1,4 @@
-import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
-import { ipcMain, type WebContents } from 'electron'
-import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
+import { ipcMain } from 'electron'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
 import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
@@ -13,32 +11,11 @@ import {
   openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import { registerAgentSessionPresence } from '../ipc/agent-session-presence'
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
-
-async function restoreTerminals(sender: WebContents, step: TerminalRestoreStep): Promise<void> {
-  const lifetime = state.backend?.role === 'runtime' ? abortWhenRendererGone(sender) : null
-  try {
-    if (step === 'prepare') {
-      await Promise.all([
-        state.firstWindowStartupServicesReady,
-        state.managedWslCliStartupBarrierReady
-      ])
-    }
-    if (state.core.runtime) {
-      const { restoreTerminalsForWindow } =
-        await import('./pty-startup/legacy-worker-renderer-recovery')
-      return await restoreTerminalsForWindow(state.core.runtime, step, state)
-    }
-    if (lifetime) {
-      const { createBackendDesktopCoreCalls } =
-        await import('../ipc/runtime-client/backend-core-calls')
-      await createBackendDesktopCoreCalls(state.backend).restoreTerminals(step, lifetime.signal)
-    }
-  } finally {
-    lifetime?.dispose()
-  }
-}
+import {
+  onStructuredAgentSessionsHeldChanged,
+  structuredAgentSessionsHeld
+} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 export function registerMainProcessIpcHandlers(): void {
   registerDesktopCoreOwnerIpcHandlers()
@@ -52,17 +29,56 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:awaitGitEnvironmentStartupBarrier', async () => {
     await Promise.all([state.shellPathReady, state.managedWslCliStartupBarrierReady])
   })
-  ipcMain.handle('app:prepareTerminalStartupRestoration', (event) =>
-    restoreTerminals(event.sender, 'prepare')
-  )
-  if (!isDesktopCoreOwnerBackend() || state.isServeMode) {
-    registerAgentSessionPresence(ipcMain, sendToAllFullWindows)
-  }
-  ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (event, options) => {
-    return restoreTerminals(
-      event.sender,
-      options?.afterReconnect === true ? 'afterReconnect' : 'beforeReconnect'
-    )
+  ipcMain.handle('app:prepareTerminalStartupRestoration', async () => {
+    await Promise.all([
+      state.firstWindowStartupServicesReady,
+      state.managedWslCliStartupBarrierReady
+    ])
+    await state.core.runtime?.parts.chats.prepareStructuredAgentSessionStartupRestoration()
+  })
+  // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
+  ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
+  onStructuredAgentSessionsHeldChanged((held) => {
+    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
+  })
+  // Draft restore checks pastes only once; notify when a later sweep removes them.
+  subscribeAgentSessionUploadRemoval((uploadDir) => {
+    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
+  })
+  ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
+    if (!state.core.runtime) {
+      return
+    }
+    const { recoverLegacyWorkerTerminalsForRendererStartup } =
+      await import('./pty-startup/legacy-worker-renderer-recovery')
+    return recoverLegacyWorkerTerminalsForRendererStartup({
+      firstWindowStartupServicesReady: state.firstWindowStartupServicesReady,
+      managedWslCliStartupBarrierReady: state.managedWslCliStartupBarrierReady,
+      localPtyProviderStartupReady: state.localPtyProviderStartupReady,
+      reconcile: async () => {
+        try {
+          await state.core.runtime?.parts.recovery.refreshRestoredOrchestrationAuthority()
+          return await state.core.runtime?.parts.recovery.reconcileLegacyWorkerTerminals({
+            materializeRenderer: true
+          })
+        } finally {
+          // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
+
+          const { placeUnshownLiveTerminalsBestEffort } =
+            await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
+        }
+      },
+      onDeferredRecoveryError: (error) => {
+        console.warn('[orchestration] legacy worker provider-ready recovery failed', error)
+      }
+    }).finally(() => {
+      // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
+      if (options?.afterReconnect === true) {
+        state.core.runtime?.parts.orchestration.startupWorkerAuthority.finish()
+        void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+      }
+    })
   })
   // Legacy Settings pull now rides the unified pendingOpenMainView queue.
   ipcMain.handle('ui:consumePendingOpenSettings', () => false)
@@ -83,10 +99,10 @@ export function registerMainProcessIpcHandlers(): void {
     return consumePendingOpenMainView(event.sender.id)
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
-  ipcMain.handle('ui:consumePendingBotLink', async (event) => {
+  ipcMain.handle('ui:consumePendingBotLink', async () => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
-    if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
+    if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
       return null
@@ -108,19 +124,6 @@ export function registerMainProcessIpcHandlers(): void {
     if (botShareId) {
       return { kind: 'bot-share', shareId: botShareId }
     }
-    if (state.backend?.role === 'runtime') {
-      const backend = state.backend
-      return state.deepLinks.resolveBotLink(async (link) => {
-        const lifetime = abortWhenRendererGone(event.sender)
-        try {
-          const { createBackendDesktopCoreCalls } =
-            await import('../ipc/runtime-client/backend-core-calls')
-          return await createBackendDesktopCoreCalls(backend).openBotDeepLink(link, lifetime.signal)
-        } finally {
-          lifetime.dispose()
-        }
-      })
-    }
     const link = state.deepLinks.consumeBotLink()
     if (!link) {
       return null
@@ -129,7 +132,14 @@ export function registerMainProcessIpcHandlers(): void {
       return { kind: 'missing' }
     }
     const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
-    return openBotDeepLink(state.store, link, state.core.runtime)
+    return openBotDeepLink(state.store, link, async (sessionId) => {
+      if (!state.core.runtime) {
+        return []
+      }
+      const { readSessionWorkers } =
+        await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
+      return readSessionWorkers(state.core.runtime, sessionId, { connectorOnly: true })
+    })
   })
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
     consumeQuitAndStopAllSessionsRequest(event.sender.id)

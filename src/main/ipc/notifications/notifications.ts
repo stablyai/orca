@@ -58,7 +58,23 @@ export function registerNotificationHandlers(
     registerNotificationPermissionHandlers(store, ipc)
   })
 
-  const phone = runtime ?? backend
+  const events = runtime?.parts.events
+  const phone = events
+    ? {
+        dispatchMobileNotification: events.mobileNotifications.dispatch.bind(
+          events.mobileNotifications
+        ),
+        dismissMobileNotification: events.mobileNotifications.dismiss.bind(
+          events.mobileNotifications
+        ),
+        retireNotificationAttention: events.mobileNotifications.acknowledgeAttention.bind(
+          events.mobileNotifications
+        ),
+        reconcileStructuredPromptAttention: events.promptSettlements.settle.bind(
+          events.promptSettlements
+        )
+      }
+    : backend
   const pending = backend?.pending
   const announced = createAnnouncedNotificationRegistry()
 
@@ -122,7 +138,7 @@ export function registerNotificationHandlers(
     return { dismissed: retireAnnouncements(retired) }
   }
   stopRuntimeAttentionEvents?.()
-  stopRuntimeAttentionEvents = runtime?.onClientEvent?.(
+  stopRuntimeAttentionEvents = runtime?.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'notificationAttentionAcknowledged') {
         acknowledge(event.acknowledgement)
@@ -136,7 +152,7 @@ export function registerNotificationHandlers(
     pending?.settle(state)
     retireAnnouncements(announced.takeSettledPrompts(state))
   }
-  stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.(settle)
+  stopSettledPromptEvents = events?.promptSettlements.onSettled(settle)
   backend?.listen((event) => {
     if ('settled' in event) {
       settle(event.settled)
@@ -310,7 +326,9 @@ export function registerNotificationHandlers(
         return { delivered: false, reason: 'host-muted' }
       }
       if (pending && args.source !== 'test') {
-        return pending.dispatch(event.sender, args, getDeliveryService())
+        const request =
+          args.thread && announced.wasRead(args) ? { ...args, thread: undefined } : args
+        return pending.dispatch(event.sender, request, getDeliveryService())
       }
       const deliveryService = await getDeliveryService()
       return deliveryService.dispatch(

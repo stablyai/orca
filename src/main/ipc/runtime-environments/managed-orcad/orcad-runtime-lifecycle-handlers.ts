@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { OrcadManagedRuntimeStatus } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { createManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-runtime-deployment'
@@ -7,7 +8,7 @@ export function registerOrcadRuntimeLifecycleHandlers(
   options: {
     getUserDataPath: () => string
   },
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle(
     'runtimeEnvironments:deployOrcad',

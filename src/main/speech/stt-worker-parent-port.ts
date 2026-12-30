@@ -28,7 +28,7 @@ export function connectSttWorkerParentPort(): SttWorkerParentPort {
     throw new Error('The speech worker must run as a child process')
   }
   // The host died without killing us; don't keep a recognizer loaded for nobody.
-  process.once('disconnect', () => process.kill(process.pid, 'SIGKILL'))
+  process.on('disconnect', () => process.exit(0))
   return {
     post: (message) => process.send?.(message),
     onMessage: (listener) => process.on('message', (message) => listener(message, []))

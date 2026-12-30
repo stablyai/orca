@@ -4,12 +4,7 @@ import {
   hardenCredentialFile,
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
-import {
-  isElectronSyncEncryptionAvailable,
-  sealElectronSyncSecretOrPlaintext,
-  unsealElectronSyncSecret
-} from '../credentials/electron-sync-secret-sealing'
-import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
+import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
@@ -72,24 +67,21 @@ function looksLikeCookieHeader(value: string): boolean {
   )
 }
 
-async function readEnvelope(envelope: MiniMaxCookieEnvelope): Promise<string> {
+function readEnvelope(envelope: MiniMaxCookieEnvelope): string {
   if (envelope.kind === 'plaintext') {
     return envelope.payload.toString('utf8')
   }
-  if (!isElectronSyncEncryptionAvailable()) {
+  if (!getSecretStore().isEncryptionAvailable()) {
     throw new Error('MiniMax session cookie could not be decrypted')
   }
-  return unsealElectronSyncSecret(envelope.payload)
+  return getSecretStore().decryptString(envelope.payload)
 }
 
-async function readLegacyCookie(raw: Buffer): Promise<string> {
-  if (isElectronSyncEncryptionAvailable()) {
+function readLegacyCookie(raw: Buffer): string {
+  if (getSecretStore().isEncryptionAvailable()) {
     try {
-      return await unsealElectronSyncSecret(raw)
-    } catch (error) {
-      if (isSecretUnavailableError(error)) {
-        throw error
-      }
+      return getSecretStore().decryptString(raw)
+    } catch {
       const plaintext = raw.toString('utf8')
       if (looksLikeCookieHeader(plaintext)) {
         return plaintext
@@ -148,15 +140,20 @@ export async function saveMiniMaxSessionCookie(cookie: string): Promise<void> {
     if (!trimmed) {
       throw new Error('MiniMax session cookie is required')
     }
-    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
-    if (prepared.kind === 'plaintext') {
-      console.warn(
-        '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
+    if (getSecretStore().isEncryptionAvailable()) {
+      await writeSecureFile(
+        getMiniMaxCookiePath(),
+        encodeCookieEnvelope('encrypted', getSecretStore().encryptString(trimmed))
       )
+      cachedMiniMaxCookie = trimmed
+      return
     }
+    console.warn(
+      '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
+    )
     await writeSecureFile(
       getMiniMaxCookiePath(),
-      encodeCookieEnvelope(prepared.kind, prepared.payload)
+      encodeCookieEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
     )
     cachedMiniMaxCookie = trimmed
   })
@@ -180,12 +177,9 @@ export async function readMiniMaxSessionCookie(): Promise<string | null> {
     try {
       const raw = await readFile(keyPath)
       const envelope = decodeCookieEnvelope(raw)
-      cachedMiniMaxCookie = envelope ? await readEnvelope(envelope) : await readLegacyCookie(raw)
+      cachedMiniMaxCookie = envelope ? readEnvelope(envelope) : readLegacyCookie(raw)
       return cachedMiniMaxCookie
     } catch (error) {
-      if (isSecretUnavailableError(error)) {
-        throw error
-      }
       console.error('[minimax] failed to decode/decrypt session cookie', error)
       throw new Error('MiniMax session cookie could not be decrypted')
     }

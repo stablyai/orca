@@ -24,7 +24,6 @@ type WriteFlushBarrierOperationsRuntime = Pick<
 >
 
 export class WriteFlushBarrierOperations {
-  private quitPending = false
   private finalFlush: Promise<void> | null = null
   private bestEffortFinalFlush: Promise<void> | undefined
 
@@ -112,15 +111,15 @@ export class WriteFlushBarrierOperations {
 
   /** Mark quit underway; an aborted quit resumes write-behind with resumeAfterQuitAborted. */
   markQuitPending(): void {
-    this.quitPending = true
+    this.runtime.admission.quitPending = true
   }
 
   /** Resume write-behind persistence after a vetoed/cancelled quit. */
   resumeAfterQuitAborted(): void {
-    if (!this.quitPending || this.runtime.admission.quitFlushStarted) {
+    if (!this.runtime.admission.quitPending || this.runtime.admission.quitFlushStarted) {
       return
     }
-    this.quitPending = false
+    this.runtime.admission.quitPending = false
     // Re-arm write-behind persistence if an aborted quit cleared the timer while edits remained undurable.
     this.resumeUnsavedChanges()
   }
@@ -133,14 +132,12 @@ export class WriteFlushBarrierOperations {
     }
   }
 
-  flushPendingAsync({
-    trackedOnly
-  }: Pick<PendingProfileStateFlushOptions, 'trackedOnly'> = {}): Promise<void> {
+  flushPendingAsync(): Promise<void> {
     if (this.runtime.admission.isClosed) {
       return Promise.resolve()
     }
     // Best-effort callers must not livelock while the live app keeps mutating state.
-    return this.flushCurrentState({ drainToStableGeneration: false, trackedOnly }).catch(() => {})
+    return this.flushCurrentState({ drainToStableGeneration: false }).catch(() => {})
   }
 
   flushPendingOrThrowAsync(options: PendingProfileStateFlushOptions = {}): Promise<void> {

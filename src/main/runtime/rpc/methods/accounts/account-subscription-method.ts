@@ -58,7 +58,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let latest: AccountsSnapshot | undefined
     let startupBase: RuntimeAccountsStreamSnapshot | undefined
     const startupUpdates = new Map<string, AccountUsageUpdate & { revision: number }>()
-    const rateLimits = runtime.getUsageRateLimits()
+    const rateLimits = runtime.parts.host.accounts.usageRateLimits()
     let startupGeneration: string | undefined
     const selectionGeneration = () => rateLimits?.getAccountRefreshGenerations().join(':')
     let latestGeneration: string | undefined
@@ -69,7 +69,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
       deltaRosterReady = supportsUpdates === true && deltaEnabled()
       return deltaRosterReady ? { rosterRevision: ++rosterRevision } : {}
     }
-    const unsubscribe = runtime.onAccountsChanged(
+    const unsubscribe = runtime.parts.host.accounts.onChanged(
       (base) => {
         const { snapshot } = base
         if (!ready) {
@@ -119,9 +119,9 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     // Key cleanup by socket plus sequence so sibling sockets and concurrent subscribes cannot evict each other.
     const seq = ++accountsSubscriptionSeq
     const subscriptionId = `accounts-${connectionId ?? 'inproc'}-${seq}`
-    const release = (): void => runtime.cleanupSubscription(subscriptionId)
+    const release = (): void => runtime.parts.events.subscriptions.cleanup(subscriptionId)
     let unsubscribeSwitching: (() => void) | undefined
-    runtime.registerSubscriptionCleanup(
+    runtime.parts.events.subscriptions.register(
       subscriptionId,
       () => {
         active = false
@@ -140,7 +140,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
       } else {
         signal?.addEventListener('abort', release, { once: true })
         // Publish a snapshot immediately, then refresh stale data; reconnect must not force repeated provider fetches.
-        const initial = await runtime.getAccountsStreamSnapshot()
+        const initial = await runtime.parts.host.accounts.getStreamSnapshot()
         if (active && !signal?.aborted) {
           const generation = selectionGeneration()
           const base =
@@ -200,7 +200,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
             ...(lastSent ? { switching: lastSent } : {})
           })
           ready = true
-          void runtime.refreshAccountsForMobileSubscriber()
+          void runtime.parts.host.accounts.refreshForMobileSubscriber()
         }
       }
       await stopped.promise

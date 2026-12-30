@@ -1,9 +1,4 @@
-import {
-  ORCA_PROFILE_ACTION_CHANNELS,
-  ORCA_SIGN_IN_CHANNELS,
-  ORCA_ACCOUNT_SESSION_CHANNELS,
-  ORCA_ACCOUNT_DELETION_CHANNELS
-} from '#shared/backend/backend-orca-profiles-ipc-channels'
+import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
@@ -22,67 +17,57 @@ import {
   getOrcaCloudSignInProgress,
   onOrcaCloudSignInProgressChanged
 } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
-import {
-  registerLazyIpcGroup,
-  type IpcHandleListener,
-  type IpcHandleRegistrar
-} from '../lazy-ipc-group'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
-  ...ORCA_PROFILE_ACTION_CHANNELS,
-  ...ORCA_SIGN_IN_CHANNELS,
-  ...ORCA_ACCOUNT_SESSION_CHANNELS
+  'orcaProfiles:createLocal',
+  'orcaProfiles:switch',
+  'orcaProfiles:transferProject',
+  'orcaProfiles:findProjectProfiles',
+  'orcaProfiles:connectCurrent',
+  'orcaProfiles:cancelSignIn',
+  'orcaProfiles:createCloudLinked',
+  'orcaProfiles:refreshAuth',
+  'orcaProfiles:signOutCurrent',
+  'orcaProfiles:selectOrg',
+  'orcaProfiles:openCloudConsole'
 ] as const
 
-type ProfileActions = RegisterOrcaProfileHandlersOptions & { store: Store }
-type IsTrusted = (event: Parameters<IpcHandleListener>[0]) => boolean
+const ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
+  'orcaProfiles:accountDeletionPreview',
+  'orcaProfiles:accountDeletionStart'
+] as const
 
-export function registerDesktopOrcaProfileHandlers(
-  ipc: IpcHandleRegistrar,
+export function registerOrcaProfileHandlers(
+  store: Store,
   orcaAccount: OrcaAccountService,
-  isTrusted: IsTrusted,
-  profiles: ProfileActions
+  options: RegisterOrcaProfileHandlersOptions = {}
 ): void {
-  ipc.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
+  ipcMain.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
     ...getOrcaProfileListState(),
     multiProfileUi: isMultiProfileUiEnabled()
   }))
-  registerOrcaProfileHandlers(ipc, orcaAccount, isTrusted, profiles)
-}
 
-export function registerOrcaProfileHandlers(
-  ipc: IpcHandleRegistrar,
-  orcaAccount: OrcaAccountService,
-  isTrusted: IsTrusted,
-  profiles: ProfileActions
-): () => void {
-  ipc.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
+  ipcMain.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
 
-  ipc.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
+  ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()
   )
 
   // Push background invalidation; re-entering onAuthMutation would loop into the relay coordinator that just failed.
-  const stopInvalidation = onOrcaCloudSessionInvalidated(broadcastOrcaProfileAuthStatusChanged)
-  const stopPolicy = broadcastTeamPolicyChanges()
-  const stopProgress = onOrcaCloudSignInProgressChanged(broadcastOrcaProfileSignInProgressChanged)
+  onOrcaCloudSessionInvalidated(broadcastOrcaProfileAuthStatusChanged)
+  broadcastTeamPolicyChanges()
+  onOrcaCloudSignInProgressChanged(broadcastOrcaProfileSignInProgressChanged)
 
-  registerLazyIpcGroup(ipc, ORCA_PROFILE_ACTION_IPC_CHANNELS, async (actions) => {
-    const { registerOrcaProfileActionHandlers, registerOrcaAccountActions } =
-      await import('./orca-profile-action-handlers')
-    registerOrcaProfileActionHandlers(profiles.store, orcaAccount, profiles, actions)
-    registerOrcaAccountActions(orcaAccount, actions)
+  registerLazyIpcHandleGroup(ORCA_PROFILE_ACTION_IPC_CHANNELS, async (ipc) => {
+    const { registerOrcaProfileActionHandlers } = await import('./orca-profile-action-handlers')
+    registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
   })
 
-  registerLazyIpcGroup(ipc, ORCA_ACCOUNT_DELETION_CHANNELS, async (actions) => {
+  registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaProfileAccountDeletionHandlers } =
       await import('./orca-profile-account-deletion-handlers')
-    registerOrcaProfileAccountDeletionHandlers(orcaAccount, actions, isTrusted)
+    registerOrcaProfileAccountDeletionHandlers(orcaAccount, ipc)
   })
-  return () => {
-    stopInvalidation()
-    stopPolicy()
-    stopProgress()
-  }
 }

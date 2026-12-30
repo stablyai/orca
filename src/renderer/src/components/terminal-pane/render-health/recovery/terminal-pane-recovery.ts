@@ -1,5 +1,4 @@
 import { useAppStore } from '@/store/index'
-import { isPtyDetachedFromWindow } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
@@ -58,7 +57,6 @@ type ActiveRecoveryInstance = {
   tabId: string
   paneKey: string
   cappedRequest: RecoveryRequest | null
-  reattachInterrupted?: boolean
   hostReconnectBlocked?: () => boolean
 }
 
@@ -116,7 +114,6 @@ export function registerTerminalPaneRecoveryInstance(
 ): {
   id: number
   withdrawManualOffer: () => void
-  markReattachInterrupted: () => void
   setHostReconnectGuard: (blocked: (() => boolean) | undefined) => void
   unregister: () => void
 } {
@@ -127,9 +124,6 @@ export function registerTerminalPaneRecoveryInstance(
   return {
     id,
     withdrawManualOffer: () => withdrawCappedRequest(id),
-    markReattachInterrupted: () => {
-      entry.reattachInterrupted = true
-    },
     setHostReconnectGuard: (blocked) => {
       entry.hostReconnectBlocked = blocked
     },
@@ -395,30 +389,14 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
   if (droppedInputPtyIds.length === 0) {
     return
   }
-  const {
-    tabsByWorktree = {},
-    ptyIdsByTabId = {},
-    terminalLayoutsByTabId = {}
-  } = useAppStore.getState()
+  const { tabsByWorktree = {}, ptyIdsByTabId = {} } = useAppStore.getState()
   const dropped = new Set(droppedInputPtyIds)
   for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
-    let lost = tab.ptyId ? dropped.delete(tab.ptyId) : false
-    for (const id of ptyIdsByTabId[tab.id] ?? []) {
-      lost = dropped.delete(id) || lost
-    }
-    const byLeaf = terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
-    for (const id of byLeaf ? Object.values(byLeaf) : []) {
-      if (id) {
-        lost = dropped.delete(id) || lost
-      }
-    }
-    if (lost) {
+    if (
+      (tab.ptyId && dropped.has(tab.ptyId)) ||
+      ptyIdsByTabId[tab.id]?.some((id) => dropped.has(id))
+    ) {
       notifyTerminalInputNotSent(tab.id)
-    }
-  }
-  for (const id of dropped) {
-    if (isPtyDetachedFromWindow(id)) {
-      notifyTerminalInputNotSent(id)
     }
   }
 }
@@ -431,18 +409,13 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
     terminalLayoutsByTabId = {}
   } = useAppStore.getState()
   const now = Date.now()
-  const candidates = new Map<string, number>()
+  const seen = new Set<string>()
   for (const [instanceId, entry] of activeRecoveryInstances) {
-    if (entry.hostReconnectBlocked?.() === true) {
+    if (entry.hostReconnectBlocked?.() === true || seen.has(entry.tabId)) {
       continue
     }
-    // A split with an interrupted attach needs the normal restore path even if every shell exited.
-    if (entry.reattachInterrupted || !candidates.has(entry.tabId)) {
-      candidates.set(entry.tabId, instanceId)
-    }
-  }
-  for (const [tabId, instanceId] of candidates) {
-    const interrupted = activeRecoveryInstances.get(instanceId)?.reattachInterrupted
+    const { tabId } = entry
+    seen.add(tabId)
     const tab = locateTerminalTab(tabsByWorktree, tabId)?.tab
     if (!tab) {
       continue
@@ -468,11 +441,11 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
       tabId,
       ptyId: localIds[0] ?? null,
       ...(localIds.length > 1 ? { ptyIds: localIds } : {}),
-      reason:
-        localIds.length > 0 && !interrupted ? 'input-undeliverable' : 'spawn-left-pane-unbound',
+      reason: localIds.length > 0 ? 'input-undeliverable' : 'spawn-left-pane-unbound',
       trigger: 'backend-restarted',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
-      terminalRecoveryInstanceId: instanceId
+      terminalRecoveryInstanceId: instanceId,
+      endpointReplaced: true
     })
   }
 }

@@ -1,4 +1,3 @@
-import { notifyPtyDeliveryChanged } from '../../pty/pane/delivery-changed'
 import { BrowserWindow, ipcMain } from 'electron'
 import {
   isOrcadSidecarLaunch,
@@ -124,7 +123,6 @@ export function attachWindowActivityRelay(window: ActivityWindow, initiallyShown
   }
   const markShownAndRelay = (): void => {
     windowEverShown.set(window, true)
-    notifyPtyDeliveryChanged('visible')
     relay()
   }
   const onClosed = (): void => {

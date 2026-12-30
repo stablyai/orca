@@ -9,8 +9,6 @@ import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-ma
 import type { Store } from '../persistence/loading-store/store'
 import type { MacFolderAccessPromptResult } from '../daemon/permissions/daemon-folder-access-reset-flow'
 
-export { registerHeadlessPtyRuntime } from '../ipc/pty/register-headless-runtime'
-
 function parsePromptResult(raw: unknown): MacFolderAccessPromptResult {
   if (typeof raw !== 'object' || raw === null || !('status' in raw)) {
     return { status: 'unsupported' }
@@ -31,7 +29,6 @@ export function registerBackendTerminalServiceIpcHandlers(options: {
   registrar: Pick<AgentHookIpcRegistrar, 'handle' | 'removeHandler'>
   store: Store
   desktopPid?: number
-  services: { awaitStartupLaunch?: () => Promise<void> }
   hostSend: (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -43,7 +40,6 @@ export function registerBackendTerminalServiceIpcHandlers(options: {
   let disposed = false
 
   const disposeDaemonManagement = registerLazyDaemonManagementHandlers(registrar, {
-    awaitStartupLaunch: options.services.awaitStartupLaunch,
     async resetFolderAccess(identity) {
       const { resetDaemonFolderAccess } =
         await import('../daemon/permissions/daemon-folder-access-reset-flow')

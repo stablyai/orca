@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 
 export type SystemSshBuildArgsOptions = {
@@ -49,7 +49,8 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
-  args.push('-T')
+  // OpenSSH rejects Orca's command if ssh_config also supplies a RemoteCommand.
+  args.push('-T', '-o', 'RemoteCommand=none')
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
   const controlPath = getOrcaControlSocketPath(target, options)
@@ -377,7 +378,11 @@ export function standaloneForwardPort(args: readonly string[]): number | null {
   const gssapi =
     batch &&
     take('-o', 'GSSAPIAuthentication=yes', '-o', 'PreferredAuthentications=gssapi-with-mic')
-  if (!take('-T', '-S', 'none', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3')) {
+  if (!take('-T')) {
+    return null
+  }
+  take('-o', 'RemoteCommand=none')
+  if (!take('-S', 'none', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3')) {
     return null
   }
 

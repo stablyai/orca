@@ -1,15 +1,13 @@
 // Registered by the desktop main process; orcad has no window to open and leaves it unset.
-type BackgroundOpener = () => void | Promise<boolean>
-type PairingOpener = (environmentId?: string) => boolean | Promise<boolean>
-let openWindowInBackground: BackgroundOpener | null = null
-let openMobilePairingUi: PairingOpener | null = null
+let openWindowInBackground: (() => void) | null = null
+let openMobilePairingUi: ((environmentId?: string) => boolean) | null = null
 let pendingOpenMobilePairing: { webContentsId: number; environmentId?: string } | null = null
 
-export function setBackgroundWindowOpener(opener: BackgroundOpener | null): void {
+export function setBackgroundWindowOpener(opener: () => void): void {
   openWindowInBackground = opener
 }
 
-export function setMobilePairingUiOpener(opener: PairingOpener | null): void {
+export function setMobilePairingUiOpener(opener: (environmentId?: string) => boolean): void {
   openMobilePairingUi = opener
 }
 
@@ -51,14 +49,15 @@ export function consumePendingOpenMobilePairing(
 }
 
 /** Shows Orca's window without taking the foreground; false when this host has no desktop. */
-export function requestBackgroundWindowOpen(): boolean | Promise<boolean> {
+export function requestBackgroundWindowOpen(): boolean {
   if (!openWindowInBackground) {
     return false
   }
-  return openWindowInBackground() ?? true
+  openWindowInBackground()
+  return true
 }
 
 /** Opens Settings > Mobile in the desktop window (never returns credentials); false without a desktop. */
-export function requestMobilePairingUiOpen(environmentId?: string): boolean | Promise<boolean> {
+export function requestMobilePairingUiOpen(environmentId?: string): boolean {
   return openMobilePairingUi ? openMobilePairingUi(environmentId) : false
 }

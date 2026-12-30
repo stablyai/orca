@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { PluginStartupState } from './plugin-startup-state'
+import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { botToolsPath } from '../../bots/tools/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
@@ -13,7 +13,7 @@ import { isRecord } from '#shared/validation/record'
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
 
-export async function disposeAbortedPluginInitialization(core: PluginStartupState): Promise<void> {
+export async function disposeAbortedPluginInitialization(core: DesktopCore): Promise<void> {
   setPluginServiceForRpc(null)
   setPluginInstallServicesForRpc(null)
   setPluginViewForRpc(null)
@@ -37,13 +37,13 @@ export async function disposeAbortedPluginInitialization(core: PluginStartupStat
  * Synchronously pauses any plugin-created automations left active after an interrupted disable or
  * profile restore, and returns a promise tracking disk persistence for shutdown draining.
  */
-export function reconcileDisabledPluginAutomations(core: PluginStartupState): Promise<void> | null {
+export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<void> | null {
   const runtime = core.runtime
   if (!runtime) {
     return null
   }
-  const ended = runtime
-    .listAutomationsForScope({})
+  const ended = runtime.parts.commands.automations
+    .listForScope({})
     .automations.filter(
       (automation) =>
         automation.createdBy?.kind === 'plugin' && automation.createdBy.endedAt === undefined
@@ -52,8 +52,8 @@ export function reconcileDisabledPluginAutomations(core: PluginStartupState): Pr
     return null
   }
   const endedAt = Date.now()
-  return runtime
-    .updateAutomations(
+  return runtime.parts.commands.automations
+    .updateMany(
       ended.map((automation) => ({
         id: automation.id,
         updates: {
@@ -102,7 +102,7 @@ export function hasPluginMarkedHostEntries(raw: string): boolean {
 
 /** Removes any leftover plugin-marked MCP servers when plugins are disabled, retrying transient errors with backoff. */
 export function startDisabledPluginMcpServerReconciliation(
-  core: PluginStartupState,
+  core: DesktopCore,
   store: Store,
   signal: AbortSignal,
   isDisposed: () => boolean

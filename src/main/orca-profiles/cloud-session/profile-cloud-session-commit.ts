@@ -77,15 +77,6 @@ type CommitArgs = {
 
 const accountCommits = new Map<string, Promise<void>>()
 
-export function pendingAccountCommit(
-  profileId: string,
-  userDataPath: string
-): Promise<void> | undefined {
-  return accountCommits.size
-    ? accountCommits.get(orcaCloudSessionKey(profileId, userDataPath))
-    : undefined
-}
-
 export function commitExchangedCloudSession(args: CommitArgs): Promise<CloudSessionCommitOutcome> {
   const key = usesDesktopSessionPort()
     ? orcaCloudSessionKey(args.profileId, args.userDataPath)
@@ -140,11 +131,13 @@ async function installExchangedSession(
       return refusedWith('orcaAccountOrgNotApproved')
     }
     const previousCloud = profileCloud(profileId, userDataPath)
-    const refusal = guards.mayCommit?.({
-      profileId,
-      nextUserId: exchange.cloud.userId,
-      currentUserId: previousCloud?.userId ?? null
-    })
+    const checkLinks = () =>
+      guards.mayCommit?.({
+        profileId,
+        nextUserId: exchange.cloud.userId,
+        currentUserId: previousCloud?.userId ?? null
+      })
+    const refusal = checkLinks()
     if (refusal) {
       return { status: 'refused', error: refusal }
     }
@@ -176,6 +169,15 @@ async function installExchangedSession(
       }
       if (failed) {
         return { status: 'refused', error: 'orca_cloud_session_save_failed' }
+      }
+      try {
+        const blocked = checkLinks()
+        if (blocked) {
+          throw new Error(blocked)
+        }
+      } catch (error) {
+        await restore()
+        throw error
       }
     }
     let list: OrcaProfileListState

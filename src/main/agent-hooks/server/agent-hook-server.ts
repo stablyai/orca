@@ -210,7 +210,6 @@ export class AgentHookServer {
   // Status restored from the last run.
 
   readRestoredAgentStatus = (paneKey: string) => this.parts.restored.agentStatus(paneKey)
-  subscribeStatusHydration = (listener: () => void) => this.parts.owner.hydrated.subscribe(listener)
   listUnconfirmedRestoredStatuses = () => this.parts.restored.listUnconfirmed()
 
   /** Spend before starting anything. A second startup must never prompt the same cut turn again. */
@@ -304,6 +303,10 @@ export class AgentHookServer {
 
   transferPaneAuthority(...args: Args<'paneMove', 'transfer'>): void {
     this.parts.paneMove.transfer(...args)
+  }
+
+  refilePane(...args: Args<'paneMove', 'refile'>): void {
+    this.parts.paneMove.refile(...args)
   }
 
   /** Undoes the move `ptyId` made out of `physicalPaneKey`: its status and later posts land there again. */

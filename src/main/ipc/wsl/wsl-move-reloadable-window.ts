@@ -1,5 +1,4 @@
 /** The app window as the WSL move's write hold reloads it (wsl-move-window-write-hold.ts). */
-import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
 import type { WebContents } from 'electron'
 import { addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import type { Store } from '../../persistence/loading-store/store'
@@ -23,15 +22,12 @@ export function leaveSettingsForWslMoveReload(ui: Pick<Store, 'getUI' | 'updateU
   }
 }
 
-export function wslMoveReloadableWindow(
-  contents: WebContents,
-  replies: FanoutEventSource
-): WslMoveReloadableWindow {
+export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadableWindow {
   return {
     isDestroyed: () => contents.isDestroyed(),
     reload: () => contents.reload(),
-    lockAndSave: (reason) => askWindowToLockTyping(replies, contents, reason),
-    unsavedFiles: (reason) => askWindowForUnsavedFiles(replies, contents, reason),
+    lockAndSave: (reason) => askWindowToLockTyping(contents, reason),
+    unsavedFiles: (reason) => askWindowForUnsavedFiles(contents, reason),
     unlock: () => unlockWindowTyping(contents),
     allowUnload: () => {
       const allow = (event: Electron.Event): void => event.preventDefault()

@@ -1,4 +1,4 @@
-import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
@@ -9,7 +9,7 @@ import { registerBrowserSourceCookieImportHandlers } from './browser-source-cook
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { nextTabClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
@@ -243,13 +243,18 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      if (!getPairedRuntimeBrowserClientRouteIdentity(args.environmentId)) {
+      if (!(await nextTabClientRouteIdentity(args.environmentId))) {
         return null
       }
       return detectedBrowserPickerEntries()
     }
   )
   registerBrowserSourceCookieImportHandlers(ipc)
+}
+
+async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
+  const { getSshConnectionStore } = await import('../ssh/ssh')
+  return getSshConnectionStore()?.getTarget(targetId) !== undefined
 }
 
 /** A page routed through an SSH host names its host, so the import lands in that host's jar. */
@@ -262,18 +267,19 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string; account?: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
 async function detectedBrowserPickerEntries(
-  family?: 'firefox'
+  family?: 'firefox',
+  options?: { requireCookies: boolean }
 ): Promise<DetectedBrowserPickerEntry[]> {
   const browsers =
     family === 'firefox'
-      ? [await detectAvailableFirefox()].filter((browser) => browser !== null)
-      : await detectInstalledBrowsers()
+      ? [await detectAvailableFirefox(options)].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers(options)
   return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,

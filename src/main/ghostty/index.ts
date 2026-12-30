@@ -113,7 +113,7 @@ const GHOSTTY_IMPORTER: TerminalConfigImporter<GhosttyConfig> = {
 }
 
 export function previewGhosttyImport(
-  store: Pick<Store, 'getSettings'>,
+  store: Store,
   source?: unknown,
   webContents?: WebContents
 ): Promise<TerminalConfigImportPreview> {

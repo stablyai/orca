@@ -21,7 +21,6 @@ import type {
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { BackendInstallCheck } from '../install/install-preparation'
 import type { TeamRestartOptions } from '../install/required-team-restart'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-install-diagnostic'
@@ -48,7 +47,6 @@ import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-d
 export type UpdaterSetupOptions = UpdateNudgeStore &
   UpdaterSettingsSource & {
     getMainWindow?: () => BrowserWindow | null
-    createBackendCheck?: () => BackendInstallCheck
     onBeforeQuit?: () => void | Promise<void>
     onBeforeQuitFailure?: PreQuitCleanupFailureMode
     onTeamUpdatePolicyChanged?: (listener: () => void) => void
@@ -85,12 +83,14 @@ export class UpdaterSetup {
     if (!settings.areBackgroundChecksEnabled()) {
       schedule.clear()
       results.cancelBackgroundCheck()
+      downloads.revealSuppressedOffer()
       return
     }
     if (this.isInitialized) {
       monitors.arm()
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
+      downloads.revealSuppressedOffer()
       return
     }
     if (status.current.state === 'downloaded' && !status.current.installing) {
@@ -238,6 +238,11 @@ export class UpdaterSetup {
       autoUpdater.allowDowngrade = false
       autoUpdater.disableDifferentialDownload = false
     }
+    const installDirectory = resolveWindowsUpdateInstallDirectory(
+      process.platform,
+      process.execPath
+    )
+    quitTimeInstall.setInstallDirectory(installDirectory)
     // Implicit quit install requires interactive mode and an explicit non-root/AppImage marker; serve requires handoff.
     quitTimeInstall.setSupported(
       settings.installMode === 'interactive' && getLinuxPackageType() === 'non-root'
@@ -248,10 +253,6 @@ export class UpdaterSetup {
     autoUpdater.autoRunAppAfterInstall = settings.installMode === 'interactive'
     // Keep native updater diagnostics visible through local logging.
     autoUpdater.logger = createUpdaterDiagnosticLogger() as never
-    const installDirectory = resolveWindowsUpdateInstallDirectory(
-      process.platform,
-      process.execPath
-    )
     if (installDirectory) {
       // NsisUpdater reads installDirectory, which the cross-platform AppUpdater type omits.
       Object.assign(autoUpdater, { installDirectory })

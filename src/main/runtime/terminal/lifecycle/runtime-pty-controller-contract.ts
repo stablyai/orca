@@ -63,7 +63,7 @@ export type RuntimePtyController = {
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean
-  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
+  }): Promise<{ release: () => void; keptOldAccount?: boolean; transcriptPath?: string }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -172,8 +172,7 @@ export type RuntimePtyController = {
   writeWithSettlement?(
     ptyId: string,
     data: string,
-    inputKind: TerminalInputKind,
-    policy?: 'typing'
+    inputKind: TerminalInputKind
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>

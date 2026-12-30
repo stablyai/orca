@@ -74,7 +74,7 @@ export function registerMobileDriverIpcBridge(
 ): () => void {
   const startedInRemoteRuntime = isRuntimeEnvironmentActive()
   let mobileStateHydrated = false
-  let floatingBrowserDriversHydrated = false
+  let floatingBrowserDriversHydrated = !startedInRemoteRuntime
   const pendingMobileStateEvents: PendingMobileStateEvent[] = []
   const pendingFloatingBrowserDriverEvents: {
     browserPageId: string
@@ -104,9 +104,6 @@ export function registerMobileDriverIpcBridge(
 
   unsubs.push(
     window.api.runtime.onTerminalFitOverrideChanged((event) => {
-      if (isRuntimeEnvironmentActive()) {
-        return
-      }
       if (!mobileStateHydrated) {
         enqueue({ kind: 'fit', event })
         return
@@ -116,9 +113,6 @@ export function registerMobileDriverIpcBridge(
   )
   unsubs.push(
     window.api.runtime.onTerminalDriverChanged((event) => {
-      if (isRuntimeEnvironmentActive()) {
-        return
-      }
       if (!mobileStateHydrated) {
         enqueue({ kind: 'driver', event })
         return
@@ -154,7 +148,7 @@ export function registerMobileDriverIpcBridge(
         }
         return
       }
-      if (!mobileStateHydrated) {
+      if (!startedInRemoteRuntime && !mobileStateHydrated) {
         enqueue({ kind: 'browser-driver', event })
         return
       }
@@ -204,75 +198,63 @@ export function registerMobileDriverIpcBridge(
       settleClientHostedRowHydration()
     })
 
-  let generation = 0
-  const hydrateMobileState = (): void => {
-    const current = ++generation
-    pendingMobileStateEvents.length = 0
-    pendingFloatingBrowserDriverEvents.length = 0
-    const floatingOnly = current === 1 && startedInRemoteRuntime
-    mobileStateHydrated = floatingOnly
-    floatingBrowserDriversHydrated = !floatingOnly
-    // Subscribe before snapshots; queued pushes replay in arrival order after all three hydrate.
-    if (floatingOnly) {
-      // Reconcile local floating browser drivers only when floating pages exist (zero IPC on empty floating workspace).
-      if (getLocalFloatingBrowserPageIds().size === 0) {
-        floatingBrowserDriversHydrated = true
-      } else {
-        void window.api.runtime
-          .getBrowserDrivers()
-          .then((browserDrivers) => {
-            if (disposed || current !== generation) {
-              return
-            }
-            reconcileBrowserDriversForPages(getLocalFloatingBrowserPageIds(), browserDrivers)
-            floatingBrowserDriversHydrated = true
-            for (const pending of pendingFloatingBrowserDriverEvents) {
-              setDriverForBrowserPage(pending.browserPageId, pending.driver)
-            }
-            pendingFloatingBrowserDriverEvents.length = 0
-          })
-          .catch(() => {
-            if (disposed || current !== generation) {
-              return
-            }
-            floatingBrowserDriversHydrated = true
-            for (const pending of pendingFloatingBrowserDriverEvents) {
-              setDriverForBrowserPage(pending.browserPageId, pending.driver)
-            }
-            pendingFloatingBrowserDriverEvents.length = 0
-          })
-      }
+  if (startedInRemoteRuntime) {
+    // Reconcile local floating browser drivers only when floating pages exist (zero IPC on empty floating workspace).
+    if (getLocalFloatingBrowserPageIds().size === 0) {
+      floatingBrowserDriversHydrated = true
     } else {
-      void Promise.all([
-        window.api.runtime.getTerminalFitOverrides(),
-        window.api.runtime.getTerminalDrivers(),
-        window.api.runtime.getBrowserDrivers()
-      ])
-        .then(([overrides, drivers, browserDrivers]) => {
-          if (disposed || current !== generation) {
+      void window.api.runtime
+        .getBrowserDrivers()
+        .then((browserDrivers) => {
+          if (disposed) {
             return
           }
-          hydrateOverrides(overrides)
-          hydrateDrivers(drivers)
-          hydrateBrowserDrivers(browserDrivers)
-          mobileStateHydrated = true
-          applyPendingMobileStateEvents()
+          reconcileBrowserDriversForPages(getLocalFloatingBrowserPageIds(), browserDrivers)
+          floatingBrowserDriversHydrated = true
+          for (const pending of pendingFloatingBrowserDriverEvents) {
+            setDriverForBrowserPage(pending.browserPageId, pending.driver)
+          }
+          pendingFloatingBrowserDriverEvents.length = 0
         })
-        .catch((error: unknown) => {
-          if (disposed || current !== generation) {
+        .catch(() => {
+          if (disposed) {
             return
           }
-          console.error('Failed to hydrate mobile terminal state:', error)
-          mobileStateHydrated = true
-          applyPendingMobileStateEvents()
+          floatingBrowserDriversHydrated = true
+          for (const pending of pendingFloatingBrowserDriverEvents) {
+            setDriverForBrowserPage(pending.browserPageId, pending.driver)
+          }
+          pendingFloatingBrowserDriverEvents.length = 0
         })
     }
   }
-  const unsubscribeReady = window.api.agentStatus?.onBackendReady?.(hydrateMobileState)
-  if (unsubscribeReady) {
-    unsubs.push(unsubscribeReady)
-  }
-  hydrateMobileState()
+
+  // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
+  void Promise.all([
+    window.api.runtime.getTerminalFitOverrides(),
+    window.api.runtime.getTerminalDrivers(),
+    startedInRemoteRuntime ? null : window.api.runtime.getBrowserDrivers()
+  ])
+    .then(([overrides, drivers, browserDrivers]) => {
+      if (disposed) {
+        return
+      }
+      hydrateOverrides(overrides)
+      hydrateDrivers(drivers)
+      if (browserDrivers) {
+        hydrateBrowserDrivers(browserDrivers)
+      }
+      mobileStateHydrated = true
+      applyPendingMobileStateEvents()
+    })
+    .catch((error: unknown) => {
+      if (disposed) {
+        return
+      }
+      console.error('Failed to hydrate mobile terminal state:', error)
+      mobileStateHydrated = true
+      applyPendingMobileStateEvents()
+    })
 
   return () => {
     disposed = true

@@ -4,10 +4,8 @@ import type * as BrowserHubModule from './browser-hub'
 import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { getOrcaProfileBrowserDefaultPartition } from '#shared/orca-profiles/orca-profiles'
 import { hasPersistedBrowserExtensionFiles } from '../extensions/browser-extension-support'
-import {
-  hasSavedBrowserTabs,
-  type SavedBrowserSessionsSource
-} from '../sessions/saved-browser-tab-sessions'
+import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
+import { hasSavedBrowserTabs } from '../sessions/saved-browser-tab-sessions'
 
 export type BrowserHub = typeof BrowserHubModule
 
@@ -172,7 +170,7 @@ export async function browserHubNeededFromLocalFiles(options: {
 
 /** Saved tabs, profiles, extensions and outstanding route cleanup need the hub at startup. */
 export function browserHubNeededAtStartup(options: {
-  savedBrowserTabs: SavedBrowserSessionsSource
+  savedBrowserTabs: SavedBrowserTabsSource
   browserSessionMetaFile: string
   routeMaintenance: Promise<boolean>
   isServeMode: boolean

@@ -18,7 +18,6 @@ vi.mock('electron', () => ({
 }))
 
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
-import { isFullTrustUIRendererMainFrame } from '../ui'
 import { registerOrcaProfileAccountDeletionHandlers } from './orca-profile-account-deletion-handlers'
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
@@ -94,8 +93,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
         handle: (channel, handler) => {
           handlers.set(channel, handler)
         }
-      },
-      isFullTrustUIRendererMainFrame
+      }
     )
   })
 

@@ -1,11 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import { getSecretStore, type SecretStore } from '../../shared/secure-storage/secret-store'
-import {
-  isElectronSyncEncryptionAvailable,
-  sealElectronSyncSecret,
-  unsealElectronSyncSecret
-} from './electron-sync-secret-sealing'
-import { isSecretUnavailableError } from './protected-secret-async-cache'
 
 export type SavedCredentialUnreadable =
   /** Desktop safeStorage and orcad host keys cannot decrypt each other's files in ~/.orca. */
@@ -25,15 +19,6 @@ export function canRoundTripSyncSecret(store: SecretStore): boolean {
       store.decryptString(store.encryptString('orca-secret-store-probe')) ===
       'orca-secret-store-probe'
     )
-  } catch {
-    return false
-  }
-}
-
-async function canRoundTripElectronSyncSecret(store: SecretStore): Promise<boolean> {
-  try {
-    const sealed = await sealElectronSyncSecret('orca-secret-store-probe', store)
-    return (await unsealElectronSyncSecret(sealed, store)) === 'orca-secret-store-probe'
   } catch {
     return false
   }
@@ -71,18 +56,15 @@ export async function savedCredentialUnreadable(
     return 'unreadable'
   }
   const secretStore = getSecretStore()
-  if (!isElectronSyncEncryptionAvailable(secretStore)) {
+  if (!secretStore.isEncryptionAvailable() || !canRoundTripSyncSecret(secretStore)) {
     return 'unreadable'
   }
   try {
-    await unsealElectronSyncSecret(cipher, secretStore)
+    secretStore.decryptString(cipher)
     return undefined
-  } catch (error) {
-    if (isSecretUnavailableError(error)) {
-      return 'unreadable'
-    }
+  } catch {
     // Classify decryption failure as foreign only after checking format and store health.
-    return (await canRoundTripElectronSyncSecret(secretStore)) ? 'sealed-elsewhere' : 'unreadable'
+    return 'sealed-elsewhere'
   }
 }
 

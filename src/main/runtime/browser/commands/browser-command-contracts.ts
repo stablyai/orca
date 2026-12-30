@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -58,6 +59,7 @@ export type RuntimeBrowserCommandHost = {
   resolveBrowserWorkspace(selector: string): Promise<{
     id: string
     repoId?: string
+    instanceId?: string
     hostId?: ExecutionHostId
   }>
   resolveBrowserNetworkExecutionHost(worktree?: {
@@ -77,9 +79,7 @@ export type RuntimeBrowserCommandHost = {
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
   /** The window key that owns this workspace, tab, or browser page; null if unknown or headless. */
-  ownerWindowKeyForBrowserTarget?(
-    target: BrowserOwnerWindowTarget
-  ): string | null | Promise<string | null>
+  ownerWindowKeyForBrowserTarget?(target: BrowserOwnerWindowTarget): string | null
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.
@@ -88,7 +88,7 @@ export type RuntimeBrowserCommandHost = {
     browserPageId: string,
     options?: BrowserSessionTabSelectionOptions
   ): Promise<void>
-  notifyBrowserDefaultProfileSet?(): void
+  notifyBrowserProfilesChanged?(change: BrowserSessionProfileChange): void
   /** A workspace's engine tabs changed; a client page's change goes through `notifyBrowserPageList`. */
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
   /** A client page changed: only the list that holds it hears (`notifyBrowserPageList`). */
@@ -96,12 +96,8 @@ export type RuntimeBrowserCommandHost = {
   /** A page's unsent notes; see readSavedBrowserPageAnnotations. */
   readBrowserPageAnnotations?(browserPageId: string): BrowserPageAnnotation[]
   /** The tab bar's browser tabs, loaded or not, from the published session snapshot. */
-  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[] | undefined
-  retireRuntimeOwnedBrowserSessionTab?(
-    worktreeId: string,
-    browserPageId: string
-  ): boolean | void | Promise<boolean>
-  hasStartableBrowserTab?(worktreeId: string | undefined): boolean | Promise<boolean>
+  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[]
+  retireRuntimeOwnedBrowserSessionTab?(worktreeId: string, browserPageId: string): boolean | void
   /** Persist/start only when no host window exists; hasStartable reads saved tabs either way. */
   serveBrowserTabs?: Pick<
     ServeBrowserTabs,

@@ -3,17 +3,14 @@ import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { BackendChannelLimits } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
-  type BackendBootstrap,
   type BackendConnectionState,
   type BackendSupervisorRole
 } from '#shared/backend/backend-service-contract'
 import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
-  readPluginShortcuts?: () => BackendBootstrap['pluginShortcuts']
   readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole
-  deferRestart?: () => boolean
   rpcLimits?: BackendChannelLimits
   stallTimeoutMs?: number
   probeTimeoutMs?: number
@@ -28,21 +25,7 @@ export type BackendSupervisorOptions = {
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
-import { backendRoleMessages } from '#shared/backend/backend-service-constants'
-export { backendRoleMessages }
-
-export function isBackendUnavailable(error: unknown): error is Error {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
-  return [
-    disconnected,
-    startFailed,
-    unavailableTimeout,
-    'Orca disconnected. Try again after it reconnects.'
-  ].includes(error.message)
-}
+export { backendRoleMessages } from '#shared/backend/backend-service-constants'
 
 export function createResettableTimer(delayMs: number, onTimeout: () => void, unref = false) {
   let timer: ReturnType<typeof setTimeout> | undefined

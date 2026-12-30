@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { app, nativeTheme } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
 import { createPluginAppearanceService } from './plugin-appearance-service'
@@ -6,9 +6,7 @@ import { createPluginAppearanceService } from './plugin-appearance-service'
 export function createDesktopPluginAppearance(
   store: Store,
   plugins: () => PluginService | null,
-  userDataPath: string,
-  setThemeSource: (theme: GlobalSettings['theme']) => void,
-  registerCleanup: (cleanup: () => void) => void
+  registerCleanup?: (cleanup: () => void) => void
 ) {
   // Why here: desktop settings writes must also retarget Electron's native theme source.
   const appearance = createPluginAppearanceService(
@@ -16,13 +14,13 @@ export function createDesktopPluginAppearance(
       getSettings: () => store.getSettings(),
       updateSettings: (updates) => {
         const settings = store.updateSettings(updates, { notifyListeners: true })
-        setThemeSource(settings.theme)
+        nativeTheme.themeSource = settings.theme
       }
     },
-    userDataPath,
+    app.getPath('userData'),
     plugins
   )
   const unsubscribe = store.onSettingsChanged((updates) => appearance.settingsChanged(updates))
-  registerCleanup(unsubscribe)
+  registerCleanup?.(unsubscribe)
   return appearance
 }

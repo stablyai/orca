@@ -1,7 +1,3 @@
-import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
-import { hostedBrowserEvent } from './backend-hosted-browser-control'
-import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
@@ -9,7 +5,6 @@ import {
   type WebContents,
   type WebFrameMain
 } from 'electron'
-import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
@@ -27,16 +22,14 @@ import {
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
 import {
-  BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_BROWSER_COMMAND,
-  BACKEND_BROWSER_STREAM,
   BACKEND_BROWSER_ANSWER,
+  BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
 } from '../../shared/backend/backend-runtime-contract'
 import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
-  DESKTOP_USAGE_READING_METHOD,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
 } from '../../shared/backend/desktop-http-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -91,8 +84,7 @@ export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
-  heavyWorkers?: { handle(params: unknown): string | null },
-  browserControl?: () => BackendPortRpc
+  heavyWorkers?: { handle(params: unknown): string | null }
 ): (
   method: string,
   params: unknown,
@@ -103,15 +95,11 @@ export function createBackendDesktopCapabilities(
     beginSavedProxyWaitForBackendRun()
   }
   return async (method, params, signal, connection) => {
-    if (method === HOSTED_BROWSER_EVENT && browserControl) {
-      return hostedBrowserEvent(browserControl(), params)
-    }
     if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
       return heavyWorkers.handle(params)
     }
     if (
-      (method === SERVER_EVENT ||
-        method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
+      (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {
@@ -119,17 +107,11 @@ export function createBackendDesktopCapabilities(
     }
     if (
       onRuntimeControl &&
-      (method === BACKEND_BROWSER_STREAM ||
-        method === BACKEND_BROWSER_COMMAND ||
-        method === BACKEND_BROWSER_ANSWER)
+      (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
     ) {
       const { handleBrowserCommand } = await import('./backend-browser-command-handler')
-      return handleBrowserCommand(
-        params,
-        signal,
-        connection,
-        async () => (await import('./backend-browser-command-host')).loadDesktopBrowserCommands(),
-        browserControl?.()
+      return handleBrowserCommand(params, signal, connection, async () =>
+        (await import('./backend-browser-command-host')).loadDesktopBrowserCommands()
       )
     }
     if (method === 'usage.catalog') {
@@ -149,10 +131,6 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
-    }
-    if (method === DESKTOP_USAGE_READING_METHOD) {
-      const { readCookieLimits } = await import('../host/desktop-cookie-limits')
-      return readCookieLimits(params, signal)
     }
     if (method === DESKTOP_JIRA_HTTP_FETCH_METHOD) {
       return relayDesktopHttpFetch(params, signal)
@@ -271,7 +249,6 @@ export async function stopBackendUtilityChild(args: {
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
-  reason: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!args.child) {
     return
@@ -292,7 +269,7 @@ export async function stopBackendUtilityChild(args: {
   deadline.unref?.()
   let postedStop = false
   try {
-    child.postMessage({ type: 'stop', reason: args.reason })
+    child.postMessage({ type: 'stop' })
     postedStop = true
   } catch {}
   // Keep control and owner-watch open after explicit stop so backend shutdown cleanups can finish cleanly.

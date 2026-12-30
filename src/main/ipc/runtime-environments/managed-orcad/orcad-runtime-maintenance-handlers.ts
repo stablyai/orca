@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { readOrcadUpdateConsent } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { registerManagedServerActions } from '../../../runtime/hosts/management/managed-server-actions-registry'
@@ -11,7 +12,7 @@ import { requiredString } from './orcad-runtime-lifecycle-handlers'
 
 export function registerOrcadRuntimeMaintenanceHandlers(
   options: ManagedOrcadActionOptions,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const actions = createManagedOrcadActions(options)
   // CLI runtime RPC uses these same managedServer actions.

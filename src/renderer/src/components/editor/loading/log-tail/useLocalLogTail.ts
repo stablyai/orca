@@ -169,7 +169,7 @@ export function useLocalLogTail({
         void drain(session)
       }
     )
-    const restoreWatches = (): void => {
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
       for (const session of sessionsRef.current.values()) {
         if (session.closed || session.limited) {
           continue
@@ -192,11 +192,8 @@ export function useLocalLogTail({
             }
           })
       }
-    }
-    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(restoreWatches)
-    const unsubscribePort = window.api?.fs?.onPortReplaced?.(restoreWatches)
+    })
     return () => {
-      unsubscribePort?.()
       unsubscribe()
       unsubscribeBackendReady?.()
     }

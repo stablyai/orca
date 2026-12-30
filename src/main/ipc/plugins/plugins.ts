@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
@@ -14,8 +15,7 @@ import {
   registerLazyPluginMarketplaceHandlers,
   type PluginMarketplaceHandlerServicesSource
 } from './lazy-plugin-marketplaces-ipc'
-import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { LoadPluginFrameHost } from './lazy-plugins-ipc'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const PLUGIN_FRAME_ENTRY_IPC_CHANNELS = [
   'plugins:readPanelEntry',
@@ -64,9 +64,8 @@ import {
 export function registerPluginHandlers(
   store: Store,
   pluginService: PluginService,
-  marketplaceServices: PluginMarketplaceHandlerServicesSource | undefined,
-  ipc: IpcHandleRegistrar,
-  loadFrameHost: LoadPluginFrameHost
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
   ipc.handle('plugins:list', async () => listPluginsForClients(pluginService))
@@ -122,16 +121,15 @@ export function registerPluginHandlers(
 
   stopActiveKillListWatch?.()
   stopActiveKillListWatch = null
-  let frameGuestsBound: ReturnType<LoadPluginFrameHost> | null = null
-  const ensurePluginFrameGuestsBound = (): ReturnType<LoadPluginFrameHost> => {
+  let frameGuestsBound: Promise<void> | null = null
+  const ensurePluginFrameGuestsBound = (): Promise<void> => {
     stopActiveKillListWatch?.()
     stopActiveKillListWatch = null
     if (!frameGuestsBound) {
-      const pending = loadFrameHost()
-        .then(async (host) => {
-          host.bindPluginFrameGuests(pluginService)
-          await host.revokeUnapprovedPluginFrames()
-          return host
+      const pending = import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
+        .then(async ({ bindPluginFrameGuests, revokeUnapprovedPluginFrames }) => {
+          bindPluginFrameGuests(pluginService)
+          await revokeUnapprovedPluginFrames()
         })
         .catch((error: unknown) => {
           if (frameGuestsBound === pending) {
@@ -160,31 +158,44 @@ export function registerPluginHandlers(
       }
     })
   }
-  registerLazyIpcGroup(ipc, PLUGIN_FRAME_ENTRY_IPC_CHANNELS, async (frameIpc) => {
-    const [host, { registerPluginFrameEntryHandlers }] = await Promise.all([
-      ensurePluginFrameGuestsBound(),
-      import('./plugin-frame-entry-ipc')
-    ])
-    registerPluginFrameEntryHandlers(store, pluginService, frameIpc, host.preparePluginFrameGuest)
-  })
+  registerLazyIpcHandleGroup(
+    PLUGIN_FRAME_ENTRY_IPC_CHANNELS,
+    async (frameIpc) => {
+      const [, { registerPluginFrameEntryHandlers }] = await Promise.all([
+        ensurePluginFrameGuestsBound(),
+        import('./plugin-frame-entry-ipc')
+      ])
+      registerPluginFrameEntryHandlers(store, pluginService, frameIpc)
+    },
+    ipc
+  )
   registerPluginPanelPushHandlers(pluginService, ipc)
   registerPluginStatusBarHandlers(pluginService, ipc)
 
-  registerLazyIpcGroup(ipc, PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS, async (hookIpc) => {
-    const { registerPluginEditorSaveHookHandler } = await import('./plugin-editor-save-hook-ipc')
-    registerPluginEditorSaveHookHandler(hookIpc)
-  })
-  registerLazyIpcGroup(ipc, PLUGIN_SETTINGS_IPC_CHANNELS, async (settingsIpc) => {
-    const { registerPluginSettingsHandlers } = await import('./plugin-settings-ipc')
-    registerPluginSettingsHandlers(pluginService, settingsIpc)
-  })
-  registerLazyIpcGroup(ipc, PLUGIN_MANAGEMENT_IPC_CHANNELS, async (mgmtIpc) => {
-    const [{ registerPluginManagementHandlers }, host] = await Promise.all([
-      import('./plugin-management-ipc'),
-      loadFrameHost()
-    ])
-    registerPluginManagementHandlers(store, pluginService, mgmtIpc, host.clearPluginFrameStorage)
-  })
+  registerLazyIpcHandleGroup(
+    PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS,
+    async (hookIpc) => {
+      const { registerPluginEditorSaveHookHandler } = await import('./plugin-editor-save-hook-ipc')
+      registerPluginEditorSaveHookHandler(hookIpc)
+    },
+    ipc
+  )
+  registerLazyIpcHandleGroup(
+    PLUGIN_SETTINGS_IPC_CHANNELS,
+    async (settingsIpc) => {
+      const { registerPluginSettingsHandlers } = await import('./plugin-settings-ipc')
+      registerPluginSettingsHandlers(pluginService, settingsIpc)
+    },
+    ipc
+  )
+  registerLazyIpcHandleGroup(
+    PLUGIN_MANAGEMENT_IPC_CHANNELS,
+    async (mgmtIpc) => {
+      const { registerPluginManagementHandlers } = await import('./plugin-management-ipc')
+      registerPluginManagementHandlers(store, pluginService, mgmtIpc)
+    },
+    ipc
+  )
 
   // Renderer forwards frame host calls; main enforces capabilities and surfaces.
   ipc.handle(

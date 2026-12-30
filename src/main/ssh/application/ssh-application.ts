@@ -12,7 +12,7 @@ import {
 } from '../targets/ssh-target-registry'
 import { initializeSshConnectionGenerationSession } from '../connection/authority/ssh-connection-generation'
 import { setSshHostServedListener } from '../host-server/ssh-host-server-status'
-import { setSshStartupReady } from './ssh-startup-ready'
+import { setSshStartupReady } from '../../ipc/ssh/ssh-startup-ready'
 import { awaitSignInForCredentialHosts } from '../../ipc/ssh/ssh-sign-in-requirement'
 import { holdLaunchReconnectOptOuts } from './ssh-host-user-disconnect'
 import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'
@@ -49,8 +49,7 @@ export async function startSshApplication({
   runtime,
   hostInitialization,
   register,
-  beforeReady,
-  onLaunchHoldsReady
+  beforeReady
 }: {
   store: Store
   runtime?: OrcaRuntimeService
@@ -58,7 +57,6 @@ export async function startSshApplication({
   register: RegisterSshRequest
   /** Synchronous wiring that must exist before startup reconciliation settles. */
   beforeReady?: () => void
-  onLaunchHoldsReady?: () => void
 }): Promise<{ connectionManager: SshConnectionManager; sshStore: SshConnectionStore }> {
   initializeSshConnectionGenerationSession()
   setCurrentRuntime(runtime)
@@ -67,7 +65,6 @@ export async function startSshApplication({
   const ready = (async () => {
     await hostInitialization
     await holdLaunchReconnectOptOuts(getSshTargetRegistryStore()!.listTargets())
-    onLaunchHoldsReady?.()
     await reconcileManagedOrcadSshTargets(getAppEnvironment().getPath('userData'), store)
   })()
   setSshStartupReady(ready)

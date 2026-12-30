@@ -153,14 +153,17 @@ export function classifyMainBuildModule(
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
+  if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+  }
+  // The backend already loads daemon-startup. Keep its instance lock out of journal readers.
   if (
     sets.cliIds.has(id) &&
-    (sets.zodLightWorkerIds.has(id) ||
-      (sets.backendStaticIds.has(id) &&
-        !sets.daemonIds.has(id) &&
-        !sets.zodIsolatedWorkerIds.has(id)))
+    sets.backendStaticIds.has(id) &&
+    !sets.daemonIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id)
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+    return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
   }
   if (sets.zodLightWorkerIds.has(id)) {
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
@@ -236,6 +239,10 @@ export function classifyMainBuildModule(
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
+    // Keep the extension JSON parser out of unrelated workers' startup paths.
+    if (normalizedId.includes('/src/main/browser/extensions/')) {
+      return 'packed-worker-extensions'
+    }
     return 'packed-worker-light'
   }
   if (sets.watchdogWorkerIds.has(id)) {
@@ -275,11 +282,8 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
-    }
-    if (sets.mainPluginCatalogStaticIds.has(id)) {
-      return 'packed-backend-lazy-plugin-catalog'
     }
     // Shared by both isolated chunks: in either one, loading the other would load it too.
     if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {

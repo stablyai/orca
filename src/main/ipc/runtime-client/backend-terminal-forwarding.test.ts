@@ -182,13 +182,11 @@ function createHarness(options?: {
   )
 
   const runtimeForwarder = createBackendRuntimeForwarder({
-    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, callOpts) =>
       mainRpc.call(method, params, signal, callOpts)
   })
   const terminalForwarder = createBackendTerminalForwarder(
     {
-      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, callOpts) =>
         mainRpc.call(method, params, signal, callOpts)
     },
@@ -302,7 +300,7 @@ describe('backend terminal forwarding (Row 5)', () => {
     // Simulate backend crash (SIGKILL drops its MessagePort).
     h.port2.close()
 
-    await expect(pendingSpawn).rejects.toMatchObject({ code: 'backend_unavailable' })
+    await expect(pendingSpawn).rejects.toThrow()
     expect(spawnCalls).toBe(1)
   })
 

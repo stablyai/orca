@@ -1,5 +1,4 @@
 // Share host-local credential commands across IPC/RPC so paired saves reach the usage poller.
-import { cookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import {
   clearMiniMaxSessionCookie,
   getMiniMaxSessionCookieProtection,
@@ -36,7 +35,7 @@ export async function getMiniMaxCredentialsStatus(): Promise<MiniMaxCredentialsS
     apiKeyConfigured,
     cookieProtection: cookieConfigured ? await getMiniMaxSessionCookieProtection() : null,
     apiKeyProtection: apiKeyConfigured ? await getMiniMaxApiKeyProtection() : null,
-    sessionCookieSupported: Boolean(cookieLimitReader || getMainHttpClient().partitionSession),
+    sessionCookieSupported: getMainHttpClient().partitionSession !== undefined,
     cookieUnreadable: cookieConfigured ? await cookieUnreadable() : undefined,
     apiKeyUnreadable: apiKeyConfigured
       ? await savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
@@ -84,7 +83,7 @@ export async function saveMiniMaxSessionCookieCredential(
     throw new Error('MiniMax session cookie must be a string')
   }
   // Cookie acquisition requires a desktop browser session; refuse unusable credentials elsewhere.
-  if (!cookieLimitReader && !getMainHttpClient().partitionSession) {
+  if (getMainHttpClient().partitionSession === undefined) {
     throw new Error(
       'MiniMax session cookies need the Orca desktop app on this computer. Save an API key instead.'
     )

@@ -18,7 +18,7 @@ const localIdentity: RuntimeBrowserIdentity = {
   set: setBrowserIdentityMode
 }
 
-export function hostIdentity(): RuntimeBrowserIdentity {
+function hostIdentity(): RuntimeBrowserIdentity {
   if (isBrowserIdentityModeStoreInitialized()) {
     return localIdentity
   }

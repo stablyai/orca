@@ -41,7 +41,7 @@ export type PairedRuntimeTunnelSubscribe = (
 
 type PairedRuntimeBrowserNetworkTransportOptions = {
   environmentId?: string
-  connection: PairedRuntimeConnection | (() => Promise<PairedRuntimeConnection>)
+  connection: PairedRuntimeConnection
   subscribe?: PairedRuntimeTunnelSubscribe
   /** Set when the stream shares a socket: a host without connection windows would let this side
    *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. Its
@@ -121,17 +121,12 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
-      const source = this.options.connection
-      const connection = typeof source === 'function' ? await source() : source
-      if (this.closed) {
-        throw new Error('Browser network route closed during startup')
-      }
       const subscribe: PairedRuntimeTunnelSubscribe =
         this.options.subscribe ??
         ((...args) =>
           subscribePreparedRemoteRuntimeTransport(
             this.options.environmentId ?? '',
-            connection,
+            this.options.connection,
             ...args
           ))
       const subscription = await subscribe(

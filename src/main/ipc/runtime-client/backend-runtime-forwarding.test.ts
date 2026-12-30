@@ -107,7 +107,6 @@ function createRpcPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const forwarder = createBackendRuntimeForwarder({
-    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, options) =>
       mainRpc.call(method, params, signal, options)
   })
@@ -256,7 +255,6 @@ describe('createBackendRuntimeForwarder', () => {
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
     const forwarder = createBackendRuntimeForwarder({
-      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, options) =>
         mainRpc.call(method, params, signal, options)
     })

@@ -1,12 +1,14 @@
-import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
+export const BACKEND_MAIN_WINDOW_LOADED = 'runtime-window-loaded'
 import {
   DEFAULT_CHANNEL_BUCKET,
   defaultBackendRpcChannel,
   type BackendChannelLimits
 } from './backend-port-rpc-limits'
 
+export const BACKEND_PROFILE_OWNER = 'runtime-profile-owner'
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
@@ -98,25 +100,16 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
-  systemPrefersDark?: boolean
-  windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
-  windowRestore?: BackendWindowRestore
-  pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
-  browserHostClientId?: string
   backendRestarted?: boolean
-  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
-  coreReadyAt?: number
-  restartElevatedTerminals?: boolean
-  sshHolds?: unknown
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
     movedProjects: 'keep' | 'bring-back'
-    autoMove?: { atLaunch: number; confirmed: boolean; liveCap: number | null }
     bridgeOffline?: boolean
   }
   desktopOwner?: BackendDesktopOwner
@@ -144,35 +137,31 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
-    'runtime-browser-stream': 16,
-    'runtime-browser-viewer': 128,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
     'runtime-stream': 256,
     'runtime-cleanup': 64,
+    [BACKEND_MAIN_WINDOW_LOADED]: 1,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
     'runtime-control': 256,
+    // One grant and one revocation must fit even while ordinary control traffic is saturated.
+    [BACKEND_PROFILE_OWNER]: 2,
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe', 'runtime-browser-stream', 'runtime-browser-viewer']
+  neverWait: ['runtime-subscribe']
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   ...BACKEND_RUNTIME_RPC_LIMITS,
-  neverWait: [
-    ...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []),
-    DEFAULT_CHANNEL_BUCKET,
-    'runtimeEnvironments'
-  ],
+  neverWait: [...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []), DEFAULT_CHANNEL_BUCKET],
   // A burst of input must leave room to open a replacement preview.
   resolveChannel: (method) =>
     method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
   channels: {
     ...BACKEND_RUNTIME_RPC_LIMITS.channels,
-    runtimeEnvironments: 256,
     pty: 64,
     terminalPreview: 32,
     'terminalPreview:input': 32

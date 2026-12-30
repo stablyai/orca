@@ -24,6 +24,7 @@ import type {
   PluginSurface
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
+import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
 type PluginHostCallRuntime = {
@@ -120,14 +121,6 @@ export function resolvePluginServiceHostCallPolicy(input: {
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
   const plugin = input.findApprovedPlugin(input.pluginKey)
-  const scope = plugin
-    ? createPluginHostCallScope(
-        plugin,
-        input.findApprovedPlugin,
-        input.caller,
-        input.log?.(plugin.pluginKey)
-      )
-    : undefined
   return {
     grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
     allowProposed: plugin?.isDev === true,
@@ -138,7 +131,8 @@ export function resolvePluginServiceHostCallPolicy(input: {
             pluginsDataDir: input.pluginsDataDir,
             desktop: input.desktop,
             panels: input.panels,
-            renderer: scope ? getPluginHostRendererActions(input.pluginKey, scope) : null,
+            renderer: getPluginHostRendererActions(),
+            wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,
@@ -150,7 +144,14 @@ export function resolvePluginServiceHostCallPolicy(input: {
           })
         : null,
     audit: input.audit,
-    scope
+    scope: plugin
+      ? createPluginHostCallScope(
+          plugin,
+          input.findApprovedPlugin,
+          input.caller,
+          input.log?.(plugin.pluginKey)
+        )
+      : undefined
   }
 }
 

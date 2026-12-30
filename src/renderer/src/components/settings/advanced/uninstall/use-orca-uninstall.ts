@@ -140,19 +140,6 @@ export function useOrcaUninstall(): OrcaUninstallModel {
     })()
   }, [applyPlan, mountedRef, phase, plan, review])
 
-  const reloadIfExpired = useCallback(
-    (error: unknown, planId: string) => {
-      if (
-        mountedRef.current &&
-        planRef.current?.planId === planId &&
-        String(error).endsWith('Uninstall plan expired. Refresh and confirm again.')
-      ) {
-        reload()
-      }
-    },
-    [mountedRef, reload]
-  )
-
   const retry = useCallback(
     (args: OrcaUninstallRunStepArgs): void => {
       const planId = plan?.planId
@@ -185,7 +172,6 @@ export function useOrcaUninstall(): OrcaUninstallModel {
           (error) => {
             console.error(`[uninstall] retry of ${args.step} failed:`, error)
             fold((current) => markOrcaUninstallStepFailed(current, args, failureDetail()))
-            reloadIfExpired(error, planId)
           }
         )
         .finally(() => {
@@ -194,7 +180,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
           }
         })
     },
-    [applyPlan, mountedRef, phase, plan, reloadIfExpired, review]
+    [applyPlan, mountedRef, phase, plan, review]
   )
 
   const finish = useCallback(
@@ -218,10 +204,9 @@ export function useOrcaUninstall(): OrcaUninstallModel {
         .catch((error) => {
           console.error(`[uninstall] finish(${action}) failed:`, error)
           toast.error(translate('settings.uninstall.finishFailed', 'Orca could not do that.'))
-          reloadIfExpired(error, planId)
         })
     },
-    [applyPlan, mountedRef, phase, plan, reloadIfExpired, review]
+    [applyPlan, mountedRef, phase, plan, review]
   )
 
   return { plan, loadFailed, phase, runningStep, retrying, start, retry, reload, finish }

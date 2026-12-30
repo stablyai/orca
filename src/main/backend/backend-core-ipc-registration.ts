@@ -4,11 +4,9 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
 import {
-  initializeSyntheticTitleRuntime,
-  restoreSyntheticTitleQuestion
-} from '../startup/main-window/synthetic-title-runtime'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
-import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
+  getSyntheticAgentTitleProfile,
+  shouldDriveSyntheticAgentTitleFromHook
+} from '../../shared/agent-status/title/synthetic-agent-title'
 import {
   configureAiVaultSessionSources,
   folderWorkspacePathsFromList,
@@ -16,7 +14,6 @@ import {
 } from '../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
-import type { EnrichedAgentHookEventPayload } from '../agent-hooks/server/rows/status-row-types'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { buildAgentStatusWindowPush } from '../agent-hooks/window/agent-status-window-push'
 import {
@@ -32,7 +29,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
-import type { BackendCoreHost, BackendExposedCoreServices } from './core-runtime'
+import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
 const channelsByPrefix = (prefix: string) =>
@@ -54,41 +51,37 @@ export type RegisterBackendCoreIpcOptions = {
   onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
-export function backendAgentStatusPublisher(
-  hostSend: RegisterBackendCoreIpcOptions['hostSend'],
-  terminal: Pick<BackendTerminalIpcHost, 'isVisible' | 'getSettings' | 'deliverBell'>
-): NonNullable<BackendCoreHost['installDesktopAgentStatusPublisher']> {
-  return (agentHookServer, registerCleanup) => {
-    // A spooled hook can replace a saved wait before the runtime exists.
-    const saved = new Map<string, EnrichedAgentHookEventPayload>()
-    const stop = agentHookServer.subscribeStatusHydration(() => {
-      saved.clear()
-      for (const row of agentHookServer.listUnconfirmedRestoredStatuses()) {
-        if (row.payload.state === 'waiting' || row.payload.state === 'blocked') {
-          saved.set(row.paneKey, row)
-        }
-      }
-    })
-    registerCleanup(stop)
-    return (runtime) => {
-      stop()
-      installBackendAgentStatusPublisher({
-        saved,
-        runtime,
-        agentHookServer,
-        hostSend,
-        registerCleanup,
-        terminal
-      })
-      saved.clear()
-    }
+function syncBackendSyntheticTitle(
+  runtime: OrcaRuntimeService,
+  paneKey: string,
+  agentType: string | undefined,
+  state: Parameters<typeof shouldDriveSyntheticAgentTitleFromHook>[1]
+): void {
+  const profile = getSyntheticAgentTitleProfile(agentType)
+  const ptyId = profile ? getPtyIdForPaneKey(paneKey) : undefined
+  if (!profile || !ptyId) {
+    return
+  }
+  const title = shouldDriveSyntheticAgentTitleFromHook(agentType, state)
+    ? state === 'working'
+      ? `⠋ ${profile.workingLabel}`
+      : state === 'blocked' || state === 'waiting'
+        ? profile.permissionLabel
+        : profile.idleLabel
+    : state === 'working' &&
+        profile.synthesizeTerminalTitle !== false &&
+        [profile.idleLabel, profile.permissionLabel].includes(
+          runtime.parts.output.getTrackedPtyTitle(ptyId) ?? ''
+        )
+      ? `⠋ ${profile.workingLabel}`
+      : null
+  if (title) {
+    runtime.parts.ingestion.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
   }
 }
 
 /** Installs desktop status/clear/migration/awake-lease push bridges on backend's `agentHookServer`. */
 export function installBackendAgentStatusPublisher(opts: {
-  saved?: ReadonlyMap<string, EnrichedAgentHookEventPayload>
-  terminal: Pick<BackendTerminalIpcHost, 'isVisible' | 'getSettings' | 'deliverBell'>
   runtime: OrcaRuntimeService
   agentHookServer: AgentHookServer
   hostSend: RegisterBackendCoreIpcOptions['hostSend']
@@ -112,27 +105,15 @@ export function installBackendAgentStatusPublisher(opts: {
   const stopDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
     queuedSends.forEach((queued) => queued.paneKey === paneKey && (queued.dropped = true))
   })
-  registerCleanup(
-    initializeSyntheticTitleRuntime(agentHookServer, {
-      runtime: () => runtime,
-      windowFor: resolvePtyHolderWindow,
-      isVisible: opts.terminal.isVisible,
-      deliverBell: opts.terminal.deliverBell,
-      getSettings: opts.terminal.getSettings
-    })
-  )
-  let replaying = true
-  // setListener synchronously replays the current rows, including startup hooks.
   agentHookServer.setListener((row) => {
-    if (replaying) {
-      restoreSyntheticTitleQuestion(row, opts.saved?.get(row.paneKey))
+    if (!row.providerSessionOnly && !row.structuredHost) {
+      syncBackendSyntheticTitle(runtime, row.paneKey, row.payload.agentType, row.payload.state)
     }
     const push = buildAgentStatusWindowPush(row, runtime)
     if (push) {
       enqueue('agentStatus:set', [push], row.paneKey)
     }
   })
-  replaying = false
   agentHookServer.setPaneStatusClearListener((clear) => {
     if (!('paneKey' in clear) || ownerWindowShowsAgentPane(runtime, clear)) {
       enqueue('agentStatus:clear', [clear])

@@ -47,5 +47,4 @@ export type PtyIpcSessionOptions = {
   ) => void
   /** The OS appearance, for a 'system' theme; absent on a host with no display. */
   systemPrefersDark?: () => boolean
-  onSystemThemeChanged?: (changed: () => void) => void
 }

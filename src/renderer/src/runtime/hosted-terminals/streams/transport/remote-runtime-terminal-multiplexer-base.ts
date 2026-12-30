@@ -119,16 +119,13 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     const connectPromise = new Promise<void>((resolve, reject) => {
       this.readyResolver = resolve
       this.readyRejecter = reject
-      const previewTerminal = window.api.runtimeEnvironments.previewOnly
-        ? this.streams.values().next().value?.terminal
-        : undefined
       recordE2eRemoteTransportSubscribe()
       void window.api.runtimeEnvironments
         .subscribe(
           {
             selector: this.environmentId,
             method: 'terminal.multiplex',
-            params: previewTerminal ? { previewTerminal } : {},
+            params: {},
             timeoutMs: 15_000,
             expectedEnvironmentPairingRevision: this.environmentRevision
           },

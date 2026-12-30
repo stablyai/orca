@@ -1,11 +1,13 @@
+import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   registerManagedServerActions,
   type ManagedServerActions
 } from '../../runtime/hosts/management/managed-server-actions-registry'
 import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/management/managed-host-agent-hook-status-registry'
-import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { clearPublishedManagedServer } from '../../ssh/application/ssh-renderer-broadcast'
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 
 export type LazyRuntimeEnvironmentHandlersOptions = {
   store: Store
@@ -55,19 +57,59 @@ function createLazyManagedServerActions(
 }
 
 export function registerLazyRuntimeEnvironmentHandlers(
-  options: LazyRuntimeEnvironmentHandlersOptions,
-  registrar: IpcHandleRegistrar
+  options: LazyRuntimeEnvironmentHandlersOptions
 ): void {
   const { store, getUserDataPath, invalidateTransport } = options
 
-  registerLazyIpcGroup(registrar, ['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
+  registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
+    const { prepareRuntimeEnvironmentBrowserPlacement, lastKnownServerCanStream } =
+      await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
+    return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
+      selector: environmentId,
+      preference: 'auto',
+      enabled,
+      requireStatus: true
+    }).catch((error) => {
+      if (!enabled && lastKnownServerCanStream(environmentId)) {
+        return { kind: 'server' }
+      }
+      throw error
+    })
+  })
+
+  registerLazyIpcHandleGroup(
+    [
+      'runtimeEnvironments:prepareBrowserClientHostPlacement',
+      'runtimeEnvironments:browserClientHostViewer'
+    ],
+    async (ipc) => {
+      const { registerRuntimeEnvironmentBrowserClientHostHandler } =
+        await import('./browser-hosting/runtime-environment-browser-client-host-handler')
+      registerRuntimeEnvironmentBrowserClientHostHandler(
+        {
+          getUserDataPath,
+          getSettings: () => store.getSettings()
+        },
+        ipc
+      )
+    }
+  )
+
+  ipcMain.removeHandler('runtimeEnvironments:retryConnectionsNow')
+  registerLazyIpcHandleGroup(['runtimeEnvironments:retryConnectionsNow'], async (ipc) => {
+    const { registerRuntimeEnvironmentRecoveryHandler } =
+      await import('./connectivity/runtime-environment-recovery-handler')
+    registerRuntimeEnvironmentRecoveryHandler(ipc)
+  })
+
+  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
     const { registerRuntimeEnvironmentRepairHandler } =
       await import('./pairing/runtime-environment-repair-handler')
     registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
   })
 
-  registerLazyIpcGroup(
-    registrar,
+  registerLazyIpcHandleGroup(
     ['runtimeEnvironments:linkSshAccess', 'runtimeEnvironments:unlinkSshAccess'],
     async (ipc) => {
       const { registerRuntimeSshAccessHandlers } =
@@ -76,8 +118,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
     }
   )
 
-  registerLazyIpcGroup(
-    registrar,
+  registerLazyIpcHandleGroup(
     ['runtimeEnvironments:deployOrcad', 'runtimeEnvironments:getOrcadStatus'],
     async (ipc) => {
       const { registerOrcadRuntimeLifecycleHandlers } =
@@ -86,8 +127,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
     }
   )
 
-  registerLazyIpcGroup(
-    registrar,
+  registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:convertSshHostToManagedOrcad',
       'runtimeEnvironments:listPendingOrcadMigrations'
@@ -99,8 +139,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
     }
   )
 
-  registerLazyIpcGroup(
-    registrar,
+  registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:previewOrcadDeltaMove',
       'runtimeEnvironments:moveOrcadDelta',
@@ -113,15 +152,11 @@ export function registerLazyRuntimeEnvironmentHandlers(
     }
   )
 
-  registerLazyIpcGroup(
-    registrar,
-    ['runtimeEnvironments:allowOrcadMoveLeavingBehind'],
-    async (ipc) => {
-      const { registerOrcadLeaveBehindHandlers } =
-        await import('./managed-orcad/orcad-leave-behind-handlers')
-      registerOrcadLeaveBehindHandlers(ipc)
-    }
-  )
+  registerLazyIpcHandleGroup(['runtimeEnvironments:allowOrcadMoveLeavingBehind'], async (ipc) => {
+    const { registerOrcadLeaveBehindHandlers } =
+      await import('./managed-orcad/orcad-leave-behind-handlers')
+    registerOrcadLeaveBehindHandlers(ipc)
+  })
 
   // CLI runtime RPC uses managedServer actions even before any desktop maintenance IPC fires.
   registerManagedServerActions(createLazyManagedServerActions(options))
@@ -130,8 +165,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
       await import('../../runtime/environments/managed-orcad/managed-host-agent-hook-status')
     return readManagedHostAgentHookStatuses(getUserDataPath)
   })
-  registerLazyIpcGroup(
-    registrar,
+  registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:updateOrcad',
       'runtimeEnvironments:rollbackOrcad',

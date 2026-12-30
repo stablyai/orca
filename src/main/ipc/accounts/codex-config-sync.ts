@@ -1,5 +1,6 @@
+import { ipcMain } from 'electron'
 import { join } from 'node:path'
-import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { getCodexConfigSyncStatus } from '../../codex/configuration/settings/config-sync-stall'
 import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
@@ -12,8 +13,11 @@ type CodexMirroredHomeResolver = {
 
 export function registerCodexConfigSyncHandlers(
   runtimeHome: CodexMirroredHomeResolver,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('codexConfigSync:status')
+  }
   ipc.handle('codexConfigSync:status', async (): Promise<CodexConfigSyncStatus> => {
     const systemHomePath = getSystemCodexHomePath()
     const mirrored = await runtimeHome.getMirroredHostHomePathForStatus()

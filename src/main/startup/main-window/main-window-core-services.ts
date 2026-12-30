@@ -6,8 +6,11 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
-import { handleCodexHomePtySpawned, handlePtyExit } from '../pty-startup/main-process-pty-startup'
-import { emitPluginWorktreeLifecycle } from '../plugin-startup/emit-plugin-worktree-lifecycle'
+import {
+  emitPluginWorktreeLifecycle,
+  handleCodexHomePtySpawned,
+  handlePtyExit
+} from '../pty-startup/main-process-pty-startup'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
@@ -191,7 +194,7 @@ async function installMainWindowCoreServices(
       },
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,
-      onWorktreeLifecycle: (event) => emitPluginWorktreeLifecycle(state.core.pluginService, event)
+      onWorktreeLifecycle: emitPluginWorktreeLifecycle
     }
   )
   if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {

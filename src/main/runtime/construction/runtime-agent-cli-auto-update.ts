@@ -1,5 +1,4 @@
 import { unregisterAgentCliConsent } from '../host-runtime-capabilities'
-import { UPDATER_MAX_MS } from '../../agent-cli-update/agent-cli-updater-process'
 import type { createAgentCliAutoUpdate } from '../../agent-cli-update/agent-cli-auto-update'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { AgentCliAutoUpdateState } from '#shared/updater/agent-cli-update-mode'
@@ -10,7 +9,7 @@ type Runner = ReturnType<typeof createAgentCliAutoUpdate>
 type Service = {
   dispose: () => void
   ready: Promise<void>
-  activate: (replacement?: boolean) => void
+  activate: () => void
   loaded?: Runner
   get: () => Promise<Runner>
   state: AgentCliAutoUpdateState
@@ -28,7 +27,7 @@ export function agentCliAutoUpdate(runtime: OrcaRuntimeService): Service {
     return existing
   }
   let disposed = false
-  let activeAfter = Infinity
+  let activated = false
   let recovered = false
   const ready = runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued.then(
     async (outcome) => {
@@ -38,7 +37,7 @@ export function agentCliAutoUpdate(runtime: OrcaRuntimeService): Service {
     }
   )
   const busy = (agent: AgentCliAutoUpdateState['agent'] = 'claude') =>
-    (activeAfter !== 0 && performance.now() < activeAfter) ||
+    !activated ||
     !structuredAgentIdle(agent, recovered) ||
     runtime.parts.ptyHost.hasLocalAgentPty(agent) ||
     (agent === 'opencode2' &&
@@ -64,13 +63,11 @@ export function agentCliAutoUpdate(runtime: OrcaRuntimeService): Service {
     },
     state: { agent: 'claude', status: 'idle' },
     ready,
-    activate: (replacement = false) => {
-      // A previous core's installer can outlive it, including one started by hand.
-      const holdUntil = replacement ? performance.now() + UPDATER_MAX_MS : 0
+    activate: () => {
       void ready
         .then(async () => {
           const value = await service.get()
-          activeAfter = holdUntil
+          activated = true
           await value.activate()
         })
         .catch((error) => console.warn('[agent-cli-update] Startup failed', error))

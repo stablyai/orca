@@ -1,5 +1,5 @@
 import { Readable, Writable } from 'node:stream'
-import type { ClientRequest, ClientRequestConstructorOptions, Session } from 'electron'
+import { net, type Session } from 'electron'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
@@ -34,20 +34,13 @@ function buildElectronResponseHeaders(
   return headers
 }
 
-export type ElectronRequestFactory = (options: ClientRequestConstructorOptions) => ClientRequest
-
 /** Mirror Electron net.fetch with proxy login and manual-redirect support; net.fetch cancels both. */
 export function fetchWithElectronClientRequest(
   request: Request,
-  transport: {
-    request: ElectronRequestFactory
-    proxySession?: Session
-    // Bun's Request drops init.credentials, so callers pass the mode explicitly.
-    credentialsMode?: RequestCredentials
-    maxBytes?: number
-  }
+  proxySession: Session,
+  // Why: Bun's Request drops init.credentials (always 'include'), so callers pass the mode explicitly.
+  credentialsMode?: RequestCredentials
 ): Promise<Response> {
-  const { proxySession, credentialsMode, maxBytes } = transport
   const { signal } = request
   if (signal.aborted) {
     void request.body?.cancel(abortSignalReason(signal)).catch(() => {})
@@ -56,8 +49,8 @@ export function fetchWithElectronClientRequest(
   return new Promise((resolve, reject) => {
     const origin = request.headers.get('origin') ?? undefined
     const effectiveCredentials = credentialsMode ?? request.credentials
-    const native = transport.request({
-      ...(proxySession ? { session: proxySession } : {}),
+    const native = net.request({
+      session: proxySession,
       method: request.method,
       url: request.url,
       origin,
@@ -82,9 +75,7 @@ export function fetchWithElectronClientRequest(
       native.abort()
     }
     signal.addEventListener('abort', onPreResponseAbort, { once: true })
-    if (proxySession) {
-      answerProxyLoginOnce(native, proxySession)
-    }
+    answerProxyLoginOnce(native, proxySession)
     if (request.redirect === 'manual') {
       native.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
         try {
@@ -108,7 +99,7 @@ export function fetchWithElectronClientRequest(
       try {
         const headers = buildElectronResponseHeaders(response.headers)
         const bodyless = NULL_BODY_STATUSES.has(response.statusCode) || request.method === 'HEAD'
-        const body = bodyless ? null : toWebBody(response, () => native.abort(), maxBytes)
+        const body = bodyless ? null : toWebBody(response, () => native.abort())
         const webResponse = new Response(body, {
           headers,
           status: response.statusCode,

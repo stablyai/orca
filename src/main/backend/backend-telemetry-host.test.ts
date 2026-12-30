@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
   DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import {
@@ -85,6 +83,7 @@ function makeStore(
     },
     flushPendingOrThrowAsync: async () => {},
     parts: {
+      flushBarriers: { flushTracked: () => {} },
       projects: { getRepoCount: () => 0 },
       preferences: { getOnboarding: () => ({ outcome: null, lastCompletedStep: null }) }
     }
@@ -174,7 +173,7 @@ async function withHost(
     telemetry: BackendTelemetryHost
   ) => Promise<void>
 ) {
-  const { installBackendTelemetry } = await import('./backend-telemetry-host')
+  const { installBackendTelemetry } = await import('../backend/backend-telemetry-host')
   const { registerBackendTelemetryIpcHandlers } =
     await import('./backend-telemetry-ipc-registration')
   const cleanups: BackendServiceCleanup[] = []
@@ -241,40 +240,36 @@ describe('backend telemetry host', () => {
     const signal = new AbortController().signal
 
     // 1. Real 20-event flush persists appOpenedLastLaunchId before stop.
-    await withHost({ store, backendRestarted: false, control: relay.control }, async (ipc) => {
-      ipc.notify({
-        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: []
-      })
-      for (let i = 0; i < 19; i++) {
-        await ipc.invoke(
-          {
-            channel: 'telemetry:track',
-            senderId: 1,
-            args: ['activity_bar_position_changed', { position: 'side' }]
-          },
-          signal
+    await withHost(
+      { store, backendRestarted: false, control: relay.control },
+      async (ipc, telemetry) => {
+        telemetry.onMainWindowLoaded()
+        for (let i = 0; i < 19; i++) {
+          await ipc.invoke(
+            {
+              channel: 'telemetry:track',
+              senderId: 1,
+              args: ['activity_bar_position_changed', { position: 'side' }]
+            },
+            signal
+          )
+        }
+        await relay.firstAppOpened
+        await vi.waitFor(() =>
+          expect(readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
         )
       }
-      await relay.firstAppOpened
-      await vi.waitFor(() =>
-        expect(readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
-      )
-    })
+    )
     expect(relay.sent.filter((e) => e.event === 'app_opened')).toMatchObject([
       { uuid: expectedId, properties: { session_id: LAUNCH_ID, desktop_core_owner: 'backend' } }
     ])
 
     // 2. Unpersisted replacement reuses the exact same event id and marks backend_restarted.
+    const replacement = makeStore()
     await withHost(
-      { store: makeStore().store, backendRestarted: true, control: relay.control },
-      async (ipc) => {
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: []
-        })
+      { store: replacement.store, backendRestarted: true, control: relay.control },
+      async (ipc, telemetry) => {
+        telemetry.onMainWindowLoaded()
         expect(
           await ipc.invoke(
             {
@@ -287,22 +282,23 @@ describe('backend telemetry host', () => {
         ).toBe(true)
       }
     )
-    expect(new Set(relay.sent.filter((e) => e.event === 'app_opened').map((e) => e.uuid))).toEqual(
-      new Set([expectedId])
-    )
+    expect(relay.sent.filter((e) => e.event === 'app_opened').map((e) => e.uuid)).toEqual([
+      expectedId,
+      expectedId
+    ])
+    expect(replacement.readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
     expect(relay.sent.filter((e) => e.event === 'agent_dashboard_opened')).toMatchObject([
       { properties: { session_id: LAUNCH_ID, desktop_core_owner: 'backend_restarted' } }
     ])
 
     // 3. Replacement reusing real persisted store sends no repeat app_opened.
     const countBefore = relay.sent.filter((e) => e.event === 'app_opened').length
-    await withHost({ store, backendRestarted: true, control: relay.control }, async (ipc) => {
-      ipc.notify({
-        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: []
-      })
-    })
+    await withHost(
+      { store, backendRestarted: true, control: relay.control },
+      async (_ipc, telemetry) => {
+        telemetry.onMainWindowLoaded()
+      }
+    )
     expect(relay.sent.filter((e) => e.event === 'app_opened')).toHaveLength(countBefore)
 
     // 4. Consent off emits zero events and performs zero extension reads.
@@ -313,12 +309,8 @@ describe('backend telemetry host', () => {
         backendRestarted: false,
         control: offRelay.control
       },
-      async (ipc) => {
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: []
-        })
+      async (ipc, telemetry) => {
+        telemetry.onMainWindowLoaded()
         expect(
           await ipc.invoke(
             {
@@ -434,15 +426,11 @@ describe('backend telemetry host', () => {
         backendRestarted: false,
         control: relay.control
       },
-      async (ipc, telemetry) => {
+      async (_, telemetry) => {
         expect(isDesktopProfileTelemetryOwner()).toBe(false)
         await telemetry.onAutomationTelemetryTick()
         expect(readFile).toHaveBeenCalledTimes(0)
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: [true]
-        })
+        telemetry.onProfileOwnerChanged(true)
         expect(isDesktopProfileTelemetryOwner()).toBe(true)
         await vi.waitFor(() =>
           expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeTypeOf('number')
@@ -457,12 +445,8 @@ describe('backend telemetry host', () => {
 
     await withHost(
       { store, backendRestarted: true, control: relay.control },
-      async (ipc, telemetry) => {
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: [true]
-        })
+      async (_, telemetry) => {
+        telemetry.onProfileOwnerChanged(true)
         await telemetry.onAutomationTelemetryTick()
       }
     )
@@ -557,6 +541,35 @@ describe('backend telemetry host', () => {
     expect(relay.sent.filter((e) => e.event === 'browser_extension_used')).toHaveLength(1)
   })
 
+  it('resumes a due sidebar choice on grant and gates token reporting on live ownership', async () => {
+    const { store, readSettings } = makeStore({
+      sharingWasOff: false,
+      sidebarChoices: {
+        view: {
+          dueAt: 1,
+          context: {
+            picker: 'view',
+            interacted: true,
+            starting_view: 'threads',
+            initial_view: 'threads',
+            outcome: 'completed'
+          }
+        }
+      }
+    })
+    await withHost(
+      { store, backendRestarted: false, control: makeRelay().control },
+      async (_, host) => {
+        expect(await host.usageTelemetry.isEnabled()).toBe(false)
+        host.onProfileOwnerChanged(true)
+        expect(await host.usageTelemetry.isEnabled()).toBe(true)
+        expect(readSettings().telemetry?.sidebarChoices?.view).toBe('done')
+        host.onProfileOwnerChanged(false)
+        expect(await host.usageTelemetry.isEnabled()).toBe(false)
+      }
+    )
+  })
+
   it('orders profile ownership grant and revocation over one pipe across startup and live lock loss', async () => {
     const makeMainLock = () => {
       let owned = true
@@ -597,26 +610,16 @@ describe('backend telemetry host', () => {
       )
       await withHost(
         { store, backendRestarted: false, control: makeRelay().control },
-        async (ipc, telemetry) => {
+        async (_, telemetry) => {
           const sync = createBackendProfileTelemetryOwnerSync((owned) => {
             pendingPipe.push(
               ready.promise.then(() => {
                 order.push(owned ? 'granted' : 'revoked')
-                ipc.notify({
-                  channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                  senderId: 0,
-                  args: [owned]
-                })
+                telemetry.onProfileOwnerChanged(owned)
               })
             )
           }, mainLock)
           try {
-            // Startup scheduler tick before ready does nothing; renderer sender cannot grant.
-            ipc.notify({
-              channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-              senderId: 1,
-              args: [true]
-            })
             await telemetry.onAutomationTelemetryTick()
             expect(order).toEqual([])
             if (loseBeforeReady) {
@@ -674,24 +677,14 @@ describe('backend telemetry host', () => {
       try {
         await withHost(
           { store, backendRestarted: false, control: relay.control },
-          async (ipc, telemetry) => {
+          async (_, telemetry) => {
             const sync = createBackendProfileTelemetryOwnerSync((owned) => {
               sentMessages.push(owned)
-              ipc.notify({
-                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                senderId: 0,
-                args: [owned]
-              })
+              telemetry.onProfileOwnerChanged(owned)
             }, mainLock)
             try {
               sync.onConnectionChanged(true, 'inc-1')
               await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
-              // Renderer sender cannot revoke ownership.
-              ipc.notify({
-                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                senderId: 1,
-                args: [false]
-              })
               expect(isDesktopProfileTelemetryOwner()).toBe(true)
 
               mainLock.lose()
@@ -702,11 +695,7 @@ describe('backend telemetry host', () => {
               await Promise.resolve()
 
               // Duplicate grant after revoke cannot re-enable ownership.
-              ipc.notify({
-                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                senderId: 0,
-                args: [true]
-              })
+              telemetry.onProfileOwnerChanged(true)
               expect(isDesktopProfileTelemetryOwner()).toBe(false)
               await telemetry.onAutomationTelemetryTick()
               expect(readFile).toHaveBeenCalledTimes(1)

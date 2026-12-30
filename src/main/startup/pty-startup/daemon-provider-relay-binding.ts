@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import type { Store } from '../../persistence/loading-store/store'
+import { app } from 'electron'
 import { nativeChatIdleStopMs } from '#shared/native-chat/settings/native-chat-idle-stop'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
@@ -9,10 +9,7 @@ import {
   prepareAppProviderOwnerScope,
   resolveStandaloneAppProviderOwnerScope
 } from '../../daemon/process-scopes/app-provider-owner-scope'
-import {
-  initializeAppProviderOwnerScope,
-  wrapProviderOwnerInTerminalScope
-} from '../../daemon/process-scopes/terminal-scopes-runtime'
+import { wrapProviderOwnerInTerminalScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import {
   adoptExistingLazyRelayClients,
   currentLazyRelayClient,
@@ -37,6 +34,7 @@ import {
 } from '../../provider-process/provider-process-spawn'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
 import { connectedRelayClient } from '../../provider-relay/provider-relay-connected-client'
+import { mainProcessState as state } from '../main-process-state'
 
 function readRelayRuntimeDir(): string | null {
   const activeDir = getDaemonEndpointFacts()?.runtimeDir ?? null
@@ -74,22 +72,11 @@ function prepareDesktopOwnerScope(
   })
 }
 
-export function initializeDesktopProviderScope(): void {
-  if (process.platform === 'linux') {
-    void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
-  }
-}
-
-export function installDesktopDaemonProviderRoutes(options: {
-  appVersion: string
-  store: () => Pick<Store, 'getSettings' | 'getBots'> | null
-  daemonReady: () => Promise<unknown>
-  admitSpawn?: () => Promise<() => void>
-}): void {
-  if (process.platform === 'darwin') {
+export function installDesktopDaemonProviderRoutes(): void {
+  if (process.platform === 'darwin' && !state.isServeMode) {
     installProviderProcessHost(
       async () => {
-        await options.daemonReady()
+        await state.localPtyProviderStartupReady
         await ensureDaemonPtyProviderInitialized()
         const primary = getProviderProcessHostClient()
         if (!primary) {
@@ -120,60 +107,61 @@ export function installDesktopDaemonProviderRoutes(options: {
       {
         needsColdStart: () => !getDaemonProvider() && isDeferredDaemonInitPending(),
         prepareHost: async () => {
-          await options.daemonReady()
+          await state.localPtyProviderStartupReady
           await ensureDaemonPtyProviderInitialized()
         }
       }
     )
   }
-  if (process.platform === 'linux') {
+  if (process.platform === 'linux' && !state.isServeMode) {
     installProviderOwnerScope(wrapProviderOwnerInTerminalScope, prepareDesktopOwnerScope)
   }
   // Chat agents run under the terminal daemon so they outlive a restart.
-  installProviderRelayRoute({
-    current: async (mode) => {
-      await options.daemonReady()
-      if (mode === 'existing-only') {
-        await getInFlightDaemonProviderInit()
-        return currentLazyRelayClient() ?? getProviderRelayHostClient()
-      }
-      await ensureDaemonPtyProviderInitialized()
-      const primary = getProviderRelayHostClient()
-      if (!primary) {
-        return null
-      }
-      let identity = primary.getDaemonIdentity()
-      if (identity === null) {
-        const lastIdentity = getCurrentDaemonLastAuthenticatedIdentity()
-        if (lastIdentity !== null && !lastIdentity.providerRelay) {
-          return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
+  if (!state.isServeMode) {
+    installProviderRelayRoute({
+      current: async (mode) => {
+        await state.localPtyProviderStartupReady
+        if (mode === 'existing-only') {
+          await getInFlightDaemonProviderInit()
+          return currentLazyRelayClient() ?? getProviderRelayHostClient()
         }
-        identity = (await connectedRelayClient(primary))?.getDaemonIdentity() ?? null
-        if (identity === null && lastIdentity?.providerRelay) {
+        await ensureDaemonPtyProviderInitialized()
+        const primary = getProviderRelayHostClient()
+        if (!primary) {
+          return null
+        }
+        let identity = primary.getDaemonIdentity()
+        if (identity === null) {
+          const lastIdentity = getCurrentDaemonLastAuthenticatedIdentity()
+          if (lastIdentity !== null && !lastIdentity.providerRelay) {
+            return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
+          }
+          identity = (await connectedRelayClient(primary))?.getDaemonIdentity() ?? null
+          if (identity === null && lastIdentity?.providerRelay) {
+            return primary
+          }
+        }
+        if (identity?.providerRelay) {
           return primary
         }
-      }
-      if (identity?.providerRelay) {
-        return primary
-      }
-      return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
-    },
-    all: async () => {
-      await options.daemonReady()
-      await getInFlightDaemonProviderInit()
-      // Preserve disconnected clients (reconnecting adapters and newer-protocol daemons) so liveness can connect them.
-      const clients = getProviderRelayHostClients().filter((client) => {
-        const identity = client.getDaemonIdentity()
-        return identity === null || identity.providerRelay === true
-      })
-      const lazyClients = await adoptExistingLazyRelayClients(readRelayRuntimeDir())
-      return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
-    },
-    appVersion: options.appVersion,
-    ...(options.admitSpawn ? { admitSpawn: options.admitSpawn } : {}),
-    idleStopMs: () => nativeChatIdleStopMs(options.store()?.getSettings()),
-    heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
-  })
-  // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
-  configureKeptToolGrants({ bots: () => options.store()?.getBots() ?? null })
+        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
+      },
+      all: async () => {
+        await state.localPtyProviderStartupReady
+        await getInFlightDaemonProviderInit()
+        // Preserve disconnected clients (reconnecting adapters and newer-protocol daemons) so liveness can connect them.
+        const clients = getProviderRelayHostClients().filter((client) => {
+          const identity = client.getDaemonIdentity()
+          return identity === null || identity.providerRelay === true
+        })
+        const lazyClients = await adoptExistingLazyRelayClients(readRelayRuntimeDir())
+        return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
+      },
+      appVersion: app.getVersion(),
+      idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),
+      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
+    })
+    // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
+    configureKeptToolGrants({ bots: () => state.store?.getBots() ?? null })
+  }
 }

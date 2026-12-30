@@ -166,7 +166,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
         ? [
             formatWindowKeyArgument(resolvedWindowKey),
             formatWindowKindArgument(kind),
-            ...sharedPreloadWindowArguments(false, kind === 'dashboard')
+            ...sharedPreloadWindowArguments()
           ]
         : fullWindowPreloadArguments(
             resolvedWindowKey,

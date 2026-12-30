@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { backendTeamRulesSchema } from '#shared/backend/backend-team-rules-contract'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS as FLAGS,
@@ -27,14 +26,13 @@ import {
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { prepareDesktopBackendBrowserHost } from '../backend/backend-browser-startup'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
+import type * as TeamCapsModule from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import {
-  initializeActiveTeamProfile,
-  observeActiveTeamSession
-} from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
+  initializeTeamCapabilities,
+  type TeamCapabilitiesLoadStatus as LoadStatus
+} from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getOrcaCloudSessionPath } from '../orca-profiles/cloud-session/profile-cloud-session-store'
 import {
-  applyBackendTeamRules,
   resetBackendTeamCapabilities,
   startBackendTeamCapabilities,
   whenBackendTeamCapabilitiesReady
@@ -52,15 +50,24 @@ type Hub = {
 type HubConfig = { orcaProfileId: string; start: (hub: Hub) => Promise<void> }
 
 const mocks = vi.hoisted(() => ({
+  useActualTeamInit: false,
+  initTeam: vi.fn<(...args: unknown[]) => Promise<LoadStatus>>(),
   configureHub: vi.fn<(config: HubConfig) => void>(),
   loadHub: vi.fn()
 }))
 
+vi.mock('../orca-profiles/cloud-auth/initialize-team-capabilities', async (orig) => {
+  const actual = await orig<typeof TeamCapsModule>()
+  return {
+    ...actual,
+    initializeTeamCapabilities: (...args: Parameters<typeof actual.initializeTeamCapabilities>) =>
+      mocks.useActualTeamInit ? actual.initializeTeamCapabilities(...args) : mocks.initTeam(...args)
+  }
+})
 vi.mock('../browser/hub/browser-hub-loader', () => ({
   browserHubNeededFromLocalFiles: async () => false,
   configureBrowserHubStartup: (c: HubConfig) => mocks.configureHub(c),
   getLoadedBrowserHub: () => null,
-  whenBrowserHubLoaded: () => () => {},
   isBrowserHubLoading: () => false,
   loadBrowserHub: () => mocks.loadHub()
 }))
@@ -139,7 +146,7 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
     orcaProfileId: 'default',
     profileDirectory: '/tmp/orca-test/profiles/default',
     nativeSettings: settings,
-    backend: { callRuntimeControl, readRuntimeControl: callRuntimeControl }
+    backend: { callRuntimeControl }
   })
   const hub: Hub = {
     initializeBrowserSessionsForApp: vi.fn(async () => {}),
@@ -152,6 +159,7 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
 }
 
 afterEach(() => {
+  mocks.useActualTeamInit = false
   _resetSecretStoreForTests()
   setResolver(null)
   resetBackendTeamCapabilities()
@@ -160,10 +168,10 @@ afterEach(() => {
 
 describe('backend browser startup safety', () => {
   it('refuses agents while rules or settings are unknown in both processes without blocking people', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-team-start-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const enabled = { ...getDefaultSettings('/tmp/home'), agentBrowserUseEnabled: true }
-      const profile = cloudProfile('linked', 'org-x')
+      const profile = createDefaultLocalOrcaProfile(1)
 
       const cleanups: (() => void)[] = []
       const host = prepareDesktopBackendBrowserHost((c) => {
@@ -171,49 +179,27 @@ describe('backend browser startup safety', () => {
       })
       expect(() => checkRpc('browser.goto', HUMAN)).not.toThrow()
       expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off/)
-      initializeActiveTeamProfile(root, profile)
-      host.bindStore({ getSettings: () => enabled })
+      host.bindStore({ getSettings: () => enabled }, { teamCapabilitiesKnown: false })
       expect(() => checkRpc('browser.navigate', AGENT)).toThrow(/turned off/)
-      const session = { capabilities: { flags: {}, refreshedAt: NOW } }
-      observeActiveTeamSession(root, profile.id, session)
-      expect(() => checkRpc('browser.navigate', AGENT)).not.toThrow()
-      observeActiveTeamSession(root, profile.id, undefined)
+      host.bindStore({ getSettings: () => enabled }, { teamCapabilitiesKnown: true })
       expect(() => checkRpc('browser.navigate', AGENT)).not.toThrow()
       cleanups.toReversed().forEach((fn) => fn())
 
+      mocks.initTeam.mockRejectedValueOnce(new Error('unreadable'))
       const first = setupMain()
-      await startBackendTeamCapabilities(root, profile)
+      expect(await startBackendTeamCapabilities('/tmp/orca-test', profile)).toBe('unknown')
       first.settings.applySettings(enabled)
       first.handle.onSettingsSnapshot(enabled)
       await first.startHub()
       expect(await whenBackendTeamCapabilitiesReady()).toBe('unknown')
+      expect(mocks.initTeam).toHaveBeenCalledTimes(1)
       expect(() => checkRpc('browser.goto', HUMAN)).not.toThrow()
       expect(() => checkUse()).toThrow(/turned off/)
-      applyBackendTeamRules({
-        op: 'teamRules',
-        profile: createDefaultLocalOrcaProfile(1),
-        session: null
-      })
-      expect(() => checkUse()).toThrow(/turned off/)
-      applyBackendTeamRules(
-        backendTeamRulesSchema.parse({
-          op: 'teamRules',
-          profile,
-          session: {
-            capabilities: {
-              ...session.capabilities,
-              teamPolicy: { orgIds: ['org-x'], disableUpdates: 'invalid' }
-            }
-          }
-        })
-      )
-      expect(() => checkUse()).toThrow(/turned off/)
-      applyBackendTeamRules({ op: 'teamRules', profile, session })
-      expect(() => checkUse()).not.toThrow()
       first.handle.dispose()
 
+      mocks.initTeam.mockResolvedValueOnce('known')
       const second = setupMain()
-      await startBackendTeamCapabilities(root, createDefaultLocalOrcaProfile(1))
+      expect(await startBackendTeamCapabilities('/tmp/orca-test', profile)).toBe('known')
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Malformed empty snapshot.
       second.handle.onSettingsSnapshot({} as GlobalSettings)
       second.settings.applySettings(enabled)
@@ -224,11 +210,12 @@ describe('backend browser startup safety', () => {
       expect(() => checkUse()).toThrow(/turned off/)
       second.handle.dispose()
     } finally {
-      await rm(root, { recursive: true, force: true })
+      warn.mockRestore()
     }
   })
 
   it('reads sealed team sessions over the backend secret store', async () => {
+    mocks.useActualTeamInit = true
     const dir = await mkdtemp(join(tmpdir(), 'orca-team-rules-'))
     try {
       const formats: (string | undefined)[] = []
@@ -272,6 +259,7 @@ describe('backend browser startup safety', () => {
   })
 
   it('rejects SSH cookie sweep on lost backend, drops stale startup-state replies, and warms connected replies', async () => {
+    mocks.initTeam.mockResolvedValue('known')
     const stale = Promise.withResolvers<unknown>()
     const live = Promise.withResolvers<unknown>()
     let calls = 0

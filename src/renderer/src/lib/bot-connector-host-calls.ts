@@ -1,5 +1,6 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   isSharedBotHost,
@@ -125,8 +126,8 @@ export function botSlackCalls(hostId: ExecutionHostId) {
         (error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
           ok: false,
           error:
-            error instanceof RuntimeRpcCallError &&
-            (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+            isMethodMissing(error, HOSTS_BEFORE.v1_4_291) ||
+            (error instanceof RuntimeRpcCallError && error.code === CONNECT_ACCOUNT_CHANGED)
               ? CONNECT_ACCOUNT_CHANGED
               : BOT_SLACK_DESKTOP_ERRORS.failed
         })
@@ -186,10 +187,9 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
       callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
         (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
           ok: false,
-          error:
-            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-              ? CONNECT_UPDATE_HOST
-              : BOT_SLACK_DESKTOP_ERRORS.failed
+          error: isMethodMissing(error, HOSTS_BEFORE.v1_4_299)
+            ? CONNECT_UPDATE_HOST
+            : BOT_SLACK_DESKTOP_ERRORS.failed
         })
       ),
     install: () => call(hostId, 'bots.discord.install'),
@@ -244,8 +244,8 @@ export function botTeamsCalls(hostId: ExecutionHostId) {
           // An owner's older Orca refuses a teammate every question about Teams but its state.
           error:
             isSharedBotHost(hostId) &&
-            error instanceof RuntimeRpcCallError &&
-            (error.code === 'forbidden' || error.code === 'method_not_found')
+            (isMethodMissing(error, HOSTS_BEFORE.v1_4_327) ||
+              (error instanceof RuntimeRpcCallError && error.code === 'forbidden'))
               ? TEAMS_OWNER_UPDATES
               : BOT_SLACK_DESKTOP_ERRORS.failed
         })

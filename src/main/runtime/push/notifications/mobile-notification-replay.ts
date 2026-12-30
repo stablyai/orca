@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { StructuredQuestionRecovery } from './structured-question-recovery'
-import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 
 // Buffer missed mobile notifications; notificationSeq must match live fan-out for client watermarks/dedup.
 export type ReplayableMobileNotification = MobileNotificationEvent & {
@@ -40,10 +40,16 @@ export class MobileNotificationReplayBuffer {
     }
     this.seq = seq
     this.buffer.push({ ...event, notificationSeq: seq, notificationEpoch: this.epochId })
+    if (this.heldFrom === undefined) {
+      this.trimHistory()
+    }
+    return seq
+  }
+
+  private trimHistory(): void {
     if (this.buffer.length > this.capacity) {
       this.buffer.splice(0, this.buffer.length - this.capacity)
     }
-    return seq
   }
 
   // Reserve identities synchronously for reads, but keep both reconnect and live streams
@@ -84,17 +90,22 @@ export class MobileNotificationReplayBuffer {
     if (start === -1) {
       return []
     }
-    const released = this.buffer.slice(start)
-    if (away === undefined) {
-      const dismissals = released.filter((entry) => entry.type === 'dismiss')
-      this.buffer.splice(start, released.length, ...dismissals)
-      return dismissals
-    }
-    for (const entry of released) {
+    const released: ReplayableMobileNotification[] = []
+    let retained = start
+    for (let i = start; i < this.buffer.length; i++) {
+      const entry = this.buffer[i]!
+      // Dismissals already went live. Keep them for reconnect even if presence expired.
       if (entry.type === 'notification') {
+        if (away === undefined) {
+          continue
+        }
         entry.desktopAway = away
+        released.push(entry)
       }
+      this.buffer[retained++] = entry
     }
+    this.buffer.length = retained
+    this.trimHistory()
     return released
   }
 

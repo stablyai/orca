@@ -1,4 +1,5 @@
-import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
@@ -19,7 +20,7 @@ const writeArgsSchema = lazyZodSchema(() =>
 /** The plugin settings Orca's Settings page shows and edits (`contributes.settings`). */
 export function registerPluginSettingsHandlers(
   pluginService: PluginService,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const host = () => ({
     findValidPlugin: (pluginKey: string) => pluginService.findValidPlugin(pluginKey),

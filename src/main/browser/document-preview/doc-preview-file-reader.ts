@@ -1,4 +1,3 @@
-import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
@@ -16,11 +15,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
-import {
-  previewPairingRevision,
-  takeDocPreviewReadIntent,
-  type DocPreviewReadIntent
-} from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
@@ -42,6 +37,7 @@ import {
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
 import { translateMain } from '../../i18n/main-i18n'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
 
@@ -146,20 +142,20 @@ async function readRuntimeDocPreviewFile(
   params: RuntimeDocPreviewReadParams,
   intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
-  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
+  const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
     'files.readDocPreview',
     params,
     DOC_PREVIEW_READ_TIMEOUT_MS,
-    intent.revision,
+    undefined,
     undefined,
     intent
   )
   if (!response.ok) {
     // Old hosts lack scoped reads; report the required update instead of method_not_found.
     throw new Error(
-      response.error.code === 'method_not_found'
+      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_191)
         ? RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE
         : response.error.message
     )
@@ -231,10 +227,6 @@ export async function readDocPreviewFile(
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
   const intent = takeDocPreviewReadIntent(grant, relativePath)
   try {
-    if (desktopServerCalls) {
-      intent.revision = await previewPairingRevision(grant, mediaRequest.signal)
-      mediaRequest.signal.throwIfAborted()
-    }
     const runtimeOwner = grant.owner
     const terminalRead =
       runtimeOwner.fileAccess === 'terminal-artifact'

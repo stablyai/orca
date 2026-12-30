@@ -1,4 +1,5 @@
-import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clearOpenCodeGoApiKey,
   hasOpenCodeGoApiKey,
@@ -29,7 +30,7 @@ function refreshAfterOpenCodeGoCredentialChange(
 
 export function registerOpenCodeGoCredentialsHandlers(
   rateLimits: CredentialRateLimits | null,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('opencodeGoCredentials:getStatus', () => getOpenCodeGoCredentialsStatus())
   ipc.handle('opencodeGoCredentials:saveApiKey', async (_event, key: unknown) => {

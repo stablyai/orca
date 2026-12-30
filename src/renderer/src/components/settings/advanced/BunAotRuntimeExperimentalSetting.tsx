@@ -46,10 +46,6 @@ export function BunAotRuntimeExperimentalSetting({
     const unsubscribe = runtimeApi.onProgress((next) => {
       if (active) {
         setStatus(next)
-        // A replacement core can report an interrupted download. Dismiss without cancelling.
-        if (next.state === 'not-installed' && !next.killSwitched) {
-          setDialogOpen(false)
-        }
       }
     })
     return () => {
@@ -82,10 +78,7 @@ export function BunAotRuntimeExperimentalSetting({
   const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
     setDialogOpen(true)
-    const next = await runtimeApi.install().catch(() => null)
-    if (!next) {
-      return
-    }
+    const next = await runtimeApi.install()
     setStatus(next)
     if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({

@@ -9,23 +9,6 @@ export function getWslHostService(): WslHostService | null {
   return instance
 }
 
-// Without the automatic watcher a ready host may have unobserved agents on shared drives.
-export function includeUnwatchedWslHost(
-  active: (string | undefined)[],
-  auto: boolean
-): (string | undefined)[] {
-  if (
-    process.platform === 'win32' &&
-    !auto &&
-    getWslHostService()
-      ?.getStatuses()
-      .some((host) => host.state === 'ready')
-  ) {
-    active.push(undefined)
-  }
-  return active
-}
-
 const statusListeners = createListenerSet()
 let stopForwardingStatuses: (() => void) | null = null
 const serviceListeners = new Set<(service: WslHostService) => void>()

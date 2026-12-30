@@ -1,7 +1,7 @@
 // Opens the web console in the system browser through a single-use ticket URL from auth, so the
 // browser lands signed in; on any failure the console opens without one and asks for a sign-in.
 // The ticket is never logged or kept.
-import { cloudSessionFetch } from '../../network/main-session-fetch'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import type {
   OrcaCloudConsoleOpenResult,
@@ -101,13 +101,11 @@ async function mintTicket(
   return { url: result?.status === 'ok' ? result.value : null, consoleOrigin, attempted: true }
 }
 
-export type OpenAccountBrowser = (url: string, consoleOrigin?: string) => Promise<void>
-
 export async function openOrcaCloudConsole(
   userDataPath: string,
   section: OrcaCloudConsoleSection,
-  openBrowser: OpenAccountBrowser,
-  fetchImpl: typeof fetch = cloudSessionFetch
+  openBrowser: (url: string) => Promise<void>,
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<OrcaCloudConsoleOpenResult> {
   const configState = getOrcaCloudAuthConfig()
   if (!configState.configured) {
@@ -126,8 +124,7 @@ export async function openOrcaCloudConsole(
   const ticketUrl = acceptedTicketUrl(minted.url, allowed)
   try {
     await openBrowser(
-      ticketUrl ?? new URL('/console', minted.consoleOrigin ?? configured).toString(),
-      minted.consoleOrigin ?? undefined
+      ticketUrl ?? new URL('/console', minted.consoleOrigin ?? configured).toString()
     )
   } catch (error) {
     return { status: 'failed', error: errorMessage(error) }

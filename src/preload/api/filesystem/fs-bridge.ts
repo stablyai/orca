@@ -1,9 +1,8 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
-import { webUtils } from 'electron'
-import { coreIpc as ipcRenderer, subscribeCore } from '../core-ipc'
-import { documentIpcEnabled, onPortOpen } from '../../usage/backend-port-client'
+import { ipcRenderer, webUtils } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
@@ -22,11 +21,17 @@ import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadSource as StagedExternalImportSource
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { AgentSessionAttachmentUploadProgressEvent } from '../../../shared/agent-session/agent-session-attachments'
 import type { SearchResult } from '../../../shared/file-search/code-search-types'
+import type {
+  FsChangedPayload,
+  FsWatchPausedPayload
+} from '../../../shared/file-watch/filesystem-change-event'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
 } from '../../../shared/file-import/filesystem-import-result'
+import type { FileChangedPayload } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -36,14 +41,6 @@ import type {
 import type { PreloadApi } from '../../api-types'
 
 export const fsApi = {
-  ...(documentIpcEnabled && {
-    onPortReplaced: (listener: () => void) =>
-      onPortOpen((replacement, restarted) => {
-        if (replacement && !restarted) {
-          queueMicrotask(listener)
-        }
-      })
-  }),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   prepareDroppedPaths: (args: PrepareDroppedPathsRequest): Promise<PreparedDroppedPaths> =>
     ipcRenderer.invoke('fs:prepareDroppedPaths', args),
@@ -95,7 +92,11 @@ export const fsApi = {
   onLocalLogTailChanged: (
     callback: (payload: LocalLogTailChangedPayload) => void
   ): (() => void) => {
-    return subscribeCore('fs:localLogTailChanged', callback)
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: LocalLogTailChangedPayload
+    ): void => callback(payload)
+    return subscribeToIpc('fs:localLogTailChanged', listener)
   },
   downloadFile: (args: {
     filePath: string
@@ -278,13 +279,24 @@ export const fsApi = {
   abortAgentSessionAttachmentUpload: (args) =>
     ipcRenderer.invoke('fs:abortAgentSessionAttachmentUpload', args),
   onAgentSessionAttachmentUploadProgress: (callback) => {
-    return subscribeCore('agentSessionAttachment:uploadProgress', callback)
+    const listener = (_: Electron.IpcRendererEvent, p: AgentSessionAttachmentUploadProgressEvent) =>
+      callback(p)
+    return subscribeToIpc('agentSessionAttachment:uploadProgress', listener)
   },
   watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
   unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
-  onFsChanged: (callback) => subscribeCore('fs:changed', callback),
-  onFileChanged: (callback) => subscribeCore('fs:fileChanged', callback),
-  onWatchPaused: (callback) => subscribeCore('fs:watchPaused', callback),
+  onFsChanged: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
+    return subscribeToIpc('fs:changed', listener)
+  },
   watchFile: (args) => ipcRenderer.invoke('fs:watchFile', args),
-  unwatchFile: (id) => ipcRenderer.invoke('fs:unwatchFile', id)
+  unwatchFile: (id) => ipcRenderer.invoke('fs:unwatchFile', id),
+  onFileChanged: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FileChangedPayload) => callback(p)
+    return subscribeToIpc('fs:fileChanged', listener)
+  },
+  onWatchPaused: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)
+    return subscribeToIpc('fs:watchPaused', listener)
+  }
 } satisfies PreloadApi['fs']

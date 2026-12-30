@@ -13,7 +13,6 @@ const DAEMON_LOG_BUDGET_BYTES = 1024 * 1024
 
 export type CollectBundleOptions = {
   readonly traceFilePath: string
-  readonly coreTraceFilePath?: string
   readonly maxFiles: number
   readonly daemonLogFilePath?: string
   readonly daemonLogMaxFiles?: number
@@ -205,25 +204,11 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
     daemonAll.lines,
     Math.min(DAEMON_LOG_BUDGET_BYTES, available - traceReservation)
   )
-  const traceBudget = available - reserved.bytes
-  let traces: { lines: string[]; bytes: number } = { lines: [], bytes: 0 }
-  for (const path of [opts.traceFilePath, opts.coreTraceFilePath]) {
-    if (!path) {
-      continue
-    }
-    // Keep half for the first busy family, returning unused space to either one.
-    const family = collectNewestRecords(
-      listRotatedFiles(path, opts.maxFiles),
-      traceBudget - Math.min(traces.bytes, Math.floor(traceBudget / 2)),
-      recordWindow
-    )
-    if (traces.bytes === 0) {
-      traces = family
-      continue
-    }
-    const kept = takeNewestLines(traces.lines, traceBudget - family.bytes)
-    traces = { lines: [...kept.lines, ...family.lines], bytes: kept.bytes + family.bytes }
-  }
+  const traces = collectNewestRecords(
+    listRotatedFiles(opts.traceFilePath, opts.maxFiles),
+    available - reserved.bytes,
+    recordWindow
+  )
   const daemon = takeNewestLines(daemonAll.lines, available - traces.bytes)
   const lines = [headerLine, ...fixedLines, ...traces.lines, ...daemon.lines]
   const spanCount = traces.lines.length + daemon.lines.length

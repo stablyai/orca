@@ -13,7 +13,7 @@ type StartupService = {
   reportTimeout: () => void
 }
 
-export type FirstWindowStartupServicesResult = {
+type FirstWindowStartupServicesResult = {
   firstWindowReady: Promise<void>
   localPtyReady: Promise<void>
   localPtyProviderReady: Promise<void>
