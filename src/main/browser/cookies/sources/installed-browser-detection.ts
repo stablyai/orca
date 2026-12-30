@@ -41,6 +41,7 @@ export async function detectInstalledBrowserByFamily(
 
 export async function detectInstalledBrowsers(options?: {
   requireCookies?: boolean
+  cookiesOnly?: boolean
 }): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {

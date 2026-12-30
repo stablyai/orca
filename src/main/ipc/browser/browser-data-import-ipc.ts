@@ -194,13 +194,13 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         const allowed = (['passwords', 'cookies'] as const).filter(
           (kind) => kinds.includes(kind) && fileKindAvailable(kind, profileId)
         )
-        if (!allowed.length) {
-          return { status: 'unavailable' }
-        }
         const availability =
           kinds.includes('passwords') && !allowed.includes('passwords')
             ? { passwordsUnavailable: true }
             : {}
+        if (!allowed.length) {
+          return { status: 'unavailable', ...availability }
+        }
         const extensions = allowed.map((kind) => (kind === 'passwords' ? 'csv' : 'json'))
         const options: OpenDialogOptions = {
           properties: ['openFile', 'dontAddToRecent'],

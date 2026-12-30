@@ -257,6 +257,7 @@ export function useBrowserDataImport(
           recordFailure(categories, failure)
           if (sourceStep) {
             sourceFailure = failure
+            void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
           }
         }
       }

@@ -259,8 +259,8 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:importCookiesForClientHost', args),
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
-  sessionDetectBrowsers: (family?: 'firefox') =>
-    ipcRenderer.invoke('browser:session:detectBrowsers', family),
+  sessionDetectBrowsers: (family?: 'firefox', cookiesOnly?: boolean) =>
+    ipcRenderer.invoke('browser:session:detectBrowsers', family, cookiesOnly),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>

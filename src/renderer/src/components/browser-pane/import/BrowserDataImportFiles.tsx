@@ -180,7 +180,7 @@ export function ExportedFileRow({
       name={t('browser.import.files.label', 'Exported file')}
       detail={files.error ?? detail}
       error={Boolean(files.error)}
-      disabled={disabled}
+      disabled={disabled || !files.kinds.length}
       initial={initial}
       onChoose={onChoose}
     />

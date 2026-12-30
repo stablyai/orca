@@ -114,6 +114,7 @@ export async function scanFirefox(): Promise<FirefoxScan> {
 
 export async function detectSafari(options?: {
   requireCookies?: boolean
+  cookiesOnly?: boolean
 }): Promise<DetectedBrowser | null> {
   if (process.platform !== 'darwin' || !process.env.HOME) {
     return null
@@ -142,6 +143,7 @@ export async function detectSafari(options?: {
   }
   const history =
     options?.requireCookies === false &&
+    !options.cookiesOnly &&
     (await hasRegularFile(join(home, 'Library', 'Safari', 'History.db')))
   if (!cookiesPath && !history) {
     return null
@@ -201,6 +203,7 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
 
 export type BrowserDetectionOptions = {
   requireCookies?: boolean
+  cookiesOnly?: boolean
   profileDirectory?: string
   allowProfileFallback?: boolean
 }
@@ -214,6 +217,8 @@ export async function detectChromiumBrowser(
     return null
   }
   const requireCookies = options?.requireCookies !== false
+  const cookiesOnly = options?.cookiesOnly === true
+  const includeOtherData = !requireCookies && !cookiesOnly
   const {
     profiles: candidates,
     preferredDirectories,
@@ -223,9 +228,9 @@ export async function detectChromiumBrowser(
     const profileDir = join(root, profile.directory)
     const [cookiesPath, passwords, history, extensions] = await Promise.all([
       resolveChromiumCookiesPathAsync(profileDir),
-      hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
-      !requireCookies && hasRegularFile(join(profileDir, 'History')),
-      !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
+      !cookiesOnly && hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
+      includeOtherData && hasRegularFile(join(profileDir, 'History')),
+      includeOtherData && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
     ])
     const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
     return { profile, cookiesPath, available }

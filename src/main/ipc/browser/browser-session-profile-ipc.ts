@@ -274,7 +274,7 @@ type DetectedBrowserPickerEntry = {
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
 async function detectedBrowserPickerEntries(
   family?: 'firefox',
-  options?: { requireCookies: boolean }
+  options?: { requireCookies: boolean; cookiesOnly?: boolean }
 ): Promise<DetectedBrowserPickerEntry[]> {
   const browsers =
     family === 'firefox'
