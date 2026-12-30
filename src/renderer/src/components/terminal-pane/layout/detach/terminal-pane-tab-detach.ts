@@ -25,7 +25,7 @@ import {
 } from '@/runtime/hosted-terminals/actions/web-runtime-leaf-move'
 import { resolveHostTabDropTarget } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
 
-export type TerminalPaneTabDetachStore = Pick<
+type TerminalPaneTabDetachStore = Pick<
   AppState,
   | 'closeTab'
   | 'createTab'
@@ -48,7 +48,7 @@ type TerminalPaneTabDetachManager = {
 type SourcePaneCwd = Pick<PaneCwdEntry, 'cwd' | 'deferredSplitSpawn' | 'pendingCwd'> &
   Partial<Pick<PaneCwdEntry, 'confirmed'>>
 
-export type DetachedTerminalPaneTab = {
+type DetachedTerminalPaneTab = {
   tab: TerminalTab
   leafId: string
   ptyId: string | null
