@@ -152,7 +152,8 @@ function createClaudeAdapter(
     namingInputs: claudeNamingInvocation(
       structuredAgentLaunchSources(context),
       () => deps.resolveLaunchArgs('claude'),
-      deps.resolveClaudeCommand
+      deps.resolveClaudeCommand,
+      deps.resolveSessionPinnedAccountId
     ),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     ...(resolveAccountHome ? { resolveAccountHome: () => resolveAccountHome('claude') } : {}),
@@ -161,6 +162,7 @@ function createClaudeAdapter(
       structuredAgentLaunchSources(context),
       withClaudeWorkspaceTrust(
         claudeStructuredLaunchPart({
+          resolvePinnedAccountId: deps.resolveSessionPinnedAccountId,
           resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
           ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
           resolveAuthPolicy: deps.resolveClaudeAuthPolicy,

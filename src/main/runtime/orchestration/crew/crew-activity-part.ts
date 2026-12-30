@@ -7,6 +7,7 @@ import {
   notifyAgentQuestionLazy,
   startRestoredWorkerMailLazy
 } from '../restored-worker-mail-startup'
+import { startPipelineRecovery } from '../pipelines/runtime-pipelines'
 import type { CrewActivity, CrewActivityDeps } from './crew-activity-contract'
 import { createCrewOrchestrationChanges } from './crew-orchestration-changes'
 import { crewReadModelHost } from './crew-read-model-host'
@@ -51,6 +52,7 @@ export class CrewActivityPart implements CrewActivity {
     const { host, orchestration, bots } = this.deps
     const isCurrent = () => orchestration.openedDb === db
     startRestoredWorkerMailLazy(host.service, db, isCurrent)
+    startPipelineRecovery(host.service, db, isCurrent)
     BotHosts.restoreBotGroups(host.service, () => isCurrent() && !db.isClosed)
     bots.startQuestionReconciler(db, (...question) =>
       notifyAgentQuestionLazy(host.service, ...question)

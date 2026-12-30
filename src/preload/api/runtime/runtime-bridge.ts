@@ -1,3 +1,4 @@
+import type { RuntimeApi } from './runtime-api'
 import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
@@ -121,6 +122,26 @@ export const runtimeApi = {
       }
     ) => callback(data)
     return subscribeToIpc('runtime:terminalDriverChanged', listener)
+  },
+  onPipelineTrustRequested: (
+    callback: Parameters<NonNullable<RuntimeApi['runtime']['onPipelineTrustRequested']>>[0]
+  ) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: Parameters<typeof callback>[0]
+    ): void => callback(payload)
+    ipcRenderer.on('runtime:pipelineTrustRequested', listener)
+    return () => ipcRenderer.removeListener('runtime:pipelineTrustRequested', listener)
+  },
+  onPipelineGateRequested: (
+    callback: Parameters<NonNullable<RuntimeApi['runtime']['onPipelineGateRequested']>>[0]
+  ) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: Parameters<typeof callback>[0]
+    ): void => callback(payload)
+    ipcRenderer.on('runtime:pipelineGateRequested', listener)
+    return () => ipcRenderer.removeListener('runtime:pipelineGateRequested', listener)
   },
   onNativeChatLaunchDraftResolved: (
     callback: (event: { tabId: string; text: string; createdAt: number }) => void

@@ -1,0 +1,213 @@
+---
+title: Saved pipeline definitions
+description: Declare and inspect fixed agent, command, gate, and action stages.
+---
+
+Saved pipelines describe fixed stages and their dependencies. Manual execution currently supports a single chain of `agent`, `command` and `gate` stages, with `onFailure` fix rounds and a `maxDurationMin` limit. Actions, automatic triggers, spend limits and `review.maxSeverity` or `spend.usd` gate checks are validated as definitions but refused at execution. Listing, showing and validating never execute a pipeline.
+
+## Where definitions live
+
+Store repository definitions in `.orca/pipelines/<id>.yaml` in the **primary checkout**, the repository folder registered in Orca. Orca never reads these definitions from an agent's child worktree. The filename must match the pipeline's `id`.
+
+Personal definitions are YAML text records (`{content: string}`) in the profile's persisted `pipelines` collection, alongside automations. This release exposes no command to create or edit personal definitions. When repository and personal definitions have the same id, the repository definition wins and the catalog includes a warning, even if that repository file needs fixing. Invalid files remain visible with diagnostics. If personal definitions repeat an id, the first wins with a warning.
+
+The runtime that serves a repository reads its files. For a served SSH/orcad or `runtime:<environment>` host, target that host with the CLI's `--environment` flag and select its repository with `--repo`. Legacy `ssh:` registrations are unsupported. Local WSL paths use the same filesystem path translation as hooks; reads refuse unavailable WSL distributions. Folder repositories can contain definitions without Git.
+
+## Inspect and validate
+
+```sh
+orca pipeline list
+orca pipeline list --repo my-repository --json
+orca pipeline show dev-review
+orca pipeline validate .orca/pipelines/dev-review.yaml
+orca pipeline validate --repo my-repository --json
+```
+
+Without `--repo`, local catalog commands use the enclosing Orca repository when one exists, plus personal definitions. Outside a repository, they list personal definitions. For a remote environment, pass `--repo` to include repository definitions; omission lists that host's personal definitions. A filename passed to `validate` is read on the CLI machine and validated locally, including when `--environment` is present. Without a filename, `validate` checks the saved catalog. Invalid definitions produce a nonzero validation exit status. All commands accept `--json`.
+
+## Run manually
+
+This definition uses only stages that manual execution supports:
+
+```yaml
+version: 1
+id: implement-and-test
+name: Implement and test
+inputs:
+  task:
+    type: string
+    required: true
+stages:
+  - id: dev
+    type: agent
+    needs: []
+    agent: claude
+    model: sonnet
+    effort: high
+    permission: accept-edits
+    worktree: current
+    prompt: 'Implement {{inputs.task}}'
+  - id: tests
+    type: command
+    needs: [dev]
+    run: pnpm check:changed
+    timeoutMin: 10
+```
+
+```sh
+orca pipeline run implement-and-test --worktree current --input task=fix-login
+orca pipeline run implement-and-test --worktree current --input task=fix-login --dry-run --json
+orca pipeline runs
+orca pipeline status <run-id> --json
+orca pipeline gate <run-id>
+orca pipeline cancel <run-id>
+```
+
+A repository pipeline requires approval of its exact content hash in Orca. An untrusted run requests a security review in the connected desktop; approve the displayed version, then run the command again. Every byte change requires approval again. Approval is scoped to repository and pipeline; always-trusted hooks do not approve pipelines. The CLI can execute approved definitions but cannot grant approval. Personal definitions do not request trust.
+
+The review shows commands, pinned agent settings, automatic/full-access permissions, gate checks, fix rounds, and limits. Full access falls back to the agent default unless bypass is already configured or that exact version has explicit full-access approval.
+
+Execution snapshots the primary-checkout definition, resolved inputs and permission choices. Each stage becomes an ordinary orchestration Task when it starts; the Run is coordinated by a deterministic PipelineDriver. Worker completion and command exits wake it; it does not poll or read another coordinator's mail. Other terminals cannot bind to or consume this Run's mailbox. Diagnostic inbox reads remain available.
+
+Each agent stage starts a fresh worker through worker-start with its pinned model, effort, permission, skill and account. The executing host resolves resources; unsupported resources or launch modes fail explicitly. A current-worktree stage and a command use the preceding stage's checkout, or the selected workspace for the root. Folder repositories allow only `worktree: current`. New worktrees skip repository setup hooks; declare setup explicitly as a command stage.
+
+`--start-at <stage>` completes earlier stages as skipped. `--dry-run` validates and displays effective choices without creating a Run. Inputs substitute into agent prompts as text. Command bodies run through the setup script builders, with a Windows `.cmd` runner unless a shebang selects an available POSIX shell. Command directories must remain inside their worktree, including after resolving symlinks.
+
+## Fix rounds
+
+When a stage with `onFailure` fails, the driver starts a fix round instead of failing the Run: a new attempt of the `fixWith` agent stage, then new attempts of the failed stage, the stages in `rerun`, and any stage after them that already ran. The fix agent receives its stage prompt followed by the failure: a command's exit code and the end of its output, an agent's result, or a gate's failed checks and the reviewer's note. It works in the checkout the failed stage used, and reruns of an agent stage reuse that stage's checkout. Reruns wait until the fix attempt completes.
+
+`maxAttempts` counts fix rounds for the failing stage. The Run fails when they are used up, or sooner when a stage fails with exactly the same result after a fix. `orca pipeline status` lists every attempt and the Run's reason.
+
+## Gates
+
+A gate evaluates its `auto` checks when its dependencies complete. `stages.<command>.exitCode` alone means exit code 0; a skipped or unfinished command fails the check. With `manual.when: never`, the checks decide. With `always`, or `auto-failed` after a failed check, the gate waits, and Orca asks a person to approve or reject it, showing each check. Only the Orca desktop app can answer; the CLI and agents cannot. Choosing "Decide later" closes the prompt and leaves the gate waiting; `orca pipeline gate <run-id>` shows it again. A rejection fails the gate with the optional note, so the gate's own `onFailure` can send it to a fix agent. The Run keeps waiting across restarts, and Orca asks again after a restart.
+
+## Time limit
+
+`limits.maxDurationMin` counts from Run creation, including time waiting at gates. When it is reached, the driver stops the Run's workers and commands as `cancel` does, and the Run fails with the reason `The Run reached its time limit`.
+
+Restart recovery preserves accepted worker Dispatches and their mutation receipts. An interrupted command fails with `interrupted`; it is never run again automatically. Cancel stops active workers and command processes, marks remaining stages cancelled and their started Tasks failed with result `cancelled`, and retains worktrees. An unconfirmed stop leaves the Run cancelling so cancellation can be resumed. After a lost run/cancel reply, use the exact command with its reported `--retry-request` ID.
+
+The driver runs on the runtime owning the repository. For served SSH or `runtime:` repositories, pass `--environment` and an explicit workspace on that host. Legacy `ssh:` registrations are refused. WSL commands use the selected guest environment and existing process-group termination.
+
+## Full-format example
+
+This example shows every stage type and is validated but not executable in this release; see [Run manually](#run-manually) for a runnable definition.
+
+```yaml
+version: 1
+id: dev-review
+name: Development and review
+inputs:
+  task:
+    type: string
+    required: true
+limits:
+  maxSpendUsd: 20
+  maxDurationMin: 60
+defaults:
+  worktree: current
+stages:
+  - id: dev
+    type: agent
+    needs: []
+    agent: claude
+    model: sonnet
+    effort: high
+    permission: accept-edits
+    worktree: current
+    prompt: 'Implement {{inputs.task}}'
+  - id: tests
+    type: command
+    needs: [dev]
+    run: pnpm check:changed
+    timeoutMin: 10
+    onFailure:
+      fixWith: dev
+      rerun: [tests]
+      maxAttempts: 2
+  - id: review
+    type: agent
+    needs: [tests]
+    agent: codex
+    model: gpt-5.1-codex-max
+    effort: high
+    permission: ask
+    worktree: current
+    prompt: 'Review {{stages.dev.result}}'
+    output: review-findings/v1
+    review:
+      independence: fresh-session
+  - id: gate
+    type: gate
+    needs: [review]
+    auto:
+      - stages.tests.exitCode == 0
+      - review.maxSeverity < high
+      - spend.usd < limits.maxSpendUsd
+    manual:
+      when: auto-failed
+  - id: open-pr
+    type: action
+    needs: [gate]
+    action: open-pr
+    with:
+      draft: true
+      title: Pipeline change
+  - id: watch-pr
+    type: action
+    needs: [open-pr]
+    action: watch-pr
+    with:
+      fixChecks: true
+      fixComments: true
+      maxAttempts: 3
+triggers:
+  - manual
+  - on: agent-finished
+    startAt: dev
+```
+
+## Accepted fields
+
+Every mapping is strict: unknown keys are errors, including nested mappings. `version: 1`, `id`, `name`, and a nonempty `stages` list are required. Newer versions are refused as a whole. IDs start with an ASCII letter and contain only letters, digits, underscores, or hyphens.
+
+| Top-level field | Accepted value                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `inputs`        | Optional mapping from input name to `{type, required, default?}`. Types: `string`, `number`, `boolean`; defaults must match the declared type.         |
+| `limits`        | Optional `{maxSpendUsd?, maxDurationMin?}`. Spend is nonnegative; duration is positive. Execution enforces `maxDurationMin` and refuses `maxSpendUsd`. |
+| `defaults`      | Optional `{worktree}` with `current`, `new-child`, or `new-top-level`. Agent stages still explicitly specify their worktree.                           |
+| `triggers`      | Optional list of `manual` or `{on: agent-finished, startAt: <stage id>}`. Stored and validated, never registered in this release.                      |
+
+Each stage requires `id`, `type`, and `needs` (use `[]` for a root). `name` is optional. IDs must be unique, dependencies must exist, and `needs` must form an acyclic graph.
+
+| Stage type            | Fields                                                                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent`               | Required `agent`, `model`, `effort`, `permission`, `worktree`, `prompt`. Optional `skill`, `account`, `output`, `review`.                           |
+| `command`             | Required `run`, positive `timeoutMin`. Optional `cwd`, relative to the worktree; absolute paths and parent traversal are refused on every platform. |
+| `gate`                | Required `auto` list and `manual: {when: always\|auto-failed\|never}`.                                                                              |
+| `action` (`open-pr`)  | `action: open-pr`, `with: {draft: boolean, title?: string, body?: string}`.                                                                         |
+| `action` (`watch-pr`) | `action: watch-pr`, `with: {fixChecks: boolean, fixComments: boolean, maxAttempts: 1..10}`.                                                         |
+
+Agent names must be known to Orca. Effort must have the form accepted by Orca's effort helper and be an offered choice for that agent/model in Orca's launch catalog. Model names use that catalog's fallback options for unlisted models; validation does not probe installed agents or account availability. Agents without a cataloged effort option cannot currently be pinned in an agent stage.
+
+Permission is one of `own`, `ask`, `accept-edits`, `auto`, or `full-access`. Review independence is `fresh-session`, `different-agent`, or `same-session`. `output` names a structured-result schema, such as `review-findings/v1`; this release does not load or validate result schemas. Skill and account are saved identifiers; validation does not resolve credentials or install skills.
+
+Prompts accept `{{inputs.<name>}}` and `{{stages.<id>.result}}`, referring to declared inputs and transitive dependencies in `needs`. References to the same stage or an unrelated stage, unknown references, and unmatched template delimiters are refused. Templates remain text during inspection. Every stage may declare `onFailure: {fixWith: <agent-stage id>, rerun?: [<stage ids>], maxAttempts: 1..10}`. These recovery references are separate from the acyclic `needs` graph.
+
+## Gate expressions
+
+Only these expressions are accepted, with optional whitespace around operators:
+
+- `stages.<command-id>.exitCode`, or that field compared to an integer with `==` or `!=`. The command must be a transitive dependency of the gate in `needs`.
+- `review.maxSeverity < low|medium|high|critical` (choose one severity).
+- `spend.usd < N`, where `N` is a nonnegative decimal, or `spend.usd < limits.maxSpendUsd` when that limit is declared.
+
+There is no JavaScript evaluation, shell interpolation, boolean composition, or arbitrary property access. Execution evaluates `exitCode` checks; definitions with `review.maxSeverity` or `spend.usd` checks are refused at execution in this release.
+
+## Diagnostics and limits
+
+Validation uses the same shared function for file inspection, RPC, and CLI. Diagnostics identify a field, such as `stages[2].effort` or `stages[1].needs[0]`; YAML syntax errors identify the document (`$`) and include the parser's location. Duplicate YAML keys reject the document.
+
+Files are limited to 256 KiB of UTF-8 and 262,144 UTF-16 code units; string fields to 64 KiB of UTF-8 and 65,536 UTF-16 code units. Collections and repository pipeline files are limited to 256 entries. YAML uses the `orca.yaml` alias budget of 100 and its merge-expansion budget. Excesses reject definitions rather than partially reading them. Valid definitions include the existing Orca content hash: SHA-256 of trimmed YAML text, so formatting changes within the document change the hash.

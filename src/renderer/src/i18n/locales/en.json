@@ -37853,6 +37853,37 @@
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
   },
+  "pipelines": {
+    "trust": {
+      "title": "Trust this pipeline version?",
+      "description": "Review the commands and agent permissions before approving. Approval applies to this content hash only. Run the pipeline again after approval.",
+      "inputs": "Inputs fill agent prompts as text. A run can replace these defaults.",
+      "permission": "Permission",
+      "resources": "Skill / account",
+      "timeout": "Timeout (minutes)",
+      "cwd": "Directory",
+      "limits": "A duration limit stops the Run when it is reached. Spend limits are not enforced in this version; definitions requesting them are refused.",
+      "elevated": "Highlighted stages request automatic approval or full access. Full access can bypass the agent sandbox.",
+      "fullAccess": "Explicitly allow full access for this version. Otherwise, stages use your default unless bypass is already enabled in your settings.",
+      "hash": "SHA-256",
+      "cancel": "Cancel",
+      "approving": "Approving…",
+      "approve": "Approve this version",
+      "gate": "Checks: {{checks}} · Person decides: {{when}}",
+      "onFailure": "On failure: {{fixWith}} fixes it, up to {{attempts}} time(s), then {{rerun}} run again."
+    },
+    "gate": {
+      "title": "Continue this pipeline?",
+      "description": "The Run waits here for your decision. Rejecting fails this gate; a fix stage, when declared, receives your note.",
+      "passed": "passed",
+      "failed": "failed",
+      "noChecks": "This gate has no automatic checks.",
+      "note": "Note for the fix stage (optional)",
+      "later": "Decide later",
+      "reject": "Reject",
+      "approve": "Approve"
+    }
+  },
   "pullRequestSidebar": {
     "checksPassed": "{{count}} passed",
     "couldNotLoadChecks": "Couldn't load checks",

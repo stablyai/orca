@@ -19,7 +19,8 @@ export function buildRuntimeRequestEnvelope(
         ? ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
         : ORCHESTRATION_CONTRACT_VERSION
       : // An agent send retry may only replay its receipt; a fresh one carries no contract.
-        method === 'agent.send' && options?.orchestrationReplayOnly
+        ['agent.send', 'pipelines.run', 'pipelines.cancel'].includes(method) &&
+          options?.orchestrationReplayOnly
         ? ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
         : undefined,
     orchestrationRequestId,

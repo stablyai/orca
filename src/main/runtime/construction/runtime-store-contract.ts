@@ -21,6 +21,7 @@ export type RuntimeStoreParts = {
   bots: StorePart<'bots'>
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
+  pipelines?: StorePart<'pipelines'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
   hostRepoCatalogSnapshots?: Partial<StorePart<'hostRepoCatalogSnapshots'>>
 }

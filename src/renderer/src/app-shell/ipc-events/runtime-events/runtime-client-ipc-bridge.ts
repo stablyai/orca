@@ -67,6 +67,7 @@ import {
   rereadOrchestrationSessionWorkersOnStreamReady
 } from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '@/store/slices/worktrees/listing/worktree-sort-order-patch'
+import { pipelineTrust } from '@/runtime/pipelines/pipeline-trust-request'
 import {
   catchUpHostAfterGap,
   createRelayedStreamFollower,
@@ -131,7 +132,7 @@ export function registerRuntimeClientIpcBridge(
         )
       return
     }
-    if (applyHostWorkspaceRowEvent(environmentId, event)) {
+    if (applyHostWorkspaceRowEvent(environmentId, event) || pipelineTrust(event, environmentId)) {
       return
     }
     if (event.type === 'terminalSideEffects') {

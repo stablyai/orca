@@ -258,6 +258,9 @@ export function ensureProcessRuntimeNotifier(
       }),
     terminalDriverChanged: (ptyId, driver) =>
       targets.sendToPtyOwner(ptyId, 'runtime:terminalDriverChanged', { ptyId, driver }),
+    pipelineTrustRequested: (event) =>
+      targets.sendToAllFull('runtime:pipelineTrustRequested', event),
+    pipelineGateRequested: (event) => targets.sendToAllFull('runtime:pipelineGateRequested', event),
     nativeChatLaunchDraftResolved: (tabId, resolution) =>
       targets.sendToTabOwner(tabId, 'runtime:nativeChatLaunchDraftResolved', {
         tabId,

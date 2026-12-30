@@ -1,3 +1,5 @@
+import { pipelineTerminalPermission } from '../worker-pipeline-permission'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
@@ -159,6 +161,9 @@ export async function createWorkerWorktree(args: {
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
   launchPreferences?: AgentLaunchPreferences
+  accountEnv?: Record<string, string>
+  /** A pipeline stage's effective permission; the new agent terminal launches with it, not the host default. */
+  pipelinePermission?: AgentChatPermissionChoice
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
@@ -215,12 +220,21 @@ export async function createWorkerWorktree(args: {
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
+          startupAccountEnv: args.accountEnv,
           startupTitle: args.terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
           ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
+          ...(args.pipelinePermission
+            ? {
+                startupSessionOptions: pipelineTerminalPermission(
+                  args.pipelinePermission,
+                  args.launchPreferences
+                ).sessionOptions
+              }
+            : {})
         }
       : {}),
     activate: false,
