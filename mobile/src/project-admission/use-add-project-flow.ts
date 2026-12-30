@@ -12,7 +12,6 @@ import { resolveRuntimePath } from '../../../src/shared/file-access/cross-platfo
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
-  /** Paired host and entry point, stable across drawer mounts and reconnects. */
   cloneScope?: string
   /** The project is on its host: pick it. Runs even after the sheets closed, for a clone left running.
    *  `tag` is what `open` was given when that add started, so a late clone answers its own opener. */
@@ -32,13 +31,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const { hosts } = args
   // The newest onAdded: a clone settles minutes after the render that started it.
   const onAddedRef = useRef(args.onAdded)
-  const mounted = useRef(false)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   useEffect(() => {
     onAddedRef.current = args.onAdded
   })
@@ -73,13 +65,14 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const projectClone = useProjectClone<Tag>(
     args.cloneScope,
     hosts,
+    host?.key,
     (repo, cloneHost, cloneTag, startedIn) => {
       setUrl('')
       setCloneName('')
       landed(repo, cloneHost, cloneTag, startedIn, true)
     }
   )
-  const { job: cloneJob, clearSettled: leaveSettledClone } = projectClone
+  const { job: cloneJob, setJob: setCloneJob } = projectClone
 
   const [createName, setCreateName] = useState('')
   const [createIn, setCreateIn] = useState<HostPath | null>(null)
@@ -108,7 +101,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     if (options.cloneUrl !== undefined && cloneJob.status !== 'cloning') {
       setUrl(options.cloneUrl)
       setCloneName('')
-      leaveSettledClone()
+      setCloneJob({ status: 'idle' })
     }
     go(way)
   }
@@ -143,7 +136,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
   }
 
-  const { hostPlaces, placesError } = useHostPlaces(host, page === 'clone' || page === 'create')
+  const viewHost =
+    page === 'clone' && projectClone.owner !== host?.key
+      ? (hosts.find((candidate) => candidate.key === projectClone.owner) ?? null)
+      : host
+  const { hostPlaces, placesError } = useHostPlaces(viewHost, page === 'clone' || page === 'create')
 
   const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
   const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
@@ -204,6 +201,12 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     )
   }
 
+  function leaveSettledClone(): void {
+    if (cloneJob.status === 'failed' || cloneJob.status === 'lost') {
+      setCloneJob({ status: 'idle' })
+    }
+  }
+
   /** Added: close the views only if this opening still owns them, and hand the project to the opener. */
   function landed(
     repo: MobileWorkspaceRepo,
@@ -213,7 +216,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     fromClone = false
   ) {
     const current =
-      mounted.current &&
       startedIn === opening.current &&
       (!fromClone || pageNow.current === null || pageNow.current === 'clone')
     if (current) {
@@ -289,7 +291,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     exit,
     go,
     hosts,
-    host,
+    host: viewHost,
     chooseHost,
     hostPlaces,
     placesError,
@@ -309,12 +311,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       into,
       check: cloneCheck,
       job: cloneJob,
-      host: projectClone.host,
       clone,
       retry: () => projectClone.retry(opening.current),
       cancel: projectClone.cancel,
-      cancelling: projectClone.cancelling,
-      cancelUnconfirmed: projectClone.cancelUnconfirmed
+      cancellation: projectClone.cancellation,
+      lost: projectClone.lost
     },
     createForm: {
       name: createName,

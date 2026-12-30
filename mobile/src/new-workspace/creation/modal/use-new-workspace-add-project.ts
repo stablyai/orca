@@ -88,8 +88,8 @@ export function useNewWorkspaceAddProject(args: {
   const origin = useRef<'project' | 'form'>('form')
   const { drawerView, transitionDrawer, admitRepo, relist, hostId } = args
   const flow = useAddProjectFlow({
+    cloneScope: hostId ? `workspace:${hostId}` : undefined,
     hosts,
-    cloneScope: hostId ? `new-workspace:${hostId}` : undefined,
     onAdded: (repo, host, _tag, current) => {
       // A background clone must not replace the target picked after leaving Add project.
       if (current && isAddProjectView(drawerView)) {

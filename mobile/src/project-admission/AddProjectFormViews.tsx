@@ -1,6 +1,6 @@
 // Clone from URL and New repository as views of the owning drawer: New bot's shape (Cancel · title · commit),
 // one group of fields, one line for the result.
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { TextField } from '../components/composer-input/TextField'
@@ -64,34 +64,49 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
     form.into && check?.status === 'checked' && flow.hostPlaces
       ? joinHostBrowsePath(form.into, check.check.folderName, flow.hostPlaces.pathFlavor)
       : null
+  const renderCancel = (target: NonNullable<typeof form.cancellation>, subtitle?: string) => (
+    <Fragment key={target.operationId}>
+      <ListGroup style={styles.cancelGroup}>
+        <ListRow
+          title={t('projectAdmission.cancelClone', 'Cancel clone')}
+          subtitle={subtitle}
+          busy={target.cancelling}
+          accessory={
+            target.cancelling ? (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            ) : undefined
+          }
+          onPress={() => void form.cancel(target)}
+        />
+      </ListGroup>
+      {target.unconfirmed ? (
+        <Text style={[styles.caption, styles.unconfirmedCaption]} accessibilityLiveRegion="polite">
+          {t(
+            'projectAdmission.cancelCloneUnconfirmed',
+            'Could not confirm cancellation. The clone may still be running.'
+          )}
+        </Text>
+      ) : null}
+    </Fragment>
+  )
+  const recovered = form.lost
+    .filter((target) => target !== form.cancellation)
+    .map((target) => {
+      const path = flow.hostPlaces
+        ? shown(joinHostBrowsePath(target.destination, target.name, flow.hostPlaces.pathFlavor))
+        : target.name
+      return renderCancel(target, path)
+    })
   if (job.status === 'cloning' || job.status === 'lost') {
-    const cancelControls = job.canCancel ? (
-      <>
-        <ListGroup style={styles.cancelGroup}>
-          <ListRow
-            title={t('projectAdmission.cancelClone', 'Cancel clone')}
-            busy={form.cancelling}
-            accessory={
-              form.cancelling ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : undefined
-            }
-            onPress={() => void form.cancel()}
-          />
-        </ListGroup>
-        {form.cancelUnconfirmed ? (
-          <Text
-            style={[styles.caption, styles.unconfirmedCaption]}
-            accessibilityLiveRegion="polite"
-          >
-            {t(
-              'projectAdmission.cancelCloneUnconfirmed',
-              'Could not confirm cancellation. The clone may still be running.'
-            )}
-          </Text>
-        ) : null}
-      </>
-    ) : null
+    const cancelControls =
+      form.cancellation || recovered.length > 0 ? (
+        <>
+          {form.cancellation
+            ? renderCancel(form.cancellation, recovered.length ? job.name : undefined)
+            : null}
+          {recovered}
+        </>
+      ) : null
     return (
       <>
         <SheetHeader
@@ -120,7 +135,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           <MobileStateView
             icon={CircleAlert}
             title={t('projectAdmission.cloneLost', 'Lost touch with {{host}}', {
-              host: (form.host ?? flow.host)?.label ?? ''
+              host: flow.host?.label ?? ''
             })}
             message={t(
               'projectAdmission.cloneLostMessage',
@@ -192,6 +207,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           onPress={() => flow.go('cloneInto')}
         />
       </ListGroup>
+      {recovered}
       {failed ? (
         <>
           <SettingsNote error>

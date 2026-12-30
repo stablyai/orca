@@ -75,8 +75,8 @@ export function useMobileTasksAddProject(
     active: false
   })
   const flow = useAddProjectFlow<AddFor>({
+    cloneScope: `tasks:${hostId}`,
     hosts,
-    cloneScope: `task-project:${hostId}`,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {
       // Added: the Not in Orca drawer closes, and the item's create runs once the project lists.
