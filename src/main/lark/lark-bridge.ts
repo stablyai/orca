@@ -4,10 +4,15 @@ import type {
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
-import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import {
+  addLarkPickupReaction,
+  notifyLarkDispatchFailed,
+  resolveLarkDeliveryTarget
+} from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
 import { isLarkQuotaExceededError } from './lark-http-transport'
@@ -16,7 +21,11 @@ import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { asLarkAsker, noteLarkRequest, noteLarkTurn } from './lark-own-answers'
-import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
+import {
+  answerLarkPrompt,
+  handleLarkPromptSeamEvent,
+  putLarkItemCard
+} from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
 import { patchLiveStatusCard } from './lark-status-card-patch'
@@ -250,6 +259,16 @@ export class LarkBridge {
     }
     await refused()
     await this.ackReactions.clear(appId, [messageId])
+  }
+
+  async putItemCard(externalId: string, card: BotItemChatCard, ref?: string) {
+    const { stateStore, getBotNameForApp } = this.deps
+    const appId = parseLarkConversationExternalId(externalId)?.appId ?? ''
+    const client = this.deps.getClient(appId)
+    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    return client && target
+      ? putLarkItemCard(client, target, externalId, card, ref, this.replyInThreadDisabled)
+      : null
   }
 
   answerPrompt: NonNullable<LarkRouterDeps['onPromptAnswer']> = (prompt, optionId, actor, meta) =>
