@@ -237,7 +237,8 @@ export async function fetchPipelineJobs(
 
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
-  for (const bridge of bridges) {
+  // Past the cap, the newest children are the ones to expand.
+  for (const bridge of bridges.toReversed()) {
     const target = childPipelineTarget(bridge, repoPath, projectRef, connectionId, localGitOptions)
     if (!target || seenChildIds.has(target.pipelineId)) {
       continue
@@ -248,6 +249,7 @@ export async function fetchPipelineJobs(
       break
     }
   }
+  childTargets.reverse()
 
   const childJobBatches = await mapWithConcurrencyLimit(
     childTargets,
