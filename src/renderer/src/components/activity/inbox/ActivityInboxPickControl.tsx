@@ -20,6 +20,7 @@ export function ActivityInboxPickControl({
   pickedCount,
   pickableCount,
   readCount,
+  unreadCount,
   onPickAll,
   onPickPreset
 }: {
@@ -27,6 +28,7 @@ export function ActivityInboxPickControl({
   pickedCount: number
   pickableCount: number
   readCount: number
+  unreadCount: number
   onPickAll: () => void
   onPickPreset: (preset: ActivityInboxPickPreset) => void
 }): React.JSX.Element {
@@ -78,7 +80,7 @@ export function ActivityInboxPickControl({
           />
           <PresetItem
             label={t('activityInbox.pickUnread', 'Unread')}
-            count={pickableCount - readCount}
+            count={unreadCount}
             onSelect={() => onPickPreset('unread')}
           />
         </DropdownMenuContent>

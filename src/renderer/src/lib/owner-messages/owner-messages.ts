@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -26,6 +28,7 @@ type HostRead = {
   failed: boolean
   reading: boolean
   again: boolean
+  stale: boolean
 }
 
 const PENDING: OwnerMessagesSnapshot = { messages: [], pending: true }
@@ -61,6 +64,7 @@ function readHost(hostId: ExecutionHostId, read: HostRead): void {
   }
   read.reading = true
   read.again = false
+  read.stale = false
   const current = (): boolean => reads.get(hostId) === read
   void callRuntimeRpc<OwnerMessageList>(
     botHostTarget(hostId),
@@ -70,6 +74,10 @@ function readHost(hostId: ExecutionHostId, read: HostRead): void {
   )
     .then(
       (list) => {
+        if (read.stale) {
+          read.again = true
+          return
+        }
         read.list = list
         read.failed = false
       },
@@ -94,6 +102,7 @@ function readHost(hostId: ExecutionHostId, read: HostRead): void {
 function rereadHost(hostId: ExecutionHostId): void {
   const read = reads.get(hostId)
   if (read) {
+    read.stale = read.reading
     readHost(hostId, read)
   }
 }
@@ -101,7 +110,7 @@ function rereadHost(hostId: ExecutionHostId): void {
 const readAll = (): void => reads.forEach((read, hostId) => readHost(hostId, read))
 
 function follow(hostId: ExecutionHostId): void {
-  const read: HostRead = { list: null, failed: false, reading: false, again: false }
+  const read: HostRead = { list: null, failed: false, reading: false, again: false, stale: false }
   reads.set(hostId, read)
   readHost(hostId, read)
 }
@@ -180,6 +189,12 @@ export function clearOwnerMessages(refs: readonly { hostId: ExecutionHostId; id:
             error instanceof Error && 'code' in error && error.code === 'owner_message_not_found'
           if (!gone) {
             console.warn('Failed to clear agent messages:', error)
+            toast.error(
+              translate(
+                'activityInbox.messagesClearFailed',
+                'Could not clear agent messages. They are back in Activity.'
+              )
+            )
           }
           settle(gone)
         }

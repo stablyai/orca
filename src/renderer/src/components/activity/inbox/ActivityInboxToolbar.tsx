@@ -17,6 +17,7 @@ export function ActivityInboxToolbar({
   pickedCount,
   pickableCount,
   readCount,
+  unreadCount,
   pickedHasRead,
   pickedHasUnread,
   pickedHasClearable,
@@ -34,6 +35,7 @@ export function ActivityInboxToolbar({
   pickableCount: number
   /** Read rows among the pickable ones, for the menu's counts. */
   readCount: number
+  unreadCount: number
   pickedHasRead: boolean
   pickedHasUnread: boolean
   pickedHasClearable: boolean
@@ -105,6 +107,7 @@ export function ActivityInboxToolbar({
           pickedCount={pickedCount}
           pickableCount={pickableCount}
           readCount={readCount}
+          unreadCount={unreadCount}
           onPickAll={onPickAll}
           onPickPreset={onPickPreset}
         />

@@ -36846,7 +36846,8 @@
     "rowCount_other": "{{count}} items",
     "messageFromAgent": "Agent",
     "messageQuestion": "Question",
-    "messageNote": "Note"
+    "messageNote": "Note",
+    "messagesClearFailed": "Could not clear agent messages. They are back in Activity."
   },
   "orchestration": {
     "progressNote": {
