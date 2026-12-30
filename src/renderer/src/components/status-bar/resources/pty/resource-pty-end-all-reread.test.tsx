@@ -8,8 +8,8 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type {
   PtyListedSession,
   PtySessionLifecycle
-} from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { TerminalProcessInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './ResourcePtyPanel'
 import { useResourcePtyActions } from './use-resource-pty-actions'
@@ -287,7 +287,7 @@ describe('ResourcePtyPanel End all while terminal list is rereading', () => {
   it('ends nothing and shows Couldn’t refresh when the reread fails', async () => {
     const ctx = await setupWaitingOnReread({
       ptyIds: ['pty-1'],
-      inspection: { foregroundProcess: 'zsh', hasChildProcesses: false, runningWork: 'idle' }
+      inspection: { foregroundProcess: 'vim', hasChildProcesses: true, runningWork: 'running' }
     })
 
     await ctx.settleReread(() => {
