@@ -298,14 +298,14 @@ export async function sendTelegramActionPost(
     const recording =
       sent.chat?.type === 'private' && sent.chat.id === dest.chatId && sent.message_id > 0
         ? bridge
-            .noteDmPost(
-              context.bot.id,
-              dest.telegramBotId,
-              entry.client,
+            .noteDmPost({
+              botId: context.bot.id,
+              telegramBotId: dest.telegramBotId,
+              client: entry.client,
               sent,
               threadId,
               installationId
-            )
+            })
             .catch(() => console.warn('[telegram] could not record a sent DM'))
         : undefined
     if (dest.kind === 'message') {

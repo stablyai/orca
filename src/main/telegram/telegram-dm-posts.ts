@@ -33,15 +33,19 @@ function dmSession(deps: TelegramBridgeDeps, externalId: string, botId: string) 
   return linked?.bot?.kind === 'bot-chat' ? undefined : linked?.sessionId
 }
 
+type ConfirmedDmPost = {
+  botId: string
+  telegramBotId: string
+  client: TelegramBotApiClient
+  sent: TelegramMessage
+  threadId?: number
+  installationId?: string
+}
+
 export async function noteDmPost(
   deps: TelegramBridgeDeps,
   writes: Set<DmPostWrite>,
-  botId: string,
-  telegramBotId: string,
-  client: TelegramBotApiClient,
-  sent: TelegramMessage,
-  threadId?: number,
-  installationId?: string
+  { botId, telegramBotId, client, sent, threadId, installationId }: ConfirmedDmPost
 ): Promise<void> {
   const chatId = sent.chat.id
   if (sent.is_topic_message && !threadId) {
