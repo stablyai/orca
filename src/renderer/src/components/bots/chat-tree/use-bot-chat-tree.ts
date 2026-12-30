@@ -66,12 +66,7 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 const chatTreeRead = createBotHostRead(
   'bots.chatTree',
-  (result: BotChatTreeRead, _authority, shown: BotChatTreeRead | null) => {
-    if (result.chatsUnread && shown && !shown.chatsUnread) {
-      throw new Error('bot_chats_unread')
-    }
-    return result
-  },
+  (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
   BOT_WORK_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,

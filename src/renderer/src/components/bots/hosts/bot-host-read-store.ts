@@ -79,9 +79,8 @@ type BotReadMethod =
 
 export function createBotHostRead<T, Method extends BotReadMethod>(
   method: Method,
-  /** The default read's value, from its reply and the host incarnation it was sent to. Throwing fails the
-   *  read, so the value it would replace stays. */
-  pick: (result: RpcResultByMethod[Method], authority: BotReadAuthority, previous: T | null) => T,
+  /** The default read's value, from its reply and the host incarnation it was sent to. */
+  pick: (result: RpcResultByMethod[Method], authority: BotReadAuthority) => T,
   failure: string,
   kinds: readonly BotChangeKind[],
   minIntervalMs?: number,
@@ -100,11 +99,7 @@ export function createBotHostRead<T>(
 ): BotHostRead<T>
 export function createBotHostRead<T>(
   method: BotReadMethod,
-  pick: (
-    result: RpcResultByMethod[BotReadMethod],
-    authority: BotReadAuthority,
-    previous: T | null
-  ) => T,
+  pick: (result: RpcResultByMethod[BotReadMethod], authority: BotReadAuthority) => T,
   failure: string,
   kinds: readonly BotChangeKind[],
   /** The least time between two reads' starts; asks in between share the one after it. */
@@ -212,7 +207,7 @@ export function createBotHostRead<T>(
         ? await options.load(entry.bot, previous, ask, show, live, () => entry.again)
         : await readDefault(entry.bot, whole === 'retry').then(({ result, authority }) =>
             // A reply no one shows any more is not compared.
-            live() ? reuseEqualJson(previous, pick(result, authority, previous)) : previous
+            live() ? reuseEqualJson(previous, pick(result, authority)) : previous
           )
       if (live()) {
         const changed = land(value)

@@ -79,6 +79,8 @@ async function readTree(
 export type PhoneBotChatTree = {
   currentReads: number | null
   refreshFailed: boolean
+  /** The host answered without its saved chats. */
+  chatsUnread: boolean
   retry: () => void
 } &
   /** Not answered yet: Activity shows a spinner. */
@@ -185,21 +187,16 @@ export function usePhoneBotChatTree({
       const shown = onScreen()
       const sameSource = shown.botId === botId && shown.client === client
       let tree = sameSource ? shown.tree : undefined
-      const answered = answer.kind === 'answered' ? answer.value : null
-      // Chats already read stay over an answer from a host that can't open its saved ones.
-      const keepsShown =
-        answered?.chatsUnread && shown.botId === botId && shown.tree && !shown.tree.chatsUnread
-      if (answered && !keepsShown) {
-        tree = answered
-        const failed = tree.chatsUnread === true
+      if (answer.kind === 'answered') {
+        tree = answer.value
         const sameRead = sameSource && shown.reads === reads && shown.attempt === attempt
         if (sameRead && areStructurallyEqual(shown.tree, tree)) {
-          if (shown.failed !== failed) {
-            setRead({ ...shown, failed })
+          if (shown.failed) {
+            setRead({ ...shown, failed: false })
           }
           delay = Math.min(delay * 2, REPLY_POLL_MAX_MS)
         } else {
-          setRead({ botId, tree, client, reads, attempt, failed })
+          setRead({ botId, tree, client, reads, attempt, failed: false })
           delay = REPLY_POLL_MS
           minimumDelay = undefined
         }
@@ -297,7 +294,12 @@ export function usePhoneBotChatTree({
     tree
       ? read.reads
       : null
-  const status = { currentReads, refreshFailed: read.botId === botId && read.failed, retry }
+  const status = {
+    currentReads,
+    refreshFailed: read.botId === botId && read.failed,
+    chatsUnread: tree?.chatsUnread === true,
+    retry
+  }
   if (chats) {
     return { kind: 'tree', chats, loadMore, search, ...status }
   }
