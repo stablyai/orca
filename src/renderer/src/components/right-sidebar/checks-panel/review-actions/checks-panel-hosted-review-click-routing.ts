@@ -3,14 +3,14 @@ import type { OpenHttpLinkOptions } from '@/lib/browser/navigation/http-link-des
 
 type ChecksPanelHostedReviewClickEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>
 
-export function isChecksPanelHostedReviewSystemBrowserModifier(
+function isChecksPanelHostedReviewSystemBrowserModifier(
   event: ChecksPanelHostedReviewClickEvent,
   isMac: boolean
 ): boolean {
   return event.shiftKey && (isMac ? event.metaKey : event.ctrlKey)
 }
 
-export function resolveChecksPanelHostedReviewHttpOpenOptions(
+function resolveChecksPanelHostedReviewHttpOpenOptions(
   event: ChecksPanelHostedReviewClickEvent,
   isMac: boolean,
   worktreeId: string | null | undefined

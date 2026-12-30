@@ -1,17 +1,17 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   isFinalAutomationRunStatus,
   type ReadonlyAutomationRun
-} from '../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import {
   onceClaimed,
   onceDueAt,
   onceHasRetryableStartFailure,
   onceRunFinished,
   onceStartRetryState
-} from '../../shared/automation-once'
-import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
+} from '#shared/automation-once'
+import { scheduledStartRetryDue } from '#shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
