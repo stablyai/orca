@@ -105,7 +105,7 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
 
 /** The transcript row a card draws in: when it was written, which orders the cards, and whether it is
  *  still mounted. */
-export type MobileNativeChatCardRow = {
+type MobileNativeChatCardRow = {
   at: number
   mounted: { current: boolean }
   /** The cards it has up. */
