@@ -19,7 +19,7 @@ import { buildGitLabApprovalsGate, buildPrConflictsGate } from './gitlab-pr-tab-
 
 // passed: green check. blocking: red. waiting: amber. idle: muted, nothing to do. loading: spinner.
 export type PrGateTone = 'passed' | 'blocking' | 'waiting' | 'action' | 'idle' | 'loading'
-export type PrGateTarget = 'checks' | 'comments' | 'reviewers' | null
+type PrGateTarget = 'checks' | 'comments' | 'reviewers' | null
 
 export type PrGateRow = {
   key: 'checks' | 'threads' | 'approvals' | 'conflicts'

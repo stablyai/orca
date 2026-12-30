@@ -48,7 +48,7 @@ import { SearchScroll } from '../../components/list/SearchScroll'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
+type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
