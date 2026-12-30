@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { WslMoveOutsideFolders } from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import type { WslMoveOutsideFolders } from '#shared/wsl-move/wsl-move-repo-folders'
 import { getWslMoveDialog, setWslMoveDialog } from './wsl-move-dialog-store'
 import { WslMoveOutsideFolderList } from './WslMoveOutsideFolderList'
 
