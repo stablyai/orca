@@ -113,7 +113,10 @@ export function MobileRepoIcon({
   if (repoIcon?.type === 'emoji') {
     return <Text style={[styles.emoji, { fontSize: size }]}>{repoIcon.emoji}</Text>
   }
-  const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || fallback
+  const Icon =
+    repoIcon?.type === 'lucide' && Object.hasOwn(REPO_LUCIDE_ICONS, repoIcon.name)
+      ? REPO_LUCIDE_ICONS[repoIcon.name]
+      : fallback
   return (
     <View style={styles.glyph}>
       <Icon size={size} color={color} strokeWidth={2} />

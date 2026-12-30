@@ -49,7 +49,7 @@ describe('Project persistence invariants', () => {
       store.flush()
 
       const reloaded = createStore().getProjectGroups()
-      expect(Object.fromEntries(reloaded.map(({ name, icon }) => [name, icon]))).toEqual({
+      expect(Object.fromEntries(reloaded.map(({ name, icon }) => [name, icon]))).toStrictEqual({
         Kept: { type: 'emoji', emoji: '🚀' },
         Cleared: undefined,
         Newer: undefined

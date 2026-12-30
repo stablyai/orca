@@ -31,17 +31,27 @@ type GroupImages = readonly (readonly [id: string, dataUrl: string])[]
 const listedGroups = ({ sections, groups }: HostProjectSections): readonly ProjectGroup[] =>
   sections?.projectGroups ?? groups ?? []
 
-// Ids name an image's content, so an answer stays true; one the host could not draw is asked again later.
-const groupImagesQuery = defineHostQuery<{ ids: string }, GroupImages>({
+// Ids name an image's content, so a loaded one is kept and only those the host could not draw are asked again.
+export const groupImagesQuery = defineHostQuery<{ ids: string }, GroupImages>({
   family: 'project-group.images',
-  fetch: async (client, _target, { ids }) => {
+  fetch: async (client, _target, { ids }, loaded = []) => {
+    const loadedIds = new Set(loaded.map(([id]) => id))
+    const missing = ids.split(' ').filter((id) => !loadedIds.has(id))
+    if (missing.length === 0) {
+      return loaded
+    }
     const reply = readHostMethodReply(
-      await sidebarRepoIconsRead.request(client, { ids: ids.split(' ') }),
+      await sidebarRepoIconsRead.request(client, { ids: missing }),
       sidebarRepoIconsRead.interpret
     )
     return reply.kind === 'answered'
-      ? reply.value.icons.flatMap(({ id, dataUrl }) => (dataUrl ? [[id, dataUrl] as const] : []))
-      : []
+      ? [
+          ...loaded,
+          ...reply.value.icons.flatMap(({ id, dataUrl }) =>
+            dataUrl ? [[id, dataUrl] as const] : []
+          )
+        ]
+      : loaded
   },
   staleTime: 5 * 60_000,
   gcTime: 30 * 60_000

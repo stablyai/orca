@@ -129,24 +129,27 @@ export const getRepoLucideIconOptions = createLocalizedCatalog(() => [
   { name: 'Box', label: translate('auto.components.repo.repo.icon.0ad395d475', 'Box'), icon: Box }
 ])
 
-export function getRepoLucideIcon(name: string | null | undefined): LucideIcon {
+export function getRepoLucideIcon(name: string): LucideIcon | undefined {
   // The seeded home-folder mark is omitted from the picker.
   if (name === 'House') {
     return House
   }
-  return getRepoLucideIconOptions().find((option) => option.name === name)?.icon ?? Folder
+  return getRepoLucideIconOptions().find((option) => option.name === name)?.icon
 }
 
 export function RepoIconGlyph({
   repoIcon,
   className,
   iconClassName,
-  color
+  color,
+  fallback
 }: {
   repoIcon: RepoIcon | null | undefined
   className?: string
   iconClassName?: string
   color?: string
+  /** Drawn instead of the folder without an icon this build can show. */
+  fallback?: React.JSX.Element
 }): React.JSX.Element {
   const imageSrc = repoIcon?.type === 'image' ? repoIcon.src : null
   // Private GHES avatars may require cookies; track failed URLs without hiding later replacement icons.
@@ -207,10 +210,13 @@ export function RepoIconGlyph({
     )
   }
 
-  const Icon = getRepoLucideIcon(repoIcon?.type === 'lucide' ? repoIcon.name : 'Folder')
+  const lucideIcon = repoIcon?.type === 'lucide' ? getRepoLucideIcon(repoIcon.name) : undefined
+  if (!lucideIcon && fallback) {
+    return fallback
+  }
   return (
     <span className={cn('inline-flex items-center justify-center', className)}>
-      {React.createElement(Icon, {
+      {React.createElement(lucideIcon ?? Folder, {
         className: iconClassName,
         style: color ? { color } : undefined
       })}

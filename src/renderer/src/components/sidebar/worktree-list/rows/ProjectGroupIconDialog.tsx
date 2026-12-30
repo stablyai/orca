@@ -52,7 +52,12 @@ export function ProjectGroupIconDialog({
         <div className="flex items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-muted/30 text-foreground">
             {icon ? (
-              <RepoIconGlyph repoIcon={icon} className="size-6 text-xl" iconClassName="size-5" />
+              <RepoIconGlyph
+                repoIcon={icon}
+                className="size-6 text-xl"
+                iconClassName="size-5"
+                fallback={<FolderTree className="size-5" />}
+              />
             ) : (
               <FolderTree className="size-5" />
             )}

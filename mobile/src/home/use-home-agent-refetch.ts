@@ -11,11 +11,13 @@ import { hostQueryKey, hostScopeKey } from '../query/host-query-key'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeBotsQuery } from './bots/home-bots-query'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
+import { groupImagesQuery } from './workspaces/use-home-project-group-icons'
 
 const AGENT_REFRESH_FAMILIES = [
   hostRepoCatalogQuery.family,
   homeWslHostsQuery.family,
-  homeWslHostRowsQuery.family
+  homeWslHostRowsQuery.family,
+  groupImagesQuery.family
 ] as const
 
 const FEED_BOT_REFRESH_FAMILIES = [homeBotsQuery.family, activityBotItemsQuery.family] as const

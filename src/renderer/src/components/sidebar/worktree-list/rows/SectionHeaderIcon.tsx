@@ -33,6 +33,7 @@ export function SectionHeaderIcon({
           repoIcon={repo ? repo.repoIcon : groupIcon}
           className="size-4"
           iconClassName="size-3.5"
+          fallback={repo ? undefined : <visual.icon className="size-3" />}
         />
       ) : (
         <visual.icon className="size-3" />
