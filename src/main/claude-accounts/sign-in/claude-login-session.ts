@@ -20,7 +20,7 @@ type ClaudeLoginSessionDependencies = {
   openWslSignInLink?: ((signInLink: string) => void) | null
 }
 
-export type ClaudeLoginPastedCodeHooks = {
+type ClaudeLoginPastedCodeHooks = {
   onLink: (signInLink: string) => void
   /** The login goes on with only the pasted-code link. */
   onBrowserLinkMissing: () => void

@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,13 +9,11 @@ import {
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import { AccountSignInRow } from './sign-in/AccountSignInRow'
 import { HostAccountSignInPrompt } from './sign-in/HostAccountSignInPrompt'
-import { ClaudePastedCodeForm } from './claude/ClaudePastedCodeForm'
+import { ClaudeAccountAdditionRow } from './claude/ClaudeAccountAdditionRow'
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-sign-in-link-menu'
 import {
   useAccountAddition,
   cancelAccountAddition,
-  revealAccountAdditionCodeForm,
-  setAccountAdditionVerifyingCode,
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -50,7 +47,6 @@ export function useAddAccount(
   reveal: (id: string) => void
 ) {
   const t = useTranslate()
-  const codeInputRef = useRef<HTMLInputElement>(null)
   const { accountOwner, accountRuntime, runClaudeAccountAction, runCodexAccountAction } = model
   const target = { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }
   const action = provider === 'codex' ? model.codexAction : model.claudeAction
@@ -126,48 +122,14 @@ export function useAddAccount(
       hostLabel={model.accountRuntimeSentenceLabel}
     />
   ) : null
-  const codeUrl = provider === 'claude' ? (addition?.codeUrl ?? null) : null
-  const openUrl = addition?.url ?? (addition?.browserUrlMissing ? codeUrl : null)
-  const showClaudeCodeForm = Boolean(addition?.showCodeForm && codeUrl)
   const row =
     !addition || !here ? null : remote ? (
       hostPrompt
-    ) : linkSupported ? (
-      <AccountSignInRow
-        title={title}
-        url={openUrl}
-        copyUrl={codeUrl ?? openUrl}
-        verifying={addition.verifyingCode}
-        onCancel={cancel}
-        onLinkCopied={codeUrl ? () => revealAccountAdditionCodeForm('claude') : undefined}
-        onLinkUsed={
-          codeUrl
-            ? () => {
-                if (openUrl === codeUrl) {
-                  revealAccountAdditionCodeForm('claude')
-                }
-                requestAnimationFrame(() => codeInputRef.current?.focus())
-              }
-            : undefined
-        }
-        codeStepTitle={
-          provider === 'claude'
-            ? t('accounts.directory.claudeCode', 'Enter the code from Claude')
-            : undefined
-        }
-        codeForm={
-          showClaudeCodeForm ? (
-            <ClaudePastedCodeForm
-              inputRef={codeInputRef}
-              verifying={addition.verifyingCode}
-              onSubmitting={() => setAccountAdditionVerifyingCode('claude', true)}
-              onSubmitFailed={() => setAccountAdditionVerifyingCode('claude', false)}
-              onCancel={cancel}
-            />
-          ) : undefined
-        }
-      />
-    ) : null
+    ) : !linkSupported ? null : provider === 'claude' ? (
+      <ClaudeAccountAdditionRow addition={addition} title={title} onCancel={cancel} />
+    ) : (
+      <AccountSignInRow title={title} url={addition.url} onCancel={cancel} />
+    )
   const button =
     pending && !row ? (
       <AccountRowActionButton
