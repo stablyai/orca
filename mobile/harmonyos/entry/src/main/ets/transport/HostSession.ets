@@ -41,6 +41,8 @@ export class HostSession {
   private directEndpoint: string;
   private attemptedDirect: Set<string> = new Set();
   private directDeadlineAt: number = 0;
+  // An endpoint chosen to continue its group while that group's budget ran, and not dialed yet.
+  private continuingDirect: boolean = false;
   private nextEndpointRefresh: number = 0;
   private readonly relayReachability: RelayHostReachability | null;
   private rotating: boolean = false;
@@ -84,7 +86,7 @@ export class HostSession {
     this.dial();
   }
   stop(): void {
-    this.stopped = true; this.pendingPath = undefined; this.clearTimers();
+    this.stopped = true; this.pendingPath = undefined; this.continuingDirect = false; this.clearTimers();
     let old = this.client; this.client = null;
     if (old) { old.close(); }
     let upgrade = this.upgradeClient; this.upgradeClient = null;
@@ -115,6 +117,12 @@ export class HostSession {
     if (this.stopped) { return; }
     this.clearTimers();
     this.usingGrace = false;
+    // An endpoint chosen to continue its group is dialed inside that group's budget. If that ran out first,
+    // the budget is spent as a failure now would find it: Relay takes over, or the endpoint has a budget of its own.
+    let continuing = this.continuingDirect; this.continuingDirect = false;
+    if (continuing && this.directDeadlineAt <= Date.now()) {
+      if (this.canRelay()) { this.useRelayNext = true; } else { this.directDeadlineAt = Date.now() + DIRECT_DIAL_BUDGET_MS; }
+    }
     let useRelay = this.useRelayNext && this.meta.relay !== undefined && this.credential !== null;
     this.useRelayNext = false; this.pendingPath = useRelay ? 'relay' : directPath(this.directEndpoint);
     this.dialStartedAt = Date.now();
@@ -222,6 +230,12 @@ export class HostSession {
       if (!this.stopped && this.client === client) { this.credential = latest; }
     }).catch((): void => {});
   }
+  /** The fallback needs a cell and a credential that is still usable. */
+  private canRelay(): boolean {
+    let credential = this.credential;
+    return this.meta.relay !== undefined && credential !== null
+      && (credential.expiresAt > Date.now() || (credential.graceExpiresAt ?? 0) > Date.now());
+  }
   private retry(client: SpikeRpcClient, livenessFailed: boolean = false, error?: Error): void {
     if (this.stopped || this.client !== client || this.reconnectTimer >= 0) { return; }
     let wasConnected = this.phase === 'connected';
@@ -247,11 +261,10 @@ export class HostSession {
       : client.getDeadlineFailure() || 'socket-closed';
     this.record(LOG_LEVEL_WARN, '连接中断，正在重试', failure, path, path === 'relay' ? code : undefined, relayCredentialRejected);
     this.attempt++;
-    let relay = this.meta.relay;
-    let canRelay = relay && this.credential && (this.credential.expiresAt > Date.now() || (this.credential.graceExpiresAt ?? 0) > Date.now());
+    let canRelay = this.canRelay();
     let delay = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
     let withinBudget = Date.now() < this.directDeadlineAt;
-    if (!wasRelay && withinBudget && this.nextDirect()) { delay = 0; }
+    if (!wasRelay && withinBudget && this.nextDirect()) { delay = 0; this.continuingDirect = true; }
     else if (!wasRelay && canRelay) { this.useRelayNext = true; delay = 0; }
     else if (!wasRelay && !withinBudget && this.nextDirect()) {
       // No Relay to fall back on: an endpoint not tried yet gets the next budget.

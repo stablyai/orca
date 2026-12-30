@@ -1059,10 +1059,12 @@ function dialRecorder(dials, answer) {
 /** Lets the dial in flight fail and arm its timer, runs that timer, `ms` of it, and lets the dial it
  *  starts settle. */
 async function nextDial(t, ms = 0) {
-  for (let turn = 0; turn < 4; turn++) {
-    await new Promise(setImmediate)
-  }
+  await turns()
   t.mock.timers.tick(ms)
+  await turns()
+}
+
+async function turns() {
   for (let turn = 0; turn < 4; turn++) {
     await new Promise(setImmediate)
   }
@@ -1207,6 +1209,75 @@ test('without a Relay to fall back on, an endpoint whose budget ran out gives wa
   // Each has had one: the group starts over from the primary, after the backoff.
   await nextDial(t, 4000)
   assert.deepEqual(dials[3], { path: 'ws://desk-a.example', timeout: 10000 })
+})
+
+test('an endpoint chosen inside the budget of its group gives way to Relay if that budget is spent before it is dialed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 1_000_000
+  const dials = []
+  const Client = dialRecorder(dials, async (dial, client) => {
+    if (dials.length === 3) {
+      return
+    }
+    if (dial.path === 'relay') {
+      // A close that is neither retried through the director nor a refusal.
+      client.relayCloseCode = 1008
+      now += 1000
+      throw new Error('Relay closed the dial')
+    }
+    // The primary fails a millisecond inside the budget of its group.
+    now += dial.timeout - 1
+    client.timedOut = true
+    throw new Error('deadline')
+  })
+  const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
+  const desktop = {
+    ...meta,
+    endpoint: 'ws://desk-a.example',
+    directAlternatives: ['ws://desk-b.example'],
+    relay: relayCell
+  }
+  const credential = { token: 'resume', version: 1, expiresAt: now + 365 * 86400000 }
+  const session = new HostSession(desktop, 'device-token', credential)
+  t.after(() => session.stop())
+  session.start()
+  // The endpoint chosen after that failure is dialed once the event loop comes round, after the budget ended.
+  await turns()
+  now += 2
+  await nextDial(t)
+  // The budget is spent: Relay is tried, and the primary does not open a group of its own.
+  assert.deepEqual(dials.slice(0, 2), [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'relay', timeout: 30000 }
+  ])
+
+  // Once Relay fails, the Direct group after it has a budget of its own, from the primary.
+  await nextDial(t, 2000)
+  assert.deepEqual(dials[2], { path: 'ws://desk-a.example', timeout: 10000 })
+  assert.equal(session.getPhase(), 'connected')
+
+  // Without a usable Relay, the endpoint chosen has the next budget instead of the primary.
+  dials.length = 0
+  const Direct = dialRecorder(dials, async (dial, client) => {
+    if (dials.length === 2) {
+      return
+    }
+    now += dial.timeout - 1
+    client.timedOut = true
+    throw new Error('deadline')
+  })
+  const Unrelayed = sessionClass({ SpikeRpcClient: Direct, Date: { now: () => now } })
+  const unrelayed = new Unrelayed({ ...desktop, relay: undefined }, 'device-token')
+  t.after(() => unrelayed.stop())
+  unrelayed.start()
+  await turns()
+  now += 2
+  await nextDial(t)
+  assert.deepEqual(dials, [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'ws://desk-b.example', timeout: 10000 }
+  ])
+  assert.equal(unrelayed.getPhase(), 'connected')
 })
 
 test('a rotation that finishes after its socket closed is adopted with its cell', async (t) => {
