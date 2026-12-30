@@ -10,6 +10,8 @@ export type NativeChatPendingSend = {
   /** Definite send outcome; absent while the send is simply awaiting its transcript row. */
   delivery?: 'unconfirmed' | 'rejected'
   recovery?: true
+  /** It had failed before the same text was sent again. */
+  superseded?: true
   /** Sent into a working turn from outside the chat, so no transcript row bounds it. */
   outsideChat?: true
   /** When a write's acknowledgment was lost, so a remount keeps the original hold deadline. */

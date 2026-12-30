@@ -253,7 +253,8 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
         continue
       }
       const entry = pending[state.index]!
-      if (!rowIsAfterBoundary(row, entry, state.boundaryIndex, true)) {
+      // A merged row cannot tell a failed send from its newer copy, so only the copy can claim it.
+      if (entry.superseded || !rowIsAfterBoundary(row, entry, state.boundaryIndex, true)) {
         continue
       }
       state.piece ??= prepareGluedPendingPiece(
