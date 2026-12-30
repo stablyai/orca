@@ -1,5 +1,8 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
+import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BackendDocumentDelivery } from './backend-document-delivery'
+import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import {
@@ -86,6 +89,7 @@ export type DesktopBackendRuntimeHost = {
 export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
   config: BackendBootstrap
+  desktopRequest?: ElectronRequestFactory
   control: BackendPortRpc
   registerWorkerReceiver: (receive: ReturnType<typeof installBackendHeavyWorkerHost>) => void
   abortSignal: AbortSignal
@@ -103,6 +107,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
+  restoreBackendSshHolds(config.sshHolds)
   await configureBackendWslHostsGate(config)
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
@@ -202,6 +207,11 @@ export async function startDesktopBackendRuntimeHost(args: {
       installDesktopAgentStatusPublisher: agentStatusPublisher(hostSend, () => activatedStore),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
+          onLaunchHoldsReady: () =>
+            publishBackendSshHolds(
+              (value) => void notifyHost({ op: 'sshHolds', value }),
+              abortSignal
+            ),
           abortSignal,
           runtime,
           store,
@@ -217,28 +227,15 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
-        backendBrowser.bindStore(store, startup)
+      prepareFirstRunEducation: async (store, profileStateAuthority) => {
+        backendBrowser.bindStore(store)
+        // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
+        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
-        // Push saved proxy settings before telemetry or hooks can emit; main waits for this per backend run.
-        const pushProxySettings = (settings: ReturnType<Store['getSettings']>): void => {
-          void notifyHost({
-            op: 'proxySettings',
-            httpProxyUrl: settings.httpProxyUrl,
-            httpProxyBypassRules: settings.httpProxyBypassRules
-          })
-        }
-        pushProxySettings(store.getSettings())
-        const unsubscribeProxySettings = store.onSettingsChanged?.((updates, next) => {
-          if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-            pushProxySettings(next)
-          }
-        })
-        registerCleanup(() => unsubscribeProxySettings?.())
         backendTelemetry = installBackendTelemetry({
           config,
           store,

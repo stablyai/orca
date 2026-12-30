@@ -5,7 +5,7 @@ import {
   type WorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 export type SetupBrowserHandoff = (
   opening: Promise<boolean>,

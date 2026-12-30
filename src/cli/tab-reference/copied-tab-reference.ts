@@ -1,7 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
@@ -52,7 +48,7 @@ export function normalizeBrowserPageReference(page: string): string {
   return copiedField(page, 'browserPageId') ?? copiedTabId(page) ?? page
 }
 
-export function findTerminalsForTabId(
+function findTerminalsForTabId(
   inventory: SessionTabsInventory,
   tabId: string
 ): { leafId: string; handle: string | null }[] {
@@ -100,23 +96,6 @@ export async function resolveRecipientReference(
   return options.remote ? to : resolveTerminalReference(client, to, options.flag ?? '--to')
 }
 
-/** Only an older host's missing method passes the value through; other failures surface as they are. */
-async function callUnlessMissing<Method extends TypedReplyMethod>(
-  client: RuntimeClient,
-  method: Method,
-  params: RpcSendParams<Method> | null
-): Promise<RpcResultByMethod[Method] | null>
-async function callUnlessMissing(client: RuntimeClient, method: string, params: unknown) {
-  try {
-    return (await client.call<unknown>(method, params)).result
-  } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_5)) {
-      return null
-    }
-    throw error
-  }
-}
-
 function copiedTerminalTabId(value: string): string | null {
   const explicit = copiedField(value, 'terminalTabId')
   if (explicit) {
@@ -136,9 +115,8 @@ export async function resolveTerminalReference(
   if (!tabId) {
     return terminal
   }
-  const inventory = await callUnlessMissing(client, 'session.tabs.listAll', null)
-  const panes =
-    inventory && Array.isArray(inventory.snapshots) ? findTerminalsForTabId(inventory, tabId) : []
+  const { result: inventory } = await client.call('session.tabs.listAll', null)
+  const panes = findTerminalsForTabId(inventory, tabId)
   if (panes.length === 0) {
     return terminal
   }
