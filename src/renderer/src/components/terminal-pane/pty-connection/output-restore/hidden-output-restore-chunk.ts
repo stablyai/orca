@@ -118,7 +118,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
   ): void {
     const { isPushed, tail } = session.shownImageEscape
     if (!isPushed) {
-      if (sent !== null && session.shownImageEscape.endsAt(imageSeq, '\x1b')) {
+      if (sent !== null && session.shownImageEscape.hidesStringAt(imageSeq)) {
         const rest = sliceFromCharacter(sent, sent.length - restLength)
         const string = escapeTailBeforeCut(rest, { data: sent, midEscape: chunk.midEscape })
         // The app may keep back that ESC with all that follows it, so the string ends here.

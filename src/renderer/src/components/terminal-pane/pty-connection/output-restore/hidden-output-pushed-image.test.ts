@@ -694,10 +694,13 @@ it.each([false, true])(
       await vi.advanceTimersByTimeAsync(10)
       expect(written).toBe('')
       expect(session.hiddenRestore.replayingSnapshot).not.toBeNull()
-      session.abandonHiddenOutputRestoreAndDrainPendingForeground(session.transport.getPtyId(), {
-        quiet: true,
-        preserveReplayState: true
-      })
+      session.abandonHiddenOutputRestoreAndDrainPendingForeground(
+        session.transport.getPtyId() ?? '',
+        {
+          quiet: true,
+          preserveReplayState: true
+        }
+      )
     }
     await vi.advanceTimersByTimeAsync(100)
     expect(written.replaceAll('\x18\x1b^\x1b\\', '')).toBe(CLIPBOARD)
