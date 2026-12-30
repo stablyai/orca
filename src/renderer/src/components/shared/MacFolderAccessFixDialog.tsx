@@ -19,7 +19,6 @@ import {
 import {
   DaemonActionDialog,
   adoptedRestartText,
-  olderServiceKeptText,
   useDaemonActions,
   warnOlderServiceKept,
   type DaemonActionsApi
@@ -86,13 +85,11 @@ function FixSteps({
   mismatch,
   restartState,
   resetState,
-  olderServiceKept,
   folder
 }: {
   mismatch: PtyManagementFolderAccessMismatch
   restartState: RestartState
   resetState: ResetState
-  olderServiceKept: boolean
   folder: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -131,9 +128,6 @@ function FixSteps({
           }
         />
       </ol>
-      {restartState === 'done' && olderServiceKept ? (
-        <p className="text-sm text-status-warning-text">{olderServiceKeptText(t)}</p>
-      ) : null}
       {restartState === 'stale' ? (
         <p className="text-sm text-muted-foreground">
           {t(
@@ -309,10 +303,11 @@ function FolderAccessFix({
     setRestartState('busy')
     try {
       const result = await window.api.pty.management.restart(adoptedNonce)
+      // A cleared verdict can close this dialog at any time, so the warning can't live inside it.
+      if ((result.success || result.reason === 'relay-failed') && result.olderServiceKept) {
+        warnOlderServiceKept()
+      }
       if (!result.success && result.reason === 'relay-failed') {
-        if (result.olderServiceKept) {
-          warnOlderServiceKept()
-        }
         setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
         retireNotice(daemonScope)
         if (mountedRef.current) {
@@ -321,10 +316,6 @@ function FolderAccessFix({
         return
       }
       if (!mountedRef.current) {
-        // A cleared verdict can close this dialog mid-restart, taking its inline warning with it.
-        if (result.success && result.olderServiceKept) {
-          warnOlderServiceKept()
-        }
         return
       }
       if (!result.success && result.reason === 'stale') {
@@ -341,7 +332,6 @@ function FolderAccessFix({
       setRestartState(result.success ? 'done' : 'failed')
       if (result.success) {
         setAdoptedNonce(undefined)
-        setOlderServiceKept(result.olderServiceKept === true)
         // The replaced daemon will never be polled again; retire its toast without counting dismissal.
         retireNotice(daemonScope)
       }
@@ -398,7 +388,6 @@ function FolderAccessFix({
           mismatch={mismatch}
           restartState={restartState}
           resetState={resetState}
-          olderServiceKept={olderServiceKept}
           folder={folder}
         />
         <DialogFooter>

@@ -47,8 +47,8 @@ export type DaemonActionsApi = {
   runConfirmed: () => void
 }
 
-export function olderServiceKeptText(t: Translate = translate): string {
-  return t(
+function olderServiceKeptText(): string {
+  return translate(
     'components.shared.useDaemonActions.olderServiceKept',
     'An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.'
   )
