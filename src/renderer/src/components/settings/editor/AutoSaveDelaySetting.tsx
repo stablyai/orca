@@ -120,6 +120,15 @@ export function AutoSaveDelaySetting({
             if (e.key === 'Enter') {
               void commitAutoSaveDelay()
             }
+            if (
+              e.key === 'Escape' &&
+              autoSaveDelayDraft !== String(settings.editorAutoSaveDelayMs)
+            ) {
+              e.preventDefault()
+              setAutoSaveDelayDraftState(
+                createAutoSaveDelayDraftState(settings.editorAutoSaveDelayMs)
+              )
+            }
           }}
           className="number-input-clean w-28 text-right tabular-nums"
         />

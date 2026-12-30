@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import React from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import { JiraProjectPicker } from '../../task-page/jira/project-selection/jira-project-picker'
@@ -6,18 +7,40 @@ import { SmartWorkspaceSourceResultList } from '../source-search/SmartWorkspaceS
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
 
 export function SmartWorkspaceSourceResults({
+  startPage = false,
   controller,
-  t
+  t,
+  emptyState,
+  fillsPanel,
+  outdated = false,
+  searching = false,
+  loadingLabel
 }: {
+  startPage?: boolean
   controller: SmartWorkspaceNameFieldController
   t: Translate
+  emptyState?: React.ReactNode
+  fillsPanel?: boolean
+  /** The rows answer an earlier search, so none of them can be picked. */
+  outdated?: boolean
+  /** The new search is taking a while, so its progress takes the old rows' place. */
+  searching?: boolean
+  loadingLabel?: string
 }): React.JSX.Element {
   const { disabled, localInputRef, mode } = controller
+  // A search that hasn't started yet has found nothing out, so it isn't empty.
+  const searchPending =
+    startPage &&
+    Boolean(controller.findsSources) &&
+    controller.value.trim() !== controller.debouncedQuery.trim()
   return (
     <>
       {mode === 'jira' ? (
         <div
-          className="flex min-w-0 shrink-0 items-center border-b border-border/40 px-2 py-1.5"
+          className={cn(
+            'flex min-w-0 shrink-0 items-center border-b border-border/40 py-1.5',
+            startPage ? 'px-1.5' : 'px-2'
+          )}
           onMouseDown={(event) => event.preventDefault()}
         >
           <JiraProjectPicker
@@ -33,7 +56,10 @@ export function SmartWorkspaceSourceResults({
         </div>
       ) : mode === 'linear' ? (
         <div
-          className="flex min-w-0 shrink-0 items-center border-b border-border/40 px-2 py-1.5"
+          className={cn(
+            'flex min-w-0 shrink-0 items-center border-b border-border/40 py-1.5',
+            startPage ? 'px-1.5' : 'px-2'
+          )}
           onMouseDown={(event) => event.preventDefault()}
         >
           <LinearWorkspacePicker
@@ -47,11 +73,32 @@ export function SmartWorkspaceSourceResults({
         </div>
       ) : null}
       <SmartWorkspaceSourceResultList
+        startPage={startPage}
         listRef={controller.resultsListRef}
         retryButtonRef={controller.resultsRetryRef}
         returnFocusRef={localInputRef}
-        model={controller}
-        onSelect={controller.handleSelect}
+        model={
+          searching
+            ? { ...controller, loading: true, searchResultRows: [] }
+            : searchPending
+              ? { ...controller, loading: true }
+              : controller
+        }
+        loadingRows={
+          loadingLabel
+            ? {
+                label: loadingLabel,
+                replaces: searching ? controller.searchResultRows.length : undefined
+              }
+            : undefined
+        }
+        onSelect={(row) => {
+          if (!outdated) {
+            controller.handleSelect(row)
+          }
+        }}
+        emptyState={emptyState}
+        fillsPanel={fillsPanel}
       />
     </>
   )

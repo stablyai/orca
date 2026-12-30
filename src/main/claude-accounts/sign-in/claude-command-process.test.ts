@@ -44,6 +44,7 @@ function createTempDir(): string {
 function runWindowsLogin(
   resolvedCommand: string,
   options: {
+    resolveBaseEnvironment?: () => Promise<Record<string, string>>
     configPath?: string
     relayExitCode?: number | null
     onSpawn?: (child: EventEmitter) => void
@@ -66,7 +67,8 @@ function runWindowsLogin(
   return runClaudeCommandProcess(
     ['auth', 'login'],
     { windowsPath: options.configPath ?? 'C:\\config', linuxPath: null, wslDistro: null },
-    60_000
+    60_000,
+    { resolveBaseEnvironment: options.resolveBaseEnvironment }
   )
 }
 
@@ -75,6 +77,23 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     Object.defineProperty(process, 'platform', platform)
     vi.restoreAllMocks()
     roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
+  })
+
+  it('replaces every Windows proxy alias with one shell value', async () => {
+    vi.stubEnv('HTTPS_PROXY', 'http://old.test')
+    try {
+      await runWindowsLogin('C:\\Tools\\claude.exe', {
+        relayExitCode: 0,
+        resolveBaseEnvironment: async () => ({ Https_Proxy: 'http://profile.test' })
+      })
+      const env = spawnProcess.mock.lastCall![0].env
+      expect(Object.keys(env).filter((key) => key.toUpperCase() === 'HTTPS_PROXY')).toEqual([
+        'HTTPS_PROXY'
+      ])
+      expect(env.HTTPS_PROXY).toBe('http://profile.test')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('rejects reauthentication when the console closes without changing auth state or credentials', async () => {
@@ -151,5 +170,66 @@ describe('runClaudeCommandProcess macOS and Linux start failure', () => {
         60_000
       )
     ).rejects.toThrow(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+  })
+})
+
+describe('Claude host sign-in network', () => {
+  const folder = { windowsPath: '/config', linuxPath: null, wslDistro: null }
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs()
+    spawnProcess.mockReset()
+  })
+
+  it.each([undefined, 'http://settings.test:9000'])(
+    'uses only shell network values with proxy setting %s',
+    async (httpProxyUrl) => {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+      vi.stubEnv('HTTPS_PROXY', 'http://stale.test')
+      vi.stubEnv('CLAUDE_CODE_OAUTH_REFRESH_TOKEN', undefined)
+      resolveClaudeCommand.mockReturnValue('claude')
+      spawnProcess.mockImplementationOnce(() => {
+        const child = Object.assign(new EventEmitter(), {
+          stdout: new EventEmitter(),
+          stderr: new EventEmitter()
+        })
+        queueMicrotask(() => child.emit('close', 0))
+        return child
+      })
+      await runClaudeCommandProcess(['auth', 'login'], folder, 60000, {
+        resolveBaseEnvironment: async () => ({
+          https_proxy: 'http://shell.test',
+          no_proxy: 'private.test',
+          NODE_EXTRA_CA_CERTS: '/ca',
+          SSL_CERT_FILE: '/cert',
+          SSL_CERT_DIR: '/certs',
+          CLAUDE_CODE_OAUTH_REFRESH_TOKEN: 'profile-token'
+        }),
+        networkProxySettings: { httpProxyUrl }
+      })
+      const env = spawnProcess.mock.lastCall![0].env
+      expect(env).toMatchObject({
+        https_proxy: httpProxyUrl ?? 'http://shell.test',
+        no_proxy: httpProxyUrl ? '' : 'private.test',
+        NODE_EXTRA_CA_CERTS: '/ca',
+        SSL_CERT_FILE: '/cert',
+        SSL_CERT_DIR: '/certs'
+      })
+      expect(env.HTTPS_PROXY).toBe(httpProxyUrl)
+      expect(env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined()
+    }
+  )
+
+  it('cancels a pending shell read without starting Claude', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const controller = new AbortController()
+    spawnProcess.mockClear()
+    const login = runClaudeCommandProcess(['auth', 'login'], folder, 60000, {
+      signal: controller.signal,
+      resolveBaseEnvironment: () => new Promise(() => {})
+    })
+    controller.abort()
+    await expect(login).rejects.toThrow(/cancelled/)
+    expect(spawnProcess).not.toHaveBeenCalled()
   })
 })

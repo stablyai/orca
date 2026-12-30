@@ -22,7 +22,8 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
     let closed = false
 
     // Why noDelay: forwarded orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
-    const server = createServer({ noDelay: true }, (socket) => {
+    // Half-open keeps a response flowing after a client shuts down its request side.
+    const server = createServer({ noDelay: true, allowHalfOpen: true }, (socket) => {
       activeSockets.add(socket)
       socket.on('close', () => activeSockets.delete(socket))
       socket.on('error', () => socket.destroy())

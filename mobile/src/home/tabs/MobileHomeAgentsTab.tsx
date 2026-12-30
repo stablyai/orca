@@ -1,6 +1,7 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { RefreshControl, View, type HostInstance } from 'react-native'
+import { View, type HostInstance } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -30,6 +31,7 @@ import { recomputeOn } from '../../hooks/recompute-on'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
 import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
+import { useHomeWorkspaceSheets } from '../workspaces/use-home-workspace-sheets'
 import type { HomeSessionsSegment } from './use-home-sessions-segment'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { spacing } from '../../theme/mobile-theme'
@@ -86,6 +88,8 @@ export function MobileHomeAgentsTab(props: {
   const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
+  const listShown = props.active && props.segment === 'workspaces'
+  const { sheets, ...rowPresses } = useHomeWorkspaceSheets(data, listShown, barHeight)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
   const [settledQuery, setSettledQuery] = useState('')
@@ -121,7 +125,11 @@ export function MobileHomeAgentsTab(props: {
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
-  const clearableRows = useMemo(() => listed.filter((row) => row.clearable), [listed])
+  // A read coordinator can be visible solely to group its unread workers.
+  const clearableRows = useMemo(
+    () => (view.unreadOnly ? unreadRows : listed).filter((row) => row.clearable),
+    [listed, unreadRows, view.unreadOnly]
+  )
   const clearFinished = () => props.handlers.onClear(clearableRows)
   // The Done heading's Clear reaches Done and Idle; a failed agent under Failed stays.
   const doneClearable = useMemo(
@@ -239,44 +247,44 @@ export function MobileHomeAgentsTab(props: {
     if (trimmed) {
       return (
         <AgentsEmpty
-          title={t('homeSessions.noMatches', 'No sessions match “{{query}}”', { query: trimmed })}
+          title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: trimmed })}
         />
       )
     }
     if (hosts.length === 0) {
       return (
         <AgentsEmpty
-          title={t('homeSessions.emptyTitle', 'No sessions yet')}
-          message={t('homeSessions.pairComputer', 'Pair a computer to see its sessions here.')}
+          title={t('homeSessions.emptyTitle', 'No threads yet')}
+          message={t('homeSessions.pairComputer', 'Pair a computer to see its threads here.')}
         />
       )
     }
     // "No agents running" is only true of a computer that answered.
     if (!list.anyLive) {
       return awaitingDesktop ? (
-        <MobileStateView loading title={t('homeSessions.loading', 'Loading sessions…')} />
+        <MobileStateView loading title={t('homeSessions.loading', 'Loading threads…')} />
       ) : (
         <AgentsEmpty
           title={t('agents.list.noComputerTitle', 'No computer connected')}
           message={t(
             'homeSessions.noComputerBody',
-            'Sessions show up here once a computer connects.'
+            'Threads show up here once a computer connects.'
           )}
         />
       )
     }
     return (
       <AgentsEmpty
-        title={t('homeSessions.emptyTitle', 'No sessions yet')}
-        message={t('homeSessions.emptyBody', 'Start an agent and its session shows up here.')}
+        title={t('homeSessions.emptyTitle', 'No threads yet')}
+        message={t('homeSessions.emptyBody', 'Start an agent and its thread shows up here.')}
       />
     )
   }
 
   const tabTitle = useMobileHomeTabTitle()
-  const title = t('home.tabs.sessions', 'Sessions')
+  const title = t('home.tabs.sessions', 'Threads')
   const segments = [
-    { value: 'sessions' as const, label: t('home.tabs.sessions', 'Sessions') },
+    { value: 'sessions' as const, label: t('home.tabs.sessions', 'Threads') },
     { value: 'workspaces' as const, label: t('homeSessions.segments.workspaces', 'Workspaces') }
   ]
   const listContentStyle = [
@@ -360,6 +368,7 @@ export function MobileHomeAgentsTab(props: {
           contentContainerStyle={listContentStyle}
           onCoveredHeightChange={onBarHeight}
           onNewWorkspace={props.onNewWorkspace}
+          rowPresses={rowPresses}
         />
       ) : (
         <MobileAgentSectionList
@@ -394,6 +403,7 @@ export function MobileHomeAgentsTab(props: {
         onClose={() => setMenuOpen(false)}
       />
       {picker}
+      {sheets}
     </>
   )
 }

@@ -49,7 +49,9 @@ export function assertOwnGroupSeat(
   if (!isBotGroupMemberSession(chat) || isBotGroupMemberSession(callerSessionId)) {
     return
   }
-  const callerBot = callerSessionId ? botOfSession(runtime.bots, callerSessionId) : null
+  const callerBot = callerSessionId
+    ? botOfSession(runtime.parts.bots.records, callerSessionId)
+    : null
   if (
     !callerSessionId ||
     callerBot?.id !== bot.id ||

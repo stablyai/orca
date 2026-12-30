@@ -1,11 +1,15 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { readTerminalHistoryBufferAsync } from '../storage/terminal-history-file-reader'
+import {
+  isTerminalHistoryContentError,
+  readTerminalHistoryBufferAsync
+} from '../storage/terminal-history-file-reader'
 import { detectColdRestoreFromLegacyScrollback } from './terminal-history-legacy-scrollback-restore'
 import { TERMINAL_HISTORY_LOG_MAX_BYTES } from '../storage/terminal-history-file-limits'
 import {
@@ -45,8 +49,16 @@ const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
 type ColdRestoreDetectionOptions = {
   ignoreCleanEnd?: boolean
   wslDistro?: string
+  /** For a save that replaces the files: rows it could not read would be lost. */
+  throwIfLocked?: boolean
+  /** A refused append can leave all or part of its batch in the log. */
+  withoutBatchSeq?: number
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
+}
+
+export class TerminalHistoryLockedError extends Error {
+  readonly code = 'EBUSY'
 }
 
 export class HistoryReader {
@@ -83,6 +95,9 @@ export class HistoryReader {
     opts?: ColdRestoreDetectionOptions
   ): Promise<ColdRestoreInfo | null> {
     const detection = await this.detectColdRestoreState(sessionId, opts)
+    if (opts?.throwIfLocked && 'couldNotRead' in detection) {
+      throw new TerminalHistoryLockedError()
+    }
     return detection.status === 'restored' ? detection.restoreInfo : null
   }
 
@@ -95,10 +110,14 @@ export class HistoryReader {
     }
     const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
     if (metaRead.status === 'missing') {
+      // A folder that is away may come back with all its rows.
+      if (opts?.throwIfLocked && (await this.isSessionFolderMissing(sessionId))) {
+        throw new TerminalHistoryLockedError()
+      }
       return { status: 'none' }
     }
     if (metaRead.status === 'unreadable') {
-      return { status: 'unreadable', sessionId }
+      return { ...metaRead, sessionId }
     }
     const meta = metaRead.meta
     // An exit can set endedAt after the spawn probe; honor eligibility already established by the caller.
@@ -119,8 +138,17 @@ export class HistoryReader {
       meta,
       checkpoint,
       opts?.wslDistro,
-      opts?.continueLogReplay
+      opts?.continueLogReplay,
+      opts?.withoutBatchSeq
     )
+    const couldNotRead =
+      (checkpointRead.status !== 'readable' && checkpointRead.couldNotRead) ||
+      logRestore.couldNotRead
+        ? { couldNotRead: true as const }
+        : {}
+    if (opts?.throwIfLocked && couldNotRead.couldNotRead) {
+      throw new TerminalHistoryLockedError()
+    }
     if (logRestore.continued) {
       return { status: 'none' }
     }
@@ -130,6 +158,7 @@ export class HistoryReader {
         sessionId,
         restoreInfo: logRestore.restoreInfo,
         hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
+        ...couldNotRead,
         ...(logRestore.cwdFromSpawn ? { cwdFromSpawn: true } : {})
       }
     }
@@ -149,11 +178,18 @@ export class HistoryReader {
           sessionId,
           restoreInfo: legacyRestore,
           hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
+          ...couldNotRead,
           cwdFromSpawn: true
         }
       }
       return checkpointReadFailed || logRestore.readFailed || legacyExists
-        ? { status: 'unreadable', sessionId }
+        ? // The legacy reader does not say why it failed.
+          {
+            status: 'unreadable',
+            sessionId,
+            ...couldNotRead,
+            ...(legacyExists ? { couldNotRead: true } : {})
+          }
         : { status: 'none' }
     }
 
@@ -163,8 +199,14 @@ export class HistoryReader {
       sessionId,
       restoreInfo: coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
       hasUnreadableRecovery: logRestore.readFailed,
+      ...couldNotRead,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
+  }
+
+  private async isSessionFolderMissing(sessionId: string): Promise<boolean> {
+    const dir = join(this.basePath, getHistorySessionDirName(sessionId))
+    return isFileMissing(await access(dir).catch((error: unknown) => error))
   }
 
   listRestorable(): string[] {
@@ -235,7 +277,8 @@ export class HistoryReader {
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
     wslDistro?: string,
-    continueLogReplay?: IncrementalLogReplayContinuation
+    continueLogReplay?: IncrementalLogReplayContinuation,
+    withoutBatchSeq?: number
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -244,21 +287,29 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: false }
       }
     } catch {
-      const exists = await access(logPath).then(
-        () => true,
-        () => false
-      )
-      return { restoreInfo: null, readFailed: exists }
+      const failure: unknown = await access(logPath).catch((error: unknown) => error)
+      return {
+        restoreInfo: null,
+        readFailed: failure === undefined,
+        ...(isFileMissing(failure) ? {} : { couldNotRead: true })
+      }
     }
     const release = await coldRestoreReplaySemaphore.acquire(0)
     try {
       let logBuffer: Buffer
       try {
         logBuffer = await readTerminalHistoryBufferAsync(logPath, TERMINAL_HISTORY_LOG_MAX_BYTES)
-      } catch {
-        return { restoreInfo: null, readFailed: true }
+      } catch (error) {
+        return {
+          restoreInfo: null,
+          readFailed: true,
+          ...(isTerminalHistoryContentError(error) ? {} : { couldNotRead: true })
+        }
       }
       const log = decodeTerminalHistoryLog(logBuffer)
+      if (log && withoutBatchSeq !== undefined) {
+        log.batches = log.batches.filter((batch) => batch.seq !== withoutBatchSeq)
+      }
       if (!log || log.batches.length === 0) {
         return { restoreInfo: null, readFailed: true }
       }

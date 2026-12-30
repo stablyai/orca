@@ -36,7 +36,11 @@ function capablePhone(ctx: RpcContext, key: string): RelayPhoneReader | undefine
         onClose: (release) =>
           ctx.signal?.aborted
             ? release()
-            : runtime.registerSubscriptionCleanup(`${key}:${connectionId}`, release, connectionId)
+            : runtime.parts.events.subscriptions.register(
+                `${key}:${connectionId}`,
+                release,
+                connectionId
+              )
       }
     : undefined
 }
@@ -82,8 +86,12 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
         params,
         serverRowHashes(params.hostId)
       )
-      // Preserve tooLarge across full, delta, and unchanged replies when asleep fallback rows are present.
-      return result.tooLarge ? { ...snapshot, tooLarge: true as const } : snapshot
+      // Unchanged replies omit the envelope but still belong to this server process.
+      if ('unchanged' in snapshot) {
+        const { worktrees: _rows, ...metadata } = result
+        return { ...snapshot, ...metadata }
+      }
+      return snapshot
     }
   }),
   defineMethod({
