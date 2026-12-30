@@ -811,7 +811,6 @@ These `contributes` keys are reserved: a manifest may list them only as empty ar
 their format ships. Each is planned as declared data that Orca renders and enforces, not
 arbitrary plugin UI:
 
-- `taskSources`: issue and task providers such as Asana, Linear or Jira, filled by a worker.
 - `connections`: account providers with a host-run sign-in.
 - `agentHarnesses`: new coding-agent harnesses described as data.
 - `sidebarCards`: declarative left-sidebar cards whose values a worker updates.

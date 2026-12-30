@@ -355,6 +355,16 @@
             "$ref": "#/$defs/McpServerContribution"
           }
         },
+        "taskSources": {
+          "default": [],
+          "description": "Task sources Orca lists beside its built-in providers in Tasks. At most 8.",
+          "x-orca-since": "1.4.329",
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskSourceContribution"
+          }
+        },
         "agentHarnesses": {
           "description": "Reserved for coding-agent harness definitions; must be empty until their format is defined.",
           "x-orca-since": "1.4.245",
@@ -364,13 +374,6 @@
         },
         "skills": {
           "description": "Reserved for agent skills; must be empty until their format is defined.",
-          "x-orca-since": "1.4.245",
-          "maxItems": 0,
-          "type": "array",
-          "items": {}
-        },
-        "taskSources": {
-          "description": "Reserved for task sources; must be empty until their format is defined.",
           "x-orca-since": "1.4.245",
           "maxItems": 0,
           "type": "array",
@@ -1691,6 +1694,79 @@
       ],
       "additionalProperties": false,
       "description": "An MCP server Orca offers to the agents it launches, beside the user’s own."
+    },
+    "TaskSourceContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Task source id, kebab-case, unique among this plugin’s task sources.",
+          "x-orca-since": "1.4.329",
+          "examples": [
+            "matter"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "http",
+            "worker"
+          ],
+          "description": "How Orca reaches the source: `http` for a declared remote service, `worker` for one the plugin’s `main` worker fills.",
+          "x-orca-since": "1.4.329",
+          "examples": [
+            "http"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Display name shown beside the source in Tasks.",
+          "x-orca-since": "1.4.329",
+          "examples": [
+            "Matter"
+          ]
+        },
+        "apiVersion": {
+          "type": "string",
+          "enum": [
+            "v1"
+          ],
+          "description": "Task source contract version this declaration targets.",
+          "x-orca-since": "1.4.329",
+          "examples": [
+            "v1"
+          ]
+        },
+        "entry": {
+          "description": "Worker module for a `worker` task source, relative to the plugin root. Ignored for `http`.",
+          "x-orca-since": "1.4.329",
+          "examples": [
+            "dist/task-source.mjs"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$"
+        },
+        "description": {
+          "description": "One line shown in plugin reviews and settings.",
+          "x-orca-since": "1.4.329",
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "name",
+        "apiVersion"
+      ],
+      "additionalProperties": false,
+      "description": "A task source Orca lists beside its built-in providers. Declarative data; a `worker` source runs in the plugin’s trusted worker."
     },
     "Capability": {
       "type": "object",
