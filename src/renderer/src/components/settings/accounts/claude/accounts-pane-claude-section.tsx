@@ -146,7 +146,9 @@ function ClaudeAccounts({
                 'claude',
                 claudeAccounts.accounts,
                 visibleClaudeAccounts,
-                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+                claudeAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading,
+                ({ id }) =>
+                  id !== summary.accountId && model.pausedAccounts?.isPaused('claude', id) === true
               )}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}

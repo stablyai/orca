@@ -163,7 +163,9 @@ function CodexAccounts({
                 'codex',
                 model.codexAccounts.accounts,
                 visibleCodexAccounts,
-                codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading
+                codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading,
+                ({ id }) =>
+                  id !== summary.accountId && model.pausedAccounts?.isPaused('codex', id) === true
               )}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
