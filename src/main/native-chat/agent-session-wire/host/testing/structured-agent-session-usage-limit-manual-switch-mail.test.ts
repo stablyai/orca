@@ -32,6 +32,7 @@ import {
   LIMITED,
   completeTurn,
   pickComposerModel,
+  flushModelDivider,
   seedUsageLimitedChat,
   switchUsageLimitedChatModel,
   publishedQueue,
@@ -480,6 +481,16 @@ it.each([
     expect(await chat.current.host.readUsageLimitContinue(sessionId)).toMatchObject({
       state: 'scheduled'
     })
+    if (reported) {
+      await chat.switchModel('other-model', 5_000, composer)
+      await flushModelDivider(chat.current, sessionId, NOW + 5_001)
+      expect(await chat.host.readUsageLimitContinue(sessionId)).toBeUndefined()
+      await chat.switchModel(reported, 10_000, composer)
+      await flushModelDivider(chat.current, sessionId, NOW + 10_001)
+      expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({
+        state: 'scheduled'
+      })
+    }
     const mail = await chat.queueAgent('run on the new model', mailNotice())
 
     await chat.switchModel('new-model', 20_000, composer)

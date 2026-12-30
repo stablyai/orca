@@ -9,6 +9,7 @@ import {
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { flushPendingModelChange } from '../../operations/structured-agent-session-target-selection'
 import { buildLaunchOptionsPatch } from '../../../../runtime/agent-session/records/agent-session-record-options'
 import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
@@ -122,6 +123,25 @@ export async function seedUsageLimitedChat(
     window,
     ...(limitedUserItemId ? { userItemId: limitedUserItemId } : {})
   })
+}
+
+export async function flushModelDivider(
+  current: QueuedMessageTestRig,
+  sessionId: string,
+  now: number
+): Promise<void> {
+  const { sessions } = current.host.collaboratorsForTests()
+  await flushPendingModelChange(
+    {
+      sessions,
+      deps: { store: current.store, now: () => now },
+      clientDelivery: { subscribers: { publish: () => {} } }
+    },
+    sessionId,
+    sessions.get(sessionId)!,
+    current.store.getRecord(sessionId)!
+  )
+  expect(current.store.getRecord(sessionId)?.pendingModelChange).toBeUndefined()
 }
 
 export async function pickComposerModel(

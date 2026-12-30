@@ -17,6 +17,22 @@ export type LaunchOptionsStageTarget = {
   targetSelection: StructuredAgentSessionTargetSelection | null
 }
 
+// A divider may already have been consumed when the user switches back. Keep the
+// origin across consecutive choices, but start over once another turn intervenes.
+function modelPick(
+  record: AgentSessionRecord,
+  toModel: string | undefined,
+  at: number
+): AgentSessionPendingModelChange {
+  const prior = record.lastModelPick ?? record.pendingModelChange
+  const current = record.options?.model
+  const fromModel =
+    prior && prior.toModel === current && prior.changedBy.at > (record.lastTurn?.at ?? 0)
+      ? prior.fromModel
+      : current
+  return { fromModel, toModel, changedBy: { at } }
+}
+
 export function replaceAgentSessionRecordOptions(
   record: AgentSessionRecord,
   replacement: AgentSessionOptionsReplacement
@@ -45,11 +61,11 @@ export function replaceAgentSessionRecordOptions(
       options: { ...replacement.options },
       ...(replacement.pendingModelChange
         ? {
-            lastModelPick: {
-              fromModel: replacement.pendingModelChange.fromModel,
-              toModel: replacement.pendingModelChange.toModel,
-              changedBy: { at: replacement.pendingModelChange.changedBy.at }
-            }
+            lastModelPick: modelPick(
+              record,
+              replacement.options.model,
+              replacement.pendingModelChange.changedBy.at
+            )
           }
         : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
@@ -122,10 +138,7 @@ export function pickAgentSessionOption(
   if (key !== 'model' || options.model === value) {
     return next
   }
-  return {
-    ...next,
-    lastModelPick: { fromModel: options.model, toModel: value, changedBy: { at: at.now } }
-  }
+  return { ...next, lastModelPick: modelPick(record, value, at.now) }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */

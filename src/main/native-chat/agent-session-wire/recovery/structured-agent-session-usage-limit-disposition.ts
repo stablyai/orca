@@ -62,7 +62,7 @@ export function cutPredatesModelSwitch(
   }
   // A first run can report its default after admission. Only a later explicit change
   // away from that default (or an unknown model) supersedes a model-less cut.
-  const change = record?.pendingModelChange ?? record?.lastModelPick
+  const change = record?.lastModelPick ?? record?.pendingModelChange
   return (
     change?.toModel === model &&
     change.fromModel !== model &&
