@@ -4,7 +4,11 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
+import { updateOldServerAction } from '@/runtime/hosts/updates/use-outdated-servers'
+import {
+  isOldServerUpdatableFromHere,
+  isRuntimeServerTooOld
+} from '#shared/execution-host/runtime-execution-host-health'
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery-ui-state'
 import type { WslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
@@ -238,6 +242,7 @@ const answersAsTooOld = (entry: RuntimeEnvironmentStatus | undefined): boolean =
 function ServerTooOldCard({ environmentId }: { environmentId: string | null }): React.JSX.Element {
   const t = useTranslate()
   const { serverName } = useRecoveryServerDetails(environmentId)
+  const updatable = useRuntimeHostStatusSelector(environmentId, isOldServerUpdatableFromHere)
   return (
     <RemoteRuntimeRecoveryCard
       icon="stopped"
@@ -245,7 +250,8 @@ function ServerTooOldCard({ environmentId }: { environmentId: string | null }): 
       title={t('resourceManager.serverNeedsUpdateTitle', '{{host}} needs an update', {
         host: serverName
       })}
-      body={describeServerTooOld(serverName, t)}
+      body={describeServerTooOld(serverName, t, updatable)}
+      action={updatable ? updateOldServerAction(t) : null}
     />
   )
 }

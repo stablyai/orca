@@ -30568,7 +30568,8 @@
     "compat": {
       "clientTooOld": "Bu Orca istemcisi seçilen sunucu için çok eski. Bu bilgisayardaki Orca'yı güncelleyin. İstemci protokolü: {{clientProtocol}}; sunucunun gerektirdiği istemci protokolü: {{requiredProtocol}}.",
       "compatible": "Çalışma zamanı istemcisi ve sunucusu uyumlu.",
-      "serverTooOld": "Bu uygulama için {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor. O bilgisayarda orca.dev/download adresini açın ve Orca’yı eski sürümün üzerine kurun. O zamana kadar orada çalışan her şey çalışmaya devam eder."
+      "serverTooOld": "Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. O bilgisayarda orca.dev/download adresini açın, Orca’yı eski sürümün üzerine kurun ve yeniden başlatın. O zamana kadar orada çalışan her şey çalışmaya devam eder.",
+      "serverTooOldOpenUpdates": "Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. Güncellemek veya nasıl yapılacağını görmek için durum çubuğundaki “Güncellemeler” bölümünü açın. O zamana kadar orada çalışan her şey çalışmaya devam eder."
     },
     "health": {
       "available": "Bağlandı",

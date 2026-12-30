@@ -121,10 +121,13 @@ export function getRemoteServerManualUpdateHelp(
       'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
-  if (entry.serverTooOld) {
+  const support = entry.support
+  const hasOwnUpdateSteps =
+    support?.reason === 'updater-unavailable' ||
+    support?.reason === 'manual-service-update-required'
+  if (entry.serverTooOld && !hasOwnUpdateSteps) {
     return describeServerTooOld(entry.name, t)
   }
-  const support = entry.support
   const headless = support?.installMode === 'unsupported-headless-serve'
   if (support?.reason === 'updater-unavailable') {
     if (isOldOrcadManualUpdate(entry)) {
