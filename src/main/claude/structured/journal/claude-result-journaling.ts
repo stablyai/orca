@@ -1,4 +1,7 @@
 import type { ClaudeCommandAnswer } from '../turns/claude-replay-turn-resolution'
+import { endedRunningAgentJournalToolCall } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { claudeToolBody, claudeToolIdentity } from './claude-structured-item-translation'
+import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -30,6 +33,7 @@ import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-co
 export type ClaudeResultJournalContext = Pick<
   ClaudeMessageJournalContext,
   | 'sink'
+  | 'tools'
   | 'streamedBlocks'
   | 'streamedText'
   | 'streamedThinking'
@@ -45,6 +49,26 @@ export type ClaudeResultJournalContext = Pick<
   goalBackgroundWork: () => ClaudeGoalBackgroundWork
   acceptStartupFailure?: ClaudeJournalTranslatorDeps['acceptStartupFailure']
   steerAwaitingEcho: () => boolean
+}
+
+function endUnansweredAdvisors(
+  { tools, sink }: Pick<ClaudeResultJournalContext, 'tools' | 'sink'>,
+  turnScope: AgentJournalTurnScope
+): void {
+  for (const tool of tools.values()) {
+    const call = tool.subagentServerCall
+    if (!call || call.ended || tool.name !== 'advisor') {
+      continue
+    }
+    // A retry gets a new ID. Keep the original input for a late result under the old ID.
+    call.ended = true
+    writeClaudeUnseenToolResult(
+      sink,
+      claudeToolIdentity(call.sessionId, tool.id),
+      endedRunningAgentJournalToolCall(claudeToolBody({ tool }), 'unverifiable'),
+      { turnScope, lifecycle: true }
+    )
+  }
 }
 
 /** A Stop changes only an unaborted error's reading; the writer decides it at its position. */
@@ -247,6 +271,9 @@ export function journalClaudeResult(
       authFailure !== null,
       stopCheck
     )
+    if (usageLimit && ending.identity) {
+      endUnansweredAdvisors(ctx, ending.scope)
+    }
   }
   const goal = ctx.threadGoal.settle(
     message,
@@ -264,9 +291,10 @@ export function journalClaudeResult(
 }
 
 export function settleClaudeIdle(
-  { turn, sink }: Pick<ClaudeResultJournalContext, 'turn' | 'sink'>,
+  ctx: Pick<ClaudeResultJournalContext, 'turn' | 'sink' | 'tools'>,
   at: number
 ): void {
+  const { turn, sink } = ctx
   const { admitted, refusal } = turn.usageLimitEvidence ?? {}
   const identity = turn.identity
   if (
@@ -276,6 +304,9 @@ export function settleClaudeIdle(
     !structuralValuesEqualIgnoringUndefined(admitted, refusal.failure.usageLimit ?? {})
   ) {
     writeClaudeTerminalFailure(sink, identity, refusal)
+  }
+  if (identity && turn.usageLimitEvidence?.cause === 'quota') {
+    endUnansweredAdvisors(ctx, turn.turnScope)
   }
   turn.settle({ state: 'completed', completedAt: at })
 }

@@ -28,7 +28,12 @@ export type ClaudeMessageEnvelope = {
   isInjectedUserTurn?: boolean
 }
 
-export type ClaudeToolUse = { id: string; name: string; input: unknown }
+export type ClaudeToolUse = {
+  id: string
+  name: string
+  input: unknown
+  subagentServerCall?: { sessionId: string; ended?: true }
+}
 export type ClaudeToolResult = { toolUseId: string; output: string; failed: boolean }
 
 export function claudeRecord(value: unknown): Record<string, unknown> | null {
@@ -129,9 +134,14 @@ export function claudeToolUses(envelope: ClaudeMessageEnvelope): ClaudeToolUse[]
     const part = claudeRecord(value)
     const id = claudeText(part?.id)
     const name = claudeText(part?.name)
-    return isClaudeToolUseContent(part) && id && name
-      ? [{ id, name, input: part.input ?? null }]
-      : []
+    if (!isClaudeToolUseContent(part) || !id || !name) {
+      return []
+    }
+    const tool: ClaudeToolUse = { id, name, input: part.input ?? null }
+    if (part.type === 'server_tool_use' && envelope.parentToolUseId) {
+      tool.subagentServerCall = { sessionId: envelope.sessionId }
+    }
+    return [tool]
   })
 }
 

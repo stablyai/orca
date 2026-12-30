@@ -34,7 +34,10 @@ export function claudeChildToolQueries(deps: {
     childActivity: (parentToolUseId) => {
       let openTool: ClaudeToolUse | null = null
       for (const tool of deps.tools.values()) {
-        if (deps.toolOrigins.childOwnerRef(tool.id) === parentToolUseId) {
+        if (
+          !tool.subagentServerCall?.ended &&
+          deps.toolOrigins.childOwnerRef(tool.id) === parentToolUseId
+        ) {
           openTool = tool
         }
       }

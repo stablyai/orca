@@ -3,6 +3,9 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
 import { afterEach, expect, it, vi } from 'vitest'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { createClaudeJournalTranslator } from '../../../../claude/structured/journal/claude-structured-journal-translation'
+import { claudeToolIdentity } from '../../../../claude/structured/journal/claude-structured-item-translation'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -16,6 +19,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { reading } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
 import { StructuredAgentAccountHomes } from '../../../../runtime/session-tabs/chat/structured-session-account-home'
@@ -383,6 +387,93 @@ async function limitedChatMovingToB(hasOpenDispatch?: () => boolean) {
       (await chat.journal().reads.pendingSubmissions()).filter((s) => s.origin === 'host')
   }
 }
+
+it.each(['idle', 'result'])(
+  'moves a weekly-limited chat to B after a subagent retries an unanswered advisor call (%s)',
+  async (end) => {
+    let clock = NOW
+    const chat = await idleClaudeChat(() => clock)
+    const { host, store, providerEvents } = chat.rig
+    await store.setSessionTabVisibility(SESSION, true)
+    const resetsAt = NOW + 4 * 86_400_000
+    host.deps.usageLimitAutoContinue!.accountUsage = async (_, account) => {
+      const key = 'path' in account && account.path === '/homes/b' ? 'b' : 'a'
+      return {
+        scope: key,
+        account: {
+          key,
+          read: () => ({ ...reading(key === 'b' ? 10 : 100, clock, resetsAt), provider: 'claude' }),
+          refresh: () => false
+        }
+      }
+    }
+    const conversation = chat.conversation()
+    const translator = createClaudeJournalTranslator({ sink: providerEvents() })
+    const send = (message: Record<string, unknown>) =>
+      translator.handle({
+        type: 'message',
+        sessionId: SESSION,
+        observedAt: clock,
+        message: { session_id: THREAD, parent_tool_use_id: null, ...message }
+      })
+    const advisor = (id: string) => ({ type: 'server_tool_use', name: 'advisor', id, input: {} })
+    const child = (uuid: string, content: unknown[]) =>
+      send({
+        type: 'assistant',
+        uuid,
+        parent_tool_use_id: 'spawn',
+        message: { role: 'assistant', content }
+      })
+    const call = (id: string) =>
+      chat.journal().reads.itemBody(agentJournalItemKey(claudeToolIdentity(THREAD, id)))
+    try {
+      send({ type: 'assistant', uuid: 'root', message: { role: 'assistant', content: 'Checking' } })
+      child('first', [{ ...advisor('local'), type: 'tool_use' }, advisor('srvtoolu_old')])
+      clock += 3_000
+      child('retry', [advisor('srvtoolu_retry')])
+      child('answer', [
+        { type: 'advisor_tool_result', tool_use_id: 'srvtoolu_retry', content: 'ok' }
+      ])
+      expect(translator.childActivity?.('spawn').openTool?.id).toBe('srvtoolu_old')
+      send({
+        type: 'assistant',
+        uuid: 'quota',
+        api_error: 'usage_limit_reached',
+        api_error_params: {
+          rate_limit_info: {
+            status: 'rejected',
+            rateLimitType: 'seven_day',
+            resetsAt: resetsAt / 1000
+          }
+        },
+        message: { role: 'assistant', content: 'Usage limit reached' }
+      })
+      send(
+        end === 'idle'
+          ? { type: 'system', subtype: 'session_state_changed', state: 'idle' }
+          : { type: 'result', is_error: true, api_error_status: 429, terminal_reason: 'api_error' }
+      )
+      expect(await providerEvents().written!()).toEqual({ ok: true })
+      expect(translator.childActivity?.('spawn').openTool?.id).toBe('local')
+      expect(await call('local')).toMatchObject({ state: 'running' })
+      expect(await call('srvtoolu_retry')).toMatchObject({ name: 'advisor', state: 'completed' })
+      expect(await call('srvtoolu_old')).toMatchObject({
+        name: 'advisor',
+        state: 'failed',
+        endedAs: 'unverifiable'
+      })
+      chat.select('/homes/b')
+      clock += 20_000
+      await host.usageLimitContinue.tick()
+      clock += 15_000
+      await host.usageLimitContinue.tick()
+      await eventually(() => expect(chat.child()?.accountHome).toEqual(home('/homes/b')))
+      expect(chat.conversation()).toEqual(conversation)
+    } finally {
+      translator.dispose()
+    }
+  }
+)
 
 it('holds automatic continuation on the limited account while its agent has open work', async () => {
   const { chat, open, advance, hostSends } = await limitedChatMovingToB()
