@@ -139,4 +139,41 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
     expect(run(10)).toEqual(expected)
     expect(run(100)).toEqual(expected)
   })
+
+  it('caches expired-only cooldown maps in the shared cache across monotonic calls', () => {
+    const run = (n: number) => {
+      const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
+      const expired = NOW - 1_000
+      let agyListReads = 0
+      const accounts = ids.map((accountId) => ({
+        accountId,
+        email: `${accountId}@e`,
+        active: false,
+        rateLimits: null
+      }))
+      const service = {
+        cachedUsageRevision: () => 1,
+        cachedAccountUsage: () => new Map(),
+        cachedAntigravityAccounts: () => ((agyListReads += 1), accounts)
+      }
+      const tracked = track(Object.fromEntries(ids.map((id) => [`v1:m:${id}:a.gemini`, expired])))
+      const s: Partial<S> = {
+        automaticAccountSwitching: true,
+        accountCooldowns: { antigravity: tracked.proxy }
+      }
+      const hold = switchTargetHold(
+        'antigravity',
+        () => s,
+        () => service
+      )
+      for (let i = 0; i < n; i += 1) {
+        expect(hold(ids[0], 'gemini', NOW + i * 60_000)).toBeUndefined()
+      }
+      const forward = [tracked.c.ownKeys, tracked.c.gets, agyListReads]
+      expect(hold(ids[0], 'gemini', expired - 1_000)).toBe(expired)
+      return forward
+    }
+    expect(run(10)).toEqual([1, 10, 10])
+    expect(run(100)).toEqual([1, 100, 100])
+  })
 })
