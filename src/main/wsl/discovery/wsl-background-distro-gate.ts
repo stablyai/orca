@@ -10,6 +10,7 @@ import {
 } from './wsl-running-distro-cache'
 import {
   confirmedWslRunningFloor,
+  onWslDistroStopRecorded,
   recordWslDistroMayHaveStopped,
   wslRunningProofFloor,
   recordWslDistroWoken,
@@ -41,6 +42,7 @@ const RUNNING_LIST_SHARE_MS = 1_000
 
 let unsubscribeStops: (() => void) | null = null
 let unsubscribeObserved: (() => void) | null = null
+let unsubscribeRecordedStops: (() => void) | null = null
 
 function distroKey(distro: string): string {
   return distro.trim().toLowerCase()
@@ -50,6 +52,7 @@ function distroKey(distro: string): string {
 export async function listConfirmedRunningWslDistros(
   options: { startedAfter?: number } = {}
 ): Promise<string[]> {
+  ensureStopSubscription()
   return listRunningWslDistrosAsync({ requireConfirmed: true, ...options }).catch(() => [])
 }
 
@@ -61,6 +64,7 @@ export type WslRunningDistrosRead =
 export async function readConfirmedRunningWslDistros(
   options: { startedAfter?: number; bypassFailureBackoff?: boolean } = {}
 ): Promise<WslRunningDistrosRead> {
+  ensureStopSubscription()
   try {
     return {
       status: 'confirmed',
@@ -73,20 +77,32 @@ export async function readConfirmedRunningWslDistros(
 
 // `shellExit`: the stop was a guest shell's own reported exit, so only the settle applies.
 // `seen`: a confirmed running list omitted the distro, so the stop is proven (not just possible).
+// `disappeared`: a confirmed running list no longer names a distro the previous list included.
 export type WslDistroGateNote = {
   kind: 'stopped' | 'woken'
   distro: string
   shellExit?: boolean
   seen?: boolean
+  disappeared?: boolean
+  observedAt?: number
 }
 const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
 function ensureStopSubscription(): void {
   unsubscribeObserved ??= onConfirmedRunningWslDistros(recordWslRunningListObserved)
-  unsubscribeStops ??= onRunningWslDistrosStopped((stopped) => {
+  unsubscribeRecordedStops ??= onWslDistroStopRecorded((distro, observedAt) => {
+    notifyGateNoteListeners({ kind: 'stopped', distro, observedAt })
+  })
+  unsubscribeStops ??= onRunningWslDistrosStopped((stopped, _running, observedAt) => {
     for (const candidate of stopped) {
-      recordWslDistroMayHaveStopped(candidate, { seen: true })
-      notifyGateNoteListeners({ kind: 'stopped', distro: candidate, seen: true })
+      recordWslDistroMayHaveStopped(candidate, { seen: true, disappeared: true, observedAt })
+      notifyGateNoteListeners({
+        kind: 'stopped',
+        distro: candidate,
+        seen: true,
+        disappeared: true,
+        observedAt
+      })
     }
   })
 }
@@ -102,7 +118,11 @@ export function onWslDistroGateNote(listener: (note: WslDistroGateNote) => void)
 function notifyGateNoteListeners(note: WslDistroGateNote): void {
   outsideWslUserAct(() => {
     for (const listener of noteListeners) {
-      listener(note)
+      try {
+        listener(note)
+      } catch {
+        // Isolate listener failure so later subscribers still receive the note.
+      }
     }
   })
 }
@@ -115,14 +135,16 @@ function notifyGateNoteListeners(note: WslDistroGateNote): void {
  */
 export function noteWslDistroMayHaveStopped(
   distro: string,
-  options: { shellExit?: boolean; seen?: boolean } = {}
+  options: { shellExit?: boolean; seen?: boolean; disappeared?: boolean; observedAt?: number } = {}
 ): void {
   recordWslDistroMayHaveStopped(distro, options)
   notifyGateNoteListeners({
     kind: 'stopped',
     distro,
     ...(options.shellExit ? { shellExit: true } : {}),
-    ...(options.seen ? { seen: true } : {})
+    ...(options.seen ? { seen: true } : {}),
+    ...(options.disappeared ? { disappeared: true } : {}),
+    ...(options.observedAt !== undefined ? { observedAt: options.observedAt } : {})
   })
 }
 
@@ -243,8 +265,12 @@ function runningProofSince(
   return observation.distros
 }
 
+export function hasWslRunningProofSince(distro: string, since: number): boolean {
+  return runningProofSince(distro, since) !== null
+}
+
 export function hasWslRunningProofWithin(distro: string, maxAgeMs: number): boolean {
-  return runningProofSince(distro, performance.now() - maxAgeMs) !== null
+  return hasWslRunningProofSince(distro, performance.now() - maxAgeMs)
 }
 
 /**

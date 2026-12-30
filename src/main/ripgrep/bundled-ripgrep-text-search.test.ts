@@ -264,6 +264,16 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
     expect(await files(`./${folder}`)).toEqual(['café/menu.txt'])
     expect((await files('café/**/*.txt')).sort()).toEqual(['café/menu.txt', 'café/own.txt'])
   }
+
+  for (const dir of ['[slug]', 's']) {
+    mkdirSync(join(root, folder, dir))
+    writeFileSync(join(root, folder, dir, 'page.txt'), 'a = 1;\n')
+  }
+  expect((await files('café/[slug]')).sort()).toEqual(['café/[slug]/page.txt', 'café/s/page.txt'])
+  expect(await files(undefined, 'café/[slug]')).not.toContain('café/[slug]/page.txt')
+  expect(await files('café/[ś]')).toEqual([])
+  writeFileSync(join(root, folder, '[slug]', 'generated.txt'), 'a = 1;\n')
+  expect(await files('café/\\[slug\\]/**/*.txt')).toEqual(['café/[slug]/page.txt'])
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

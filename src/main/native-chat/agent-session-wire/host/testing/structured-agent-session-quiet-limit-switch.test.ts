@@ -17,18 +17,18 @@ const RESET = NOW + 60 * 60_000
 const name = 'late'
 const turn = { provider: 'orca' as const, clientMessageId: name }
 
-async function setupQuietSwitchRig() {
+async function setupQuietSwitchRig(provider: 'claude' | 'antigravity' = 'claude') {
   let home = { variable: 'CLAUDE_CONFIG_DIR', path: '/A' }
   const selectOther = () => {
     home = { ...home, path: '/B' }
   }
   const adapter: AutomaticSwitchAdapter = {
-    provider: 'claude',
+    provider,
     label: 'Claude',
     after: () => 0,
     idle: () => true,
     stateKey: () => 'v0',
-    hasOtherAccount: () => true,
+    hasOtherAccount: () => provider === 'claude',
     switch: async ({ cuts }) => {
       selectOther()
       return { ...cuts[0], movedTo: 'B', handled: cuts }
@@ -46,7 +46,7 @@ async function setupQuietSwitchRig() {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
-      automaticSwitchAdapters: new Map([['claude', adapter]])
+      automaticSwitchAdapters: new Map([[provider, adapter]])
     }
   })
   const { host, store } = rig
@@ -207,6 +207,27 @@ it('follows the selected account when its old agent retires during attribution',
     expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
     await ctx.settleContinuations()
     expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('publishes the finish and reset time while a schedule defers the switch verdict', async () => {
+  const ctx = await setupQuietSwitchRig('antigravity')
+  const { host, store } = ctx.rig
+  try {
+    const record = store.getRecord(SESSION)!
+    vi.spyOn(store, 'getRecord').mockReturnValue({ ...record, provider: 'antigravity' })
+    host.deps.adapter.usageLimitWork = () => 'schedule-or-workflow'
+    const id = await ctx.failWithUsageLimit()
+    const verdict = host.usageLimitContinue.awaitLimitSwitch(SESSION, id)
+    await host.usageLimitContinue.tick()
+    expect(host.readStatusSummary(SESSION)).toMatchObject({
+      status: 'idle',
+      usageLimitContinue: { state: 'scheduled', resetsAt: RESET }
+    })
+    expect(ctx.completions).toEqual([name])
+    expect(await Promise.race([verdict, 'pending'])).toBe('pending')
   } finally {
     await ctx.rig.dispose()
   }

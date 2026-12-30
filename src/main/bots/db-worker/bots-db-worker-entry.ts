@@ -1,4 +1,4 @@
-// The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
+// The bots DB worker: the SQL for bot items and the work record runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
 import { statSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'

@@ -54,7 +54,7 @@ export function NativeChatNoticeCard({
       size="toolbar"
       aria-expanded={open}
       aria-controls={open ? panelId : undefined}
-      className="-mr-1 ml-auto"
+      className={cn('-mr-1 ml-auto', !action && !recovery && '@max-sm:-ml-2')}
       onClick={() => setOpen(!open)}
     >
       {t('components.native-chat.notices.details', 'Details')}
@@ -77,7 +77,8 @@ export function NativeChatNoticeCard({
         <Icon aria-hidden="true" className={cn('mt-1.5 size-4 shrink-0', color)} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <div className="min-w-0 flex-1 select-text whitespace-pre-wrap py-1 [overflow-wrap:anywhere]">
+            {/* A narrow card keeps Details beside words that fit on its line, else below them. */}
+            <div className="min-w-0 flex-1 select-text whitespace-pre-wrap py-1 [overflow-wrap:anywhere] @max-sm:basis-auto">
               {title ? <p className="font-medium text-chat-foreground-strong">{title}</p> : null}
               {detail ? (
                 <p className={cn(title && 'mt-0.5 text-chat-foreground-faint')}>{detail}</p>
