@@ -39,6 +39,7 @@ export function WslAgentSkillSetupPanel({
   icon,
   variant = 'card',
   className,
+  actionRowClassName,
   hideHeader = false,
   onBeforeOpenTerminal,
   showInstallWhenInstalled = true,
@@ -149,7 +150,13 @@ export function WslAgentSkillSetupPanel({
     )
 
   const actionRow = (
-    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-2',
+        isRow ? 'shrink-0' : 'mt-3',
+        actionRowClassName
+      )}
+    >
       {(!installed || showInstallWhenInstalled) && setupCommandFailedCode === null ? (
         <Button
           type="button"
