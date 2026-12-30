@@ -1036,7 +1036,10 @@
       "passwordsUndecryptableCsvHint": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUndecryptableCsvHint_one": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUndecryptableCsvHint_other": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
-      "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor."
+      "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
+      "folder": {
+        "expired": "Devam etmek için profil klasörünü yeniden seçin."
+      }
     },
     "passkey": {
       "notice": {
@@ -3750,17 +3753,6 @@
           "memory": "bellek",
           "performance": "performans",
           "startup": "başlangıç"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Bots için Slack soru kartları",
-        "description": "Bir öğe için yanıtınız gerektiğinde Bots Slack'te bir soru kartı gönderir.",
-        "kw": {
-          "slack": "slack",
-          "question": "soru",
-          "cards": "kartlar",
-          "bots": "botlar",
-          "items": "öğeler"
         }
       },
       "shallowCloneRepack": {
@@ -10215,6 +10207,9 @@
               "legacy": {
                 "unverified": "Eski host çalışma zamanı terminal kapanışını doğrulayamadı. Çalışma alanı açık tutuldu; host'u güncelleyip tekrar deneyin."
               },
+              "output": {
+                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Boş disk alanını kontrol edip tekrar deneyin."
+              },
               "twin": {
                 "unattributed": "Orca, bu çalışma alanının terminallerinin hangi ana makinede çalıştığını belirleyemediğinden çalışma alanı açık tutuldu. Ana makinelerini yeniden bağlayıp tekrar deneyin."
               },
@@ -14015,7 +14010,7 @@
             "search": {
               "2348045036": "Orca'nın varsayılan olarak hangi emülatör cihazını açacağını seçin.",
               "2bb2e09225": "mobil beceri",
-              "bbe4267416": "emülatör türü",
+              "bbe4267416": "emülatöre yazma",
               "64494f03c3": "emülatöre bağlanma",
               "6f728f1456": "emülatörde dokunma",
               "f8b871d655": "ajan cli",
@@ -14525,7 +14520,7 @@
             "e8baf0d12c": "iç boşluk",
             "4655567c37": "Terminalin üst ve alt boşluğu, piksel cinsinden.",
             "75691e4911": "Terminalin yan boşlukları, piksel cinsinden.",
-            "6c2f9f05c8": "canlılık",
+            "6c2f9f05c8": "buzlu cam efekti",
             "4f7f8f28ca": "saydamlık",
             "f6dd9ff606": "arka plan",
             "71eb45e293": "bulanıklık",
@@ -30476,7 +30471,8 @@
       "importGhosttyConfig": "Ghostty yapılandırmasını içe aktar",
       "importKittyConfig": "Kitty yapılandırmasını içe aktar",
       "pickAppIcon": "Uygulama simgesini seç",
-      "appIconImage": "Uygulama simgesi görseli"
+      "appIconImage": "Uygulama simgesi görseli",
+      "browserProfileFolder": "Tarayıcı profili klasörü seçin"
     },
     "pet": {
       "openOrca": "Orca'yı aç",

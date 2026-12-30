@@ -1036,7 +1036,10 @@
       "passwordsUndecryptableCsvHint": "{{count}} gespeicherte Passwörter konnten nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um sie zu importieren.",
       "passwordsUndecryptableCsvHint_one": "{{count}} gespeichertes Passwort konnte nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um es zu importieren.",
       "passwordsUndecryptableCsvHint_other": "{{count}} gespeicherte Passwörter konnten nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um sie zu importieren.",
-      "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden."
+      "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden.",
+      "folder": {
+        "expired": "Wähle den Profilordner erneut aus, um fortzufahren."
+      }
     },
     "passkey": {
       "notice": {
@@ -3750,17 +3753,6 @@
           "memory": "Speicher",
           "performance": "Leistung",
           "startup": "Start"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Slack-Fragekarten für Bots",
-        "description": "Wenn ein Eintrag deine Antwort erfordert, senden Bots eine Karte mit der Frage in Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "Frage",
-          "cards": "Karten",
-          "bots": "bots",
-          "items": "Einträge"
         }
       },
       "shallowCloneRepack": {
@@ -10220,6 +10212,9 @@
               "legacy": {
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
               },
+              "output": {
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
+              },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."
               },
@@ -14012,7 +14007,7 @@
             "search": {
               "2348045036": "Festlegen, welches Emulator-Gerät Orca standardmäßig öffnet.",
               "2bb2e09225": "Skill für Mobilgeräte",
-              "bbe4267416": "Emulatortyp",
+              "bbe4267416": "Text im Emulator eingeben",
               "64494f03c3": "Emulator verbinden",
               "6f728f1456": "Im Emulator tippen",
               "f8b871d655": "Agenten-CLI",
@@ -31016,7 +31011,8 @@
       "importGhosttyConfig": "Ghostty-Konfiguration importieren",
       "importKittyConfig": "Kitty-Konfiguration importieren",
       "pickAppIcon": "App-Symbol auswählen",
-      "appIconImage": "App-Symbolbild"
+      "appIconImage": "App-Symbolbild",
+      "browserProfileFolder": "Browserprofilordner auswählen"
     },
     "pet": {
       "openOrca": "Orca öffnen",

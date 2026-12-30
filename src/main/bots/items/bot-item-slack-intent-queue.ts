@@ -23,21 +23,15 @@ export class BotItemSlackIntentQueue {
   constructor(
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
-    private enabled: boolean,
     private readonly transactions: Pick<BotItemTransactions, 'run'>
   ) {}
-
-  /** Updates the live host toggle for creating new Slack item-question intents without reopening. */
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled
-  }
 
   private hasTable = (): boolean => (this.tableFound ??= hasItemSlackIntentsTable(this.db))
 
   /** Inside the write's own transaction, so an intent never outlives a write that rolled back. */
   planForAction(actionId: number | null): void {
     if (actionId !== null && this.hasTable()) {
-      syncSlackIntentsForAction(this.db, actionId, this.enabled)
+      syncSlackIntentsForAction(this.db, actionId)
     }
   }
 
@@ -63,13 +57,13 @@ export class BotItemSlackIntentQueue {
       : 0
   reconcile = (now = Date.now()) =>
     !this.readOnly && this.hasTable()
-      ? this.transactions.run(() => reconcileSlackIntents(this.db, this.enabled, now))
+      ? this.transactions.run(() => reconcileSlackIntents(this.db, now))
       : { reconciledEvents: 0, retiredStale: 0 }
 
   /** Inside the caller's transaction, once the deleted bot's items are closed. */
   retireBot(botId: string, now: number): void {
     if (this.hasTable()) {
-      reconcileSlackIntents(this.db, this.enabled, now)
+      reconcileSlackIntents(this.db, now)
       retireBotSlackIntents(this.db, botId, 'canceled', now)
     }
   }
