@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
@@ -147,19 +148,12 @@ describe('WSL move orchestrator sidecar', () => {
     expect(stateOf(start(), 'Ubuntu')).toEqual(state)
   })
 
-  const saveGivenUp = (): void =>
+  const saveGivenUp = (): void => {
+    const state = { kind: 'parked', reason: 'attempts-exhausted' } as const
     createWslMoveOrchestratorStore(userDataPath).save(
-      new Map([
-        [
-          wslMoveJournalKey('Ubuntu'),
-          {
-            ...declined('Ubuntu'),
-            state: { kind: 'parked', reason: 'attempts-exhausted' },
-            attempts: 3
-          }
-        ]
-      ])
+      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state, attempts: 3 }]])
     )
+  }
 
   it('keeps that a distro given up had its one more try, across a restart', async () => {
     saveGivenUp()
@@ -176,17 +170,20 @@ describe('WSL move orchestrator sidecar', () => {
     }
   })
 
-  it('settles the one more try a crash cut off, and starts no other', async () => {
+  it.each<[string, WslMoveResult | null]>([
+    ['a crash', null],
+    ['a lost host', { outcome: 'waiting-for-host', migrationId: 'm1', detail: '' }]
+  ])('settles the one more try %s cut off, and starts no other', async (_, result) => {
     saveGivenUp()
     const crashed = start()
     const started = new Promise<void>((resolve) => {
       vi.mocked(ports.start).mockImplementation(() => {
         resolve()
-        return new Promise(() => {})
+        return result ? Promise.resolve(result) : new Promise(() => {})
       })
     })
     void crashed.trigger('Ubuntu', 'connect')
-    await started
+    await (result ? crashed.whenIdle() : started)
     crashed.dispose()
 
     // The host is still out of reach at the first start after it, then settles what was left.

@@ -240,7 +240,8 @@ function outcomeRecord(
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now
+        now,
+        record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}
       )
     case 'done':
       return withWslMoveOrchestratorState(
