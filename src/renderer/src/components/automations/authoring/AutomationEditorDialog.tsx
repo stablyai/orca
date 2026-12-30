@@ -359,7 +359,8 @@ export function AutomationEditorDialog({
         <AutomationEditorDialogFooter
           isEditing={isEditing}
           isSaving={isSaving}
-          canSave={canSave && (surface !== 'chat' || chatSupported === true)}
+          // The form keeps its text while it fades out, so a double click must not save it twice.
+          canSave={open && canSave && (surface !== 'chat' || chatSupported === true)}
           hasProjects={repos.length > 0 || draft.bot !== null}
           onOpenChange={requestOpenChange}
           onSave={() => {
