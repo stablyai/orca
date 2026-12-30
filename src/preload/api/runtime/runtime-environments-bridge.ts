@@ -1,5 +1,4 @@
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
@@ -184,18 +183,8 @@ export const runtimeEnvironmentsApi = {
       onError?: (error: { code: string; message: string }) => void
       onClose?: () => void
     }
-  ): Promise<RuntimeEnvironmentSubscriptionHandle> => {
-    // Hold automatic mirrors until the backend can deliver saved-server streams.
-    if (
-      ORCA_DESKTOP_CORE_OWNER_IS_BACKEND &&
-      (args.method === 'runtime.clientEvents.subscribe' ||
-        args.method === 'session.tabs.subscribeAll' ||
-        args.method === 'session.tabs.subscribe')
-    ) {
-      return { unsubscribe: () => {}, sendBinary: () => {} }
-    }
-    return subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks)
-  },
+  ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
+    subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
   managedOrcad: managedOrcadApi,
   portForwards: runtimePortForwardsApi,
   wslHosts: getWslHostsApi()

@@ -1,3 +1,4 @@
+import { BACKEND_SAVED_SERVERS_ENABLED } from '#shared/backend/backend-ssh-ipc-channels'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -200,7 +201,7 @@ export function installAppLifetimeIpcEvents(): () => void {
       generation++
     })
     void readStatuses()
-    if (window.api.ssh.onBackendConnectionChanged) {
+    if (BACKEND_SAVED_SERVERS_ENABLED && window.api.ssh.onBackendConnectionChanged) {
       let lost = false
       unsubs.push(
         window.api.ssh.onBackendConnectionChanged((connected) => {

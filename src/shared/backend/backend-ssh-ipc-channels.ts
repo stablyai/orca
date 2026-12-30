@@ -25,10 +25,10 @@ export const SSH_APPLICATION_REQUESTS = [
   'ssh:listDetectedPorts'
 ] as const
 
-export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
-  ...SSH_APPLICATION_REQUESTS,
-  'ssh:browseDir',
-  'ssh:submitCredential',
+// Enable with saved-server streams in #90223 so windows never retry unsupported subscriptions.
+export const BACKEND_SAVED_SERVERS_ENABLED = false
+
+const savedServerRequests = [
   'runtimeEnvironments:list',
   'runtimeEnvironments:desktopCreatedChatIds',
   'runtimeEnvironments:resolve',
@@ -65,7 +65,22 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'runtimeEnvironments:previewOrcadDeltaMove',
   'runtimeEnvironments:moveOrcadDelta',
   'runtimeEnvironments:keepOrcadServerVersion',
-  'runtimeEnvironments:allowOrcadMoveLeavingBehind',
+  'runtimeEnvironments:allowOrcadMoveLeavingBehind'
+] as const
+
+const savedServerEvents = [
+  'runtimeEnvironments:catalogChanged',
+  'runtimeEnvironments:relayedWslHostListStale',
+  'runtimeEnvironments:portForwardsChanged',
+  'runtimeEnvironments:statusChanged',
+  'runtimeEnvironments:sharedControlDiagnostics'
+] as const
+
+export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
+  ...SSH_APPLICATION_REQUESTS,
+  'ssh:browseDir',
+  'ssh:submitCredential',
+  ...(BACKEND_SAVED_SERVERS_ENABLED ? savedServerRequests : []),
   'runtimeEnvironments:retryConnectionsNow'
 ] as const
 
@@ -75,9 +90,5 @@ export const BACKEND_SSH_HOST_SEND_CHANNELS = [
   'ssh:port-forwards-changed',
   'ssh:credential-request',
   'ssh:credential-resolved',
-  'runtimeEnvironments:catalogChanged',
-  'runtimeEnvironments:relayedWslHostListStale',
-  'runtimeEnvironments:portForwardsChanged',
-  'runtimeEnvironments:statusChanged',
-  'runtimeEnvironments:sharedControlDiagnostics'
+  ...(BACKEND_SAVED_SERVERS_ENABLED ? savedServerEvents : [])
 ] as const

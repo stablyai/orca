@@ -1,3 +1,4 @@
+import { BACKEND_SAVED_SERVERS_ENABLED } from '#shared/backend/backend-ssh-ipc-channels'
 import { BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
 import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
@@ -14,6 +15,7 @@ import {
   invalidateRuntimeEnvironmentTransport,
   startBackendSavedRuntimeEnvironments
 } from '../runtime/environments/saved-runtime-environments'
+import { retireRemoteRuntimeTransports } from '../runtime/environments/connections/runtime-environment-transport-retirement'
 import { setRemovedServerStorageRetirement } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
@@ -78,7 +80,9 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       return true
     },
     loadRuntimeTransports: async () => ({
-      invalidateRuntimeEnvironmentTransport
+      invalidateRuntimeEnvironmentTransport: BACKEND_SAVED_SERVERS_ENABLED
+        ? invalidateRuntimeEnvironmentTransport
+        : retireRemoteRuntimeTransports
     }),
     reposChanged: () => runtime.parts.events.notifyReposChanged(),
     onHostResume(listener) {
@@ -118,6 +122,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
+  if (!BACKEND_SAVED_SERVERS_ENABLED) {
+    await started
+    return
+  }
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})
