@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import {
   SETTINGS_FILE_NAME,
   type SettingsFileStatus
-} from '../../../../../shared/settings/settings-file/settings-file-types'
+} from '#shared/settings/settings-file/settings-file-types'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
