@@ -206,7 +206,7 @@ export const AI_VAULT_METHODS = [
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
       const checkOwnership = args.fork || !isWslUncPath(args.filePath)
-      if (!isWslUncPath(args.filePath)) {
+      if (checkOwnership) {
         const ensureHost = () =>
           ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
             runtime.parts.chatHost.ensureStructuredAgentSessionHost()
@@ -214,8 +214,6 @@ export const AI_VAULT_METHODS = [
         await (args.codexHome === null && !args.fork
           ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
           : ensureHost())
-      }
-      if (checkOwnership) {
         assertLegacyAiVaultResumeAllowed(args)
       }
       const copied = await copyStructuredChatConversation(args)

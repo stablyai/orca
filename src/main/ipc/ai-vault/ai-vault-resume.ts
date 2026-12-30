@@ -93,12 +93,12 @@ export async function prepareAiVaultSessionResume(
   // Resuming a session is a user act: start its stopped distro before the gated transcript reads.
   await wakeNativeChatTranscriptDistro(wslDistroForPath(args.filePath))
   const checkOwnership = args.fork || !isWslUncPath(args.filePath)
-  if (!isWslUncPath(args.filePath) && options.ensureStructuredSessionOwnership) {
-    await (args.codexHome === null && !args.fork
-      ? tryEnsureStructuredAgentSessionHostForResume(options.ensureStructuredSessionOwnership)
-      : options.ensureStructuredSessionOwnership())
-  }
   if (checkOwnership) {
+    if (options.ensureStructuredSessionOwnership) {
+      await (args.codexHome === null && !args.fork
+        ? tryEnsureStructuredAgentSessionHostForResume(options.ensureStructuredSessionOwnership)
+        : options.ensureStructuredSessionOwnership())
+    }
     assertLegacyAiVaultResumeAllowed(args)
   }
   const copied = await copyStructuredChatConversation(args)

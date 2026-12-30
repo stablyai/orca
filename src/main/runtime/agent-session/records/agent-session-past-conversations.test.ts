@@ -4,6 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment
+} from '#shared/app-lifecycle/app-environment'
+import { initOrcaProfilePaths } from '../../../orca-profiles/profile-storage-paths'
 import { prepareStructuredChatCliFork } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { prepareAiVaultSessionResume } from '../../../ipc/ai-vault/ai-vault-resume'
 import { RpcDispatcher } from '../../rpc/dispatcher'
@@ -643,6 +649,111 @@ describe('past conversations of a chat', () => {
       params: genuineWslArgs
     })
     expect(rpcWsl).toMatchObject({ ok: true, result: { useRealCodexHome: false } })
+  })
+
+  it('installs the chat host before evaluating UNC-path legacy forks on a cold host while allowing unowned WSL rows', async () => {
+    const store = await storeOf(releasedChat('chat-mine', 'claude', ['m-1']))
+    const prevEnv = hasAppEnvironment() ? getAppEnvironment() : null
+    setAppEnvironment({
+      getPath: () => dir,
+      getAppPath: () => dir,
+      getVersion: () => '0.0.0',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    initOrcaProfilePaths()
+
+    const spoofedUncArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'claude' as const,
+      sessionId: 'm-1',
+      filePath: '\\\\wsl$\\Ubuntu\\tmp\\m-1.jsonl',
+      fork: true
+    }
+    const genuineWslArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'claude' as const,
+      sessionId: 'wsl-only-cold',
+      filePath: '\\\\wsl$\\Ubuntu\\home\\dev\\.claude\\projects\\-w\\wsl-only-cold.jsonl',
+      fork: true
+    }
+
+    try {
+      // Cold host over IPC: ensureStructuredSessionOwnership must run and refuse the native worker.
+      setStructuredAgentSessionHost(null)
+      let ipcEnsures = 0
+      await expect(
+        prepareAiVaultSessionResume(spoofedUncArgs, {
+          ensureStructuredSessionOwnership: async () => {
+            ipcEnsures += 1
+            attachStoreHost(store, { isWorkerChat: () => true })
+          },
+          prepareSessionResume: async () => ({ useRealCodexHome: false })
+        })
+      ).rejects.toThrow('This chat cannot be copied to a new CLI.')
+      expect(ipcEnsures).toBe(1)
+
+      // Cold host over IPC for a genuine unowned WSL row: still allowed.
+      setStructuredAgentSessionHost(null)
+      await expect(
+        prepareAiVaultSessionResume(genuineWslArgs, {
+          ensureStructuredSessionOwnership: async () => {
+            attachStoreHost(store, { isWorkerChat: () => true })
+          },
+          prepareSessionResume: async () => ({ useRealCodexHome: false })
+        })
+      ).resolves.toEqual({ useRealCodexHome: false })
+
+      // Cold host over RPC: ensureStructuredAgentSessionHost must run and refuse the native worker.
+      setStructuredAgentSessionHost(null)
+      let rpcEnsures = 0
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareSessionResume handler reads only these runtime members.
+      const runtime = {
+        parts: {
+          host: { getRuntimeId: () => 'test-runtime' },
+          browser: noClientBrowserPages,
+          chatHost: {
+            ensureStructuredAgentSessionHost: async () => {
+              rpcEnsures += 1
+              attachStoreHost(store, { isWorkerChat: () => true })
+            }
+          }
+        },
+        prepareAiVaultSessionResume: async () => ({ useRealCodexHome: false })
+      } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
+      const dispatcher = new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
+
+      const rpcSpoofed = await dispatcher.dispatch({
+        id: 'rpc-cold-unc-spoofed',
+        authToken: 'tok',
+        method: 'aiVault.prepareSessionResume',
+        params: spoofedUncArgs
+      })
+      expect(rpcSpoofed).toMatchObject({
+        ok: false,
+        error: { message: 'This chat cannot be copied to a new CLI.' }
+      })
+      expect(rpcEnsures).toBe(1)
+
+      // Cold host over RPC for a genuine unowned WSL row: still allowed.
+      setStructuredAgentSessionHost(null)
+      const rpcWsl = await dispatcher.dispatch({
+        id: 'rpc-cold-unc-wsl',
+        authToken: 'tok',
+        method: 'aiVault.prepareSessionResume',
+        params: genuineWslArgs
+      })
+      expect(rpcWsl).toMatchObject({ ok: true, result: { useRealCodexHome: false } })
+    } finally {
+      if (prevEnv) {
+        setAppEnvironment(prevEnv)
+        initOrcaProfilePaths()
+      }
+    }
   })
 
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {
