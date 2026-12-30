@@ -8,6 +8,7 @@ import {
   setForgetRemovedRuntimeEnvironments,
   setBeforeRuntimeEnvironmentRemoval
 } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import { forgetRemovedEnvironmentAsDefaultWorktreeHost } from '../../runtime/environments/catalog/removed-default-worktree-host'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
 import {
@@ -227,6 +228,7 @@ export function initializeMainProcessRuntime(
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
     remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
+    forgetRemovedEnvironmentAsDefaultWorktreeHost(store, environmentId)
   })
   return runtime
 }
