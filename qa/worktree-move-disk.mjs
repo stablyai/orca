@@ -41,7 +41,7 @@ const ENTRY = /<key>$|\.part_key/
 export function savedUnder(files, folder) {
   const wanted = plain(folder).replace(/^\/+/, ''), hits = savedTexts(files.filter((file) => /profile-state\.db$/.test(file)), 'qamove').filter(([, text]) => { const at = plain(text).indexOf(wanted); return at >= 0 && !/[a-z0-9_-]/.test(plain(text)[at + wanted.length] ?? '') })
   const count = (list) => Object.entries(Object.groupBy(list, ([place]) => place)).map(([place, all]) => `${place} x${all.length}`).sort()
-  return { entries: count(hits.filter(([place]) => ENTRY.test(place))), values: count(hits.filter(([place]) => !ENTRY.test(place))) }
+  return { entries: count(hits.filter(([place]) => ENTRY.test(place))), values: count(hits.filter(([place]) => !ENTRY.test(place))), names: hits.filter(([place]) => ENTRY.test(place)).map(([, text]) => String(text).slice(0, 300)) }
 }
 
 // ---- a hook of Git for Windows holds the move still right after a checkout, so a crash there needs no timing
