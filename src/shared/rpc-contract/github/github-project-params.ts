@@ -34,7 +34,8 @@ export const ProjectViewTable = lazyZodSchema(() =>
 export const ProjectWorkItemDetailsBySlug = lazyZodSchema(() =>
   SlugRepo.extend({
     number: z.number().int().positive(),
-    type: z.enum(['issue', 'pr'])
+    type: z.enum(['issue', 'pr']),
+    withMergeMethods: z.boolean().optional()
   })
 )
 

@@ -140,6 +140,9 @@
       "enterCodeStep": "Saisir ce code",
       "waitingForPage": "En attente de la fin sur la page",
       "signedInAs": "Connecté en tant que {{email}}"
+    },
+    "cliLogin": {
+      "name": "Connexion {{agent}} CLI"
     }
   },
   "agentHistory": {
@@ -254,7 +257,6 @@
       "missingCode": "Code d'appairage manquant"
     },
     "pairConfirm": {
-      "backToHome": "Retour à l'accueil",
       "pairThisComputer": "Appairer avec cet ordinateur ?",
       "onlyYourOwn": "N’appairez qu’avec un ordinateur de confiance.",
       "pairNamedServer": "Appairer avec {{server}} ?",
@@ -3621,6 +3623,10 @@
       "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
       "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}",
+      "requiresVersion": "Nécessite {{product}} {{version}}+",
+      "switchTo": "Passer à {{target}}",
+      "channelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Exécutez-la sur {{host}}",
       "updateInstructions": "Instructions de mise à jour :",
       "failure": {
         "restartToInstallFailedMac": "Impossible de redémarrer pour installer la mise à jour. Quittez et rouvrez Orca, puis réessayez.",
@@ -3839,7 +3845,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Prêt",
-      "unconfirmed": "Impossible de confirmer l'espace de travail"
+      "unconfirmed": "Impossible de confirmer l'espace de travail",
+      "title": "Nouveaux espaces de travail",
+      "creatingSeveral_one": "Création de {{count}} espace de travail…",
+      "creatingSeveral_other": "Création de {{count}} espaces de travail…",
+      "creatingSeveral_many": "Création de {{count}} d'espaces de travail…",
+      "someReady": "Espaces de travail prêts : {{ready}} sur {{total}}",
+      "allReady_one": "{{count}} espace de travail prêt",
+      "allReady_other": "{{count}} espaces de travail prêts",
+      "allReady_many": "{{count}} d'espaces de travail prêts",
+      "needAttention_one": "{{count}} espace de travail requiert votre attention",
+      "needAttention_other": "{{count}} espaces de travail requièrent votre attention",
+      "needAttention_many": "{{count}} d'espaces de travail requièrent votre attention"
     },
     "loadingDrawer": {
       "downloadProgress": "Téléchargement… {{progress}}",
@@ -4694,7 +4711,7 @@
       "startServiceRestarted": "Le service d'arrière-plan d'Orca a redémarré pendant le démarrage de ce chat.",
       "startServerLog": "Le journal du serveur en dit plus : logs/orcad.trace.ndjson dans le dossier de données d'Orca sur cet ordinateur.",
       "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
-      "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
+      "codexSystemHomeMissing": "Le dossier de la connexion Codex CLI était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
       "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
       "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
       "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
@@ -4724,7 +4741,6 @@
       "requestFailed": "Échec de la requête : {{method}}"
     },
     "header": {
-      "backToWorktrees": "Retour aux worktrees",
       "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
       "reconnectToDesktop": "Se reconnecter à l'ordinateur",
@@ -10797,6 +10813,7 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "folderInaccessible": "Impossible d’accéder au dossier : {{path}}. Vérifiez ses autorisations et réessayez.",
     "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
     "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
     "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
@@ -10805,7 +10822,7 @@
     "codexLoginExited": "La connexion à Codex s’est terminée avec le code {{code}}.",
     "codexLoginExitedWithoutCode": "La connexion à Codex s’est terminée avec un code inconnu.",
     "codexLoginWithoutEmail": "La connexion à Codex s’est terminée, mais Orca n’a pas pu déterminer l’adresse e-mail du compte.",
-    "codexCustomProviderPinned": "Orca ne peut pas ajouter de compte Codex OAuth tant que ~/.codex/config.toml impose le fournisseur personnalisé {{provider}}. Continuez d’utiliser le compte par défaut du système pour ce fournisseur, ou supprimez model_provider (ou définissez-le sur « openai ») avant d’ajouter un compte OAuth. Orca n’a pas modifié votre configuration.",
+    "codexCustomProviderPinned": "Orca ne peut pas ajouter de compte Codex OAuth tant que ~/.codex/config.toml impose le fournisseur personnalisé {{provider}}. Continuez d’utiliser la connexion au CLI Codex pour ce fournisseur, ou supprimez model_provider (ou définissez-le sur « openai ») avant d’ajouter un compte OAuth. Orca n’a pas modifié votre configuration.",
     "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
     "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
     "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `claude` est dans votre PATH (redémarrez Orca si vous venez de l’installer), puis réessayez.",
@@ -10985,6 +11002,19 @@
       "resolved": "Commentaire de {{author}} marqué comme résolu",
       "spam": "Commentaire de {{author}} marqué comme spam",
       "hidden": "Commentaire masqué de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connexion",
+      "disconnected": "Déconnecté",
+      "error": "Demande votre attention",
+      "provisioning": "Provisionnement",
+      "resumeFailed": "Échec de la reprise",
+      "setupFailed": "Échec de la configuration",
+      "suspended": "Suspendu",
+      "update": "Mise à jour requise",
+      "waking": "Réveil"
     }
   }
 }
