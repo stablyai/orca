@@ -334,6 +334,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
               disabled={files.busy}
               initial={chooser.initial}
               select={(profile) => {
+                files.reset()
                 setPage({ ...chooser, initial: profile.key })
                 setSource(profile)
               }}
