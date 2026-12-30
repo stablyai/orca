@@ -1,7 +1,7 @@
 // Posts sent from this phone that their room doesn't list yet: shown at once, and kept on the phone until
 // the computer has them, so neither a refusal nor a closed app loses one.
 import { useEffect, useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
 import {
   claimMobileNativeChatInFlightSends,
