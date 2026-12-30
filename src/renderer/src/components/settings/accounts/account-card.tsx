@@ -173,7 +173,13 @@ export function AccountCard({
         className={cn(
           'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[580px]:grid @max-[580px]:gap-y-1',
           offer
-            ? '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(max-content,1fr)_auto] @max-[580px]:gap-x-2'
+            ? cn(
+                '@max-[580px]:gap-x-2',
+                // Only Switch may take room from the email; without it that column would hold some for nothing.
+                showSwitch
+                  ? '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(max-content,1fr)_auto]'
+                  : '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(0,1fr)_auto]'
+              )
             : '@max-[580px]:grid-cols-[minmax(0,1fr)_auto_auto]'
         )}
       >
