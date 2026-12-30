@@ -86,7 +86,7 @@ export function WslBridgeMovePromptCard({
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {askedBefore
-          ? `${wslBridgeRemovalWhy(bridgeOffline, t)} ${wslBridgeRemovalMoveStep(distro, t)}`
+          ? `${wslBridgeRemovalWhy(bridgeOffline, t)} ${wslBridgeRemovalMoveStep(prompt, t)}`
           : t('wslMove.bridgePrompt.why', 'Git and terminals get faster and more reliable.')}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
