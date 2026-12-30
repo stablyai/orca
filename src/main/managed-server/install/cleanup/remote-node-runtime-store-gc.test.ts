@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -20,7 +21,7 @@ vi.mock('../../../ssh/remote-exec/remote-exec-command', async (importOriginal) =
   execCommand: vi.fn()
 }))
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
-import { RUNTIME_STORE_LOCK_NAME } from '../remote-node-runtime-store-lock'
+import { RUNTIME_STORE_LOCK_NAME, withRuntimeStoreLock } from '../remote-node-runtime-store-lock'
 import { RUNTIME_REF_NODE_PREFIX } from '../remote-node-runtime-store-inventory'
 import { execCommand } from '../../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-platform'
@@ -195,4 +196,38 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
       expect(existsSync(lockPath)).toBe(false)
     }
   )
+
+  it('goes on with its own lock after a lost answer, never with the lock of another install', async () => {
+    const storeDir = join(root, 'runtimes')
+    const lockPath = join(storeDir, RUNTIME_STORE_LOCK_NAME)
+    const holder = (): string => readFileSync(join(lockPath, '.holder'), 'utf8')
+    const stop = new AbortController()
+    let creates = 0
+    mockExec.mockImplementation(async (_conn, command) => {
+      const answer = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+      if (command.startsWith(`if mkdir '${lockPath}'`)) {
+        creates += 1
+        if (creates === 1) {
+          throw new Error('timed out')
+        }
+        if (holder() === 'another-install' && creates === 4) {
+          stop.abort(new Error('stop waiting'))
+        }
+      }
+      return answer
+    })
+
+    const task = vi.fn(async () => holder())
+    expect(await withRuntimeStoreLock(conn, host, storeDir, task)).toMatch(/^[0-9a-f-]{36}$/)
+    expect(creates).toBe(2)
+    expect(existsSync(lockPath)).toBe(false)
+
+    mkdirSync(lockPath)
+    writeFileSync(join(lockPath, '.holder'), 'another-install')
+    await expect(withRuntimeStoreLock(conn, host, storeDir, task, stop.signal)).rejects.toThrow(
+      'stop waiting'
+    )
+    expect(task).toHaveBeenCalledTimes(1)
+    expect(holder()).toBe('another-install')
+  })
 })

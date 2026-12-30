@@ -43,7 +43,9 @@ export type InstallLockOwnerFile = { fileName: string; token: string }
 export function tryCreateInstallLockCommand(
   host: RemoteHostPlatform,
   lockDir: string,
-  owner?: InstallLockOwnerFile
+  owner?: InstallLockOwnerFile,
+  /** POSIX: a lock with exactly `owner`'s token is ours: an earlier create took it, its answer was lost. */
+  acceptOwn = false
 ): string {
   if (!isWindowsRemoteHost(host)) {
     if (isLocalInstallOwner(owner)) {
@@ -64,6 +66,7 @@ export function tryCreateInstallLockCommand(
       posixWriteBootIdentity(lockDir, 'current_boot_id'),
       ...posixWriteOwner(lockDir, owner),
       'echo OK;',
+      ...(acceptOwn ? posixAcceptOwn(lockDir, owner) : []),
       'else echo BUSY; fi'
     ].join(' ')
   }
@@ -310,8 +313,19 @@ function posixWriteOwner(lockDir: string, owner?: InstallLockOwnerFile): string[
   if (!owner) {
     return []
   }
-  const ownerPath = `${lockDir.replace(/\/+$/u, '')}/${owner.fileName}`
-  return [`printf %s ${quotePosixShell(owner.token)} > ${quotePosixShell(ownerPath)};`]
+  return [`printf %s ${quotePosixShell(owner.token)} > ${posixOwnerPath(lockDir, owner)};`]
+}
+
+function posixAcceptOwn(lockDir: string, owner?: InstallLockOwnerFile): string[] {
+  if (!owner) {
+    return []
+  }
+  const current = `"$(cat ${posixOwnerPath(lockDir, owner)} 2>/dev/null)"`
+  return [`elif [ ${current} = ${quotePosixShell(owner.token)} ]; then echo OK;`]
+}
+
+function posixOwnerPath(lockDir: string, owner: InstallLockOwnerFile): string {
+  return quotePosixShell(`${lockDir.replace(/\/+$/u, '')}/${owner.fileName}`)
 }
 
 function windowsWriteOwner(owner?: InstallLockOwnerFile): string {

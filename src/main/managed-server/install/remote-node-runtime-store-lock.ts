@@ -84,6 +84,22 @@ async function releaseRuntimeStoreLock(
   })
 }
 
+/** A failed create may have taken the lock before its answer was lost. */
+async function releaseUnansweredStoreLock(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  storeDir: string,
+  owner: InstallLockOwnerFile
+): Promise<void> {
+  if (conn.cleanupTransport) {
+    return releaseRuntimeStoreLock(conn, host, storeDir, owner)
+  }
+  // The Windows release doesn't check the owner, so it could remove another install's lock.
+  if (!isWindowsRemoteHost(host)) {
+    await releaseRuntimeStoreLock(conn, host, storeDir, owner).catch(() => {})
+  }
+}
+
 /** Attempt once; only stale or previous-boot locks permit takeover. */
 async function tryAcquireRuntimeStoreLock(
   conn: RemoteInstallTransport,
@@ -117,10 +133,7 @@ async function tryAcquireRuntimeStoreLock(
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
-    if (conn.cleanupTransport) {
-      // A cancelled create may have taken the lock before its answer was lost.
-      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
-    }
+    await releaseUnansweredStoreLock(conn, host, storeDir, owner)
     signal?.throwIfAborted()
     return false
   }
@@ -163,10 +176,11 @@ export async function withRuntimeStoreLock<T>(
     signal,
     lockName: RUNTIME_STORE_LOCK_NAME,
     relayGcClaim: false,
-    owner
+    owner,
+    acceptOwn: true
   }).catch(async (error) => {
-    if (conn.cleanupTransport && !isUnconfirmedSshCommandTermination(error)) {
-      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
+    if (!isUnconfirmedSshCommandTermination(error)) {
+      await releaseUnansweredStoreLock(conn, host, storeDir, owner)
     }
     throw error
   })
