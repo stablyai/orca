@@ -90,9 +90,11 @@ async function readIssueWithSignal(
       signal.throwIfAborted()
       if (isAuthError(error)) {
         await clearToken(entry.workspace.id)
+        const authFailure = new Error(LINEAR_AUTHENTICATION_ERROR)
         if (shouldThrowAuthError(workspaceId)) {
-          throw new Error(LINEAR_AUTHENTICATION_ERROR)
+          throw authFailure
         }
+        failure ??= authFailure
       } else if (!isLinearLookupMiss(error)) {
         console.warn('[linear] getIssue failed:', error)
         failure ??= error
