@@ -1,4 +1,7 @@
-import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import {
+  agentModelCatalogInputStamp,
+  withAliasEnvStamp
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
@@ -109,20 +112,23 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         cwd,
         ...(envOverrides ? { envOverrides: Object.entries(envOverrides).sort() } : {})
       },
-      inputStamp: JSON.stringify(
-        await Promise.all([
-          agentModelCatalogInputStamp({
-            command,
-            prefixArgs,
-            cwd,
-            env,
-            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
-            inspectInstallPackage: true
-          }),
-          // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
-          // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
-          piStoredCredentialProviders(accountDir)
-        ])
+      inputStamp: withAliasEnvStamp(
+        JSON.stringify(
+          await Promise.all([
+            agentModelCatalogInputStamp({
+              command,
+              prefixArgs,
+              cwd,
+              env,
+              configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+              inspectInstallPackage: true
+            }),
+            // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
+            // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
+            piStoredCredentialProviders(accountDir)
+          ])
+        ),
+        envOverrides
       ),
       run: async (
         signal?: AbortSignal,

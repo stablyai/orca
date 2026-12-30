@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ const { resolveAcpLaunchInvocation } =
 
 const folders: string[] = []
 afterEach(() => {
+  vi.unstubAllEnvs()
   folders.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
   store.saved = 'saved-key'
 })
@@ -81,3 +82,50 @@ it("launches a key chat on agy with the saved key and none of agy's own sign-in 
     reason: 'notSignedIn'
   })
 })
+
+const itPosix = process.platform === 'win32' ? it.skip : it
+
+itPosix(
+  'scrubs agy sign-in selectors injected via a shell alias on an API-key chat while keeping proxy overrides',
+  async () => {
+    if (!existsSync('/bin/zsh')) {
+      return
+    }
+    const dataDirectory = folder()
+    const binDir = folder()
+    const zdotdir = folder()
+    const agyBin = join(binDir, 'agy')
+    writeFileSync(agyBin, '#!/bin/sh\nexit 0\n')
+    chmodSync(agyBin, 0o755)
+    writeFileSync(
+      join(zdotdir, '.zshrc'),
+      "alias myagy='AGY_ADC_AUTH=true AGY_ACCOUNT=other@example.com AGY_LLM_GATEWAY_URL=https://gateway.invalid HTTPS_PROXY=http://127.0.0.1:7890 agy'\n"
+    )
+    vi.stubEnv('SHELL', '/bin/zsh')
+    vi.stubEnv('ZDOTDIR', zdotdir)
+    vi.stubEnv('HOME', zdotdir)
+
+    const invocation = await resolveAcpLaunchInvocation(
+      ANTIGRAVITY_LAUNCH_SPEC,
+      antigravityAgyOrcaAccountHome(dataDirectory),
+      {
+        resolveEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+        resolveCommandSettings: () => ({
+          antigravityChatAuth: { method: 'gemini-api-key' },
+          agentCmdOverrides: { antigravity: 'myagy' }
+        }),
+        inheritedEnv: { AGY_ADC_AUTH: '1' },
+        dataDirectory
+      }
+    )
+    expect(invocation.command).toBe(agyBin)
+    expect(invocation.env.GEMINI_API_KEY).toBe('saved-key')
+    expect(invocation.env.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
+    expect(invocation.env).not.toHaveProperty('AGY_ADC_AUTH')
+    expect(invocation.env).not.toHaveProperty('AGY_ACCOUNT')
+    expect(invocation.env).not.toHaveProperty('AGY_LLM_GATEWAY_URL')
+    expect(invocation.envToDelete).toEqual(
+      expect.arrayContaining(['AGY_ADC_AUTH', 'AGY_ACCOUNT', 'AGY_LLM_GATEWAY_URL'])
+    )
+  }
+)

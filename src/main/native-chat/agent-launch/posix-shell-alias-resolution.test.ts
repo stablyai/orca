@@ -113,6 +113,13 @@ describe('parsePosixAliasOutput', () => {
     expect(parsePosixAliasOutput("oc='unclosed\n", 'oc')).toBeNull()
   })
 
+  it('trims leading and trailing line endings linearly even with thousands of literal newlines', () => {
+    const innerNewlines = '\n'.repeat(16_000)
+    const decoded = parsePosixAliasOutput(`\r\n\nalias oc='opencode${innerNewlines}'\r\n`, 'oc')
+    expect(decoded).toBe(`opencode${innerNewlines}`)
+    expect(parsePosixAliasBody(decoded!)).toEqual({ ok: false, reason: 'unsupportedSyntax' })
+  })
+
   it('passes the alias name as a positional parameter and skips unsupported non-POSIX shells', () => {
     const zshSpec = posixAliasProbeSpec('/bin/zsh', 'oc')
     expect(zshSpec).not.toBeNull()
@@ -161,6 +168,21 @@ describe('parsePosixAliasBody', () => {
       }
     )
 
+    expect(parsePosixAliasBody('env -- FOO=bar opencode --port 4096')).toEqual({
+      ok: true,
+      program: 'opencode',
+      args: ['--port', '4096'],
+      env: { FOO: 'bar' }
+    })
+
+    // `--` after assignments is treated by `env` as the utility name, not an option terminator.
+    expect(parsePosixAliasBody('env FOO=bar -- opencode')).toEqual({
+      ok: true,
+      program: '--',
+      args: ['opencode'],
+      env: { FOO: 'bar' }
+    })
+
     expect(
       parsePosixAliasBody(
         'HTTPS_PROXY="http://user:p?a=1&b=2@127.0.0.1:7890" command -- opencode --model foo'
@@ -171,6 +193,46 @@ describe('parsePosixAliasBody', () => {
       args: ['--model', 'foo'],
       env: { HTTPS_PROXY: 'http://user:p?a=1&b=2@127.0.0.1:7890' }
     })
+  })
+
+  it('expands unquoted leading tildes in assignments, preserves quoted tildes, and rejects ~otheruser', () => {
+    expect(parsePosixAliasBody('FOO=~/config opencode', { homePath: '/Users/alice' })).toEqual({
+      ok: true,
+      program: 'opencode',
+      args: [],
+      env: { FOO: '/Users/alice/config' }
+    })
+
+    expect(parsePosixAliasBody('FOO=~ opencode', { homePath: '/Users/alice' })).toEqual({
+      ok: true,
+      program: 'opencode',
+      args: [],
+      env: { FOO: '/Users/alice' }
+    })
+
+    expect(
+      parsePosixAliasBody('FOO=\'~/config\' BAR="~/other" BAZ=\\~/escaped opencode', {
+        homePath: '/Users/alice'
+      })
+    ).toEqual({
+      ok: true,
+      program: 'opencode',
+      args: [],
+      env: { FOO: '~/config', BAR: '~/other', BAZ: '~/escaped' }
+    })
+
+    expect(
+      parsePosixAliasBody('PATH=~/bin:~/local/bin opencode', { homePath: '/Users/alice' })
+    ).toEqual({
+      ok: true,
+      program: 'opencode',
+      args: [],
+      env: { PATH: '/Users/alice/bin:/Users/alice/local/bin' }
+    })
+
+    expect(parsePosixAliasBody('FOO=~other/config opencode', { homePath: '/Users/alice' })).toEqual(
+      { ok: false, reason: 'unsupportedSyntax' }
+    )
   })
 
   it('rejects unsupported shell metacharacters, expansions, and missing targets cleanly', () => {
@@ -208,9 +270,9 @@ describe('parsePosixAliasBody', () => {
 })
 
 describe('resolvePosixShellAliasAsync', () => {
-  it('resolves chained aliases with outer env override precedence and inner-before-outer args', async () => {
+  it('resolves chained aliases with left-to-right (inner-wins) env precedence and inner-before-outer args', async () => {
     const aliases: Record<string, string> = {
-      myoc: 'HTTPS_PROXY=http://127.0.0.1:9999 oc --debug',
+      myoc: 'HTTPS_PROXY=http://127.0.0.1:9999 EXTRA=1 oc --debug',
       oc: 'HTTPS_PROXY=http://127.0.0.1:7890 HTTP_PROXY=http://127.0.0.1:7890 opencode --port 4096'
     }
     const result = await resolvePosixShellAliasAsync('myoc', {
@@ -224,9 +286,23 @@ describe('resolvePosixShellAliasAsync', () => {
       program: 'opencode',
       prefixArgs: ['--port', '4096', '--debug'],
       envOverrides: {
-        HTTPS_PROXY: 'http://127.0.0.1:9999',
+        HTTPS_PROXY: 'http://127.0.0.1:7890',
+        EXTRA: '1',
         HTTP_PROXY: 'http://127.0.0.1:7890'
       }
+    })
+  })
+
+  it('rejects `env FOO=bar -- opencode` as missing `--` rather than stripping `--`', async () => {
+    const result = await resolvePosixShellAliasAsync('badenv', {
+      resolveExecutable: async (program) =>
+        program === 'opencode' ? '/opt/homebrew/bin/opencode' : null,
+      lookupAlias: async (name) => (name === 'badenv' ? 'env FOO=bar -- opencode' : null)
+    })
+    expect(result).toEqual({
+      status: 'targetNotFound',
+      alias: 'badenv',
+      targetProgram: '--'
     })
   })
 

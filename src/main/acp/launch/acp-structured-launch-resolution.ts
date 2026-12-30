@@ -70,6 +70,45 @@ export const resolveAcpLaunchInvocation = (
     deps.operation
   )
 
+type AcpLaunchEnvironmentInputs = {
+  base: Readonly<Record<string, string>>
+  launchEnv: Readonly<Record<string, string>> | undefined
+  accountHome: AgentSessionAccountHome
+  baseSpec: contract.AcpLaunchSpec
+  spec: contract.AcpLaunchSpec
+  inherited: NodeJS.ProcessEnv
+  auth: ReturnType<typeof launchAntigravityChatAuth>
+  operation: AcpLaunchInvocationDeps['operation']
+}
+
+async function buildAcpLaunchEnvironment(
+  inputs: AcpLaunchEnvironmentInputs,
+  aliasEnv?: Readonly<Record<string, string>>
+) {
+  const { base, launchEnv, accountHome, baseSpec, spec, inherited, auth, operation } = inputs
+  const merged = overlayEnvironmentVariables(
+    overlayEnvironmentVariables(base, launchEnv, process.platform),
+    aliasEnv,
+    process.platform
+  )
+  // Pinned account home must outrank alias env so an alias cannot redirect a chat to another account.
+  const env: Record<string, string> = baseSpec.account.environment(accountHome, merged)
+  inheritWindowsDiscoveryPath(base, env)
+  const scrubbed = spec.scrubEnvironment?.(env, inherited, auth, launchEnv) ?? []
+  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
+  if (auth) {
+    assertStructuredAgentResolutionCurrent(operation)
+  }
+  const resolved = overlayLaunchEnvironment(
+    { env, envToDelete: scrubbed },
+    process.platform,
+    authEnv,
+    spec.env
+  )
+  inheritWindowsDiscoveryPath(env, resolved.env)
+  return resolved
+}
+
 async function readAcpLaunchInvocation(
   agentSpec: contract.AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
@@ -80,11 +119,6 @@ async function readAcpLaunchInvocation(
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
   const launchEnv = deps.resolveLaunchEnv?.(baseSpec.agent)
-  const env: Record<string, string> = baseSpec.account.environment(
-    accountHome,
-    overlayEnvironmentVariables(base, launchEnv, process.platform)
-  )
-  inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
   const builtInAgent = isTuiAgent(baseSpec.agent) ? baseSpec.agent : null
   const settingsKey =
@@ -97,19 +131,17 @@ async function readAcpLaunchInvocation(
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const scrubbed =
-    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth, launchEnv) ?? []
-  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
-  if (auth) {
-    assertStructuredAgentResolutionCurrent(deps.operation)
+  const envInputs: AcpLaunchEnvironmentInputs = {
+    base,
+    launchEnv,
+    accountHome,
+    baseSpec,
+    spec,
+    inherited: deps.inheritedEnv ?? process.env,
+    auth,
+    operation: deps.operation
   }
-  const resolved = overlayLaunchEnvironment(
-    { env, envToDelete: scrubbed },
-    process.platform,
-    authEnv,
-    spec.env
-  )
-  inheritWindowsDiscoveryPath(env, resolved.env)
+  const resolved = await buildAcpLaunchEnvironment(envInputs)
   const kept =
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
@@ -128,17 +160,8 @@ async function readAcpLaunchInvocation(
   }
   assertStructuredAgentResolutionCurrent(deps.operation)
   const effectiveEnv = invocation.envOverrides
-    ? overlayLaunchEnvironment(
-        { env, envToDelete: scrubbed },
-        process.platform,
-        invocation.envOverrides,
-        authEnv,
-        spec.env
-      )
+    ? await buildAcpLaunchEnvironment(envInputs, invocation.envOverrides)
     : resolved
-  if (invocation.envOverrides) {
-    inheritWindowsDiscoveryPath(env, effectiveEnv.env)
-  }
   const defaultEnv = isTuiAgent(spec.agent)
     ? commandSettings?.agentDefaultEnv?.[spec.agent]
     : undefined

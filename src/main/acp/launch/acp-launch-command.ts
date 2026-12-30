@@ -251,7 +251,13 @@ export async function acpHostBackendInput(
       resolvedCommand = resolved.command
       prefixArgs = resolved.prefixArgs
       if (resolved.envOverrides) {
-        Object.assign(env, resolved.envOverrides, backend.spec.env)
+        Object.assign(env, resolved.envOverrides)
+        for (const key of backend.spec.scrubEnvironment?.(env, inherited) ?? []) {
+          if (!envToDelete.includes(key)) {
+            envToDelete.push(key)
+          }
+        }
+        Object.assign(env, backend.spec.env)
       }
     } catch (error) {
       if (!isAgentSessionPreSpawnError(error)) {

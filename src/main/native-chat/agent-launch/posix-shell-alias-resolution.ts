@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { posix } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { PromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
@@ -322,13 +323,13 @@ async function resolveAliasChainStep(
       ? { status: 'notFound' }
       : { status: 'targetNotFound', alias: state.initialAlias, targetProgram: state.currentName }
   }
-  const parsed = parsePosixAliasBody(rawBody)
+  const parsed = parsePosixAliasBody(rawBody, { homePath: options.env?.HOME || homedir() })
   if (!parsed.ok) {
     return { status: 'unsupportedSyntax', alias: state.initialAlias }
   }
   const nextPrefixArgs = [...parsed.args, ...state.prefixArgs]
-  // Outer alias assignments take precedence over inner chained alias defaults.
-  const nextEnv = parsed.env ? { ...parsed.env, ...state.envOverrides } : state.envOverrides
+  // POSIX alias expansion is textual left-to-right, so inner assignments override outer ones.
+  const nextEnv = parsed.env ? { ...state.envOverrides, ...parsed.env } : state.envOverrides
   const resolvedCommand = await options.resolveExecutable(parsed.program, nextEnv?.PATH)
   options.signal?.throwIfAborted()
   if (resolvedCommand) {

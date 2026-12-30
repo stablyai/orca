@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { tokenizeCustomCommandTemplate } from '#shared/source-control/ai/generation/commit-message-prompt'
 
 const POSIX_ALIAS_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.+:@-]*$/
@@ -163,12 +164,24 @@ function unquotePosixShellWord(encoded: string): string | null {
   return result
 }
 
+function trimLineEndings(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && (value[start] === '\n' || value[start] === '\r')) {
+    start += 1
+  }
+  while (end > start && (value[end - 1] === '\n' || value[end - 1] === '\r')) {
+    end -= 1
+  }
+  return value.slice(start, end)
+}
+
 /** Decode a single `alias` output line (`alias oc='...'` or `oc='...'` or `oc=opencode`). */
 export function parsePosixAliasOutput(rawOutput: string, aliasName: string): string | null {
   if (!isPosixAliasNameCandidate(aliasName)) {
     return null
   }
-  const line = rawOutput.replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, '')
+  const line = trimLineEndings(rawOutput)
   if (!line) {
     return null
   }
@@ -212,16 +225,16 @@ function unwrapCommandAndEnvPrefixes(
     }
     if (head === 'env' || head === '/usr/bin/env') {
       let peek = cursor + 1
-      const envEntries: string[] = []
-      while (peek < tokens.length && ENV_ASSIGNMENT_PREFIX.test(tokens[peek])) {
-        envEntries.push(tokens[peek])
-        peek += 1
-      }
       if (peek < tokens.length && tokens[peek] === '--') {
         peek += 1
       } else if (peek < tokens.length && tokens[peek].startsWith('-')) {
         // Leave flagged `env` (e.g. `env -u VAR ...`) intact so spawn runs `/usr/bin/env` verbatim.
         break
+      }
+      const envEntries: string[] = []
+      while (peek < tokens.length && ENV_ASSIGNMENT_PREFIX.test(tokens[peek])) {
+        envEntries.push(tokens[peek])
+        peek += 1
       }
       for (const entry of envEntries) {
         recordEnvAssignment(assignments, entry)
@@ -234,13 +247,95 @@ function unwrapCommandAndEnvPrefixes(
   return { ok: true, cursor }
 }
 
+function expandUnquotedTildePrefix(
+  rawValue: string,
+  index: number,
+  homePath: string
+): { kind: 'expanded'; value: string } | { kind: 'literal' } | { kind: 'unsupported' } {
+  let end = index + 1
+  while (end < rawValue.length && rawValue[end] !== '/' && rawValue[end] !== ':') {
+    end += 1
+  }
+  const suffix = rawValue.slice(index + 1, end)
+  if (suffix.includes("'") || suffix.includes('"') || suffix.includes('\\')) {
+    return { kind: 'literal' }
+  }
+  if (suffix.length > 0) {
+    return { kind: 'unsupported' }
+  }
+  if (rawValue[end] === '/') {
+    const root = homePath === '/' ? '' : homePath.replace(/\/+$/, '')
+    return { kind: 'expanded', value: root }
+  }
+  return { kind: 'expanded', value: homePath }
+}
+
+function expandAssignmentValueTildes(
+  rawValue: string,
+  decodedValue: string,
+  homePath: string
+): { ok: true; value: string } | { ok: false; reason: 'unsupportedSyntax' } {
+  if (!rawValue.includes('~')) {
+    return { ok: true, value: decodedValue }
+  }
+  let result = ''
+  let atTildeBoundary = true
+  let i = 0
+  while (i < rawValue.length) {
+    const ch = rawValue[i]
+    if (atTildeBoundary && ch === '~') {
+      const expanded = expandUnquotedTildePrefix(rawValue, i, homePath)
+      if (expanded.kind === 'unsupported') {
+        return { ok: false, reason: 'unsupportedSyntax' }
+      }
+      result += expanded.kind === 'expanded' ? expanded.value : ch
+      atTildeBoundary = false
+      i += 1
+      continue
+    }
+    if (ch === "'") {
+      const close = rawValue.indexOf("'", i + 1)
+      if (close === -1) {
+        return { ok: false, reason: 'unsupportedSyntax' }
+      }
+      result += rawValue.slice(i + 1, close)
+      atTildeBoundary = false
+      i = close + 1
+      continue
+    }
+    if (ch === '"') {
+      const decoded = decodeDoubleQuotedSegment(rawValue, i + 1)
+      if (!decoded) {
+        return { ok: false, reason: 'unsupportedSyntax' }
+      }
+      result += decoded.value
+      atTildeBoundary = false
+      i = decoded.next
+      continue
+    }
+    if (ch === '\\' && i + 1 < rawValue.length) {
+      result += rawValue[i + 1]
+      atTildeBoundary = false
+      i += 2
+      continue
+    }
+    result += ch
+    atTildeBoundary = ch === ':'
+    i += 1
+  }
+  return { ok: true, value: result }
+}
+
 /** Decompose an alias body into `[envVars] <program> [args...]`, refusing unsafe shell syntax. */
-export function parsePosixAliasBody(body: string): ParsedPosixAliasBody {
+export function parsePosixAliasBody(
+  body: string,
+  options?: { homePath?: string }
+): ParsedPosixAliasBody {
   const trimmed = body.trim()
   if (!trimmed) {
     return { ok: false, reason: 'empty' }
   }
-  if (/[\0\r\n]/.test(trimmed)) {
+  if (/[\0\r\n]/.test(body)) {
     return { ok: false, reason: 'unsupportedSyntax' }
   }
   const tokenized = tokenizeCustomCommandTemplate(trimmed, 'escape')
@@ -252,15 +347,31 @@ export function parsePosixAliasBody(body: string): ParsedPosixAliasBody {
   ) {
     return { ok: false, reason: 'unsupportedSyntax' }
   }
+  const homePath = options?.homePath || homedir()
   const { tokens, spans } = tokenized
   const assignments = new Map<string, string>()
   let cursor = 0
   while (cursor < tokens.length) {
     const span = spans[cursor]
-    if (!span || !ENV_ASSIGNMENT_PREFIX.test(trimmed.slice(span.start, span.end))) {
+    if (!span) {
       break
     }
-    recordEnvAssignment(assignments, tokens[cursor])
+    const rawToken = trimmed.slice(span.start, span.end)
+    if (!ENV_ASSIGNMENT_PREFIX.test(rawToken)) {
+      break
+    }
+    const equals = rawToken.indexOf('=')
+    const expanded = expandAssignmentValueTildes(
+      rawToken.slice(equals + 1),
+      tokens[cursor].slice(equals + 1),
+      homePath
+    )
+    if (!expanded.ok) {
+      return expanded
+    }
+    const name = rawToken.slice(0, equals)
+    assignments.delete(name)
+    assignments.set(name, expanded.value)
     cursor += 1
   }
   const unwrapped = unwrapCommandAndEnvPrefixes(tokens, cursor, assignments)

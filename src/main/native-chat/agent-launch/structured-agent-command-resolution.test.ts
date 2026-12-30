@@ -19,15 +19,22 @@ vi.mock('node:fs/promises', async () => {
 
 import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { providerDiagnosticOf } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import { createAcpModelCatalogProbe } from '../../acp/discovery/acp-model-catalog-probe'
 import { resolveAcpLaunchInvocation } from '../../acp/launch/acp-structured-launch-resolution'
+import { claudeNamingInvocation } from '../../claude/conversation-naming/claude-naming-invocation'
 import {
   claudeChildEnv,
   resolveClaudeChildEnvSources
 } from '../../claude/structured/launch/claude-structured-child-env'
 import { resolveCodexStructuredInvocation } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { resolveMuseMspInvocation } from '../../muse/msp/msp-launch'
+import { createMuseMspModelCatalogProbe } from '../../muse/msp/msp-model-catalog'
 import { resolvePiRpcInvocation } from '../../pi/rpc/launch/rpc-launch-resolution'
+import { createPiModelCatalogProbe } from '../../pi/rpc/options/rpc-model-catalog-probe'
+import { structuredAgentAccountLaunchContext } from '../../runtime/agent-session/launch/structured-agent-account-launch-env'
+import { resolveZcodeAppServer } from '../../zcode/structured/launch/zcode-app-server-launch'
 import { resolveZcodeRuntime } from '../../zcode/structured/launch/zcode-runtime-resolution'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -313,6 +320,238 @@ describe('resolveStructuredAgentCommandAsync', () => {
         "Shell alias 'piped_oc' uses shell syntax Orca cannot run directly"
       )
       await expectRefusal('missing_cmd', "'missing_cmd' isn't a program Orca can find")
+    }
+  )
+
+  itPosix(
+    'keeps pinned ACP account home above alias env overrides while preserving proxy vars',
+    async () => {
+      if (!existsSync('/bin/zsh')) {
+        return
+      }
+      const binDir = createTempDir()
+      const zdotdir = createTempDir()
+      const geminiBin = writeExecutable(binDir, 'gemini')
+      writeFileSync(
+        join(zdotdir, '.zshrc'),
+        "alias gm='GEMINI_CLI_HOME=/profiles/b HTTPS_PROXY=http://127.0.0.1:7890 gemini'\n"
+      )
+      vi.stubEnv('SHELL', '/bin/zsh')
+      vi.stubEnv('ZDOTDIR', zdotdir)
+      vi.stubEnv('HOME', zdotdir)
+
+      const geminiSpec = acpLaunchSpecFor('gemini')!
+      const invocation = await resolveAcpLaunchInvocation(
+        geminiSpec,
+        { variable: 'GEMINI_CLI_HOME', path: '/profiles/a' },
+        {
+          resolveEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+          resolveCommandSettings: () => ({ agentCmdOverrides: { gemini: 'gm' } }),
+          dataDirectory: zdotdir
+        }
+      )
+      expect(invocation.command).toBe(geminiBin)
+      expect(invocation.env.GEMINI_CLI_HOME).toBe('/profiles/a')
+      expect(invocation.env.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
+    }
+  )
+
+  itPosix(
+    'invalidates ACP, Pi, and Muse catalog input stamps when an alias HTTPS_PROXY changes',
+    async () => {
+      if (!existsSync('/bin/zsh')) {
+        return
+      }
+      const binDir = createTempDir()
+      const zdotdir = createTempDir()
+      writeExecutable(binDir, 'opencode')
+      writeExecutable(binDir, 'pi')
+      writeExecutable(binDir, 'muse')
+      vi.stubEnv('SHELL', '/bin/zsh')
+      vi.stubEnv('ZDOTDIR', zdotdir)
+      vi.stubEnv('HOME', zdotdir)
+
+      const writeAliases = (proxyPort: number) =>
+        writeFileSync(
+          join(zdotdir, '.zshrc'),
+          [
+            `alias oc='HTTPS_PROXY=http://127.0.0.1:${proxyPort} opencode'`,
+            `alias mypi='HTTPS_PROXY=http://127.0.0.1:${proxyPort} pi'`,
+            `alias mymuse='HTTPS_PROXY=http://127.0.0.1:${proxyPort} muse'`
+          ].join('\n')
+        )
+
+      const openCodeSpec = acpLaunchSpecFor('opencode')!
+      const acpProbe = createAcpModelCatalogProbe(openCodeSpec, {
+        resolveEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+        resolveCommandSettings: () => ({ agentCmdOverrides: { opencode: 'oc' } }),
+        homePath: zdotdir,
+        dataDirectory: zdotdir
+      })
+      const piProbe = createPiModelCatalogProbe({
+        resolveEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+        resolveCommandSettings: () => ({ agentCmdOverrides: { pi: 'mypi' } }),
+        homePath: zdotdir
+      })
+      const museProbe = createMuseMspModelCatalogProbe({
+        resolveEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+        resolveCommandSettings: () => ({ agentCmdOverrides: { muse: 'mymuse' } }),
+        homePath: zdotdir
+      })
+
+      writeAliases(7890)
+      const acpFirst = await acpProbe.resolve!(
+        { kind: 'opencode', locator: { kind: 'unmanaged' } },
+        zdotdir,
+        'recover'
+      )
+      const piFirst = await piProbe.resolve!(
+        { variable: 'PI_CODING_AGENT_DIR', path: join(zdotdir, '.pi') },
+        zdotdir,
+        'recover'
+      )
+      const museFirst = await museProbe.resolve!(
+        { variable: 'XDG_DATA_HOME', path: join(zdotdir, '.muse') },
+        zdotdir,
+        'recover'
+      )
+
+      writeAliases(7891)
+      const acpSecond = await acpProbe.resolve!(
+        { kind: 'opencode', locator: { kind: 'unmanaged' } },
+        zdotdir,
+        'recover'
+      )
+      const piSecond = await piProbe.resolve!(
+        { variable: 'PI_CODING_AGENT_DIR', path: join(zdotdir, '.pi') },
+        zdotdir,
+        'recover'
+      )
+      const museSecond = await museProbe.resolve!(
+        { variable: 'XDG_DATA_HOME', path: join(zdotdir, '.muse') },
+        zdotdir,
+        'recover'
+      )
+
+      expect(acpSecond.inputStamp).not.toBe(acpFirst.inputStamp)
+      if (acpFirst.alternateInputStamp || acpSecond.alternateInputStamp) {
+        expect(acpSecond.alternateInputStamp).not.toBe(acpFirst.alternateInputStamp)
+      }
+      expect(piSecond.inputStamp).not.toBe(piFirst.inputStamp)
+      expect(museSecond.inputStamp).not.toBe(museFirst.inputStamp)
+    }
+  )
+
+  itPosix('resolves an aliased Claude command for transcript naming snapshots', async () => {
+    if (!existsSync('/bin/zsh')) {
+      return
+    }
+    const binDir = createTempDir()
+    const zdotdir = createTempDir()
+    const claudeBin = writeExecutable(binDir, 'claude')
+    writeFileSync(join(zdotdir, '.zshrc'), "alias cc='HTTPS_PROXY=http://127.0.0.1:7890 claude'\n")
+    vi.stubEnv('SHELL', '/bin/zsh')
+    vi.stubEnv('ZDOTDIR', zdotdir)
+    vi.stubEnv('HOME', zdotdir)
+
+    const record = {
+      ...agentSessionRecordFixture(),
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(zdotdir, '.claude') }
+    }
+    const getInputs = claudeNamingInvocation(
+      {
+        store: {
+          selectWritableRecord: () => ({ kind: 'writable', record }),
+          requireWritableRecord: () => record,
+          pinLaunchDirectory: async () => record
+        },
+        resolveWorkspacePath: async () => zdotdir,
+        resolveBaseEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+        resolveAgentEnvironment: async () => ({ PATH: binDir, HOME: zdotdir }),
+        resolveCommandSettings: () => ({ agentCmdOverrides: { claude: 'cc' } })
+      },
+      () => []
+    )
+    const naming = await getInputs(record)
+    expect(naming.command).toBe(claudeBin)
+    expect(naming.env.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
+  })
+
+  itPosix(
+    'returns alias OPENCODE_CONFIG in structuredAgentAccountLaunchContext while keeping pinned account home',
+    async () => {
+      if (!existsSync('/bin/zsh')) {
+        return
+      }
+      const binDir = createTempDir()
+      const zdotdir = createTempDir()
+      writeExecutable(binDir, 'opencode')
+      writeFileSync(
+        join(zdotdir, '.zshrc'),
+        "alias oc='OPENCODE_CONFIG=/custom/opencode.json GEMINI_CLI_HOME=/profiles/b opencode'\n"
+      )
+      vi.stubEnv('SHELL', '/bin/zsh')
+      vi.stubEnv('ZDOTDIR', zdotdir)
+      vi.stubEnv('HOME', zdotdir)
+      vi.stubEnv('PATH', binDir)
+
+      const context = await structuredAgentAccountLaunchContext('opencode', {
+        parts: {
+          host: {
+            requireStore: () => ({
+              getSettings: () => ({
+                agentCmdOverrides: { opencode: 'oc' },
+                agentDefaultEnv: {},
+                nativeChatInheritShellEnvironment: false,
+                nativeChatShellEnvironmentVariables: [],
+                httpProxyUrl: '',
+                httpProxyBypassRules: ''
+              })
+            })
+          },
+          chatHost: {
+            resolveStructuredAgentAccountHome: async () => ({
+              variable: 'GEMINI_CLI_HOME',
+              path: '/profiles/a'
+            })
+          }
+        }
+      })
+      expect(context?.env?.OPENCODE_CONFIG).toBe('/custom/opencode.json')
+      expect(context?.env?.GEMINI_CLI_HOME).toBe('/profiles/a')
+    }
+  )
+
+  itPosix(
+    'applies alias ZCODE_PERSONAL_PROVIDER_CONFIG_FILE before ZCode account preparation',
+    async () => {
+      if (!existsSync('/bin/zsh')) {
+        return
+      }
+      const binDir = createTempDir()
+      const zdotdir = createTempDir()
+      const zcodeBin = writeExecutable(binDir, 'zcode')
+      const builtinPath = join(zdotdir, 'zcode-builtin.json')
+      writeFileSync(builtinPath, JSON.stringify({ revision: 1 }))
+      writeFileSync(
+        join(zdotdir, '.zshrc'),
+        "alias myzc='ZCODE_PERSONAL_PROVIDER_CONFIG_FILE=/custom/provider_config.json HTTPS_PROXY=http://127.0.0.1:7890 zcode'\n"
+      )
+      vi.stubEnv('SHELL', '/bin/zsh')
+      vi.stubEnv('ZDOTDIR', zdotdir)
+      vi.stubEnv('HOME', zdotdir)
+
+      const appServer = await resolveZcodeAppServer(
+        { PATH: binDir, HOME: zdotdir },
+        {
+          agentCmdOverrides: { zcode: 'myzc' },
+          agentDefaultEnv: { zcode: { ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinPath } }
+        }
+      )
+      expect(appServer.command).toBe(zcodeBin)
+      expect(appServer.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE).toBe('/custom/provider_config.json')
+      expect(appServer.env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE).toBe(builtinPath)
+      expect(appServer.env.HTTPS_PROXY).toBe('http://127.0.0.1:7890')
     }
   )
 })

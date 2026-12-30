@@ -23,8 +23,8 @@ export async function resolveZcodeAppServer(
   settings: StructuredAgentCommandSettings
 ) {
   const runtime = await resolveZcodeRuntime(baseEnv, settings)
-  const prepared = await prepareZcodeAccount(baseEnv, runtime, settings)
   const env = { ...baseEnv, ...runtime.extraEnv }
+  const prepared = await prepareZcodeAccount(env, runtime, settings)
   // Remove from both overlays: even the legacy ZCODE_SESSION_DB can override a scratch DB.
   const envToDelete: string[] = []
   for (const key of new Set([...Object.keys(process.env), ...Object.keys(env)])) {

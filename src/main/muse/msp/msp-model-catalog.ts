@@ -22,7 +22,10 @@ import type {
   CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import {
+  agentModelCatalogInputStamp,
+  withAliasEnvStamp
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import {
   AtRestCommandCatalog,
@@ -170,14 +173,17 @@ export function createMuseMspModelCatalogProbe(
         cwd,
         ...(envOverrides ? { envOverrides: Object.entries(envOverrides).sort() } : {})
       },
-      inputStamp: `${status.stampPrefix}${JSON.stringify(
-        await agentModelCatalogInputStamp({
-          command,
-          prefixArgs,
-          cwd,
-          env,
-          configFiles: [join(configDir, 'settings.json')]
-        })
+      inputStamp: `${status.stampPrefix}${withAliasEnvStamp(
+        JSON.stringify(
+          await agentModelCatalogInputStamp({
+            command,
+            prefixArgs,
+            cwd,
+            env,
+            configFiles: [join(configDir, 'settings.json')]
+          })
+        ),
+        envOverrides
       )}`,
       run: async (
         signal?: AbortSignal,

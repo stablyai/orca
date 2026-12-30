@@ -16,6 +16,7 @@ import type {
   CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import { withAliasEnvStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
@@ -122,8 +123,10 @@ export function createAcpModelCatalogProbe(
           ? { envOverrides: Object.entries(resolved.envOverrides).sort() }
           : {})
       },
-      inputStamp: prefix + stamp.inputStamp,
-      alternateInputStamp: stamp.alternateInputStamp && prefix + stamp.alternateInputStamp,
+      inputStamp: prefix + withAliasEnvStamp(stamp.inputStamp, resolved.envOverrides),
+      alternateInputStamp:
+        stamp.alternateInputStamp &&
+        prefix + withAliasEnvStamp(stamp.alternateInputStamp, resolved.envOverrides),
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
