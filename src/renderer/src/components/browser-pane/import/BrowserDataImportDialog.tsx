@@ -63,9 +63,7 @@ function focusStep(dialog: HTMLElement): void {
     dialog.querySelector<HTMLElement>('[data-import-focus]:not(:disabled)') ??
     dialog.querySelector<HTMLElement>('[data-slot="dialog-title"]')
   target?.focus({ preventScroll: true })
-  if (target?.hasAttribute('data-import-row')) {
-    target.scrollIntoView({ block: 'nearest' })
-  }
+  target?.closest('[data-import-row]')?.scrollIntoView({ block: 'nearest' })
 }
 
 const STEP_EASING = 'cubic-bezier(.23,1,.32,1)'
