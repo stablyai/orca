@@ -41,6 +41,7 @@ it.each([1, 2, 5, 12, REPORT.length - 1])(
 it.each([
   ['a status report whose start the app never saw', `${REPORT}text`, 12, false],
   ['one with another report behind it', `${REPORT}text${REPORT}`, 12, false],
+  ['a query with a report behind it', `\x1b[ctext${REPORT}`, 1, false],
   ['a color', '\x1b[31mtext', 3, true],
   ['a color, right after its first character', '\x1b[31mtext', 1, false],
   ['a clipboard write that starts like a report', '\x1b]99;x\x07text', 4, true]
