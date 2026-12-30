@@ -9355,7 +9355,9 @@
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
-      "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
+      "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
+      "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
     },
     "automations": {
       "couldNotFinish": "完了できませんでした",

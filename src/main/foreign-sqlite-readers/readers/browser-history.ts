@@ -13,6 +13,7 @@ import type {
   BrowserHistorySqliteFormat,
   BrowserHistorySqliteReadResult
 } from '../browser-history-result'
+import type { BrowserHistorySource } from '../browser-history-source'
 import {
   createHistorySnapshot,
   isHistoryLockOrBusyError,
@@ -249,7 +250,8 @@ function queryHistoryRows(
 /** Run only in the foreign SQLite worker: browser History DBs can be tens of megabytes with WALs. */
 export function readBrowserHistorySqlite(
   dbPath: string,
-  format: BrowserHistorySqliteFormat
+  format: BrowserHistorySqliteFormat,
+  fileIdentity?: BrowserHistorySource
 ): BrowserHistorySqliteReadResult {
   try {
     if (!statSync(dbPath).isFile()) {
@@ -268,7 +270,7 @@ export function readBrowserHistorySqlite(
 
   let snapshot: { databasePath: string; cleanup: () => void } | null = null
   try {
-    snapshot = createHistorySnapshot(dbPath)
+    snapshot = createHistorySnapshot(dbPath, fileIdentity)
     const { entries, skippedCount } = normalizeImportedHistoryRows(
       queryHistoryRows(snapshot.databasePath, format)
     )

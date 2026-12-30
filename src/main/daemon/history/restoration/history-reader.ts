@@ -204,6 +204,18 @@ export class HistoryReader {
     }
   }
 
+  /** Changes whenever the saved history does. */
+  async historyVersion(sessionId: string): Promise<string> {
+    const dir = join(this.basePath, getHistorySessionDirName(sessionId))
+    const files = ['meta.json', 'checkpoint.json', 'output.log'].map((name) =>
+      stat(join(dir, name)).then(
+        ({ ino, size, mtimeMs }) => `${ino}:${size}:${mtimeMs}`,
+        (error: unknown) => (isFileMissing(error) ? 'missing' : 'unreadable')
+      )
+    )
+    return (await Promise.all(files)).join('|')
+  }
+
   private async isSessionFolderMissing(sessionId: string): Promise<boolean> {
     const dir = join(this.basePath, getHistorySessionDirName(sessionId))
     return isFileMissing(await access(dir).catch((error: unknown) => error))
