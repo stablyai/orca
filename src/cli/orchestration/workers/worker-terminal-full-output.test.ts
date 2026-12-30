@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { INHERITED_ORCA_IDENTITY_ENV_KEYS } from '../../../main/ipc/pty/host-env/inherited-orca-identity-env'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { RETRY_REQUEST_ID_GUIDANCE } from '../../../shared/orchestration/orchestration-retry-request-id'
-import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { INHERITED_ORCA_IDENTITY_ENV_KEYS } from '../../../main/pty/host-env/inherited-orca-identity-env'
+import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { RETRY_REQUEST_ID_GUIDANCE } from '#shared/orchestration/orchestration-retry-request-id'
+import type { WorkerReleaseResult } from '#shared/orchestration/workers/orchestration-worker-view-results'
+import { getRuntimeMetadataPath } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { main } from '../../index'
-import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
+import { formatWorkerRelease } from './worker-output'
 
 // Drives the real CLI entry point against a scripted runtime socket. Imports only symbols that
 // exist before the fix, so the same file runs at the base to show which cases the fix changes.
@@ -235,7 +236,7 @@ function expectStdoutBeforeStderr(log: Log): void {
   expect(firstErr).toBeGreaterThan(lastOut)
 }
 
-const releaseUnknown: WorkerReleaseReceipt = {
+const releaseUnknown: WorkerReleaseResult = {
   dispatchId: 'd1',
   state: 'release_unknown',
   processAction: 'none',
@@ -288,7 +289,7 @@ describe('worker release and keep-open returned failures', () => {
     expect(result.err).toEqual(['error: release_unknown: Release of d1 is unconfirmed.'])
   })
 
-  const settled: WorkerReleaseReceipt[] = [
+  const settled: WorkerReleaseResult[] = [
     { dispatchId: 'd1', state: 'released', processAction: 'closed_agent_terminal', archive: null },
     { dispatchId: 'd1', state: 'already_released', processAction: 'none', archive: null },
     { dispatchId: 'd1', state: 'retained', processAction: 'none', archive: null },
