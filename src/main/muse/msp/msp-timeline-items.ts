@@ -21,12 +21,15 @@ import type {
 import { safeParseMspArgs } from './msp-subagent-stream'
 import { isMspRecord, mspGoalSchema, type MspItem, type MspTurnCompleted } from './msp-protocol'
 
-export function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'completed' {
+export function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'completed' | 'skipped' {
   if (raw === 'inProgress' || raw === 'in_progress') {
     return 'in_progress'
   }
-  if (raw === 'completed' || raw === 'cancelled') {
+  if (raw === 'completed') {
     return 'completed'
+  }
+  if (raw === 'cancelled') {
+    return 'skipped'
   }
   return 'pending'
 }
