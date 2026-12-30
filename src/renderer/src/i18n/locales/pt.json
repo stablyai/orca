@@ -24647,6 +24647,7 @@
         "close": "Fechar",
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
+        "dismiss": "Descartar",
         "dismissAll": "Descartar tudo",
         "retry": "Tentar novamente",
         "stateStopped": "Parado",
@@ -31480,7 +31481,11 @@
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots e modelos",
-    "countMore": "mais {{count}}"
+    "countMore": "mais {{count}}",
+    "showFewer": "Mostrar menos",
+    "jumpTo": "Ir para",
+    "runsOn": "Funciona com",
+    "botOwnSettings": "O modelo e o raciocínio são definidos nas configurações de cada bot."
   },
   "wslMove": {
     "leftOut": {
@@ -35779,6 +35784,12 @@
       "sessionRefused": "\"{{automation}}\" não pôde começar.",
       "askedYou": "{{bot}} perguntou a você",
       "accessAsked": "{{person}} pediu para usar {{bot}}",
+      "answerNotSent": "A resposta de {{bot}} não chegou ao {{app}}",
+      "answerRefused": "{{app}} a recusou. A resposta está no Orca.",
+      "answerLate": "{{app}} ainda não a aceita. O Orca continuará tentando por um dia.",
+      "answerTooOld": "{{app}} não a aceitou em um dia. A resposta está no Orca.",
+      "answerMayMiss": "Parte da resposta de {{bot}} pode estar faltando no {{app}}",
+      "answerUnsure": "{{app}} não confirmou esta parte:",
       "webhookNeedsLook": "O webhook de {{bot}} precisa de atenção",
       "webhookRefusals": "\"{{automation}}\" recusou {{refused}} chamadas nos últimos 10 minutos. Se você não as espera, pause-a.",
       "webhookHourlyCap": "\"{{automation}}\" atingiu o limite de {{limit}} execuções por hora; as demais chamadas aguardam. Para interrompê-las, pause-a.",
@@ -36498,7 +36509,16 @@
       "removeConfirm": "Remover",
       "removeFailed": "Não foi possível remover {{app}}.",
       "through": "Pelo plugin {{plugin}}",
-      "removeAction": "Remover {{app}}…"
+      "removeAction": "Remover {{app}}…",
+      "notRunning": "O plugin {{plugin}} não está em execução.",
+      "loginRejected": "{{service}} não aceitou esse login.",
+      "otherAccount": "Esse login pertence a outra conta.",
+      "signedOut": "{{app}} desconectou {{name}}. Reconecte para continuar.",
+      "blocked": "{{app}} não permite o acesso de {{name}}.",
+      "loginLost": "O login salvo não existe mais. Reconecte para continuar.",
+      "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Se você configurar novamente, todos terão de ser informados de novo, para cada agente deste computador.",
+      "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar.",
+      "says": "{{app}} diz: {{text}}"
     },
     "lark": {
       "setup": {
