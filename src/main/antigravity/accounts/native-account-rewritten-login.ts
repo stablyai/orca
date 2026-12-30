@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   resolveCredentialEmail,
+  resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from '../credentials/native-credential-codec'
 import type { AntigravityLoginResolver } from './native-account-state'
@@ -115,4 +116,63 @@ export async function saveAntigravityLogin(
     applied.finish()
     return { vault: latest, current, savedId: keptId ?? null }
   })
+}
+
+type SavedRow = AntigravityAccountVault['accounts'][number]
+
+export function privateLoginRow(
+  vault: AntigravityAccountVault,
+  login: AntigravityNativeCredential,
+  requested?: SavedRow
+): SavedRow | null {
+  const { authMethod, contents: credentials } = login
+  const subject = login.identity?.subject ?? null
+  const email = login.identity?.email ?? resolveCredentialEmail(login)
+  const matches = (row: SavedRow) =>
+    row.authMethod === authMethod &&
+    (subject && row.subject
+      ? row.subject === subject
+      : !!email && email.toLowerCase() === resolveStoredAntigravityEmail(row)?.toLowerCase())
+
+  let row: SavedRow | undefined
+  if (requested) {
+    const current = vault.accounts.find(({ id }) => id === requested.id)
+    if (!current || current.credentials !== requested.credentials) {
+      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+    }
+    if (current.subject || resolveStoredAntigravityEmail(current)) {
+      if (!matches(current)) {
+        return null
+      }
+      row = current
+    }
+  } else {
+    const candidates = vault.accounts.filter(matches)
+    const byId = candidates.filter((candidate) => subject && candidate.subject === subject)
+    const matching = byId.length ? byId : candidates
+    if (matching.length === 1) {
+      row = matching[0]
+    }
+  }
+
+  const now = Date.now()
+  if (!row) {
+    row = {
+      id: randomUUID(),
+      email,
+      subject,
+      authMethod,
+      credentials,
+      createdAt: now,
+      updatedAt: now
+    }
+    vault.accounts.push(row)
+  } else {
+    row.credentials = credentials
+    row.email = email ?? row.email
+    row.subject = subject ?? row.subject
+    row.updatedAt = Math.max(now, row.updatedAt + 1)
+    delete row.signedOutAt
+  }
+  return row
 }
