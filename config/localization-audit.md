@@ -60,8 +60,7 @@ It never edits target catalogs: missing values remain absent and use the existin
 runtime English fallback. Existing placeholder mismatches fail validation until
 a localization PR fixes or retires the target entry.
 
-Regenerate the runtime-required English subset after changing `en.json` or an
-inline default:
+Regenerate the runtime-required English subset when a check asks for it:
 
 ```sh
 pnpm run sync:localization-runtime-catalog
