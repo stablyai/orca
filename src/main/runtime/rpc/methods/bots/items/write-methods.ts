@@ -6,7 +6,7 @@ import {
   BotItemsDone,
   BotItemsLink,
   BotItemsSet
-} from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/rpc-contract/bots-items-params'
 
 import {
   dispatchStarterBotId,
@@ -31,12 +31,9 @@ import {
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
-import {
-  itemWaitFacts,
-  type ItemWaitFacts
-} from '../../../../../../shared/automations/item-wait-events'
+import { itemWaitFacts, type ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './maker-comment'
 import {
   currentChat,

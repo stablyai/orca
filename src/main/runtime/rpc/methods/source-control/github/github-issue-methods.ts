@@ -1,5 +1,5 @@
 import { defineMethod } from '../../../core'
-import { UploadGitHubAttachment } from '../../../../../../shared/rpc-contract/github/github-attachment-params'
+import { UploadGitHubAttachment } from '#shared/rpc-contract/github/github-attachment-params'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { claimClipboardImageUpload } from '../../clipboard/clipboard'
 import {
@@ -7,7 +7,7 @@ import {
   Issue,
   IssueComment,
   UpdateIssue
-} from '../../../../../../shared/rpc-contract/github/github-issue-params'
+} from '#shared/rpc-contract/github/github-issue-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const GITHUB_ISSUE_METHODS = [

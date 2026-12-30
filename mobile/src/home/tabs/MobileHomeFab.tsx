@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
@@ -25,7 +25,6 @@ export function MobileHomeFab(props: {
   const colors = useMobileColors()
   const reducedMotion = useReduceMotion()
   const shown = useSharedValue(props.visible ? 1 : 0)
-  const [pressed, setPressed] = useState(false)
 
   // Stays mounted while hidden, so a quick flip back to the tab reverses the fade mid-way.
   useEffect(() => {
@@ -54,22 +53,22 @@ export function MobileHomeFab(props: {
           accessibilityElementsHidden={!props.visible}
           importantForAccessibility={props.visible ? 'auto' : 'no-hide-descendants'}
           accessibilityLabel={props.accessibilityLabel}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
           onPress={props.onPress}
           hitSlop={6}
         >
-          <Animated.View
-            style={[
-              styles.button,
-              pressFeedbackStyle('surface', pressed, {
-                fill: colors.translucentFill,
-                reduceMotion: reducedMotion
-              })
-            ]}
-          >
-            <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
-          </Animated.View>
+          {({ pressed }) => (
+            <Animated.View
+              style={[
+                styles.button,
+                pressFeedbackStyle('surface', pressed, {
+                  fill: colors.translucentFill,
+                  reduceMotion: reducedMotion
+                })
+              ]}
+            >
+              <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
+            </Animated.View>
+          )}
         </Pressable>
       </Animated.View>
     </View>
