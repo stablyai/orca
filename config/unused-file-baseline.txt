@@ -10,17 +10,12 @@
 1 mobile/src/ui/components/IconButton.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/ListRow.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/ListSection.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/Menu.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/MenuPopover.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/SearchField.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/SegmentedControl.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Spinner.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Switch.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/TabBar.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Text.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/TextAction.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/TextField.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/field-input.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/text-ancestor.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/icons/Icon.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/icons/icon-set.ts # new phone UI kit, no screen uses it yet
