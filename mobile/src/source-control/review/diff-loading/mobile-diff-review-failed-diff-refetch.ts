@@ -12,7 +12,7 @@ export function refetchFailedReviewDiffs(
   const failed = {
     queryKey: ['orca', hostId, 'git.diff', target],
     type: 'active' as const,
-    // A worktree diff is re-keyed by the rebuild's status read instead.
+    // A worktree diff is read again for the rebuild's status read instead.
     predicate: (query: Query) => {
       const params = query.queryKey[4]
       const data: unknown = query.state.data
@@ -22,8 +22,8 @@ export function refetchFailedReviewDiffs(
         (query.state.status === 'error' || standIn) &&
         typeof params === 'object' &&
         params !== null &&
-        'statusRevision' in params &&
-        params.statusRevision === null
+        'contentId' in params &&
+        params.contentId === null
       )
     }
   }
