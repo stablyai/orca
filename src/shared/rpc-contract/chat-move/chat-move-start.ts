@@ -2,7 +2,7 @@ import { chatMoveReason } from '../../native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-resume-marker'
-import { ChatMoveCheckParams } from './chat-move-check'
+import { ChatMoveCheckParams, ChatMoveCommits } from './chat-move-check'
 import {
   ChatMoveCreateParams,
   ChatMoveIdentity,
@@ -30,10 +30,7 @@ export const ChatMoveStep = lazyZodSchema(() =>
     ChatMoveIdentity.extend({ action: z.literal('end') }),
     ChatMoveLockParams.extend({
       action: z.literal('lock'),
-      commit: z
-        .string()
-        .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
-        .optional()
+      commit: ChatMoveCommits.element.optional()
     }),
     ChatMoveCreateParams.extend({ action: z.literal('create') }),
     ChatMoveIdentity.extend({ action: z.enum(['decision', 'cancel']) }),

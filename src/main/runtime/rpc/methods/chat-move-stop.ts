@@ -20,12 +20,7 @@ export type Held = {
 export const stopped = new Map<string, Held>()
 
 /** The move is over once the chat is saved and can be written to; its agent may take minutes to start. */
-export function goOn(
-  host: Host,
-  id: string,
-  cut: ChatMoveCut | undefined,
-  where: 'here' | 'there'
-) {
+export function goOn(host: Host, id: string, where: 'here' | 'there', cut?: ChatMoveCut) {
   void host.continueAfterMove(id, cut ?? null, where)
   return cut ? ('pending' as const) : ('released' as const)
 }
@@ -74,7 +69,7 @@ export async function stopSource(
       if (host.deps.store.chatMove(id)) {
         return { state: 'locked' }
       }
-      return { state: 'ended', outcome: goOn(host, id, held.cut, 'here') }
+      return { state: 'ended', outcome: goOn(host, id, 'here', held.cut) }
     } finally {
       stopped.delete(id)
       owner.close()

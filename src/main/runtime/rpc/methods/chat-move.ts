@@ -242,7 +242,7 @@ async function runStep(
     if (!moved) {
       return { identity, answer }
     }
-    const outcome = goOn(host, identity.targetSessionId, moved.cut, 'there')
+    const outcome = goOn(host, identity.targetSessionId, 'there', moved.cut)
     return { identity, answer, outcome }
   }
   const host = await moveHost(ctx, identity, 'source')
@@ -254,7 +254,7 @@ async function runStep(
     }
     const { cut } = saved
     if (!step.retry) {
-      return { state, outcome: goOn(host, sessionId, cut, 'here') }
+      return { state, outcome: goOn(host, sessionId, 'here', cut) }
     }
     const stop = { ...identity, targetSessionId: step.retry, confirm: false }
     const { signal } = new AbortController()
@@ -264,7 +264,7 @@ async function runStep(
     }
     const { reason } = next
     const waits = stopped.has(sessionId) || reason === 'agent' || reason === 'commands'
-    const outcome = waits ? undefined : goOn(host, sessionId, cut, 'here')
+    const outcome = waits ? undefined : goOn(host, sessionId, 'here', cut)
     return { state, retryFailure: reason, outcome }
   }
   if (step.action === 'stop') {
