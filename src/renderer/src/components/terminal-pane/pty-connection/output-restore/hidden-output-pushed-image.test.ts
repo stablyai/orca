@@ -518,7 +518,7 @@ it('shows no part of a status report that an older host cut across its image', a
   session.handledExitPtyId = ptyId
   session.writeHeldOutputOfEndedPty(ptyId ?? '')
   await vi.advanceTimersByTimeAsync(100)
-  expect(written).toBe('\x1b]9999;{"state":"working"}\x07text')
+  expect(written).toBe('\x18text')
 })
 
 it('makes no clipboard write from output on both sides of a gap', async () => {
@@ -630,3 +630,29 @@ it('goes on in the color that a repaint of a running stream ends in', async () =
   }
   expect(epilogues.map((reset) => reset.includes('\x1b[0m'))).toEqual([true, false])
 })
+
+it.each([false, true])(
+  'keeps the clipboard writes behind an image that the pane asked for (given up: %j)',
+  async (isGivenUp) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session } = createRemotePane(getMainBufferSnapshot)
+    let written = ''
+    session.writePtyOutputToXterm = (data) => {
+      written += data
+    }
+    const [first, second] = ['one', `two\x1b]11;#000000\x07${CLIPBOARD}`]
+    const end = first.length + second.length
+    session.markHiddenOutputRestoreNeeded()
+    session.dataCallback(first + second, { seq: end, rawLength: end })
+    session.replayDataCallback(first, { snapshotSeq: first.length })
+    answer(0, { seq: end + 10 })
+    if (isGivenUp) {
+      await vi.advanceTimersByTimeAsync(0)
+      session.abandonHiddenOutputRestoreAndDrainPendingForeground(session.transport.getPtyId(), {
+        quiet: true
+      })
+    }
+    await vi.advanceTimersByTimeAsync(100)
+    expect(written.replaceAll('\x18\x1b^\x1b\\', '')).toBe(CLIPBOARD)
+  }
+)

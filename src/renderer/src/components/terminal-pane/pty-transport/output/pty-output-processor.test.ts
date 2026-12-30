@@ -86,6 +86,38 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onAgentStatus).toHaveBeenCalledWith(expect.objectContaining({ state: 'done' }))
   })
 
+  it.each([
+    ['screen', '\x1b]9999;{"state":"do', '', 'ne","prompt":"p","agentType":"claude"}\x07'],
+    ['', '\x1b]99', '', '99;{"state":"done","prompt":"p","agentType":"claude"}\x07'],
+    ['', '\x1b]99', '\x07\x1b]99', '99;{"state":"done","prompt":"p","agentType":"claude"}\x07']
+  ])(
+    'reads a status report once that begins in an image (%j, %j, then %j)',
+    (image, pendingEscapeTailAnsi, standIn, rest) => {
+      const onAgentStatus = vi.fn()
+      const processor = createPtyOutputProcessor({ onAgentStatus })
+      processor.processData(
+        image,
+        {},
+        {
+          replayingBufferedData: true,
+          suppressAttentionEvents: true,
+          snapshotSeq: 20,
+          pendingEscapeTailAnsi
+        }
+      )
+      if (standIn) {
+        processor.processData(standIn, {}, {}, {})
+      }
+      for (const [at, block] of [rest.slice(0, 5), rest.slice(5)].entries()) {
+        processor.processData(block, {}, {}, { seq: at ? 20 + rest.length : 25 })
+      }
+      processor.flushPendingSideEffects()
+
+      expect(onAgentStatus).toHaveBeenCalledTimes(1)
+      expect(onAgentStatus).toHaveBeenCalledWith(expect.objectContaining({ state: 'done' }))
+    }
+  )
+
   it.each([['\x1b]9999;{"state":"do'], [undefined]])(
     'does not ring for the end of a status report that an image ends in (%j)',
     (pendingEscapeTailAnsi) => {

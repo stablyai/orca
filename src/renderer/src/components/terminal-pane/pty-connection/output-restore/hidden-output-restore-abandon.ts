@@ -131,7 +131,10 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     const replayedSeq = replayingSnapshot?.seq ?? null
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
-      session.answerSnapshotCoveredQueries(chunk, chunk.coveredThroughSeq ?? replayedSeq)
+      session.answerSnapshotCoveredQueries(
+        chunk,
+        Math.max(replayedSeq ?? 0, chunk.coveredThroughSeq ?? 0) || null
+      )
       const { data, delivered } = session.getLastCopyAfterSnapshot(chunk, replayedSeq ?? undefined)
       pendingWrites.push({ data, chunk: delivered })
     }

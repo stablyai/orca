@@ -20,6 +20,7 @@ import {
   createPtyOutputSideEffectQueue,
   type PendingPtySideEffect
 } from './pty-output-side-effect-queue'
+import { ImageStatusRecord } from './image-status-record'
 import { createPtyOutputTitleObserver } from './pty-output-title-observer'
 import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
@@ -68,6 +69,7 @@ export function createPtyOutputProcessor({
   let partialEscapeTail = ''
   /** The last text was an image, or came in place of output that one shows: no output before the next has its escape. */
   let followsImage = false
+  const imageStatusRecord = new ImageStatusRecord()
   // Unterminated OSC title prefix from earlier chunks, so titles split across chunks are still read.
   let titleScanTail = ''
   const titleObserver = createPtyOutputTitleObserver({
@@ -202,7 +204,7 @@ export function createPtyOutputProcessor({
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
     }
-    if (options.snapshotSeq !== undefined && data) {
+    if (options.snapshotSeq !== undefined && (data || options.pendingEscapeTailAnsi)) {
       // An unfinished status record from before the image would swallow its start, which clears the screen.
       processAgentStatusChunk = createAgentStatusOscProcessor()
       const openEscape = options.pendingEscapeTailAnsi ?? escapeBefore
@@ -212,7 +214,15 @@ export function createPtyOutputProcessor({
         bellDetector.chunkContainsBell(openEscape)
       }
     }
+    if (options.snapshotSeq !== undefined) {
+      imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
+    }
     const processed = processAgentStatusChunk(data)
+    if (meta?.seq !== undefined) {
+      processed.payloads.unshift(...imageStatusRecord.readRest(data, meta.seq - rawLength))
+    } else if (meta) {
+      imageStatusRecord.noteStandIn(data)
+    }
     const arrived = data
     data = processed.cleanData
     const programStatus = scanProgramStatus(data)
