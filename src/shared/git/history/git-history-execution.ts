@@ -19,6 +19,9 @@ import { GIT_COMMITTED_DIFF_OPTIONS } from '../diff/git-change-list'
 import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
 import { resolveBranchPageBaseRef, resolveCommit, resolveNamedRef } from './git-history-named-refs'
 
+// Without a commit-graph file, --topo-order walks all history for any -n, so one read serves the next pages.
+const GIT_HISTORY_READ_AHEAD = 500
+
 function clampHistoryLimit(limit: number | undefined): number {
   if (!Number.isFinite(limit)) {
     return GIT_HISTORY_DEFAULT_LIMIT
@@ -200,36 +203,43 @@ export async function loadGitHistoryFromExecutor(
     }
   }
 
-  let stdout: string
-  try {
-    const result = await git(
-      [
-        'log',
-        '--no-show-signature',
-        '--no-color',
-        '--encoding=UTF-8',
-        `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
-        '-z',
-        '--topo-order',
-        '--decorate=full',
-        ...(branchBase && !options.branchListOnly
-          ? ['--shortstat', ...GIT_COMMITTED_DIFF_OPTIONS]
-          : []),
-        ...(skip > 0 ? [`--skip=${skip}`] : []),
-        `-n${limit + 1}`,
-        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
-      ],
-      cwd,
-      refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`
-    )
-    stdout = result.stdout
-  } catch (error) {
-    if (pinned && /bad object|unknown revision|invalid object|bad revision/i.test(String(error))) {
-      return { ...empty, ...echo, historyChanged: true }
+  let parsed = pinned && gitHistoryTokens.takeAhead(historyToken!, skip, limit)
+  if (!parsed) {
+    try {
+      const { stdout } = await git(
+        [
+          'log',
+          '--no-show-signature',
+          '--no-color',
+          '--encoding=UTF-8',
+          `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
+          '-z',
+          '--topo-order',
+          '--decorate=full',
+          ...(branchBase && !options.branchListOnly
+            ? ['--shortstat', ...GIT_COMMITTED_DIFF_OPTIONS]
+            : []),
+          ...(skip > 0 ? [`--skip=${skip}`] : []),
+          `-n${(pinned ? GIT_HISTORY_READ_AHEAD : limit) + 1}`,
+          ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
+        ],
+        cwd,
+        refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`
+      )
+      parsed = parseGitHistoryLog(stdout)
+    } catch (error) {
+      if (
+        pinned &&
+        /bad object|unknown revision|invalid object|bad revision/i.test(String(error))
+      ) {
+        return { ...empty, ...echo, historyChanged: true }
+      }
+      throw error
     }
-    throw error
+    if (pinned) {
+      gitHistoryTokens.keepAhead(historyToken!, skip, parsed)
+    }
   }
-  const parsed = parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
   if (branchBase && !options.branchListOnly) {
     for (const item of items) {
