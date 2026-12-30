@@ -29,6 +29,7 @@ import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
 import {
   catalogKeyFilter,
+  englishRuntimeScopePlugin,
   localeCatalogScopePlugin,
   pageCatalogKeyEvidence,
   readLocaleCatalogs
@@ -282,6 +283,7 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     },
     plugins: [
       ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
+      englishRuntimeScopePlugin(mobileDir),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes), routes),
       lucideBarrelPlugin,
       expoTypeGlobalsPlugin,

@@ -141,6 +141,15 @@ export default function MarkdownPreview({
           openAddToChatMenuAt({
             worktreeId: chatWorktreeId,
             quote: formatNativeChatQuote(text),
+            file:
+              chatRelativePath === null
+                ? undefined
+                : {
+                    path: chatRelativePath,
+                    // The selection's text starts with the path it was read under.
+                    quoteAs: (path) =>
+                      formatNativeChatQuote(`${path}${text.slice(chatRelativePath.length)}`)
+                  },
             launchSource: 'native_chat',
             x: button.left,
             y: button.bottom

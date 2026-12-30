@@ -1,5 +1,6 @@
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
 import { PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR } from './logs/check-job-log-tail-slice'
+import { sortChecksBySeverity } from './pr-check-severity-order'
 import { getCheckStatusLabel } from './pr-check-status-label'
 
 export const PROMPT_LOG_TAIL_LINES = 150
@@ -10,8 +11,9 @@ export function isBrokenCheck(check: { conclusion?: string | null }): boolean {
   return ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? 'pending')
 }
 
+/** Failed before cancelled: one failure in a fail-fast matrix cancels all the other jobs. */
 export function getBrokenChecks(checks: PRCheckDetail[]): PRCheckDetail[] {
-  return checks.filter(isBrokenCheck)
+  return sortChecksBySeverity(checks.filter(isBrokenCheck))
 }
 
 export function hasGitHubCheckHandle(check: PRCheckDetail): boolean {
