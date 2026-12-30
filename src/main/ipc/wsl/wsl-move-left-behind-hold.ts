@@ -5,6 +5,7 @@ import {
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMovePathConflictsWith } from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import { wslMoveCheckThrough } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import type { WslMoveNewHostRelease } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import type { WslMoveScopeRefusal } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
 import {
@@ -53,7 +54,7 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     }
   } else if (ended) {
     void noteWslMoveFinished(distro, isAll)
-  } else if (result.outcome === 'ready' && isAll) {
+  } else if (whole && wslMoveCheckThrough(result) === 'check') {
     void noteWslMoveReady(distro)
   }
   return result

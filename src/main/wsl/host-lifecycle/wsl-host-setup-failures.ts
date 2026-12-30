@@ -370,7 +370,7 @@ export async function noteWslMoveStopped(
   distro: string,
   reason: WslMoveStoppedReason
 ): Promise<void> {
-  if (reason === 'window_unavailable' || reason === 'keeps_failing') {
+  if (reason === 'window_unavailable' || reason.endsWith('_failing')) {
     // Says nothing about an earlier failure, which only a finished move ends.
     await failures?.addReason(moveKey(distro), reason)
     return
@@ -378,9 +378,12 @@ export async function noteWslMoveStopped(
   await failures?.keep(moveKey(distro), { reason })
 }
 
-/** A check of everything left got through since its failed tries. */
-export async function noteWslMoveNotFailing(distro: string): Promise<void> {
-  await failures?.dropReason(moveKey(distro), 'keeps_failing')
+/** Since its failed tries a check of everything left got through, or `moved`: a move did. */
+export async function noteWslMoveNotFailing(distro: string, moved: boolean): Promise<void> {
+  await failures?.dropReason(moveKey(distro), 'checks_keep_failing')
+  if (moved) {
+    await failures?.dropReason(moveKey(distro), 'keeps_failing')
+  }
 }
 
 /** Orca never tries a distro the user answered, so nothing else would tell. */

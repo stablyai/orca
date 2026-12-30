@@ -16,8 +16,14 @@ import {
   WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS,
   WSL_MOVE_WINDOW_UNAVAILABLE
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
-import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
-import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
+import {
+  wslMoveKeepsFailing,
+  wslMoveOnlyChecksFailed
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
+import {
+  HOST_NOT_WSL_LAUNCHED,
+  lastingWslMoveBlockers
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import {
   readSavedWslMoveOrchestrator,
   type WslMoveOrchestratorStore
@@ -44,7 +50,10 @@ export function wslMoveStoppedReason(
   if (tries && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
     return 'attempts_exhausted'
   }
-  return tries && wslMoveKeepsFailing(record) ? 'keeps_failing' : null
+  if (!tries || !wslMoveKeepsFailing(record)) {
+    return null
+  }
+  return wslMoveOnlyChecksFailed(record) ? 'checks_keep_failing' : 'keeps_failing'
 }
 
 const BLOCKED: Record<WslMoveBlockerKind, WslMoveStoppedReason> = {
@@ -70,16 +79,12 @@ function blockedReasons({ kind, ids, waitingIds = [] }: WslMoveBlocker): WslMove
 export function wslMoveOpenWorkReasons(
   blockers: readonly WslMoveBlocker[]
 ): WslMoveStoppedReason[] {
-  return [...new Set(lastingBlockers(blockers).flatMap(blockedReasons))]
+  return [...new Set(lastingWslMoveBlockers(blockers).flatMap(blockedReasons))]
 }
 
 export function wslMoveOpenWorkDetails(blockers: readonly WslMoveBlocker[]): WslBridgeHoldDetails {
-  return { unverifiable: wslMoveUnverifiableReasons(lastingBlockers(blockers)) }
+  return { unverifiable: wslMoveUnverifiableReasons(lastingWslMoveBlockers(blockers)) }
 }
-
-/** Only Wait is offered for a terminal that is still starting. */
-const lastingBlockers = (blockers: readonly WslMoveBlocker[]): WslMoveBlocker[] =>
-  blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
 
 /**
  * Orca doesn't try this distro until the user acts: they answered its prompt or removed its host, a
@@ -161,7 +166,7 @@ function noteStoppedMoves(records: Iterable<WslMoveOrchestratorRecord>): void {
       void noteWslMoveStopped(record.distro, reason)
     }
     if (record.failing?.passed) {
-      void noteWslMoveNotFailing(record.distro)
+      void noteWslMoveNotFailing(record.distro, record.failing.passed === 'move')
     }
     const { distro, state } = record
     if (isLeftToUser) {

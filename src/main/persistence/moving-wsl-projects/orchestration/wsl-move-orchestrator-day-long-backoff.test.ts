@@ -216,7 +216,10 @@ describe('a move whose preview keeps failing', () => {
     expect(await next(Object.assign(ready('Ubuntu', [blocker]), { later }))).toBeUndefined()
     const code = 'wsl_move_terminals_blocked'
     expect(await next({ outcome: 'refused', code, blockers: [blocker] })).toBeUndefined()
-    expect(await next(ready('Ubuntu', [blocker]))).toBe(true)
+    // Nothing holds for a terminal that is still starting, and it may never get there.
+    expect(await next(ready('Ubuntu', [blocker]))).toBeUndefined()
+    const lasting = { ...blocker, actions: ['skip-project' as const] }
+    expect(await next(ready('Ubuntu', [lasting]))).toBe('check')
   })
 
   // At the computer Orca never checks further, so old failed set-ups would add up to "for good".

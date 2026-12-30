@@ -19,7 +19,10 @@ import {
   newWslMoveOrchestratorRecord,
   wslMoveHostAnswered
 } from './orchestration/wsl-move-orchestrator-transitions'
-import { classifyWslMoveOutcome } from './orchestration/wsl-move-orchestrator-outcome'
+import {
+  classifyWslMoveOutcome,
+  wslMoveCheckThrough
+} from './orchestration/wsl-move-orchestrator-outcome'
 import { withoutWslMoveFailedTries } from './orchestration/wsl-move-orchestrator-failing'
 import {
   sameWslMoveOrchestratorRecord,
@@ -392,10 +395,12 @@ export class WslMoveOrchestrator {
   userPreviewed(distro: string, preview: WslMovePreview): void {
     const key = wslMoveJournalKey(distro)
     const record = this.records.get(key)
-    const answered =
-      preview.outcome === 'ready' || wslMoveHostAnswered(classifyWslMoveOutcome(preview))
+    const outcome = classifyWslMoveOutcome(preview)
+    const answered = preview.outcome === 'ready' || wslMoveHostAnswered(outcome)
     if (record && answered && !this.busy.has(key)) {
-      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now(), true))
+      // With nothing new there is nothing left that a move could take.
+      const through = outcome.next === 'idle' ? 'move' : wslMoveCheckThrough(preview)
+      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now(), through))
     }
   }
 

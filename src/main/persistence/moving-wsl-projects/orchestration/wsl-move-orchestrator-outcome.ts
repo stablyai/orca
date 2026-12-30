@@ -5,6 +5,7 @@ import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
   WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
   WSL_MOVE_THREW_AFTER_PAUSE,
+  type WslMoveBlocker,
   type WslMovePreview,
   type WslMoveRefusalCode,
   type WslMoveRefusedProject,
@@ -39,8 +40,8 @@ export type WslMoveOutcome =
   | ({ next: 'idle'; settled?: true } & WslMoveOutcomeSkipped)
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
-  /** `checked`: only open work is in the way of everything left. */
-  | { next: 'deferred'; blockers: Blockers; checked?: true }
+  /** `through`: how far the check itself got. */
+  | { next: 'deferred'; blockers: Blockers; through: 'answer' | 'check' }
   /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
   /** `excused`: the distro was stopped, or the user's own doing or open work was in the way. */
   | {
@@ -87,7 +88,11 @@ function refusalOutcome(
     case 'wsl_move_undo_running':
       return { next: 'stay' }
     case 'wsl_move_terminals_blocked':
-      return { next: 'deferred', blockers: 'blockers' in preview ? (preview.blockers ?? []) : [] }
+      return {
+        next: 'deferred',
+        blockers: 'blockers' in preview ? (preview.blockers ?? []) : [],
+        through: 'answer'
+      }
     case 'wsl_move_export_incomplete':
       return { next: 'parked', reason: 'export-incomplete' }
     case 'wsl_move_manifest_too_large':
@@ -177,6 +182,22 @@ function skippedOf(refused: readonly WslMoveRefusedProject[] | undefined): WslMo
   }
 }
 
+/** Only Wait is offered for a terminal that is still starting. */
+export const lastingWslMoveBlockers = (blockers: readonly WslMoveBlocker[]): WslMoveBlocker[] =>
+  blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
+
+/**
+ * A ready check covers everything left unless projects wait for a later move. Nor if a terminal that
+ * is still starting is all that is in the way: it may never get there, and holds nothing itself.
+ */
+export function wslMoveCheckThrough(preview: WslMovePreview | WslMoveResult): 'answer' | 'check' {
+  if (preview.outcome !== 'ready' || preview.later?.length) {
+    return 'answer'
+  }
+  const { blockers } = preview
+  return blockers.length === 0 || lastingWslMoveBlockers(blockers).length > 0 ? 'check' : 'answer'
+}
+
 export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): WslMoveOutcome {
   switch (result.outcome) {
     case 'ready':
@@ -184,7 +205,7 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
         ? {
             next: 'deferred',
             blockers: result.blockers,
-            ...(result.later?.length ? {} : { checked: true as const })
+            through: wslMoveCheckThrough(result)
           }
         : { next: 'start' }
     case 'refused':

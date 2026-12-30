@@ -129,7 +129,8 @@ const recordSchema = lazyZodSchema(() =>
         tries: z.number().int().nonnegative(),
         since: z.number(),
         last: z.number(),
-        passed: z.literal(true).optional().catch(undefined),
+        checks: z.literal(true).optional().catch(undefined),
+        passed: z.enum(['check', 'move']).optional().catch(undefined),
         hostSetup: z.literal(true).optional().catch(undefined)
       })
       .optional()

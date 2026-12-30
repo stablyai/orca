@@ -137,10 +137,17 @@ export type WslMoveOrchestratorRecord = {
   lostMove?: string
   /** Failures that paused nothing since the last finished move, whatever states lay between. */
   /**
-   * `hostSetup`: every one of them was a host that could not be set up. `passed`: none since a check
-   * of everything left got through; a count is also zero for less.
+   * `hostSetup`: every one of them was a host that could not be set up. `checks`: none was the start
+   * of a move. `passed`: what got through for everything left; a count is also zero for less.
    */
-  failing?: { tries: number; since: number; last: number; hostSetup?: true; passed?: true }
+  failing?: {
+    tries: number
+    since: number
+    last: number
+    hostSetup?: true
+    checks?: true
+    passed?: 'check' | 'move'
+  }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number

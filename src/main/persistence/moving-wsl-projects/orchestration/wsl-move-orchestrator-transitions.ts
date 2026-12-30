@@ -135,7 +135,7 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
     record,
     withNewBuildRetrySpent(
       record,
-      withTriesCounted(outcomeRecord(record, outcome, context), outcome, context),
+      withTriesCounted(record, outcomeRecord(record, outcome, context), outcome, context),
       context.appVersion
     ),
     outcome,
@@ -149,13 +149,15 @@ export function wslMoveHostAnswered(outcome: WslMoveOutcome): boolean {
 }
 
 function withTriesCounted(
+  before: WslMoveOrchestratorRecord,
   next: WslMoveOrchestratorRecord,
   outcome: Parameters<typeof outcomeRecord>[1],
   { now, paused }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
   if (wslMoveHostAnswered(outcome)) {
-    const passed = outcome.next === 'deferred' ? outcome.checked : !('later' in outcome)
-    return withoutWslMoveFailedTries(next, now, passed)
+    const through = outcome.next === 'deferred' ? outcome.through : 'move'
+    const isPart = outcome.next === 'done' && outcome.later
+    return withoutWslMoveFailedTries(next, now, isPart ? 'part' : through)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.
   const counts =
@@ -163,7 +165,8 @@ function withTriesCounted(
     !paused &&
     next.state.kind === 'backoff' &&
     next.state.waits === undefined
-  return counts ? withWslMoveFailedTry(next, outcome.excused === true, now) : next
+  const isCheck = before.state.kind !== 'moving'
+  return counts ? withWslMoveFailedTry(next, outcome.excused === true, now, isCheck) : next
 }
 
 function outcomeRecord(

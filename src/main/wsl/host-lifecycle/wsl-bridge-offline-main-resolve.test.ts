@@ -792,28 +792,30 @@ it('ends the hold for a move that keeps failing only once a check passed', async
   await launch()
   const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
   const [[key, record]] = moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason: 'x' })
-  const save = (tries: number, state = record.state, passed?: true) =>
+  type Failing = Pick<NonNullable<WslMoveOrchestratorRecord['failing']>, 'checks' | 'passed'>
+  const save = (tries: number, state = record.state, more: Failing = {}) =>
     moves.save(
       new Map([
-        [key, { ...record, state, failing: { tries, since: NOW - DAY, last: NOW, passed } }]
+        [key, { ...record, state, failing: { tries, since: NOW - DAY, last: NOW, ...more } }]
       ])
     )
-  save(2)
-  await vi.waitFor(() => expect(savedFailures()).toContain('keeps_failing'))
+  save(2, record.state, { checks: true })
+  await vi.waitFor(() => expect(savedFailures()).toContain('checks_keep_failing'))
   // Not now alone proves nothing, nor does a host that only answered.
   save(2, { kind: 'parked', reason: 'not-now' })
   save(0, { kind: 'parked', reason: 'not-now' })
   expect(await nextLaunch()).toBe('setup_hold')
-  save(0, { kind: 'parked', reason: 'not-now' }, true)
+  save(0, { kind: 'parked', reason: 'not-now' }, { passed: 'check' })
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
 
-  // A check doesn't end what a move that ran and failed left, nor does a record read again.
+  // A check doesn't end what a failed move or start left, nor does a record read again.
   save(0, { kind: 'parked', reason: 'attempts-exhausted' })
   save(2)
   await noteWslMovesRead(new Set(['Ubuntu']))
   await noteWslMovesRead(new Set())
-  save(0, record.state, true)
-  await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(['attempts_exhausted']))
+  save(0, record.state, { passed: 'check' })
+  await lastLaunchSaved()
+  expect(await wslBridgeHoldReasons()).toEqual(['attempts_exhausted', 'keeps_failing'])
 })
 
 it("ignores a user's check that fails after a newer one passed", async () => {
