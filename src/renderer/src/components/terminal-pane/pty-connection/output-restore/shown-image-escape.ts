@@ -2,6 +2,8 @@ import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-
 
 const STATUS_REPORT_START = '\x1b]9999;'
 // eslint-disable-next-line no-control-regex -- terminal control sequences
+const NEW_SEQUENCE = /^\x1b[^\\]/
+// eslint-disable-next-line no-control-regex -- terminal control sequences
 const REPORT_END = /[\x07\x1b]/
 
 /**
@@ -42,10 +44,14 @@ export class ShownImageEscape {
       unstrippedData
     }: { seq?: number; rawLength?: number; unstrippedData?: string }
   ): string {
-    if (!data || seq === undefined) {
+    const { heldBack, tail, seq: imageSeq } = this.image ?? {}
+    if (seq === undefined) {
+      // Older hosts send the queries of output that an image shows; one must not run the escape of that image.
+      return tail && imageSeq !== undefined && NEW_SEQUENCE.test(data) ? '\x18' : ''
+    }
+    if (!data) {
       return ''
     }
-    const { heldBack, tail, seq: imageSeq } = this.image ?? {}
     this.noteContinued()
     const isOlder = seq - Math.max(rawLength ?? 0, data.length) < (imageSeq ?? 0)
     if (tail && isOlder && seq - data.length !== imageSeq) {
