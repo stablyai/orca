@@ -6320,7 +6320,12 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Certains fichiers ne sont pas listés, des conflits peuvent donc subsister. Vérifiez sur votre ordinateur.",
       "pausedToResolve": "{{operation}} · {{count}} à résoudre",
-      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer."
+      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer.",
+      "fetching": "Fetch en cours…",
+      "pulling": "Pull en cours…",
+      "pushing": "Push en cours…",
+      "syncing": "Synchronisation…",
+      "switchingTo": "Passage à {{branch}}"
     },
     "staging": {
       "branchChanged": "La branche a changé sur votre ordinateur.",

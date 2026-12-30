@@ -6124,7 +6124,12 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Not every file is listed, so conflicts may remain. Check on your computer.",
       "pausedToResolve": "{{operation}} · {{count}} to resolve",
-      "continueOnComputerShort": "Continue on your computer to finish."
+      "continueOnComputerShort": "Continue on your computer to finish.",
+      "fetching": "Fetching…",
+      "pulling": "Pulling…",
+      "pushing": "Pushing…",
+      "syncing": "Syncing…",
+      "switchingTo": "Switching to {{branch}}"
     },
     "staging": {
       "branchChanged": "The branch changed on your computer.",
