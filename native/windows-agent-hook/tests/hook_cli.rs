@@ -79,6 +79,14 @@ fn run_hook(mut cmd: Command, input: &[u8], close_stdin: bool, timeout: Duration
     RunResult { code: status.code(), stdout, write, elapsed }
 }
 
+/// A helper whose limit is 700 ms stops reading after 300 ms, so a delayed write may find the pipe closed.
+fn assert_written_or_cut_off(run: &RunResult) {
+    if let Err(error) = &run.write {
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe, "{error}");
+        assert!(run.elapsed >= Duration::from_millis(300), "stdin closed after only {:?}", run.elapsed);
+    }
+}
+
 fn request_complete(buf: &[u8]) -> bool {
     let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { return false };
     let len = String::from_utf8_lossy(&buf[..end])
@@ -232,7 +240,7 @@ fn post_with_env_payload_posts_on_held_open_stdin() {
     for _ in 0..3 {
         let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
         let run = run_jcode(&server.port, "700", b"{\"half\":", false, Duration::from_secs(5));
-        run.write.unwrap();
+        assert_written_or_cut_off(&run);
         assert_eq!(run.code, Some(17));
         reqs = server.join();
         if !reqs.is_empty() { break; }
@@ -365,7 +373,7 @@ fn post_skips_stdin_without_token_and_reports_bounded_cutoff() {
     let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "secret")];
     let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), b"{\"half\":", false, Duration::from_secs(5));
-    run.write.unwrap();
+    assert_written_or_cut_off(&run);
     assert_eq!(run.code, Some(17));
     assert!(run.elapsed < Duration::from_secs(4), "bounded cutoff stalled for {:?}", run.elapsed);
     let reqs = server.join();
