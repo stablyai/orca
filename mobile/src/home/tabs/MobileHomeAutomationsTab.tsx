@@ -103,7 +103,11 @@ export function MobileHomeAutomationsTab(props: {
         ...option,
         value: `desktop:${option.value}`
       })),
-      ...relay.options
+      // Two desktops can each have a server of the same name.
+      ...relay.options.map((option) => ({
+        ...option,
+        subtitle: [desktop, option.subtitle].filter(Boolean).join(' · ')
+      }))
     ],
     selected: server ?? `desktop:${hostId}`,
     onPick: (value) => {
@@ -115,7 +119,7 @@ export function MobileHomeAutomationsTab(props: {
       }
     },
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
-      desktop: hostTitle
+      desktop: server ? `${hostTitle}, ${desktop}` : hostTitle
     })
   })
   return (
@@ -211,22 +215,15 @@ function HostAutomations(props: {
         />
       )
     }
-    if (catalog.error) {
-      // The catalog reports an old desktop's missing automation methods with this sentence.
-      const outdated = catalog.hostOutdated
-      return outdated ? (
+    // The catalog reports an old desktop's missing automation methods with this sentence.
+    if (catalog.error && catalog.hostOutdated) {
+      return (
         <HostUpdateNotice
           hostId={props.host.id}
           hostName={desktop}
           serverName={server?.title}
           variant="screen"
           feature={t('home.automationsTab.needsNewerOrca', 'Automations need a newer version.')}
-        />
-      ) : (
-        <AutomationsEmpty
-          title={emptyTitle}
-          message={describeLoadError(catalog.error, t).message}
-          onRetry={() => void catalog.refresh(true)}
         />
       )
     }
@@ -239,6 +236,15 @@ function HostAutomations(props: {
             'Connect {{desktop}} to view and run automations.',
             { desktop }
           )}
+        />
+      )
+    }
+    if (catalog.error) {
+      return (
+        <AutomationsEmpty
+          title={emptyTitle}
+          message={describeLoadError(catalog.error, t).message}
+          onRetry={catalog.connected ? () => void catalog.refresh(true) : undefined}
         />
       )
     }

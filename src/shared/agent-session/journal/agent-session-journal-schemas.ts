@@ -171,6 +171,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     input: z.unknown().optional(),
     callId: ProviderCallId.optional(),
     backgroundLaunch: z.literal(true).optional(),
+    commandPreview: z.literal(true).optional(),
     codexHelperTurnId: z.string().nullish(),
     codexHelperPreview: z.literal(true).optional(),
     codexHelperSnapshot: z.literal(true).optional(),
@@ -202,6 +203,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     subject: AgentJournalApprovalSubjectSchema.optional(),
     personOnly: z.literal(true).optional(),
     declineFeedback: z.literal(true).optional(),
+    withoutCommand: z.literal(true).optional(),
     detail: z.string().nullable(),
     options: z.array(PromptOption),
     resolution: Resolution

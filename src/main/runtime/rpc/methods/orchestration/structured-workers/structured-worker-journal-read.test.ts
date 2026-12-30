@@ -6,8 +6,10 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { endedRunningAgentJournalToolCall } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { backgroundTaskJournalBody } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { claudeToolBody } from '../../../../../claude/structured/journal/claude-structured-item-translation'
+import { journalPayload } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { subagentJournalBody } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -114,6 +116,16 @@ it('reports a gap when a turn ends without a tool result or history clips the to
   installJournalHost({ items: [taskMessage(), closed, call] })
   expect(await read()).toMatchObject({
     toolCallSummary: { coverage: 'partial', running: 0, interrupted: 0 },
+    toolCalls: []
+  })
+
+  const preview = endedRunningAgentJournalToolCall(
+    { ...call.body, name: 'Bash', commandPreview: true, output: journalPayload('writing…') },
+    'completed'
+  )
+  installJournalHost({ items: [taskMessage(), closed, { ...call, body: preview }] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', failed: 0 },
     toolCalls: []
   })
 

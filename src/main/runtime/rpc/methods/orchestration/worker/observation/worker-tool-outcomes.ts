@@ -274,8 +274,9 @@ export async function readStructuredToolCalls(
       call.name.length > 256 ||
       // History also marks rows shortened when it clips just the output.
       (item.shortened && call.name.endsWith('…')) ||
-      // Claude stores a payload even for an empty result. Settlement alone can stamp a failure.
-      ((status === 'completed' || status === 'failed') && !call.output)
+      // Settlement can mark an unfinished command failed and leave its preview in place.
+      // Even an empty Claude result has its own payload.
+      ((status === 'completed' || status === 'failed') && (!call.output || call.commandPreview))
     ) {
       gap = true
       continue

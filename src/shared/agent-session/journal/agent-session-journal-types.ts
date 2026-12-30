@@ -116,6 +116,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   callId?: string
   /** The result acknowledged a launch. Completion belongs to the background work. */
   backgroundLaunch?: true
+  /** Output tailed from a running command. It can survive settlement without a tool result. */
+  commandPreview?: true
   /** A helper's call ID can recur. Null marks a live completion with no known turn. */
   codexHelperTurnId?: string | null
   /** A completed history entry carried a running preview because its final output was absent. */
@@ -253,6 +255,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** The provider asked about a command and did not say which: `detail` is at most its reason. */
+  withoutCommand?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
