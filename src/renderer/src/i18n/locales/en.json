@@ -26113,7 +26113,8 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
-      }
+      },
+      "loadingLatestMessages": "Loading latest messages…"
     },
     "tab": {
       "bar": {
