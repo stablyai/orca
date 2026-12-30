@@ -9,6 +9,7 @@ import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -20,6 +21,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
+import { settleBotRequestTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
@@ -177,7 +179,8 @@ describe('orca bot chats close', () => {
       tabPeople,
       beforeTabGoes,
       close,
-      place
+      place,
+      runtime
     }
   }
 
@@ -225,6 +228,94 @@ describe('orca bot chats close', () => {
       'already-closed'
     ])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('waits for no reply to an item it added for another bot, only for a handoff', async () => {
+    const { r, d, close, runtime } = await setup()
+    expect(await attachChat(r.host, MATE_CHAT, 'thread-sender')).toMatchObject({ ok: true })
+    await r.host.tabs.setSessionTabVisibility(MATE_CHAT, true)
+    const { id: runId } = d.runs.createRun({
+      objective: 'other work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: TASK_CHAT
+    })
+    const sent = ['msg_item_older', 'msg_plain', 'msg_item_asked', 'msg_item_new']
+    for (const id of sent) {
+      d.botRequests.admitBotRequest({
+        rootKey: id,
+        fromBotId: 'bot-2100',
+        toBotId: 'bot-2100',
+        purpose: 'handoff',
+        depth: 1,
+        // Passed on for a request someone still waits for.
+        record: JSON.stringify(id === 'msg_item_asked' ? { answersRequest: 'msg_plain' } : {}),
+        message: {
+          id,
+          from: formatOrcaSessionAddress(MATE_CHAT),
+          // Mail to a chat that runs workers is routed to its Run.
+          to: id === 'msg_item_older' ? `run:${runId}` : formatOrcaSessionAddress(TASK_CHAT),
+          subject: id,
+          type: 'handoff'
+        }
+      })
+    }
+    d.inbox.markAsReadAndDelivered(sent, { kind: 'session', sessionId: TASK_CHAT })
+    // A worker still runs when the turn that took the newest one ends.
+    d.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: TASK_CHAT },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: d.tasks.createTask({ runId, spec: 'other work' }).id,
+      startOptions: {}
+    })
+    const at = {
+      fence: r.store.requireWritableRecord(TASK_CHAT).lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+    await r.journal().appendItem(
+      { provider: 'orca', clientMessageId: 'mail' },
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'mail' }],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox: formatOrcaSessionAddress(TASK_CHAT),
+            dispatchId: null,
+            messages: [{ messageId: 'msg_item_new', runId: 'r', from: 'a' }]
+          }
+        }
+      },
+      at
+    )
+    await r.journal().appendItem(
+      { provider: 'codex', threadId: 'thread', turnId: 'turn-1', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'turn-1',
+        state: 'completed',
+        outcome: 'success',
+        userItemId: 'orca:mail'
+      },
+      at
+    )
+    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-1', { outcome: 'success' })
+    expect(sent.map((id) => d.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
+      'unanswered',
+      null,
+      null,
+      'unanswered'
+    ])
+    expect(await close([MATE_CHAT])).toEqual([
+      'It has running workers, unread mail or an unanswered request.'
+    ])
+
+    d.botRequestOutcomes.recordBotAnswer('msg_plain')
+    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-1', { outcome: 'success' })
+    expect(await close([MATE_CHAT])).toEqual(['closed'])
   })
 
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {

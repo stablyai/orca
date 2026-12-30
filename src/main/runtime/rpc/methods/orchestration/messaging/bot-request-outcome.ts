@@ -190,6 +190,13 @@ async function settleBotRequests(
       reportFallback: !refusedSend
     })
   const inheritsRuns = noticeIds.length > 0
+  if (why === 'ended') {
+    // Before the checks for running workers: no one waits for a reply to an item.
+    db.botRequestOutcomes.endReadItemHandoffs(sessionMailboxes(db, chatHandles(sessionId)), [
+      ...requestIds,
+      ...turnMailIds
+    ])
+  }
   const settle = async (
     ids: readonly string[],
     recovery?: WorkerRecovery

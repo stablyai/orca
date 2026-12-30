@@ -83,7 +83,7 @@
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
-22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
+24 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts # as a bot's turn ends, beside its other request writes: one indexed read of the open item mail it read
 4 src/main/runtime/orchestration/db/bot-requests/bot-request-pending-notices.ts
 18 src/main/runtime/orchestration/db/bot-requests/bot-request-store.ts
 2 src/main/runtime/orchestration/db/bot-requests/bot-run-resend-store.ts
