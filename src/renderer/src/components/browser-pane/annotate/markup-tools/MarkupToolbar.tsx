@@ -71,6 +71,13 @@ export function markupToolItems(t: Translate = translate): ToolItem[] {
   ]
 }
 
+// Restoring the trigger after a fast placement would blur and discard the new text field.
+export function keepMarkupTextFocus(event: Event): void {
+  if (document.activeElement?.matches('[data-orca-markup-overlay] input')) {
+    event.preventDefault()
+  }
+}
+
 export type MarkupToolbarProps = {
   tool: MarkupTool
   onToolChange: (tool: MarkupTool) => void
@@ -215,6 +222,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
             side="top"
             align="start"
             className="w-auto"
+            onCloseAutoFocus={keepMarkupTextFocus}
             data-browser-annotate-page={ownerPageId}
           >
             <div className="flex items-center gap-1 p-2">

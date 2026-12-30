@@ -17,7 +17,11 @@ import {
   MARKUP_WIDTHS,
   type MarkupTool
 } from '../drawing/markup-drawing-model'
-import { markupToolItems, type MarkupToolbarProps } from '../markup-tools/MarkupToolbar'
+import {
+  keepMarkupTextFocus,
+  markupToolItems,
+  type MarkupToolbarProps
+} from '../markup-tools/MarkupToolbar'
 import { PALETTE_TOOLTIP_OFFSET_PX } from './palette-placement'
 
 /** Kept in the row; the rest of the drawing tools sit in the ⋯ menu so the palette stays one line. */
@@ -257,6 +261,7 @@ export function MarkupPaletteTools({
             sideOffset={menuOffset}
             align="start"
             className="w-auto"
+            onCloseAutoFocus={keepMarkupTextFocus}
             data-browser-annotate-page={ownerPageId}
           >
             <div className="flex items-center gap-1">
