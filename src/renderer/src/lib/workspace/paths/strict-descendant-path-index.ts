@@ -1,6 +1,6 @@
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
-import { collectStrictAncestorPaths } from '../../../../../shared/file-access/strict-ancestor-paths'
+import { collectStrictAncestorPaths } from '#shared/file-access/strict-ancestor-paths'
 export { collectStrictAncestorPaths }
 
 /** Index a descendant at each of its strict ancestors so a lookup only reads the requested path's bucket. */

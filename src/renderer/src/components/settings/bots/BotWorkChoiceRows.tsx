@@ -9,6 +9,8 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
+import { useBotWorkSaves } from '@/lib/bot-catalog'
+import { botWorkSaveKey } from '@/lib/bot-catalog-snapshot'
 import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -96,6 +98,8 @@ export function BotWorkChoiceRows({
       litRow.current?.scrollIntoView({ block: 'nearest' })
     }
   }, [lit])
+  // One save at a time per choice: a second would take the first's unsaved answer for the saved one.
+  const saves = useBotWorkSaves()
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return null
@@ -106,6 +110,7 @@ export function BotWorkChoiceRows({
         const Icon = ICONS[key]
         const { title } = botWorkChoiceCopy(key, t)
         const own = bot[key] !== undefined
+        const busy = saves.has(botWorkSaveKey(bot, key))
         return (
           <SettingsInsetRow
             key={key}
@@ -123,7 +128,7 @@ export function BotWorkChoiceRows({
                   <span aria-hidden>·</span>
                   <button
                     type="button"
-                    disabled={controlsOff}
+                    disabled={controlsOff || busy}
                     aria-label={`${title}: ${t('settings.bots.permissionReset', 'Reset to default')}`}
                     onClick={(event) => {
                       // The button goes away with the answer it resets.
@@ -149,7 +154,14 @@ export function BotWorkChoiceRows({
                 className="after:absolute after:-inset-2"
                 checked={isOn(choices)}
                 aria-label={title}
-                onCheckedChange={() => void update(edit(!isOn(choices)))}
+                pending={busy ? 'saving' : undefined}
+                // Not `disabled`, which would drop the focus.
+                aria-disabled={busy}
+                onCheckedChange={() => {
+                  if (!busy) {
+                    void update(edit(!isOn(choices)))
+                  }
+                }}
               />
             }
           />

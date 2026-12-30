@@ -211,10 +211,6 @@ export function disposeParkedEditorModelsBatch(fileIds: Iterable<string>): void 
   }
 }
 
-export function disposeParkedEditorModels(fileId: string): void {
-  disposeParkedEditorModelsBatch([fileId])
-}
-
 const queuedDisposals = new Set<{ fileId: string; onSettled: () => void }>()
 let parkedBatchTimer: number | null = null
 

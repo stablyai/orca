@@ -1,9 +1,6 @@
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-/** IDs a removed workspace's files may use in markdownFrontmatterVisible. */
-export type RemovedOwnerFileIds = Set<string>
-
 export function createMinimalPersistedTerminalTab(args: {
   worktreeId: string
   tabId: string

@@ -2,14 +2,14 @@ import {
   preparePRBranchRead,
   readRecentPhonePROutcome
 } from '../../../github/client/lookup/pr-for-branch-outcome'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRRefreshReason,
   PRSnapshotReply
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { HostPROutcomeRecorder } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
-import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { DeviceScope } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   admissionTierForRefreshReason,
   bypassesFreshnessDelay
@@ -29,8 +29,8 @@ import type {
   HostedReviewCreationEligibilityArgs,
   HostedReviewForBranchReply,
   HostedReviewProvider
-} from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 import { detectHostedReviewProvider } from '../../../source-control/forge-provider-detection'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
@@ -51,7 +51,10 @@ import {
   readRuntimeHostedReviewForBranch,
   type RuntimeHostedReviewForBranchArgs
 } from './runtime-hosted-review-for-branch'
-import type { HostedReviewCheckouts } from '../../workspaces/source-control/hosted-review-checkouts'
+import {
+  getHostedReviewCreationOptions,
+  type HostedReviewCheckouts
+} from '../../workspaces/source-control/hosted-review-checkouts'
 import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
@@ -86,22 +89,37 @@ export class RuntimeHostedReviewCommands {
     return readRuntimeRepoIdentity('upstream', repo, this.deps, readOptions)
   }
 
-  async getRepoPRForBranch(
-    repoSelector: string,
-    branch: string,
-    linkedPRNumber?: number | null,
-    fallbackPRNumber?: number | null,
-    acceptMergedFallbackPR?: boolean,
-    currentHeadOid?: string | null,
-    reason?: GitHubPRRefreshReason,
-    userRefresh?: boolean,
-    clientKind?: DeviceScope,
-    signal?: AbortSignal,
+  async getRepoPRForBranch({
+    repoSelector,
+    branch,
+    linkedPRNumber,
+    fallbackPRNumber,
+    acceptMergedFallbackPR,
+    currentHeadOid,
+    reason,
+    userRefresh,
+    clientKind,
+    signal,
     acceptRevalidationOnly = false,
     selected = false,
-    linkedPRUrl?: string,
+    linkedPRUrl,
     wakeWslDistro = false
-  ): Promise<PRSnapshotReply> {
+  }: {
+    repoSelector: string
+    branch: string
+    linkedPRNumber?: number | null
+    fallbackPRNumber?: number | null
+    acceptMergedFallbackPR?: boolean
+    currentHeadOid?: string | null
+    reason?: GitHubPRRefreshReason
+    userRefresh?: boolean
+    clientKind?: DeviceScope
+    signal?: AbortSignal
+    acceptRevalidationOnly?: boolean
+    selected?: boolean
+    linkedPRUrl?: string
+    wakeWslDistro?: boolean
+  }): Promise<PRSnapshotReply> {
     const deadline = Date.now() + HOSTED_PR_COMPLETION_WAIT_MS
     const repo = await this.deps.resolveRepo(repoSelector)
     const recordOutcome = (outcome: PRSnapshotReply): PRSnapshotReply => {
@@ -270,11 +288,19 @@ export class RuntimeHostedReviewCommands {
     )
   }
 
+  private async resolveCreationTarget(args: HostedReviewTargetArgs) {
+    const { repo, repoPath } = await this.deps.resolveTarget(args)
+    const executionOptions = await getHostedReviewCreationOptions(
+      repo,
+      this.deps.getExecutionOptions(repo, 'interactive')
+    )
+    return { repo, repoPath, executionOptions }
+  }
+
   async createHostedReview(
     args: CreateHostedReviewInput & HostedReviewTargetArgs
   ): Promise<CreateHostedReviewResult> {
-    const { repo, repoPath } = await this.deps.resolveTarget(args)
-    const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
+    const { repo, repoPath, executionOptions } = await this.resolveCreationTarget(args)
     const input = {
       provider: args.provider,
       base: args.base,
@@ -285,9 +311,7 @@ export class RuntimeHostedReviewCommands {
       ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
     }
     const executionHostId = getStoredRepoExecutionHostId(repo)
-    const result = executionOptions
-      ? await createHostedReview(repoPath, input, executionHostId, executionOptions)
-      : await createHostedReview(repoPath, input, executionHostId)
+    const result = await createHostedReview(repoPath, input, executionHostId, executionOptions)
     if (result.ok) {
       this.deps.recordCreated(repo.id, result.number, result.url)
     }
@@ -297,8 +321,7 @@ export class RuntimeHostedReviewCommands {
   async createStackedHostedReview(
     args: CreateStackedHostedReviewInput & HostedReviewTargetArgs
   ): Promise<CreateStackedHostedReviewResult> {
-    const { repo, repoPath } = await this.deps.resolveTarget(args)
-    const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
+    const { repo, repoPath, executionOptions } = await this.resolveCreationTarget(args)
     const result = await createStackedHostedReview(
       repoPath,
       {
@@ -311,7 +334,7 @@ export class RuntimeHostedReviewCommands {
         ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
       },
       getStoredRepoExecutionHostId(repo),
-      executionOptions ?? {}
+      executionOptions
     )
     if (result.ok) {
       this.deps.recordCreated(repo.id, result.number, result.url)

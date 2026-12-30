@@ -218,9 +218,14 @@ function host(
       budget.after(id, () => send(port, { type: 'error', error: failure(error) }))
     }
   })
+  const temporaryPath = interruptedTranscriptPath(request)
   // The consumer closes the port once it reads this, so the frame is never cut off.
   worker.once('exit', (code) => {
     workers.delete(id)
+    // Publication renames the staging file before replying. A dead backend cannot clean up leftovers.
+    if (temporaryPath) {
+      void rm(temporaryPath, { force: true }).catch(() => {})
+    }
     if (shuttingDown) {
       return
     }
@@ -238,19 +243,13 @@ function host(
       void worker.terminate()
     }
   })
-  const temporaryPath = interruptedTranscriptPath(request)
   // The consumer is gone (main retired it or itself died); nothing can read this worker's replies.
   port.on('close', () => {
     // After its exit the port is already gone; releasing then would mark a finished worker forever.
-    const interrupted = ports.delete(id)
-    if (interrupted) {
+    if (ports.delete(id)) {
       budget.release(id)
     }
-    const stopped = worker.terminate()
-    if (interrupted && temporaryPath) {
-      // A dead backend cannot run the transcript caller's finally block.
-      void stopped.then(() => rm(temporaryPath, { force: true })).catch(() => {})
-    }
+    void worker.terminate()
   })
   port.start()
 }

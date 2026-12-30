@@ -1,13 +1,13 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { normalizeRuntimePathForComparison, relativePathInsideRoot } from './cross-platform-path'
 
-export type RuntimeWorkspaceFileRoot = {
+type RuntimeWorkspaceFileRoot = {
   workspaceId: string
   rootPath: string
   executionHostId: ExecutionHostId
 }
 
-export type RuntimeWorkspaceFileOwner = RuntimeWorkspaceFileRoot & {
+type RuntimeWorkspaceFileOwner = RuntimeWorkspaceFileRoot & {
   relativePath: string
 }
 

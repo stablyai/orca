@@ -6,7 +6,7 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getImportedWorktreesKeepHiddenError,
   keepImportedWorktreesHiddenCard,
@@ -17,7 +17,7 @@ import {
   buildImportedWorktreesCardCandidates,
   getExternalWorktreeNoticeFilterRepoIds
 } from './imported-worktrees-card-candidates'
-import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '#shared/worktree/visibility/external-worktree-inbox'
 import {
   suppressNewExternalWorktreeInbox,
   type NewExternalWorktreesInboxActionState
@@ -152,7 +152,7 @@ export function useSidebarExternalWorktreeCards(args: {
       const hasTwin = repos.some(
         (candidate) => candidate.id === projectId && getRepoExecutionHostId(candidate) !== hostId
       )
-      let detected = detectedWorktreesForNotice(detectedWorktreesByRepo[projectId], repo, repos)
+      let detected = detectedWorktreesForNotice(detectedWorktreesByRepo, repo, repos)
       // Why: baseline seeding needs authoritative hidden paths, so don't dismiss on a stale snapshot.
       if (hasTwin || detected?.authoritative !== true) {
         setImportedWorktreeCardState(key, { pending: true, error: null })
@@ -168,7 +168,7 @@ export function useSidebarExternalWorktreeCards(args: {
           return
         }
         detected = detectedWorktreesForNotice(
-          selectDetectedWorktreesByRepo(useAppStore.getState())[projectId],
+          selectDetectedWorktreesByRepo(useAppStore.getState()),
           repo,
           repos
         )

@@ -21,7 +21,6 @@ import {
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
 import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import type { Bot } from '../../../../../shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
 import { openBotItem } from '../items/opening/bot-item-open'
@@ -37,7 +36,7 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
   }
   const { items } =
     currentBotNeedsYouItems(bot) ??
-    (await callBotRpc<BotItemsListRead>(
+    (await callBotRpc(
       bot,
       'bots.items.owner.list',
       {
@@ -143,7 +142,8 @@ type Decision = { key: string; open: () => Promise<boolean> }
 export async function folderDecisions(
   { bots, permissions, rooms }: FolderReview,
   view: AppStateView,
-  signal: AbortSignal
+  signal: AbortSignal,
+  singleBot = false
 ) {
   const live = bots.filter((bot) => readBotHostState(bot.hostId) === 'live')
   const results = await mapWithConcurrency(live, 4, async (bot) => {
@@ -181,7 +181,8 @@ export async function folderDecisions(
       missingAsk ||
       publishedAsks > needs.length ||
       missingPermission ||
-      (results[i] !== null && !results[i]?.length && itemCount > 0)
+      // In a folder, a bot whose items cannot load must not stop the other bots' decisions.
+      ((singleBot || results[i] !== null) && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
     }

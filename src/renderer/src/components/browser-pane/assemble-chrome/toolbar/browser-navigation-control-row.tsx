@@ -16,6 +16,8 @@ export type BrowserNavigationControls = {
   goForward: () => void
   reload: () => void
   navigate: (url: string) => void
+  focusPage?: () => void
+  webviewRef?: React.RefObject<Electron.WebviewTag | null>
 }
 
 /** Share history/tool layout while the identity slot varies between editable URLs and read-only document paths. */
@@ -57,40 +59,66 @@ export function BrowserNavigationControlRow({
       className={`relative z-10 flex shrink-0 items-center gap-1 px-2 py-1 ${STRIP_TINTED_TOOLBAR_CLASS}`}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >
-      {!hideBack ? (
-        <Button
-          size="icon-xs"
-          variant="muted-field-icon"
-          onClick={controls.goBack}
-          disabled={!controls.canGoBack}
-          aria-label={t('browser.navigation.back', 'Back')}
-        >
-          <ArrowLeft className="size-3.5" />
-        </Button>
-      ) : null}
-      {!hideForward ? (
-        <Button
-          size="icon-xs"
-          variant="muted-field-icon"
-          onClick={controls.goForward}
-          disabled={!controls.canGoForward}
-          aria-label={t('browser.navigation.forward', 'Forward')}
-        >
-          <ArrowRight className="size-3.5" />
-        </Button>
-      ) : null}
-      {!hideReload
-        ? (reloadControl ?? (
-            <Button
-              size="icon-xs"
-              variant="muted-field-icon"
-              onClick={controls.reload}
-              aria-label={reloadLabel ?? t('browser.navigation.reload', 'Reload')}
-            >
-              {reloadShowsStop ? <X className="size-3.5" /> : <RefreshCw className="size-3.5" />}
-            </Button>
-          ))
-        : null}
+      {/* As in Chrome, a mouse click leaves the keyboard with the page; Space on a focused Back would go back again. */}
+      <span
+        className="contents"
+        onClick={(event) => {
+          if (
+            !controls.focusPage ||
+            !('pointerType' in event.nativeEvent) ||
+            event.nativeEvent.pointerType !== 'mouse' ||
+            !(event.target instanceof Element)
+          ) {
+            return
+          }
+          const button = event.target.closest('button')
+          if (!button || !event.currentTarget.contains(button)) {
+            return
+          }
+          // Reload suppresses button focus. Only break the delayed blur of this page's guest.
+          if (document.activeElement === controls.webviewRef?.current) {
+            button.focus({ preventScroll: true })
+          }
+          if (document.activeElement === button) {
+            controls.focusPage()
+          }
+        }}
+      >
+        {!hideBack ? (
+          <Button
+            size="icon-xs"
+            variant="muted-field-icon"
+            onClick={controls.goBack}
+            disabled={!controls.canGoBack}
+            aria-label={t('browser.navigation.back', 'Back')}
+          >
+            <ArrowLeft className="size-3.5" />
+          </Button>
+        ) : null}
+        {!hideForward ? (
+          <Button
+            size="icon-xs"
+            variant="muted-field-icon"
+            onClick={controls.goForward}
+            disabled={!controls.canGoForward}
+            aria-label={t('browser.navigation.forward', 'Forward')}
+          >
+            <ArrowRight className="size-3.5" />
+          </Button>
+        ) : null}
+        {!hideReload
+          ? (reloadControl ?? (
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                onClick={controls.reload}
+                aria-label={reloadLabel ?? t('browser.navigation.reload', 'Reload')}
+              >
+                {reloadShowsStop ? <X className="size-3.5" /> : <RefreshCw className="size-3.5" />}
+              </Button>
+            ))
+          : null}
+      </span>
 
       <div
         className={cn(

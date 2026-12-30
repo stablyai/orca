@@ -1,5 +1,5 @@
 import { BackendWindowVisibilityStateSchema } from '../../shared/backend/backend-window-host-contract'
-import type { FanoutEventSource } from '../runtime/events/event-listener-fanout'
+import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import { AgentAwakeStatusLease } from '../power/agent-awake-status-lease'
@@ -31,16 +31,19 @@ function isWindowlessBackendLaunch(env: NodeJS.ProcessEnv = process.env): boolea
 export function installBackendWorktreeWatchers(
   store: Store,
   reconcile: () => Promise<void>,
-  registrar: Pick<FanoutEventSource, 'on'> & Partial<Pick<FanoutEventSource, 'removeListener'>>,
-  rewatchMountedPaths: (paths: ReadonlySet<string>) => void
+  registrar: AgentHookIpcRegistrar
 ) {
   let live = false
   let visible = false
-  let lastFocusRank = -1
   let battery = true
   let closing = Promise.resolve()
   let disposed = false
   let postpone: (() => void) | undefined
+  const rewatchMountedPaths = (paths: ReadonlySet<string>): void => {
+    void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription')
+      .then(({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot)))
+      .catch((error) => console.warn('[worktrees] Remount rewatch failed', error))
+  }
   const lease = new AgentAwakeStatusLease(Date.now, () => {})
   const stopAgentActivity = bindAgentAwakeToHookStatus(agentHookServer, {
     updateStatus(key, status) {
@@ -100,17 +103,9 @@ export function installBackendWorktreeWatchers(
         notifyMainWindowHidden()
       }
     }
-    // The queue can fold a blur and return into a single focused table.
-    let focusRank = -1
-    for (const row of next.windows) {
-      if (row.focused) {
-        focusRank = Math.max(focusRank, row.focusRank ?? row.windowId)
-      }
-    }
-    if (next.focused && (focusRank === -1 || focusRank !== lastFocusRank)) {
+    if (next.focused) {
       notifyMainWindowFocused()
     }
-    lastFocusRank = focusRank
     if (closed) {
       closing = Promise.all([closing, disposeWorktreeBaseDirectoryWatchers()]).then(() => {})
     }

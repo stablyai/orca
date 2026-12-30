@@ -20,6 +20,8 @@ import {
 } from './use-native-chat-composer-reveal-focus'
 import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
+// A question card above a message box that stays: once clicked, it gets the keys.
+const CARD_TAKES_KEYS_SELECTOR = '[data-native-chat-question-takes-keys]'
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
 
 /** A subagent sheet covers the composer, so typing must not reach it. */
@@ -109,7 +111,9 @@ export function useNativeChatRootInputRouting(
       ) {
         routeNativeChatRootKeyToInput(
           event,
-          nativeChatComposerDestination(rootRef.current, composerRef.current),
+          event.target instanceof Element && event.target.closest(CARD_TAKES_KEYS_SELECTOR)
+            ? null
+            : nativeChatComposerDestination(rootRef.current, composerRef.current),
           questionAnswerInputRef.current
         )
       }

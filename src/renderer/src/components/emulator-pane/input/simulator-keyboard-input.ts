@@ -2,7 +2,7 @@ import {
   buildServeSimKeyboardFramesForCode,
   buildServeSimKeyboardFramesForKey,
   type ServeSimKeyboardFrame
-} from '../../../../../shared/emulator/emulator-keyboard-frame'
+} from '#shared/emulator/emulator-keyboard-frame'
 
 export type SimulatorKeyPress = {
   alt: boolean
@@ -38,6 +38,7 @@ export function simulatorKeyFrames(
 type HeldInput =
   | { kind: 'key'; press: SimulatorKeyPress; layout: number }
   | { kind: 'text'; text: string }
+  | { kind: 'paste'; send: () => Promise<void> }
 
 export type HeldSimulatorInputSinks = {
   /** The key's frames under the simulator's current layout, or null when it has no key for it. */
@@ -57,8 +58,8 @@ function isPrintable(key: string): boolean {
 }
 
 /**
- * Keeps simulator keys and committed text in typing order. Keys go straight to the HID socket
- * unless a layout sync or a text commit is in flight; then they wait behind it. Text waits for
+ * Keeps simulator keys, committed text and paste in typing order. Keys go straight to the HID socket
+ * unless a layout sync or a text send is in flight; then they wait behind it. Text waits for
  * the spaced frames of keys sent before it, since it reaches the simulator another way.
  */
 export class HeldSimulatorInput {
@@ -102,7 +103,24 @@ export class HeldSimulatorInput {
       this.holdText(text)
       return
     }
-    this.type(text)
+    this.runText(() => sinks.typeText(text))
+  }
+
+  pasteText(send: () => Promise<boolean>, sinks: HeldSimulatorInputSinks): Promise<boolean> {
+    this.sinks = sinks
+    return new Promise((resolve) => {
+      this.held.push({
+        kind: 'paste',
+        send: async () => {
+          try {
+            resolve(await send())
+          } catch {
+            resolve(false)
+          }
+        }
+      })
+      this.release()
+    })
   }
 
   startSync(): void {
@@ -116,9 +134,10 @@ export class HeldSimulatorInput {
     this.release()
   }
 
-  /** Drops held input so nothing typed in one capture (or pane) lands in a later one. */
+  /** Drops held typing so none lands in a later capture (or pane); a paste names its device, so it still goes. */
   clear(): void {
     this.generation += 1
+    const held = this.held
     this.held = []
     this.syncing = false
     this.typing = false
@@ -126,6 +145,11 @@ export class HeldSimulatorInput {
     if (this.framesTimer !== null) {
       clearTimeout(this.framesTimer)
       this.framesTimer = null
+    }
+    for (const item of held) {
+      if (item.kind === 'paste') {
+        void item.send()
+      }
     }
   }
 
@@ -158,14 +182,10 @@ export class HeldSimulatorInput {
     return true
   }
 
-  private type(text: string): void {
-    const sinks = this.sinks
-    if (!sinks) {
-      return
-    }
+  private runText(send: () => Promise<unknown>): void {
     this.typing = true
     const generation = this.generation
-    const start = (): unknown => (generation === this.generation ? sinks.typeText(text) : undefined)
+    const start = (): unknown => (generation === this.generation ? send() : undefined)
     const wait = this.framesDoneAt - Date.now()
     const typed =
       wait > 0
@@ -203,7 +223,7 @@ export class HeldSimulatorInput {
     }
     const frames: ServeSimKeyboardFrame[] = []
     let text = ''
-    for (let item = this.held[0]; item; item = this.held[0]) {
+    for (let item = this.held[0]; item && item.kind !== 'paste'; item = this.held[0]) {
       if (item.kind === 'text') {
         text += item.text
       } else {
@@ -225,7 +245,16 @@ export class HeldSimulatorInput {
       this.send(frames, sinks)
     }
     if (text) {
-      this.type(text)
+      this.runText(() => sinks.typeText(text))
+    } else if (frames.length > 0) {
+      // A paste behind these keys stays held until their frames are out.
+      this.release()
+    } else {
+      const next = this.held[0]
+      if (next?.kind === 'paste') {
+        this.held.shift()
+        this.runText(next.send)
+      }
     }
   }
 }

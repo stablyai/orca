@@ -4,7 +4,7 @@ import type { Processor } from 'unified'
 import {
   keepTypedListItemNumber,
   type ListItemNumberStore
-} from '../../../../../shared/markdown/chat-list-item-numbers'
+} from '#shared/markdown/chat-list-item-numbers'
 
 const liValue: ListItemNumberStore<ListItem> = {
   read: (item) => item.data?.hProperties?.value,

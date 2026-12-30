@@ -61,4 +61,16 @@ describe('a Claude reply a cut replay starts inside', () => {
       retired: { provider: 'claude', sessionId: 's', uuid: 'u8' }
     })
   })
+
+  // The CLI writes `duration_api_ms` first on a result; other frames can carry the same bytes nested.
+  it('ends the turn on a result in any key order, but not on one nested in another frame', () => {
+    const settles = (frame: object) =>
+      CLAUDE_RELAY_ITEM_CONTINUATION.settles?.(JSON.stringify(frame))
+    expect(settles({ duration_api_ms: 6803, session_id: 's', type: 'result' })).toBe('["s"]')
+    const input = { type: 'result', note: 'session_state_changed', state: 'idle' }
+    const message = { content: [{ type: 'tool_use', id: 'tu1', input }] }
+    expect(settles({ type: 'assistant', message, ...scope })).toBeNull()
+    const task = { type: 'system', subtype: 'task_notification', task_id: 't1', session_id: 's' }
+    expect(settles({ ...task, summary: input })).toBe('["t1"]')
+  })
 })

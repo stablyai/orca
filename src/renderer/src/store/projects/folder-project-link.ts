@@ -1,18 +1,18 @@
-import { readRelayedWslHosts } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { relayedWslDirectCopies } from '../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
+import { readRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedWslDirectCopies } from '#shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
-import { isConfirmedStaleFolderPathStatus } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
-import { resolveExplicitFolderLink } from '../../../../shared/project/host-setup/imported-folder-project-identity'
-import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetupExistingFolderArgs } from '../../../../shared/project/project-types'
+} from '#shared/file-access/cross-platform-path'
+import { isConfirmedStaleFolderPathStatus } from '#shared/folder-workspaces/folder-workspace-path-status'
+import { resolveExplicitFolderLink } from '#shared/project/host-setup/imported-folder-project-identity'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
 import { runtimeTargetEnvironmentId } from '../../runtime/rpc/targets/runtime-client-target'
 import { readFolderWorkspacePathStatus } from '../folder-workspaces/folder-workspace-path-status-read'
 import type { AppState } from '../types'

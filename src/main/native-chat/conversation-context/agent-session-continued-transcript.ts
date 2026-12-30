@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   MAX_CONTINUATION_EXCERPTS,
   type AgentSessionJournalReads,

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import { stopNestedWorktreeCardBubble } from '@/components/sidebar/worktree-list/rows/header-event-guards'
 import {
@@ -240,15 +241,13 @@ export function AttachedWorktreeCards({
     )
   }
 
-  const ancestors = new Set<string>()
-  const childrenOf = (line: Worktree) =>
-    (lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? []).filter(
-      (child) => !ancestors.has(getWorktreeHostIdentity(child))
-    )
-  const renderCard = (worktree: Worktree): React.JSX.Element => {
+  const renderCard = (worktree: Worktree, ancestors: ReadonlySet<string>): React.JSX.Element => {
     const identity = getWorktreeHostIdentity(worktree)
-    ancestors.add(identity)
-    const children = childrenOf(worktree)
+    const nextAncestors = new Set(ancestors)
+    nextAncestors.add(identity)
+    const children = (lineageChildrenByParentIdentity.get(identity) ?? []).filter(
+      (child) => !nextAncestors.has(getWorktreeHostIdentity(child))
+    )
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
     const hasChildren = children.length > 0
@@ -256,7 +255,7 @@ export function AttachedWorktreeCards({
     const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(worktree, repo)
     const isWindowMarker = windowMarkerOwnerKey !== null
     const rowActive = !isWindowMarker && isActive(worktree)
-    const card = (
+    return (
       <WorktreeCard
         key={identity}
         worktree={worktree}
@@ -276,28 +275,30 @@ export function AttachedWorktreeCards({
         lineageChildCount={children.length}
         lineageCollapsed={collapsed}
         lineageChildren={
-          hasChildren && !collapsed
-            ? children.map((child) => (
-                <div
-                  key={getWorktreeHostIdentity(child)}
-                  onClick={stopNestedWorktreeCardBubble}
-                  onDoubleClick={stopNestedWorktreeCardBubble}
-                  onDragStart={stopNestedWorktreeCardBubble}
-                >
-                  {renderCard(child)}
-                </div>
-              ))
-            : undefined
+          hasChildren ? (
+            <Collapse open={!collapsed}>
+              <div className="space-y-1 pt-1.5">
+                {children.map((child) => (
+                  <div
+                    key={getWorktreeHostIdentity(child)}
+                    onClick={stopNestedWorktreeCardBubble}
+                    onDoubleClick={stopNestedWorktreeCardBubble}
+                    onDragStart={stopNestedWorktreeCardBubble}
+                  >
+                    {renderCard(child, nextAncestors)}
+                  </div>
+                ))}
+              </div>
+            </Collapse>
+          ) : undefined
         }
         lineageChildrenStyle={hasChildren ? CHILDREN_INLINE_STYLE : undefined}
         onLineageToggle={hasChildren ? lineageToggle(groupKey) : undefined}
       />
     )
-    ancestors.delete(identity)
-    return card
   }
 
-  return <>{roots.map((worktree) => renderCard(worktree))}</>
+  return <>{roots.map((worktree) => renderCard(worktree, new Set()))}</>
 }
 
 /** The same array back while it holds the same items, so a caller's fresh copy keeps the memos above warm. */

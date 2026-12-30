@@ -1,11 +1,11 @@
-import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Project } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import {
   MAX_CATALOG_ICONS_PER_READ,
   type DeferredCatalogIcons
-} from '../../../../shared/repository/appearance/deferred-catalog-icons'
+} from '#shared/repository/appearance/deferred-catalog-icons'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { FetchedRepoCatalog } from './repo-catalog-merge'
 import { getRepoRowIdentity } from './repo-host-identity'

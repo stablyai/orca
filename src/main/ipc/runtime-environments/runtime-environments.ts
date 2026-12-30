@@ -1,3 +1,4 @@
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   openServerSubscription,
   serverSubscriptionDependencies
@@ -57,6 +58,22 @@ export async function registerRuntimeEnvironmentHandlers(
 }
 
 function registerDesktopServerCalls(store: Store): void {
+  registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
+    const { prepareRuntimeEnvironmentBrowserPlacement, lastKnownServerCanStream } =
+      await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
+    return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
+      selector: environmentId,
+      preference: 'auto',
+      enabled,
+      requireStatus: true
+    }).catch((error) => {
+      if (!enabled && lastKnownServerCanStream(environmentId)) {
+        return { kind: 'server' }
+      }
+      throw error
+    })
+  })
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:prepareBrowserClientHostPlacement',

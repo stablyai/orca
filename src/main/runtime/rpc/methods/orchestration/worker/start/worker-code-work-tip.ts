@@ -13,7 +13,8 @@ export async function prepareCodeWorkTip({
   orchestrationCaller
 }: TipContext): Promise<<T>(receipt: T) => T> {
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
-  const writer = sessionId ? ownBotChat(runtime, sessionId) : null
-  const intro = writer ? await prepareBotWorkIntroTip(runtime, writer, 'codeWork') : null
+  const intro = sessionId
+    ? await prepareBotWorkIntroTip(runtime, () => ownBotChat(runtime, sessionId), 'codeWork')
+    : null
   return (receipt) => (intro ? withCodeWorkTipNext(receipt, intro.tip, intro.take) : receipt)
 }

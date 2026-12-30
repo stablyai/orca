@@ -294,11 +294,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     rowModel: {
       occurrencePlan: planned.plan.occurrencePlan,
       hostOptions: planned.orderedHostOptions,
+      workspaceHostOrder,
       effectiveCollapsedGroups,
       rows: rendered.rows,
       sectionRows,
       allRepoIds,
       placeholderRepoIds: planned.placeholderRepoIds,
+      hostDragActive,
       handleReorderHostSections,
       setHostDragActive
     }

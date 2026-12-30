@@ -133,7 +133,6 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
-  let heavyWorkers: ReturnType<typeof createBackendHeavyWorkers> | undefined
   const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
@@ -170,9 +169,6 @@ export function spawnBackendChild(args: {
     throw error
   }
   const { child, bridge, healthProbe, runtimeSession } = processHandle
-  if (args.role === 'runtime') {
-    heavyWorkers = createBackendHeavyWorkers(child)
-  }
   if (runtimeSession) {
     child.on('login', (event, details, authInfo, callback) => {
       if (details.firstAuthAttempt && args.isCurrent(child)) {
@@ -180,6 +176,7 @@ export function spawnBackendChild(args: {
       }
     })
   }
+  const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
     disposed = false,
@@ -326,7 +323,6 @@ export function spawnBackendChild(args: {
   child.once('exit', (code) => finalizeExit(code))
   const bootstrapFailed = (): void => {
     if (!settled && args.isCurrent(child)) {
-      port2.close()
       failed(new Error(msg.startFailed))
       killAndWatch()
     }
