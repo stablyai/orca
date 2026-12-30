@@ -265,7 +265,6 @@
       "invalidPairingCode": "Código de pareamento inválido — copie-o do seu computador e cole novamente",
       "invalidQrCode": "Código QR do Orca inválido",
       "openSettings": "Abrir Configurações",
-      "pairingFailed": "Falha no pareamento: {{error}}",
       "pasteCodeMessage": "Copie o código que aparece abaixo do QR no seu computador.",
       "pasteCodePlaceholder": "orca://pair?code=... ou cole o código",
       "pasteCodeTitle": "Colar código de pareamento",
@@ -337,7 +336,6 @@
       "predictiveEchoStyle": "Estilo do texto previsto"
     },
     "pairing": {
-      "connectTimedOut": "Seu computador não respondeu em {{seconds}} segundos.",
       "codeExpired": "Este código expirou ou já foi usado. Mostre um novo no seu computador.",
       "noAnswer": "Seu computador não respondeu. Verifique se ele não está suspenso e se o Orca está aberto e tente novamente.",
       "looking": "Procurando seu computador…",
@@ -2895,9 +2893,11 @@
       "connectionLog": "Log de conexão",
       "pickComputer": "Log de conexão de {{name}}, escolher computador",
       "more": "Mais ações",
-      "retrySending": "Tentar enviar novamente",
+      "sendFailed": "Não foi possível enviar o relatório",
+      "copied": "Relatório copiado",
+      "copyFailed": "Não foi possível copiar o relatório",
       "sending": "Enviando…",
-      "sent": "Diagnóstico enviado",
+      "sent": "Relatório enviado ao Orca",
       "stateWithAttempt": "{{state}} · tentativa {{attempts}}"
     },
     "mobileWebBundleProbeRow": {
@@ -2934,13 +2934,14 @@
       "openDesktop": "O Orca precisa estar aberto no seu computador para aceitar conexões.",
       "pairAfterUpdate": "Após uma atualização, pode ser necessário parear novamente usando um código QR.",
       "reconnectWifi": "Tente reconectar o Wi-Fi nos dois dispositivos.",
+      "getRelay": "Para usar o Relay, entre no Orca no computador e pareie novamente.",
       "restartBothApps": "Reinicie os dois apps se os erros de tempo limite persistirem.",
       "restartDesktop": "Tente reiniciar o Orca — o servidor de conexão com o celular inicia junto com o app.",
       "restartTailscale": "O iOS e o Android podem travar o túnel sem aviso: desative e reative o Tailscale no app Tailscale.",
-      "restrictedNetwork": "Redes corporativas ou escolares podem bloquear P2P — tente usar um ponto de acesso pessoal.",
+      "restrictedNetwork": "Redes de empresas e escolas podem bloquear conexões diretas. Tente usar um ponto de acesso pessoal.",
       "retryHost": "Volte aos seus computadores e toque em um para tentar novamente.",
-      "sameNetwork": "Os dois dispositivos devem estar na mesma LAN (a menos que estejam conectados via Tailscale).",
-      "sameSubnet": "Ethernet e Wi-Fi devem estar na mesma sub-rede.",
+      "relayAnywhere": "Com o Orca Relay, não é preciso usar o mesmo Wi-Fi. Ele conecta de qualquer lugar.",
+      "sameNetwork": "Sem o Relay, o telefone e o computador devem estar na mesma rede, ou ambos no Tailscale.",
       "updateTailscale": "Atualize o app Tailscale — as versões recentes corrigem falhas de reconexão.",
       "vpnRouting": "VPNs diferentes do Tailscale podem rotear o tráfego local por um servidor remoto.",
       "wifiSignal": "Verifique a intensidade do sinal Wi-Fi no seu celular.",
@@ -2968,7 +2969,6 @@
       "pairedCount": "Pareados: {{count}}",
       "pairedHosts": "Computadores pareados",
       "platform": "Plataforma",
-      "reachable": "Acessível em {{endpoint}}",
       "unexpectedResponse": "Resposta inesperada"
     },
     "webShellUpdateFailureCopy": {
@@ -3372,7 +3372,8 @@
     },
     "emptyState": {
       "connectComputer": "Conecte seu computador",
-      "openSettingsMobile": "Abra o Orca no seu computador e vá em Configurações → Celular."
+      "openSettingsMobile": "Abra o Orca no seu computador e vá em Configurações → Celular.",
+      "getOrca": "Ainda não tem o Orca no computador? Baixe em orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Conecte {{desktop}} para ver e executar automações.",
@@ -3906,7 +3907,9 @@
       "projectUnavailableOnHost": "O projeto deste item não está disponível neste host.",
       "searchFailed": "Falha na busca",
       "selectedAgentDisabled": "O agente selecionado está desativado. Escolha um agente ativado antes de criar.",
-      "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente."
+      "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente.",
+      "noBase": "Não foi possível encontrar o branch de partida. Escolha outro e tente novamente.",
+      "noGitAccess": "Seu computador não conseguiu entrar no servidor Git deste projeto."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
@@ -3916,7 +3919,7 @@
       "taskUnconfirmed": "O Orca não conseguiu confirmar o envio da tarefa. Verifique o espaço de trabalho antes de enviá-la novamente.",
       "draftSaveFailed": "Não foi possível salvar as alterações no rascunho. Confira o espaço de trabalho antes de reenviar.",
       "draftKept": "Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
-      "promptNeedsUpdate": "Atualize o Orca nesse computador para enviar uma tarefa ao iniciar.",
+      "promptNeedsNewerOrca": "Para começar com uma tarefa, é necessária uma versão mais recente.",
       "taskNotSent": "A tarefa não foi enviada. Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
       "newWorkspace": "Novo espaço de trabalho",
       "messageBot": "Envie mensagem para {{name}}",
@@ -3963,8 +3966,7 @@
       "noProject": "Sem projeto",
       "noProjectNeedsNewerOrca": "Para começar sem projeto, é necessária uma versão mais recente.",
       "noProjectNeedsUpdate": "Atualize o Orca",
-      "startWithoutProject": "Começar sem projeto",
-      "updateForNoProject": "Atualize o Orca nesse computador para começar sem projeto."
+      "startWithoutProject": "Começar sem projeto"
     }
   },
   "notifications": {

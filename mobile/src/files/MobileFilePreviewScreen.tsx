@@ -52,6 +52,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentRoute'
 import { askableRead } from '../query/askable-reads'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 type Props = {
   route: MobileFilePreviewRouteState
@@ -388,40 +389,45 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         resizesOnce
       />
       <MobileFilePreviewPlaceContext value={handover}>
-        <MobileFilePreviewBody
-          preview={preview}
-          client={client}
-          connected={connState === 'connected'}
-          worktreeId={worktreeId}
-          relativePath={displayPath}
-          title={title || t('files.filePreviewScreen.fileTitle', 'File')}
-          editable={editing}
-          autoFocus={editRequested}
-          previewMode={previewMode}
-          draftContent={draftContent}
-          saveError={saveError}
-          lineColumn={lineColumn}
-          onDraftChange={setDraftContent}
-          onImageError={() =>
-            setPreview({
-              status: 'error',
-              message: t('files.filePreviewScreen.loadFailed', 'Unable to load preview'),
-              reconnect: false
-            })
-          }
-          onRetry={retry}
-          unavailableAction={
-            share && !share.busy && !share.failure
-              ? { label: t('files.fileExplorerRowActions.share', 'Share'), onPress: share.onPress }
-              : null
-          }
-          onTerminalArtifactSourceRefreshed={(source) => {
-            previewSourceRef.current = source
-            setPreviewSource(source)
-          }}
-          linkParams={previewParams}
-          onOpenFileFailed={showToast}
-        />
+        <LoadedContent key={preview.status === 'loading' ? 'waiting' : 'loaded'} fill>
+          <MobileFilePreviewBody
+            preview={preview}
+            client={client}
+            connected={connState === 'connected'}
+            worktreeId={worktreeId}
+            relativePath={displayPath}
+            title={title || t('files.filePreviewScreen.fileTitle', 'File')}
+            editable={editing}
+            autoFocus={editRequested}
+            previewMode={previewMode}
+            draftContent={draftContent}
+            saveError={saveError}
+            lineColumn={lineColumn}
+            onDraftChange={setDraftContent}
+            onImageError={() =>
+              setPreview({
+                status: 'error',
+                message: t('files.filePreviewScreen.loadFailed', 'Unable to load preview'),
+                reconnect: false
+              })
+            }
+            onRetry={retry}
+            unavailableAction={
+              share && !share.busy && !share.failure
+                ? {
+                    label: t('files.fileExplorerRowActions.share', 'Share'),
+                    onPress: share.onPress
+                  }
+                : null
+            }
+            onTerminalArtifactSourceRefreshed={(source) => {
+              previewSourceRef.current = source
+              setPreviewSource(source)
+            }}
+            linkParams={previewParams}
+            onOpenFileFailed={showToast}
+          />
+        </LoadedContent>
       </MobileFilePreviewPlaceContext>
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}
