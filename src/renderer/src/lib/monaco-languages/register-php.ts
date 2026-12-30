@@ -11,12 +11,16 @@ function withPhpHeredocs(language: MonarchLanguage): MonarchLanguage {
       phpRoot: [
         // A git conflict marker, `<<<<<<< HEAD`, is not a heredoc.
         [/^<{7}(?=\s)/, 'delimiter.php'],
-        [/<<<[ \t]*(["']?)([a-zA-Z_]\w*)\1$/, 'string.php', '@phpHeredoc.$2'],
+        [
+          /<<<[ \t]*(["']?)([a-zA-Z_\x80-\uffff][\w\x80-\uffff]*)\1$/,
+          'string.php',
+          '@phpHeredoc.$2'
+        ],
         ...language.tokenizer.phpRoot
       ],
       phpHeredoc: [
         // The closing word may be indented and followed by code, such as `EOT;` or `EOT, $b)`.
-        [/^\s*$S2(?!\w)/, 'string.php', '@pop'],
+        [/^\s*$S2(?![\w\x80-\uffff])/, 'string.php', '@pop'],
         [/.+/, 'string.php']
       ]
     }
