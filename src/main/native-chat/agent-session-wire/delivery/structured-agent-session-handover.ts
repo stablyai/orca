@@ -121,7 +121,12 @@ export async function beginSubmissionHandover(
     }
     providerHandoffPending = pending && needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence)
+      ? await buildHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence,
+          carried?.messages.map((message) => message.clientMessageId)
+        )
       : null
     noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
@@ -142,7 +147,6 @@ export async function beginSubmissionHandover(
     }
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
-  const queued = submission.queuedMessageId !== undefined
   const prepare = async (fence: number, scope: typeof turnScope) => {
     const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
@@ -219,7 +223,7 @@ export async function beginSubmissionHandover(
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? abortedDispatch(ctx, attempt?.signal, queued)
+                ? abortedDispatch(ctx, attempt?.signal)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
@@ -228,7 +232,6 @@ export async function beginSubmissionHandover(
                       body,
                       requestedAt,
                       executionOptions,
-                      queued,
                       ownsChild,
                       prepareFresh,
                       attempt?.signal

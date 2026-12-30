@@ -212,3 +212,98 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
   },
   15000
 )
+
+it.each(['command', 'owed wake-up', 'no account'] as const)(
+  'interrupts a command only for an available automatic move (%s)',
+  async (scenario) => {
+    let selected = 'a'
+    let clock = NOW
+    await setup({
+      now: () => clock,
+      selected: () => selected,
+      beforeAttach: (host, root) => {
+        host.deps.launchAccountHome = async () => ({
+          variable: 'CODEX_HOME',
+          path: join(root, selected)
+        })
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAccountSwitchingEnabled: () => true,
+        isAutomaticAccountSwitchingOn: () => true,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        launchAccountId: () => selected,
+        accountWitness: () => selected,
+        automaticSwitchAdapters: new Map([
+          [
+            'codex',
+            {
+              provider: 'codex',
+              label: 'Codex',
+              after: () => NOW,
+              idle: () => true,
+              stateKey: () => selected,
+              switch: async ({ cuts, commitAtCut }) => {
+                if (scenario === 'no account') {
+                  return undefined
+                }
+                return commitAtCut(cuts[0], async () => {
+                  selected = 'b'
+                  return { ...cuts[0], movedTo: selected }
+                })
+              }
+            }
+          ]
+        ])
+      }
+    })
+    const { host, store } = rig
+    await rig.settleAccepted(await rig.workingSend(), 'one')
+    await store.setSessionTabVisibility(id, true)
+    const child = host.collaboratorsForTests().sessions.get(id)?.child
+    host.publishChildWorkEvidence(id, [
+      {
+        type: 'live',
+        observedAt: NOW,
+        child: {
+          handle: { idKind: 'task_id', id: 'background' },
+          kind: 'command',
+          residency: 'background',
+          state: 'working',
+          stoppable: true
+        }
+      }
+    ])
+    await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt: NOW + 3600000, at: NOW + 1 })
+    const { turnItemId } = (await rig.journal().reads.usageLimitCut())!
+    if (scenario === 'owed wake-up') {
+      host.publishChildWorkEvidence(id, [], undefined, { owedTo: new Set(['finished']) })
+    }
+    clock += 1000
+    await host.usageLimitContinue.tick()
+    if (scenario !== 'command') {
+      if (scenario === 'owed wake-up') {
+        await eventually(() => expect(selected).toBe('b'))
+        clock += 1000
+        await host.usageLimitContinue.tick()
+        expect(await host.usageLimitContinue.awaitLimitSwitch(id, turnItemId)).toBe('stays')
+      }
+      expect(await rig.journal().reads.pendingSubmissions()).toEqual([])
+      expect(host.collaboratorsForTests().sessions.get(id)?.child).toBe(child)
+      expect(host.hasChildWorkOpen(id)).toBe(true)
+      if (scenario === 'no account') {
+        return
+      }
+      host.publishChildWorkEvidence(id, [], undefined, {})
+    }
+    await eventually(async () => {
+      if (scenario === 'owed wake-up') {
+        clock += 16_000
+        await host.usageLimitContinue.tick()
+      }
+      expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe('b')
+      expect(rig.dispatch.mock.calls[1]?.[0].sessionId).toBe(id)
+    })
+  }
+)

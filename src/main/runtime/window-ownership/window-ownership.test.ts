@@ -19,14 +19,15 @@ import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layou
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
+import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
 import {
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from './window-view-save-fence'
+} from './window-view/window-view-save-fence'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
@@ -460,6 +461,26 @@ describe('WindowOwnershipService invariants', () => {
     expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
     expect(h.publishedOwnerChanges.at(-1)).toEqual([ID_2])
   })
+
+  it.each(['desktop', 'backend'])(
+    'drops unopened claims after quit interrupts %s restore',
+    async (mode) => {
+      const { service } = createFakeHarness()
+      await service.beginRestore(Promise.resolve([restoreRecord('missing', wsClaim(WS_1))]))
+      expect(service.ownerOf(ID_1)).toBe('missing')
+      const registered = mode === 'backend' ? new Set([MAIN_WINDOW_KEY]) : undefined
+      const finishing = service.finishRestore(registered)
+      service.freezeForQuit()
+      const completed = await finishing
+      service.resumeAfterQuitAborted()
+      if (registered) {
+        expect(completed).toBe(false)
+        await service.finishRestore(registered)
+      }
+      await service.reconcileMembershipNow()
+      expect(service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    }
+  )
 
   it('7. view-save fence drops non-owner workspaces and routes unkeyed selection per window', () => {
     const ownerMap = new Map<WorkspaceIdentity, string>([[ID_2, 'win-2']])

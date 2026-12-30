@@ -42,6 +42,7 @@ import { keepCancelledTurn } from '../turns/cancelled-turn'
 import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
+import { keepCodexLaunchPath } from './codex-launch-path'
 import { isForeignTurnHook } from './foreign-turn-hook'
 import { type IncomingAgentHookEvent, withoutIngestOnlyFields } from './incoming-hook-event'
 import type { StatusApplication } from './status-application'
@@ -154,8 +155,13 @@ export class AgentStatusApplier {
     if (!transitioned) {
       return undefined
     }
-    const { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, payload } =
-      withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const {
+      authorityRestartId,
+      codexRosterAuthority,
+      liftRestartTokenFence,
+      payload: reported
+    } = withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const payload = origin === 'hook' ? keepCodexLaunchPath(recordedRow, reported) : reported
     if (!this.parts.rows.canWrite(payload)) {
       return undefined
     }
