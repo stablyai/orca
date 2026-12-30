@@ -1640,6 +1640,8 @@
     "automaticUpdates": {
       "title": "업데이트 동작",
       "description": "백그라운드에서 업데이트를 확인하거나, 적용 가능한 업데이트를 자동 설치하거나, 업데이트를 끕니다.",
+      "serverTitle": "{{host}} 자동으로 업데이트",
+      "serverDescription": "Orca가 새 버전을 설치하고 실행 중인 작업이 없을 때만 다시 시작합니다.",
       "saveFailed": "자동 업데이트 설정을 저장하지 못했습니다.",
       "modeOff": "끔",
       "modeNotify": "확인",
@@ -1737,7 +1739,8 @@
         "title": "확인",
         "running": "실행 중인 채팅 또는 터미널 닫기",
         "chat": "채팅 삭제",
-        "phone": "휴대폰 제거"
+        "phone": "휴대폰 제거",
+        "thread": "스레드 삭제"
       },
       "pages": {
         "folder": "워크스페이스 폴더",
@@ -1785,7 +1788,8 @@
           "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
-          "nonOrca": "Orca 외부"
+          "nonOrca": "Orca 외부",
+          "thread": "스레드"
         }
       },
       "cli": {
@@ -26095,6 +26099,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
         "badgeTooltip": "오케스트레이션 워커",
         "keepOpen": "열어 두기",
         "badge": "워커",
@@ -26967,11 +26972,8 @@
       "retry": "다시 시도",
       "done": "완료",
       "title": "브라우저 데이터 가져오기",
-      "subtitle": "내장 브라우저로 가져올 데이터를 선택하세요",
-      "fromLabel": "가져오기 원본",
       "noBrowsers": "이 기기에서 지원되는 브라우저를 찾지 못했습니다.",
       "detectingBrowsers": "설치된 브라우저 검색 중…",
-      "fromFile": "쿠키 파일…",
       "cancel": "취소",
       "importing": "가져오는 중…",
       "submit": "가져오기",
@@ -27009,8 +27011,6 @@
         "writeRejected_one": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
       },
       "actionShort": "가져오기",
-      "completeSubtitle": "{{browser}} 가져오기 요약",
-      "completeSubtitleGeneric": "아래에서 가져오기 결과를 확인하세요",
       "status": {
         "success": "가져옴",
         "warning": "가져옴 (경고 있음)",
@@ -36434,8 +36434,8 @@
       "itsMe": {
         "title": "Microsoft 계정 연결",
         "why": "봇이 Teams에서 나를 알아볼 수 있도록",
-        "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
-        "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
+        "which": "“Link Orca account”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
+        "again": "“Link Orca account” 버튼은 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
         "goBack": "Teams로 돌아가 다시 요청하세요.",
         "done": "Microsoft 계정이 연결되었습니다"
       },
@@ -37458,8 +37458,8 @@
     "finishedUnread": "에이전트 완료 · 읽지 않음",
     "delete": "스레드 삭제",
     "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
-    "deleteClosed": "사이드바에서 스레드가 제거됩니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
-    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지한 후 사이드바에서 스레드를 제거합니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
+    "deleteClosed": "사이드바에서 제거합니다. 저장된 세션과 파일은 유지됩니다.",
+    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지합니다. 저장된 세션과 파일은 유지됩니다.",
     "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
     "stopUnconfirmed": "에이전트가 중지되었는지 확인할 수 없습니다. 스레드 삭제를 다시 시도하세요.",
     "closeError": "스레드를 닫을 수 없습니다.",
@@ -37468,8 +37468,9 @@
     "deleteCountMenu": "스레드 {{count}}개 삭제",
     "deleteCount": "스레드 {{count}}개 삭제",
     "deleteCountTitle": "스레드 {{count}}개를 삭제할까요?",
-    "deleteWorkspace": "모든 탭을 닫고 실행 중인 작업을 중지하며 보내지 않은 메시지를 삭제합니다. 저장된 세션은 유지됩니다.",
-    "filesKept": "여기에서 만든 파일은 유지됩니다.",
+    "deleteWorkspace": "탭을 닫고 실행 중인 작업을 중지합니다. 저장된 세션은 유지됩니다.",
+    "deleteWorkspaceUnknownDrafts": "탭을 닫고 실행 중인 작업을 중지하며 보내지 않은 메시지를 삭제합니다. 저장된 세션은 유지됩니다.",
+    "filesKept": "파일은 유지됩니다.",
     "showFiles": "파일 보기",
     "filesStayOnHost": "{{hosts}}의 파일은 유지됩니다.",
     "doneError": "스레드 상태를 저장할 수 없습니다.",

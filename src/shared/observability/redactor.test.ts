@@ -64,6 +64,40 @@ describe('redactor — labeled key-value', () => {
   ])('keeps ordinary words readable: %s', (text) => {
     expect(redactString(text)).toBe(text)
   })
+
+  it.each([
+    [
+      'GITHUB_TOKEN=\nCLIENT_SECRET="my top secret phrase"',
+      'GITHUB_TOKEN=\nCLIENT_SECRET=[redacted:env-value]'
+    ],
+    [
+      'GITHUB_TOKEN=\r\nCLIENT_SECRET="my top secret phrase"',
+      'GITHUB_TOKEN=\r\nCLIENT_SECRET=[redacted:env-value]'
+    ],
+    [
+      'API_KEY=\nAUTH_TOKEN=Bearer my_opaque_secret_12345',
+      'API_KEY=\nAUTH_TOKEN=[redacted:env-value]'
+    ],
+    [
+      'API_KEY=\nDATABASE_URL="postgres://internal secret words"',
+      'API_KEY=\nDATABASE_URL=[redacted:env-value]'
+    ],
+    [
+      'request client_token=\n  auth_token="my top secret phrase"',
+      'request client_token=\n  auth_token="[redacted:labeled-kv]"'
+    ],
+    ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
+    ['token:\npassword: hunter2', 'token:\n[redacted:labeled-kv]'],
+    ['{"refresh_token":\n "my value"}', '{"refresh_token":\n "[redacted:labeled-kv]"}'],
+    ['password:\n  hunter2abc', '[redacted:labeled-kv]'],
+    ['token:\r\n  "my secret words"', '[redacted:labeled-kv]'],
+    ['token:\n  QUJDREVG==', '[redacted:labeled-kv]'],
+    ['password:\n  user:hunter2', '[redacted:labeled-kv]'],
+    ['password:\n  "secret=hunter two three"', '[redacted:labeled-kv]']
+  ])('redacts the line after an empty credential label %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
 })
 
 describe('redactor — complete credential spans', () => {

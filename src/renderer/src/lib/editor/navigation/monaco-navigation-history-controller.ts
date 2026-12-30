@@ -7,7 +7,7 @@ import { areSameFilePaths } from './definition-candidate-ranking'
 import { getNavigationModelContext } from './monaco-navigation-context'
 import { editorNavigationHistory, type EditorNavigationLocation } from './navigation-history'
 
-export type HistoryEditorContext = {
+type HistoryEditorContext = {
   worktreeId: string
   filePath: string
   relativePath: string

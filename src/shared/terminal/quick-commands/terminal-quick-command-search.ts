@@ -15,9 +15,9 @@ type RankedCommand = {
 }
 
 const NO_MATCH = Number.POSITIVE_INFINITY
-export const TERMINAL_QUICK_COMMAND_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const TERMINAL_QUICK_COMMAND_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
-export function isTerminalQuickCommandSearchQueryTooLarge(
+function isTerminalQuickCommandSearchQueryTooLarge(
   query: string,
   maxBytes = TERMINAL_QUICK_COMMAND_SEARCH_QUERY_MAX_BYTES
 ): boolean {

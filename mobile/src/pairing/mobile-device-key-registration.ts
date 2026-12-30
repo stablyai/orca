@@ -19,7 +19,7 @@ import {
 } from '../host-credentials/mobile-device-key'
 import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'
 
-export type RegisteredMobileDeviceKey = MobileDeviceKeyPair & {
+type RegisteredMobileDeviceKey = MobileDeviceKeyPair & {
   deviceId: string
 }
 

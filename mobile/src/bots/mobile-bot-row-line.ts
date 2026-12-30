@@ -147,7 +147,7 @@ export function mobileBotRowLineText(
 
 /** The usage-limit line, said in place of a quiet line; null while the bot or a worker works or
  *  asks. Its own Home Chat goes unnamed: tapping the row opens it. */
-export function mobileBotRowLimitText(
+function mobileBotRowLimitText(
   stop: NamedUsageLimitStop | null,
   line: BotRowLine | null,
   bot: {

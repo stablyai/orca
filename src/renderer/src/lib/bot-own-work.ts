@@ -34,7 +34,7 @@ function ownsAnyBotOnHost(hostId: ExecutionHostId): boolean {
   )
 }
 
-export type BotOwnWork = {
+type BotOwnWork = {
   /** Its own side chats; undefined when it has none. */
   chats?: readonly BotRowLineChat[]
   /** Its work that is someone else's; undefined when none, and from an older host. */
