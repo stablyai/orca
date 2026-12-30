@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Agenteneigene Anmeldung verwenden",
-      "connecting": "Verbindung zum Host wird hergestellt…",
       "connectingTo": "Verbindung zu {{name}} wird hergestellt…",
       "default": "Systemstandard",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "{{count}} Transkripte übersprungen",
       "title": "Agentenverlauf",
       "unknownHostPlatform": "Die Host-Plattform konnte nicht ermittelt werden.",
-      "waitingForHost": "Warten auf Host…",
       "workspace": "Arbeitsbereich"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Host nicht erreichbar",
-      "loadFailed": "Agenten-Threads konnten nicht geladen werden",
-      "waitingForHost": "Warten auf Host…"
+      "loadFailed": "Agenten-Threads konnten nicht geladen werden"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Agentenverlauf",
@@ -255,9 +252,7 @@
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
-      "connecting": "Verbindung wird hergestellt…",
       "pairButton": "Koppeln",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Schlüssel-Fingerabdruck"
     },
@@ -279,7 +274,8 @@
       "allowCamera": "Kamera zulassen",
       "pointAtCode": "Kamera auf den Code in Orca auf dem Computer richten",
       "scanCode": "Code scannen",
-      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen."
+      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen.",
+      "nothingToPaste": "Nichts zum Einfügen. Kopiere zuerst den Code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Beim Verlassen der App",
@@ -335,7 +331,10 @@
     },
     "pairing": {
       "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
-      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen."
+      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
+      "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
+      "looking": "Dein Computer wird gesucht…",
+      "stillTrying": "Versuch läuft noch. Lass Orca auf deinem Computer geöffnet."
     }
   },
   "appMove": {
@@ -1960,7 +1959,8 @@
     "offline": {
       "waitingFor": "Warten auf {{host}}",
       "waiting": "Warten auf deinen Computer",
-      "reconnect": "Erneut verbinden"
+      "reconnect": "Erneut verbinden",
+      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert."
     },
     "noMatch": {
       "title": "Keine Treffer",
@@ -1985,8 +1985,8 @@
     "save": "Speichern",
     "settings": "Einstellungen",
     "unknown": "Unbekannt",
-    "waitingForHost": "Warten auf Host…",
-    "connectingToHost": "Verbindung zum Host wird hergestellt…",
+    "waitingForHost": "Warten auf deinen Computer…",
+    "connectingToHost": "Verbindung mit deinem Computer wird hergestellt…",
     "loading": "Wird geladen…",
     "listSeparator": ", ",
     "listAnd": "{{head}} und {{last}}",
@@ -4997,9 +4997,6 @@
     "usePrCommentActions": {
       "actionFailed": "Kommentaraktion fehlgeschlagen"
     },
-    "usePrTitleAction": {
-      "disconnected": "Keine Verbindung zum Desktop."
-    },
     "useQuickCommands": {
       "loadFailed": "Schnellbefehle konnten nicht geladen werden",
       "saveFailed": "Schnellbefehl konnte nicht gespeichert werden"
@@ -5709,7 +5706,6 @@
       "commitMessageDisabled": "Commit-Nachricht deaktiviert. Keine vorgemerkten Dateien.",
       "commitMessagePlaceholder": "Commit-Nachricht",
       "generateMessage": "Commit-Nachricht mit KI generieren",
-      "reconnectingToComputer": "Verbindung wird wiederhergestellt…",
       "noChanges": "Keine Änderungen",
       "regenerateHint": "Nachricht leeren, um sie neu zu generieren.",
       "stageAllNeedsNewerOrca": "Zum Vormerken aller Änderungen ist eine neuere Version nötig. Nichts wurde vorgemerkt."
@@ -6163,7 +6159,19 @@
       "commits_other": "{{count}} Commits",
       "conflictsMayRemain": "Nicht alle Dateien werden aufgelistet, daher können noch Konflikte bestehen. Auf dem Computer prüfen.",
       "pausedToResolve": "{{operation}} · {{count}} zu lösen",
-      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren."
+      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren.",
+      "fetching": "Fetch läuft…",
+      "pulling": "Pull läuft…",
+      "pushing": "Push läuft…",
+      "syncing": "Wird synchronisiert…",
+      "switchingTo": "Wechsel zu {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "Der Branch hat sich auf deinem Computer geändert.",
+      "stageFailed": "{{name}} konnte nicht vorgemerkt werden.",
+      "stageSomeFailed": "Einige Dateien konnten nicht vorgemerkt werden.",
+      "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
+      "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
     },
     "fileList": {
       "stageAll": "Alle vormerken",
@@ -7071,7 +7079,6 @@
       "notSet": "Nicht festgelegt",
       "catchUpHours": "Innerhalb von {{count}} Stunden",
       "catchUpMinutes": "Innerhalb von {{count}} Minuten",
-      "offlineSaved": "Offline. Gespeicherte Automatisierungen werden angezeigt.",
       "noAutomations": "Noch keine Automatisierungen",
       "noAutomationsHint": "Agentenarbeit auf diesem Computer planen.",
       "runNoLongerRetained": "Diese Ausführung ist nicht mehr im Verlauf des Hosts.",
@@ -7088,7 +7095,8 @@
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
       "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
       "once": "Einmalig",
-      "automationGone": "Diese Automatisierung existiert nicht mehr"
+      "automationGone": "Diese Automatisierung existiert nicht mehr",
+      "runsWhenBack": "Ausführungen erscheinen, sobald {{host}} wieder erreichbar ist"
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",

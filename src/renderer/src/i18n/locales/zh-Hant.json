@@ -28780,6 +28780,8 @@
       "count": "{{count}} 個正在執行的終端機"
     },
     "restartedInputNotSent": "終端機在你輸入時重新啟動，部分輸入可能未送達。請先檢視新的 shell，再重新輸入。",
+    "typedTextMayBeLost": "部分輸入的文字可能未送達終端機。",
+    "orcaReconnecting": "正在重新連線…",
     "typingBeforeStartNotSent": "終端機啟動期間輸入的部分按鍵未送出。",
     "windowsFontWeight": {
       "title": "Windows 上的終端機文字現在變細了",
