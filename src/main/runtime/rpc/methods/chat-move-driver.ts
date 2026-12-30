@@ -229,7 +229,8 @@ async function drive(
     retryStop = undefined
     let result: ChatMoveResult
     try {
-      const route = { from, to, project: target.project, repoId: target.repoId }
+      const { project, held, repoId } = target
+      const route = { from, to, project, held, repoId }
       const transfer = await withChatTransfer<ChatMoveResult>(
         transferStep.bind(null, ctx),
         identity,
