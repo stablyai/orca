@@ -7,13 +7,17 @@ import {
   type MarkdownToken
 } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { CellSelection, isInTable, selectionCell } from '@tiptap/pm/tables'
 import { translate } from '@/i18n/i18n'
 import {
   findInvalidCellCheckboxesInTransactions,
   isTableCellNode
 } from './rich-markdown-cell-checkbox-normalize'
+import {
+  toggleCellSelectionCheckboxes,
+  toggleSingleCellCheckbox
+} from './rich-markdown-cell-checkbox-toggle'
 
 export const TABLE_CELL_CHECKBOX_NODE = 'tableCellCheckbox'
 
@@ -161,63 +165,31 @@ export function toggleRichMarkdownChecklist(editor: Editor): boolean {
     if (!checkboxType) {
       return false
     }
-    const cells: { cell: ProseMirrorNode; pos: number }[] = []
+    let changed = false
     if (state.selection instanceof CellSelection) {
-      state.selection.forEachCell((cell, pos) => {
-        cells.push({ cell, pos })
-      })
+      changed = toggleCellSelectionCheckboxes(
+        state,
+        tr,
+        state.selection,
+        checkboxType,
+        CELL_CHECKBOX_NORMALIZE_KEY
+      )
     } else {
       const $cell = selectionCell(state)
       const cell = $cell.nodeAfter
       if (cell) {
-        cells.push({ cell, pos: $cell.pos })
+        changed = toggleSingleCellCheckbox(
+          state,
+          tr,
+          cell,
+          $cell.pos,
+          checkboxType,
+          CELL_CHECKBOX_NORMALIZE_KEY
+        )
       }
-    }
-    const targets = cells.filter(({ cell }) => cell.firstChild?.type.name === 'paragraph')
-    if (targets.length === 0) {
-      return false
-    }
-    const allHaveCheckbox = targets.every(
-      ({ cell }) => cell.firstChild?.firstChild?.type === checkboxType
-    )
-    targets.sort((a, b) => b.pos - a.pos)
-    let changed = false
-    let insertedEmptyCaretPos: number | null = null
-    for (const { cell, pos } of targets) {
-      const paragraph = cell.firstChild!
-      const paraStart = pos + 2
-      const firstChild = paragraph.firstChild
-      if (allHaveCheckbox) {
-        if (firstChild?.type !== checkboxType) {
-          continue
-        }
-        const nextNode = paragraph.childCount > 1 ? paragraph.child(1) : null
-        const deleteEnd =
-          nextNode?.isText && nextNode.text?.startsWith(' ') ? paraStart + 2 : paraStart + 1
-        tr.delete(paraStart, deleteEnd)
-        changed = true
-        continue
-      }
-      if (firstChild?.type === checkboxType) {
-        continue
-      }
-      const startsWithSpace = firstChild?.isText && /^[ \t]/.test(firstChild.text ?? '')
-      if (startsWithSpace) {
-        tr.insert(paraStart, checkboxType.create({ checked: false }))
-      } else {
-        tr.insert(paraStart, [checkboxType.create({ checked: false }), state.schema.text(' ')])
-        if (targets.length === 1 && paragraph.content.size === 0) {
-          insertedEmptyCaretPos = paraStart + 2
-        }
-      }
-      changed = true
     }
     if (!changed) {
       return false
-    }
-    tr.setMeta(CELL_CHECKBOX_NORMALIZE_KEY, true)
-    if (insertedEmptyCaretPos !== null) {
-      tr.setSelection(TextSelection.create(tr.doc, insertedEmptyCaretPos))
     }
     dispatch?.(tr)
     return true

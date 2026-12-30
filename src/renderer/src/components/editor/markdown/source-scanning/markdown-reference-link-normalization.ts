@@ -257,12 +257,16 @@ function replaceReferenceLinks(
 ): string {
   let result = ''
   let index = 0
-  const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
+  const fencedRanges = getMarkdownFenceRanges(markdown)
+  const isInsideFence = createMarkdownFenceRangeCursor(fencedRanges)
   const codeSpans = createMarkdownCodeSpanScanner(markdown)
   const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
   let tableRowStarts: Set<number> | null = null
   const getTableRowStarts = (): Set<number> => {
-    tableRowStarts ??= collectPipeTableRowStarts(markdown, isInsideFence)
+    tableRowStarts ??= collectPipeTableRowStarts(
+      markdown,
+      createMarkdownFenceRangeCursor(fencedRanges)
+    )
     return tableRowStarts
   }
   // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.

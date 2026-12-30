@@ -726,6 +726,30 @@ describe('rich markdown table source style', () => {
     expect(saveAfterEdit(minimalSource, (md) => md.replace('| [ ] todo |', '| [x] todo |'))).toBe(
       minimalSource.replace('| [ ] todo |', '| [x] todo |')
     )
+
+    // Lazy table scanning uses an independent fence cursor so later fenced code stays verbatim.
+    const laterFenceSource =
+      '| H |\r\n| --- |\r\n| [x] todo |\r\n\r\n~~~\r\n[link][x]\r\n~~~\r\n\r\n[x]: https://example.org\r\n'
+    const fenceEditor = createRealEditor(laterFenceSource, true)
+    try {
+      expect(collectCellCheckboxes(fenceEditor).map((entry) => entry.checked)).toEqual([true])
+      const canonical = fenceEditor.getMarkdown()
+      expect(canonical).toContain('[link][x]')
+      expect(canonical).not.toContain('[link](https://example.org)')
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource: laterFenceSource,
+          baseCanonical: canonical,
+          edited: canonical,
+          roundTrip: realRoundTrip
+        })
+      ).toBe(laterFenceSource)
+    } finally {
+      fenceEditor.destroy()
+    }
+    expect(
+      saveAfterEdit(laterFenceSource, (md) => md.replace('| [x] todo |', '| [ ] todo |'))
+    ).toBe(laterFenceSource.replace('| [x] todo |', '| [ ] todo |'))
   })
 
   it('blocks toggleRichMarkdownChecklist when the editor is read-only via setEditable(false, false)', () => {
