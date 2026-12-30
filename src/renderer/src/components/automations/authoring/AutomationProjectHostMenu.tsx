@@ -44,7 +44,10 @@ export function AutomationProjectHostMenu({
             'Choose automation host'
           )}
           onClick={(event) => {
-            event.preventDefault()
+            // Pointing opens the menu, so a click must not close it. Keys may toggle it.
+            if (event.detail !== 0) {
+              event.preventDefault()
+            }
             event.stopPropagation()
           }}
           onMouseDown={(event) => event.preventDefault()}
