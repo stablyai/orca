@@ -130,7 +130,8 @@ export async function activateBackendRuntime(
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
-  configureRemoteRuntimeE2EEV2HostLatch(runtimeUserDataPath)
+  const e2eeV2HostLatch = configureRemoteRuntimeE2EEV2HostLatch(runtimeUserDataPath)
+  registerCleanup(() => e2eeV2HostLatch.flush(true))
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
   startEventLoopDelayProbe('orcad', runtimeUserDataPath)
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {

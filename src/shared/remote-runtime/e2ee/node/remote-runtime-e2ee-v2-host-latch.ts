@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import * as fr from '../../../file-content/node-bounded-file-reader'
@@ -13,20 +14,20 @@ export const REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME = 'remote-runtime-e2ee-v2-hos
 const MAX_LATCHED_HOSTS = 512
 const MAX_FILE_BYTES = 64 * 1024
 const MAX_HOST_KEY_LENGTH = 128
-const [MAX_MARKER_ENTRIES, RETRY_MS] = [4096, [100, 300, 1000]]
-const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
+const [MAX_MRK, RETRY_MS, BASE32] = [4096, [100, 300, 1000], 'abcdefghijklmnopqrstuvwxyz234567']
 type Err = { error: unknown }
 type Op = 'latch' | 'unlatch'
 type Src<T> = { fp: string | null; v: T }
 type Leg = Src<Set<string>>
 type Tmr = ReturnType<typeof setTimeout> | null
+type Ent = readonly [string, string, bigint, string]
 
 let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
 
 /** Persist v2-capable hosts in this profile; the desktop app and the CLI share it. */
-export function configureRemoteRuntimeE2EEV2HostLatch(userDataPath: string | null): void {
+export function configureRemoteRuntimeE2EEV2HostLatch(userDataPath: string | null) {
   if (configured?.userDataPath === userDataPath) {
-    return
+    return configured.store
   }
   void configured?.store.flush(true)
   configured = {
@@ -35,6 +36,7 @@ export function configureRemoteRuntimeE2EEV2HostLatch(userDataPath: string | nul
       userDataPath ? join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME) : null
     )
   }
+  return configured.store
 }
 
 /** Unconfigured processes (tests, tools) keep the latch in memory. */
@@ -51,9 +53,9 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   const dir = filePath?.endsWith('.json') ? filePath.slice(0, -5) : filePath && `${filePath}-d`
   let latched: Set<string> | null = null
   let [disposed, trimAgain, writes] = [false, false, 0]
-  let [diskCnt, timer, trimP]: [number | null, Tmr, Promise<void> | null] = [null, null, null]
+  let [cnt, timer, trimP]: [number | null, Tmr, Promise<void> | null] = [null, null, null]
   const [leg, uLeg] = Array.from({ length: 2 }, (): Leg => ({ fp: null, v: new Set() }))
-  const mrk: Src<readonly [Set<string>, Set<string>]> = { fp: null, v: [new Set(), new Set()] }
+  const mrk: Src<ReturnType<typeof empM>> = { fp: null, v: empM() }
   const [ops, keepT] = [new Map<string, { p: Promise<void>; op: Op }>(), new Set<string>()]
   const [fail, retryQ] = [new Map<string, Op>(), new Map<string, number>()]
   const stopT = () => void (timer && (clearTimeout(timer), (timer = null)))
@@ -61,28 +63,21 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   const clearF = (k: string) => void (fail.delete(k), dropR(k))
   const sync = <T>(s: Src<T>, p: string, d: boolean, emp: () => T, rd: (p: string) => T | Err) => {
     const n = statFp(p, d)
-    if (isErr(n) || n === s.fp) {
-      return (void (isErr(n) && ((s.fp = null), warn('inspect', n.error))), false)
-    }
-    const v = n === 'missing' ? emp() : rd(p)
-    return isErr(v) ? ((s.fp = null), warn('read', v.error), false) : ((s.fp = n), (s.v = v), true)
+    const v = isErr(n) || n === s.fp ? null : n === 'missing' ? emp() : rd(p)
+    const [op, e] = isErr(n) ? ['inspect', n.error] : isErr(v) ? ['read', v.error] : ['', null]
+    const ok = !op && v !== null && !isErr(n) && !isErr(v)
+    return op ? ((s.fp = null), warn(op, e), false) : ok ? ((s.fp = n), (s.v = v), true) : false
   }
   const load = (): Set<string> => {
     const current = latched ?? new Set<string>()
     if (filePath && dir) {
-      const rdLeg = (p: string) => {
-        try {
-          return parseLegacy(fr.readNodeFileSyncWithinLimit(p, MAX_FILE_BYTES).buffer.toString())
-        } catch (e) {
-          return code(e) === 'ENOENT' ? new Set<string>() : { error: e }
-        }
-      }
-      const cL = sync(leg, filePath, false, () => new Set(), rdLeg)
-      const cM = sync(mrk, dir, true, () => [new Set(), new Set()] as const, readMarkers)
-      void (cM && ([diskCnt, writes] = [mrk.v[0].size, 0]))
+      const r = (p: string) => parseLegacy(fr.readNodeFileSyncWithinLimit(p, MAX_FILE_BYTES).buffer)
+      const rd = (p: string) => tryE(() => r(p), new Set<string>())
+      const cL = sync(leg, filePath, false, () => new Set(), rd)
+      const cM = sync(mrk, dir, true, empM, readMarkers)
+      void (cM && ([cnt, writes] = [mrk.v[0].size, 0]))
       if (!latched || cL || cM) {
-        current.clear()
-        mrk.v[0].forEach((k) => current.add(k))
+        void (current.clear(), mrk.v[0].forEach((k) => current.add(k)))
         leg.v.forEach((k) => void (!mrk.v[1].has(k) && current.add(k)))
         fail.forEach((op, k) => void (op === 'latch' ? current.add(k) : current.delete(k)))
         ops.forEach((e, k) => void (e.op === 'latch' ? current.add(k) : current.delete(k)))
@@ -105,10 +100,10 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const step = async (): Promise<void> => {
       const s = new Set(keepT)
       const b = (k: string) => s.has(k) || ops.get(k)?.op === 'latch' || fail.get(k) === 'latch'
-      const [del, cnt] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b))
+      const [del, n] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b))
       const rm = (k: string) => !b(k) && (!leg.v.has(k) || mrk.v[1].has(k)) && latched?.delete(k)
       del.forEach((k) => void (mrk.v[0].delete(k), rm(k)))
-      return (([diskCnt, writes] = [cnt, 0]), trimAgain ? step() : undefined)
+      return (([cnt, writes, mrk.v[2]] = [n, 0, false]), trimAgain ? step() : undefined)
     }
     const done = (e?: unknown) => void (e && warn('trim', e), (trimP = null))
     trimP = step().then(() => done(), done)
@@ -119,9 +114,8 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
       const [add, v2, t] = [(void (ops.get(k)?.p === p && clearF(k)), op === 'latch'), ...mrk.v]
       const had = add ? v2.has(k) : v2.delete(k)
       void (add ? (v2.add(k), t.delete(k)) : off && t.add(k))
-      void (diskCnt !== null && (diskCnt = Math.max(0, diskCnt + (add ? +!had : -+had))))
-      const due = trimP !== null || diskCnt === null || diskCnt >= MAX_LATCHED_HOSTS
-      void (add && (due || ++writes >= 32) && trim(k))
+      void (cnt !== null && (cnt = Math.max(0, cnt + (add ? +!had : -+had))))
+      void (add && (trimP || cnt === null || cnt >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k))
     }
     const err = (e: unknown) =>
       void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, op), retry(k, left)))
@@ -135,15 +129,14 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const [k, add, mem] = [norm(raw), op === 'latch', filePath ? latched : (latched ??= new Set())]
     const chg = k ? (mem ? (add ? !mem.has(k) : mem.delete(k) || Boolean(filePath)) : true) : false
     const cur = k ? (void (add && mem?.add(k)), ops.get(k)?.op) : undefined
-    if (filePath && dir && k && cur !== op && (chg || fail.get(k) === op || cur)) {
-      void (fail.get(k) !== op && clearF(k), enqueue(k, op))
-    }
+    const go = filePath && dir && k && cur !== op && (chg || fail.get(k) === op || cur)
+    void (go && (fail.get(k) !== op && clearF(k), enqueue(k, op)))
   }
   return {
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
       load()
-      void (!disposed && mrk.v[0].size > MAX_LATCHED_HOSTS && trim())
+      void (!disposed && (mrk.v[0].size > MAX_LATCHED_HOSTS || mrk.v[2]) && trim())
     },
     // Why never null: the file read is synchronous, so the answer is always known.
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
@@ -158,81 +151,79 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
 }
 async function persistKey(dir: string, file: string, k: string, op: Op, leg: Leg, uLeg: Leg) {
   const [fsp, enc, add] = [fs.promises, b32Enc(k), op === 'latch']
-  const [v2, off] = [join(dir, `${enc}.v2`), join(dir, `${enc}.off`)]
-  const touch = (p: string) => fsp.open(p, 'wx', 0o600).then((h) => h.close(), ign('EEXIST'))
-  const mk = (p: string) => fsp.mkdir(dir, { recursive: true, mode: 0o700 }).then(() => touch(p))
-  await fsp.unlink(add ? off : v2).catch(ign('ENOENT'))
+  const [off, p] = [join(dir, `${enc}.off`), add ? join(dir, `${enc}.${gen()}.v2`) : '']
+  const rm = (n: string) => n.startsWith(`${enc}.`) && v2Split(n)?.[0] === k
+  const ms = add ? [] : ((await fsp.readdir(dir).catch(noEnt)) ?? []).filter(rm)
+  await (add ? ul(off) : Promise.all(ms.map((n) => ul(join(dir, n)))))
   const inLeg = add ? false : leg.v.has(k) || (await readLegacyAsync(file, k, leg, uLeg))
-  return (void ((add || inLeg) && (await mk(add ? v2 : off))), inLeg)
+  const open = () => fsp.open(p || off, 'wx', 0o600).then((h) => h.close(), add ? undefined : noEx)
+  const mk = () => fsp.mkdir(dir, { recursive: true, mode: 0o700 }).then(open)
+  return (void ((add || inLeg) && (await mk())), inLeg)
 }
 async function readLegacyAsync(file: string, k: string, leg: Leg, uLeg: Leg): Promise<boolean> {
-  const s = await fs.promises.stat(file, { bigint: true }).catch(ign('ENOENT'))
+  const s = await fs.promises.stat(file, { bigint: true }).catch(noEnt)
   const fp = s ? fpOf(s, false, file) : 'missing'
   if (!isErr(fp) && (fp === 'missing' || fp === leg.fp || fp === uLeg.fp)) {
     return fp !== 'missing' && (fp === leg.fp ? leg.v : uLeg.v).has(k)
   }
-  const rd = () => fr.readNodeFileWithinLimit(file, MAX_FILE_BYTES).catch(ign('ENOENT'))
-  const got = isErr(fp) ? fp : await rd()
-  const r = isErr(got) ? got : got ? parseLegacy(got.buffer.toString()) : new Set<string>()
-  if (isErr(r)) {
-    throw r.error
-  }
-  return (void (got && !isErr(fp) && ([uLeg.fp, uLeg.v] = [fp, r])), r.has(k))
+  const got = isErr(fp) ? fp : await fr.readNodeFileWithinLimit(file, MAX_FILE_BYTES).catch(noEnt)
+  const r = isErr(got) ? got : got ? parseLegacy(got.buffer) : new Set<string>()
+  return isErr(r)
+    ? Promise.reject(r.error)
+    : (void (got && !isErr(fp) && ([uLeg.fp, uLeg.v] = [fp, r])), r.has(k))
 }
 async function trimExcess(dir: string, blocked: (k: string) => boolean) {
-  const [fsp, items] = [fs.promises, Array<readonly [string, string, bigint]>()]
-  const v2: (readonly [string, string])[] = []
-  for (const n of (await fsp.readdir(dir).catch(ign('ENOENT'))) ?? []) {
-    const k = n.endsWith('.v2') ? b32Dec(n.slice(0, -3)) : null
-    void (k && v2.push([n, k]))
+  const [fsp, m, s, j] = [fs.promises, rec<string>(), rec<Ent>(), (n: string) => join(dir, n)]
+  let [keys, stK] = [0, 0]
+  const ns = (await fsp.readdir(dir).catch(noEnt)) ?? []
+  ns.forEach((n) => void (v2Split(n) && (keys += put(m, v2Split(n)![0], n))))
+  const [over, rm, b] = [keys > MAX_LATCHED_HOSTS, Array<string>(), Array<Ent>()]
+  const nd = Object.entries(m).flatMap(([k, xs]) =>
+    over || xs.length > 1 ? (++stK, xs.map((n): [string, string] => [n, k])) : []
+  )
+  const st = ([n, k]: [string, string]) =>
+    fsp.stat(j(n), { bigint: true }).then((x): Ent => [n, k, x.mtimeNs, v2Split(n)![1]], noEnt)
+  let a = keys - stK
+  for (let i = 0; i < nd.length; i += 32) {
+    ;(await Promise.all(nd.slice(i, i + 32).map(st))).forEach((x) => (a += x ? put(s, x[1], x) : 0))
   }
-  const st = ([n, k]: readonly [string, string]) =>
-    fsp.stat(join(dir, n), { bigint: true }).then((s) => [n, k, s.mtimeNs] as const, ign('ENOENT'))
-  for (let i = 0; v2.length > MAX_LATCHED_HOSTS && i < v2.length; i += 32) {
-    ;(await Promise.all(v2.slice(i, i + 32).map(st))).forEach((x) => void (x && items.push(x)))
+  const c = (x: Ent, y: Ent) => dCmp(x[2], y[2]) || dCmp(x[3], y[3]) || dCmp(x[0], y[0])
+  Object.values(s).forEach((x) => void (b.push(x.sort(c).pop()!), x.forEach((e) => rm.push(e[0]))))
+  const [cap, open] = [Math.max(0, a - MAX_LATCHED_HOSTS), (e: Ent) => !blocked(e[1])]
+  const ev = over ? b.filter(open).sort(c).slice(0, cap) : []
+  for (let i = 0, del = [...rm, ...ev.map((e) => e[0])]; i < del.length; i += 32) {
+    await Promise.all(del.slice(i, i + 32).map((n) => ul(j(n))))
   }
-  const del = items
-    .filter(([, k]) => !blocked(k))
-    .sort((a, b) => (a[2] === b[2] ? (a[1] < b[1] ? -1 : 1) : a[2] < b[2] ? -1 : 1))
-    .slice(0, Math.max(0, items.length - MAX_LATCHED_HOSTS))
-  await Promise.all(del.map(([n]) => fsp.unlink(join(dir, n)).catch(ign('ENOENT'))))
-  const cnt = v2.length > MAX_LATCHED_HOSTS ? items.length - del.length : v2.length
-  return [del.map(([, k]) => k), cnt] as const
+  return [ev.map((e) => e[1]), a - ev.length] as const
 }
 const fpOf = (s: fs.BigIntStats, isDir: boolean, p: string): string | Err =>
   s.isDirectory() !== isDir
     ? { error: new Error(`Unexpected file type at ${p}`) }
     : `${s.dev}:${s.ino}:${s.size}:${s.mode & 0o7777n}:${s.ctimeNs}:${s.mtimeNs}:${s.birthtimeNs}`
-function statFp(p: string, isDir: boolean): string | Err {
-  try {
-    return fpOf(fs.statSync(p, { bigint: true }), isDir, p)
-  } catch (e) {
-    return code(e) === 'ENOENT' ? 'missing' : { error: e }
-  }
-}
-function readMarkers(dir: string): readonly [Set<string>, Set<string>] | Err {
-  try {
-    const [v2, off] = [new Set<string>(), new Set<string>()]
-    for (const n of fs.readdirSync(dir).slice(0, MAX_MARKER_ENTRIES)) {
-      const [ext, s] = n.endsWith('.v2') ? [3, v2] : n.endsWith('.off') ? [4, off] : [0, null]
-      const k = ext ? b32Dec(n.slice(0, -ext)) : null
-      void (k && s?.add(k))
+const statFp = (p: string, d: boolean) =>
+  tryE(() => fpOf(fs.statSync(p, { bigint: true }), d, p), 'missing')
+const readMarkers = (dir: string) =>
+  tryE(() => {
+    const r = empM()
+    for (const n of fs.readdirSync(dir).slice(0, MAX_MRK)) {
+      const [p, o] = [v2Split(n), n.endsWith('.off') ? b32Dec(n.slice(0, -4)) : null]
+      void (p ? (r[0].has(p[0]) && (r[2] = true), r[0].add(p[0])) : o && r[1].add(o))
     }
-    return [v2, off]
-  } catch (e) {
-    return code(e) === 'ENOENT' ? [new Set(), new Set()] : { error: e }
-  }
+    return r
+  }, empM())
+function v2Split(n: string): [string, string] | null {
+  const b = n.endsWith('.v2') ? n.slice(0, -3) : ''
+  const [i, g] = [b.indexOf('.'), b.slice(b.indexOf('.') + 1)]
+  const k = b && (i < 0 || /^[0-9a-z-]+$/.test(g)) ? b32Dec(i < 0 ? b : b.slice(0, i)) : null
+  return k ? [k, i < 0 ? '' : g] : null
 }
-function parseLegacy(raw: string): Set<string> | Err {
-  try {
-    const p: unknown = JSON.parse(raw)
+const parseLegacy = (raw: string | Buffer) =>
+  tryE<Set<string>>(() => {
+    const p: unknown = JSON.parse(String(raw))
     const h = typeof p === 'object' && p !== null && 'hosts' in p ? p.hosts : null
     const ok = Array.isArray(h) ? h.map(norm).filter((k): k is string => k !== null) : null
     return ok ? new Set(ok.slice(-MAX_LATCHED_HOSTS)) : { error: new Error('Invalid latch file') }
-  } catch (e) {
-    return { error: e }
-  }
-}
+  })
 function b32Enc(key: string): string {
   let [out, bits, val] = ['', 0, 0]
   for (const b of Buffer.from(key)) {
@@ -243,20 +234,32 @@ function b32Enc(key: string): string {
   return bits ? out + BASE32[(val << (5 - bits)) & 31] : out
 }
 function b32Dec(enc: string): string | null {
-  const out: number[] = []
-  let [i, bits, val, d] = [0, 0, 0, 0]
+  let [out, i, bits, val, d] = [Array<number>(), 0, 0, 0, 0]
   for (; i < enc.length && (d = BASE32.indexOf(enc[i])) >= 0; i++) {
     for (val = (val << 5) | d, bits += 5; bits >= 8; bits -= 8) {
       out.push((val >>> (bits - 8)) & 0xff)
     }
   }
-  const dec =
-    i === enc.length && out.length <= MAX_HOST_KEY_LENGTH ? Buffer.from(out).toString() : ''
+  const dec = i < enc.length || out.length > MAX_HOST_KEY_LENGTH ? '' : Buffer.from(out).toString()
   return dec && b32Enc(dec) === enc ? dec : null
 }
+function tryE<T>(fn: () => T | Err, miss?: T): T | Err {
+  try {
+    return fn()
+  } catch (e) {
+    return miss !== undefined && code(e) === 'ENOENT' ? miss : { error: e }
+  }
+}
+const empM = (): [Set<string>, Set<string>, boolean] => [new Set(), new Set(), false]
+const rec = <T>(): Record<string, T[]> => Object.create(null)
+const put = <T>(m: Record<string, T[]>, k: string, v: T) => +((m[k] ??= []).push(v) === 1)
+const dCmp = <T extends bigint | string>(a: T, b: T) => +(a > b) - +(a < b)
+const ul = (p: string) => fs.promises.unlink(p).catch(noEnt)
+const gen = () => `${Date.now().toString(36).padStart(9, '0')}-${randomBytes(4).toString('hex')}`
 const keepCap = (s: Set<string>, k: string, max = MAX_LATCHED_HOSTS) =>
   void (s.delete(k), s.size >= max && s.delete(s.values().next().value ?? k), s.add(k))
 const ign = (c: string) => (e: unknown) => (code(e) === c ? undefined : Promise.reject(e))
+const [noEnt, noEx] = [ign('ENOENT'), ign('EEXIST')]
 const warn = (o: string, e: unknown) => console.warn(`[remote-runtime] Could not ${o} E2EE v2:`, e)
 const norm = (k: unknown): string | null =>
   typeof k === 'string' && k.length > 0 && Buffer.byteLength(k) <= MAX_HOST_KEY_LENGTH ? k : null
