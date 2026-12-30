@@ -10,7 +10,7 @@ import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior } from './account-switching-behavior'
-import { ProviderSettings } from './provider-settings-dialog'
+import { PROVIDERS_WITH_SETTINGS, ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -98,24 +98,11 @@ export function AccountDirectory({
   const claude = useAddAccount(model, 'claude', revealAddition)
   const signIn = (id: string) =>
     id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
-  const controls = (id: string) => {
-    const provider =
-      id === 'accounts-codex'
-        ? 'codex'
-        : id === 'accounts-claude'
-          ? 'claude'
-          : id === 'accounts-antigravity'
-            ? 'antigravity'
-            : null
-    if (!provider) {
-      return null
-    }
-    return (
-      <>
-        {provider === 'codex' ? codex.button : provider === 'claude' ? claude.button : null}
-        <ProviderSettings provider={provider} model={model} />
-      </>
-    )
+  const add = (id: string) =>
+    id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
+  const settings = (id: string) => {
+    const provider = PROVIDERS_WITH_SETTINGS.find((entry) => id === `accounts-${entry}`)
+    return provider ? <ProviderSettings provider={provider} model={model} /> : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()
@@ -213,7 +200,16 @@ export function AccountDirectory({
       )}
       <AccountQuery value={filter}>
         <ProviderDirectory
-          value={{ expanded, reveal, revealAddition, all, searchingSettings, controls, signIn }}
+          value={{
+            expanded,
+            reveal,
+            revealAddition,
+            all,
+            searchingSettings,
+            settings,
+            add,
+            signIn
+          }}
         >
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
