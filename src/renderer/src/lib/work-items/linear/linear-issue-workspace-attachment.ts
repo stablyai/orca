@@ -34,16 +34,15 @@ function scopeMatchScore(args: {
     return null
   }
 
+  const sameWorkspaceId = Boolean(issueWorkspaceId && worktreeWorkspaceId)
   const issueOrgKey = args.issueOrganizationUrlKey?.trim().toLowerCase() || null
   const worktreeOrgKey = args.worktreeOrganizationUrlKey?.trim().toLowerCase() || null
-  if (issueOrgKey && worktreeOrgKey && issueOrgKey !== worktreeOrgKey) {
+  if (!sameWorkspaceId && issueOrgKey && worktreeOrgKey && issueOrgKey !== worktreeOrgKey) {
     return null
   }
 
-  return (
-    Number(Boolean(issueWorkspaceId && worktreeWorkspaceId)) +
-    Number(Boolean(issueOrgKey && worktreeOrgKey))
-  )
+  const sameOrgKey = Boolean(issueOrgKey && worktreeOrgKey && issueOrgKey === worktreeOrgKey)
+  return Number(sameWorkspaceId) + Number(sameOrgKey)
 }
 
 export function findScopedLinearAttachment(
