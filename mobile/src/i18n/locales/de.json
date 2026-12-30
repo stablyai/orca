@@ -371,9 +371,6 @@
       "offlineNamed": "{{device}} ist offline",
       "offline": "Der Computer, der diese Seite anzeigt, ist offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Auf der Seite tippen",
       "more": "Mehr",
@@ -5108,6 +5105,7 @@
       "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
     },
     "workerAutoClose": {
+      "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",
@@ -7581,7 +7579,9 @@
       "recent": "Zuletzt aktiv",
       "noPullRequest": "Kein Pull Request",
       "limited": "Begrenzt",
-      "stopped": "Gestoppt"
+      "stopped": "Gestoppt",
+      "finished": "Fertig",
+      "snoozed": "Zurückgestellt"
     },
     "swipe": {
       "read": "Gelesen",
@@ -7600,7 +7600,48 @@
       "computer": "Computer",
       "allComputers": "Alle Computer",
       "show": "Anzeigen",
-      "workers": "Worker"
+      "workers": "Worker",
+      "projects": "Projekte",
+      "all": "Alle",
+      "backToFilter": "Zurück zum Filter"
+    },
+    "threads": {
+      "woke": "Aufgeweckt",
+      "wokeFrom": "Aus Zurückstellung aufgeweckt",
+      "snoozedUntil": "Zurückgestellt bis {{when}}",
+      "caughtUpBody": "Zurückgestellte Threads kommen von selbst hierher zurück.",
+      "done": "Erledigt",
+      "sessionMissing": "Diese Unterhaltung ist nicht mehr im Agentenverlauf.",
+      "reopenFailed": "Der Thread konnte nicht wieder geöffnet werden.",
+      "reopening": "Wird wieder geöffnet …",
+      "snoozeQuarterHour": "15 Minuten",
+      "snoozeTomorrow": "Morgen",
+      "snoozeNextWeek": "Nächste Woche",
+      "snooze": "Zurückstellen",
+      "markNotDone": "Als nicht erledigt markieren",
+      "markDone": "Als erledigt markieren",
+      "changed": "Der Thread hat sich geändert. Versuche es erneut.",
+      "deleteTitle": "Thread „{{title}}“ löschen?",
+      "delete": "Thread löschen",
+      "markedDone": "Als erledigt markiert",
+      "snoozeHour": "1 Stunde",
+      "snoozeThreeHours": "3 Stunden",
+      "snoozeEarly": "Kommt früher zurück, wenn er dich braucht oder fehlschlägt.",
+      "notDone": "Nicht erledigt",
+      "wake": "Aufwecken",
+      "wakeNow": "Jetzt aufwecken",
+      "running": "Läuft",
+      "stillRunning": "Er läuft noch. Versuche es erneut, wenn er fertig ist.",
+      "closeFailed": "Der Tab des Threads konnte nicht geschlossen werden.",
+      "failed": "Der Thread konnte nicht aktualisiert werden.",
+      "undo": "Rückgängig",
+      "back": "Wieder in deiner Liste",
+      "deleteClosed": "Der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+      "deleteOpen": "Der Tab wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+      "pickTime": "Zeitpunkt wählen",
+      "snoozeTime": "Uhrzeit",
+      "pickLater": "Späteren Zeitpunkt wählen",
+      "snoozeUntil": "Bis {{when}} zurückstellen"
     }
   },
   "bots": {
@@ -10749,7 +10790,8 @@
     "emptyBody": "Starte einen Agenten, dann erscheint sein Thread hier.",
     "segments": {
       "workspaces": "Arbeitsbereiche"
-    }
+    },
+    "filteredTitle": "Keine Threads für diese Filter"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",

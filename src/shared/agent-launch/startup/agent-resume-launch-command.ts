@@ -116,7 +116,7 @@ function withoutCodexResumeLast(command: string, shell: AgentStartupShell): stri
 }
 
 /** Replace stale Claude resume/continue selectors with one authoritative session (#12982). Unknown tokenization/executable positions keep append-only behavior; splice source spans so other bytes retain their original quoting. */
-export function buildClaudeResumeLaunchCommand(
+function buildClaudeResumeLaunchCommand(
   baseCommand: string,
   resumeArgs: readonly string[],
   shell: AgentStartupShell,

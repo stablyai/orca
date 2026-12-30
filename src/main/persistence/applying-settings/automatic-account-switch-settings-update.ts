@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider,
   dismissAutomaticAccountSwitchCuts
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
   pruneProviderCooldownMarks,
   sameAccountLogin
@@ -12,7 +12,7 @@ import {
   normalizePausedAccounts,
   samePausedAccountIds,
   type PausedAccounts
-} from '../../../shared/settings/paused-accounts'
+} from '#shared/settings/paused-accounts'
 
 const MANAGED_ROSTER_KEYS = {
   claude: 'claudeManagedAccounts',

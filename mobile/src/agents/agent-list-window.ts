@@ -1,4 +1,8 @@
-import type { AgentListGroupBy, AgentListSection } from './agent-list-model'
+import {
+  isThreadPlaceSection,
+  type AgentListGroupBy,
+  type AgentListSection
+} from './agent-list-model'
 import { byStatusThenRecent, rowNeedsYou, type AgentListRow } from './agent-list-rows'
 
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
@@ -53,8 +57,12 @@ export const isGroupedAgentList = (groupBy: AgentListGroupBy): boolean =>
   groupBy !== 'none' && groupBy !== 'status'
 
 export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey: string): string {
-  return sectionKey === 'idle'
-    ? `agents:idle:${groupBy}`
+  if (sectionKey === 'idle') {
+    return `agents:idle:${groupBy}`
+  }
+  // Snoozed and Done are the same threads in every view.
+  return sectionKey === 'snoozed' || sectionKey === 'thread-done'
+    ? `agents:section:${sectionKey}`
     : `agents:section:${groupBy}:${sectionKey}`
 }
 
@@ -68,7 +76,8 @@ const ownCount = (
 
 /** The groups a grouped view opens with; latched so live reordering moves none. */
 function defaultOpenGroups(sections: readonly AgentListSection[]): ReadonlySet<string> {
-  return new Set(sections.slice(0, GROUPS_OPEN_FIRST).map((section) => section.key))
+  const groups = sections.filter((section) => !isThreadPlaceSection(section))
+  return new Set(groups.slice(0, GROUPS_OPEN_FIRST).map((section) => section.key))
 }
 
 function firstSlice(
@@ -76,6 +85,9 @@ function firstSlice(
   grouped: boolean,
   openByDefault: ReadonlySet<string>
 ): { defaultOpen: boolean; first: number } {
+  if (isThreadPlaceSection(section)) {
+    return { defaultOpen: false, first: AGENT_LIST_PAGE }
+  }
   // Pull request lanes are few and fixed, so all of them start open.
   if (grouped && section.kind !== 'pull-request') {
     // A group the user opens shows a full page; a default-open group only a preview.
@@ -93,8 +105,8 @@ function firstSlice(
 }
 
 /** What desktop marks on a row: any state but a read finish. */
-const isNews = ({ dotState, unread }: AgentListRow): boolean =>
-  unread === true || (dotState !== 'done' && dotState !== 'idle')
+const isNews = ({ dotState, thread, unread }: AgentListRow): boolean =>
+  unread === true || thread?.state === 'woke' || (dotState !== 'done' && dotState !== 'idle')
 
 /** The first `count` rows, and up to `extra` past them with news, as desktop keeps past its cut. Under a status
  *  the heading already tells the state, so only unread rows are news; Recent's says nothing of it. */
@@ -104,7 +116,7 @@ function cutRows(
   extra: number,
   grouped: boolean
 ): readonly AgentListRow[] {
-  if (kind === 'search' || count === 0 || count >= rows.length) {
+  if (kind === 'search' || isThreadPlaceSection({ kind }) || count === 0 || count >= rows.length) {
     return rows.slice(0, count)
   }
   const news = rows
@@ -167,10 +179,13 @@ export function buildAgentListWindow(
   state: AgentListWindowState
 ): AgentListWindow {
   const grouped = isGroupedAgentList(state.groupBy) && !state.searching
-  const listed = grouped ? sections.slice(0, state.groupsShown) : sections
+  const groups = sections.filter((section) => !isThreadPlaceSection(section))
+  const listed = grouped ? groups.slice(0, state.groupsShown) : groups
   return {
-    sections: listed.map((section) => windowSection(section, state, grouped)),
-    groupsRemaining: grouped ? Math.max(0, sections.length - listed.length) : 0
+    sections: [...listed, ...sections.filter(isThreadPlaceSection)].map((section) =>
+      windowSection(section, state, grouped)
+    ),
+    groupsRemaining: groups.length - listed.length
   }
 }
 
@@ -204,7 +219,9 @@ export function settleAgentListPaging(
           workersShown: {},
           openByDefault: paging?.latchKey === keys.latchKey ? paging.openByDefault : null
         }
-  return current.openByDefault === null && grouped && sections.length > 0
+  return current.openByDefault === null &&
+    grouped &&
+    sections.some((section) => !isThreadPlaceSection(section))
     ? { ...current, openByDefault: defaultOpenGroups(sections) }
     : current
 }

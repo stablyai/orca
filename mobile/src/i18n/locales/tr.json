@@ -299,9 +299,6 @@
       "offlineNamed": "{{device}} çevrimdışı",
       "offline": "Bu sayfayı gösteren bilgisayar çevrimdışı"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Sayfaya yaz",
       "more": "Daha fazla",
@@ -5036,6 +5033,7 @@
       "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
     },
     "workerAutoClose": {
+      "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
@@ -10288,7 +10286,9 @@
       "recent": "Son etkinlik",
       "noPullRequest": "Pull request yok",
       "limited": "Sınırlı",
-      "stopped": "Durduruldu"
+      "stopped": "Durduruldu",
+      "finished": "Bitenler",
+      "snoozed": "Ertelenenler"
     },
     "swipe": {
       "read": "Okundu",
@@ -10307,7 +10307,48 @@
       "computer": "Bilgisayar",
       "allComputers": "Tüm bilgisayarlar",
       "show": "Göster",
-      "workers": "Alt ajanlar"
+      "workers": "Alt ajanlar",
+      "projects": "Projeler",
+      "all": "Tümü",
+      "backToFilter": "Filtreye dön"
+    },
+    "threads": {
+      "woke": "Uyandı",
+      "wokeFrom": "Ertelemeden uyandı",
+      "snoozedUntil": "{{when}} saatine kadar ertelendi",
+      "caughtUpBody": "Ertelenen ileti dizileri buraya kendiliğinden döner.",
+      "done": "Tamamlandı",
+      "sessionMissing": "Bu konuşma artık ajan geçmişinde yok.",
+      "reopenFailed": "İleti dizisi yeniden açılamadı.",
+      "reopening": "Yeniden açılıyor…",
+      "snoozeQuarterHour": "15 dakika",
+      "snoozeTomorrow": "Yarın",
+      "snoozeNextWeek": "Gelecek hafta",
+      "snooze": "Ertele",
+      "markNotDone": "Tamamlanmadı olarak işaretle",
+      "markDone": "Tamamlandı olarak işaretle",
+      "changed": "İleti dizisi değişti. Tekrar deneyin.",
+      "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
+      "delete": "İleti dizisini sil",
+      "markedDone": "Tamamlandı olarak işaretlendi",
+      "snoozeHour": "1 saat",
+      "snoozeThreeHours": "3 saat",
+      "snoozeEarly": "Size ihtiyaç duyarsa veya başarısız olursa erken döner.",
+      "notDone": "Tamamlanmadı",
+      "wake": "Uyandır",
+      "wakeNow": "Şimdi uyandır",
+      "running": "Çalışıyor",
+      "stillRunning": "Hâlâ çalışıyor. Durduğunda yeniden deneyin.",
+      "closeFailed": "İleti dizisinin sekmesi kapatılamadı.",
+      "failed": "İleti dizisi güncellenemedi.",
+      "undo": "Geri al",
+      "back": "Listenize geri döndü",
+      "deleteClosed": "İleti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "deleteOpen": "Sekmesi kapatılır, çalışan ajanlar durdurulur ve ileti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "pickTime": "Saat seçin",
+      "snoozeTime": "Saat",
+      "pickLater": "Daha ileri bir zaman seçin",
+      "snoozeUntil": "{{when}} zamanına kadar ertele"
     }
   },
   "mcpServers": {
@@ -10621,7 +10662,8 @@
     "emptyBody": "Bir ajan başlatın, ileti dizisi burada görünür.",
     "segments": {
       "workspaces": "Çalışma alanları"
-    }
+    },
+    "filteredTitle": "Bu filtrelerle eşleşen ileti dizisi yok"
   },
   "homeWorkspaces": {
     "groupByComputer": "Bilgisayar",

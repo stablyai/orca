@@ -52,7 +52,7 @@ type RankedResult = {
   score: number
 }
 
-/** Rules 1-3 need an exact keyword hit, 4-5 only a prefix, 6 is the token-score fallback, 7 uses entryKeywords. */
+/** Rules 1-3 need an exact title or keyword hit, 4-5 only a prefix, 6 is the token-score fallback, 7 uses entryKeywords. */
 function middleRuleQualityClass(rule: number): PaletteResultQualityClass {
   if (rule <= 3) {
     return 'exact-intent'
@@ -238,7 +238,11 @@ function rankingForCandidate(
       : null
   }
 
-  if (candidate.kind === 'action' && candidate.verbKeywords.some((keyword) => query === keyword)) {
+  if (
+    candidate.kind === 'action' &&
+    (candidate.verbKeywords.some((keyword) => query === keyword) ||
+      normalizeCmdJPaletteQuery(candidate.title) === query)
+  ) {
     return { result: candidate, rule: 1, score: 0 }
   }
 
