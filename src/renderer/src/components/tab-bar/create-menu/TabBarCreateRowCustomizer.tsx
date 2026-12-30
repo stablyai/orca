@@ -86,7 +86,7 @@ export function TabBarCreateRowCustomizer({
   }
   const sensors = useSensors(useSensor(PointerSensor, TAB_BAR_CUSTOMIZER_POINTER_SENSOR_OPTIONS))
   // Why: reordering moves the focused row's DOM node, which drops focus; restore it after commit.
-  const focusAfterMove = useRef<string | null>(null)
+  const focusAfterMove = useRef<{ id: string; reveal: boolean } | null>(null)
   const ids = [
     ...visible.map((item) => item.id),
     HIDDEN_DIVIDER_ID,
@@ -111,13 +111,13 @@ export function TabBarCreateRowCustomizer({
       return
     }
     if (commit(arrayMove(ids, from, to))) {
-      focusAfterMove.current = id
+      focusAfterMove.current = { id, reveal: true }
     }
   }
-  const toggle = (id: string, isVisible: boolean): void => {
+  const toggle = (id: string, isVisible: boolean, byKeyboard: boolean): void => {
     const visibleIds = visible.map((item) => item.id).filter((other) => other !== id)
     const hiddenIds = hidden.map((item) => item.id).filter((other) => other !== id)
-    focusAfterMove.current = id
+    focusAfterMove.current = { id, reveal: byKeyboard }
     if (isVisible) {
       onArrange(visibleIds, [id, ...hiddenIds])
     } else {
@@ -127,9 +127,14 @@ export function TabBarCreateRowCustomizer({
   const focusRestoringRef =
     (id: string, setNodeRef: (node: HTMLElement | null) => void) => (node: HTMLElement | null) => {
       setNodeRef(node)
-      if (node && focusAfterMove.current === id) {
+      const pending = focusAfterMove.current
+      if (node && pending?.id === id) {
         focusAfterMove.current = null
         node.focus({ preventScroll: true })
+        // Why: a keyboard move can carry the focused row past the scrollable submenu's edge.
+        if (pending.reveal) {
+          node.scrollIntoView({ block: 'nearest' })
+        }
       }
     }
 
@@ -141,7 +146,7 @@ export function TabBarCreateRowCustomizer({
       editor={editor}
       recordingActionId={recordingActionId}
       recorder={recorder}
-      onToggle={() => toggle(item.id, isVisible)}
+      onToggle={(byKeyboard) => toggle(item.id, isVisible, byKeyboard)}
       onMove={(delta) => move(item.id, delta)}
       refFor={focusRestoringRef}
     />
@@ -253,7 +258,7 @@ function CustomizerRow({
   editor: Editor
   recordingActionId: KeybindingActionId | null
   recorder: Recorder
-  onToggle: () => void
+  onToggle: (byKeyboard: boolean) => void
   onMove: (delta: number) => void
   refFor: (
     id: string,
@@ -264,6 +269,7 @@ function CustomizerRow({
   const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } =
     useSortable({ id: item.id })
   const recorderRef = useRef<HTMLDivElement>(null)
+  const selectedByKeyboard = useRef(false)
   const actionId = item.actionId
   const bindings = actionId ? editor.effectiveBindingsForAction(actionId) : []
   const error = actionId ? editor.errors[actionId] : undefined
@@ -284,14 +290,21 @@ function CustomizerRow({
             event.preventDefault()
           }
         }}
+        // Why: Radix's select event drops the input source, and a pointer release that started on another row also selects via click(); record the source before Radix handles it.
+        onPointerUp={() => {
+          selectedByKeyboard.current = false
+        }}
         onSelect={(event) => {
           event.preventDefault()
+          const byKeyboard = selectedByKeyboard.current
+          selectedByKeyboard.current = false
           if (!item.locked) {
-            onToggle()
+            onToggle(byKeyboard)
           }
         }}
         onKeyDown={(event) => {
           const onRow = event.target === event.currentTarget
+          selectedByKeyboard.current = onRow && (event.key === 'Enter' || event.key === ' ')
           const recorder = recorderRef.current?.querySelector<HTMLElement>('button')
           if (onRow && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
             event.preventDefault()
