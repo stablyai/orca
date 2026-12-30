@@ -8,6 +8,7 @@ const MAX_DIR_ENTRIES = 128
 const OPEN_FLAGS =
   fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (fsConstants.O_NOFOLLOW ?? 0)
 const REPO_URI_PARTS_RE = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]+)(\/[^?#]*)?$/i
+const APT_SOURCE_NAME_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/
 const DEBIAN_ARCH: Record<string, string> = {
   x64: 'amd64',
   ia32: 'i386',
@@ -18,47 +19,57 @@ const toDebianArch = (arch: string = process.arch): string => DEBIAN_ARCH[arch] 
 const splitTokens = (value: string | undefined, sep = /\s+/): string[] =>
   (value ?? '').split(sep).filter(Boolean)
 
+function matchesArchModifiers(
+  baseArchs: readonly string[],
+  addArchs: readonly string[],
+  removeArchs: readonly string[],
+  targetArch: string
+): boolean {
+  if (removeArchs.includes(targetArch)) {
+    return false
+  }
+  if (baseArchs.length === 0) {
+    return true
+  }
+  return baseArchs.includes(targetArch) || addArchs.includes(targetArch)
+}
+
 function matchesAptListArch(options: string | undefined, targetArch: string): boolean {
   if (!options) {
     return true
   }
-  let allowed: Set<string> | null = null
-  let excluded: Set<string> | null = null
+  let baseRaw: string | undefined
+  let addRaw: string | undefined
+  let removeRaw: string | undefined
   for (const token of splitTokens(options)) {
     const opt = /^arch([+-]?)=([^\s]*)$/i.exec(token)
     if (!opt) {
       continue
     }
-    const values = splitTokens(opt[2].toLowerCase(), /,/)
+    const value = opt[2].toLowerCase()
     if (opt[1] === '') {
-      allowed = new Set(values)
-      excluded = null
+      baseRaw = value
     } else if (opt[1] === '+') {
-      values.forEach((v) => {
-        allowed?.add(v)
-        excluded?.delete(v)
-      })
-    } else if (allowed) {
-      values.forEach((v) => allowed?.delete(v))
+      addRaw = value
     } else {
-      excluded ??= new Set()
-      values.forEach((v) => excluded?.add(v))
+      removeRaw = value
     }
   }
-  return allowed ? allowed.has(targetArch) : !excluded?.has(targetArch)
+  return matchesArchModifiers(
+    splitTokens(baseRaw, /,/),
+    splitTokens(addRaw, /,/),
+    splitTokens(removeRaw, /,/),
+    targetArch
+  )
 }
 
 function matchesDeb822Arch(fields: Map<string, string>, targetArch: string): boolean {
-  const removeArchs = splitTokens(fields.get('architectures-remove')?.toLowerCase(), /[\s,]+/)
-  if (removeArchs.includes(targetArch)) {
-    return false
-  }
-  const baseArchs = splitTokens(fields.get('architectures')?.toLowerCase(), /[\s,]+/)
-  if (baseArchs.length === 0) {
-    return true
-  }
-  const addArchs = splitTokens(fields.get('architectures-add')?.toLowerCase(), /[\s,]+/)
-  return baseArchs.includes(targetArch) || addArchs.includes(targetArch)
+  return matchesArchModifiers(
+    splitTokens(fields.get('architectures')?.toLowerCase(), /[\s,]+/),
+    splitTokens(fields.get('architectures-add')?.toLowerCase(), /[\s,]+/),
+    splitTokens(fields.get('architectures-remove')?.toLowerCase(), /[\s,]+/),
+    targetArch
+  )
 }
 
 function matchesOrcaRepoUri(uri: string, expectedPath: '/apt' | '/rpm/stable'): boolean {
@@ -111,7 +122,8 @@ async function readBoundedUtf8(filePath: string): Promise<string | null> {
 async function listRepoFiles(
   dirPath: string,
   extensions: readonly string[],
-  skipName?: string
+  skipName?: string,
+  allowedNameRe?: RegExp
 ): Promise<string[]> {
   const dir = await opendir(dirPath).catch(() => null)
   if (!dir) {
@@ -127,6 +139,7 @@ async function listRepoFiles(
       if (
         entry.name !== skipName &&
         entry.isFile() &&
+        (!allowedNameRe || allowedNameRe.test(entry.name)) &&
         extensions.some((ext) => entry.name.endsWith(ext))
       ) {
         matched.push(path.join(dirPath, entry.name))
@@ -294,7 +307,12 @@ export async function isLinuxRepoConfigured(
     if (await anyRepoFileMatches([path.join(dir, 'orca-ide.sources')], matchApt)) {
       return true
     }
-    const files = await listRepoFiles(dir, ['.sources', '.list'], 'orca-ide.sources')
+    const files = await listRepoFiles(
+      dir,
+      ['.sources', '.list'],
+      'orca-ide.sources',
+      APT_SOURCE_NAME_RE
+    )
     return anyRepoFileMatches([...files, list], matchApt)
   }
 

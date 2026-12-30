@@ -81,6 +81,11 @@ describe('linux-repo-detection', () => {
       [`deb [arch-=amd64] ${APT} stable main`, false, 'x64'],
       [`deb [arch-=amd64] ${APT} stable main`, true, 'arm64'],
       [`deb [arch+=arm64] ${APT} stable main`, true, 'x64'],
+      [`deb [arch=amd64 arch-=amd64 arch+=amd64] ${APT} stable main`, false, 'x64'],
+      [`deb [arch-=amd64 arch+=amd64] ${APT} stable main`, false, 'x64'],
+      [`deb [arch=arm64 arch+=amd64] ${APT} stable main`, true, 'x64'],
+      [`deb [arch=amd64 arch=arm64] ${APT} stable main`, false, 'x64'],
+      [`deb [arch-=amd64 arch-=arm64] ${APT} stable main`, true, 'x64'],
       [`deb ${APT}/ stable contrib main`, true, 'arm64'],
       ['deb HTTPS://DOWNLOADS.ORCA.DEV/apt stable main', true],
       ['deb https://downloads.orca.dev/APT stable main', false],
@@ -110,7 +115,7 @@ describe('linux-repo-detection', () => {
     rpmCases.forEach(([raw, exp]) => expect(hasActiveRpmOrcaRepo(raw)).toBe(exp))
   })
 
-  it('scans APT/RPM files live, ignores .distUpgrade and >64 KiB files, and reflects edits', async () => {
+  it('scans APT/RPM files live, ignores invalid/dot-prefixed APT names, .distUpgrade and >64 KiB files, and reflects edits', async () => {
     const root = makeTempDir()
     const [aptD, aptL] = [join(root, 'sources.list.d'), join(root, 'sources.list')]
     const [yumD, zyppD] = [join(root, 'yum.repos.d'), join(root, 'zypp.repos.d')]
@@ -122,6 +127,8 @@ describe('linux-repo-detection', () => {
     ;[aptD, yumD, zyppD].forEach((d) => mkdirSync(d, { recursive: true }))
     const steps: [() => Promise<boolean>, string, string, boolean][] = [
       [debOk, join(aptD, 'orca-ide.sources.distUpgrade'), valid, false],
+      [debOk, join(aptD, '.orca.list'), `deb ${APT} stable main\n`, false],
+      [debOk, join(aptD, 'orca backup.list'), `deb ${APT} stable main\n`, false],
       [debOk, join(aptD, 'custom.list'), `# deb ${APT} stable main\n`, false],
       [debOk, join(aptD, 'orca-ide.sources'), valid, true],
       [
