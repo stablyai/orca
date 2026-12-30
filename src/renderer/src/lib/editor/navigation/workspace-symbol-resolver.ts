@@ -227,26 +227,19 @@ export async function searchWorkspaceSymbols(
     host
   )
   const hits = [...firstHits, ...laterHits]
-  if (
-    !request.signal?.aborted &&
-    /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
-    goFiles.length > 0 &&
-    !hits.some(isExactDeclaration)
-  ) {
-    const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
-    hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
+  const searchFallback = async (pattern: string, include: string): Promise<void> => {
+    if (request.signal?.aborted || hits.some(isExactDeclaration)) {
+      return
+    }
+    const extra = await searchDeclarations(pattern, include)
+    hits.push(...(await findSymbolsInFiles(extra?.files ?? [], query, parsedFiles, request, host)))
   }
-  if (
-    !request.signal?.aborted &&
-    isIdentifier &&
-    mentions.files.some((file) => file.relativePath.endsWith('.rs')) &&
-    !hits.some(isExactDeclaration)
-  ) {
-    // Keep TypeScript locals with the same syntax out of the declaration search.
-    const constants = await searchDeclarations(buildRustConstPattern(anyCaseName), '*.rs')
-    hits.push(
-      ...(await findSymbolsInFiles(constants?.files ?? [], query, parsedFiles, request, host))
-    )
+  if (goFiles.length > 0 && /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query)) {
+    await searchFallback(buildGoGroupEntryPattern(anyCaseName), '*.go')
+  }
+  // Keep TypeScript locals with the same syntax out of the declaration search.
+  if (isIdentifier && mentions.files.some((file) => file.relativePath.endsWith('.rs'))) {
+    await searchFallback(buildRustConstPattern(anyCaseName), '*.rs')
   }
   return request.signal?.aborted ? [] : hits.sort(compareHits)
 }
