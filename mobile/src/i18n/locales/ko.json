@@ -307,11 +307,13 @@
       "systemMono": "시스템 고정폭",
       "defaultFont": "기본값",
       "resetFont": "글꼴 설정 초기화",
-      "phoneSize": "휴대폰 크기",
+      "fontReset": "글꼴 설정을 초기화했습니다",
+      "phoneSize": "안 함",
       "offline": "오프라인",
       "fontAndSize": "글꼴 및 크기",
       "keyRow": "키 행",
-      "leaveAppFooter": "타이머를 설정한 경우에만 데스크톱 크기로 돌아갑니다.",
+      "leaveAppFooter": "터미널이 컴퓨터 크기로 돌아가는 시점입니다. ‘안 함’이면 휴대폰 크기를 유지합니다.",
+      "leaveAppSaveFailed": "{{name}}에 대한 선택을 저장하지 못했습니다. 다시 시도하세요.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -1939,6 +1941,7 @@
   },
   "common": {
     "details": "세부 정보",
+    "undo": "실행 취소",
     "loadError": {
       "title": "불러올 수 없음",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
@@ -2379,7 +2382,9 @@
       "delete": "삭제",
       "deleteKey": "{{label}} 삭제",
       "yourKeys": "내 키",
-      "resetKeys": "키 초기화"
+      "resetKeys": "키 초기화",
+      "resetTitle": "키 행을 초기화할까요?",
+      "resetMessage": "도구 모음, 키, 순서가 기본값으로 돌아갑니다. 직접 만든 키는 유지됩니다."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "사용량 한도를 재설정하시겠습니까?",
@@ -5441,7 +5446,9 @@
       "spacingCompact": "좁게",
       "spacingDefault": "기본",
       "spacingRelaxed": "넓게",
-      "reset": "텍스트 설정 초기화"
+      "reset": "텍스트 설정 초기화",
+      "resetDone": "텍스트 설정을 초기화했습니다",
+      "sample": "응답을 **너무 일찍** 읽어서 테스트가 실패했습니다. 이제 기다립니다.\n\n- 테스트 42개 모두 통과\n- `pnpm test resume`으로 확인하세요"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",

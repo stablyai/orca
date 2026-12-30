@@ -235,11 +235,13 @@
       "systemMono": "系统等宽字体",
       "defaultFont": "默认",
       "resetFont": "重置字体设置",
-      "phoneSize": "手机尺寸",
+      "fontReset": "已重置字体设置",
+      "phoneSize": "从不",
       "offline": "离线",
       "fontAndSize": "字体和字号",
       "keyRow": "按键行",
-      "leaveAppFooter": "计时结束后恢复桌面尺寸。",
+      "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
+      "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -1869,6 +1871,7 @@
   },
   "common": {
     "details": "详情",
+    "undo": "撤销",
     "loadError": {
       "title": "无法加载",
       "generic": "出了点问题，请重试",
@@ -2314,7 +2317,9 @@
       "delete": "删除",
       "deleteKey": "删除 {{label}}",
       "yourKeys": "你的按键",
-      "resetKeys": "重置按键"
+      "resetKeys": "重置按键",
+      "resetTitle": "重置按键行？",
+      "resetMessage": "工具栏、按键及其顺序将恢复默认。你自己的按键会保留。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "使用一次速率限制重置额度？",
@@ -5366,7 +5371,9 @@
       "spacingCompact": "紧凑",
       "spacingDefault": "默认",
       "spacingRelaxed": "宽松",
-      "reset": "重置文字设置"
+      "reset": "重置文字设置",
+      "resetDone": "已重置文字设置",
+      "sample": "测试失败是因为它读取回复**太早**。现在它会等待。\n\n- 42 个测试全部通过\n- 用 `pnpm test resume` 检查"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "无法加载通知投递设置。请重新打开此页面重试",

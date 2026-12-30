@@ -307,11 +307,13 @@
       "systemMono": "System (festbreit)",
       "defaultFont": "Standard",
       "resetFont": "Schrifteinstellungen zurücksetzen",
-      "phoneSize": "Smartphone-Größe",
+      "fontReset": "Schrifteinstellungen zurückgesetzt",
+      "phoneSize": "Nie",
       "offline": "Offline",
       "fontAndSize": "Schriftart und Größe",
       "keyRow": "Tastenleiste",
-      "leaveAppFooter": "Timer stellen die Desktopgröße wieder her.",
+      "leaveAppFooter": "Wann Terminals wieder die Größe deines Computers annehmen. Bei „Nie“ bleibt die Smartphone-Größe.",
+      "leaveAppSaveFailed": "Deine Auswahl für {{name}} wurde nicht gespeichert. Versuche es erneut.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -1945,6 +1947,7 @@
   },
   "common": {
     "details": "Details",
+    "undo": "Rückgängig",
     "loadError": {
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
@@ -2390,7 +2393,9 @@
       "delete": "Löschen",
       "deleteKey": "{{label}} löschen",
       "yourKeys": "Deine Tasten",
-      "resetKeys": "Tasten zurücksetzen"
+      "resetKeys": "Tasten zurücksetzen",
+      "resetTitle": "Tastenleiste zurücksetzen?",
+      "resetMessage": "Symbolleiste, Tasten und Reihenfolge werden auf die Standardwerte zurückgesetzt. Deine eigenen Tasten bleiben."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Ratenlimit-Zurücksetzung verwenden?",
@@ -5442,7 +5447,9 @@
       "spacingCompact": "Kompakt",
       "spacingDefault": "Standard",
       "spacingRelaxed": "Weit",
-      "reset": "Texteinstellungen zurücksetzen"
+      "reset": "Texteinstellungen zurücksetzen",
+      "resetDone": "Texteinstellungen zurückgesetzt",
+      "sample": "Der Test schlug fehl, weil er die Antwort **zu früh** las. Jetzt wartet er.\n\n- Alle 42 Tests bestehen\n- Prüfen mit `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",

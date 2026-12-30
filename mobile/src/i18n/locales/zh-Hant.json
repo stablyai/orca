@@ -235,11 +235,13 @@
       "systemMono": "系統等寬",
       "defaultFont": "預設",
       "resetFont": "重設字型設定",
-      "phoneSize": "保持手機尺寸",
+      "fontReset": "已重設字型設定",
+      "phoneSize": "永不",
       "offline": "離線",
       "fontAndSize": "字型與大小",
       "keyRow": "按鍵列",
-      "leaveAppFooter": "計時結束後恢復桌面尺寸。",
+      "leaveAppFooter": "終端機何時恢復為電腦尺寸。選擇「永不」則保持手機尺寸。",
+      "leaveAppSaveFailed": "{{name}} 的選擇未儲存，請再試一次。",
       "noComputers": "尚未配對任何電腦。",
       "pinchFooter": "在終端機中用雙指縮放即可變更大小。",
       "reorderKeys": "調整按鍵順序",
@@ -1869,6 +1871,7 @@
   },
   "common": {
     "details": "詳情",
+    "undo": "復原",
     "hideDetails": "隱藏詳情",
     "back": "返回",
     "cancel": "取消",
@@ -2314,7 +2317,9 @@
       "delete": "刪除",
       "deleteKey": "刪除 {{label}}",
       "yourKeys": "你的按鍵",
-      "resetKeys": "重設按鍵"
+      "resetKeys": "重設按鍵",
+      "resetTitle": "要重設按鍵列嗎？",
+      "resetMessage": "工具列、按鍵及其順序會恢復預設。你自己的按鍵會保留。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "要使用速率限制重設額度嗎？",
@@ -5366,7 +5371,9 @@
       "spacingCompact": "緊密",
       "spacingDefault": "預設",
       "spacingRelaxed": "寬鬆",
-      "reset": "重設文字設定"
+      "reset": "重設文字設定",
+      "resetDone": "已重設文字設定",
+      "sample": "測試失敗是因為它讀取回覆**太早**。現在它會等待。\n\n- 42 個測試全部通過\n- 用 `pnpm test resume` 檢查"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",

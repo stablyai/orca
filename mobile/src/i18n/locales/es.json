@@ -314,11 +314,13 @@
       "systemMono": "Monoespaciada del sistema",
       "defaultFont": "Predeterminada",
       "resetFont": "Restablecer ajustes de fuente",
-      "phoneSize": "Tamaño de teléfono",
+      "fontReset": "Ajustes de fuente restablecidos",
+      "phoneSize": "Nunca",
       "offline": "Sin conexión",
       "fontAndSize": "Fuente y tamaño",
       "keyRow": "Fila de teclas",
-      "leaveAppFooter": "El temporizador restaura el tamaño de escritorio.",
+      "leaveAppFooter": "Cuándo vuelven los terminales al tamaño de tu equipo. Con «Nunca» se queda el tamaño del teléfono.",
+      "leaveAppSaveFailed": "No se guardó tu elección para {{name}}. Vuelve a intentarlo.",
       "noComputers": "Aún no hay equipos emparejados.",
       "pinchFooter": "Pellizca en una terminal para cambiar el tamaño.",
       "reorderKeys": "Reordenar teclas",
@@ -2001,6 +2003,7 @@
   },
   "common": {
     "details": "Detalles",
+    "undo": "Deshacer",
     "loadError": {
       "title": "No se pudo cargar",
       "generic": "Algo salió mal. Vuelve a intentarlo.",
@@ -2453,7 +2456,9 @@
       "delete": "Eliminar",
       "deleteKey": "Eliminar {{label}}",
       "yourKeys": "Tus teclas",
-      "resetKeys": "Restablecer teclas"
+      "resetKeys": "Restablecer teclas",
+      "resetTitle": "¿Restablecer la fila de teclas?",
+      "resetMessage": "La barra, las teclas y su orden vuelven a los valores predeterminados. Tus propias teclas se conservan."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "¿Usar un restablecimiento de límites de uso?",
@@ -5575,7 +5580,9 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Predeterminado",
       "spacingRelaxed": "Amplio",
-      "reset": "Restablecer ajustes de texto"
+      "reset": "Restablecer ajustes de texto",
+      "resetDone": "Ajustes de texto restablecidos",
+      "sample": "La prueba fallaba porque leía la respuesta **demasiado pronto**. Ahora espera.\n\n- Pasan las 42 pruebas\n- Compruébalo con `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",

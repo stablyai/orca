@@ -111,7 +111,9 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings"
+      "reset": "Reset text settings",
+      "resetDone": "Text settings reset",
+      "sample": "The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
@@ -284,6 +286,7 @@
     "open": "Open",
     "hideDetails": "Hide details",
     "details": "Details",
+    "undo": "Undo",
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
@@ -490,11 +493,13 @@
       "systemMono": "System mono",
       "defaultFont": "Default",
       "resetFont": "Reset font settings",
-      "phoneSize": "Phone size",
+      "fontReset": "Font settings reset",
+      "phoneSize": "Never",
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Timers restore desktop size.",
+      "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
+      "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -1910,7 +1915,9 @@
       "delete": "Delete",
       "deleteKey": "Delete {{label}}",
       "yourKeys": "Your keys",
-      "resetKeys": "Reset keys"
+      "resetKeys": "Reset keys",
+      "resetTitle": "Reset the key row?",
+      "resetMessage": "The toolbar, the keys and their order go back to the defaults. Your own keys stay."
     },
     "voiceModelList": {
       "modelSize": "{{size}} MB",
