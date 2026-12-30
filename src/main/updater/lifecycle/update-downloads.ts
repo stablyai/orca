@@ -250,15 +250,20 @@ export class UpdateDownloads {
       !attempt ||
       attempt.waitingForPriorTransfer ||
       attempt.version !== download.version ||
-      (transferred !== undefined && transferred <= attempt.lastTransferred)
+      (transferred !== undefined &&
+        (!Number.isFinite(transferred) ||
+          transferred < 0 ||
+          transferred === attempt.lastTransferred))
     ) {
       return false
     }
-    const advanced = transferred !== undefined || download.percent > attempt.lastPercent
+    const reset = transferred !== undefined && transferred < attempt.lastTransferred
+    const advanced =
+      transferred !== undefined ? transferred > 0 : download.percent > attempt.lastPercent
     if (transferred !== undefined) {
       attempt.lastTransferred = transferred
     }
-    attempt.lastPercent = Math.max(attempt.lastPercent, download.percent)
+    attempt.lastPercent = reset ? download.percent : Math.max(attempt.lastPercent, download.percent)
     if (macStaging.version !== null) {
       this.clearStallTimer(attempt)
     } else if (advanced) {

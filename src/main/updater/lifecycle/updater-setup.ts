@@ -83,6 +83,7 @@ export class UpdaterSetup {
     if (!settings.areBackgroundChecksEnabled()) {
       schedule.clear()
       results.cancelBackgroundCheck()
+      downloads.revealSuppressedOffer()
       return
     }
     if (this.isInitialized) {
