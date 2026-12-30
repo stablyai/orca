@@ -38,11 +38,14 @@ export function SessionStepStage({ tabId, step, children }: SessionStepStageProp
     const { width } = screen.getBoundingClientRect()
     const pushed = running.current?.kind === 'push'
     const progress = pushed ? new DOMMatrix(getComputedStyle(screen).transform).e / width : 0
+    const { opacity } = getComputedStyle(screen)
     running.current?.end()
     if (!taken || taken.tabId !== to || Date.now() - taken.at > STEP_LIFE_MS) {
       return null
     }
     const look = takeSessionLook(screen)
+    // With Reduce Motion it fades instead, and goes on from as much as had come in.
+    look?.node.style.setProperty('opacity', opacity)
     // Back during the push starts from where the screen has got to.
     const release =
       taken.kind === 'pop' && progress > 0 ? { progress, velocity: 0, width } : undefined

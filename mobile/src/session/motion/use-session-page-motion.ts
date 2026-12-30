@@ -14,7 +14,9 @@ export type SessionPageMotion = {
   readonly setPeek: (peek: SessionPeek | null) => void
   readonly subscribePeek: (listener: () => void) => () => void
   /** The tab a swipe has just let go to, until it shows. */
-  readonly arriving: { current: { tabId: string; shift: number; velocity: number } | null }
+  readonly arriving: {
+    current: { row: MobileSessionTabSummary; shift: number; velocity: number } | null
+  }
 }
 
 /** What the top bar's swipe and the page under it share, so both move as one. */

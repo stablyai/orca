@@ -1,9 +1,10 @@
-import { createContext, type ComponentType, type Ref } from 'react'
+import { createContext, type ComponentType, type ReactNode, type Ref } from 'react'
 import { Pressable, View, type HostInstance } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { cssTransition, MotionView } from '../motion/css-transition'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { EASE_OUT } from '../motion/sheet-motion-values'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -89,10 +90,8 @@ export function NavBarButton({
       >
         {swap ? (
           <>
-            <MotionView style={[styles.swapLayer, swapState(!swap.shown)]}>{draw(Icon)}</MotionView>
-            <MotionView style={[styles.swapLayer, swapState(swap.shown)]}>
-              {draw(swap.icon)}
-            </MotionView>
+            <SwapLayer shown={!swap.shown}>{draw(Icon)}</SwapLayer>
+            <SwapLayer shown={swap.shown}>{draw(swap.icon)}</SwapLayer>
           </>
         ) : (
           draw(Icon)
@@ -102,12 +101,23 @@ export function NavBarButton({
   )
 }
 
-const SWAP = MOTION_ROLES.controlSwap
-const swapState = (shown: boolean) => ({
-  opacity: shown ? 1 : 0,
-  transform: [{ scale: shown ? 1 : SWAP.fromScale }],
-  ...cssTransition(['opacity', 'transform'], SWAP.ms, EASE_OUT)
-})
+function SwapLayer({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  const { ms, fromScale } = MOTION_ROLES.controlSwap
+  const reduceMotion = useReduceMotion()
+  const scale = shown || reduceMotion ? 1 : fromScale
+  return (
+    <MotionView
+      style={[
+        styles.swapLayer,
+        { opacity: shown ? 1 : 0, transform: [{ scale }] },
+        cssTransition(['opacity', 'transform'], ms, EASE_OUT)
+      ]}
+    >
+      {children}
+    </MotionView>
+  )
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   target: { padding: TARGET_PAD, margin: -TARGET_PAD },

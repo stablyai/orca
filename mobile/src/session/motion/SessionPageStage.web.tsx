@@ -66,15 +66,15 @@ export function SessionPageStage({ motion, tabId, view, children }: SessionPageS
     if (look && from.tabId) {
       looks.keep(from.tabId, look, ground)
     }
-    if (!to.tabId || motion.arriving.current?.tabId !== to.tabId) {
+    const arriving = motion.arriving.current?.row
+    if (!to.tabId || arriving?.tab.id !== to.tabId) {
       return 'none'
     }
     if (readReduceMotion()) {
       return look ? { look, row: null, from: 1, delay: 0 } : 'none'
     }
     const kept = lookOf(to.tabId)
-    const row = motion.getPeek()?.row ?? null
-    return { look: kept, row, from: 1, delay: kept ? SWIPED_LOOK_HOLD_MS : 0 }
+    return { look: kept, row: arriving, from: 1, delay: kept ? SWIPED_LOOK_HOLD_MS : 0 }
   }
 
   return (
