@@ -187,7 +187,8 @@ export class ReserveAssignment {
         known.push(row.assignmentEpoch)
       }
     }
-    const epochFloor = known.length === 0 ? 0 : Math.max(...known)
+    // Its own booking raises the floor but never replaces a row read: another director may have booked higher since.
+    const epochFloor = Math.max(0, ...known, this.epochs.bookingOf(identity)?.epoch ?? 0)
     const fresh: FreshPlacement = {
       identity,
       region: request.region,

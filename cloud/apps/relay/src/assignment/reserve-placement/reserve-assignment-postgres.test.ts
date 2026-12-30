@@ -24,6 +24,7 @@ const CELL: SeatFeedCell = {
   general: true
 }
 const WRONG_CELL = 4409
+type ReadRow = ConstructorParameters<typeof ReserveAssignment>[0]['readRow']
 const userId = `epoch-${randomUUID()}`
 
 // A newer seat must have a higher epoch, or the cell keeps the older one.
@@ -43,7 +44,9 @@ describePostgres('reserve placement epochs against PostgreSQL rows', () => {
   })
 
   // A director that just started: its map holds only what the cell's first answer says.
-  function startDirector(options: { rows?: RelayDatabase; feed?: Partial<SeatFeedResponse> } = {}) {
+  function startDirector(
+    options: { rows?: RelayDatabase; feed?: Partial<SeatFeedResponse>; readRow?: ReadRow } = {}
+  ) {
     let now = 1_000_000
     const booked: number[] = []
     const directory = new ShadowSeatDirectory()
@@ -85,7 +88,7 @@ describePostgres('reserve placement epochs against PostgreSQL rows', () => {
           return Response.json({ v: 1, results: request.items.map(() => ({ outcome: 'ok' })) })
         }
       }),
-      readRow: async (identity) => await store.hostWhereabouts(identity),
+      readRow: options.readRow ?? (async (identity) => await store.hostWhereabouts(identity)),
       now: () => now,
       random: () => 0,
       log: () => undefined
@@ -128,13 +131,26 @@ describePostgres('reserve placement epochs against PostgreSQL rows', () => {
     expect([...first.booked, ...second.booked]).toEqual([42, 43])
   })
 
+  it('books higher again when the host asks before feed or row show the first booking', async () => {
+    const identity = { userId, relayHostId: 'epochhostasktwic' }
+    await writeRow(identity.relayHostId, 41)
+    const director = startDirector()
+
+    await director.placement.plan(identity, fresh)
+    await director.placement.plan(identity, fresh)
+    expect(director.booked).toEqual([42, 43])
+  })
+
   it.each([
     { higher: 'row', relayHostId: 'epochhostturned1', rowEpoch: 90, leftEpoch: 12, booked: 91 },
     { higher: 'map', relayHostId: 'epochhostturned2', rowEpoch: 90, leftEpoch: 95, booked: 96 }
   ])('books above row and map when a host was turned away and the $higher is higher', async (c) => {
     const identity = { userId, relayHostId: c.relayHostId }
     await writeRow(c.relayHostId, c.rowEpoch)
+    // Read beforehand: after a turn-away the director gives the read one second of real time.
+    const row = await new RelayAssignmentStore(database).hostWhereabouts(identity)
     const director = startDirector({
+      readRow: async () => row,
       feed: {
         recentlyLeft: [{ ...identity, epoch: c.leftEpoch, closeCode: WRONG_CELL, at: 999_000 }]
       }
