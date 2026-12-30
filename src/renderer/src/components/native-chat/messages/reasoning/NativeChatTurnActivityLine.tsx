@@ -249,15 +249,23 @@ const joinsRowAbove = (above: NativeChatTranscriptSlot | undefined): boolean =>
 
 /** Keeps the page from shortening, which drops every row, when text or a call takes the line's place. */
 export function NativeChatLiveLineSpace({
-  above
+  above,
+  thinking = true
 }: {
   above?: NativeChatTranscriptSlot
+  /** Whether the line it stands for is a thinking one, whose box differs. */
+  thinking?: boolean
 }): React.JSX.Element {
   return (
     <div
       aria-hidden
       data-native-chat-find-skip
-      className={cn('select-none', LINE_BOX, THINKING_BOX, joinsRowAbove(above) && '-mt-2')}
+      className={cn(
+        'select-none',
+        LINE_BOX,
+        thinking && THINKING_BOX,
+        thinking && joinsRowAbove(above) && '-mt-2'
+      )}
     >
       {'\u00a0'}
     </div>
@@ -309,7 +317,7 @@ export function NativeChatTurnActivityLine({
   // Nothing stands below text still appearing, except what stops or holds up the turn. An open
   // thought's own words count too, but they are the line's.
   if (textsAppearing > 0 && waits && !open) {
-    return <NativeChatLiveLineSpace above={above} />
+    return <NativeChatLiveLineSpace above={above} thinking={thinking} />
   }
   const clock = thinking ? (
     <NativeChatThinkingLabel
