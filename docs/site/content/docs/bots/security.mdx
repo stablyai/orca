@@ -14,9 +14,9 @@ It covers where a bot runs, what it can reach, who can ask it, what Orca enforce
 
 - A bot lives in a folder on one computer: this one, or a server you've paired with Orca. Its soul, memory and abilities are plain files in its folder. Its chat history is kept in Orca's own storage on that computer.
 - It runs on your own sign-in for the agent you picked, such as Claude Code or Codex, on that computer. As with any agent session, what the bot reads is sent to that agent's model provider.
-- Slack, Discord, GitHub, Linear and webhooks connect through Orca Cloud. Your computer connects out to Orca Cloud to pick up requests, so bots don't need an open port.
+- Slack, Discord, GitHub, Linear and webhooks connect through Orca Cloud. Your computer connects out to pick up requests, so bots don't need an open port.
 - **Slack and Discord:** Orca Cloud passes messages on and doesn't save their text. It saves IDs and names to match threads to chats.
-- **GitHub, Linear and webhooks:** webhook calls are saved for up to 7 days, some GitHub and Linear messages with no fixed limit.
+- Webhook calls are saved for up to 7 days, some GitHub and Linear messages with no fixed limit.
 - The preview in a phone notification can be saved until it is sent or expires. Backups are kept for about a week.
 - For Slack, Orca Cloud keeps one encrypted configuration token for your Orca account and each workspace, used to create each bot's Slack app.
 - Google uses a Google Cloud app you create yourself. Your Google sign-in stays on your computer, and the bot calls Google directly from there, not through Orca Cloud. New-mail and calendar rules are checked on your computer. What the bot reads in Google can still go to its agent's model provider, and into answers it posts in Slack, GitHub or Linear.
