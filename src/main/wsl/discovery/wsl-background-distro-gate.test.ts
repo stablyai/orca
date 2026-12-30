@@ -6,8 +6,9 @@ import {
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
+import { waitOutWslStopWindow } from './wsl-distro-stop-window'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
-import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
+import { assertWslUncPathRunning, runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
 const wsl = vi.hoisted(
   (): {
@@ -170,6 +171,37 @@ describe('a list naming a distro right after a link into it died', () => {
   })
 
   // Nothing reports a stop from outside Orca; the old list would let a usage read boot the distro.
+  it('leaves a dial one list to wait for once the window was waited out, 15 s at most', async () => {
+    wsl.listed = ['Paused']
+    const startedAt = performance.now()
+    let waitedMs = 0
+    void waitOutWslStopWindow('Paused').then(() => (waitedMs = -1))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(waitedMs).toBe(-1)
+
+    noteWslDistroMayHaveStopped('Paused')
+    void waitOutWslStopWindow('Paused').then(() => (waitedMs = performance.now() - startedAt))
+    // The second paused terminal ends while the first one's window is waited out.
+    await vi.advanceTimersByTimeAsync(3_000)
+    noteWslDistroMayHaveStopped('Paused')
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(waitedMs).toBe(-1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(waitedMs).toBe(8_000)
+    wsl.lists = 0
+    await assertWslUncPathRunning('', 'Paused', { fresh: true })
+    expect(wsl.lists).toBe(1)
+
+    const loopingFrom = performance.now()
+    noteWslDistroMayHaveStopped('Paused')
+    void waitOutWslStopWindow('Paused').then(() => (waitedMs = performance.now() - loopingFrom))
+    for (let notes = 0; notes < 6; notes += 1) {
+      await vi.advanceTimersByTimeAsync(3_000)
+      noteWslDistroMayHaveStopped('Paused')
+    }
+    expect(waitedMs).toBe(15_000)
+  })
+
   it('asks WSL again long after an earlier stop instead of trusting the old list', async () => {
     wsl.listed = ['StoppedOutside']
     noteWslDistroMayHaveStopped('StoppedOutside')

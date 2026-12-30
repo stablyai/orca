@@ -22,6 +22,8 @@ export type CatalogRequestOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   expectedRuntimeId?: string
+  /** Awaited before each call's connect, whose time limit starts after it. */
+  beforeConnect?: () => Promise<void>
 }
 
 export async function sendSupportedMigrationRequest(
@@ -36,6 +38,7 @@ export async function sendSupportedMigrationRequest(
   const pairingConnection = pairedRuntimeConnectionFromOffer(pairing)
   const requestTimeoutMs = options.timeoutMs ?? 15_000
   const requestSignal = options.signal
+  await options.beforeConnect?.()
   const response = await sendRemoteRuntimeRequestOnSocket<unknown>(
     pairingConnection,
     method,

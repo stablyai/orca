@@ -17,19 +17,26 @@ export type WslOrcadBridgeChannelEvents = {
   dropped(): void
   /** When a bridge last dropped (performance.now()); -Infinity if none did. */
   lastDropAt(): number
-  /** `byGuest` when the guest side ended before the desktop closed or ended its side. */
+  /** `byGuest` when the guest side ended first, unless it was answering the desktop's close. */
   ended(byGuest: boolean): void
 }
 
-/** The desktop's WebSocket close: a masked close frame, which the server answers by ending first. */
-function isWebSocketCloseFrame(chunk: unknown): boolean {
-  return (
-    chunk instanceof Uint8Array &&
-    chunk[0] === 0x88 &&
-    chunk[1] !== undefined &&
-    chunk[1] >= 0x80 &&
-    chunk.length === 6 + (chunk[1] & 0x7f)
-  )
+/**
+ * For the desktop's WebSocket close (a masked close frame, which the server answers by ending
+ * first): the server's answer, the same payload unmasked. Null for anything else.
+ */
+function webSocketCloseReply(chunk: unknown): Buffer | null {
+  if (
+    !(chunk instanceof Uint8Array) ||
+    chunk[0] !== 0x88 ||
+    chunk[1] === undefined ||
+    chunk[1] < 0x80 ||
+    chunk.length !== 6 + (chunk[1] & 0x7f)
+  ) {
+    return null
+  }
+  const payload = chunk.subarray(6).map((byte, index) => byte ^ chunk[2 + (index % 4)]!)
+  return Buffer.from([0x88, payload.length, ...payload])
 }
 
 /** Reports a bridge channel's lifetime; a close or stdin EOF from the desktop is not the guest's. */
@@ -43,11 +50,21 @@ export function observeWslOrcadBridgeChannel(
     closedLocally = true
     close()
   }
-  let closing = false
+  let closeReply: Buffer | null = null
   const write = channel._write.bind(channel)
   channel._write = (chunk, encoding, done) => {
-    closing ||= isWebSocketCloseFrame(chunk)
+    closeReply ??= webSocketCloseReply(chunk)
     write(chunk, encoding, done)
+  }
+  // Only a live server answers a close; a stopped distro, or a server that hung, just ends.
+  let closeAnswered = false
+  const push = channel.push.bind(channel)
+  channel.push = (chunk, encoding) => {
+    closeAnswered ||=
+      closeReply !== null &&
+      chunk instanceof Uint8Array &&
+      closeReply.equals(chunk.subarray(-closeReply.length))
+    return push(chunk, encoding)
   }
   // Decided when the guest's output ends: by then the desktop may already be hanging up in turn.
   const guestFirst = (): boolean => !closedLocally && !channel.writableEnded
@@ -55,7 +72,7 @@ export function observeWslOrcadBridgeChannel(
   const settleEnd = (): boolean => {
     if (byGuest === null) {
       byGuest = guestFirst()
-      if (byGuest && !closing) {
+      if (byGuest && closeReply === null) {
         events.dropped()
       }
     }
@@ -63,7 +80,9 @@ export function observeWslOrcadBridgeChannel(
   }
   channel.once('end', settleEnd)
   events.opened()
-  channel.once('exit', () => events.ended(settleEnd()))
+  channel.once('exit', (code: number | null) =>
+    events.ended(settleEnd() && !(closeAnswered && code === 0))
+  )
   return channel
 }
 

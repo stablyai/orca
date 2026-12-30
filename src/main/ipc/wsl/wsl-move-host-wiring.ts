@@ -11,6 +11,7 @@ import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migratio
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
 import { stageRemoteOrcadMigrationBlobChunk } from '../../managed-server/migration/transfers/orcad-migration-chunk-client'
 import { listRemoteOrcadFolderCatalog } from '../../managed-server/migration/linking/orcad-server-folder-workspaces'
+import { waitOutWslStopWindow } from '../../wsl/discovery/wsl-distro-stop-window'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
@@ -46,7 +47,9 @@ export async function connectWslMoveHost(
   // A connect can start a new server; the saved id is still the last one's until this answer is stored.
   const environment = { ...saved, runtimeId: status.result.runtimeId }
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
-  const options = { expectedRuntimeId: environment.runtimeId }
+  // Pausing its terminals looks like the distro stopping; that wait must not use up a call's connect limit.
+  const beforeConnect = (): Promise<void> => waitOutWslStopWindow(distro)
+  const options = { expectedRuntimeId: environment.runtimeId, beforeConnect }
   const distroGuid =
     (await findWslHostDeployment(userDataPath, environmentId))?.distroId ?? undefined
   return {
@@ -56,7 +59,7 @@ export async function connectWslMoveHost(
     capabilities: status.result.capabilities ?? [],
     ...wslMoveHostServerState(service, environmentId),
     ...(notCarried ? { browserLoginsNotCarried: notCarried } : {}),
-    catalog: orcadMigrationDestinationFor(environment),
+    catalog: orcadMigrationDestinationFor(environment, beforeConnect),
     commitWithBlobs: (manifest, expectedBlobs) =>
       commitRemoteOrcadMigrationCatalog(pairingCode, manifest, { ...options, expectedBlobs }),
     blobs: {

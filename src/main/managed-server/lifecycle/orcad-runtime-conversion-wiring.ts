@@ -35,10 +35,14 @@ import {
 } from '../migration/linking/orcad-server-folder-workspaces'
 
 export function orcadMigrationDestinationFor(
-  environment: KnownRuntimeEnvironment
+  environment: KnownRuntimeEnvironment,
+  beforeConnect?: () => Promise<void>
 ): OrcadMigrationDestinationCatalog {
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
-  const options = environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}
+  const options = {
+    ...(environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}),
+    ...(beforeConnect ? { beforeConnect } : {})
+  }
   return {
     readState: (manifest) => readRemoteOrcadMigrationCatalogState(pairingCode, manifest, options),
     stage: (manifest) => stageRemoteOrcadMigrationCatalog(pairingCode, manifest, options),

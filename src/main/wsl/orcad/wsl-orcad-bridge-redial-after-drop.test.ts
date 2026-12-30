@@ -5,6 +5,10 @@ import type { RemoteCommandChannel } from '../../managed-server/install/remote-i
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import type * as DistroCatalog from '../discovery/distro-catalog'
+import {
+  noteWslDistroWoken,
+  wasWslDistroMayHaveStoppedSince
+} from '../discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
 import { WslOrcadBridgeActivity, wslHostBridgeEvents } from './wsl-orcad-bridge-activity'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
@@ -22,6 +26,7 @@ vi.mock('../discovery/distro-catalog', async (importOriginal) => ({
 }))
 
 const CLOSE_FRAME = Buffer.from([0x88, 0x82, 0, 0, 0, 0, 0x03, 0xe8])
+const CLOSE_REPLY = Buffer.from([0x88, 2, 0x03, 0xe8])
 const platform = process.platform
 let forward: StartedPortForward
 let guests: { channel: RemoteCommandChannel; received: Buffer[] }[] = []
@@ -149,4 +154,30 @@ it('lists nothing after a socket the desktop closed itself', async () => {
   await dialOpened()
 
   expect(wsl.lists).toBe(0)
+})
+
+it.each([
+  ['answered close', CLOSE_REPLY, 0, false],
+  ['close without an answer', null, 0, true],
+  ['server stopping as the desktop closes', Buffer.from([0x88, 2, 0x03, 0xf4]), 0, true],
+  ['bridge killed after the answer', CLOSE_REPLY, 1, true]
+])('ends its last bridge as a possible stop or not: %s', async (_name, reply, code, stops) => {
+  // An earlier case's stop must not hold this dial.
+  noteWslDistroWoken('Ubuntu', performance.now())
+  const closing = await dialOpened()
+  closing.write(CLOSE_FRAME)
+  await vi.waitFor(() => expect(guests[0]!.received).toHaveLength(1))
+  const { channel } = guests[0]!
+  const closedAt = performance.now()
+  if (reply) {
+    channel.push(reply)
+  }
+  channel.once('end', () => {
+    channel.emit('exit', code)
+    channel.emit('close', code)
+  })
+  channel.push(null)
+  await new Promise((resolve) => closing.once('close', resolve))
+
+  expect(wasWslDistroMayHaveStoppedSince('Ubuntu', closedAt)).toBe(stops)
 })
