@@ -75,7 +75,11 @@ function createGroupReaders() {
           }
         })
       }
-      if (scope.sessions && chats.every((id) => scope.sessions?.has(id))) {
+      if (
+        scope.sessions &&
+        (items.reading(key) || (items.landed(key) && !items.refreshFailed(key))) &&
+        chats.every((id) => scope.sessions?.has(id))
+      ) {
         continue
       }
       scope.sessions = undefined
