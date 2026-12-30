@@ -6,7 +6,7 @@ export const PROC_READ_BATCH = 128
 /** Exited mid-scan, or another user's process hidden from this one. */
 const SKIPPED_READ_ERRORS = new Set(['ENOENT', 'ESRCH', 'EACCES', 'EPERM'])
 
-export type LinuxProcProcess = {
+type LinuxProcProcess = {
   parent: number | null
   name: string
   state: string
