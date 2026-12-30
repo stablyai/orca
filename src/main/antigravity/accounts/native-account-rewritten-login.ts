@@ -5,7 +5,7 @@ import {
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from '../credentials/native-credential-codec'
-import type { AntigravityLoginResolver } from './native-account-state'
+import { resolveAntigravityLogin, type AntigravityLoginResolver } from './native-account-match'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 
 /** Saving agy's current login. `keepUnidentified`: saves one without an id_token or stored email.
@@ -127,34 +127,20 @@ export function privateLoginRow(
 ): SavedRow | null {
   const { authMethod, contents: credentials } = login
   const subject = login.identity?.subject ?? null
-  const email = login.identity?.email ?? resolveCredentialEmail(login)
-  const matches = (row: SavedRow) =>
-    row.authMethod === authMethod &&
-    (subject && row.subject
-      ? row.subject === subject
-      : !!email && email.toLowerCase() === resolveStoredAntigravityEmail(row)?.toLowerCase())
-
-  let row: SavedRow | undefined
-  if (requested) {
-    const current = vault.accounts.find(({ id }) => id === requested.id)
-    if (!current || current.credentials !== requested.credentials) {
-      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
-    }
-    if (current.subject || resolveStoredAntigravityEmail(current)) {
-      if (!matches(current)) {
-        return null
-      }
-      row = current
-    }
-  } else {
-    const candidates = vault.accounts.filter(matches)
-    const byId = candidates.filter((candidate) => subject && candidate.subject === subject)
-    const matching = byId.length ? byId : candidates
-    if (matching.length === 1) {
-      row = matching[0]
-    }
+  const email = login.identity ? login.identity.email : resolveCredentialEmail(login)
+  const candidates = requested
+    ? vault.accounts.filter((row) => row.id === requested.id)
+    : vault.accounts
+  if (requested && !candidates.length) {
+    throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
   }
-
+  const unnamed =
+    requested && !candidates[0].subject && !resolveStoredAntigravityEmail(candidates[0])
+  const resolved = resolveAntigravityLogin(unnamed ? [] : candidates, login)
+  if (requested && !unnamed && resolved.status !== 'match') {
+    return null
+  }
+  let row = resolved.status === 'match' ? resolved.account : undefined
   const now = Date.now()
   if (!row) {
     row = {

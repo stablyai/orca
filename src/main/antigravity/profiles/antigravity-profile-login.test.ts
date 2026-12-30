@@ -1,14 +1,14 @@
-import { lock } from '../../../shared/filesystem/file-lock'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import * as signIn from '../chat/antigravity-chat-sign-in'
 import { parseAntigravityNativeCredential as parse } from '../credentials/native-credential-codec'
 import { publishPosixCredentialFile } from '../credentials/native-file-credential-publish'
 import * as files from '../credentials/native-file-credentials'
+import { reserveAntigravityProfile } from './antigravity-profile-paths'
 import * as profileLogin from './antigravity-profile-login'
 import type { StoredAntigravityAccount as Account } from '../accounts/native-account-store'
 
@@ -19,51 +19,18 @@ type Spec = { args: string[]; env: Record<string, string> }
 const spawn = vi.hoisted(() => vi.fn<(spec: Spec) => unknown>())
 vi.mock('@orca/process-host', () => ({
   spawnProcess: spawn,
-  runProcess: async () => ({ code: 0, stdout: 'agy 1.5.30', stderr: '', timedOut: false })
+  runProcess: async () => ({
+    code: 0,
+    stdout: fail.version ? '' : 'agy 1.5.30',
+    stderr: '',
+    timedOut: false
+  })
 }))
-const fail = vi.hoisted(() => ({ discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' }))
-const locked = new Set<string>()
+const fail = vi.hoisted(() => ({ version: false, held: 0, save: 0, archive: 0, temp: 0 }))
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof fs>()
-  const put = async (dir: string, moved?: string) => {
-    await (moved ? real.rename(dir, join(home, moved)) : undefined)
-    await real.mkdir(dir, { mode: 0o700 })
-    await real.writeFile(join(dir, 'keep'), 'existing')
-  }
-  const hit = (path: string) => path.endsWith(cli) && path.includes('.login-')
   return {
     ...real,
-    lstat: async (path: string, options?: Parameters<typeof real.lstat>[1]) => {
-      const eio = path.endsWith(cli) ? 'child-eio' : 'outer-eio'
-      if (path.includes('.login-') && fail.mkdir === eio) {
-        fail.mkdir = ''
-        throw Object.assign(new Error('io'), { code: 'EIO' })
-      }
-      const info = await real.lstat(path, options)
-      if (fail.mkdir === 'child' && hit(path)) {
-        fail.mkdir = ''
-        await put(path, 'replaced-cli')
-      }
-      return info
-    },
-    mkdir: async (path: string, options: Parameters<typeof real.mkdir>[1]) => {
-      if (fail.mkdir === 'eexist' && hit(path)) {
-        await put(path)
-      } else if ((fail.mkdir === 'enospc' || fail.mkdir === 'replace') && hit(path)) {
-        await (fail.mkdir === 'replace' ? put(dirname(path), 'replaced-login') : undefined)
-        throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
-      }
-      return real.mkdir(path, options)
-    },
-    rename: async (source: string, target: string) => {
-      if (locked.has(token) && (target.endsWith('.held') || target.endsWith(token))) {
-        throw new Error('locked')
-      }
-      if (source === (saved[0] && folder(saved[0])) && target.includes('.discard-')) {
-        await expect(lock(source)).rejects.toMatchObject({ code: 'ELOCKED' })
-      }
-      await real.rename(source, target)
-    },
     link: async (source: string, target: string) => {
       if (fail.archive && target.endsWith('.conflict')) {
         throw Object.assign(new Error('archive'), { code: 'EACCES' })
@@ -77,7 +44,7 @@ vi.mock('node:fs/promises', async (original) => {
         throw Object.assign(new Error('temp unlink failed'), { code: 'EACCES' })
       }
       const hitHeld = fail.held && path.endsWith('.held')
-      if (hitHeld || (fail.discard && path.includes('.discard-')) || locked.has(path)) {
+      if (hitHeld) {
         throw new Error('locked')
       }
       return real.rm(path, options)
@@ -117,8 +84,7 @@ beforeEach(async () => {
   userDataDir = join(home, 'data')
   profiles = join(userDataDir, 'antigravity-profiles')
   saved = []
-  Object.assign(fail, { discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' })
-  locked.clear()
+  Object.assign(fail, { version: false, held: 0, save: 0, archive: 0, temp: 0 })
   const cfg = join(external, 'config')
   await mkdir(join(external, cli), { recursive: true })
   await mkdir(join(cfg, 'skills', 'demo'), { recursive: true })
@@ -239,6 +205,108 @@ it('keeps unnamed logins separate when signing in again', async () => {
   expect(await finish(await begin(saved[0]), withoutId('next'))).toBe('signedIn')
   expect(saved.map((row) => row.credentials)).toEqual([withoutId('first'), withoutId('next')])
   expect(await read(folder(saved[0]), cli, token)).toBe(withoutId('first'))
+})
+
+it('repairs a signed-out or damaged folder without replacing its other files', async () => {
+  const row = await add()
+  const app = join(folder(row), cli)
+  await writeFile(join(app, 'keep'), 'settings')
+  for (const previous of [null, '{']) {
+    const path = join(app, token)
+    await (previous === null ? rm(path) : writeFile(path, previous))
+    const next = withoutId(previous === null ? 'restored' : 'repaired', email)
+    expect(await finish(await begin(row), next)).toBe('signedIn')
+    expect(saved[0].credentials).toBe(next)
+    expect(await read(path)).toBe(next)
+    expect(await read(app, 'keep')).toBe('settings')
+  }
+})
+
+it('switches slots for Add and repair when the saved folder differs from the vault', async () => {
+  const row = await add()
+  const app = join(folder(row), cli)
+  const marker = `${token}-unified-session`
+  const unified = JSON.stringify({
+    unified: true,
+    token: { access_token: 'new', id_token_email: email }
+  })
+  const flow = await begin()
+  await writeFile(join(flow.dir, cli, marker), '')
+  await writeFile(join(flow.dir, cli, `${token}-unified`), unified)
+  flow.child.emit('close', 0, null)
+  await signIn.antigravitySignInReleased()
+  expect(phase()).toBe('signedIn')
+  expect(saved).toHaveLength(1)
+  expect(saved[0].credentials).toBe(unified)
+  expect(await read(app, `${token}-unified`)).toBe(unified)
+  expect(await read(app, marker)).toBe('')
+  saved[0].credentials = oldGrant()
+  expect(await finish(await begin(row))).toBe('signedIn')
+  expect(await readdir(app)).not.toContain(marker)
+  expect(await read(app, token)).toBe(credential())
+  expect(saved[0].credentials).toBe(credential())
+})
+
+it('accepts a renewal during repair and rechecks the requested row', async () => {
+  const row = await add()
+  const flow = await begin(row)
+  saved[0] = { ...row, credentials: withoutId('renewed', email) }
+  expect(await finish(flow)).toBe('signedIn')
+  expect(saved[0].credentials).toBe(credential())
+  expect(await read(folder(row), cli, token)).toBe(credential())
+  const removed = await begin(row)
+  saved = []
+  expect(await finish(removed)).toBe('failed')
+  expect(saved).toEqual([])
+})
+
+it('does not accept an unverified identity email as a repair match', async () => {
+  const row = await add()
+  saved[0].subject = null
+  const claims = Buffer.from(
+    JSON.stringify({ iss: 'accounts.google.com', sub: 'another', email, email_verified: false })
+  ).toString('base64url')
+  const other = JSON.stringify({
+    access_token: 'other',
+    id_token: `h.${claims}.s`,
+    id_token_email: email
+  })
+  expect(await finish(await begin(row), other)).toBe('failed')
+  expect(await read(folder(row), cli, token)).toBe(oldGrant())
+})
+
+it('keeps an Add in staging until the vault has saved its row', async () => {
+  const options = profile()
+  let folders: string[] = []
+  options.withVaultWrite = async (op) =>
+    op({
+      read: async () => ({ accounts: [], selectedAccountId: null }),
+      write: async () => {
+        folders = await readdir(profiles)
+      }
+    })
+  await direct(options, async (dir) => {
+    await writeFile(join(dir, cli, token), oldGrant())
+    return null
+  })
+  expect(folders.filter((name) => !name.startsWith('.') && !name.endsWith('.lock'))).toEqual([])
+})
+
+it('reclaims a crashed sign-in and leaves a live reservation alone', async () => {
+  const active = await reserveAntigravityProfile(userDataDir, home)
+  const abandoned = await reserveAntigravityProfile(userDataDir, home)
+  const stale = abandoned.retired.replace('.discard-', '.pid-2147483647-')
+  await writeFile(join(abandoned.dir, cli, token), oldGrant())
+  await rename(abandoned.dir, stale)
+  await add()
+  await expect(stat(stale)).rejects.toMatchObject({ code: 'ENOENT' })
+  await active.assertReserved()
+})
+
+it('distinguishes an unreadable version from an outdated install', async () => {
+  fail.version = true
+  const result = await direct(profile(), async () => null)
+  expect(result?.error).toMatch(/could not read/i)
 })
 
 it.each(['failure', 'missing', 'subject', 'email', 'success'])(

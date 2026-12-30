@@ -14,8 +14,11 @@ import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { parseAntigravityNativeCredential } from '../credentials/native-credential-codec'
 import type { AgyLoginFailureInfo as Failure } from '../login/antigravity-sign-in-failure'
 import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'
-import { AGY_ISOLATION_MINIMUM_VERSION } from './agy-isolation-capability'
-import { profileCredential, publishProfileCredential } from './antigravity-profile-credential'
+import {
+  profileCredential,
+  publishProfileCredential,
+  replaceProfileCredential
+} from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
 
@@ -57,7 +60,7 @@ export async function runProfileLogin(
     userDataDir,
     userHome
   )
-  let cleanup: string | undefined = dir
+  let promoted = false
   try {
     env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
     env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
@@ -72,10 +75,11 @@ export async function runProfileLogin(
       })
     )
     const unified = account && parseAntigravityNativeCredential(account.credentials).unified
-    const minimum = unified
-      ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION
-      : AGY_ISOLATION_MINIMUM_VERSION
-    if (!version || !hasReachedAppVersion(version, minimum)) {
+    const minimum = unified ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION : '1.5.16'
+    if (!version) {
+      return { error: 'Orca could not read the agy version. Check the configured command.' }
+    }
+    if (!hasReachedAppVersion(version, minimum)) {
       return { error: `Update agy to ${minimum} or newer to sign in.` }
     }
     const supportsUnified = hasReachedAppVersion(version, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
@@ -104,60 +108,48 @@ export async function runProfileLogin(
       await paths.withAntigravityProfileLock(target, () =>
         withFileTransactionLock(target, async () => {
           const folder = await existing(row.id)
-          const live = folder ? await profileCredential(folder, true) : undefined
-          if (
-            (staged.login.unified && !supportsUnified) ||
-            (live && live.login.unified !== staged.login.unified)
-          ) {
+          if (staged.login.unified && !supportsUnified) {
             throw new Error('Unexpected Antigravity login slot.')
           }
           await assertReserved()
           signal.throwIfAborted()
           beginCommit()
-          await publishProfileCredential(staged, live)
-          if (!live) {
-            await assertReserved()
-            await rename(dir, target)
-            cleanup = undefined
-          }
-          try {
-            if (!live) {
-              await assertReserved(target)
-              if ((await profileCredential(target)).login.contents !== row.credentials) {
-                throw new Error('Antigravity login changed.')
+          const save = async () => {
+            try {
+              await store.write(vault)
+            } catch (error) {
+              const persisted = await store.read()
+              const actual = persisted.accounts.find(({ id }) => id === row.id)
+              if (actual?.credentials !== row.credentials || actual.updatedAt !== row.updatedAt) {
+                throw error
               }
             }
-            await store.write(vault)
-          } catch (error) {
-            const persisted = await store.read().catch(() => null)
-            const actual = persisted?.accounts.find(({ id }) => id === row.id)
-            if (actual?.credentials === row.credentials && actual.updatedAt === row.updatedAt) {
-              return
-            }
-            if (persisted && !live) {
-              await assertReserved(target)
-              await rename(target, retired)
-              cleanup = retired
-            } else if (persisted && live) {
-              const current = await profileCredential(target)
-              if (current.login.contents === row.credentials) {
-                await live.assertLocation()
-                await publishProfileCredential({ ...current, login: live.login }, current)
-              }
-            }
-            throw error
           }
+          if (folder) {
+            await replaceProfileCredential(staged, folder, save)
+            return
+          }
+          await publishProfileCredential(staged)
+          // A crash after this write leaves a saved row that first use can materialize.
+          await save()
+          await assertReserved()
+          if (
+            (await profileCredential(dir)).login.contents !== row.credentials ||
+            (await lstatIfPresent(target))
+          ) {
+            throw new Error('Antigravity login changed.')
+          }
+          await rename(dir, target)
+          promoted = true
         })
       )
       return null
     })
   } finally {
-    if (cleanup) {
+    if (!promoted) {
       try {
-        if (cleanup === dir) {
-          await assertReserved()
-          await rename(dir, retired)
-        }
+        await assertReserved()
+        await rename(dir, retired)
         await assertReserved(retired)
         await rm(retired, { recursive: true, force: true, maxRetries: 3 })
       } catch {
