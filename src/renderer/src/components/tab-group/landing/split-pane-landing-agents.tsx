@@ -155,7 +155,9 @@ export function LandingAgentResults({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
-  const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
+  const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget, {
+    observationGroup: { worktreeId, groupId }
+  })
   const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
     groupId,
