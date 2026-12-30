@@ -49,12 +49,15 @@ ORCA repo add --path <absolute path> --kind folder --json
 ORCA repo hide --repo id:<repoId> --json
 ORCA repo set --repo id:<repoId> --external-worktree-visibility show --json
 ORCA repo set --repo id:<repoId> --browser-profile <id> --json
+ORCA repo group list --json
+ORCA repo set --repo id:<repoId> --project-group <groupIdOrName> --json
 ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 ```
 
 - `--kind folder` is for a folder that is not a Git repository, or that holds several.
 - `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back. On a paired server both apply to everyone connected to it.
 - `--external-worktree-visibility` shows or hides worktrees that Orca did not make; a worktree's own setting still wins. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.
+- `--project-group` moves a project into a sidebar project group, by an id or name from `ORCA repo group list` (a nested group listed as `Team (in Work)` is named `Team`); `none` takes it out. Its worktrees move with it, except a child worktree, which stays under its parent worktree even when that parent belongs to another project. `repo add --project-group` adds a project straight into a group.
 - `set-base-ref` changes the default start of the project's later worktrees.
 
 ## Cleanup
