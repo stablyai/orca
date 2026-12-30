@@ -6,6 +6,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type {
   ChatOptionalCall,
   ChatOutgoing,
+  ChatDone,
   ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
@@ -19,6 +20,7 @@ export const emptyInbox = {
   connected: () => undefined,
   seen: async () => undefined,
   received: async () => undefined,
+  moved: async () => true,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -29,6 +31,7 @@ export const emptyOutbox = {
   disconnected: () => undefined,
   repliesFilled: () => undefined
 }
+export const noPresses = { pressed: async () => ({}), forget: () => undefined }
 /** For an Orca in which nobody writes. */
 export const noConversations = {
   bot: () => undefined,
@@ -45,7 +48,7 @@ export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
 const INSTALLED = {
   pluginKey: APP.pluginKey,
   manifest: {
-    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields: [] }] }
   }
 }
 
@@ -65,7 +68,7 @@ export class FakePlugin {
   /** The functions a plugin may leave out, and what was asked of them. */
   can: ChatOptionalCall[] = []
   changes: [ChatOptionalCall, string, string?][] = []
-  onChange: () => ChatSendResult = () => ({ kind: 'done' })
+  onChange: () => ChatDone = () => ({ kind: 'done' })
   private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
@@ -88,8 +91,9 @@ export class FakePlugin {
 
   crash(): void {
     this.chat = null
-    this.tries.forEach((entry) => (entry.closed = true))
-    this.last.input.listener.ended('the plugin stopped')
+    const open = this.tries.filter(({ closed }) => !closed)
+    open.forEach((entry) => (entry.closed = true))
+    open.forEach((entry) => entry.input.listener.ended('the plugin stopped'))
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
@@ -107,6 +111,9 @@ export class FakePlugin {
     this.chat = this.newProcess()
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
+
+  mentions = false
+  onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
 
   private newProcess(): PluginWorkerChatHandle {
     return {
@@ -131,7 +138,7 @@ export class FakePlugin {
       me,
       server: 'chat.example.com',
       can,
-      limits: { text: { max: 4000, countIn: 'characters' } },
+      limits: { text: { max: 4000, countIn: 'characters', mentions: this.mentions } },
       start: () => {
         this.started += 1
         entry.started = me.id
@@ -149,6 +156,7 @@ export class FakePlugin {
         return this.onChange()
       },
       download: async () => ({ kind: 'unknown' }),
+      history: async (...asked) => this.onHistory(...asked),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -177,7 +185,7 @@ class ChatAppTestWorld {
   begin(): void {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'], now: NOW })
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     this.folder = mkdtempSync(join(tmpdir(), 'orca-chat-apps-'))
     this.plugin = new FakePlugin()
     this.cleared.length = 0
@@ -188,7 +196,7 @@ class ChatAppTestWorld {
     await this.quitOrca()
     this.quitOrca = async () => undefined
     vi.useRealTimers()
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
       await rm(folder, { recursive: true, force: true, maxRetries: 5 })
     }
@@ -232,6 +240,7 @@ class ChatAppTestWorld {
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,
+      presses: noPresses,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {
           throw new Error('disk is full')
