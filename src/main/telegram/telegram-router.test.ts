@@ -82,7 +82,6 @@ describe('TelegramRouter', () => {
       stateStore,
       recentContext,
       getBot: (id) => bots.find((b) => b.id === id) ?? null,
-      onChatMigrated: (oldId, newId) => migrations.push([oldId, newId]),
       now: () => nowRef.value,
       ...hooks
     })

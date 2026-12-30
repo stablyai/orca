@@ -10,7 +10,9 @@ export class RecentMessages<Message extends { text: string }> {
 
   constructor(
     private readonly maxMessages = 20,
-    private readonly maxPlaces = 256
+    private readonly maxPlaces = 256,
+    /** What stays of a place's messages, oldest first. */
+    private readonly newest = (list: Message[], max: number): Message[] => list.slice(-max)
   ) {}
 
   /** `kept`: what stays of the messages before it. */
@@ -21,7 +23,7 @@ export class RecentMessages<Message extends { text: string }> {
         ? { ...message, text: `${sliceAtCodeUnitLimit(text, RECENT_MAX_CHARS - 1)}…` }
         : message
     this.places.delete(place)
-    this.places.set(place, [...kept, clipped].slice(-this.maxMessages))
+    this.places.set(place, this.newest([...kept, clipped], this.maxMessages))
     while (this.places.size > this.maxPlaces) {
       this.places.delete(this.places.keys().next().value!)
     }
