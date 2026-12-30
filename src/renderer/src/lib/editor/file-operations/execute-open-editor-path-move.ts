@@ -188,7 +188,10 @@ export async function executeOpenEditorPathMove(args: {
 
     // Close old mirrored host tabs after local rekey; close intent prevents snapshots resurrecting the old path.
     for (const file of mirroredAffected) {
-      notifyHostOfMirroredEditorClose(mirrorState, file.worktreeId, file.id)
+      // The pin names a path that is gone; an unsaved draft on the host still refuses.
+      notifyHostOfMirroredEditorClose(mirrorState, file.worktreeId, file.id, undefined, {
+        pinConfirmed: true
+      })
     }
     moved = true
   } finally {

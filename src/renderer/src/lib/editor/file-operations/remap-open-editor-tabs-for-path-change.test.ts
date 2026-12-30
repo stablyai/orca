@@ -16,6 +16,8 @@ import { attachEditorAutosaveController } from '@/components/editor/autosave/edi
 import { createFakeEditorDisk } from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
 import { attemptEditorFileSave } from '@/components/editor/save/commands/editor-file-save-attempt'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { renameFileOnDisk } from './rename-file'
@@ -205,6 +207,63 @@ describe('remapOpenEditorTabsForPathChange', () => {
     })
 
     expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/repo/dst/a\\b.txt')
+  })
+
+  it('closes a renamed file’s old host tab past its pin, without force', async () => {
+    // Data loss: `force` would close the tab too, but also drop text typed on the host.
+    const status = createCompatibleRuntimeStatusResponse()
+    const closes: unknown[] = []
+    vi.stubGlobal('api', {
+      ...window.api,
+      runtimeEnvironments: {
+        call: async ({ method, params }: { method: string; params?: unknown }) => {
+          if (method === 'session.tabs.close') {
+            closes.push(params)
+          }
+          return method === 'status.get'
+            ? status
+            : { ok: true, result: { ok: true, closed: true }, _meta: status._meta }
+        }
+      }
+    })
+    useAppStore.setState({
+      worktreesByRepo: {
+        repo: [
+          makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'runtime:env-remote' })
+        ]
+      }
+    })
+    useAppStore.getState().openFile({
+      filePath: '/repo/a.md',
+      relativePath: 'a.md',
+      worktreeId: 'wt-1',
+      runtimeEnvironmentId: 'env-remote',
+      language: 'markdown',
+      mode: 'edit'
+    })
+    await main.settle()
+    useAppStore.getState().pinTab(useAppStore.getState().unifiedTabsByWorktree['wt-1']![0]!.id)
+    await main.settle()
+    useAppStore.setState((state) => ({
+      openFiles: state.openFiles.map((file) => ({ ...file, mirroredFromRuntimeSession: true }))
+    }))
+    try {
+      const rename = renameFileOnDisk({
+        oldPath: '/repo/a.md',
+        newName: 'b.md',
+        worktreeId: 'wt-1',
+        worktreePath: '/repo'
+      })
+      await main.settle()
+      await rename
+      expect(useAppStore.getState().openFiles[0]?.filePath).toBe('/repo/b.md')
+      await vi.waitFor(() => expect(closes).toHaveLength(1), 10_000)
+      expect(closes[0]).toMatchObject({ reason: 'user', pinConfirmed: true })
+      expect(closes[0]).not.toHaveProperty('force')
+    } finally {
+      vi.unstubAllGlobals()
+      clearRuntimeCompatibilityCache()
+    }
   })
 
   it('a Save between a rename’s disk move and its tab rekey writes no file under the old name and keeps a frame view’s input', async () => {
