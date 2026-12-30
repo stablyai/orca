@@ -11,7 +11,10 @@ import {
   restorePRCommentThreadSnapshot
 } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
-import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review-client'
+import {
+  isGitLabDiscussionResolutionInFlight,
+  resolveGitLabMRDiscussionForChecks
+} from '../review-data/gitlab-review-client'
 import { checksPanelReviewStableKey, clearPendingPRCommentAiAck } from './pr-comments-ai-launch-ack'
 import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
@@ -60,6 +63,10 @@ export function useChecksPanelCommentResolution({
         setComments((prev) => restorePRCommentThreadSnapshot(prev, previousThreadComments))
       }
       if (repo && activeGitLabReview) {
+        if (isGitLabDiscussionResolutionInFlight(threadId)) {
+          return true
+        }
+        const requestKey = asyncResultKeyRef.current
         let previousThreadComments: PRComment[] = []
         let result: GitLabDiscussionResolveResult
         try {
@@ -81,7 +88,11 @@ export function useChecksPanelCommentResolution({
           result = { ok: false, error: errorMessage(error) }
         }
         if (!result.ok) {
-          if (previousThreadComments.length > 0) {
+          if (
+            previousThreadComments.length > 0 &&
+            checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+              checksPanelReviewStableKey(requestKey)
+          ) {
             rollbackThread(previousThreadComments)
           }
           if (notifyOnFailure) {

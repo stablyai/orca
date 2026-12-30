@@ -135,7 +135,10 @@ export type ManagedPane = {
   terminal: Terminal
   container: HTMLElement
   linkTooltip: PaneLinkTooltip
-  fitAddon: FitAddon
+  fitAddon: FitAddon & {
+    recordFit?: (source?: 'geometry-report') => void
+    adoptPrewarmGrid?: (pane: ManagedPane, cols: number, rows: number) => void
+  }
   searchAddon: SearchAddon
   getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
@@ -184,8 +187,8 @@ export type ManagedPaneInternal = {
   fitResizeObserver: ResizeObserver | null
   // Last successful fit’s host pixels distinguish real hidden-time resizes from cell-metric wobble.
   lastFitClientSize?: { width: number; height: number }
-  // Whether the PTY's grid came from WebGL's floored cells; predicted until the first visible fit.
-  lastFitUsedWebgl: boolean
+  // A hidden pane predicts its renderer only until the first measurable fit.
+  lastFitUsedWebgl?: boolean
   // Stored so disposePane() can cancel the first post-open fit if a pane closes before paint.
   pendingInitialFitRafId?: number | null
   pendingWebglRefreshRafId?: number | null

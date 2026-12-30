@@ -19,7 +19,7 @@ export type LookStep = { position: number } & (
   | {
       kind: 'read' | 'find' | 'check' | 'connections'
       /** The place or query as the owner would name it. A ref names no channel, so a Slack one is
-       *  empty and a Discord or Feishu / Lark one names its service. */
+       *  empty and a Discord, Feishu / Lark or Teams one names its service. */
       target: string
       source?: SuggestionSource
       /** A Slack ref to a thread, not a channel. */
@@ -71,6 +71,8 @@ const ORCA_READS: Record<
   'lark find': { kind: 'find' },
   'lark read': { kind: 'read' },
   'telegram find': { kind: 'find' },
+  'teams find': { kind: 'find' },
+  'teams read': { kind: 'read' },
   'linear issue': { kind: 'read', source: 'linear' },
   'linear search': { kind: 'find', source: 'linear' },
   'linear list-issues': { kind: 'find', source: 'linear', positional: false },
@@ -97,7 +99,7 @@ function placeOf(
     }
   }
   const app = explicitRefSourceOf(place)
-  if (app === 'discord' || app === 'lark') {
+  if (app === 'discord' || app === 'lark' || app === 'teams') {
     return { target: CONNECTOR_SOURCE_NAMES[app] }
   }
   if (place.startsWith('#')) {

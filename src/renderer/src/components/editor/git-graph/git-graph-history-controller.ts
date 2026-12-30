@@ -59,9 +59,22 @@ export class GitGraphHistoryController {
   }
 
   attach(): () => void {
+    const { worktreeId } = this
     this.visible++
     if (!this.unsubscribe) {
       this.unsubscribe = useAppStore.subscribe((state, previous) => {
+        // A push or fetch in a terminal moves no worktree HEAD, only the upstream counts. The status HEAD
+        // catches a push right after its commit, which leaves those counts as they were.
+        if (
+          state.remoteStatusesByWorktree[worktreeId] !==
+            previous.remoteStatusesByWorktree[worktreeId] ||
+          state.gitStatusHeadByWorktree[worktreeId] !== previous.gitStatusHeadByWorktree[worktreeId]
+        ) {
+          this.dirty = true
+          // One status read sets both in turn, so load once after it.
+          queueMicrotask(() => this.synchronize())
+          return
+        }
         if (
           state.openFiles === previous.openFiles &&
           state.gitGraphFiltersByWorktree?.[this.worktreeId] ===
@@ -266,7 +279,11 @@ export class GitGraphHistoryController {
             (!revealId &&
               items.length >= targetDepth &&
               (count >= targetDepth || ids.has(this.view.getState().selectedId ?? ''))) ||
-            (revealId && (navigation !== this.navigation || ids.has(revealId))) ||
+            (revealId &&
+              (ids.has(revealId) ||
+                navigation !== this.navigation ||
+                // A reload after an expired token first restores the depth that was shown.
+                (!this.visible && (!recovered || items.length >= targetDepth)))) ||
             !page.hasMore ||
             items.length === count
           ) {

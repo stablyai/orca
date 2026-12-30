@@ -6,15 +6,17 @@ import {
   redactShortPasswordAssignments
 } from './credential-assignment-redaction'
 import { environmentLines, redactEnvironmentLines } from './env-line-redaction'
-import { jwtSpans, replaceJwts } from './jwt-redaction'
 import { redactKnownSecretValues, type FoundCredential } from './known-secret-values'
+import { replaceSecretKeys, secretKeySpans } from './secret-key-shapes'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.
 
-const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
+// With what is left of a value the shared key list took a part of.
+const STANDALONE_BEARER =
+  /\bBearer\s+(?:\[redacted:[\w-]+\](?=\.*[\w~+/=-]))?[A-Za-z0-9._~+/=-]+(?:\[redacted:[\w-]+\][A-Za-z0-9._~+/=-]*)*/gi
 
 // Stands in for a known value until the detectors below have run. Why this shape: upper-case
 // letters only fit a Bearer token, an assignment value, URL userinfo and a .env name, so each
@@ -24,10 +26,6 @@ const KNOWN_VALUE_MARK = 'ORCAREDACTEDKNOWNSECRET'
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
   /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
-// xAI (Grok) API keys (`xai-` followed by 40+ alphanumeric chars).
-const XAI_API_KEY_RE = /(?<![A-Za-z0-9_-])xai-([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
-// Linear personal API keys (`lin_api_` followed by 40+ alphanumeric chars).
-const LINEAR_API_KEY_RE = /(?<![A-Za-z0-9_-])lin_api_([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
 
 // Require mixed case or letters with digits so worded/repeated placeholders stay readable.
 function hasMixedTokenChars(body: string): boolean {
@@ -60,15 +58,13 @@ type ProviderPattern =
       find: (input: string) => Iterable<{ start: number; end: number }>
     }
 
-// Match specific providers first so sk-ant- retains its Anthropic tag.
+// Looser than the shared key list, which runs first. sk-ant- before sk-, so it keeps its tag.
 const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
-  { tag: 'xai-api-key', ...mixedTokenPattern(XAI_API_KEY_RE) },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
   { tag: 'gitlab-token', ...mixedTokenPattern(GITLAB_PAT_RE) },
-  { tag: 'google-api-key', re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g },
   {
     tag: 'aws-access-key-id',
     re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
@@ -77,12 +73,8 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
   },
-  // Same matches as /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, without its
-  // rescan of a long run from every "eyJ" inside it.
-  { tag: 'jwt', replace: replaceJwts, find: jwtSpans },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
   { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
-  { tag: 'linear-api-key', ...mixedTokenPattern(LINEAR_API_KEY_RE) },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
@@ -143,17 +135,21 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   return false
 }
 
-/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
-export function redactProviderTokens(input: string): string {
-  if (typeof input !== 'string' || input.length === 0) {
-    return input
-  }
-  let out = input
+function redactProviderShapes(input: string): string {
+  let out = replaceSecretKeys(input, (kind) => `[redacted:${kind}]`)
   for (const pattern of PROVIDER_PATTERNS) {
     const marker = `[redacted:${pattern.tag}]`
     out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
   }
   return out
+}
+
+/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
+export function redactProviderTokens(input: string): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return input
+  }
+  return redactProviderShapes(input)
     .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
     .replace(URL_USERINFO, '$1[redacted]@')
 }
@@ -170,10 +166,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
-  for (const pattern of PROVIDER_PATTERNS) {
-    const marker = `[redacted:${pattern.tag}]`
-    out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
-  }
+  out = redactProviderShapes(out)
 
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
 
@@ -194,6 +187,9 @@ function* credentialsAroundKnownValues(text: string): Generator<FoundCredential>
   const whole = (match: RegExpExecArray, tag: string): FoundCredential => {
     const reach = { start: match.index, end: match.index + match[0].length }
     return { reach, span: { ...reach, tag } }
+  }
+  for (const { kind, ...reach } of secretKeySpans(text)) {
+    yield { reach, span: { ...reach, tag: kind } }
   }
   for (const pattern of PROVIDER_PATTERNS) {
     if ('re' in pattern) {
