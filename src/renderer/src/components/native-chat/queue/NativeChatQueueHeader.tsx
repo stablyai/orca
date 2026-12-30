@@ -77,7 +77,10 @@ export function NativeChatQueueHeader({
   return (
     <div data-native-chat-dock-pinned>
       <div
-        className={cn('flex items-center gap-1 px-1.5', sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8')}
+        className={cn(
+          'flex select-none items-center gap-1 px-1.5',
+          sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8'
+        )}
       >
         {count === 0 ? (
           // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
@@ -130,7 +133,7 @@ export function NativeChatQueueHeader({
             type="button"
             variant="chat-tool"
             size="xs"
-            className={cn('shrink-0 select-none', hasBatchAndPause && 'ml-auto')}
+            className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
             disabled={Boolean(batchReason) || queuePending !== null}
             aria-describedby={batchReason ? reasonId : undefined}
             onClick={sendAll.onPress}
