@@ -72,16 +72,12 @@ export function createTerminalStopControls(
       getPtyController: () => ptyHost.ptyController,
       getTerminalHandlesForPtyId: (ptyId) => records.getTerminalHandlesForPtyId(ptyId),
       noteWorkspaceSleepStops: (ptyIds) => resume.sleptAgents.noteWorkspaceSleepStops(ptyIds),
-      isPaneTakenOver: (ptyId) => {
+      stillHoldsPane: (ptyId) => {
         const pty = records.ptysById.get(ptyId)
         const { paneKey } = records.paneOfPty(pty)
-        return Boolean(
-          paneKey &&
-          records.ptyExitFacts.paneHasSuccessorProcess(
-            paneKey,
-            ptyId,
-            pty?.incarnationId ?? undefined
-          )
+        const incarnationId = pty?.incarnationId ?? undefined
+        return (
+          !!paneKey && !records.ptyExitFacts.paneHasSuccessorProcess(paneKey, ptyId, incarnationId)
         )
       },
       markPaneSleeping,
