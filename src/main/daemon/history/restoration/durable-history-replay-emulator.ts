@@ -42,6 +42,10 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     }
   }
 
+  get isCursorAtRowStart(): boolean {
+    return this.terminal.buffer.active.cursorX === 0
+  }
+
   /** Rows on screen stay; returns how many went. */
   dropOldestRows(count: number): number {
     const { normal } = this.terminal.buffer

@@ -128,6 +128,24 @@ function withMissingOutputNote(head: NormalBufferHead, cols: number): NormalBuff
       }
 }
 
+/** For output replayed right behind the older rows although some in between is missing. */
+export async function writeMissingOutputNote(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  cols: number
+): Promise<boolean> {
+  if (emulator.countShownNormalBufferRows() === 0) {
+    return true
+  }
+  const inAlternate = emulator.isAlternateScreen
+  if (!(await replay.write(`${inAlternate ? '\x1b[?1049l' : ''}${NORMAL_BUFFER_SEAM}`))) {
+    return false
+  }
+  const lineBreak = emulator.isCursorAtRowStart ? '' : '\r\n'
+  const note = `${lineBreak}${MISSING_OUTPUT_NOTE.slice(0, cols)}\r\n`
+  return await replay.write(`${note}${inAlternate ? '\x1b[?1049h' : ''}`)
+}
+
 export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
