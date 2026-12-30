@@ -5,7 +5,12 @@ import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status
 import { parseAskFromStatus } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
 import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
-import { useDurableDraftField } from '../../../../drafts/durable-draft-fields'
+import {
+  loadDurableDraftFields,
+  readDurableDraftFields,
+  updateDurableDraftField,
+  useDurableDraftField
+} from '../../../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
 import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
@@ -310,19 +315,27 @@ export function useRetireStructuredPromptDrafts(
 ): void {
   const settled =
     state.status === 'ready' && savedAt === null && !awaitingCurrentRequestsAuthority(state)
-  const row = settled ? approvalWordsRow(sessionKey) : null
-  const [saved, setSaved] = useDurableDraftField(row, 'words')
   useEffect(() => {
     if (!settled) {
       return
     }
+    let open: string[] | undefined
     const openKeys = () =>
-      actionableStructuredPrompts(state).map((prompt) =>
+      (open ??= actionableStructuredPrompts(state).map((prompt) =>
         mobileNativeChatPromptDraftKey(sessionKey, prompt.itemId, prompt.revision)
-      )
+      ))
     retireMobileNativeChatPromptDrafts(sessionKey, openKeys)
-    if (saved && !openKeys().some((key) => saved.startsWith(`${key}\0`))) {
-      setSaved((current) => (current === saved ? '' : current))
+    // Not subscribed: this hook runs in the session screen, which must not render on every key press.
+    const row = approvalWordsRow(sessionKey)
+    let current = true
+    void loadDurableDraftFields(row).then(() => {
+      const { words } = readDurableDraftFields(row)
+      if (current && words && !openKeys().some((key) => words.startsWith(`${key}\0`))) {
+        updateDurableDraftField(row, 'words', '')
+      }
+    })
+    return () => {
+      current = false
     }
-  }, [sessionKey, state, settled, saved, setSaved])
+  }, [sessionKey, state, settled])
 }
