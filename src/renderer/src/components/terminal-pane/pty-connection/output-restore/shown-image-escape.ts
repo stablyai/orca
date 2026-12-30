@@ -23,7 +23,8 @@ export class ShownImageEscape {
     seq: number | undefined
     pushedAs: number
     heldBack?: { tail: string; seq: number }
-    string?: string
+    /** Waits for the output behind the image: signals that the image covers come first. */
+    cutString?: string
   } | null = null
 
   /** @param imageNumber which of the images that the host pushed it is */
@@ -39,7 +40,7 @@ export class ShownImageEscape {
     if (tail.length > 1 && tail.endsWith('\x1b') && !mayBeReport(tail)) {
       // The app may keep back that ESC and all that follows it, so the string ends here.
       const heldBack = seq === undefined ? undefined : { tail: '\x1b', seq }
-      this.image = { tail: '', seq, pushedAs: Infinity, heldBack, string: `${tail}\\` }
+      this.image = { tail: '', seq, pushedAs: Infinity, heldBack, cutString: `${tail}\\` }
       return ''
     }
     const heldBack = mayBeReport(tail) && seq !== undefined ? { tail, seq } : undefined
@@ -56,7 +57,7 @@ export class ShownImageEscape {
       unstrippedData
     }: { seq?: number; rawLength?: number; unstrippedData?: string }
   ): string {
-    const { heldBack, tail, seq: imageSeq } = this.image ?? {}
+    const { heldBack, tail, seq: imageSeq, cutString } = this.image ?? {}
     if (seq === undefined) {
       // Older hosts send the queries of output that an image shows; one must not run the escape of that image.
       return tail && imageSeq !== undefined && NEW_SEQUENCE.test(data) ? '\x18' : ''
@@ -70,9 +71,10 @@ export class ShownImageEscape {
       // An older host sent a block that began before its image, so this is not the rest of the escape.
       return '\x18'
     }
+    const before = cutString ? `${LEAVE_SEQUENCE}${cutString}` : ''
     const restLength = heldBack ? seq - heldBack.seq : 0
     if (!heldBack || restLength <= 0 || restLength > (rawLength ?? data.length)) {
-      return ''
+      return before
     }
     const rest = (unstrippedData ?? data).slice(-restLength)
     const end = rest.search(REPORT_END)
@@ -81,7 +83,7 @@ export class ShownImageEscape {
     const isRestInData =
       rest.length === restLength &&
       data.startsWith(end === -1 ? rest : rest.slice(0, isUpToReport ? end : end + 1))
-    return isRestInData ? heldBack.tail : ''
+    return isRestInData ? before + heldBack.tail : before
   }
 
   /** Output was written, or lost, so what comes next no longer continues the image. */
@@ -101,22 +103,9 @@ export class ShownImageEscape {
     )
   }
 
-  /**
-   * Once: what to write for a string whose end an answer cut in half. It follows all signals behind the image, and
-   * the terminal ignores clipboard writes while an image paints.
-   */
-  takeCutString(): string {
-    const string = this.image?.string
-    if (!this.image || !string) {
-      return ''
-    }
-    this.image.string = ''
-    return `${LEAVE_SEQUENCE}${string}`
-  }
-
   /** Whether the image ends at `seq` in the first half of a string's end, and does not tell the string. */
   hidesStringAt(seq: number): boolean {
-    return this.endsAt(seq, '\x1b') && this.image?.string === undefined
+    return this.endsAt(seq, '\x1b') && this.image?.cutString === undefined
   }
 
   get isPushed(): boolean {

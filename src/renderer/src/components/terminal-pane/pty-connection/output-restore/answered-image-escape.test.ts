@@ -70,7 +70,9 @@ it('makes the clipboard write that an answer ends in after the paint and the one
   session.dataCallback(first, { seq: first.length, rawLength: first.length })
   answer(0, { seq: output.length, pendingEscapeTailAnsi: CLIPBOARD.slice(0, -1) })
   await vi.advanceTimersByTimeAsync(100)
+  const rest = '\x1b\\two'
+  session.dataCallback(rest, { seq: output.length + 4, rawLength: 4 })
   // The terminal ignores clipboard writes while an image is painted.
   expect(replayed.join('')).not.toContain(']52;')
-  expect(written).toEqual([`\x18\x1b^\x1b\\${first}`, `\x18\x1b^\x1b\\${CLIPBOARD}`])
+  expect(written).toEqual([`\x18\x1b^\x1b\\${first}`, `\x18\x1b^\x1b\\${CLIPBOARD}${rest}`])
 })

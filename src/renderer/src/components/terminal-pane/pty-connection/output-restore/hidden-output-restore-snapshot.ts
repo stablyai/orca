@@ -244,16 +244,13 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
-          if (!session.disposed && session.transport.getPtyId() === restorePtyId) {
-            const { shownImageEscape } = session
-            const signals =
-              discardedSignals && `${LEAVE_SEQUENCE}${discardedSignals}${shownImageEscape.tail}`
-            // The drain writes the cut string, unless the restore was given up.
-            const isGivenUp = session.hiddenRestore.generation !== restoreGeneration
-            const output = signals + (isGivenUp ? shownImageEscape.takeCutString() : '')
-            if (output) {
-              session.writePtyOutputToXterm(output, true)
-            }
+          if (
+            discardedSignals &&
+            !session.disposed &&
+            session.transport.getPtyId() === restorePtyId
+          ) {
+            const { tail } = session.shownImageEscape
+            session.writePtyOutputToXterm(`${LEAVE_SEQUENCE}${discardedSignals}${tail}`, true)
           }
           if (session.deps.isVisibleRef.current) {
             presentPaneViewport(session.pane)
