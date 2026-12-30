@@ -39,7 +39,7 @@ export type BrowserImportFolderChoice =
     }
   | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
 
-export type BrowserImportExtension = { id: string; name: string }
+type BrowserImportExtension = { id: string; name: string }
 
 export type BrowserImportPreview = {
   passwordCount?: number
@@ -128,7 +128,7 @@ export type BrowserHistoryImportCategoryResult = {
   error?: string
 }
 
-export type BrowserExtensionImportSkippedItem = {
+type BrowserExtensionImportSkippedItem = {
   id: string
   name: string
   reason: string
