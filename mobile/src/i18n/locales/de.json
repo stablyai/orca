@@ -531,7 +531,8 @@
       "recommended": "Empfohlen",
       "skip": "Überspringen",
       "step": "Schritt {{step}}",
-      "attach": "Dateien anhängen"
+      "attach": "Dateien anhängen",
+      "takePhoto": "Foto aufnehmen"
     },
     "askRow": {
       "asked": "Gefragt:",

@@ -540,7 +540,8 @@
       "recommended": "Recommandé",
       "skip": "Ignorer",
       "step": "Étape {{step}}",
-      "attach": "Joindre des fichiers"
+      "attach": "Joindre des fichiers",
+      "takePhoto": "Prendre une photo"
     },
     "askRow": {
       "asked": "Question(s) posée(s) :",

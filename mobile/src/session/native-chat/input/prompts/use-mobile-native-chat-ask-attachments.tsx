@@ -10,6 +10,7 @@ import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../..
 import { useMobileNativeChatFileAttachments } from '../../composer/attachments/use-mobile-native-chat-file-attachments'
 import {
   closeMobileNativeChatEditInputs,
+  hasMobileNativeChatDraftDestination,
   mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
@@ -33,7 +34,7 @@ export function retireMobileNativeChatAskFiles(
   const held = new Set(mobileNativeChatDraftInputScopes())
   for (let at = 0; at < questionCount; at += 1) {
     const key = draftKey(attachTo, at)
-    if (held.has(key) || botDraftImagesPicking(key)) {
+    if (held.has(key) || hasMobileNativeChatDraftDestination(key)) {
       closeMobileNativeChatEditInputs(key)
     }
   }
@@ -110,6 +111,11 @@ export function useMobileNativeChatAskAttachments(
     setNotice(null)
     void photos.attach()
   }
+  const { takePhoto } = photos
+  const attachCameraPhoto = (): void => {
+    setNotice(null)
+    void takePhoto?.()
+  }
   const attachFiles = (): void => {
     setNotice(null)
     void files.attachFiles()
@@ -124,6 +130,7 @@ export function useMobileNativeChatAskAttachments(
       <MobileNativeChatAskAttachButton
         onPhotos={attachPhotos}
         onFiles={attachFiles}
+        onTakePhoto={takePhoto && attachCameraPhoto}
         uploading={uploading}
         disabled={
           disabled ||

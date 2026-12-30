@@ -887,7 +887,8 @@
       "chooseThis": "이 옵션 선택",
       "viewPreview": "보기",
       "recommended": "추천",
-      "attach": "파일 첨부"
+      "attach": "파일 첨부",
+      "takePhoto": "사진 찍기"
     },
     "askRow": {
       "asked": "질문:",

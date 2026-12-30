@@ -4146,7 +4146,8 @@
       "chosen": "Chosen",
       "chooseThis": "Choose this",
       "viewPreview": "View",
-      "attach": "Attach files"
+      "attach": "Attach files",
+      "takePhoto": "Take photo"
     },
     "permission": {
       "reason": "Reason: ",

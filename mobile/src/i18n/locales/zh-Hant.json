@@ -459,7 +459,8 @@
       "recommended": "推薦",
       "skip": "跳過",
       "step": "第 {{step}} 步",
-      "attach": "附加檔案"
+      "attach": "附加檔案",
+      "takePhoto": "拍照"
     },
     "askRow": {
       "asked": "已提問：",
