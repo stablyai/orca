@@ -9,6 +9,9 @@ import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-t
 import { parseCapturedPath, SHELL_PATH_DELIMITER, shellPathProbe } from './shell-path-probe'
 import { WindowsShellPathOwnership, mergeShellPathSegments } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
+import { runWithLaunchPath, withLaunchPath } from './launch-path'
+
+export { runWithLaunchPath, withLaunchPath }
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -36,13 +39,8 @@ let cached: CachedHydration | null = null
 let probeQueue = Promise.resolve()
 let probesStarted = 0
 let newestSuccess: { start: number; result: HydrationResult } | null = null
-// Snapshot before main-body seeding: nvm may prefer seeded node over its default alias. Capture Windows Path casing too, including Git Bash nvm layouts.
-const LAUNCH_PATH_KEY =
-  process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
-const LAUNCH_PATH = process.env[LAUNCH_PATH_KEY] ?? null
 // Allow heavy rc files to recognize the probe and skip multiplexers/prompts.
 export const PROBE_MARKER_ENV_VAR = 'ORCA_SHELL_PATH_PROBE'
-let launchPathOverride: { key: string; value: string } | null = null
 let configuredWindowsShell = 'powershell.exe'
 let configuredWindowsGitBashPath: string | null = null
 let configuredWindowsFallbackShell: string | null = null
@@ -54,7 +52,6 @@ export function _resetHydrateShellPathCache(): void {
   cached = null
   newestSuccess = null
   probeQueue = Promise.resolve()
-  launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
   configuredWindowsGitBashPath = null
   configuredWindowsFallbackShell = null
@@ -81,59 +78,8 @@ export function resolveProfileLoadingShell(): string | null {
 export const resolveProfileLoadingFallbackShell = (): string | null =>
   configuredWindowsFallbackShell
 
-function isLaunchPathKey(name: string, key: string): boolean {
-  return process.platform === 'win32' ? name.toLowerCase() === key.toLowerCase() : name === key
-}
-
-function applyLaunchPath(env: NodeJS.ProcessEnv, key: string, value: string | null): void {
-  if (value === null) {
-    return
-  }
-  // Windows env names ignore case; remove alternate spellings from this plain object.
-  for (const name of Object.keys(env)) {
-    if (name !== key && isLaunchPathKey(name, key)) {
-      delete env[name]
-    }
-  }
-  env[key] = value
-}
-
-/** Copy `env` with Orca's launch PATH, so profiles add their entries to a clean PATH, not Orca's merged one. */
-export function withLaunchPath(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const next = { ...env }
-  applyLaunchPath(
-    next,
-    launchPathOverride?.key ?? LAUNCH_PATH_KEY,
-    launchPathOverride?.value ?? LAUNCH_PATH
-  )
-  return next
-}
-
 function shellProbeEnv(): NodeJS.ProcessEnv {
   return withLaunchPath({ ...process.env, [PROBE_MARKER_ENV_VAR]: '1' })
-}
-
-/** Run a synchronous launcher without passing Orca's seeded PATH to its child. */
-export function runWithLaunchPath<T>(action: () => T): T {
-  const key = launchPathOverride?.key ?? LAUNCH_PATH_KEY
-  const value = launchPathOverride?.value ?? LAUNCH_PATH
-  if (value === null) {
-    return action()
-  }
-  const previous = Object.entries(process.env).filter(([name]) => isLaunchPathKey(name, key))
-  applyLaunchPath(process.env, key, value)
-  try {
-    return action()
-  } finally {
-    for (const name of Object.keys(process.env)) {
-      if (isLaunchPathKey(name, key)) {
-        delete process.env[name]
-      }
-    }
-    for (const [name, previousValue] of previous) {
-      process.env[name] = previousValue
-    }
-  }
 }
 
 // Losing transport says nothing about the configured shell. Retry it on the next read.
