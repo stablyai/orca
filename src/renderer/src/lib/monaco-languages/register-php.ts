@@ -20,7 +20,7 @@ function withPhpHeredocs(language: MonarchLanguage): MonarchLanguage {
       ],
       phpHeredoc: [
         // The closing word may be indented and followed by code, such as `EOT;` or `EOT, $b)`.
-        [/^\s*$S2(?![\w\x80-\uffff])/, 'string.php', '@pop'],
+        [/^[ \t]*$S2(?![\w\x80-\uffff])/, 'string.php', '@pop'],
         [/.+/, 'string.php']
       ]
     }
