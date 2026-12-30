@@ -6189,8 +6189,6 @@
       "copyLinkFailed": "Bağlantı kopyalanamadı",
       "copyTextFailed": "Metin kopyalanamadı",
       "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
-      "linearSubIssueNotFound": "Alt sorun bulunamadı",
-      "loadLinearSubIssueFailed": "Linear alt sorunu yüklenemedi",
       "mergeFailed": "Birleştirme başarısız oldu",
       "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",

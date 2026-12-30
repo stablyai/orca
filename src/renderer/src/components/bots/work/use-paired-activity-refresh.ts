@@ -3,8 +3,8 @@
 // registrations, not the rows shown: an offline or empty answer must not end it.
 import { useEffect } from 'react'
 
-export const PAIRED_AGENTS_FIRST_REFRESH_MS = 15_000
-export const PAIRED_AGENTS_MAX_REFRESH_MS = 120_000
+const PAIRED_AGENTS_FIRST_REFRESH_MS = 15_000
+const PAIRED_AGENTS_MAX_REFRESH_MS = 120_000
 
 export function usePairedActivityRefresh(active: boolean, refresh: () => void): void {
   useEffect(() => {

@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { ProjectValueField } from './ProjectValueField'
 
 type ProjectEnvVarAddRowProps = {
   newKey: string
@@ -11,7 +12,7 @@ type ProjectEnvVarAddRowProps = {
   isSaving: boolean
   fieldError: string | null
   keyInputRef: React.RefObject<HTMLInputElement | null>
-  valueInputRef: React.RefObject<HTMLInputElement | null>
+  valueInputRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>
   onKeyChange: (next: string) => void
   onValueChange: (next: string) => void
   onPasteDotenv: (text: string) => void
@@ -73,22 +74,14 @@ export function ProjectEnvVarAddRow({
         />
       }
       value={
-        <Input
-          ref={valueInputRef}
+        <ProjectValueField
+          fieldRef={valueInputRef}
           value={newValue}
           readOnly={isSaving}
-          onChange={(e) => onValueChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              onSubmit(true)
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              cancelUnlessSaving()
-            }
-          }}
+          onValueChange={onValueChange}
+          onSubmit={() => onSubmit(true)}
+          onCancel={cancelUnlessSaving}
           placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
-          variant="code"
           density="compact"
         />
       }
