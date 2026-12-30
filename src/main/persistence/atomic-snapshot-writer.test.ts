@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AtomicSnapshotWriter } from './atomic-snapshot-writer'
 
-// windows-retry-file-operations imports the named rename binding, so it must be mocked at the module.
 const writeFileSyncMock = vi.hoisted(() => ({ fn: vi.fn<typeof NodeFs.writeFileSync>() }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
@@ -14,6 +13,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, writeFileSync: writeFileSyncMock.fn }
 })
 
+// windows-retry-file-operations imports the named rename binding, so it must be mocked at the module.
 const renameMock = vi.hoisted(() => ({ fn: vi.fn<typeof NodeFsPromises.rename>() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
@@ -50,10 +50,8 @@ describe('AtomicSnapshotWriter', () => {
     file = join(dir, 'nested', 'snapshot.json')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    const actual = await vi.importActual<typeof NodeFs>('node:fs')
-    writeFileSyncMock.fn.mockReset().mockImplementation(actual.writeFileSync)
     renameMock.fn.mockClear()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -70,13 +68,12 @@ describe('AtomicSnapshotWriter', () => {
     expect(tmpFiles()).toEqual([])
   })
 
-  it('removes a partial temporary file when a synchronous write fails', async () => {
-    const actual = await vi.importActual<typeof NodeFs>('node:fs')
+  it('removes a partial temporary file when a synchronous write fails', () => {
     const writer = new AtomicSnapshotWriter(() => file)
     writer.writeSync(() => 'previous')
     const error = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
     writeFileSyncMock.fn.mockImplementationOnce((path) => {
-      actual.writeFileSync(path, 'partial')
+      writeFileSync(path, 'partial')
       throw error
     })
 
