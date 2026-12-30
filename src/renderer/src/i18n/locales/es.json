@@ -31951,7 +31951,8 @@
       "driveProjectRefusalPaired": "Este espacio de trabajo está dentro de {{distro}} en otro equipo, donde Orca ya no lo abre desde Windows. En ese equipo, quítalo de Orca (sus archivos permanecen en {{distro}}) o ábrelo desde una terminal WSL.",
       "driveRefusalPaired": "Los proyectos de unidades de Windows abiertos a través de {{distro}} en otro equipo están sin conexión. En ese equipo, ábrelos en la ruta de su unidad de Windows o quítalos de Orca.",
       "refusalPaired": "Los proyectos en {{distro}} abiertos desde Windows en otro equipo están sin conexión. En ese equipo, muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero allí: {{command}}",
-      "removeNotInstalled": "Esto solo quita {{name}} de Orca. Sus archivos estaban en {{distro}}, que WSL ya no muestra como instalado."
+      "removeNotInstalled": "Esto solo quita {{name}} de Orca. Sus archivos estaban en {{distro}}, que WSL ya no muestra como instalado.",
+      "terminalsKeepWorking": "Los terminales que siguen en ejecución continúan funcionando hasta que los cierres."
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",
