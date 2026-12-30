@@ -154,7 +154,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await eventually(() =>
       expect(originalHost.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
     )
-    await originalHost.setSessionTabVisibility(SESSION, true)
+    await originalHost.tabs.setSessionTabVisibility(SESSION, true)
     const { journal } = await originalHost.conversation(SESSION)
     await appendUsageLimitedTurn(journal, {
       resetsAt: RESET,

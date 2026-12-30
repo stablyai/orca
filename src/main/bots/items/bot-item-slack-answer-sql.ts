@@ -1,6 +1,6 @@
 // Bots DB worker SQLite guard for Slack item_answer and owner quick-reply target validation.
-import { botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
-import { isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
+import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BotItemError } from './bot-item-error'
 import { botItemOriginMatches, type BotItemSlackAnswerGuard } from './bot-item-answer-format'
@@ -65,7 +65,8 @@ function assertBotItemSlackAnswerTarget(
   ) {
     throw new BotItemError('item_changed', 'This question is no longer open.')
   }
-  if (!botItemOriginMatches(readItemSlackOrigin(db, item.uid), guard)) {
+  const origin = readItemSlackOrigin(db, item.uid)
+  if (!botItemOriginMatches(origin, guard)) {
     throw new BotItemError('item_changed', 'This question origin no longer matches.')
   }
   if (!hasItemSlackIntentsTable(db)) {
@@ -86,7 +87,7 @@ function assertBotItemSlackAnswerTarget(
     text(intent, 'host_id') !== guard.hostId ||
     text(intent, 'bot_id') !== guard.botId ||
     text(intent, 'root_chat_id') !== guard.rootChatId ||
-    text(intent, 'source') !== 'slack' ||
+    text(intent, 'source') !== origin.source ||
     text(intent, 'external_id') !== guard.externalId
   ) {
     throw new BotItemError('item_changed', 'This question is no longer active.')

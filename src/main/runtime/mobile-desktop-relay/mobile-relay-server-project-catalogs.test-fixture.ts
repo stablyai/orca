@@ -1,6 +1,6 @@
-import { createProjectGroup } from '../../../shared/project/groups/project-groups'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { createProjectGroup } from '#shared/project/groups/project-groups'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing

@@ -64,10 +64,17 @@ export type OrcaJournalCaptureRequest = {
   resume?: OrcaJournalCaptureResume
 }
 
+export type OrcaJournalHoldsChatsRequest = {
+  id: number
+  kind: 'orcaJournalHoldsChats'
+  dbPath: string
+}
+
 export type OrcaJournalSqliteRequest =
   | OrcaJournalDiscoverRequest
   | OrcaJournalParseRequest
   | OrcaJournalCaptureRequest
+  | OrcaJournalHoldsChatsRequest
 
 export type OrcaJournalSqliteResponse =
   | {
@@ -91,6 +98,13 @@ export type OrcaJournalSqliteResponse =
       value: OrcaJournalCaptureValue
       maxSnapshotMs?: number
     }
+  | {
+      id: number
+      ok: true
+      kind: 'orcaJournalHoldsChats'
+      value: boolean
+      maxSnapshotMs?: number
+    }
   | { id: number; ok: false; error: string; maxSnapshotMs?: number }
 
 export function isOrcaJournalSqliteRequest(request: {
@@ -99,7 +113,8 @@ export function isOrcaJournalSqliteRequest(request: {
   return (
     request.kind === 'orcaJournalDiscover' ||
     request.kind === 'orcaJournalParse' ||
-    request.kind === 'orcaJournalCapture'
+    request.kind === 'orcaJournalCapture' ||
+    request.kind === 'orcaJournalHoldsChats'
   )
 }
 

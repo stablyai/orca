@@ -14,6 +14,8 @@ export function useCreateAfterEmojiShortcodes(
   prefilled?: PendingWorkspaceEmojiShortcodes
 ): {
   createBlocked: boolean
+  /** A create was asked for and has not started yet. */
+  waiting: boolean
   handleCreate: () => void
   pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
 } {
@@ -48,5 +50,11 @@ export function useCreateAfterEmojiShortcodes(
     void createNow()
   }, [createNow, finishWaiting, name, pendingEmojiShortcodes])
 
-  return { createBlocked: createDisabled || phase !== 'idle', handleCreate, pendingEmojiShortcodes }
+  const waiting = phase !== 'idle'
+  return {
+    createBlocked: createDisabled || waiting,
+    waiting,
+    handleCreate,
+    pendingEmojiShortcodes
+  }
 }

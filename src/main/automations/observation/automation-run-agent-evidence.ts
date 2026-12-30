@@ -1,18 +1,18 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
-import { mainAgentDoneAt } from '../../../shared/agent-status/lifecycle/main-agent-status'
-import { agentVerdictDisplayMark } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { providerDetailLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { mainAgentDoneAt } from '#shared/agent-status/lifecycle/main-agent-status'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { providerDetailLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import {
   describeTerminalExitCause,
   type TerminalExitCause
-} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   automationRunFailure,
   automationRunProviderDetail,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   isTurnDoneSince,
   isTurnFinishedRow,
@@ -23,6 +23,7 @@ import {
 } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { isLimitSwitchContinued } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
+import { classifyClaudeTerminalAuthFailure } from '../../claude/structured/journal/claude-auth-error-classification'
 
 type AutomationRunStatusRow = AgentTurnStatusRow &
   Partial<
@@ -121,9 +122,6 @@ export type RunAgentTurn = {
   failure?: AutomationRunFailure
 }
 
-const CLAUDE_LOGIN_ERROR =
-  /^(?:Login reached its time limit|Not logged in) \u00b7 Please run \/login$/
-
 /** A run watched with its agent's status evidence; `turn` is its latest captured finished turn. */
 export type JudgedRun = {
   evidence: AutomationRunAgentEvidence
@@ -159,10 +157,10 @@ export function runAgentTurn(
   const turn: RunAgentTurn = { doneAt, interrupted: turnInterrupted(row), reply: null }
   // Terminal text can quote Claude's sign-in screen in a successful run.
   if (
+    !turn.interrupted &&
     row.agentType === 'claude' &&
     row.mainAgent?.outcome === 'failure' &&
-    row.mainAgent.failure?.error === 'authentication_failed' &&
-    CLAUDE_LOGIN_ERROR.test(row.mainAgent.failure.message?.trim() ?? '')
+    classifyClaudeTerminalAuthFailure(row.mainAgent.failure) === 'signedOut'
   ) {
     turn.needsSignIn = true
   } else if (!turn.interrupted && agentVerdictDisplayMark(row) === 'failed') {
@@ -210,7 +208,7 @@ export async function failedTurnContinuedFrom(
   const turn = judged.turn()
   const paneKey = judged.run.terminalPaneKey
   const switching =
-    paneKey && turn?.failure && !signal.aborted
+    paneKey && (turn?.failure || turn?.needsSignIn) && !signal.aborted
       ? judged.evidence.awaitLimitSwitch?.(paneKey, turn.doneAt)
       : null
   if (!turn || !switching) {

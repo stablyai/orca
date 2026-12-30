@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { withMessagesSnapshot } from './messages-snapshot'
-import { canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer } from '#shared/imessage-address'
 import { loadRows } from './chat-db-reader'
 import type { Evidence, Probe } from './imessage-transport'
 import { verifyChat } from './verified-chat'

@@ -2,10 +2,10 @@
 // id (a deleted or older-layout file, a moved home folder) or what is stored doesn't open here (a
 // reset keychain). What its server offers decides how the owner replaces it: Orca's sign-in, or its
 // key entered again.
-import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import type { BotToolProblem, BotToolServer } from '#shared/bot-tools'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   botToolCredentialsTransaction,
   type BotToolCredentialsReader

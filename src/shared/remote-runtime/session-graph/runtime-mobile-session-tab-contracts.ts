@@ -91,6 +91,7 @@ export type RuntimeMobileSessionFileTab = {
   mode?: 'edit' | 'diff'
   diffSource?: 'staged' | 'unstaged'
   oldPath?: string
+  stagedInSubmodule?: boolean
   isDirty: boolean
   color?: string | null
   isPinned?: boolean

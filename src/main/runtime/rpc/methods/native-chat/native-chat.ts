@@ -84,6 +84,7 @@ export const NATIVE_CHAT_METHODS = [
     name: 'nativeChat.readSession',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: NativeChatSession,
     handler: async (params, { runtime, clientKind, signal }) => {
       const limit = params.limit ?? MOBILE_NATIVE_CHAT_DEFAULT_WINDOW
@@ -93,7 +94,7 @@ export const NATIVE_CHAT_METHODS = [
           agent: params.agent,
           sessionId: params.sessionId,
           transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-            runtime.getAgentProviderSessionRows(),
+            runtime.parts.agents.getAgentProviderSessionRows(),
             params.sessionId,
             params.transcriptPath
           ),
@@ -123,6 +124,7 @@ export const NATIVE_CHAT_METHODS = [
     name: 'nativeChat.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: NativeChatSession,
     handler: async (
       params,
@@ -161,12 +163,12 @@ export const NATIVE_CHAT_METHODS = [
         emit({ type: 'end' })
       }
       function handleAbort(): void {
-        runtime.cleanupSubscription(subscriptionId)
+        runtime.parts.events.subscriptions.cleanup(subscriptionId)
       }
       signal?.addEventListener('abort', handleAbort, { once: true })
-      runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+      runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
       if (signal?.aborted) {
-        runtime.cleanupSubscription(subscriptionId)
+        runtime.parts.events.subscriptions.cleanup(subscriptionId)
         return
       }
       if (closed) {
@@ -176,7 +178,7 @@ export const NATIVE_CHAT_METHODS = [
         agent: params.agent,
         sessionId: params.sessionId,
         transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-          runtime.getAgentProviderSessionRows(),
+          runtime.parts.agents.getAgentProviderSessionRows(),
           params.sessionId,
           params.transcriptPath
         ),
@@ -288,14 +290,17 @@ export const NATIVE_CHAT_METHODS = [
     name: 'nativeChat.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: NativeChatUnsubscribe,
     handler: async (params, { runtime, connectionId }) => {
       const connection = connectionId ?? 'local'
       if (params.subscriptionId) {
-        runtime.cleanupSubscription(`nativeChat:${connection}:${params.subscriptionId}`)
+        runtime.parts.events.subscriptions.cleanup(
+          `nativeChat:${connection}:${params.subscriptionId}`
+        )
         return { unsubscribed: true }
       }
-      runtime.cleanupSubscriptionsByPrefix(`nativeChat:${connection}:`)
+      runtime.parts.events.subscriptions.cleanupByPrefix(`nativeChat:${connection}:`)
       return { unsubscribed: true }
     }
   })

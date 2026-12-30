@@ -11,7 +11,7 @@ export const claimTelegramUpdate = (
   store: TelegramStateStore,
   telegramBotId: string,
   update: TelegramUpdate,
-  now: number
+  now?: number
 ): Promise<boolean> => store.claimMessage(telegramBotId, updateKey(update.update_id), now)
 
 /** False when the message was taken before. */

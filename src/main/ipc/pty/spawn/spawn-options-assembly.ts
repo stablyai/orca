@@ -1,3 +1,4 @@
+import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -16,9 +17,9 @@ import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/age
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
-import { promoteAgentTeamsShimPath } from '../host-env/path'
-import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-terminal-shell-args'
+import { getStartupTerminalIngressIntent } from '../../../pty/host-env/terminal-startup-color-query-replies'
+import { promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
+import { resolveConfiguredTerminalShellArgs } from '../../../pty/host-env/configured-terminal-shell-args'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
@@ -27,9 +28,10 @@ import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permission
 import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
+import type { PtySpawnIpcArgs } from './spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -88,6 +90,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
   applyTeamRules: (spawnOptions: PtySpawnOptions) => void
+  /** A never-prompted Claude restore starts fresh, so commit must not publish the saved session. */
+  resumeArgvDropped: boolean
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -139,12 +143,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
-  const resumeCommand = await withClaudeForkResumeFallback(
+  const neverPrompted = await withClaudeNeverPromptedFreshStart(
     input,
-    openCodeLaunch.command,
+    await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
     launchAgent,
     shell
   )
+  const resumeCommand = neverPrompted.command
   const projectEnv = connectionId
     ? {}
     : await resolveTerminalProjectEnv(input.store, args.worktreeId)
@@ -246,6 +251,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
+    if (isLocalHostShell && input.isDaemonHostSpawn) {
+      applyAgyTerminalLogin(env, projectEnv)
+    }
     injectTerminalProjectEnv(projectEnv, spawnOptions, env)
     await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.
@@ -282,5 +290,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
+  return {
+    spawnOptions,
+    env,
+    launchCommand,
+    terminalMcp: mcp.pane,
+    applyTeamRules,
+    resumeArgvDropped: neverPrompted.resumeArgvDropped
+  }
 }

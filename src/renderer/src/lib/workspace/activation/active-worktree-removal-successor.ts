@@ -10,6 +10,7 @@ import {
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
@@ -133,10 +134,12 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
   // Keep successor focus from replacing the removed row's spatial context.
   return Boolean(
     successor &&
-    activateAndRevealWorktree(successor.id, {
-      revealInSidebar: false,
-      executionHostId: successor.hostId
-    })
+    runAsAutomaticWorkspaceOpen(() =>
+      activateAndRevealWorktree(successor.id, {
+        revealInSidebar: false,
+        executionHostId: successor.hostId
+      })
+    )
   )
 }
 

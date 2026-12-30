@@ -2,11 +2,11 @@ import type {
   ExternalAutomationAction,
   ExternalAutomationActionInput,
   ExternalAutomationProvider
-} from '../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 import { assertExternalAutomationJobId } from './external-manager-job-id'
 import { runLocalAutomationCommand } from './external-manager-local-command'
 import { usesLocalOpenClawGateway } from './openclaw-gateway-ownership'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 

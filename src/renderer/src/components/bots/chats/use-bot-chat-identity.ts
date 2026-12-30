@@ -13,7 +13,7 @@ import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { botOwnsChatSession } from '../../../../../shared/bots/chats/bot-chat-identity'
-import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 export type BotChatIdentity = {
   showName?: boolean

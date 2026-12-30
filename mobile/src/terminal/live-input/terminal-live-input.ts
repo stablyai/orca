@@ -143,6 +143,7 @@ export type TerminalLiveInputKeyPressEvent = {
   readonly nativeEvent: {
     readonly key: string
     readonly isComposing?: boolean
+    readonly metaKey?: boolean
   }
 }
 

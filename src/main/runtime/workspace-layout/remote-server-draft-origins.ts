@@ -1,11 +1,11 @@
 // Which windows' unsaved texts of one file replace each other, and which were typed apart.
 
-import type { PureClientDraft } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDraft } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   foldRepeatedEditorFile,
   unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { PersistedServerOverlay } from './remote-server-desktop-overlay-parse'
 
 type ByWindow = PersistedServerOverlay['byWindow']
@@ -134,4 +134,29 @@ export function noteTextTakenOver(byWindow: ByWindow, tabKey: string, text: Pure
       drafts[tabKey] = taken
     }
   }
+}
+
+/** `draft` without `texts`; `inTab`: its own text is a tab's, which stays. */
+export function withoutTexts(
+  draft: StoredDraft,
+  texts: ReadonlySet<string>,
+  inTab: boolean
+): StoredDraft | null {
+  const isKept = (text: string | undefined): boolean => text === undefined || !texts.has(text)
+  const { strandedDrafts = [], ...own } = draft
+  const waiting = strandedDrafts.filter((file) => isKept(file.dirtyDraftContent))
+  if (inTab || isKept(own.dirtyDraftContent)) {
+    return waiting.length === strandedDrafts.length
+      ? draft
+      : { ...own, ...(waiting.length > 0 ? { strandedDrafts: waiting } : {}) }
+  }
+  const [next, ...others] = waiting
+  return next
+    ? {
+        ...own,
+        dirtyDraftContent: next.dirtyDraftContent,
+        lastKnownDiskSignature: next.lastKnownDiskSignature,
+        ...(others.length > 0 ? { strandedDrafts: others } : {})
+      }
+    : null
 }

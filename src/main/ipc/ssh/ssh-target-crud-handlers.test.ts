@@ -22,15 +22,17 @@ vi.mock('../../managed-server/lifecycle/orcad-managed-tunnel', () => ({
   closeOrcadManagedTunnel: vi.fn(async () => undefined),
   closeOrcadManagedTunnelsForTarget: vi.fn(async () => undefined)
 }))
-vi.mock('./ssh-renderer-broadcast', () => ({ broadcastSshTargetRemoved: vi.fn() }))
+vi.mock('../../ssh/application/ssh-renderer-broadcast', () => ({
+  broadcastSshTargetRemoved: vi.fn()
+}))
 vi.mock('../../ssh/application/ssh-desktop-host', () => ({
   sshDesktopHost: () => ({ clearTargetBrowserStorage: vi.fn(async () => undefined) })
 }))
-vi.mock('../browser/desktop-browser-bridge-reconcile', () => ({
+vi.mock('../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile', () => ({
   requestDesktopBrowserBridgeReconcile: vi.fn(),
   setDesktopBrowserBridgeHostStopped: vi.fn()
 }))
-vi.mock('../runtime-environments/catalog/runtime-environment-saved-ids', () => ({
+vi.mock('../../runtime/environments/catalog/runtime-environment-saved-ids', () => ({
   readSavedRuntimeEnvironmentIds: mocks.savedIds
 }))
 vi.mock('../../managed-server/lifecycle/orcad-managed-migration-status', () => ({

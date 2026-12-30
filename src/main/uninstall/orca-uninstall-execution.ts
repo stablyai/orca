@@ -23,7 +23,7 @@ import {
   acquireHostUninstallValidationFence,
   drainHostLaunches,
   markHostUninstallFenced
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import { terminalDaemonEntry } from './orca-uninstall-background-processes'
 import {
   buildOrcaUninstallPlan,

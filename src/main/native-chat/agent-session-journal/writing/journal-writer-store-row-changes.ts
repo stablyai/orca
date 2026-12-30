@@ -1,6 +1,6 @@
 // Publish drafts only after row commit so readers never see changes that can roll back.
 
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type {
   AgentSessionStoreState,
   RetiredAgentSessionClaimKey
@@ -21,6 +21,7 @@ import type { AgentSessionBackgroundDiff } from '../../../runtime/agent-session/
 type KeyedRowWrites = { upsert: [key: string, json: string][]; remove: string[] }
 
 export type AgentSessionStoreRowWrites = {
+  move?: string
   records: KeyedRowWrites
   /** Conversations each chat just left; rows already saved are never repeated here. */
   pastConversations: AgentSessionPastConversationRows

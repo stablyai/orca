@@ -1,5 +1,5 @@
 const MAX_MAILTO_LENGTH = 2048
-const SAFE_RECIPIENT = /^[\w.+-]+@[\w.-]+$/
+const SAFE_RECIPIENT = /^[\w.+=-]+@[\w.-]+$/
 // oxlint-disable-next-line no-control-regex -- control chars are what we reject
 const UNSAFE_CHARS = /[\x00-\x1f\x7f"'`<>\s\\]|%(?:0[0-9a-f]|1[0-9a-f]|22|27|3c|3e|60|7f)/i
 

@@ -3,6 +3,11 @@ import { useId, type RefObject } from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  nativeChatEnterAction,
+  nativeChatSendShortcut
+} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
@@ -12,10 +17,11 @@ import { NativeChatComposerNotices } from '../composer/controls/NativeChatCompos
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
-/** The typed answer row; pencil shares the radio column, and single-question cards place Skip/Submit at its right end. */
+/** The typed answer row; a pencil in the number column marks it, and single-question cards put Skip/Submit at its right end. */
 export function NativeChatQuestionAnswerField({
   step,
   multiline,
+  singleLine,
   compact,
   inline = false,
   value,
@@ -33,6 +39,8 @@ export function NativeChatQuestionAnswerField({
   /** The card's question index: each question's answer has its own hidden-character notice. */
   step: number
   multiline: boolean
+  /** The agent declared a one-line input, such as a number or date. */
+  singleLine: boolean
   /** No options above: no marker, and the text sits on the card's question edge. */
   compact: boolean
   /** Single-question compact layout: sits in the pinned footer beside Skip/Submit. */
@@ -53,14 +61,15 @@ export function NativeChatQuestionAnswerField({
   onAttachStart?: () => void
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
-  // Pasted or dropped text loses hidden characters as the composer's does; Enter submits, so a
+  // Pasted or dropped text loses hidden characters as the composer's does; a declared
   // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
-  const take = (field: HTMLTextAreaElement, oneLine: boolean): void => {
+  const take = (field: HTMLTextAreaElement): void => {
     const raw = field.value
     const { text, removed } = stripHiddenCharactersFromEdit(value, raw)
     reportNativeChatHiddenCharacters(scopeKey, removed)
-    const next = oneLine ? text.replace(LINE_BREAKS, ' ') : text
+    const next = singleLine ? text.replace(LINE_BREAKS, ' ') : text
     if (next !== raw) {
       const caret = Math.max(0, field.selectionEnd - (raw.length - next.length))
       field.value = next
@@ -94,12 +103,12 @@ export function NativeChatQuestionAnswerField({
           onPointerChoose()
         }}
         className={cn(
-          'flex items-start gap-2.5 rounded-lg transition-colors has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
+          'flex items-start gap-3 rounded-md transition-colors has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
           compactField
-            ? 'mx-4 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
+            ? 'mx-5 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
             : cn(
                 'px-2 hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2',
-                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-2 mt-0.5 shrink-0 py-1.75'
+                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-3 mt-1.5 shrink-0 py-1.75'
               )
         )}
       >
@@ -107,7 +116,7 @@ export function NativeChatQuestionAnswerField({
           <Pencil
             aria-hidden="true"
             data-native-chat-question-pencil
-            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            className="mx-0.5 mt-0.5 size-4 shrink-0 text-muted-foreground"
           />
         )}
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
@@ -120,7 +129,7 @@ export function NativeChatQuestionAnswerField({
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
             disabled={disabled}
             value={value}
-            onChange={(e) => take(e.target, false)}
+            onChange={(e) => take(e.target)}
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             onKeyDown={(e) => {
@@ -149,17 +158,31 @@ export function NativeChatQuestionAnswerField({
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
             disabled={disabled}
             value={value}
-            onChange={(e) => take(e.target, true)}
+            onChange={(e) => take(e.target)}
             // Select typed text on click; tabbing toward Submit must not replace a picked option.
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                // A held Enter would answer each following no-option step in turn.
-                if (!e.repeat) {
-                  onEnter()
-                }
+              if (e.key !== 'Enter') {
+                return
+              }
+              // Plain Enter submits here whatever the send shortcut is.
+              const addsLine =
+                !singleLine &&
+                (e.shiftKey || e.altKey) &&
+                nativeChatEnterAction(e, sendShortcut, isMacPlatform()) === 'newline'
+              if (addsLine && !e.altKey) {
+                return
+              }
+              e.preventDefault()
+              if (addsLine) {
+                // A text area does not break the line on Alt+Enter on every platform.
+                e.currentTarget.ownerDocument.execCommand('insertText', false, '\n')
+                return
+              }
+              // A held Enter would answer each following no-option step in turn.
+              if (!e.repeat) {
+                onEnter()
               }
             }}
             placeholder={placeholder}
@@ -183,7 +206,7 @@ export function NativeChatQuestionAnswerField({
       </div>
       <NativeChatComposerNotices
         notices={notice ? [notice] : []}
-        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-4')}
+        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-5')}
       />
     </>
   )

@@ -6,13 +6,18 @@ import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-si
 import { useTranslate } from '@/i18n/use-translate'
 import { isSelectionChangeFromCopyClamp } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { isSameSelection, readSelectionEnds } from './selection-ends'
+import {
+  SELECTION_POPOVER_PADDING,
+  selectionPopoverAnchor,
+  type SelectionPopoverAnchor
+} from './selection-popover-anchor'
 
 // Why: shown at once, a double-click's action would sit under the pointer and take the third click.
 const DOUBLE_CLICK_SETTLE_MS = 500
 
 type QuoteRequest = {
   text: string
-  anchor: { getBoundingClientRect: () => DOMRect; contextElement?: Element }
+  anchor: SelectionPopoverAnchor
 }
 
 export type QuotableSelection = { text: string; range: Range }
@@ -88,22 +93,7 @@ export function SelectionAddToChatPopover({
           show(null)
           return
         }
-        const { text, range } = quotable
-        const held = range.getBoundingClientRect()
-        const end = [...range.getClientRects()].at(-1) ?? held
-        const dx = (point?.x ?? end.right) - held.left
-        const dy = (point?.y ?? end.top) - held.top
-        show({
-          text,
-          anchor: {
-            getBoundingClientRect: () => {
-              const now = range.getBoundingClientRect()
-              return new DOMRect(now.left + dx, now.top + dy)
-            },
-            // Why: lets the popover follow the text's scroller, and hide once it is clipped.
-            contextElement: range.startContainer.parentElement ?? undefined
-          }
-        })
+        show({ text: quotable.text, anchor: selectionPopoverAnchor(quotable.range, point) })
       }, delay)
     }
     const onMouseUp = (event: MouseEvent): void => {
@@ -153,7 +143,7 @@ export function SelectionAddToChatPopover({
           align="start"
           side="top"
           sideOffset={6}
-          collisionPadding={8}
+          collisionPadding={SELECTION_POPOVER_PADDING}
           hideWhenDetached
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}

@@ -2,8 +2,8 @@ import { app } from 'electron'
 import {
   HEADLESS_SERVE_OZONE_PLATFORM_SWITCH,
   hasExplicitOzonePlatform
-} from '../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/app-lifecycle/launch/headless-serve-ozone-platform'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type HeadlessServeX11ReexecOptions = {
   isServeMode: boolean

@@ -134,7 +134,7 @@ export function drawHostBotEntries(
     const { bot } = entry
     // Its fold lists every worker; its status counts the reader's own work alone.
     const othersWork = listing.othersWork?.[bot.id]
-    const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
+    const { statusWorkers, allLines, lines, chatBranches } = hostBotWorkerLines({
       listing,
       botId: bot.id,
       homeId: home.id,
@@ -180,23 +180,28 @@ export function drawHostBotEntries(
     const tree =
       !listsUnder || query ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     // Until its first read lands it lists nothing, so its rows don't swap under you.
-    const chatItems =
-      tree === 'loading'
-        ? []
-        : hostBotChatItems({
-            tree,
-            branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
-            home: drawnHome,
-            homeIdentity: identity(home.row),
-            hostKey,
-            botId: bot.id,
-            folds: inputs.chatFolds,
-            steps: inputs.chatSteps,
-            dimmed: bot.paused,
-            lineLive: botLineLive(
-              statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
-            )
-          })
+    let placed: WorkspaceListItem[]
+    if (tree === 'loading' || (!listsUnder && !query)) {
+      placed = []
+    } else if (tree?.chats.length) {
+      placed = hostBotChatItems({
+        tree,
+        ownChats: listing.ownChats?.[bot.id],
+        branches: chatBranches(place),
+        home: drawnHome,
+        homeIdentity: identity(home.row),
+        hostKey,
+        botId: bot.id,
+        folds: inputs.chatFolds,
+        steps: inputs.chatSteps,
+        dimmed: bot.paused,
+        lineLive: botLineLive(
+          statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
+        )
+      })
+    } else {
+      placed = lines.map(place)
+    }
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
     const saved = nameMatches ? undefined : purposes?.get(bot.id)
@@ -251,7 +256,6 @@ export function drawHostBotEntries(
         botFacts
       }
     }
-    const placed = chatItems ?? lines.map(place)
     const shownLines = query ? placed.filter((line) => matches(line.row, lineQuery)) : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue

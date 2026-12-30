@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import type { z } from 'zod'
-import type { RotateOrientation } from '../../shared/rpc-contract/emulator/emulator-params'
+import type { RotateOrientation } from '#shared/rpc-contract/emulator/emulator-params'
 import { sendServeSimFrameSequence } from './emulator-gesture-sender'
 
 export type SimulatorOrientation = z.infer<typeof RotateOrientation>

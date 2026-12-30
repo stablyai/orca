@@ -1,7 +1,7 @@
 // A wake holds its owner only while the provider may still be resuming it. Claude does not run an
 // owner again when its surviving descendants end, so an unbounded wake left the row working for good.
 
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { DecodedClaudeTask, EndedClaudeTask } from './claude-child-work-evidence'
 
 /** Long enough for a resumed owner's first frame, short enough that a wrong guess settles quickly. */

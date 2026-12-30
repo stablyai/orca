@@ -2,9 +2,9 @@ import type { JournalSqlReaderOperation } from '../journal-sql-reader-protocol'
 
 /**
  * Four reader workers bound concurrency, not outstanding requests: every request posted at once
- * becomes a reply main must hold. Each reader admits this many reads at a time in FIFO, so the
- * pool has at most eight out and a slow read holds only its own reader's share while least-pending
- * selection steers new reads elsewhere. Reply bytes are bounded separately by the reply credit.
+ * becomes a reply main must hold. Unpinned reads wait in a shared line and run one at a time per
+ * reader, while pinned readers still admit up to this many reads in FIFO. Reply bytes are bounded
+ * separately by the reply credit.
  */
 export const JOURNAL_READER_ADMITTED_READS = 2
 

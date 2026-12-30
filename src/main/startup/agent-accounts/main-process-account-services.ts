@@ -5,6 +5,7 @@ import { createDesktopCodexSessionMigration } from '../../codex/history/backfill
 import { KeybindingService } from '../../keybindings/keybinding-service'
 import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
 import { hiddenKeybindingActionIds } from '../../../shared/keybindings/hidden-actions'
+import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -44,6 +45,7 @@ export async function initializeMainProcessAccountServices(
     isQuitting
   )
   const services = createProviderAccountServices(store, {
+    resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),

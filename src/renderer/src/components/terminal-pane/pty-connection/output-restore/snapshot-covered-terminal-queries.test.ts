@@ -49,7 +49,7 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
     armHiddenOutputRestoreForegroundDeadline: vi.fn(),
     writePtyOutputToXterm: write,
     admitStreamBytes: (data: string) => data,
-    recordRendererOrderedSeq: vi.fn(),
+    rendererSequence: { record: vi.fn() },
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
     respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(terminal, sendReply),
     sendDesktopQueryReplyImmediate: sendReply,

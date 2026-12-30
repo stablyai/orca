@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { toTerminalSessionOptionValues } from './agent-launch-preferences'
+import {
+  agentLaunchSettingsMutationUpdates,
+  type AgentLaunchSettingsMutation,
+  type AgentLaunchSettingsSource
+} from './agent-launch-settings'
+import { resolveTuiAgentLaunchArgs } from './tui-agent-launch-defaults'
 
 describe('toTerminalSessionOptionValues', () => {
   it('never lets a mode alias escalate access when permissionMode is unsupported or invalid', () => {
@@ -20,5 +26,66 @@ describe('toTerminalSessionOptionValues', () => {
         'claude'
       )
     ).toEqual({ fastMode: 'true', permissionMode: 'full-access' })
+  })
+
+  it('keeps a saved Ask the terminal has no flag for, so Settings cannot widen it', () => {
+    expect(toTerminalSessionOptionValues({ permissionMode: 'ask' }, 'copilot')).toEqual({
+      permissionMode: 'ask'
+    })
+    // No flag means asking, which is stricter than a saved Auto.
+    expect(toTerminalSessionOptionValues({ permissionMode: 'auto' }, 'copilot')).toBeUndefined()
+    // OpenCode refuses a launch that carries an option it does not know.
+    expect(toTerminalSessionOptionValues({ permissionMode: 'ask' }, 'opencode')).toBeUndefined()
+  })
+})
+
+describe('a chosen permission over a flag left in stored Arguments', () => {
+  const stored: AgentLaunchSettingsSource = {
+    agentPermissionDefault: 'ask',
+    agentPermissionOverrides: { 'claude-agent-teams': 'ask' },
+    agentLaunchChoices: {},
+    agentDefaultArgs: {
+      claude: '--dangerously-skip-permissions --verbose',
+      'claude-agent-teams': '--permission-mode acceptEdits',
+      grok: '--permission-mode plan'
+    }
+  }
+  const launchArgs = (mutation: AgentLaunchSettingsMutation) => {
+    const settings = {
+      ...stored,
+      ...agentLaunchSettingsMutationUpdates(stored, mutation, 'linux')
+    }
+    return (['claude', 'claude-agent-teams', 'grok'] as const).map((agent) =>
+      resolveTuiAgentLaunchArgs(agent, settings, undefined, 'posix')
+    )
+  }
+
+  it('drops only the recognized flag of the agents the choice covers', () => {
+    const untouched = ['--permission-mode acceptEdits', '--permission-mode plan']
+    expect(launchArgs({ type: 'permission', agent: 'claude', choice: 'ask' })).toEqual([
+      '--permission-mode default --verbose',
+      ...untouched
+    ])
+    expect(launchArgs({ type: 'permission', choice: 'ask' })).toEqual([
+      '--permission-mode default --verbose',
+      ...untouched
+    ])
+    expect(launchArgs({ type: 'permissions', mode: 'manual' })).toEqual(['--verbose', ...untouched])
+    expect(
+      launchArgs({ type: 'launch-choices', agent: 'claude', patch: { permissionMode: 'default' } })
+    ).toEqual(['--permission-mode default --verbose', ...untouched])
+    expect(
+      launchArgs({ type: 'launch-choices', agent: 'claude', patch: { permissionMode: 'own' } })
+    ).toEqual(['--verbose', ...untouched])
+  })
+
+  it('keeps a flag typed along with the choice when none was stored', () => {
+    const [, , grok] = launchArgs({
+      type: 'launch-choices',
+      agent: 'grok',
+      patch: { permissionMode: 'own' },
+      userArgs: '--permission-mode bypassPermissions'
+    })
+    expect(grok).toBe('--permission-mode bypassPermissions')
   })
 })

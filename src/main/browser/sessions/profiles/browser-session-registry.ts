@@ -68,7 +68,7 @@ class BrowserSessionRegistry {
   private defaultPartition = ORCA_BROWSER_PARTITION
   private defaultProfileId: string | null = null
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
-  onProfilesChanged: (() => void) | null = null
+  onProfilesChanged: BrowserSessionProfileLifecycleContext['onProfilesChanged'] | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {
@@ -249,7 +249,7 @@ class BrowserSessionRegistry {
       getDefaultProfileId: () => this.getDefaultProfileId(),
       setDefaultProfileId: (profileId) => this.syncDefaultProfileId(profileId),
       clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
-      onProfilesChanged: () => this.onProfilesChanged?.(),
+      onProfilesChanged: (change) => this.onProfilesChanged?.(change),
       defaultPartition: this.defaultPartition,
       activeOrcaProfileId: this.activeOrcaProfileId
     }

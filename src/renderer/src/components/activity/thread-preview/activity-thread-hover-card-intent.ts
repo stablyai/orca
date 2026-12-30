@@ -1,18 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
+import {
+  cancelDeferredHandoff,
+  cancelHandoff,
+  cardInUse,
+  endCrossing,
+  forgetCard,
+  holdsSelection,
+  holdCard,
+  opensAtOnce,
+  showCard,
+  startCrossing,
+  takePending,
+  waitForCrossing,
+  waitForHeldCard,
+  type RowCard
+} from './hover-card-handoff'
+import { useRowScrollWatch } from './use-row-scroll-watch'
 
-// The pointer must rest this long on a row before its details card opens.
-export const ACTIVITY_HOVER_CARD_REST_MS = 550
-// The rest-progress line waits this long so crossing rows doesn't flash it.
-export const ACTIVITY_HOVER_CARD_PROGRESS_DELAY_MS = 150
-// Right after a card was showing, a short rest is enough to switch rows.
-export const ACTIVITY_HOVER_CARD_WARM_REST_MS = 120
-const WARM_WINDOW_MS = 400
+/** From the pointer reaching a row to its card opening; moving within the row doesn't restart it. */
+export const HOVER_CARD_OPEN_DELAY_MS = 600
+/** To cross from an open card back to its row. */
+export const HOVER_CARD_CLOSE_GRACE_MS = 100
+// The progress line waits this long so crossing rows doesn't flash it.
+const PROGRESS_DELAY_MS = 150
 
 // Module-level so a row that slides under a still pointer compares against what the previous row saw.
 let lastPointerPosition: { x: number; y: number } | null = null
-let openCardCount = 0
-let lastCardClosedAt = Number.NEGATIVE_INFINITY
 
 // Scroll-induced hover events at unchanged coordinates are not intent to peek; require real pointer movement.
 function recordPointerMove(x: number, y: number): boolean {
@@ -25,37 +39,44 @@ function isKeyboardFocus(target: EventTarget): boolean {
   return target instanceof Element && target.matches(':focus-visible')
 }
 
-function isRowControl(target: EventTarget): boolean {
+export function isRowControl(target: EventTarget): boolean {
   return target instanceof Element && target.closest('[data-activity-thread-control]') !== null
 }
 
-type OpenTimers = { progress: number | undefined; open: number }
+/** React bubbles a nested card's events here through its portal, but the pointer isn't on this row. */
+function isOnRow(event: React.SyntheticEvent<HTMLElement>): boolean {
+  return event.target instanceof Node && event.currentTarget.contains(event.target)
+}
 
-// Owns opening from pointer rest and keyboard focus; Radix owns closing and card traversal.
+type OpenTimers = { progress: number; open: number }
+
+/** Owns opening and what happens when the pointer leaves the row; Radix owns closing from the card. */
 export function useActivityThreadHoverCardIntent({
   open,
+  heldOpen = false,
   onOpenChange,
-  openDelay = 200,
   pointerOpenMode,
   enabled = true
 }: {
   open: boolean
+  heldOpen?: boolean
   onOpenChange: (open: boolean) => void
-  openDelay?: number
-  /** A group can own the warm handoff instead of using Activity's warm window. */
+  /** A group can own the handoff between its cards instead of sharing the rows'. */
   pointerOpenMode?: 'rest' | 'immediate'
   enabled?: boolean
 }) {
   const [resting, setResting] = useState(false)
   const triggerRef = useRef<HTMLElement | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
   const openTimersRef = useRef<OpenTimers | null>(null)
-  const detachScrollWatchRef = useRef<(() => void) | null>(null)
-  const closedByScrollRef = useRef(false)
-  const latestRef = useRef({ open, onOpenChange, openDelay, pointerOpenMode, enabled })
-  useEffect(() => {
-    latestRef.current = { open, onOpenChange, openDelay, pointerOpenMode, enabled }
+  // After a press or a dismissal the pointer must leave and come back.
+  const dismissedRef = useRef(false)
+  // A card closed by a press or scroll doesn't make the next one open at once.
+  const closesColdRef = useRef(false)
+  const latestRef = useRef({ open, onOpenChange, pointerOpenMode, enabled })
+  useLayoutEffect(() => {
+    latestRef.current = { open, onOpenChange, pointerOpenMode, enabled }
   })
-
   const clearOpenTimers = useCallback(() => {
     const timers = openTimersRef.current
     if (timers) {
@@ -65,115 +86,147 @@ export function useActivityThreadHoverCardIntent({
     }
   }, [])
 
-  const cancelPendingOpen = useCallback(() => {
+  const isScrollWatchNeeded = useCallback(
+    () => latestRef.current.open || openTimersRef.current !== null,
+    []
+  )
+  const closeForScroll = useCallback(() => {
     clearOpenTimers()
     setResting(false)
+    if (latestRef.current.open) {
+      cancelDeferredHandoff()
+      closesColdRef.current = true
+      latestRef.current.onOpenChange(false)
+    }
   }, [clearOpenTimers])
+  const syncScrollWatch = useRowScrollWatch(triggerRef, isScrollWatchNeeded, closeForScroll)
 
-  // Watch scrolls only while a rest is pending or the card is open, to stay off the hot path.
-  const syncScrollWatch = useCallback(() => {
-    const needed = latestRef.current.open || openTimersRef.current !== null
-    if (!needed) {
-      detachScrollWatchRef.current?.()
-      detachScrollWatchRef.current = null
-      return
-    }
-    const trigger = triggerRef.current
-    if (detachScrollWatchRef.current || !trigger) {
-      return
-    }
-    const handleScroll = (event: Event): void => {
-      // Scrolls inside the portaled card (or anywhere unrelated) don't move this row.
-      if (!(event.target instanceof Node) || !event.target.contains(trigger)) {
-        return
-      }
-      clearOpenTimers()
-      setResting(false)
-      if (latestRef.current.open) {
-        closedByScrollRef.current = true
-        latestRef.current.onOpenChange(false)
+  const [card] = useState<RowCard>(() => ({
+    node: () => contentRef.current,
+    close: () => latestRef.current.onOpenChange(false),
+    cancelPending: () => {
+      if (openTimersRef.current) {
+        clearOpenTimers()
+        setResting(false)
+        syncScrollWatch()
       }
     }
-    document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
-    detachScrollWatchRef.current = () =>
-      document.removeEventListener('scroll', handleScroll, { capture: true })
-  }, [clearOpenTimers])
+  }))
+
+  useLayoutEffect(() => {
+    return open && heldOpen ? holdCard(card) : undefined
+  }, [card, open, heldOpen])
+
+  const openNow = useCallback(() => {
+    card.cancelPending()
+    if (latestRef.current.enabled) {
+      latestRef.current.onOpenChange(true)
+    }
+  }, [card])
+
+  const openOrWait = useCallback(() => {
+    if (cardInUse()) {
+      return
+    }
+    if (opensAtOnce()) {
+      openNow()
+      return
+    }
+    takePending(card)
+    openTimersRef.current = {
+      progress: window.setTimeout(() => setResting(true), PROGRESS_DELAY_MS),
+      open: window.setTimeout(openNow, HOVER_CARD_OPEN_DELAY_MS)
+    }
+    syncScrollWatch()
+  }, [card, openNow, syncScrollWatch])
+
+  const cancelPendingOpen = useCallback(() => {
+    card.cancelPending()
+    cancelHandoff(card)
+  }, [card])
 
   useEffect(() => {
     if (!enabled) {
       cancelPendingOpen()
-      syncScrollWatch()
     }
-  }, [enabled, cancelPendingOpen, syncScrollWatch])
+  }, [enabled, cancelPendingOpen])
 
-  useEffect(() => {
+  // Before paint, so two rows' cards never show together.
+  useLayoutEffect(() => {
     syncScrollWatch()
     if (!open) {
       return
     }
-    openCardCount += 1
+    const recordClose = showCard(card, latestRef.current.pointerOpenMode === undefined)
     return () => {
-      openCardCount -= 1
-      // A scroll-dismissed card shouldn't make the next row open on a short rest.
-      if (closedByScrollRef.current) {
-        closedByScrollRef.current = false
-      } else {
-        lastCardClosedAt = window.performance.now()
-      }
+      recordClose(closesColdRef.current)
+      closesColdRef.current = false
     }
-  }, [open, syncScrollWatch])
+  }, [open, card, syncScrollWatch])
 
   useEffect(
     () => () => {
       clearOpenTimers()
-      detachScrollWatchRef.current?.()
-      detachScrollWatchRef.current = null
+      cancelHandoff(card)
+      forgetCard(card)
     },
-    [clearOpenTimers]
+    [card, clearOpenTimers]
   )
 
-  const openFromIntent = useCallback(() => {
-    openTimersRef.current = null
-    setResting(false)
-    if (latestRef.current.enabled) {
-      latestRef.current.onOpenChange(true)
+  const closeForPointer = useCallback(() => {
+    if (latestRef.current.open && !holdsSelection(contentRef.current)) {
+      latestRef.current.onOpenChange(false)
     }
   }, [])
 
+  // A row's own control takes over from its card; coming off the control brings the card back.
   const dismissForControl = useCallback(() => {
     cancelPendingOpen()
     if (latestRef.current.open) {
       latestRef.current.onOpenChange(false)
     }
-    syncScrollWatch()
-  }, [cancelPendingOpen, syncScrollWatch])
+  }, [cancelPendingOpen])
+
+  const dismissForPress = useCallback(() => {
+    cancelPendingOpen()
+    dismissedRef.current = true
+    if (latestRef.current.open) {
+      closesColdRef.current = true
+      latestRef.current.onOpenChange(false)
+    }
+  }, [cancelPendingOpen])
+
+  const onPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (isOnRow(event)) {
+        dismissForPress()
+      }
+    },
+    [dismissForPress]
+  )
 
   const onRadixOpenChange = useCallback(
     (next: boolean) => {
       // Radix may cancel closing when re-entering the card, but only intent may open it.
-      // A delayed close after control dismissal must preserve fresh opening intent.
       if (!next && latestRef.current.open) {
         cancelPendingOpen()
+        dismissedRef.current = true
         latestRef.current.onOpenChange(false)
-        syncScrollWatch()
       }
     },
-    [cancelPendingOpen, syncScrollWatch]
+    [cancelPendingOpen]
   )
 
   const onPointerEnter = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       triggerRef.current = event.currentTarget
-      const { open, pointerOpenMode } = latestRef.current
-      // Radix clears its close timer on entry, including when switching back to an avatar.
-      if ((!open && pointerOpenMode !== 'immediate') || isRowControl(event.target)) {
-        event.preventDefault()
-      }
+      dismissedRef.current = false
+      endCrossing(card)
       if (isRowControl(event.target)) {
         dismissForControl()
       }
     },
-    [dismissForControl]
+    [card, dismissForControl]
   )
 
   const onPointerOver = useCallback(
@@ -187,11 +240,11 @@ export function useActivityThreadHoverCardIntent({
 
   const onPointerMove = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
-      if (event.pointerType === 'touch') {
+      if (event.pointerType === 'touch' || !isOnRow(event)) {
         return
       }
       if (event.buttons !== 0) {
-        dismissForControl()
+        dismissForPress()
         return
       }
       const moved = recordPointerMove(event.clientX, event.clientY)
@@ -199,82 +252,76 @@ export function useActivityThreadHoverCardIntent({
         dismissForControl()
         return
       }
-      if (!moved || !latestRef.current.enabled) {
+      const { open, enabled } = latestRef.current
+      if (!moved || !enabled || open || openTimersRef.current || dismissedRef.current) {
         return
       }
       triggerRef.current = event.currentTarget
-      if (latestRef.current.open) {
+      if (waitForHeldCard(card, openNow)) {
         return
       }
-      clearOpenTimers()
-      const { pointerOpenMode } = latestRef.current
-      if (pointerOpenMode === 'immediate') {
-        openFromIntent()
-        return
+      if (latestRef.current.pointerOpenMode === 'immediate') {
+        openNow()
+      } else if (!waitForCrossing(card, openOrWait)) {
+        openOrWait()
       }
-      setResting(false)
-      const warm =
-        pointerOpenMode === undefined &&
-        (openCardCount > 0 || window.performance.now() - lastCardClosedAt < WARM_WINDOW_MS)
-      openTimersRef.current = warm
-        ? {
-            progress: undefined,
-            open: window.setTimeout(openFromIntent, ACTIVITY_HOVER_CARD_WARM_REST_MS)
-          }
-        : {
-            progress: window.setTimeout(
-              () => setResting(true),
-              ACTIVITY_HOVER_CARD_PROGRESS_DELAY_MS
-            ),
-            open: window.setTimeout(openFromIntent, ACTIVITY_HOVER_CARD_REST_MS)
-          }
-      syncScrollWatch()
     },
-    [clearOpenTimers, dismissForControl, openFromIntent, syncScrollWatch]
+    [card, dismissForControl, dismissForPress, openNow, openOrWait]
   )
 
-  // Leaving or clicking the row means the user isn't waiting to peek it.
-  const cancelIntent = useCallback(() => {
-    cancelPendingOpen()
-    syncScrollWatch()
-  }, [cancelPendingOpen, syncScrollWatch])
+  const onPointerLeave = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      cancelPendingOpen()
+      dismissedRef.current = false
+      if (event.pointerType === 'touch' || !latestRef.current.open) {
+        return
+      }
+      // Closing is decided here; Radix's delayed close could hit a card reopened meanwhile.
+      event.preventDefault()
+      const content = contentRef.current
+      if (!content) {
+        closeForPointer()
+        return
+      }
+      startCrossing(
+        card,
+        { row: event.currentTarget, content, leave: event.nativeEvent },
+        closeForPointer
+      )
+    },
+    [cancelPendingOpen, card, closeForPointer]
+  )
 
   const onFocus = useCallback(
     (event: React.FocusEvent<HTMLElement>) => {
       triggerRef.current = event.currentTarget
-      const keyboardFocus = isKeyboardFocus(event.target)
-      const control = isRowControl(event.target)
-      if (!latestRef.current.open || !keyboardFocus || control) {
-        event.preventDefault()
-      }
-      if (control) {
+      if (isRowControl(event.target)) {
         dismissForControl()
         return
       }
-      if (!keyboardFocus || latestRef.current.open || !latestRef.current.enabled) {
+      if (!isOnRow(event) || !isKeyboardFocus(event.target) || latestRef.current.open) {
         return
       }
       cancelPendingOpen()
-      openTimersRef.current = {
-        progress: undefined,
-        open: window.setTimeout(openFromIntent, latestRef.current.openDelay)
+      if (!waitForHeldCard(card, openNow)) {
+        openNow()
       }
-      syncScrollWatch()
     },
-    [cancelPendingOpen, dismissForControl, openFromIntent, syncScrollWatch]
+    [cancelPendingOpen, card, dismissForControl, openNow]
   )
 
   return {
     resting,
+    contentRef,
     onOpenChange: onRadixOpenChange,
     triggerHandlers: {
       onPointerEnter,
       onPointerOver,
       onPointerMove,
-      onPointerLeave: cancelIntent,
-      onPointerDown: dismissForControl,
+      onPointerLeave,
+      onPointerDown,
       onFocus,
-      onBlur: cancelIntent
+      onBlur: cancelPendingOpen
     }
   }
 }

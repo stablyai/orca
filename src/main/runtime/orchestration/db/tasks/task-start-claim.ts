@@ -72,7 +72,7 @@ export function claimTaskForStart(
         db,
         task,
         start.retryOf,
-        `it ran on a different paired server than --on names. See which one with orca orchestration worker-show --dispatch ${start.retryOf}`
+        `it ran on a different paired server than --on names. See which one with \`orca orchestration worker-show --dispatch ${start.retryOf}\``
       )
     }
     requireRetryableStatus(db, task, start.retryOf, ['failed', 'blocked'])
@@ -103,12 +103,7 @@ export function claimTaskForStart(
       throw retryRefused(db, task, start.retryOf, 'no Dispatch has that id')
     }
     if (priorTaskId !== task.id) {
-      throw retryRefused(
-        db,
-        task,
-        start.retryOf,
-        `it is an attempt of Task ${priorTaskId}. To retry it, pass --task ${priorTaskId}`
-      )
+      throw retryRefused(db, task, start.retryOf, otherTaskReason(db, task, priorTaskId))
     }
     // A later attempt on a paired server, not the local one named, is the Task's latest.
     if (!prior || latest?.id !== prior.id || placement?.dispatch_id != null) {
@@ -204,6 +199,13 @@ function requireRetryableStatus(
   }
 }
 
+function otherTaskReason(db: OrchestrationDb, task: TaskRow, priorTaskId: string): string {
+  const priorRunId = db.tasks.getTask(priorTaskId)?.run_id
+  return priorRunId === undefined || priorRunId === task.run_id
+    ? `it is an attempt of Task ${priorTaskId}. To retry it, pass --task ${priorTaskId}`
+    : `it is an attempt of Task ${priorTaskId} in Run ${priorRunId}, not Run ${task.run_id}. To retry it, pass both --run ${priorRunId} and --task ${priorTaskId}; to stay in Run ${task.run_id}, name a Dispatch of Task ${task.id}`
+}
+
 function notLatestReason(latestId: string | undefined): string {
   return latestId
     ? `Dispatch ${latestId} is the Task's latest attempt. Retry with --retry-of ${latestId} once its worker has failed, stopped or been abandoned`
@@ -212,11 +214,11 @@ function notLatestReason(latestId: string | undefined): string {
 
 function unsettledReason(retryOf: string, workerState: string | null, status: string): string {
   if (workerState === 'succeeded') {
-    return `its worker succeeded, and --retry-of only retries a failed, stopped or abandoned worker. To have it rework its result, send it a follow-up with orca orchestration send --to dispatch:${retryOf} --subject "<topic>" --body "<what to change>"`
+    return `its worker succeeded, and --retry-of only retries a failed, stopped or abandoned worker. To have it rework its result, send it a follow-up with \`orca orchestration send --to dispatch:${retryOf} --subject "<topic>" --body "<what to change>"\``
   }
   return workerState === null
     ? `that Dispatch is ${status}, and --retry-of only retries a failed one`
-    : `its worker is ${workerState}. Wait for its worker_done or end it with orca orchestration worker-stop --dispatch ${retryOf}, then retry`
+    : `its worker is ${workerState}. Wait for its worker_done or end it with \`orca orchestration worker-stop --dispatch ${retryOf}\`, then retry`
 }
 
 function retryRefused(

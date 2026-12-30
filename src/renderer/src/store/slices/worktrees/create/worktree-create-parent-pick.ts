@@ -22,7 +22,7 @@ import {
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

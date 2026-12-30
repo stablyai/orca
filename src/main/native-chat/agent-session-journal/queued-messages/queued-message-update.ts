@@ -1,12 +1,12 @@
-import type { AgentJournalTypedBy } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQueuedMessageUpdateResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuedMessageUpdateResult } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
-} from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
-import { botItemMailOwner, readBotItemOwner } from '../../../../shared/bots/items/bot-item-owner'
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import { botItemMailOwner, readBotItemOwner } from '#shared/bots/items/bot-item-owner'
 import { isUnsettledQueuedMessage, type QueuedMessageRow } from './queued-message-table'
 
 export type QueuedMessageUpdate = QueuedMessageEdit & {

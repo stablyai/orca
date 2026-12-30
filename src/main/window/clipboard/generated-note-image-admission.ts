@@ -1,6 +1,6 @@
 import { promisify } from 'node:util'
 import { inflate } from 'node:zlib'
-import { generatedNoteImageLayout } from '../../../shared/native-chat/media-notes/generated-note-image'
+import { generatedNoteImageLayout } from '#shared/native-chat/media-notes/generated-note-image'
 import { admitNativeChatMediaWork } from '../capture/native-chat-media-admission'
 
 /** Whether `bytes` is a whole notes PNG whose image data decodes to exactly its rows: complete

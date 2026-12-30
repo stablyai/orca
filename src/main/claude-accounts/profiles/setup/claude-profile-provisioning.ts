@@ -209,7 +209,8 @@ export async function provisionClaudeProfile(args: {
   const imported = resolve(defaultHome) === resolve(args.userHome, '.claude')
   let names: string[] = []
   try {
-    names = readdirSync(defaultHome)
+    // Bun lists a folder unsorted.
+    names = readdirSync(defaultHome).sort()
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       warnClaudeProfile(report, 'profile', error)
@@ -257,7 +258,7 @@ export async function provisionClaudeProfile(args: {
       const entry = statSync(source, { throwIfNoEntry: false })
       const personalOnly = heldName === 'keybindings.json'
       if (!personalOnly && entry?.isDirectory()) {
-        const outcome = linkClaudeProfileDirectory(source, target, platform)
+        const outcome = await linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
           ? mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)

@@ -1,28 +1,21 @@
-// The census of teammate-rules.ts: every RPC method is classified for teammates, and the host's tab
-// list and window each have one write point, so a new method or writer can't reach a teammate (or
+// Bounds what teammate-rules.ts admits across every registered RPC method.
 
 import { describe, expect, it } from 'vitest'
 import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import {
   TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
-  TEAMMATE_METHOD_CLASS_TABLE,
-  TEAMMATE_METHOD_CLASSES
+  teammateMethodClass
 } from './teammate-rules'
 import { teammateBrowserBucket } from './teammate-browser-methods'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
-const classified = TEAMMATE_METHOD_CLASSES.flatMap((kind) =>
-  TEAMMATE_METHOD_CLASS_TABLE[kind].map((name: string) => ({ name, kind }))
-)
-const classOf = new Map<string, string>(classified.map((entry) => [entry.name, entry.kind]))
-
 describe('the workspace tier’s method table', () => {
   it('admits no settings, accounts, skills, host, pairing or desktop method beyond today’s share', () => {
     const admittedAdmin = ALL_RPC_METHODS.filter(
       (method) =>
-        classOf.get(method.name) !== 'refused' &&
+        teammateMethodClass(method.name) !== 'refused' &&
         method.share === 'not-shared' &&
         method.permission !== 'workspace' &&
         method.permission !== 'device-self'
@@ -40,7 +33,7 @@ describe('the workspace tier’s method table', () => {
     const reachable = ALL_RPC_METHODS.filter(
       (method) =>
         /^(bots|google|webhooks)\./.test(method.name) &&
-        (classOf.get(method.name) !== 'refused' || method.share !== 'not-shared')
+        (teammateMethodClass(method.name) !== 'refused' || method.share !== 'not-shared')
     ).map((method) => method.name)
     const marked = (name: string) =>
       Number(TEAMMATE_SHARED_AGENT_ONLY.has(name)) + Number(TEAMMATE_ACCOUNT_WIDE.has(name))

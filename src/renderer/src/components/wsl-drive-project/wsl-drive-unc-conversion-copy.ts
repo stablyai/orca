@@ -39,6 +39,7 @@ export function wslDriveUncConversionRetryable(result: WslDriveUncConversionProb
       (blocker) =>
         blocker.kind === 'drive-mounts-unreadable' ||
         blocker.kind === 'windows-git-missing' ||
+        blocker.kind === 'worktree-links-unreadable' ||
         // Stale or unreadable worktree records are fixed from Windows, then retried.
         (blocker.kind === 'wsl-authored-worktrees' &&
           !!blocker.records?.length &&

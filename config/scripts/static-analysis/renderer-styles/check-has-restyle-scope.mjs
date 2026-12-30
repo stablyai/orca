@@ -49,7 +49,7 @@ const CSS_IMPORT =
   /(?:\bimport\s*(?:[\w*{}\s,]+?\bfrom\s*)?\(?|@import\s+(?:url\()?)\s*(?:['"]([^'"]+\.css)['"]|([^'"()\s]+\.css)\s*\))/g
 const IMPORT_SCAN = ['src/renderer/*.ts', 'src/renderer/*.tsx', ...PLAIN_CSS]
 const LS_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--']
-const GREP_CSS = ['grep', '-lz', '--untracked', '-F', '.css', '--']
+const GREP_CSS = ['grep', '--no-color', '-lz', '--untracked', '-F', '.css', '--']
 // Whole-line comments only: stripping mid-line `//` would eat imports after a URL string.
 const COMMENT = /^\s*\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm
 const SPECIFIC = new Set(['class', 'id', 'attribute'])

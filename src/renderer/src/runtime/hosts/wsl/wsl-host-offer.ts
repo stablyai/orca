@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { wslHostMovableDistroOfPath } from '../../../../../shared/file-access/wsl-paths'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -21,9 +21,12 @@ export type WslHostOfferGate = {
   dismissed: boolean
 }
 
-/** The distro a `\\wsl.localhost\<distro>\…` or `\\wsl$\<distro>\…` path names; never asks WSL. */
+/**
+ * The distro a `\\wsl.localhost\<distro>\…` or `\\wsl$\<distro>\…` path names; never asks WSL.
+ * Null for a Windows drive seen through the share (`…\mnt\c\…`): a WSL host refuses those.
+ */
 export function wslHostOfferDistro(path: string): string | null {
-  return parseWslUncPath(path)?.distro ?? null
+  return wslHostMovableDistroOfPath(path)
 }
 
 // With the setting on, "Add on this computer" keeps only that add on Windows, not every later one.

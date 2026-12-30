@@ -12,7 +12,11 @@ import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-p
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
-import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
+import {
+  buildCodexLoginProxyEnv,
+  runCodexLoginSession,
+  type CodexLoginChild
+} from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
@@ -82,11 +86,14 @@ export class CodexAccountService {
     private readonly store: Store,
     rateLimits: RateLimitService,
     private readonly runtimeHome: CodexRuntimeHomeService,
-    lifecycle: CodexAccountServiceLifecycle = {}
+    lifecycle: CodexAccountServiceLifecycle = {},
+    private readonly resolveBaseEnvironment?: () => Promise<Record<string, string>>
   ) {
     this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
-    this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
+    this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths, (home) =>
+      runtimeHome.whenRunningAccountHistoryPassEnds(home)
+    )
     this.identity = new CodexAccountIdentity((path, accountId) =>
       this.managedHomePaths.assert(path, accountId)
     )
@@ -305,6 +312,8 @@ export class CodexAccountService {
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
+        resolveBaseEnvironment: this.resolveBaseEnvironment,
+        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)

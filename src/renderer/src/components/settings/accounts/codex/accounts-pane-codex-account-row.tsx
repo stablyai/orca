@@ -73,6 +73,7 @@ export function renderCodexAccountRow(
     }),
     lastAuthenticatedAt: account.lastAuthenticatedAt
   })
+  const signedOutLabel = signedOut ? t('accounts.codex.usageSignInLabel', 'Signed out') : undefined
   const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
   const isEditing = renameTarget?.provider === 'codex' && renameTarget.id === account.id
   const isRenaming = model.renamingAccountKeys.has(`codex:${account.id}`)
@@ -139,7 +140,10 @@ export function renderCodexAccountRow(
             onCancel={clearRenameTarget}
             onSave={(displayName) => {
               clearRenameTarget()
-              void renameAccount(renameTargetFor('codex', account, accountRuntimeView), displayName)
+              return renameAccount(
+                renameTargetFor('codex', account, accountRuntimeView),
+                displayName
+              )
             }}
           />
         ) : (
@@ -155,13 +159,12 @@ export function renderCodexAccountRow(
           {accountRuntimeView.runtime === 'wsl' ? (
             <AccountCardTag tone="runtime">{copy.runtimeLabel}</AccountCardTag>
           ) : null}
-          {signedOut ? (
-            <AccountCardTag tone="attention">
-              {t('accounts.codex.usageSignInLabel', 'Signed out')}
-            </AccountCardTag>
+          {signedOutLabel ? (
+            <AccountCardTag tone="attention">{signedOutLabel}</AccountCardTag>
           ) : null}
         </>
       }
+      stateLabel={signedOutLabel}
       active={isActive}
       paused={isPaused}
       editing={isEditing}
@@ -208,10 +211,6 @@ export function renderCodexAccountRow(
           }}
           menu={{
             accountLabel: copy.menuLabel,
-            reapply:
-              isActive && selectAccount
-                ? { disabled: isBusy || isEditing, onSelect: selectAccount }
-                : undefined,
             rename: {
               disabled: isRemoving,
               pending: isRenaming,

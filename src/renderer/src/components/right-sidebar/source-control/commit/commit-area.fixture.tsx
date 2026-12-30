@@ -1,25 +1,28 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CommitArea } from './commit-area'
+import { IDLE_COMMIT_AREA } from './commit-area-fixture-props'
 import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
 import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import { resolveRemoteActionError } from '../sync/remote-refresh'
 import { resolveBlockedCreateReviewNoticeMessage } from '../review/source-control-create-review-blocked-action'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 
 function PublishState({
   anotherWorkspace,
   publishing = true,
+  staging = false,
   remoteActionError = null
 }: {
   anotherWorkspace: boolean
   publishing?: boolean
+  staging?: boolean
   remoteActionError?: string | null
 }) {
   const inputs = {
     stagedCount: 0,
-    hasUnstagedChanges: false,
-    hasStageableChanges: false,
+    hasUnstagedChanges: staging,
+    hasStageableChanges: staging,
     hasPartiallyStagedChanges: false,
     hasMessage: false,
     hasUnresolvedConflicts: false,
@@ -32,34 +35,16 @@ function PublishState({
   const primaryAction = resolveCommitAreaPrimaryAction(inputs)
   return (
     <CommitArea
-      worktreeId="fixture-workspace"
-      groupId={null}
-      commitMessage=""
-      commitError={null}
-      commitFailureRecoveryPrompt={null}
-      pushRecovery={null}
-      remoteActionError={remoteActionError}
-      isCommitting={false}
-      isFixingCommitFailureWithAI={false}
-      isFixingPushFailureWithAI={false}
-      sourceControlAiActionsVisible={false}
-      aiAgentConfigured={false}
-      isGenerating={false}
-      generateError={null}
-      stagedCount={0}
-      hasPartiallyStagedChanges={false}
-      hasUnresolvedConflicts={false}
-      isRemoteOperationActive={publishing}
-      inFlightRemoteOpKind={inputs.inFlightRemoteOpKind}
-      primaryAction={primaryAction}
+      {...IDLE_COMMIT_AREA}
+      progress={{
+        ...IDLE_COMMIT_AREA.progress,
+        isStaging: staging,
+        isRemoteOperationActive: publishing,
+        inFlightRemoteOpKind: inputs.inFlightRemoteOpKind
+      }}
+      primaryAction={staging ? { ...primaryAction, disabled: true } : primaryAction}
       dropdownItems={resolveDropdownItems(inputs)}
-      onCommitMessageChange={() => {}}
-      onGenerate={() => {}}
-      onCancelGenerate={() => {}}
-      onFixCommitFailureWithAI={() => false}
-      onFixPushFailureWithAI={() => false}
-      onPrimaryAction={() => {}}
-      onDropdownAction={() => {}}
+      notices={{ ...IDLE_COMMIT_AREA.notices, remoteActionError }}
     />
   )
 }
@@ -90,6 +75,11 @@ export const anotherWorkspacePublishingTooltip = defineFixture({
   interact: (frame) => {
     frame.querySelector<HTMLElement>('span[tabindex="0"]')?.focus()
   }
+})
+
+export const stagingInProgress = defineFixture({
+  width: 310,
+  render: () => <PublishState anotherWorkspace={false} publishing={false} staging />
 })
 
 export const narrowAnotherWorkspacePublishing = defineFixture({
@@ -128,6 +118,17 @@ export const longFetchError = defineFixture({
   )
 })
 
+export const narrowRebaseError = defineFixture({
+  width: 220,
+  render: () => (
+    <PublishState
+      anotherWorkspace={false}
+      publishing={false}
+      remoteActionError="Rebase failed. git timed out."
+    />
+  )
+})
+
 /** Clicking Create PR on a blocked branch: the notice names the step the primary button offers. */
 function CreatePrBlockedState({ upstreamStatus }: { upstreamStatus: GitUpstreamStatus }) {
   const hostedReviewCreation = {
@@ -158,35 +159,13 @@ function CreatePrBlockedState({ upstreamStatus }: { upstreamStatus: GitUpstreamS
   )
   return (
     <CommitArea
-      worktreeId="fixture-workspace"
-      groupId={null}
-      commitMessage=""
-      commitError={null}
-      commitFailureRecoveryPrompt={null}
-      pushRecovery={null}
-      remoteActionError={null}
-      createPrIntentNotice={message ? { tone: 'destructive', message } : null}
-      isCommitting={false}
-      isFixingCommitFailureWithAI={false}
-      isFixingPushFailureWithAI={false}
-      sourceControlAiActionsVisible={false}
-      aiAgentConfigured={false}
-      isGenerating={false}
-      generateError={null}
-      stagedCount={0}
-      hasPartiallyStagedChanges={false}
-      hasUnresolvedConflicts={false}
-      isRemoteOperationActive={false}
-      inFlightRemoteOpKind={null}
+      {...IDLE_COMMIT_AREA}
       primaryAction={resolveCommitAreaPrimaryAction(inputs)}
       dropdownItems={resolveDropdownItems(inputs)}
-      onCommitMessageChange={() => {}}
-      onGenerate={() => {}}
-      onCancelGenerate={() => {}}
-      onFixCommitFailureWithAI={() => false}
-      onFixPushFailureWithAI={() => false}
-      onPrimaryAction={() => {}}
-      onDropdownAction={() => {}}
+      notices={{
+        ...IDLE_COMMIT_AREA.notices,
+        createPrIntentNotice: message ? { tone: 'destructive', message } : null
+      }}
     />
   )
 }

@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { describeExternalManagerFailure } from './external-automation-manager-cache'
 
 const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000

@@ -6,6 +6,7 @@ import {
   isBrowserAutomationVisible,
   subscribeBrowserAutomationVisibilitySnapshot
 } from '@/store/slices/browser/pages/browser-automation-visibility-store'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function getServerSnapshot(): number {
   return 0
@@ -14,8 +15,6 @@ function getServerSnapshot(): number {
 function getBooleanServerSnapshot(): boolean {
   return false
 }
-
-const noopSubscribe = (): (() => void) => () => {}
 
 export function useBrowserAutomationVisibilityForAny(
   browserPageIds: readonly (string | null | undefined)[]
@@ -26,7 +25,7 @@ export function useBrowserAutomationVisibilityForAny(
     value: boolean
   } | null>(null)
   return useSyncExternalStore(
-    browserPageIds.length > 0 ? subscribeBrowserAutomationVisibilitySnapshot : noopSubscribe,
+    browserPageIds.length > 0 ? subscribeBrowserAutomationVisibilitySnapshot : subscribeToNothing,
     () => {
       if (browserPageIds.length === 0) {
         return false

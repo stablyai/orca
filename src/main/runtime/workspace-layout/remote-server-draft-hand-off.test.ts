@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -465,6 +465,28 @@ it.each([false, true])(
     ])
   }
 )
+
+it('keeps the text of a window that closes while a move, later undone, carries the same text', async () => {
+  partitions.dispose()
+  let isUndone = false
+  partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(profileDir, {
+    getLiveWindowKeys: () => [MAIN_WINDOW_KEY],
+    readMovedDrafts: () => (isUndone ? 'put-back' : null)
+  })
+  await partitions.ready()
+  partitions.onPureClientActivated(ENV)
+  showFileIn('g-2')
+  type(POP_OUT, 'typed')
+  partitions.overlay.stageMovedDrafts(ENV, {
+    migrationId: 'move-1',
+    drafts: { [WS]: [{ ...file, dirtyDraftContent: 'typed' }] },
+    isMovedWorkspace: () => true
+  })
+  partitions.overlay.releaseClosedWindow(POP_OUT)
+  isUndone = true
+  expect(keptText()).toBe('typed')
+})
 
 it('makes no second copy when a window closes whose text another one has or typed on', () => {
   showFileIn('g-1', 'g-2')

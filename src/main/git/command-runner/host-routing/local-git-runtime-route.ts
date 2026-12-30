@@ -9,22 +9,21 @@ import {
   throwIfWslStopTripped,
   withWslStopTripwire
 } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import {
+  installedLocalGitRuntimeRouter,
+  type RoutableGitOptions,
+  WINDOWS_DRIVE_PATH
+} from './local-git-runtime-router'
 
-type RoutableGitOptions = {
-  cwd: string
-  wslDistro?: string
-  /** Runs the host's Git even in a WSL-runtime project; the call site says why. */
-  hostGit?: true
-}
+export {
+  isLocalGitRuntimeRouterInstalled,
+  localGitRuntimeDistro,
+  type LocalGitRuntimeRouter,
+  routeLocalGitOptions,
+  setLocalGitRuntimeRouter
+} from './local-git-runtime-router'
 
-/** The distro a local folder's project runs Git in, or undefined for the host's Git. */
-export type LocalGitRuntimeRouter = ((cwd: string) => string | undefined) & {
-  /** True for a known folder of a pre-rollout repo, whose host Git is by design. */
-  isLegacyGitFolder?: (cwd: string) => boolean
-}
-
-let router: LocalGitRuntimeRouter | null = null
 type BackgroundWslGitGate = {
   isRunning: (distro: string) => Promise<boolean>
   /** Whether the distro may have stopped at or after `since` (performance.now()). */
@@ -33,40 +32,9 @@ type BackgroundWslGitGate = {
 
 let backgroundGate: BackgroundWslGitGate | null = null
 
-/** Main installs the store-backed router once the profile loads; null in tests and other hosts. */
-export function setLocalGitRuntimeRouter(next: LocalGitRuntimeRouter | null): void {
-  router = next
-}
-
 /** Background Git on a WSL `C:\` project waits for its distro instead of booting it. */
 export function setBackgroundWslGitGate(next: BackgroundWslGitGate | null): void {
   backgroundGate = next
-}
-
-/** True with the project-runtime Git router on, so callers can pick routing-aware paths only then. */
-export function isLocalGitRuntimeRouterInstalled(): boolean {
-  return router !== null
-}
-
-const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
-
-export function routeLocalGitOptions<T extends RoutableGitOptions>(options: T): T {
-  if (
-    !router ||
-    process.platform !== 'win32' ||
-    options.wslDistro ||
-    options.hostGit ||
-    !WINDOWS_DRIVE_PATH.test(options.cwd)
-  ) {
-    return options
-  }
-  const wslDistro = router(options.cwd)
-  return wslDistro ? { ...options, wslDistro } : options
-}
-
-/** The distro a local folder's Git runs in under the router, or undefined for the host's Git. */
-export function localGitRuntimeDistro(cwd: string): string | undefined {
-  return routeLocalGitOptions<RoutableGitOptions>({ cwd }).wslDistro
 }
 
 export class WslGitSkippedError extends Error {
@@ -102,6 +70,7 @@ export function admitWslGit(
   now: number = Date.now()
 ): Promise<() => void> | null {
   const distro = options.wslDistro
+  const router = installedLocalGitRuntimeRouter()
   // Only with the router installed; otherwise every call runs exactly as before it.
   if (!distro || !router) {
     return null
@@ -139,7 +108,7 @@ export function noteWslGitFailure(
   error: unknown,
   now: number = Date.now()
 ): void {
-  if (router && options.wslDistro && isWslDistroNotFoundFailure(error)) {
+  if (installedLocalGitRuntimeRouter() && options.wslDistro && isWslDistroNotFoundFailure(error)) {
     missingUntil.set(distroKey(options.wslDistro), now + MISSING_DISTRO_TTL_MS)
   }
 }
@@ -158,7 +127,7 @@ export function runAdmittedWslGit<T>(
     }
     return runGit()
   }
-  if (!router) {
+  if (!installedLocalGitRuntimeRouter()) {
     return run()
   }
   const admission = admitWslGit(options)

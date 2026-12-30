@@ -32,7 +32,7 @@ export function syncPtyBackgroundedDelivery(
   const background =
     knownHidden &&
     !isRendererRetainingGraphics(id) &&
-    !(session.runtime?.hasRawTerminalViewSubscriber?.(id) ?? false)
+    !(session.runtime?.parts.views.hasRawTerminalViewSubscriber(id) ?? false)
   if (session.backgroundedDeliverySyncByPty.get(id) === background) {
     return
   }

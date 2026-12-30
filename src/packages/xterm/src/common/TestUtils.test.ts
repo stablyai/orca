@@ -136,7 +136,7 @@ export class MockCoreService implements ICoreService {
     altStack: [] as number[]
   };
   public onData: IEvent<string> = new Emitter<string>().event;
-  public onUserInput: IEvent<void> = new Emitter<void>().event;
+  public onUserInput: IEvent<boolean> = new Emitter<boolean>().event;
   public onBinary: IEvent<string> = new Emitter<string>().event;
   public onRequestScrollToBottom: IEvent<void> = new Emitter<void>().event;
   public reset(): void { }

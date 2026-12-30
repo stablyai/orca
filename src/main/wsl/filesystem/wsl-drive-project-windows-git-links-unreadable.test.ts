@@ -6,10 +6,10 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { readWorktreeLinks } from '../../ipc/wsl/wsl-drive-worktree-links'
 
 import { convertWslDriveProjectToWindowsGit } from './wsl-drive-project-windows-git'
@@ -87,7 +87,10 @@ async function fakeWindowsGit(args: string[]): Promise<string> {
 }
 
 function readMappedWorktreeLinks(commonDir: string): Promise<string[]> {
-  return readWorktreeLinks(commonDir === 'C:\\work\\repo\\.git' ? realGitDir : commonDir)
+  return readWorktreeLinks(
+    scratchDir,
+    commonDir === 'C:\\work\\repo\\.git' ? realGitDir : commonDir
+  )
 }
 
 const expectedBlocker = {
@@ -165,6 +168,14 @@ describe('Windows Git conversion worktree-link guard', () => {
       })
     }
   )
+
+  it('refuses a drive project whose .git folder is gone', async () => {
+    await removeTree(realGitDir)
+    await expect(convertDriveProject()).resolves.toEqual({
+      ok: false,
+      blockers: [expectedBlocker]
+    })
+  })
 
   it.each(['folder', 'record'] as const)(
     'refuses a UNC project with an unreadable %s',

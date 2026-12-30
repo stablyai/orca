@@ -2,7 +2,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isLinkedIssueNumber } from '../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import { comparableLocalPath } from '../worktrees/paths/comparable-local-path'
+import { comparableLocalPath } from '../../filesystem/comparable-local-path'
 
 export type LinkedIssueLookupArgs = {
   worktreeId?: string

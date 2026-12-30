@@ -1,8 +1,8 @@
 // #23429 (fixed by #26022): retain desktop/CLI daemon @@ PTYs beside a serve-minted PTY across serve restart.
 // Compare host inventory/layout and the reconnected desktop against the baseline.
-import { expect, test } from './helpers/orca-app'
-import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
-import { launchPairedElectronClient } from './helpers/paired-electron-client'
+import { expect, test } from './electron-app/orca-app'
+import { launchHeadlessPairedRuntimeHost } from './server-hosts/headless-paired-runtime-host'
+import { launchPairedElectronClient } from './paired-clients/paired-electron-client'
 import {
   expectLayoutCompatBaseline,
   expectReconnectedPaneEcho,
@@ -13,8 +13,8 @@ import {
   readTerminals,
   readUntil,
   sessionTabsBaseline
-} from './helpers/layout-compat-baseline'
-import { readTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
+} from './layout-checks/layout-compat-baseline'
+import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
 
 const PANE = '.pane[data-leaf-id]:visible'

@@ -6,6 +6,7 @@ import { isJournalSqlSourceContentFailure } from '../journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from '../sql-reader/journal-sql-reader-reply-limit'
 import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { isSqliteReadOnly } from '../../../sqlite/sqlite-read-failure'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   isJournalConversionStorageError,
@@ -37,6 +38,7 @@ function warnLegacy(step: string, sessionId: string, error: unknown): void {
 
 /** One lock per chat, shared by background work and opens; promotion wakes a paused conversion. */
 export class JournalSqlConversions {
+  lockedForMove?: (sessionId: string) => boolean
   private readonly pending = new Map<string, Conversion>()
   private readonly ready = new Map<string, string>()
   // A deferred chat's size, kept until its original changes, so a retry only measures free space.
@@ -99,7 +101,7 @@ export class JournalSqlConversions {
       .catch((error: unknown) => {
         const full = isJournalConversionStorageError(error)
           ? !error.skipped
-          : storageCapacityErrorCode(error) !== null
+          : storageCapacityErrorCode(error) !== null || isSqliteReadOnly(error)
         if (!foreground && full) {
           // Low space, or a write the disk refused, ends the whole background pass until the backoff ends.
           this.deferPass()
@@ -197,6 +199,10 @@ export class JournalSqlConversions {
     this.ready.set(sessionId, epoch)
   }
 
+  forgetReady(sessionId: string): void {
+    this.ready.delete(sessionId)
+  }
+
   async close(): Promise<void> {
     this.closed = true
     for (const { promotion } of this.pending.values()) {
@@ -227,6 +233,9 @@ export class JournalSqlConversions {
     const state = await this.readers.importState(sessionId)
     if (state.state === 'ready') {
       return state.epoch
+    }
+    if (this.lockedForMove?.(sessionId)) {
+      throw new Error('Cannot convert the history of a read-only chat')
     }
     for (;;) {
       await this.boundary(promotion)

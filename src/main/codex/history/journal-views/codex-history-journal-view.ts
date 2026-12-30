@@ -1,8 +1,8 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
-import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { AgentJournalPosition } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   captureHistoryCatchUpView,
   type HistoryCatchUpJournalView
@@ -34,6 +34,8 @@ export type CodexHistoryJournalView = {
   hasRows: boolean
   /** Proven transcript origin, independent of subsequently imported provider identities. */
   importedAt: number | null
+  /** The newest turn, when the rollout import captured its start but no end. */
+  unfinishedImport?: string
   covered?: ReadonlySet<string>
   /** Settled turns are told by Codex's order, not the journal's (a helper's rows are in arrival order). */
   newestOpen?: boolean
@@ -74,6 +76,7 @@ export async function readCodexHistoryJournalView(
         ? journal.reads.codexHistory({ ...query, blocked: relay.heldThreads() }, signal)
         : view
     },
-    signal
+    signal,
+    helperCards || workingHelpers !== undefined ? { keepOrder: true } : undefined
   )
 }

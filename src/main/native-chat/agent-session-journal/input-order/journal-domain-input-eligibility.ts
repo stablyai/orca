@@ -13,6 +13,7 @@ import {
 } from '../submissions/journal-domain-submission-consume'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
+import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 const MAX_OWED_MAIL_STEERS = 32
@@ -105,7 +106,11 @@ export function selectJournalEligibleQueueCard(
   mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
   takesSendNow = false,
-  queueBoundary?: 'drain' | 'hold'
+  queueBoundary?: 'drain' | 'hold',
+  cardJoinsTurn?: (
+    card: QueuedMessageRow,
+    chat: ReturnType<typeof journalDomainInputRecord>
+  ) => boolean
 ): JournalDomainQueuePick & {
   steer: boolean
   command: boolean
@@ -137,7 +142,12 @@ export function selectJournalEligibleQueueCard(
         mailOnly,
         mailJoinsTurn,
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
-        ...(queueBoundary ? { queueBoundary: owed ? ('hold' as const) : queueBoundary } : {}),
+        ...(queueBoundary
+          ? {
+              queueBoundary: owed ? ('hold' as const) : queueBoundary,
+              cardJoinsTurn: (card) => cardJoinsTurn?.(card, state.record) !== false
+            }
+          : {}),
         ...(picks ? { picks } : {})
       },
       state.context.inputHead

@@ -3,12 +3,14 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
+import { launchPaneKey } from './thread-record'
 
 type History = ReturnType<typeof useThreadHistory>
 
-export function useDeleteThread(history: History, reopen: RefObject<AbortController | null>) {
+export function useDeleteThread(history: History, cancelReopen: () => void) {
   const confirm = useConfirmationDialog()
   const t = useTranslate()
   const latest = useRef<History | null>(history)
@@ -20,16 +22,71 @@ export function useDeleteThread(history: History, reopen: RefObject<AbortControl
   }, [history])
   const [deleting, setDeleting] = useState<string | null>(null)
   const deleteThread = async (thread: SidebarThread) => {
+    if (deleting) {
+      return
+    }
     const record = history.records.get(thread.paneKey)
-    if (!record || deleting) {
+    if (!record) {
+      // A worker listed only because it needs an answer has no saved thread.
+      if (thread.waitingWorkers) {
+        setDeleting(thread.paneKey)
+        await confirmAndCloseWorker(thread, confirm, t).finally(() => setDeleting(null))
+      }
       return
     }
     setDeleting(record.key)
-    await confirmAndDeleteThread(thread, record, history, latest, reopen, confirm, t).finally(() =>
-      setDeleting(null)
+    await confirmAndDeleteThread(thread, record, history, latest, cancelReopen, confirm, t).finally(
+      () => setDeleting(null)
     )
   }
   return { deleting, deleteThread }
+}
+
+function confirmDelete(
+  thread: SidebarThread,
+  historyOnly: boolean,
+  confirm: ReturnType<typeof useConfirmationDialog>,
+  t: ReturnType<typeof useTranslate>
+) {
+  return confirm({
+    title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
+      title: shownThreadTitle(thread, t)
+    }),
+    description: historyOnly
+      ? t(
+          'threads.deleteClosed',
+          'This removes the thread from the sidebar. Saved sessions and workspace files are kept.'
+        )
+      : t(
+          'threads.deleteOpen',
+          'This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.'
+        ),
+    confirmLabel: t('threads.delete', 'Delete thread'),
+    confirmVariant: 'destructive'
+  })
+}
+
+async function confirmAndCloseWorker(
+  thread: SidebarThread,
+  confirm: ReturnType<typeof useConfirmationDialog>,
+  t: ReturnType<typeof useTranslate>
+) {
+  const failed = () => toast.error(t('threads.closeError', 'Could not close the thread.'))
+  try {
+    const { prepareUnsavedWorkerClose } = await import('./close-unsaved-worker')
+    const worker = await prepareUnsavedWorkerClose(thread)
+    if (!(await confirmDelete(thread, worker.rowOnly, confirm, t))) {
+      return
+    }
+    const result = await worker.close()
+    if (result === 'changed') {
+      toast.error(t('threads.changed', 'The thread changed. Try again.'))
+    } else if (result === 'failed') {
+      failed()
+    }
+  } catch {
+    failed()
+  }
 }
 
 async function confirmAndDeleteThread(
@@ -37,13 +94,15 @@ async function confirmAndDeleteThread(
   record: SavedThread,
   history: History,
   latest: RefObject<History | null>,
-  reopen: RefObject<AbortController | null>,
+  cancelReopen: () => void,
   confirm: ReturnType<typeof useConfirmationDialog>,
   t: ReturnType<typeof useTranslate>
 ) {
   const stale = createThreadOwnerChangeCheck(record.host)
+  let reservation: SavedThread['pendingClose']
   const current = () => {
-    const row = latest.current?.records.get(thread.paneKey)
+    const records = latest.current?.records
+    const row = records?.get(thread.paneKey) ?? (reservation && records?.pending(reservation))
     return !stale() &&
       row?.key === record.key &&
       row.turn === record.turn &&
@@ -62,21 +121,7 @@ async function confirmAndDeleteThread(
       changed()
       return
     }
-    const confirmed = await confirm({
-      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: thread.paneTitle }),
-      description: historyOnly
-        ? t(
-            'threads.deleteClosed',
-            'This removes the thread from the sidebar. Saved sessions and workspace files are kept.'
-          )
-        : t(
-            'threads.deleteOpen',
-            'This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.'
-          ),
-      confirmLabel: t('threads.delete', 'Delete thread'),
-      confirmVariant: 'destructive'
-    })
-    if (!confirmed) {
+    if (!(await confirmDelete(thread, !!historyOnly, confirm, t))) {
       return
     }
     const row = current()
@@ -84,7 +129,7 @@ async function confirmAndDeleteThread(
       changed()
       return
     }
-    reopen.current?.abort()
+    cancelReopen()
     let previous = row
     if (plan) {
       const assertCurrent = () => {
@@ -98,6 +143,7 @@ async function confirmAndDeleteThread(
       const stop = row.pendingClose ?? plan.pending
       const reserved = stop && !row.pendingClose
       if (reserved) {
+        reservation = stop
         previous = { ...row, pendingClose: stop }
         await history.replace(row, previous)
       }
@@ -130,7 +176,10 @@ async function confirmAndDeleteThread(
         if (reserved && !dispatched && !closed) {
           const currentRow = resolveStop()
           if (currentRow) {
-            const transient = currentRow.pane === `launch-${thread.tab.id}`
+            const transient =
+              currentRow.tabOnly &&
+              currentRow.pane === launchPaneKey(thread.tab.id) &&
+              currentRow.completionAt === undefined
             await history.replace(
               currentRow,
               transient ? null : { ...currentRow, pendingClose: undefined }

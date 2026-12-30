@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { writeOpenCodeSqliteDatabase } from '../../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-fixture'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptPage } from '../../../../shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptPage } from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import type { OpenCodeTranscriptDeps } from './transcript-opencode'
 import {
   readOpenCode2TranscriptPage,

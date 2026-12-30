@@ -1,8 +1,9 @@
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
-import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   groupDialogLayout,
@@ -23,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotGroups } from '@/lib/bot-group-list'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
@@ -120,9 +121,10 @@ export function BotGroupMembersDialog({
   // Editing saves only a real change: a new name, or other members or order.
   const unchanged =
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+  const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || order.length > 0
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
-  const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
+  const showFilter = allBots.length > FILTER_FROM || query !== '' || (!group && filterUsed)
   const noMatches = shownBots.length === 0 && query.trim() !== ''
   // Keep each row under the same parent when a computer appears or goes offline.
   const shownByHost = group ? null : Map.groupBy(shownBots, (bot) => bot.hostId)
@@ -193,12 +195,16 @@ export function BotGroupMembersDialog({
         // Sent only where a room spans computers, so a same-computer room's call is as before.
         ...(spans && remoteBots ? { remoteBots } : {})
       }
-      const { group: saved } = await callBotGroupRpc<{ group: BotGroup }>(
-        host,
-        group ? 'bots.groups.update' : 'bots.groups.create',
-        group ? { groupId: group.id, revision: group.revision, ...roster } : roster
-      )
-      await refreshBotGroups()
+      const saved = group
+        ? (
+            await callBotGroupRpc(host, 'bots.groups.update', {
+              groupId: group.id,
+              revision: group.revision,
+              ...roster
+            })
+          ).group
+        : await createBotGroup(host, roster)
+      await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {
         publishCreatedBotGroup(saved)
@@ -232,7 +238,7 @@ export function BotGroupMembersDialog({
       onClose()
     }
   }
-  useImperativeHandle(dismissRef, () => dismiss)
+  useImperativeHandle(dismissRef, () => ({ dismiss, hasUnsavedDraft }))
   const body = (
     <>
       <DialogHeader className={group ? undefined : 'shrink-0 text-left'}>
@@ -392,7 +398,12 @@ export function BotGroupMembersDialog({
   }
   return (
     <Dialog open onOpenChange={(open) => !open && dismiss()}>
-      <DialogContent {...groupDialogLayout(Boolean(group))}>{body}</DialogContent>
+      <DialogContent
+        {...groupDialogLayout(Boolean(group))}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+      >
+        {body}
+      </DialogContent>
     </Dialog>
   )
 }

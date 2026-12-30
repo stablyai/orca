@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
@@ -19,7 +19,7 @@ import { NativeChatSubagentTranscripts } from './NativeChatSubagentTranscripts'
 
 const T0 = Date.now() - 300_000
 const PROMPT =
-  'Read-only investigation, thoroughness: very thorough. Report file:line evidence; mark unverified claims.\n\nContext: the desktop app can show browser pages of a remote runtime as a streamed screencast; the page itself lives on the remote host. Locally, element-grab annotation uses main-process code.\n\nFind every place the annotate button decides whether it is enabled.'
+  '# Context you need (you have no other context)\n\nRead-only investigation, thoroughness: very thorough. Report file:line evidence; mark unverified claims.\n\nContext: the desktop app can show browser pages of a remote runtime as a streamed screencast; the page itself lives on the remote host. Locally, element-grab annotation uses main-process code.\n\n## What to find\n\n1. Every place the annotate button decides whether it is enabled.\n2. Which process answers for a remote page.\n3. Whether the grab hooks ever reach the remote host.\n\n## Report\n\nA short list of findings, most serious first, each with a file and line.'
 
 type State = NativeChatSubagentEntry['state']
 
@@ -138,6 +138,7 @@ function Pane({
   state = 'working',
   waiting,
   tallPrompt = false,
+  takesReply = false,
   height = 620
 }: {
   paneKey: string
@@ -145,13 +146,15 @@ function Pane({
   waiting?: string | null
   /** The waiting approval carries a long plan, as a plan approval does. */
   tallPrompt?: boolean
+  /** The waiting approval carries the reply field. */
+  takesReply?: boolean
   height?: number
 }) {
   return (
     <div
       data-native-chat-root="true"
       tabIndex={-1}
-      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col overflow-hidden`}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col overflow-hidden [container-type:size]`}
       style={{ ...nativeChatAppearanceStyle({}), height }}
     >
       <NativeChatSubagentSheetLayer
@@ -192,6 +195,19 @@ function Pane({
                 ]
               }}
               onChoose={() => {}}
+              declineWords={
+                takesReply
+                  ? {
+                      optionId: 'decline',
+                      value: '',
+                      disabled: false,
+                      onChange: () => {},
+                      onSend: () => {},
+                      sendLabel: 'Deny and send',
+                      placeholder: 'Or tell Claude what to do instead…'
+                    }
+                  : undefined
+              }
             />
           </NativeChatSubagentSheetPromptSlot>
         )}
@@ -242,6 +258,12 @@ export const needsYouHere560 = sheet('needsYouHere560', { waiting: 'a1' })
 export const shortPaneTallApproval = sheet('shortTall', {
   waiting: 'a1',
   tallPrompt: true,
+  height: 380
+})
+export const shortPaneReplyApproval = sheet('shortReply', {
+  waiting: 'a1',
+  tallPrompt: true,
+  takesReply: true,
   height: 380
 })
 export const mainNeedsYou = sheet('mainNeedsYou', { waiting: null })

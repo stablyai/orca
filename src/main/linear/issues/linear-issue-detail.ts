@@ -1,14 +1,15 @@
-import type { LinearIssue } from '../../../shared/linear/issue-types'
+import { LINEAR_CHILDREN_NODE_CAP } from '#shared/linear/agent-access'
+import type { LinearIssue, LinearIssueChildSummary } from '#shared/linear/issue-types'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { isAuthError } from '../accounts/linear-account-client'
-import { ISSUE_QUERY } from './context/issue-context-graphql'
+import { DRAWER_CHILDREN_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
+import { readConnectionPages, type LinearConnection } from './context/linear-connection-pages'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'
 import { loadLinearSdk } from '../requests/linear-sdk'
 
-type LinearIssueDetailNode = LinearIssueNode & {
-  children?: { nodes?: NonNullable<LinearIssue['subIssues']> } | null
-}
+type IssueChildren = { children?: LinearConnection<LinearIssueChildSummary> }
+type LinearIssueDetailNode = LinearIssueNode & IssueChildren
 type LinearIssueDetailResponse = { issue?: LinearIssueDetailNode | null }
 
 const OPTIONAL_RELATIONS = {
@@ -22,6 +23,39 @@ const OPTIONAL_RELATIONS = {
 
 function isOptionalRelation(field: string | undefined): field is keyof typeof OPTIONAL_RELATIONS {
   return field !== undefined && Object.hasOwn(OPTIONAL_RELATIONS, field)
+}
+
+async function readSubIssues(
+  { client }: LinearClientForWorkspace,
+  id: string,
+  firstPage: IssueChildren['children']
+): Promise<LinearIssueChildSummary[] | undefined> {
+  if (!firstPage?.nodes) {
+    return undefined
+  }
+  // Why: collected per page so a later-page failure still returns the pages already read.
+  const subIssues: LinearIssueChildSummary[] = []
+  try {
+    await readConnectionPages(LINEAR_CHILDREN_NODE_CAP, async (page) => {
+      const connection = page.after
+        ? (
+            await client.client.rawRequest<{ issue?: IssueChildren | null }, LinearRawVariables>(
+              DRAWER_CHILDREN_QUERY,
+              { id, ...page }
+            )
+          ).data?.issue?.children
+        : firstPage
+      subIssues.push(...(connection?.nodes ?? []))
+      return connection
+    })
+  } catch (error) {
+    client.options.signal?.throwIfAborted()
+    if (isAuthError(error)) {
+      throw error
+    }
+    console.warn('[linear] reading more sub-issues failed:', error)
+  }
+  return subIssues
 }
 
 export async function readLinearIssueDetail(
@@ -65,6 +99,6 @@ export async function readLinearIssueDetail(
   return {
     ...mapRawIssueForWorkspace(entry, issue),
     updatedAt: new Date(issue.updatedAt).toISOString(),
-    subIssues: issue.children?.nodes
+    subIssues: await readSubIssues(entry, id, issue.children)
   }
 }

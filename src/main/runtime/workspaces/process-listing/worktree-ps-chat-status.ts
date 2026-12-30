@@ -1,5 +1,5 @@
-import type { AgentSessionSleepFields } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AgentSessionSleepFields } from '#shared/agent-session/view/agent-session-status-slept-at'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 export function worktreePsChatStatus(host: StructuredAgentSessionHost | null) {
@@ -8,7 +8,7 @@ export function worktreePsChatStatus(host: StructuredAgentSessionHost | null) {
   }
   return (id: string, workspaceId: string): AgentSessionSleepFields | undefined => {
     const summary = host.readStatusSummary(id)
-    if (summary || host.hasSession(id) || host.agentRunning(id)) {
+    if (summary || host.hasSession(id) || host.reads.agentRunning(id)) {
       return summary
     }
     // A closed chat loses its published status before its saved tab necessarily disappears.

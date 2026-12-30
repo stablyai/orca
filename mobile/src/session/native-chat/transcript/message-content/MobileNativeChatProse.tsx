@@ -106,13 +106,14 @@ export function Prose({
   )
   if (isTextBlock(block)) {
     if (isAgentSessionHostStatusPresentation(block.presentation)) {
+      const reading = chatReadingSize()
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[
             styles.hostNotice,
-            scaledType(chatReadingSize().body, fontScale),
-            block.tone === 'warning' && { color: colors.statusAmber }
+            scaledType(reading.body, fontScale, reading.leading - reading.body),
+            block.tone === 'warning' && { color: colors.statusAmberText }
           ]}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}

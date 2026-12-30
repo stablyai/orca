@@ -1,4 +1,4 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalInputRead,
   JournalInputReadResult,
@@ -23,7 +23,7 @@ import {
 } from './journal-domain-input-populations'
 import { journalDomainStoppedHistoryInputs } from '../stops/journal-domain-stopped-inputs'
 import { readJournalDomainEarliestAcceptedOperationSequence } from '../chat-reads/journal-domain-send-and-prompt-reads'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Named current-row reads run synchronously inside the caller's ready physical-epoch snapshot. */
 export function readJournalSqlInput(

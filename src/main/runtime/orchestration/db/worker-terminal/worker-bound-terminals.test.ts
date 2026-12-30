@@ -11,7 +11,7 @@ import '../attempt-outcome-projection'
 import {
   createOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { bindWorkerTerminal, keepPaneOpen, paneAutoCloseState } from './worker-bound-terminals'
 import {
   closeStoppedWorkerTerminals,
@@ -122,16 +122,22 @@ describe('terminals bound to a worker', () => {
         panes.delete(handle)
       },
       runtime: {
-        ...setupTerminals,
-        getExistingOrchestrationDb: () => db,
-        getTerminalPaneKey: (handle: string) => panes.get(handle) ?? null,
-        getTerminalHandleForPaneKey: (paneKey: string) =>
-          [...panes].find(([, pane]) => pane === paneKey)?.[0] ?? null,
-        closeTerminal: async (handle: string) => {
-          closed.push(handle)
-          panes.delete(handle)
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test never reads the close receipt.
-          return {} as never
+        parts: {
+          records: {
+            getTerminalPaneKey: (handle: string) => panes.get(handle) ?? null,
+            getTerminalHandleForPaneKey: (paneKey: string) =>
+              [...panes].find(([, pane]) => pane === paneKey)?.[0] ?? null
+          },
+          orchestration: { getExistingOrchestrationDb: () => db },
+          workers: setupTerminals,
+          tabClose: {
+            closeTerminal: async (handle: string) => {
+              closed.push(handle)
+              panes.delete(handle)
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test never reads the close receipt.
+              return {} as never
+            }
+          }
         }
       }
     }
@@ -198,12 +204,17 @@ describe('terminals bound to a worker', () => {
     const worker = startWorker(botChat)
     const { runtime, closed } = host(worker)
     const failing = {
-      ...runtime,
-      getTerminalPaneKey: (handle: string) => {
-        if (handle === worker.tab.terminalHandle) {
-          throw new Error('lookup failed')
+      parts: {
+        ...runtime.parts,
+        records: {
+          ...runtime.parts.records,
+          getTerminalPaneKey: (handle: string) => {
+            if (handle === worker.tab.terminalHandle) {
+              throw new Error('lookup failed')
+            }
+            return runtime.parts.records.getTerminalPaneKey(handle)
+          }
         }
-        return runtime.getTerminalPaneKey(handle)
       }
     }
     await expect(closeWorkerBoundTerminals(failing, db, worker.dispatchId)).resolves.toBeUndefined()
@@ -217,11 +228,16 @@ describe('terminals bound to a worker', () => {
     const { runtime, closed } = host(worker)
     await closeWorkerBoundTerminals(
       {
-        ...runtime,
-        getTerminalPaneKey: (handle) =>
-          handle === worker.tab.terminalHandle
-            ? 'tab_other:leaf-other'
-            : runtime.getTerminalPaneKey(handle)
+        parts: {
+          ...runtime.parts,
+          records: {
+            ...runtime.parts.records,
+            getTerminalPaneKey: (handle) =>
+              handle === worker.tab.terminalHandle
+                ? 'tab_other:leaf-other'
+                : runtime.parts.records.getTerminalPaneKey(handle)
+          }
+        }
       },
       db,
       worker.dispatchId

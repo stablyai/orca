@@ -2,6 +2,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { LegacyWorkerTerminalRecoveryPlan } from '../release/orchestration-legacy-worker-terminal-recovery'
+import type { WorkerTerminalHostInventory } from '../release/worker-terminal-process-liveness'
 import type { PtyControllerInventory } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { ResolvedWorktree } from '../../../workspaces/catalog/runtime-worktree-path-identity'
 
@@ -76,6 +77,10 @@ export type LegacyWorkerRecoveryPorts = {
     resolution: 'adopted' | 'exited'
   ) => void
   canRecoverPersistentLocalPtys: () => boolean
+  /** Null while a daemon that can't be listed may still run local terminals. */
+  listLocalForExitProof: () => Promise<WorkerTerminalHostInventory | null>
+  /** Proof that needs no listing, for a local terminal the listing can't vouch for. */
+  isLocalExitProven: (processIncarnation: string) => Promise<boolean>
   isTerminalProvenAbsent?: (candidate: LegacyWorkerRecoveryCandidate) => Promise<boolean>
   hasRequestedReleases: () => boolean
   reconcileRequestedReleases: () => Promise<unknown>

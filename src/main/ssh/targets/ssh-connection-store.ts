@@ -26,6 +26,8 @@ import {
   isRuntimeOwnedSshTarget,
   isManagedOrcadSshTarget
 } from './ssh-target-runtime-ownership'
+import { fingerprintRuntimeSshTarget } from '../runtime-access/runtime-ssh-target-fingerprint'
+import { forgetSshHostPlatformForEndpointEdit } from '../remote-host/ssh-host-platform-memo'
 
 // Reuse a snapshot while nothing it was built from changed, but re-resolve now and then: /etc/ssh_config and Match exec can change too.
 const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
@@ -129,14 +131,30 @@ export class SshConnectionStore {
       typeof updates.identityFile === 'string' && updates.identityFile.trim().length > 0
     const nextUpdates = {
       ...updates,
+      ...(changed('host') ? { hostPinned: true as const } : {}),
+      ...(changed('port') ? { portPinned: true as const } : {}),
       ...(resetsRuntime ? { remoteRuntimeResolution: undefined } : {}),
       ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {}),
       ...(changed('identityFile') ? { identityFiles: undefined } : {})
     }
-    const updated = this.store.parts.sshTargets.updateSshTarget(id, nextUpdates)
+    const updated = this.writeTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
       this.reclaimAlias(updated.configHost ?? updated.label)
+    }
+    return updated
+  }
+
+  private writeTarget(id: string, updates: Partial<Omit<SshTarget, 'id'>>): SshTarget | null {
+    const before = this.store.getSshTarget(id)
+    const updated = this.store.parts.sshTargets.updateSshTarget(id, updates)
+    // A new endpoint may be another machine; a failed re-probe must not keep the old OS.
+    if (
+      before &&
+      updated &&
+      fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated)
+    ) {
+      forgetSshHostPlatformForEndpointEdit(id)
     }
     return updated
   }
@@ -335,7 +353,7 @@ export class SshConnectionStore {
         if (!isDirty) {
           continue
         }
-        const updated = this.store.parts.sshTargets.updateSshTarget(existing.id, {
+        const updated = this.writeTarget(existing.id, {
           ...nextFields,
           source: 'ssh-config'
         })

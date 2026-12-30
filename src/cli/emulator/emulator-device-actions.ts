@@ -10,11 +10,10 @@ import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-f
 import { refuseForwardedShell } from '../slack/slack-action-files'
 import {
   EMULATOR_CAPTURE_CHUNK_BYTES,
-  type EmulatorCaptureChunk,
   type EmulatorCaptureHandle
-} from '../../shared/emulator/emulator-capture'
-import { parseEmulatorUrl } from '../../shared/emulator/emulator-url'
-import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+} from '#shared/emulator/emulator-capture'
+import { parseEmulatorUrl } from '#shared/emulator/emulator-url'
+import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 
 const EMULATOR_SCREENSHOT_TEMP_DIR = {
@@ -38,7 +37,7 @@ async function readCapture(
 ): Promise<Buffer> {
   const chunks: Buffer[] = []
   for (let offset = 0; offset < byteLength;) {
-    const { result } = await client.call<EmulatorCaptureChunk>('emulator.readCapture', {
+    const { result } = await client.call('emulator.readCapture', {
       captureId,
       offset,
       length: EMULATOR_CAPTURE_CHUNK_BYTES
@@ -82,7 +81,7 @@ export const EMULATOR_DEVICE_ACTION_HANDLERS: Record<string, CommandHandler> = {
     const out = getPresentNonBlankStringFlag(ctx.flags, 'out')
     const target = await getEmulatorCommandTarget(ctx.flags, ctx.cwd, ctx.client)
     await assertHostRunsAction(ctx, 'screenshot')
-    const res = await ctx.client.call<EmulatorCaptureHandle>('emulator.screenshot', target, {
+    const res = await ctx.client.call('emulator.screenshot', target, {
       timeoutMs: SCREENSHOT_TIMEOUT_MS
     })
     const bytes = await readCapture(ctx.client, res.result)

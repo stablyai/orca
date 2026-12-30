@@ -3,7 +3,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { Plugin, ViteDevServer } from 'vite'
 
-const SOURCES = ['src', 'addons', 'typings', 'css', 'variants']
+const SOURCES = ['src', 'addons', 'typings', 'css']
 const SETTLE_MS = 200
 const LIGATURES = /\/addon-ligatures\/lib\/addon-ligatures\.js(?:\?|$)/
 
@@ -67,6 +67,9 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
       })
     },
     configureServer(server) {
+      if (server.config.server.watch === null) {
+        return
+      }
       watchers = SOURCES.map((directory) =>
         watch(join(packageDir, directory), { recursive: true }, (_event, file) => {
           // The build writes `addons/*/lib`, which also reports the folders themselves.

@@ -1,10 +1,7 @@
 // A start takes the spawn lease of the list its workspace names, on the Home it runs in: a teammate's
 // own start is never refused by, nor wakes, the owner's sleep of the Home (worktree-terminal-sleep-key.ts).
 import { expect, it } from 'vitest'
-import {
-  clearHostQuitPending,
-  markHostQuitPending
-} from '../../../startup/quit/host-shutdown-state'
+import { clearHostQuitPending, markHostQuitPending } from '../../../host/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
 import { runPtySpawn } from './spawn-operation'
@@ -17,10 +14,14 @@ it('cannot steal a plain restore binding after the worktree lease yields', async
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restore is refused at the worktree lease boundary.
   const deps = {
     runtime: {
-      windowOwnership,
-      acquireWorktreeTerminalSpawn: async () => {
-        held = false
-        return () => {}
+      parts: {
+        window: { windowOwnership },
+        ptyHost: {
+          acquireWorktreeTerminalSpawn: async () => {
+            held = false
+            return () => {}
+          }
+        }
       }
     },
     getLocalPtyStartupPromise: () => undefined,
@@ -55,7 +56,18 @@ function freshSpawnState() {
   const windowOwnership = new WindowOwnershipService()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these starts stop before reaching the provider.
   const deps = {
-    runtime: { windowOwnership },
+    runtime: {
+      parts: {
+        window: { windowOwnership },
+        registry: { beginPtyRegistration: () => ({}), cancelPendingPtyRegistration: () => {} },
+        resume: {},
+        output: { getPtyOutputSequence: () => 0 },
+        ptyHost: {
+          acquireWorktreeTerminalSpawn: async () => () => {},
+          ptyExecutionContexts: { prepare: () => undefined }
+        }
+      }
+    },
     getLocalPtyStartupPromise: () => undefined,
     resolvePtySpawnStartupCwd: () => '/'
   } as unknown as PtyRuntimeControllerDeps

@@ -14,7 +14,7 @@ import {
   sectionEntries
 } from '../task-list/task-entries'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
-import { PROJECT_VIEW_DEFAULT_SORT, sortOptions } from '../task-list/mobile-tasks-options'
+import { sortOptions } from '../task-list/mobile-tasks-options'
 import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import {
   getRepoBadgeColor,
@@ -54,18 +54,12 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     createRepoId,
     createSource,
     createTeamId,
-    githubProjectAvailableSummaryFields,
-    githubProjectSortOverride,
-    githubProjectSummaryFields,
-    githubProjectTable,
-    githubProjectViews,
     githubRepoSlugCache,
     githubRepoSources,
     hostedRepos,
     items,
     jiraConnection,
     linearTeams,
-    pendingGitHubProjectViewSelection,
     provider,
     githubHasMorePages,
     githubPages,
@@ -79,8 +73,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     streamRows,
     taskSort,
     taskState,
-    tasksView,
-    workspaceRepos
+    tasksView
   } = model
   const createTargetOptions = useMemo<PickerOption<string>[]>(
     () =>
@@ -102,12 +95,12 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   )
   const selectedCreateRepo =
     createSource !== 'linear'
-      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? hostedRepos[0] ?? null)
+      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? null)
       : null
   const selectedCreateTeam =
     createSource !== 'linear'
       ? null
-      : (linearTeams.find((team) => team.id === createTeamId) ?? linearTeams[0] ?? null)
+      : (linearTeams.find((team) => team.id === createTeamId) ?? null)
   const selectedCreateTarget = selectedCreateRepo ?? selectedCreateTeam
   const selectedCreateTargetLabel =
     selectedCreateRepo?.displayName ??
@@ -167,18 +160,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       : effectiveRepoIds.size === 1 && selectedHostedRepos[0]
         ? selectedHostedRepos[0].displayName
         : repoCountLabel(effectiveRepoIds.size, t)
-  const workspaceRepoOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      workspaceRepos.map((repo) => ({
-        value: repo.id,
-        label: repo.displayName,
-        subtitle: getTaskRepoDetail(repo, repoHostLabels),
-        renderIcon: () => (
-          <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
-        )
-      })),
-    [repoHostLabels, workspaceRepos, styles]
-  )
   const displayedEntries = useMemo<TaskListEntry[]>(() => {
     if (tasksView === 'board') {
       return []
@@ -209,12 +190,15 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       const ordered = [...orderGitHubTasksByRepo(githubItems).flat(), ...newestFirst(others)]
       return projectEntries(ordered, (item) => taskProject(item, reposById))
     }
-    const github = orderGitHubTasks(githubItems, {
+    // A named item's age says nothing about how far the pages have reached.
+    const named = githubItems.filter((item) => item.source.namedBySearch)
+    const unnamed = githubItems.filter((item) => !item.source.namedBySearch)
+    const github = orderGitHubTasks(unnamed, {
       lastPage: githubPages.at(-1) ?? [],
       perRepoLimit: githubPerRepoLimit,
       more: githubHasMorePages
     })
-    return itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
+    return itemEntries([...named, ...mergeWithGitHub(github, others, githubHasMorePages)])
   }, [
     githubHasMorePages,
     githubPages,
@@ -231,61 +215,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const sortLabel =
     sortOptions(t).find((option) => option.value === taskSort)?.label ??
     t('tasks.options.newest', 'Newest')
-  const githubProjectFields = githubProjectTable?.selectedView.fields ?? []
-  const githubProjectViewSort = githubProjectTable?.selectedView.sortByFields?.[0] ?? null
-  const githubProjectFieldsLabel =
-    githubProjectAvailableSummaryFields.length > 0
-      ? t('tasks.pickerProjection.selectedFields', '{{selected}}/{{total}} fields', {
-          selected: githubProjectSummaryFields.length,
-          total: githubProjectAvailableSummaryFields.length
-        })
-      : t('tasks.pickerProjection.fields', 'Fields')
-  const githubProjectSortOptions = useMemo<PickerOption<string>[]>(
-    () => [
-      {
-        value: PROJECT_VIEW_DEFAULT_SORT,
-        label: t('tasks.pickerProjection.viewOrder', 'View order'),
-        subtitle: githubProjectViewSort
-          ? githubProjectViewSort.direction === 'DESC'
-            ? t('tasks.pickerProjection.usesFieldDescending', 'Uses {{field}} desc', {
-                field: githubProjectViewSort.field.name
-              })
-            : t('tasks.pickerProjection.usesFieldAscending', 'Uses {{field}} asc', {
-                field: githubProjectViewSort.field.name
-              })
-          : t('tasks.pickerProjection.usesGitHubRankOrder', 'Uses GitHub rank order')
-      },
-      ...githubProjectFields.map((field) => {
-        const active = githubProjectSortOverride?.fieldId === field.id
-        return {
-          value: field.id,
-          label: field.name,
-          subtitle: active
-            ? githubProjectSortOverride.direction === 'DESC'
-              ? t(
-                  'tasks.pickerProjection.currentlyDescending',
-                  'Currently desc · tap for ascending'
-                )
-              : t('tasks.pickerProjection.currentlyAscending', 'Currently asc · tap for descending')
-            : t('tasks.pickerProjection.sortAscending', 'Sort ascending')
-        }
-      })
-    ],
-    [githubProjectFields, githubProjectSortOverride, githubProjectViewSort, t]
-  )
-  const githubProjectViewOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      (pendingGitHubProjectViewSelection?.views ?? githubProjectViews).map((view) => ({
-        value: view.id,
-        label: view.name,
-        subtitle:
-          view.layout === 'TABLE_LAYOUT'
-            ? t('tasks.pickerProjection.viewNumber', 'View #{{number}}', { number: view.number })
-            : t('tasks.pickerProjection.unsupportedLayout', 'Unsupported layout on mobile'),
-        disabled: view.layout !== 'TABLE_LAYOUT'
-      })),
-    [githubProjectViews, pendingGitHubProjectViewSelection, t]
-  )
   return {
     ...model,
     colorScheme,
@@ -301,14 +230,8 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubIssueSourceRows,
     githubIssueSourceLabel,
     repoPickerLabel,
-    workspaceRepoOptions,
     displayedEntries,
-    sortLabel,
-    githubProjectFields,
-    githubProjectViewSort,
-    githubProjectFieldsLabel,
-    githubProjectSortOptions,
-    githubProjectViewOptions
+    sortLabel
   }
 }
 

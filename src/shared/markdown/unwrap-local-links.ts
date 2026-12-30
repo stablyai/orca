@@ -2,14 +2,14 @@
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
-import { fileLinkFragmentIndex } from '../file-links/file-link-location'
+import { fileLinkFragmentIndex, parseFileLinkLocation } from '../file-links/file-link-location'
 import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
 const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
-const FILE_SCHEME_RE = /^file:(?:\/\/(?:localhost)?)?/i
+const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(?!\/)))/i
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
-const FILE_AUTOLINK_RE = /<(file:\/\/[^\s<>]+)>/gi
+const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {
@@ -69,7 +69,11 @@ function isPathLikeLabel(label: string, target: string): boolean {
   }
   const normalizedLabel = canonicalizeWindowsDrive(normalizePath(trimmed))
   const normalizedTarget = canonicalizeWindowsDrive(normalizePath(target))
-  return normalizedLabel.includes('/') && normalizedLabel === normalizedTarget
+  return (
+    normalizedLabel.includes('/') &&
+    (normalizedLabel === normalizedTarget ||
+      normalizedLabel === parseFileLinkLocation(normalizedTarget)?.pathText)
+  )
 }
 
 /** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */
@@ -117,7 +121,7 @@ function unwrapOutsideFences(segment: string): string {
         const restoredLabel = restore(label)
         return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
       },
-      { includeImages: true, allowEmptyLabel: true }
+      { includeImages: true, allowEmptyLabel: true, allowSpacedFileDestinations: true }
     )
     if (next === text) {
       break
@@ -128,9 +132,9 @@ function unwrapOutsideFences(segment: string): string {
   return restore(text)
 }
 
-/** Unwraps non-web Markdown links and `<file://...>` autolinks outside fenced code blocks and code spans. */
+/** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
 export function unwrapLocalLinks(markdown: string): string {
-  if (!markdown.includes('](') && !/file:\/\//i.test(markdown)) {
+  if (!markdown.includes('](') && !/file:\/\/|sandbox:\//i.test(markdown)) {
     return markdown
   }
   const ranges = getMarkdownFenceRanges(markdown)

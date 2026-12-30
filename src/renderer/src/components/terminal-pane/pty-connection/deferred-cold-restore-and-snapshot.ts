@@ -206,13 +206,12 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
       ptyId: session.transport.getPtyId(),
       generation: (session.replayPayloadGeneration += 1),
       streamGeneration,
+      restoreRequest: session.hiddenRestore.snapshotRequest,
       ...(meta.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
-      ...(meta.kittyKeyboardFlags !== undefined && meta.snapshotSeq !== undefined
-        ? {
-            kittyKeyboardFlags: meta.kittyKeyboardFlags,
-            snapshotSeq: meta.snapshotSeq
-          }
+      ...(meta.kittyKeyboardFlags !== undefined
+        ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }
         : {}),
+      ...(meta.snapshotSeq !== undefined ? { snapshotSeq: meta.snapshotSeq } : {}),
       ...(meta.terminalOwner ? { terminalOwner: meta.terminalOwner } : {}),
       ...(meta.lastTitle !== undefined ? { lastTitle: meta.lastTitle } : {}),
       ...(meta.alternateScreen !== undefined ? { alternateScreen: meta.alternateScreen } : {}),
@@ -235,8 +234,4 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
   )
   session.hiddenStartupRendererQueryPending = ''
   session.hiddenRendererStateDirty = false
-  session.rendererOrderedPtyId = null
-  session.rendererOrderedSeq = null
-  session.rendererChannelSeqPtyId = null
-  session.rendererChannelSeq = null
 }

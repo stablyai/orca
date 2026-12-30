@@ -6,8 +6,9 @@
  *  A call a Code Mode script makes (2.1.332) records no hook decision, and its deny message reads
  *  `Permission denied for <tool>: <message>`. */
 import { readClaudeTranscriptTailText } from '../../../../claude/transcripts/claude-transcript-tail-text'
-import type { WorkerApprovalOutcome } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalOutcome } from '#shared/orchestration/approvals/worker-approval-payload'
 import { isRecord } from '#shared/validation/record'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 export type ClaudeToolResult = { isError: boolean; text: string }
 /** What the transcript holds for one call so far: the hook decision Claude took, then its result. */
@@ -37,19 +38,11 @@ export async function readClaudeToolRecord(
   }
   const record: ClaudeToolRecord = { hookDecision: null, result: null }
   for (const line of text.split('\n')) {
-    const entry = line.includes(toolUseId) ? parseLine(line) : null
+    const entry = line.includes(toolUseId) ? parseJsonOrNull(line) : null
     record.hookDecision ??= hookDecisionIn(entry, toolUseId)
     record.result ??= toolResultIn(entry, toolUseId)
   }
   return record.hookDecision || record.result ? record : null
-}
-
-function parseLine(line: string): unknown {
-  try {
-    return JSON.parse(line)
-  } catch {
-    return null
-  }
 }
 
 /** `{type: 'attachment', attachment: {type: 'hook_permission_decision', decision, toolUseID}}`. */

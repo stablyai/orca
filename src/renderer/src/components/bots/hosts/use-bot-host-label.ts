@@ -19,8 +19,8 @@ import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNull = (): null => null
 
 /**

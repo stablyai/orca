@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Keep error listeners past transfer settlement: late ssh2 STATUS callbacks emit synchronously from the socket parser, and an unhandled error kills main (#15479). Session-level protection does not cover stream emitters. */
 

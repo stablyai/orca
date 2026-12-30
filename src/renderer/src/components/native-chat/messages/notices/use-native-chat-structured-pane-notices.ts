@@ -2,10 +2,16 @@ import type { AgentSessionAccountKind } from '../../../../../../shared/agent-ses
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   readWslHostChatOfferForLaunch,
   useWslHostChatOfferSettingUp
 } from '@/lib/agent-session/launch/structured-chat-wsl-host-offer'
+import {
+  chatRefusedForWslFolder,
+  movedProjectChatAction,
+  readMovedProjectChat
+} from '@/lib/agent-session/launch/structured-chat-moved-project'
 import { useNativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import {
   nativeChatAgySignedOutBeforeSend,
@@ -160,6 +166,18 @@ export function useNativeChatStructuredPaneNotices({
     useShallow((s) => readWslHostChatOfferForLaunch(s, provisionalLaunch, ownerWorktreeId))
   )
   const wslHostOfferSettingUp = useWslHostChatOfferSettingUp(wslHostOffer?.distro)
+  const movedChat = useAppStoreFieldsWhen(
+    chatRefusedForWslFolder(provisionalLaunch, props.target.kind === 'local'),
+    [
+      'wslMovedProjects',
+      'runtimeEnvironments',
+      'worktreesByRepo',
+      'folderWorkspaces',
+      'projectGroups'
+    ],
+    useShallow((s) => readMovedProjectChat(s, ownerWorktreeId)),
+    null
+  )
   // While Install shows, it says what to do; a start failure's "send again" or Retry can't help.
   const notices = structuredSessionNotices(
     {
@@ -179,7 +197,11 @@ export function useNativeChatStructuredPaneNotices({
       availability,
       hostPermission: hostSendGate.notice,
       wslHostOffer,
-      wslHostOfferSettingUp
+      wslHostOfferSettingUp,
+      movedProject: movedChat && {
+        chat: movedChat,
+        action: movedProjectChatAction(movedChat, props, t)
+      }
     },
     t
   )
@@ -192,6 +214,10 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  const rowSetup = useMemo(() => ({ ...setup, signInInComposer }), [setup, signInInComposer])
+  const backgroundWork = controller.backgroundTasks.holdsWork
+  const rowSetup = useMemo(
+    () => ({ ...setup, signInInComposer, backgroundWork }),
+    [setup, signInInComposer, backgroundWork]
+  )
   return { setup: rowSetup, notices: shown }
 }

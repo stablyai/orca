@@ -8,6 +8,7 @@ import type {
   StructuredAgentSessionAdapterStop
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { answerClaudePrompt, cancelClaudeTurn } from '../turns/claude-structured-control-actions'
+import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { leaveClaudePlanModeOnApproval } from '../permissions/claude-plan-approval-mode'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import { buildClaudePromptReply, claudePromptDismissal } from './claude-structured-prompt-replies'
@@ -160,6 +161,9 @@ export async function answerClaudeStructuredPrompt(input: {
   try {
     const reply = prepareClaudePromptReply(claim.found.prompt, request.response)
     await request.commit()
+    if (request.response.kind === 'answers') {
+      await grantClaudeAttachmentFolders(session, { sessionId: request.sessionId })
+    }
     if (
       sessions.get(request.sessionId) !== session ||
       session.fence !== request.fence ||

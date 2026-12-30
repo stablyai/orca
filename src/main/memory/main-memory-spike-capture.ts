@@ -1,5 +1,5 @@
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
-import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import { drainActiveSinkAsync, hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { readWorkerThreadMemoryData } from '../worker-threads/worker-thread-diagnostics'
 import { MAIN_ALLOCATION_SAMPLING_ENV, sampleMainAllocations } from './main-allocation-sampler'

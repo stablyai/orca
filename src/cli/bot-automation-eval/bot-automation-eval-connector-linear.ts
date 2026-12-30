@@ -1,6 +1,6 @@
 // The stand-in's Linear writes as connector actions: a set on an issue and a post with a title making
 // one, kept in the run (EvalHostState.linearRun) so later reads and searches show them.
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import { hasLinear, type PlaceView } from './bot-automation-eval-connector-places'
 import type { EvalHostState } from './bot-automation-eval-host'
 import { linearIssue, linearTeam } from './bot-automation-eval-linear'

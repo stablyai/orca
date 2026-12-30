@@ -1,6 +1,6 @@
 import { type BigIntStats, type Dirent, readdirSync, rmdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
 import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'

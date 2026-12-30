@@ -1,3 +1,4 @@
+import { UsageLimitTarget } from './structured-agent-session-usage-limit-target'
 import {
   cutRefForMovedCheck,
   followMove
@@ -6,6 +7,7 @@ import type { UsageLimitSweepDeps } from './structured-agent-session-host-backgr
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
+  atQuota,
   attemptIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -38,7 +40,7 @@ export type UsageLimitContinueSendCut = HostUsageLimitCut & {
 }
 /** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
  *  and goes never clears an unconfirmed send. */
-export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number }
+export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number; targeted?: true }
 
 async function deferUnchangedCut(
   deps: UsageLimitContinueDeps,
@@ -120,7 +122,30 @@ export async function sendUsageLimitContinue(args: {
   }
   let supersededGate: HeldReason = 'send_refused'
   try {
+    const record = holds.movesAccount(id, cut) ? deps.host.store.getRecord(id) : undefined
+    const provider = record?.provider
+    const supported = provider === 'claude' || provider === 'codex'
+    const choice =
+      record && supported ? deps.moveTarget?.({ record, provider, cut, binding }) : undefined
+    const targetAccount = choice?.kind === 'move' ? new UsageLimitTarget(choice.target) : undefined
+    if (choice?.kind === 'wait' || (targetAccount && !targetAccount.current())) {
+      supersededGate = 'binding'
+      throw new RestartContinuationSupersededError()
+    }
+    // Delivery retires the spent child before dispatch. Recheck after the asynchronous admission gates.
+    const stopsBackgroundCommands = (current: HostUsageLimitCut) =>
+      (current.retryStoppedCommands === true &&
+        (!deps.hasLiveAgent?.(id) ||
+          (current.fence !== undefined &&
+            launchFence !== undefined &&
+            launchFence > current.fence))) ||
+      (supported &&
+        atQuota(current) &&
+        holds.movesAccount(id, current) &&
+        deps.hasRunningCommands?.(id) === true)
+    const stopsCommands = stopsBackgroundCommands(cut)
     const mutation = await usageLimitContinueMutation({
+      stopsCommands,
       sessionId: id,
       cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
       at,
@@ -128,6 +153,7 @@ export async function sendUsageLimitContinue(args: {
     })
     const result = await deps.send({
       ...mutation,
+      ...(targetAccount ? { targetAccount } : {}),
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
         const read = await cold.read(id)
@@ -139,16 +165,22 @@ export async function sendUsageLimitContinue(args: {
               ? 'not_eligible'
               : (await holds.moveBlocked(id, current))
                 ? 'queue_or_busy'
-                : !holds.bindingHolds(id, deps.host, binding)
+                : !holds.bindingHolds(id, deps.host, binding) ||
+                    (targetAccount &&
+                      (!holds.movesAccount(id, current) || !targetAccount.current()))
                   ? 'binding'
                   : check(current)
-        if (gate !== 'ready') {
-          supersededGate = gate
+        if (gate !== 'ready' || !current || stopsCommands !== stopsBackgroundCommands(current)) {
+          supersededGate = gate === 'ready' ? 'queue_or_busy' : gate
           throw new RestartContinuationSupersededError()
         }
       }
     })
     if (result.ok) {
+      // Only a proven stale refusal can reopen this cut after acceptance.
+      if (targetAccount) {
+        attempts.set(id, { ...attempt, targeted: true })
+      }
       reportGate('sent')
       onAccepted?.()
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
@@ -228,7 +260,7 @@ export async function sendDueUsageLimitContinues<
   T extends { id: string; at: number; cut: { resetsAt: number } }
 >(args: {
   due: T[]
-  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
+  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'distroAsleep' | 'now'>
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
   onDeferred?: (entry: T, reason: 'queue_or_busy') => void
@@ -250,6 +282,11 @@ export async function sendDueUsageLimitContinues<
   let sent = 0
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+      onDeferred?.(next, 'queue_or_busy')
+      continue
+    }
+    // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
+    if (await deps.distroAsleep?.(next.id)) {
       onDeferred?.(next, 'queue_or_busy')
       continue
     }

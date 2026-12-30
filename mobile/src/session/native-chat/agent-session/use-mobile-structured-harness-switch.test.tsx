@@ -57,6 +57,7 @@ describe('useMobileStructuredHarnessSwitch', () => {
 
   function Harness(props: HookProps) {
     current = useMobileStructuredHarnessSwitch({
+      client: null,
       sessionKey: props.sessionKey ?? 'session-key-1',
       sessionId: props.sessionId ?? 'session-1',
       composerScopeKey: DRAFT_SCOPE,
@@ -65,7 +66,8 @@ describe('useMobileStructuredHarnessSwitch', () => {
       connected: props.connected ?? true,
       hostSupport: props.hostSupport === undefined ? V1_HOST : props.hostSupport,
       stagedTargetSelection: props.stagedTargetSelection,
-      mutate: props.mutate ?? noopMutate
+      mutate: props.mutate ?? noopMutate,
+      onSendError: () => {}
     })
     return null
   }

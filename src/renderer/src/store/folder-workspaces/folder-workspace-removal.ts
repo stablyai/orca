@@ -6,6 +6,12 @@ import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceDeleteOptions } from '../repos/repo-state'
 import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations'
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import {
+  flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
+  noticeRemovedUnsavedFiles
+} from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -15,14 +21,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { FolderWorkspaceDeleteResult } from '#shared/rpc-contract/projects/project-rpc-results'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
+} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  isArchiveHookRemovalError,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
+  isArchiveHookRemovalError
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
@@ -68,6 +77,7 @@ export function createFolderWorkspaceDeleteAction(
     const chatDraftKeys = chatDrafts.captureWorkspaceChatDraftKeys(state, [
       { workspaceId: workspaceKey, executionHostId: ownerHostId }
     ])
+    const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
     try {
       // Why no Archive prompt for a bot: its host RPC owns the removal and runs no Archive script.
       const removalOutcome = options?.remove
@@ -111,6 +121,15 @@ export function createFolderWorkspaceDeleteAction(
           ownerHostId === LOCAL_EXECUTION_HOST_ID
             ? null
             : wslMovedFolderChatSession(get(), workspaceKey)
+        if (options?.confirmedDiscards) {
+          const purged = [{ id: workspaceKey, hostId: ownerHostId }]
+          flushPurgedWorkspaceEdits(get(), purged)
+          noticeRemovedUnsavedFiles(
+            get(),
+            worktreePurgeClosedFileIds(get(), purged),
+            options.confirmedDiscards
+          )
+        }
         get().purgeWorktreeTerminalState([workspaceKey])
         if (keptChats) {
           const keys = [workspaceKey]
@@ -170,6 +189,8 @@ export function createFolderWorkspaceDeleteAction(
         })
       }
       return false
+    } finally {
+      releaseDiscards()
     }
   }
 }
@@ -195,12 +216,6 @@ function checkUnsupportedHostSharedArchiveScript(
     })
   inFlightUnsupportedSharedArchiveChecks.set(key, probe)
   return probe
-}
-
-type FolderDeleteReply = {
-  deleted: boolean
-  archiveHookOverride?: ArchiveHookOverride
-  archiveHookSkipped?: ArchiveHookSkipped
 }
 
 type FolderWorkspaceOwnerRemovalOutcome = {
@@ -234,8 +249,25 @@ async function deleteFolderWorkspaceOnOwner(
     ? await ensureHooksApproved(get, owner!.id, 'archive', ownerHostId)
     : { decision: 'skip' }
   const runHooks = supported && archiveApproval.decision === 'run'
+  const thread = options?.threadDelete
+  const proof =
+    thread && target.kind === 'environment'
+      ? await runtimeEnvironmentCapabilityProof(
+          target.environmentId,
+          FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+          undefined,
+          { wake: true }
+        )
+      : null
+  if (
+    thread &&
+    ((proof && (!proof.supported || (await thread.blocked()))) || !thread.stillValid())
+  ) {
+    return { deleted: false }
+  }
   const request = {
     folderWorkspaceId,
+    ...(thread ? { requireUniqueId: true as const } : {}),
     ...(supported
       ? {
           runHooks,
@@ -244,13 +276,33 @@ async function deleteFolderWorkspaceOnOwner(
       : {})
   }
   const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
+  const markDeleting = () =>
+    get().markWorktreesDeleting([
+      { id: folderWorkspaceKey(folderWorkspaceId), hostId: ownerHostId }
+    ])
+  if (thread && target.kind === 'local') {
+    markDeleting()
+  }
   const rawReply =
     target.kind === 'local'
       ? await window.api.folderWorkspaces.delete(request)
-      : await callRuntimeRpc<FolderDeleteReply>(target, 'folderWorkspace.delete', request, {
+      : await callRuntimeRpc(target, 'folderWorkspace.delete', request, {
+          ...(proof && thread
+            ? {
+                expectedEnvironmentRuntimeId: proof.runtimeId,
+                expectedEnvironmentPairingRevision: proof.pairingRevision,
+                beforeSend: () => {
+                  if (!thread.stillValid()) {
+                    throw new Error('Thread deletion target changed')
+                  }
+                  markDeleting()
+                }
+              }
+            : {}),
           timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
         })
-  const reply: FolderDeleteReply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
+  const reply: FolderWorkspaceDeleteResult =
+    typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
   const needsDeferredUnsupportedSharedCheck =
     reply.deleted &&
     !supported &&

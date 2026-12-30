@@ -5,8 +5,8 @@ import {
 } from '../submissions/journal-submission-fold'
 import { outcomeFormat3Card } from '../outcomes/journal-outcome-format-3'
 import { z } from 'zod'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalOutcomeSource } from '../outcomes/journal-outcome-format'
 import { decodeJournalOutcome } from '../outcomes/journal-outcome-codec'
 
@@ -23,7 +23,7 @@ import {
 } from '../outcomes/journal-outcome-format-1'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 /** First is evidence only when the item's original admission and its metadata agree. */
 export function readHistoricalAdmissionSources(

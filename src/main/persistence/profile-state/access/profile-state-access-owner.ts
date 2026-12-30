@@ -10,14 +10,11 @@ import {
   unlinkSync,
   writeFileSync
 } from 'node:fs'
-import { hostname } from 'node:os'
+import { hostname, uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ProfileStateAccessError } from './profile-state-access-error'
-import {
-  bestEffortFsyncDirectorySync,
-  fsyncFileSync
-} from '../../../../shared/secure-storage/secure-file'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { bestEffortFsyncDirectorySync, fsyncFileSync } from '#shared/secure-storage/secure-file'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
@@ -29,7 +26,7 @@ import {
   profileStateAccessProcessIdentity,
   profileStateAccessWrittenThisBoot
 } from './profile-state-access-identity'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 export type ProfileStateAccessPaths = ReturnType<typeof profileStateAccessPaths>
 
@@ -138,6 +135,22 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   const win32 = process.platform === 'win32'
   const host = hostname()
   const sameHost = win32 ? owner.host.toLowerCase() === host.toLowerCase() : owner.host === host
+  // macOS changes its own host name, so its hardware UUID identifies it.
+  const renamedMac = process.platform === 'darwin' && !sameHost
+  if (
+    (sameHost || renamedMac) &&
+    owner.platform === process.platform &&
+    sameMachine &&
+    owner.bootIdentity &&
+    currentBoot &&
+    !sameBoot
+  ) {
+    // Clones repeat the machine identity; only a record older than this boot is this machine's.
+    return !profileStateAccessWrittenThisBoot(
+      path,
+      renamedMac ? Date.now() - uptime() * 1000 : undefined
+    )
+  }
   // Windows has no boot UUID to verify a renamed host.
   if (
     (!sameHost && (win32 || !sameBoot)) ||
@@ -145,10 +158,6 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
     (!sameBoot && owner.machineIdentity && currentMachine && !sameMachine)
   ) {
     return false
-  }
-  if (sameHost && sameMachine && owner.bootIdentity && currentBoot && !sameBoot) {
-    // Clones repeat machine-id and hostname; only a record older than this boot is this machine's.
-    return !profileStateAccessWrittenThisBoot(path)
   }
   // Windows/WSL and Linux PID namespaces cannot establish each other's process absence.
   if (

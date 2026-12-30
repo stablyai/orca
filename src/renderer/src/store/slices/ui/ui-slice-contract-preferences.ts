@@ -128,6 +128,8 @@ export type UISlicePreferences = {
   setAgentsReadFilter: (v: ThreadReadFilter) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
+  agentsCollapsedGroups: ReadonlySet<string>
+  toggleAgentsCollapsedGroup: (key: string) => void
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
@@ -155,8 +157,14 @@ export type UISlicePreferences = {
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
   sidebarThreadsHeight: number | null
+  /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
+  sidebarThreadsSizedWithoutProjects: boolean
   /** One write for both: each write echoes every saved height back, so two would undo each other. */
-  setSidebarSectionHeights: (heights: { bots?: number | null; threads?: number | null }) => void
+  setSidebarSectionHeights: (heights: {
+    bots?: number | null
+    threads?: number | null
+    threadsSizedWithoutProjects?: boolean
+  }) => void
   sidebarProjectsFirst: boolean
   sidebarThreadsPosition: number
   swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void

@@ -30,6 +30,8 @@ export type WorktreeCardProps = {
   revealHighlightTone?: 'default' | 'ai'
   selectedWorktrees?: readonly Worktree[]
   hideRepoBadge?: boolean
+  /** The project header above shows its offline WSL mark, so the card leaves it out. */
+  offlineMarkInHeader?: boolean
   hostContextLabel?: string
   pinnedFolderGroupName?: string
   /** Reuse the normal project badge for a nested child owned by another repo. */
@@ -66,7 +68,7 @@ export type WorktreeCardProps = {
     event: React.MouseEvent<HTMLElement>,
     worktree: Worktree
   ) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: WorkspaceStatus) => void
   onCardDragStart?: (
     event: React.DragEvent<HTMLDivElement>,
     worktreeId: string,

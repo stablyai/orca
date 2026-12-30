@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
 import type { TextInsertionRoute } from './guest-direct-key-input'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Replay DOM.focus before insertion so pipelined inserts use the resolved element. */
 export class CdpDomFocusReplay {

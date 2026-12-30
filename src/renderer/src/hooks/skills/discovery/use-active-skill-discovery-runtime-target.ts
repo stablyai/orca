@@ -25,11 +25,17 @@ export function useActiveSkillDiscoveryRuntimeTarget(enabled = true): RuntimeCli
     },
     undefined
   )
-  return useMemo(
-    () =>
-      ownerKey === undefined ? null : runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey)),
-    [ownerKey]
-  )
+  return useMemo(() => (ownerKey === undefined ? null : targetForOwnerKey(ownerKey)), [ownerKey])
+}
+
+const targetsByOwnerKey = new Map<string | null, RuntimeClientTarget>()
+
+/** One object per host and pairing, so switching away and back compares equal. */
+function targetForOwnerKey(ownerKey: string | null): RuntimeClientTarget {
+  const target =
+    targetsByOwnerKey.get(ownerKey) ?? runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey))
+  targetsByOwnerKey.set(ownerKey, target)
+  return target
 }
 
 // Include pairing revision: a same-ID new peer owns different disk and needs a fresh discovery target.

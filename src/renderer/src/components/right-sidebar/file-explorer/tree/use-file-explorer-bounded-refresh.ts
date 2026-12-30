@@ -25,7 +25,7 @@ export function useFileExplorerBoundedRefresh({
   worktreePath: string | null
   dirCacheRef: RefObject<Record<string, DirCache>>
   loadingDirPathsRef: RefObject<ReadonlySet<string>>
-  staleDirsRef: RefObject<Set<string>>
+  staleDirsRef: RefObject<Map<string, symbol>>
   refreshGenerationRef: RefObject<number>
   dirLoadTracker: FileExplorerDirLoadTracker
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
@@ -37,8 +37,9 @@ export function useFileExplorerBoundedRefresh({
       worktreeRoot: string,
       refreshGeneration: number,
       options?: { canStartRead?: () => boolean; startAfter?: Promise<unknown> }
-    ) =>
-      refreshFileExplorerExpandedDirs({
+    ) => {
+      const marksAtRead = new Map<string, symbol | undefined>()
+      return refreshFileExplorerExpandedDirs({
         dirs: dirPaths.map((dirPath) => ({
           dirPath,
           depth: fileExplorerDirDepth(worktreeRoot, dirPath)
@@ -47,23 +48,29 @@ export function useFileExplorerBoundedRefresh({
         dirLoadTracker,
         setDirCache,
         updateLoadingDirPaths,
-        readDirectory: (dirPath) =>
-          readFileExplorerDirectory(activeWorktreeId, worktreeRoot, dirPath, {
+        readDirectory: (dirPath) => {
+          marksAtRead.set(dirPath, staleDirsRef.current.get(dirPath))
+          return readFileExplorerDirectory(activeWorktreeId, worktreeRoot, dirPath, {
             paged: dirCacheRef.current[dirPath]?.paged,
             minEntries: dirCacheRef.current[dirPath]?.children.length,
             ...(canFollowFolderLink(dirCacheRef.current, dirPath, false) ? FOLLOW_LINK : {})
-          }),
+          })
+        },
         maxConcurrentReads: fileExplorerRefreshConcurrency(
           getFileExplorerOperationOwner(activeWorktreeId)
         ),
         onDirCommitted: (dirPath) => {
           // An older expanded read must not clear a newer collapsed-directory stale mark.
-          if (refreshGenerationRef.current === refreshGeneration) {
+          if (
+            refreshGenerationRef.current === refreshGeneration &&
+            staleDirsRef.current.get(dirPath) === marksAtRead.get(dirPath)
+          ) {
             staleDirsRef.current.delete(dirPath)
           }
         },
         ...options
-      }),
+      })
+    },
     [
       activeWorktreeId,
       dirCacheRef,
@@ -73,6 +80,17 @@ export function useFileExplorerBoundedRefresh({
       staleDirsRef,
       updateLoadingDirPaths
     ]
+  )
+
+  const refreshDirGroup: UseFileExplorerTreeResult['refreshDirGroup'] = useCallback(
+    async (dirPaths, canStartRead) => {
+      if (worktreePath) {
+        await refreshDirsBounded(dirPaths, worktreePath, refreshGenerationRef.current, {
+          canStartRead
+        })
+      }
+    },
+    [refreshDirsBounded, refreshGenerationRef, worktreePath]
   )
 
   const refreshReopenedDirs: UseFileExplorerTreeResult['refreshReopenedDirs'] = useCallback(
@@ -87,5 +105,5 @@ export function useFileExplorerBoundedRefresh({
     [loadingDirPathsRef, refreshDirsBounded, refreshGenerationRef, staleDirsRef, worktreePath]
   )
 
-  return { refreshDirsBounded, refreshReopenedDirs }
+  return { refreshDirsBounded, refreshDirGroup, refreshReopenedDirs }
 }

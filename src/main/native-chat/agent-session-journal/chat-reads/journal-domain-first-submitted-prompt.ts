@@ -1,5 +1,5 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { firstStructuredAgentSessionPrompt } from '../../../../shared/agent-session/requests/structured-agent-session-first-prompt'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { firstStructuredAgentSessionPrompt } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
 import type { JournalSqlScope } from './journal-sql-scope'
 
 export type JournalFirstSubmittedPrompt =
@@ -99,9 +99,10 @@ export function readJournalDomainFirstSubmittedPrompt(
         itemId
       )) {
         const examined = scope.examined(match)
-        const prompt = firstStructuredAgentSessionPrompt([
-          scope.decode<AgentJournalRenderItem>(examined.payload_json)
-        ])
+        const prompt = firstStructuredAgentSessionPrompt(
+          [scope.decode<AgentJournalRenderItem>(examined.payload_json)],
+          'submission'
+        )
         if (!prompt) {
           continue
         }

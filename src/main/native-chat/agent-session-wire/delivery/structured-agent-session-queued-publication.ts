@@ -17,18 +17,22 @@ import {
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
+import { isUnpickedAgentMail } from './structured-agent-session-queued-send-pick'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import {
-  queuePauseUsageLimitCut,
-  visibleQueuePauseOverUsageLimit
+  markLimitHeld,
+  pauseOverUsageLimit,
+  queuePauseUsageLimitCut
 } from './structured-agent-session-queued-gate'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
+import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,10 +54,29 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | null
 >
 
+type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+  /** Whether clients show the chat's background work as running. */
+  isMonitoring?: (sessionId: string) => boolean
+} & Pick<StructuredAgentSessionHostDeps, 'hasOpenDispatch' | 'isProviderSwitchReleased'>
+
+/** An open worker task holds a card picked for another agent. Shown background work keeps it next, so clients name that wait. */
+function openTaskHoldsSwitch(
+  host: QueueSendGateHost,
+  record: AgentSessionRecord | null,
+  card: QueuedMessageRow
+): boolean {
+  return (
+    record !== null &&
+    structuredAgentSessionSendSwitchesAgent(card.targetSelection?.agent, record.provider) &&
+    (host.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+    host.hasOpenDispatch?.(record) === true &&
+    host.isMonitoring?.(record.sessionId) !== true
+  )
+}
+
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: QueueSendGateHost,
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -78,12 +101,14 @@ export function structuredQueueSendGate(
     if ('failure' in answer.queue) {
       throw restoreJournalSqlFailure(answer.queue.failure)
     }
+    const record = host.store.getRecord(sessionId)
+    const { card } = answer.queue
     return {
-      record: host.store.getRecord(sessionId),
+      record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: answer.queue.card
+      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
     }
   }
 }
@@ -92,7 +117,7 @@ export function structuredQueueSendGate(
 function computePublishedQueuedMessages(
   rows: readonly QueuedMessageRow[],
   pauses: readonly DerivedQueuePause[],
-  publishTargetAgent: boolean
+  picksApply: boolean
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
   for (const row of rows) {
@@ -129,9 +154,10 @@ function computePublishedQueuedMessages(
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
       ...(returnedRejection ? { returnedRejection } : {}),
       ...(steers ? { steers: true as const } : {}),
-      ...(publishTargetAgent && row.targetSelection
-        ? { targetAgent: row.targetSelection.agent }
-        : {})
+      ...(picksApply && row.state === 'waiting' && !row.body.command && isUnpickedAgentMail(row)
+        ? { unpickedAgentMail: true as const }
+        : {}),
+      ...(picksApply && row.targetSelection ? { targetAgent: row.targetSelection.agent } : {})
     })
   }
   return published
@@ -267,13 +293,12 @@ export async function readQueuePublication(
     }
     const { state, record } = input
     // Nothing is awaited from the gate to the publish, so the answer cannot go stale between them.
-    const resumable = visibleQueuePauseOverUsageLimit(limitCut, pauses, cardRows, record)
-    const sending = state.owedSendingSubmissions
+    const { pause: resumable, limitOnly } = pauseOverUsageLimit(limitCut, pauses, cardRows, record)
     const pause =
       resumable &&
       !queuePauseLiftOnItsWay(
         resumable,
-        sending,
+        state.owedSendingSubmissions,
         // Only the person's send lifts a Stop or restart hold; pending mail cannot hide the bar.
         (submission) =>
           resumable.reason === 'failed' || journalSubmissionIsPersonal(personal, submission)
@@ -281,10 +306,11 @@ export async function readQueuePublication(
         ? resumable
         : null
     const working = input.work.activeTurnId() !== null || state.owedEnteredSubmissions.length > 0
-    const queuePause =
+    const shown =
       pause && pause.reason !== 'cleared' && (pause.reason !== 'failed' || !working)
         ? { reason: pause.reason }
         : null
+    const queuePause = limitOnly ? null : shown
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const batchBlock = !record
       ? 'unavailable'
@@ -293,7 +319,8 @@ export async function readQueuePublication(
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
+    const list = publishBatchBlock(memo, resumable !== null && !limitOnly, record, batchBlock)
+    const queuedMessages = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
     const previous = publications.get(journal)
     if (
       previous &&

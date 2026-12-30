@@ -18,16 +18,14 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import {
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
 import { ServerUnsavedTextsNotice } from './ServerUnsavedTextsNotice'
 import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
+import { SshHostAutomationsNotice } from './SshHostAutomationsNotice'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
 import { removeSshHostAndWorkspaces } from './ssh-host-removal'
@@ -257,6 +255,8 @@ function HostRemoveDialogBody({
         </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
+
+      {target.kind === 'ssh' ? <SshHostAutomationsNotice targetIds={[target.targetId]} /> : null}
 
       {target.kind === 'ssh' && hasWorkspaces && allowWorkspaceCleanup ? (
         <div>

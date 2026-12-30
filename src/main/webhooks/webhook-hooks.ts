@@ -7,14 +7,14 @@ import {
   isWebhookTrigger,
   type AutomationEventTrigger,
   type AutomationWebhookTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   hookIdOfRule,
   webhookRuleId,
   type WebhookFilters
-} from '../../shared/connector-webhook-contract'
-import type { WebhookView } from '../../shared/connector-webhook-routes'
+} from '#shared/connector-webhook-contract'
+import type { WebhookView } from '#shared/connector-webhook-routes'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import { webhookRetryDelayMs } from './webhook-call-outcomes'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'

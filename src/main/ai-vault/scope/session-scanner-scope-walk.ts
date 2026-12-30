@@ -134,9 +134,22 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
             (!scopeOnly && session.agent !== 'claude') || aiVaultSessionInScope(inScope, session),
           onSessionFound: args.onSessionFound
         })
-  const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
-    () => clearSessionScopeCwdKnowledge({ clearReadCache: true })
-  )
+  const walked = await walkInScopeSessions(
+    {
+      prepared: args.prepared,
+      discoveries: args.discoveries,
+      options: args.options,
+      limit: args.limit,
+      alreadyParsedFilePaths,
+      platform: args.platform,
+      executionHostId: args.executionHostId,
+      issues: args.issues,
+      parseStats: args.parseStats,
+      antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
+      onSessionFound: args.onSessionFound
+    },
+    scopePaths
+  ).finally(() => clearSessionScopeCwdKnowledge({ clearReadCache: true }))
   return bucketed.length === 0 ? walked : [...bucketed, ...walked]
 }
 

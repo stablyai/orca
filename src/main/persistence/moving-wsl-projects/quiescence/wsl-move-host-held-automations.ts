@@ -4,12 +4,12 @@
  * Internal sweeps still see them. Reads only the loaded journal and the local host registry;
  * never asks the host.
  */
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationListResult } from '../../../../shared/automations/ownership/automation-list-scope'
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-operations'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store-operations'
 import { isGatedOffWslHost } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
   readableWslMoveFence,

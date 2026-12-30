@@ -2,15 +2,15 @@
 // to them, which Orca checks one by one against that snapshot. A bad op is skipped, never the run.
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   type BotMemoryFact,
   type BotMemoryLine,
   botMemoryLineKey,
   parseBotMemoryFacts
-} from '../../../shared/bot-memory-lines'
-import { isProtectedBotMemoryLine } from '../../../shared/bot-memory-line-kinds'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bot-memory-lines'
+import { isProtectedBotMemoryLine } from '#shared/bot-memory-line-kinds'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { TIDY_UP_ARCHIVE } from './bot-memory-tidy-up'
 import { TIDY_UP_TOPIC_NAME, type TidyUpPlan } from './bot-memory-tidy-up-draft'
 

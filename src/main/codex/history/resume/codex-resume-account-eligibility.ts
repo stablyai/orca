@@ -1,21 +1,22 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { evaluatePayerDemand } from '../../../../shared/agent-accounts/next-account-in-order'
-import { hostCooldownPayer } from '../../../../shared/agent-accounts/account-cooldown-codec'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
+import { hostCooldownPayer } from '#shared/agent-accounts/account-cooldown-codec'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
-import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
+import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import type { ManagedRollbackDeps } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -83,7 +84,6 @@ export function resolveCodexHostHomeOwner(
     return hostSelectionId('codex', settings)
   }
   return resolveCodexPaneLaunchAccount({
-    pinnedByResume: true,
     launchCodexHomePath,
     systemCodexHomePath,
     settings,
@@ -204,6 +204,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
     getInFlight: () => Promise<void> | null
     setInFlight: (flight: Promise<void> | null) => void
     settings: () => AccountSwitchSettings
+    saveState: ManagedRollbackDeps['saveState']
     usageRateLimits: () => Pick<RateLimitService, 'cachedAccountUsage'> | null
     structuredAgentLaunchEnv: (settings: AccountSwitchSettings) => NodeJS.ProcessEnv
     selection: () =>
@@ -248,7 +249,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
   deps.setInFlight(flight)
   try {
     const [
-      { MANAGED_ACCOUNT_LANES, sameAutomaticSwitchSettings },
+      { MANAGED_ACCOUNT_LANES, createManagedRollbackRecorder, sameAutomaticSwitchSettings },
       { resolveNextHostAccountLogged }
     ] = await Promise.all([
       import('../../../providers/accounts/automatic-account-switch'),
@@ -263,6 +264,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
         ? getSystemCodexHomePath()
         : (settings.codexManagedAccounts?.find((a) => a.id === currentId)?.managedHomePath ??
           input.activeHome)
+    const accountHome = { variable: 'CODEX_HOME', path: input.sourceHome } as const
     const next = await withTimeoutResult(
       resolveNextHostAccountLogged({
         provider: 'codex',
@@ -271,12 +273,8 @@ export async function runAdvanceBlockedCodexSelectionForResume(
         cooldowns: settings.accountCooldowns?.codex,
         launchEnv: { ...process.env, ...deps.structuredAgentLaunchEnv(settings) },
         activeAccount: { id: currentId, home: activeHome },
-        affectedChats: [
-          {
-            accountHome: { variable: 'CODEX_HOME', path: input.sourceHome },
-            transcriptPath: input.transcriptPath
-          }
-        ],
+        affectedChats: [{ accountHome, transcriptPath: input.transcriptPath }],
+        recordsRenewed: true,
         now,
         assertCurrent: () => {
           if (!isStillCurrent() || Date.now() >= deadlineAt) {
@@ -290,11 +288,13 @@ export async function runAdvanceBlockedCodexSelectionForResume(
       return false
     }
     const candidateId = next.value.candidate.id
-    const selectP = selection.selectHostAccountIfIdle(candidateId, (stillIdle) => {
-      if (!stillIdle() || !sameSettings() || Date.now() >= deadlineAt) {
-        throw superseded
-      }
-    })
+    const { renewed } = next.value
+    const current = () => sameSettings() && Date.now() < deadlineAt
+    const io = { ...deps, now: Date.now }
+    const rec = createManagedRollbackRecorder('codex', io, current, superseded, renewed)
+    const selectP = selection.selectHostAccountIfIdle(candidateId, rec.beforeCommit)
+    const sameHost = () => hostSelectionId('codex', deps.settings()) === currentId
+    rec.watchTimeout(selectP, candidateId, sameHost)
     const moved = selectP ? await withTimeoutResult(selectP, remaining()) : null
     return Boolean(moved?.ok && moved.value?.activeAccountId === candidateId)
   } catch {

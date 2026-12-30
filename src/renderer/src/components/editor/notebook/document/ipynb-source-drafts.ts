@@ -1,6 +1,6 @@
 import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 
-export function getIpynbCellKey(cell: IpynbCell, index: number): string {
+export function getIpynbCellKey(cell: Pick<IpynbCell, 'id' | 'kind'>, index: number): string {
   return cell.id ?? `${index}:${cell.kind}`
 }
 
