@@ -7,6 +7,7 @@ import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-a
 import { useAppStore } from '../../../../store/index'
 import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-terminal-pane'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
@@ -254,6 +255,15 @@ export function useTerminalPaneCloseActions({
         return false
       }
       if ((manager?.getPanes().length ?? 0) <= 1) {
+        const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+        const storeLeafIds = [
+          ...(layout?.root ? collectLayoutLeafIdsInOrder(layout.root) : []),
+          ...Object.keys(layout?.ptyIdsByLeafId ?? {})
+        ]
+        // Do not force-close the whole tab when the store already lists an unmounted sibling leaf.
+        if (storeLeafIds.some((id) => id !== leafId)) {
+          return false
+        }
         closeTerminalTab(tabId, {
           reason: 'user',
           force: true,

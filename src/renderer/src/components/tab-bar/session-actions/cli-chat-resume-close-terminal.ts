@@ -5,11 +5,11 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import {
   collectLeafPtyIds,
   collectTabPtyIds
-} from '../../terminal/tab-lifecycle/terminal-close-ptys'
-import { guardRunningTerminalClose } from '../../terminal/tab-lifecycle/running-terminal-close-guard'
-import { closeTerminalSplitPane } from '../../right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
+} from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
+import { guardRunningTerminalClose } from '@/components/terminal/tab-lifecycle/running-terminal-close-guard'
+import { closeTerminalSplitPane } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
+import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalSurfaceIdentity,
@@ -21,6 +21,8 @@ export type CliChatResumeCloseHooks = {
   /** The host answered for every pane; what follows waits on the user or on the exits. */
   prepared: () => void
   closing: () => void
+  /** Final close scope once decided: true if only a split leaf closed, false if the whole tab closed. */
+  onCloseScope?: (split: boolean) => void
   /** The user agreed to close, but the terminal changed first, so it stays open; the run
    *  decides whether it, or a newer continuation of the tab, answers. */
   refused: () => void
@@ -35,7 +37,7 @@ export function cliChatResumeClosingPaneKeys(
 }
 
 /** Continuing from a split closes only its own pane. */
-export function isCliChatResumeSplit(state: AppState, source: CliChatResumeSource): boolean {
+function isCliChatResumeSplit(state: AppState, source: CliChatResumeSource): boolean {
   const root = state.terminalLayoutsByTabId[source.tabId]?.root
   return !!root && collectLayoutLeafIdsInOrder(root).length > 1
 }
@@ -166,6 +168,7 @@ export async function closeCliChatResumeTerminal(
           )
         )
       )
+      hooks.onCloseScope?.(splitNow)
       hooks.closing()
       void exited.then(() => resolve(!signal.aborted))
     }
@@ -192,6 +195,17 @@ export async function closeCliChatResumeTerminal(
           hooks.refused()
         }
         cancel()
+        return
+      }
+      if (!splitNow) {
+        // The sibling closed while this pane asked; route through tab close so pin confirmation still runs.
+        closeTerminalTab(source.tabId, {
+          reason: 'user',
+          skipRunningProcessConfirm: true,
+          preserveWorktreeSelection: true,
+          onCancel: cancel,
+          beforeClose
+        })
         return
       }
       startClose(splitNow)
