@@ -40,6 +40,7 @@ type StructuredMailBatchContext = {
   senderSnapshot: SenderSnapshotResolver
   sessionId?: string
   itemOwner?: BotItemOwner | null
+  statusRule?: string
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
   /** `size`: the members fit no one card; `place`: their answers land in different places. */
@@ -82,7 +83,8 @@ export function structuredMailBatchMessage(
     members: readonly StructuredMailBatchMember[]
   }
 ): AgentJournalMessageItem | null {
-  const { members } = input
+  // Priority picks the card's mail; within it, a later message supersedes an earlier one.
+  const members = input.members.toSorted((a, b) => a.message.sequence - b.message.sequence)
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }

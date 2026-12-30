@@ -1,12 +1,15 @@
 import { useMemo } from 'react'
 import { Users } from 'lucide-react-native'
-import { BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
+  BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY
+} from '../../../src/shared/bot-runtime-capabilities'
 import type { Bot } from '../../../src/shared/bot-types'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import {
   botGroupDraftAudience,
   formatBotGroupAudience
-} from '../../../src/shared/bots/bot-group-mentions'
+} from '../../../src/shared/bots/groups/bot-group-mentions'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'
@@ -31,6 +34,9 @@ export function useMobileBotGroupComposer(
   const { hostCapabilities } = useHostProtocolGates()
   // An older host reads a `/compact` post as words.
   const runsCompact = hostCapabilities?.includes(BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY) ?? false
+  const legacyMentionEnds = !hostCapabilities?.includes(
+    BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY
+  )
   // Photos upload to a member's session, as the desktop's do.
   const uploadTo = takesPhotos ? (group?.members[0]?.sessionId ?? null) : null
   const photos = useBotDraftImages({
@@ -42,7 +48,12 @@ export function useMobileBotGroupComposer(
     markersInText: false
   })
   const draftAudience = group
-    ? botGroupDraftAudience(draft, group, bots, photos.images.length > 0 || !runsCompact)
+    ? botGroupDraftAudience(
+        draft,
+        { ...group, legacyMentionEnds },
+        bots,
+        photos.images.length > 0 || !runsCompact
+      )
     : 'invalid'
   // The one bot that would answer, whose agent the composer's commands follow.
   const recipientId =

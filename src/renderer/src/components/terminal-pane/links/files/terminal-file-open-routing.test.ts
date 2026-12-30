@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+import { resolveHostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { openDetectedFolder } from './terminal-folder-open'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -15,7 +15,7 @@ import {
 import { openDetectedFilePath } from './terminal-file-open-routing'
 
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath: vi.fn() }))
-vi.mock('../../host-files/terminal-host-workspace-file', async (orig) => {
+vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveHostWorkspaceFile: vi.fn(async () => null) }
 })

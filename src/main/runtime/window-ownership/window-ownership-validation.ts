@@ -2,9 +2,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseRoutableExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
+} from '#shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { admitsClaim } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
@@ -18,13 +18,13 @@ import {
   type WindowOwnershipView,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   ClaimTarget
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   WindowMembershipInput,
   WindowOwnershipCatalogPort,
@@ -225,7 +225,9 @@ export function validateWindowClaimRequest(
     }
   }
   if (normalized.kind === 'project') {
-    return ports.catalog.hasProject(normalized.hostId, normalized.repoId)
+    // Main owns no catalog for a paired server, so a miss there is not a removal.
+    return ports.catalog.hasProject(normalized.hostId, normalized.repoId) ||
+      parseRoutableExecutionHostId(normalized.hostId)?.kind === 'runtime'
       ? { ok: true, claim: normalized }
       : { ok: false, code: 'item_not_found' }
   }

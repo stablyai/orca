@@ -1,15 +1,19 @@
 // A teammate's Activity on the shared bot: built as the owner's is, from the teammate's own chats alone,
 // so only work those chats started shows. The owner's chats, automations, waits and Up next never do.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readBotChats } from '../../runtime/rpc/methods/bots-chats'
+import { readBotChats } from '../../runtime/rpc/methods/bots/chats/chat-list'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { readBotActivity, runtimeBotActivityHost, type BotActivityHost } from '../bot-activity-host'
+import {
+  readBotActivity,
+  runtimeBotActivityHost,
+  type BotActivityHost
+} from '../work/bot-activity-host'
 import { botShareChatIsTheirs } from './bot-share-chats'
 
 export async function readBotShareActivity(
@@ -17,7 +21,7 @@ export async function readBotShareActivity(
   scope: BotShareCallerScope,
   base: BotActivityHost = runtimeBotActivityHost(runtime)
 ): Promise<BotActivityRead> {
-  const bot = runtime.bots.list().find((entry) => entry.id === scope.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }

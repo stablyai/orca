@@ -37,7 +37,12 @@ export class ExactTerminalStop {
   async stop(
     worktreeSelector: string,
     expectedPtyIds: readonly string[],
-    opts: { keepHistory?: boolean; targetOnly?: boolean } = {}
+    opts: {
+      keepHistory?: boolean
+      targetOnly?: boolean
+      /** Asked after the last wait before the stop; false leaves the terminal running. */
+      confirmStop?: () => boolean
+    } = {}
   ): Promise<{
     stopped: number
     stoppedPtyIds: string[]
@@ -81,6 +86,17 @@ export class ExactTerminalStop {
     if (opts.keepHistory) {
       for (const ptyId of expected) {
         this.host.assertAgentSleepAdmitted(ptyId)
+      }
+    }
+    if (opts.confirmStop?.() === false) {
+      const live = [...livePtyIds].sort()
+      return {
+        stopped: 0,
+        stoppedPtyIds: [],
+        livePtyIds: live,
+        postStopVerified: false,
+        postStopFailure: 'terminal_exact_stop_declined',
+        remainingLivePtyIds: live
       }
     }
     const stoppedPtyIds: string[] = []

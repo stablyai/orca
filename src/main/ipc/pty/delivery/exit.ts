@@ -1,11 +1,7 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
-import {
-  interactiveOutputCharsByPty,
-  lastInputAtByPty,
-  SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
-} from './visibility-state'
+import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
@@ -14,7 +10,10 @@ import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
-import { isReplacedIntentionalStop } from '../../../runtime/terminal/stop/terminal-intentional-stops'
+import {
+  isReplacedIntentionalStop,
+  SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
+} from '../../../runtime/terminal/stop/terminal-intentional-stops'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,
@@ -126,7 +125,13 @@ function preparePtyExitForRenderer(
 
 function finalizePtyExitForRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
+  payload: {
+    id: string
+    code: number
+    incarnationId?: string
+    hostLost?: true
+    hostStopping?: true
+  }
 ): void {
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   const hadReleasableRendererCredit =
@@ -166,7 +171,10 @@ function finalizePtyExitForRenderer(
     }
   }
   const intentionalStops =
-    session.runtime?.intentionalPtyStops?.claimExit(payload.id, payload.incarnationId) ?? []
+    session.runtime?.parts.records.intentionalPtyStops.claimExit(
+      payload.id,
+      payload.incarnationId
+    ) ?? []
   try {
     if (slot) {
       slot.webContents.send('pty:exit', {
@@ -177,14 +185,20 @@ function finalizePtyExitForRenderer(
       })
     }
   } finally {
-    session.runtime?.windowOwnership?.unbindPty(payload.id)
+    session.runtime?.parts.window.windowOwnership?.unbindPty(payload.id)
     session.ptyWindowHolders.clearHolder(payload.id)
   }
 }
 
 export function sendPtyExitToRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
+  payload: {
+    id: string
+    code: number
+    incarnationId?: string
+    hostLost?: true
+    hostStopping?: true
+  }
 ): void {
   session.announcedSpawnedIncarnationByPty.delete(payload.id)
   session.pendingDataDropWarnedPtys.delete(payload.id)
@@ -206,11 +220,11 @@ export function sendPtyExitToRenderer(
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
   // Debug-build guard for missed bindPty call sites.
   if (
-    session.runtime?.windowOwnership &&
+    session.runtime?.parts.window.windowOwnership &&
     !getAppEnvironment().isPackaged() &&
-    !session.runtime.windowOwnership.hasPtyBinding(id)
+    !session.runtime.parts.window.windowOwnership.hasPtyBinding(id)
   ) {
-    const knownWorktree = session.runtime.getKnownWorktreeIdForPty?.(id)
+    const knownWorktree = session.runtime.parts.catalog.getKnownWorktreeIdForPty(id)
     if (knownWorktree) {
       console.error(
         `[window-ownership] PTY "${id}" has known workspace "${knownWorktree}" but no bindPty entry before pty:spawned`

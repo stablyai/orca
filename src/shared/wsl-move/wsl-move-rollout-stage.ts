@@ -15,7 +15,7 @@ export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
 /**
  * The bridge's end state (local `\\wsl.localhost` projects offline), staged the same way and by the
  * same bucket, so it only ever reaches installs Stage 2 already moves for. Its kill switch is a
- * patch release setting 0.
+ * patch release setting 0. A failed host setup or move brings the projects back online.
  */
 export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 100
 

@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
-import { changeBotToolEntries } from '../bots/bot-tools-file'
+import { useBotToolCredentialsRoot } from '../bots/tools/bot-tool-credentials'
+import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
 import { mcpServerConnection } from './mcp-server-connection'
 import { sessionMcpLaunchTools } from './session-mcp-launch'
 
@@ -91,8 +91,13 @@ describe('the MCP servers a chat launches with', () => {
       hostMcpServers: true
     })
     const runtime = {
-      bots: { enabled: () => true, list: () => [botA, botB] },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      parts: {
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          records: { enabled: () => true, list: () => [botA, botB] }
+        },
+        catalog: { listRepos: () => [] }
+      }
     }
     const tokenRelay = {
       ...relay,

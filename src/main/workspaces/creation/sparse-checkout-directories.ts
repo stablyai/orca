@@ -1,4 +1,4 @@
-import { isAbsoluteSparseDirectoryPath } from '../../../shared/worktree/creation/sparse-directory-paths'
+import { isAbsoluteSparseDirectoryPath } from '#shared/worktree/creation/sparse-directory-paths'
 
 export class InvalidSparseDirectoryError extends Error {
   constructor() {

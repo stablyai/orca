@@ -1,5 +1,5 @@
 import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
-import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
+import { reviewSetupTrustMismatch, warnSetupNotChecked } from './created-worktree-setup-trust'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
@@ -33,7 +33,7 @@ import {
   type CreateWorktreeCall,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
-import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
+import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
@@ -106,7 +106,9 @@ export function createCreateWorktree(
       const parent = resolveWorktreeCreateParent(
         parentState,
         options?.parentWorktreeId,
-        creationHostId
+        creationHostId,
+        repoId,
+        options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
@@ -171,7 +173,7 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
-          showWorktreeCreateWarningToast(result.warning)
+          showWorktreeCreateWarningToast(result)
           reviewSetupTrustMismatch(
             get,
             repoId,
@@ -180,6 +182,10 @@ export function createCreateWorktree(
             target,
             options?.hookTrustContext
           )
+          // After a mismatch the host did read a script, and the review above offers it.
+          if (options?.setupNotChecked && !result.setupTrustMismatch) {
+            warnSetupNotChecked(get(), repoId, creationHostId, options.setupNotChecked)
+          }
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {

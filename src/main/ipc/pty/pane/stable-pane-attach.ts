@@ -2,9 +2,9 @@ import {
   LocalPtyProviderChangedError,
   settledDaemonRestart
 } from '../../../daemon/providers/lifecycle/daemon-restart-state'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import {
   isDaemonEndpointGoneError,
   SessionNotFoundError,

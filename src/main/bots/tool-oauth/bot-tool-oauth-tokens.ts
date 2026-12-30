@@ -6,7 +6,7 @@ import {
   commitBotToolOAuth,
   readBotToolOAuth,
   type BotToolOAuthEntry
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import {
   ORCA_CLIENT_METADATA_URL,
   TOKEN_DEADLINE_MS,

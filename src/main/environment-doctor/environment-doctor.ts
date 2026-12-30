@@ -17,8 +17,7 @@ import { checkSetup } from './environment-doctor-setup'
 
 export type {
   EnvironmentDoctorCommandResult,
-  EnvironmentDoctorDeps,
-  EnvironmentDoctorOptions
+  EnvironmentDoctorDeps
 } from './environment-doctor-check'
 
 const GIB = 1024 ** 3
@@ -131,6 +130,17 @@ async function checkAgents(
         cwd: worktreePath,
         timeoutMs: PROBE_TIMEOUT_MS
       })
+      if (result.renewalDue) {
+        return check(
+          'agents',
+          `agent.${agent}`,
+          'warn',
+          `${name} is installed. Sign-in was not checked because renewal is due.`,
+          {
+            remediation: `The next environment check will try again after ${name} renews the login.`
+          }
+        )
+      }
       if (result.code === 0) {
         return check('agents', `agent.${agent}`, 'pass', `${name} is installed and signed in.`)
       }

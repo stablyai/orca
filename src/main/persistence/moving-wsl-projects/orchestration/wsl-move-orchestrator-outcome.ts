@@ -1,24 +1,29 @@
 /** What one preview or move result asks of the orchestrator's state machine. */
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
+  WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
+  WSL_MOVE_THREW_AFTER_PAUSE,
   type WslMovePreview,
   type WslMoveRefusalCode,
   type WslMoveRefusedProject,
   type WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import {
   WSL_MOVE_NOTICE_SKIPPED_MAX,
   WSL_MOVE_NOTICE_SKIPPED_REASONS,
   type WslMoveNoticeSkipped,
   type WslMoveOrchestratorParkReason,
   type WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+
+import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
 const IN_FLIGHT_UNVERIFIABLE = 'wsl_move_already_in_flight_unverifiable'
 /** An up-to-date server (any detail) lacking the capability: an update never fixes it, so it never parks as one. */
-const HOST_NOT_WSL_LAUNCHED = 'wsl_move_host_not_wsl_launched'
+export const HOST_NOT_WSL_LAUNCHED = 'wsl_move_host_not_wsl_launched'
 /** The host's commit refused a project whose path it already lists under another project. */
 const PATH_CONFLICT = 'orcad_migration_repository_path_conflict:'
 /** Enough of the path to find it; the status line truncates the rest. */
@@ -34,13 +39,31 @@ export type WslMoveOutcome =
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
-  | { next: 'transient'; reason: string; error?: string }
+  /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
+  /** `excused`: the distro was stopped, or the user's own doing or open work was in the way. */
+  | {
+      next: 'transient'
+      reason: string
+      error?: string
+      detail?: string
+      undone?: true
+      excused?: true
+    }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  | { next: 'distro-replaced' }
 
 /** The projects a move left on this computer, as its notice keeps them. */
 type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+
+const refusalDetail = (preview: WslMovePreview | WslMoveResult): { detail?: string } =>
+  'detail' in preview && preview.detail ? { detail: preview.detail } : {}
+
+const waitsForUnsavedText = (preview: WslMovePreview | WslMoveResult): boolean =>
+  'detail' in preview &&
+  (preview.detail === WSL_MOVE_TEXT_NOT_KEPT_DETAIL ||
+    preview.detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL)
 
 function refusalOutcome(
   code: WslMoveRefusalCode,
@@ -87,14 +110,31 @@ function refusalOutcome(
       return {
         next: 'transient',
         reason: code,
+        ...refusalDetail(preview),
+        ...('hostFailure' in preview && wslHostNotAtFault(preview.hostFailure)
+          ? { excused: true as const }
+          : {}),
         // Truncated: a connect error can carry a long remote detail, cut between code points.
         ...('message' in preview && preview.message
           ? { error: sliceAtCodeUnitLimit(preview.message, 2_000) }
           : {})
       }
-    case 'wsl_move_pause_failed':
     case 'wsl_move_scope_changed':
+      return {
+        next: 'transient',
+        reason: code,
+        undone: true,
+        ...refusalDetail(preview),
+        ...(waitsForUnsavedText(preview) ? { excused: true as const } : {})
+      }
+    case 'wsl_move_distro_replaced':
+      return { next: 'distro-replaced' }
+    case 'wsl_move_distro_unverified':
       return { next: 'transient', reason: code }
+    case 'wsl_move_pause_failed':
+      return refusalDetail(preview).detail === WSL_MOVE_THREW_AFTER_PAUSE
+        ? { next: 'transient', reason: code }
+        : { next: 'transient', reason: code, undone: true }
   }
 }
 

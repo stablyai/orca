@@ -1,7 +1,8 @@
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -50,7 +51,7 @@ export async function submitPullRequestReview(args: {
         GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
         GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
       )
-      result = await callRuntimeRpc(
+      result = await callRememberedRuntimeWrite(
         args.reviewTarget,
         'github.submitPRReview',
         {
@@ -97,9 +98,8 @@ export async function submitPullRequestReview(args: {
     return true
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.reviewFailed', 'Failed to submit review')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.reviewFailed', 'Failed to submit review')
     )
     return false
   } finally {

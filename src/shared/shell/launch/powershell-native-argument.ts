@@ -61,5 +61,5 @@ export function getPowerShellEscapeNativeArgsFunction(): string {
 
 export function quotePowerShellNativeArgument(value: string): string {
   // PowerShell 5.1 drops unescaped embedded quotes when constructing native argv (e.g. wsl.exe).
-  return quotePowerShellLiteral(value.replace(/(\\*)"/g, '$1$1\\"'))
+  return quotePowerShellLiteral(value.replace(/(?<!\\)(\\*)"/g, '$1$1\\"'))
 }

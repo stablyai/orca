@@ -1,3 +1,4 @@
+import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { useEffect, useState } from 'react'
 import { Copy, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
@@ -12,6 +13,7 @@ import type {
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -46,7 +48,9 @@ export function ManagedDataAccountsSection({
   const name =
     provider === 'opencode'
       ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
-      : t('auto.lib.agent.catalog.fc80296033', 'Devin')
+      : provider === 'devin'
+        ? t('auto.lib.agent.catalog.fc80296033', 'Devin')
+        : t('auto.lib.agent.catalog.muse_label', 'Muse')
   const { query, match } = useAccountFilter(name)
   const [state, setState] = useState<ManagedDataAccountsState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -104,6 +108,18 @@ export function ManagedDataAccountsSection({
         })
       )
     } catch (cause) {
+      if (provider === 'opencode' && action === 'remove') {
+        await refresh()
+        if (errorMessage(cause).includes("Another program is still using this account's files.")) {
+          setError(
+            t(
+              'accounts.managedData.removeFilesInUse',
+              "Another program is still using this account's files. Close it, then try again."
+            )
+          )
+          return
+        }
+      }
       setError(errorMessage(cause))
     } finally {
       setPending(null)
@@ -171,7 +187,11 @@ export function ManagedDataAccountsSection({
               void window.api.ui
                 .writeClipboardText(command)
                 .then(() => setCopied(true))
-                .catch((cause: unknown) => setError(String(cause)))
+                .catch((cause: unknown) => {
+                  if (!isSupersededClipboardWriteError(cause)) {
+                    setError(String(cause))
+                  }
+                })
             }}
           >
             <Copy />
@@ -266,29 +286,61 @@ export function ManagedDataAccountsSection({
           }
         }}
       >
-        <DialogContent>
+        <DialogContent size="confirm" showCloseButton scrollable>
           <DialogHeader>
             <DialogTitle>
               {t('accounts.managedData.removeTitle', 'Remove managed account?')}
             </DialogTitle>
-            {removing && (
-              <p className="text-sm font-medium break-words">
-                {joinAccountDetails([name, removing.label])}
-              </p>
-            )}
-            <DialogDescription>
-              {t(
-                'accounts.managedData.removeDescription',
-                'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
-              )}
+            <DialogDescription asChild>
+              <div className="space-y-2">
+                {removing && (
+                  <p className="font-medium break-words text-foreground">
+                    {joinAccountDetails([name, removing.label])}
+                  </p>
+                )}
+                <p>
+                  {provider === 'opencode' ? (
+                    <>
+                      {t(
+                        'accounts.managedData.removeOpenCode',
+                        'Running OpenCode chats on this account stop. Your chats stay and continue on another login.'
+                      )}
+                      {!accounts.some(
+                        (account) =>
+                          account.id !== removeId &&
+                          account.signedOutAt === undefined &&
+                          !pausedAccounts?.isPaused(provider, account.id) &&
+                          offersOpenCodeProviders(
+                            account.integrations,
+                            removing?.integrations ?? []
+                          )
+                      ) && (
+                        <>
+                          {' '}
+                          {t(
+                            'accounts.managedData.systemHistory',
+                            "OpenCode then saves them in this computer's own history."
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    t(
+                      'accounts.managedData.removeDescription',
+                      'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
+                    )
+                  )}
+                </p>
+              </div>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setRemoveId(null)}>
+            <Button variant="ghost" size="sm" onClick={() => setRemoveId(null)}>
               {t('accounts.managedData.cancel', 'Cancel')}
             </Button>
             <Button
               variant="destructive"
+              size="sm"
               onClick={() => {
                 const id = removeId
                 setRemoveId(null)

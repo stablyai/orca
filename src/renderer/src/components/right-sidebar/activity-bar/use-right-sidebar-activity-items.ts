@@ -25,17 +25,17 @@ import {
   usePluginPanelsStore,
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   selectRightSidebarOwnerWorktreeId,
-  selectWorktreeCreationSurfaceShown
+  selectPendingCreationShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getActiveChecksStatus } from '../checks-panel/status/active-checks-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/workspaces/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
@@ -63,18 +63,17 @@ const OWNER_FIELDS = [
   'activeView',
   'activePendingCreationId',
   'pendingWorktreeCreations',
+  'startPages',
   'activeWorktreeId'
 ] as const
 const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>
-  selectWorktreeCreationSurfaceShown(s) ? null : s.activeWorktreeId
+  selectPendingCreationShown(s) ? null : s.activeWorktreeId
 
 /** The bot whose page the right sidebar shows; null while the sidebar is closed. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
   const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
-  const shownOwnerId = rightSidebarOpen ? ownerId : null
-  const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
-  const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
-  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  return useBotForWorkspace(rightSidebarOpen ? ownerId : null, hostId)
 }
 
 export function useRightSidebarActivityItems({
@@ -88,11 +87,11 @@ export function useRightSidebarActivityItems({
 }): RightSidebarActivityItems {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const explorerShortcut = useShortcutLabel('sidebar.explorer.toggle')
-  const sourceControlShortcut = useShortcutLabel('sidebar.sourceControl.toggle')
-  const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
-  const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const explorerShortcut = useOptionalShortcutLabel('sidebar.explorer.toggle') ?? ''
+  const sourceControlShortcut = useOptionalShortcutLabel('sidebar.sourceControl.toggle') ?? ''
+  const checksShortcut = useOptionalShortcutLabel('sidebar.checks.toggle') ?? ''
+  const portsShortcut = useOptionalShortcutLabel('sidebar.ports.toggle') ?? ''
+  const creatingWorktree = useAppStore(selectPendingCreationShown)
   const activeWorktreeId = useAppStore((s) =>
     rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
   )

@@ -1,9 +1,10 @@
-import React, { useId, useState } from 'react'
+import React, { useContext, useId, useState } from 'react'
 import { ChevronDown, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import { ConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -51,7 +52,7 @@ export function WebhookHookRow({
   bot: Bot
   defaultOpen: boolean
 }): React.JSX.Element {
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useState(useContext(ConnectorMemberReason) !== null || defaultOpen)
   const panelId = useId()
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const status = webhookStateStatus(summary)

@@ -6,20 +6,18 @@
  * The host's own rows carry the same project ids, so a workspace counts as moved only when it is
  * not one the catalog lists: a listed worktree or folder of that id is the host's.
  */
-import type { AppState, AppStoreGet, AppStoreSet } from '../types'
+import type { AppState } from '../types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   wslMovedProjectKey,
-  type WslMovedProject,
-  sameWslMovedProjects
+  type WslMovedProject
 } from '../../../../shared/wsl-move/wsl-moved-project'
 
 import {
   type ExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoIdFromWorktreeId,
@@ -31,33 +29,12 @@ import {
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
 import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
+import { isWslMovedFolderChat } from './wsl-moved-folder-chats'
 import { wslMovedProjectHostRegistered } from './wsl-moved-project-host-row'
 
 export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-project-host-row'
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
-
-export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet): Promise<void> {
-  const list = window.api?.repos?.listWslMoved
-  if (typeof list !== 'function') {
-    return
-  }
-  try {
-    const projects = await list()
-    set((state) =>
-      sameWslMovedProjects(state.wslMovedProjects, projects)
-        ? state
-        : { wslMovedProjects: projects }
-    )
-    // Desktop only: a web client's list is always empty, and its prune would drop the desktop's keys.
-    if (!isWebClientLocation()) {
-      get().retainHiddenWslMovedProjects(projects)
-    }
-  } catch (error) {
-    // Without the list the moved chats stay hidden, as before this entry existed; nothing breaks.
-    console.warn('[wsl-move] Could not list moved projects:', error)
-  }
-}
 
 /** The moved project a session key names by id alone, before the catalog says whose it is. */
 export function movedProjectForKey(
@@ -146,8 +123,14 @@ export function selectWslMovedChatWorkspaces(
   }
   const byProject = new Map<WslMovedProject, WslMovedChatWorkspace[]>()
   for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
-    const chats = tabs.filter(isWslMovedChatTab)
-    const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
+    const own = tabs.filter(isWslMovedChatTab)
+    const unlisted = own.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
+    // A folder the host lists shares its key, so only its chats running here are this entry's.
+    const chats = unlisted
+      ? own
+      : own.filter((tab) => isWslMovedFolderChat(state.wslMovedProjects, key, tab))
+    const project =
+      unlisted ?? (chats.length > 0 ? movedProjectForKey(state.wslMovedProjects, key) : null)
     if (project) {
       byProject.set(project, [...(byProject.get(project) ?? []), { key, chats }])
     }

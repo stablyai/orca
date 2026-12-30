@@ -10,7 +10,8 @@ import {
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
-  noteLayoutFramePosition
+  noteLayoutFramePosition,
+  setLayoutFrameRedraw
 } from './layout-frame-position'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
@@ -60,7 +61,8 @@ export function openLayoutFrameStream(
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,
-        key
+        key,
+        frame.type === 'snapshot' ? frame.sourceRuntimeId : undefined
       )
       receive(source.translate ? source.translate(frame) : frame)
     },
@@ -92,6 +94,7 @@ export function openLayoutFrameStream(
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)
   }
+  setLayoutFrameRedraw(key, stream.redraw)
   return {
     close: () => {
       clearLayoutFrameResync(key, onStall)

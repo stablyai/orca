@@ -13,6 +13,8 @@ export type WslMoveOrchestratorTrigger =
   | 'project-opened'
   /** The window showed such a project again without the user opening it (app start, a reload). */
   | 'project-restored'
+  /** Orca's own check of every distro, at launch or when WSL hosts are turned on. */
+  | 'launch-check'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
   /** Retry or Move from the distro's status line. */
@@ -62,7 +64,7 @@ export type WslMoveOrchestratorState =
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
   /** `retries`: failures that paused nothing, which back off on their own and never park. */
-  /** `error`: why the host would not connect. */
+  /** `error`: why the host would not connect. `detail`: the refusal's own, which says what the user can do. */
   | {
       kind: 'backoff'
       nextAttemptAt: number
@@ -70,6 +72,9 @@ export type WslMoveOrchestratorState =
       waits?: number
       retries?: number
       error?: string
+      detail?: string
+      /** The host could not be set up; the wait ends once it is up. */
+      hostSetup?: true
     }
   | {
       kind: 'parked'
@@ -118,6 +123,9 @@ export type WslMoveOrchestratorRecord = {
   state: WslMoveOrchestratorState
   /** Failed automatic attempts since the last success or user Retry. */
   attempts: number
+  /** Failures that paused nothing since the last finished move, whatever states lay between. */
+  /** `hostSetup`: every one of them was a host that could not be set up. */
+  failing?: { tries: number; since: number; last: number; hostSetup?: true }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
@@ -153,6 +161,11 @@ export type WslMoveOrchestratorRecord = {
    * whatever state the distro reaches since.
    */
   notice?: WslMoveOrchestratorNotice
+  /**
+   * Moved workspaces the host doesn't show, as Git no longer lists them though their folders are
+   * there; shown until dismissed, after the user's own moves too. `more` counts past the names.
+   */
+  unlistedWorkspaces?: { names: string[]; more?: number }
   /**
    * The park the user was last told needs them, so one an older build stored is told of once on
    * load and not again after they dismiss it.
@@ -233,6 +246,8 @@ export type WslMoveOrchestratorAnswer =
 /** What the user asked of a distro's move from its status line or its move prompt. */
 export type WslMoveOrchestratorUserAction =
   | 'retry'
+  /** The user took the offer to move to a replaced distro's host; `retry` never does. */
+  | 'move-to-new-host'
   | 'not-now'
   | 'decline'
   /** Removes the projects a replaced distro lacked from Orca's lists. */

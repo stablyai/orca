@@ -1,5 +1,5 @@
 // One Home row per bot or room: drawn live from its computer's answer, or kept from its last one.
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/groups/bot-group-status'
 import {
   foldBotStatus,
@@ -60,7 +60,8 @@ export type HomeRowBase = {
    *  sort it first. */
   needsYou: number
   activityAt: number
-  /** Kept from before its computer went offline: dimmed, and tapping it says so. */
+  /** Kept from before its computer went offline: dimmed, and tapping it opens the chat the phone
+   *  stored, or says so. */
   offline?: true
 }
 
@@ -90,6 +91,17 @@ export type HomeBotRow =
       faces: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
       dot: ReturnType<typeof botGroupStatusOf>
     })
+
+// Only visible rows parse Markdown. Names, tool output and already-plain asks are literal.
+export function homeBotPreview(row: HomeBotRow, t: Translate): string {
+  if (row.kind === 'bot' && row.line?.kind === 'activity' && row.line.isMessage) {
+    return mobileBotRowLineText(row.line, row.activityAt, t)
+  }
+  if (row.kind === 'group' && row.group.latest && row.preview && !row.offline) {
+    return mobileBotGroupLine(row.group, row.faces.length, t).text
+  }
+  return row.kind === 'bot' ? (row.lineText ?? row.preview) : row.preview
+}
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
 export const NO_ACCESS_REQUESTS: readonly ConnectorAccessRequest[] = []
@@ -222,7 +234,7 @@ export function botRow(
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
-  const lineText = line ? mobileBotRowLineText(line, now, t) : ''
+  const lineText = line ? mobileBotRowLineText(line, now, t, false) : ''
   return {
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
@@ -268,7 +280,7 @@ export function groupRow(
   t: Translate
 ): HomeBotRow {
   const faces = mobileBotGroupFaces(group, bots, place.computerKey)
-  const line = mobileBotGroupLine(group, faces.length, t)
+  const line = mobileBotGroupLine(group, faces.length, t, false)
   return {
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,

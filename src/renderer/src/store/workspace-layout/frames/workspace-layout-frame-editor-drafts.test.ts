@@ -1,6 +1,6 @@
 // Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
@@ -37,6 +37,12 @@ import {
   noteUnsavedTextShown
 } from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import * as ownership from '@/lib/workspace/ownership/window-ownership-identity'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
+import { makeWorktree } from '../../slices/worktrees/worktree.test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 const WS_KEY = 'repo-a::/ws/alpha'
@@ -173,10 +179,11 @@ function deliverOwnerTransfer(
 function deliverRecordsUpdate(
   target: SimulatedWindow,
   nextSession: WorkspaceSessionState,
-  holds = NO_HOLDS
+  holds = NO_HOLDS,
+  filesInOtherWindows?: string[]
 ): void {
   const before = target.cache[WS_KEY]
-  const next = publishFromMainSession(nextSession)
+  const next = { ...publishFromMainSession(nextSession), filesInOtherWindows }
   const change = before
     ? diffPublishedLayouts(WS_KEY, indexPublishedLayout(before), indexPublishedLayout(next), next)
     : ({ key: WS_KEY, change: 'layout', layout: next } as const)
@@ -259,6 +266,33 @@ describe('layout-frame editor draft hydration across window moves', () => {
     const { openFiles, editorDrafts } = win.store.getState()
     expect(openFiles.map((open) => holdsMovedEdit(open, editorDrafts))).toEqual([true])
   })
+
+  it.each([
+    [MAIN_WINDOW_KEY, undefined],
+    ['tab-window', 'stored']
+  ])(
+    'takes the stored text of a file mirrored before the first frame unless this is the main window (%s)',
+    (windowKey, text) => {
+      vi.spyOn(ownership, 'currentWindowKey').mockReturnValue(windowKey)
+      onTestFinished(() => void vi.restoreAllMocks())
+      const win = createWindow(windowKey)
+      const file = { filePath: FILE_A, relativePath: 'server.ts' }
+      deliverOwnerTransfer(null, win, buildMainSession([file]))
+      win.store.setState(({ openFiles }) => ({
+        openFiles: openFiles.map((open) => ({ ...open, mirroredFromRuntimeSession: true }))
+      }))
+      const stored = buildMainSession([{ ...file, dirtyDraftContent: 'stored' }])
+      win.store.setState(
+        workspaceLayoutFrameBuildPatch(
+          win.store.getState(),
+          { [WS_KEY]: publishFromMainSession(stored) },
+          [WS_KEY],
+          { ...NO_HOLDS, draftsOnArrivalOnly: true }
+        )
+      )
+      expect(win.store.getState().editorDrafts[FILE_A]).toBe(text)
+    }
+  )
 
   it("a paired server's later frame without the text leaves the text its tab arrived with", () => {
     const win = createWindow('tab-window')
@@ -529,9 +563,9 @@ describe('layout-frame editor draft hydration across window moves', () => {
     }
   })
 
-  // Another window or client may hold the text, or the user gave it up: only this window's copy goes.
+  // Another window or tab holds the text, or the user gave it up: only this window's copy goes.
   it.each([
-    ['its tab moved to another window or was closed by another client', [FILE_A, FILE_B], [FILE_B]],
+    ['its workspace moved to another window', [FILE_A, FILE_B], [FILE_B], 'moved'],
     ['its split group moved to another window', [FILE_A, FILE_B], [FILE_B], 'split'],
     ['one of two tabs was closed', [FILE_A, FILE_B], [FILE_B], 'second-view'],
     ["it was closed with Don't Save", [FILE_A, FILE_B], [FILE_B], 'dropped']
@@ -599,7 +633,16 @@ describe('layout-frame editor draft hydration across window moves', () => {
       if (variant === 'dropped') {
         markEditsDropped([FILE_A])
       }
-      deliverRecordsUpdate(win, session(after))
+      deliverRecordsUpdate(
+        win,
+        session(after),
+        {
+          ...NO_HOLDS,
+          isShownInAnotherWindow: (_key, isFileElsewhere) =>
+            variant === 'moved' || isFileElsewhere === true
+        },
+        variant === 'split' ? [FILE_A] : undefined
+      )
       unmarkDroppedEdits()
       const state = win.store.getState()
       expect(state.openFiles.map((file) => file.id).toSorted()).toEqual(
@@ -609,6 +652,61 @@ describe('layout-frame editor draft hydration across window moves', () => {
         variant === 'second-view' ? 'typed here' : undefined
       )
       expect(state.strandedEditorDrafts).toEqual({})
+    }
+  )
+
+  it.each([
+    ['this window owns', 'workspace-b', ['typed here']],
+    ['another window owns', 'workspace-c', []]
+  ] as const)(
+    'recovers unsaved text of a direct SSH workspace %s once another client closed its tab',
+    (_name, owner, recovered) => {
+      vi.stubGlobal('window', { api: { ownership: { windowKey: 'workspace-b' } } })
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+        setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+      })
+      setWindowOwnershipSnapshot(
+        { claims: [], ownerByWorkspace: { [`ssh:box|${WS_KEY}`]: owner } },
+        { hydrated: true }
+      )
+      const win = createWindow('workspace-b')
+      win.store.setState({
+        repos: [
+          {
+            id: 'repo-a',
+            path: '/ws/alpha',
+            displayName: 'alpha',
+            badgeColor: '#000',
+            addedAt: 1,
+            connectionId: 'box',
+            executionHostId: 'ssh:box'
+          }
+        ],
+        worktreesByRepo: {
+          'repo-a': [
+            makeWorktree({ id: WS_KEY, repoId: 'repo-a', path: '/ws/alpha', hostId: 'ssh:box' })
+          ]
+        }
+      })
+      const other = { filePath: FILE_B, relativePath: 'config.ts' }
+      deliverOwnerTransfer(
+        null,
+        win,
+        buildMainSession([{ filePath: FILE_A, relativePath: 'server.ts' }, other])
+      )
+      win.store.getState().setEditorDraft(FILE_A, 'typed here')
+      win.store.getState().markFileDirty(FILE_A, true)
+      deliverRecordsUpdate(
+        win,
+        buildMainSession([other]),
+        layoutFrameSourceHolds(LOCAL_LAYOUT_FRAMES, win.store.getState(), new Map())
+      )
+      const state = win.store.getState()
+      expect(state.openFiles.map((file) => file.id)).toEqual([FILE_B])
+      expect((state.strandedEditorDrafts[WS_KEY] ?? []).map((f) => f.dirtyDraftContent)).toEqual(
+        recovered
+      )
     }
   )
 
@@ -649,7 +747,7 @@ describe('layout-frame editor draft hydration across window moves', () => {
       seen === 'opening' ? beginPendingTab('opening', WS_KEY, id, { kind: 'open' }) : undefined
     try {
       vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
-      const holds = { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
+      const holds = { ...NO_HOLDS, isShownInAnotherWindow: () => seen === 'elsewhere' }
       for (const name of ['new.ts', 'another.ts']) {
         deliverRecordsUpdate(
           win,

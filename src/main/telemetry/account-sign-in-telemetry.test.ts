@@ -11,8 +11,8 @@ import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/
 import type { Store } from '../persistence/loading-store/store'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
 import { validate } from './validator'
-import { initTelemetry, shutdownTelemetry } from './client'
-import { AgyForeignCredentialAuthority } from '../antigravity/agy-launch-credential-authority'
+import { initTelemetry, shutdownTelemetry, track } from './client'
+import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-launch-credential-authority'
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
@@ -82,7 +82,7 @@ import {
   cancelAntigravityChatSignIn,
   readAntigravityChatSignInStatus,
   startAntigravityChatSignIn
-} from '../antigravity/antigravity-chat-sign-in'
+} from '../antigravity/chat/antigravity-chat-sign-in'
 
 const roots: string[] = []
 const makeRoot = () => {
@@ -92,17 +92,18 @@ const makeRoot = () => {
 }
 const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
 
-function makeStore(optedIn: boolean | null): Store {
+function makeStore(optedIn: boolean | null, installId = 'install-sign-in-test'): Store {
   let settings: GlobalSettings = {
     ...getDefaultSettings('/tmp'),
-    telemetry: { installId: 'install-sign-in-test', optedIn, existedBeforeTelemetryRelease: false }
+    telemetry: { installId, optedIn, existedBeforeTelemetryRelease: false }
   }
   const stub = {
     getSettings: () => settings,
     updateSettings: (patch: Partial<GlobalSettings>) => {
       settings = { ...settings, ...patch }
     },
-    getActivityBarPosition: () => 'left'
+    getActivityBarPosition: () => 'left',
+    parts: {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the Store methods called by account services and telemetry.
   return stub as unknown as Store
@@ -185,6 +186,45 @@ describe('account_sign_in_result telemetry', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps chat limit, attempt and continuation events together across launches', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    for (const [installId, rates] of [
+      ['install-26', [0.1, 0.1, 0.1, undefined]],
+      ['install-0', [undefined]],
+      ['install-26', [0.1, 0.1, 0.1, undefined]]
+    ] as const) {
+      await shutdownTelemetry()
+      captured.length = 0
+      initTelemetry(makeStore(true, installId), () => () => {})
+      const common = { provider: 'codex', surface: 'chat' } as const
+      track('automatic_account_switch_limit_reached', {
+        ...common,
+        runtime: 'local',
+        automatic_switching_enabled: true
+      })
+      track('automatic_account_switch_attempt', {
+        ...common,
+        outcome: 'moved',
+        onward: false,
+        hop: 1,
+        runtime: 'local'
+      })
+      track('automatic_account_switch_continued', { ...common, hop: 1, result: 'limit_again' })
+      track('automatic_account_switch_continued', {
+        ...common,
+        surface: 'terminal',
+        hop: 1,
+        result: 'limit_again'
+      })
+      await shutdownTelemetry()
+      expect(
+        captured
+          .filter(({ event }) => event.startsWith('automatic_account_switch_'))
+          .map(({ properties }) => properties.sample_rate)
+      ).toEqual(rates)
+    }
+  })
+
   it('validates schema and classifies by code/type without reading free text', () => {
     const valid = {
       provider: 'claude',
@@ -195,6 +235,33 @@ describe('account_sign_in_result telemetry', () => {
     }
     expect(validate('account_sign_in_result', valid).ok).toBe(true)
     expect(validate('account_sign_in_result', { ...valid, email: 'a@b.com' }).ok).toBe(false)
+    const attempt = {
+      provider: 'antigravity',
+      surface: 'chat',
+      outcome: 'moved',
+      onward: true,
+      hop: 2,
+      runtime: 'local'
+    } as const
+    expect(
+      validate('automatic_account_switch_attempt', {
+        ...attempt,
+        onward: false,
+        onward_cause: 'model-unavailable'
+      }).ok
+    ).toBe(false)
+    expect(
+      validate('automatic_account_switch_attempt', { ...attempt, onward_cause: 'bad-cause' }).ok
+    ).toBe(false)
+    expect(
+      validate('automatic_account_switch_continued', {
+        provider: 'antigravity',
+        surface: 'chat',
+        hop: 2,
+        onward_cause: 'free text',
+        result: 'limit_again'
+      }).ok
+    ).toBe(false)
 
     const appTimeout = Object.assign(new Error('x'), { name: 'CodexAppServerTimeoutError' })
     const cases: [unknown, boolean, string | null | undefined, string][] = [
@@ -364,7 +431,11 @@ describe('account_sign_in_result telemetry', () => {
     copyCompletion.success = false
     copyCompletion.error = 'OAuth callback returned access_denied'
     const rateLimits = { refreshForCodexAccountChange: async () => {} }
-    const runtimeHome = { clearLastWrittenAuthJson: () => {}, syncForCurrentSelection: () => {} }
+    const runtimeHome = {
+      clearLastWrittenAuthJson: () => {},
+      syncForCurrentSelection: () => {},
+      whenRunningAccountHistoryPassEnds: async () => {}
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
     const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
     await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')
