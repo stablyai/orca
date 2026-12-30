@@ -123,8 +123,8 @@ export class PaneUnwrittenOutput {
     if (startSeq < this.arrivedSeq) {
       this.restart()
     }
+    const image = this.nextImageEnd
     if (startSeq !== this.arrivedSeq) {
-      const image = this.nextImageEnd
       const { standInEscape } = this
       const isStandIn = meta.escapeBefore === advanceWholeEscapeTail('', standInEscape)
       const escape = isStandIn ? standInEscape : (meta.escapeBefore ?? '')
@@ -132,6 +132,9 @@ export class PaneUnwrittenOutput {
     }
     this.arrivedSeq = seq
     this.output.append(raw, { seq, rawLength })
+    if (image?.escape && startSeq < image.seq && image.seq < seq) {
+      this.output.noteEscapeAt(image.seq, image.escape)
+    }
   }
 
   /** The terminal got the output up to `seq`, or never will. */

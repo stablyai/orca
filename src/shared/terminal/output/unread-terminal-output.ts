@@ -15,6 +15,8 @@ type Block = {
   startsInEscape: boolean
   /** What came before it is unknown, or not in the block before. */
   followsGap: boolean
+  /** Some output before it never came, and no image told what escape that left. */
+  isAfterLoss: boolean
   /** Rewritten output has no position for each character. */
   isRewritten: boolean
   /** The viewer dropped it while it still waits for output before it. */
@@ -28,6 +30,7 @@ export class UnreadTerminalOutput {
   private chars = 0
   private openEscape = ''
   private endSeq = 0
+  private isAfterLoss = false
   private numbering: number
   readonly readers = new Set<UnreadOutputReader>()
 
@@ -53,12 +56,14 @@ export class UnreadTerminalOutput {
     const startSeq = meta.seq - rawLength
     this.noteNumbering(startSeq)
     this.trim()
+    this.isAfterLoss ||= startSeq !== this.endSeq
     this.blocks.push({
       startSeq,
       seq: meta.seq,
       data,
       startsInEscape: this.openEscape !== '',
       followsGap: startSeq !== this.endSeq,
+      isAfterLoss: this.isAfterLoss,
       isRewritten: meta.transformed === true || rawLength !== data.length
     })
     this.endSeq = meta.seq
@@ -72,7 +77,7 @@ export class UnreadTerminalOutput {
   /** What the output up to `seq` ends in, for a viewer that never got that output. */
   noteEscapeAt(seq: number, openEscape: string): void {
     this.noteNumbering(seq)
-    const isSplit = this.splitAfterGap(seq)
+    const isSplit = this.splitAfterGap(seq, openEscape)
     const { blocks } = this
     const next = blocks.findIndex(({ startSeq }) => startSeq >= seq)
     const index = next === -1 ? blocks.length : next
@@ -83,7 +88,9 @@ export class UnreadTerminalOutput {
       return
     }
     this.openEscape = openEscape
+    this.isAfterLoss = false
     for (const block of blocks.slice(index)) {
+      block.isAfterLoss = false
       block.startsInEscape = this.openEscape !== ''
       this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)
     }
@@ -93,11 +100,17 @@ export class UnreadTerminalOutput {
     }
   }
 
-  /** The front of a block behind a gap can be the middle of an escape. */
-  private splitAfterGap(seq: number): boolean {
+  /** Output behind a gap can start in the middle of an escape, so an image that ends in it knows better. */
+  private splitAfterGap(seq: number, openEscape: string): boolean {
     const index = this.blocks.findIndex((block) => block.startSeq < seq && seq < block.seq)
     const block = this.blocks[index]
-    if (!block?.followsGap || block.isRewritten) {
+    if (!block?.isAfterLoss || block.isRewritten) {
+      return false
+    }
+    const scan = new UnreadOutputScan(this.blocks)
+    scan.readTo(seq)
+    // Older hosts leave out the string that an escape ends.
+    if (scan.openEscape.endsWith(openEscape)) {
       return false
     }
     const at = seq - block.startSeq
@@ -185,7 +198,15 @@ export class UnreadTerminalOutput {
 }
 
 function escapeBlock(data: string, seq: number): Block {
-  return { startSeq: seq, seq, data, startsInEscape: false, followsGap: true, isRewritten: true }
+  return {
+    startSeq: seq,
+    seq,
+    data,
+    startsInEscape: false,
+    followsGap: true,
+    isAfterLoss: false,
+    isRewritten: true
+  }
 }
 
 /** The unfinished escape that `text` ends in, long clipboard writes included. */
