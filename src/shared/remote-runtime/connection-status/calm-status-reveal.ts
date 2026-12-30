@@ -4,7 +4,7 @@
 export const CALM_STATUS_REVEAL_DELAY_MS = 5_000
 
 // Avoid a flash and allow enough time to read the title.
-export const CALM_STATUS_MIN_VISIBLE_MS = 2_000
+const CALM_STATUS_MIN_VISIBLE_MS = 2_000
 
 // A quick redrop remains part of the same outage.
 export const CALM_STATUS_HEALTHY_HOLD_MS = 1_000

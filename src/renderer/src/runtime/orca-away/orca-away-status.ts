@@ -3,14 +3,13 @@ import { createStore } from 'zustand/vanilla'
 import {
   CALM_STATUS_HEALTHY_HOLD_MS,
   CALM_STATUS_IDLE,
-  CALM_STATUS_MIN_VISIBLE_MS,
   stepCalmStatusReveal
 } from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import type { OrcaAwayApi } from '../../../../preload/api/window-ui/orca-away-api'
 
 const SCHEDULE = {
   revealDelayMs: 2_000,
-  minVisibleMs: CALM_STATUS_MIN_VISIBLE_MS,
+  minVisibleMs: 2_000,
   healthyHoldMs: CALM_STATUS_HEALTHY_HOLD_MS
 }
 
