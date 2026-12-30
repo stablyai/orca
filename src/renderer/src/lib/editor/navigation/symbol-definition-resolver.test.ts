@@ -456,7 +456,8 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     '/repo/types.go': 'package stock\nconst (\n\tStatusOpen = iota\n\tStatusReady\n)\n',
     '/repo/a.js': uses,
     '/repo/a.rb': uses,
-    '/repo/a.rs': `fn log() {\n${'    emit_line!(12);\n'.repeat(222)}}\n`,
+    '/repo/a.rs': `fn log<T: Wire>() {\n${'    emit_line!(T::FRAME_SIZE);\n'.repeat(222)}}\n`,
+    '/repo/z_wire.rs': 'pub trait Wire {\n    const FRAME_SIZE: usize;\n}\n',
     '/repo/z_macros.rs': 'macro_rules! emit_line { ($value:expr) => { let _ = $value; }; }\n',
     '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
     '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
@@ -466,10 +467,6 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   }
   for (let index = 0; index < 20; index++) {
     files[`/repo/longer-${index}.ts`] = `export function indexForKey${index}(): void {}\n`
-  }
-  files['/repo/nested.ts'] =
-    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
-  for (let index = 0; index < 20; index++) {
     files[`/repo/page-${index}.tsx`] = 'export default withAuth(Page)\n'
     files[`/repo/spec-${index}.rb`] = 'travel_to(date) { go }\n'
     files[`/repo/job-${index}.py`] = 'async with open_db() as db:\n    pass\n'
@@ -477,6 +474,8 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     files[`/repo/local-${index}.ts`] = 'function run() {\n  let indexFor: Index\n}\n'
     files[`/repo/use-${index}.rs`] = 'fn f() {\n    let x = Frame::MAX_LEN;\n}\n'
   }
+  files['/repo/nested.ts'] =
+    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
   files['/repo/with-auth.tsx'] = 'export function withAuth(page: Page) {}\n'
   files['/repo/time.rb'] = 'def travel_to(date)\nend\n'
   files['/repo/store.py'] = 'def open_db():\n    pass\n'
@@ -513,6 +512,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['find', 'z.rb', 2],
     ['save!', 'z.rb', 3],
     ['emit_line', 'z_macros.rs', 1],
+    ['FRAME_SIZE', 'z_wire.rs', 2],
     ['StatusReady', 'types.go', 4],
     ['$el', 'z.js', 1],
     // The uses include the declaration itself, and z.ts declares the same name.
