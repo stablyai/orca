@@ -1,5 +1,5 @@
 import { isMethodUnknown } from '#shared/older-versions/hosts-before'
-import type { RuntimeRpcFailure } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
 
 /** True when the wait ended without a reply, so the host may still be running the request. */

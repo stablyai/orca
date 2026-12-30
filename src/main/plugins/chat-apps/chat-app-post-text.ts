@@ -1,7 +1,7 @@
 import type { Nodes, Table } from 'mdast'
 import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
 import type { ChatConnected } from '#shared/plugins/workers/plugin-chat-protocol'
-import { openFence } from '../../connector-cloud/connector-snapshot'
+import { openBlock, openFence } from '../../connector-cloud/connector-snapshot'
 import { closeBlock, CODE_UNITS, UTF8 } from '../../external-conversations/cut-prompt-text'
 import { findTextBreak } from '../../local-connectors/text-break'
 import {
@@ -16,8 +16,9 @@ import {
   withoutSigns
 } from './chat-app-tags'
 
-/** An "@" that a chat app could read as a name, or as everybody; not the one of an e-mail address. */
-const PING = /(?<![\p{L}\p{N}_])@(?=[\p{L}\p{N}_])/gu
+/** An "@" that a chat app could read as a name, or as everybody; not the one of an e-mail address.
+ *  One at the end counts too: what follows may lose the HTML that stands between. */
+const PING = /(?<![\p{L}\p{N}_])@(?=[\p{L}\p{N}_]|$)/gu
 /** An answer rings nobody by accident: what cannot be seen takes the name from its "@". */
 const withoutPings = (text: string): string => text.replace(PING, '@\u200b')
 
@@ -141,7 +142,7 @@ type Unit = typeof UTF8
 
 /** Of the table that a cut at `cut` would part: where it and the row there begin, and its head. */
 function tableAt(text: string, cut: number): { start: number; row: number; head: string } | null {
-  const lineAt = (at: number) => text.lastIndexOf('\n', at - 1) + 1
+  const lineAt = (at: number) => (at > 0 ? text.lastIndexOf('\n', at - 1) + 1 : 0)
   const row = text[cut] === '\n' ? cut + 1 : lineAt(cut)
   let start = row
   while (start > 0 && text.startsWith('|', lineAt(start - 1))) {
@@ -158,11 +159,11 @@ function split(text: string, max: number, unit: Unit): [string, string] {
     const start = unit.start(text, room)
     let cut = findTextBreak(text, start.length)
     let head = text.slice(0, cut).trimEnd()
-    const fence = openFence(head)
-    const opener = fence ? head.slice(openingLine(head)).split('\n')[0]! : ''
-    if (opener && head.endsWith(opener) && openingLine(head) > 0) {
+    const opened = openBlock(head)
+    const opener = opened ? head.slice(opened.start).split('\n')[0]! : ''
+    if (opened && opened.start > 0 && head.endsWith(opener)) {
       // Nothing of the block would be in this post.
-      cut = openingLine(head)
+      cut = opened.start
       head = text.slice(0, cut).trimEnd()
     }
     let block = openFence(head) ? `${opener}\n` : ''
@@ -194,15 +195,6 @@ function split(text: string, max: number, unit: Unit): [string, string] {
   return [start, text.slice(start.length)]
 }
 
-/** Where the last code block of a text begins that ends inside one. */
-function openingLine(text: string): number {
-  let at = text.length
-  do {
-    at = text.lastIndexOf('\n', at - 1)
-  } while (at > 0 && openFence(text.slice(0, at)))
-  return at + 1
-}
-
 /** A first row too long to stand under the head of its table becomes text with the names of the
  *  columns; the rest of the table follows. */
 function withRowThatFits(text: string, max: number, unit: Unit): string {
@@ -222,12 +214,15 @@ function withRowThatFits(text: string, max: number, unit: Unit): string {
   return `${words.join('\n')}\n${more}${rest.join('\n')}`.trimEnd()
 }
 
+export const unitOf = ({ countIn }: Pick<ChatConnected['limits']['text'], 'countIn'>): Unit =>
+  countIn === 'bytes' ? UTF8 : CODE_UNITS
+
 /** `text` in posts that the chat app takes. */
 export function cutPosts(
   text: string,
   { max, countIn }: ChatConnected['limits']['text']
 ): string[] {
-  const plain = countIn === 'bytes' ? UTF8 : CODE_UNITS
+  const plain = unitOf({ countIn })
   // What stands between the signs of a tag is not in the post.
   const unit: Unit = {
     size: (part) => plain.size(seenText(part)),
