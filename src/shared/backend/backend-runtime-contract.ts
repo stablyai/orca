@@ -1,4 +1,9 @@
-import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
+import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
+import {
+  DesktopNoticeSchema,
+  NOTIFICATION_FACTS,
+  NotificationEventSchema
+} from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -28,8 +33,11 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS
 } from './backend-runtime-ipc-channels'
 
-/** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
-export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
+import { BACKEND_RUNTIME_UNAVAILABLE_CODE } from './backend-document-ipc'
+export {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD
+} from './backend-document-ipc'
 
 export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
 export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
@@ -37,10 +45,33 @@ export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
-export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
 export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
+export const BACKEND_HEAVY_WORKER_METHOD = 'runtime-worker.control'
+export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('op', [
+    z.object({ op: z.literal('retry') }),
+    z.object({ op: z.literal('status') }),
+    z.object({
+      op: z.literal('spawn'),
+      id: z.number().int().positive(),
+      name: z.enum(['orca-claude-rewind-transcript', 'orca-workspace-space-scan']),
+      workerData: z.unknown().optional()
+    }),
+    z.object({
+      op: z.literal('ended'),
+      id: z.number().int().positive(),
+      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
+    })
+  ])
+)
+
+export type BackendHeavyWorkerEndReason = Extract<
+  z.infer<typeof BackendHeavyWorkerRequestSchema>,
+  { op: 'ended' }
+>['reason']
+
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
 export {
@@ -63,7 +94,8 @@ export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   NOTIFICATION_FACTS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BACKEND_DESKTOP_CORE_CHANNEL,
-  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL
 ] as const
 
 export { BACKEND_RENDERER_NOTIFY_CHANNELS }
@@ -201,6 +233,13 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     NotificationEventSchema,
+    DesktopNoticeSchema,
+    z.object({
+      op: z.literal('removeNotices'),
+      paneKey: z.string(),
+      ids: z.array(z.string()).readonly().optional()
+    }),
+    z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('send'),
       documentId: z.string().optional(),
