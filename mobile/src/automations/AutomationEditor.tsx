@@ -186,6 +186,7 @@ export function AutomationEditor(props: {
     clearError()
   }
   function changeTarget(patch: Partial<AutomationDraft>) {
+    form.keepTarget()
     setDraft((current) => selectTargetDraft(current, patch))
     clearError()
   }

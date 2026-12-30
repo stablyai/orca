@@ -48,14 +48,16 @@ export function useAutomationEditorDraft(
 ) {
   const [opened] = useState(untouched)
   const original = useRef(opened)
-  const [draft, setDraft] = useState(
-    () => initialDraft ?? { ...opened, ...readAutomationEditorDraft(draftKey) }
-  )
+  const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftKey)))
+  const [draft, setDraft] = useState(() => initialDraft ?? { ...opened, ...saved })
+  // The user's choices, even where one equals the form it was opened on.
+  const chosen = useRef(new Set(Object.keys(initialDraft ?? saved ?? {})))
 
   useEffect(() => {
-    return watchAutomationEditorDraft(draftKey, (edits) =>
+    return watchAutomationEditorDraft(draftKey, (edits) => {
+      Object.keys(edits).forEach((field) => chosen.current.add(field))
       setDraft((form) => laySavedEdits(form, original.current, edits))
-    )
+    })
   }, [draftKey])
 
   useEffect(() => {
@@ -68,9 +70,21 @@ export function useAutomationEditorDraft(
     original,
     /** The form rebuilt from what the computer holds, with everything edited so far on top. */
     rebase: (form: AutomationDraft) => {
-      const before = original.current
+      const before = new Map(Object.entries(original.current))
+      const kept = new Set(chosen.current)
       original.current = { ...form }
-      setDraft((now) => ({ ...form, ...automationDraftEdits(before, now) }))
+      setDraft((now) => {
+        const edits = Object.entries(now).filter(
+          ([field, value]) => kept.has(field) || value !== before.get(field)
+        )
+        return { ...form, ...Object.fromEntries(edits) }
+      })
+    },
+    /** The project and workspace are one choice: `rebase` keeps all of it. */
+    keepTarget: () => {
+      for (const field of ['setupId', 'workspaceMode', 'workspaceId']) {
+        chosen.current.add(field)
+      }
     },
     discard: () => discardAutomationEditorDraft(draftKey)
   }

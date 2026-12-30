@@ -130,11 +130,12 @@ function PickerModalContent<T extends string = string>({
   // Opens with the chosen row in view, unless that would scroll the search away.
   const reveal = useContext(RevealInDrawerContext)
   const chosenRow = useRef<HostInstance>(null)
+  const header = useRef<HostInstance>(null)
   const revealed = useRef(!!searchable && !HEADER_STAYS)
   useEffect(() => {
     if (chosenRow.current && !revealed.current) {
       revealed.current = true
-      reveal(chosenRow.current)
+      reveal(chosenRow.current, HEADER_STAYS ? header.current : null)
     }
   })
   const visibleOptions = searchable
@@ -153,7 +154,7 @@ function PickerModalContent<T extends string = string>({
   }
   return (
     <View style={styles.content}>
-      <View style={styles.header}>
+      <View ref={header} style={styles.header}>
         <SheetHeader title={title} subtitle={subtitle || undefined} />
         {searchable ? (
           <MobileSearchField

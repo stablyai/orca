@@ -354,18 +354,26 @@ export function MountedBottomDrawer({
   useLayoutEffect(() => {
     viewport.current = contentCap
   })
-  const reveal = useCallback((row: HostInstance | null) => {
+  const reveal = useCallback((row: HostInstance | null, header?: HostInstance | null) => {
     if (!row) {
       scrollRef.current?.scrollTo({ y: 0, animated: false })
       return
     }
     const content = scrollRef.current?.getInnerViewRef()
-    if (content) {
+    if (!content) {
+      return
+    }
+    const place = (covered: number) =>
       row.measureLayout(content, (_x, y, _width, height) => {
         if (y + height > viewport.current) {
-          scrollRef.current?.scrollTo({ y: y + (height - viewport.current) / 2, animated: false })
+          const middle = (covered + viewport.current) / 2
+          scrollRef.current?.scrollTo({ y: y + height / 2 - middle, animated: false })
         }
       })
+    if (header) {
+      header.measure((_x, _y, _width, height) => place(height))
+    } else {
+      place(0)
     }
   }, [])
   const body = (

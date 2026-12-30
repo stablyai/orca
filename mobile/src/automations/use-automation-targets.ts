@@ -27,6 +27,8 @@ export function useAutomationTargets(
   const keep = useCallback(
     (targets: AutomationTargets) => {
       if (client) {
+        // An older read still out must not land over this one.
+        reading.current = null
         setHeld({ client, generation: client.getGeneration?.(), targets })
       }
     },

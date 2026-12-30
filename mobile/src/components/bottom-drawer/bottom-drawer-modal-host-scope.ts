@@ -36,5 +36,7 @@ export function useBottomDrawerModalHostBackClaim(dismiss: (() => void) | null):
 export const InsideBottomDrawerContext = createContext(false)
 
 /** As a drawer opens: scrolls a row that starts out of view to the middle, e.g. a picker's chosen one.
- *  Null scrolls back to the top. */
-export const RevealInDrawerContext = createContext<(row: HostInstance | null) => void>(() => {})
+ *  `header` is one pinned over the content. Null scrolls back to the top. */
+export const RevealInDrawerContext = createContext<
+  (row: HostInstance | null, header?: HostInstance | null) => void
+>(() => {})
