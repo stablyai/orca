@@ -46,6 +46,7 @@ export class WebRuntimeConnectionTransport {
   readonly subscriptions: Map<string, WebRuntimeTransportSubscription>
   readonly heartbeat: WebRuntimeConnectionHeartbeat
   private requestCounter = 0
+  private openGeneration = 0
   private reconnectAttempt = 0
   private intentionallyClosed = false
   private retriedForV2Latch = false
@@ -108,6 +109,7 @@ export class WebRuntimeConnectionTransport {
     this.requestRegistry.call(method, params, options)
 
   close(options: { notifySubscriptions?: boolean } = {}): void {
+    this.openGeneration += 1
     this.intentionallyClosed = true
     this.retriedForV2Latch = false
     this.handshakeDeadlineMs = null
@@ -134,17 +136,16 @@ export class WebRuntimeConnectionTransport {
       setConnected: () => this.handleAuthenticated(),
       authRejected: (reply) => void this.handleAuthRejected(reply),
       downgradeRefused: (socket, handshake) => {
-        if (!socket || !this.replaceForV2Latch(socket, handshake)) {
-          socket?.close()
-          if (socket) {
-            this.handleSocketClosed(socket)
-          }
+        if (socket && !this.replaceForV2Latch(socket, handshake)) {
+          socket.close()
+          this.handleSocketClosed(socket)
         }
       }
     })
   }
 
   replaceForV2Latch(staleSocket: WebSocket, handshake: PairedE2EEClientHandshake): boolean {
+    const deadlineMs = this.handshakeDeadlineMs ?? this.now() + 10_000
     if (
       this.ws !== staleSocket ||
       this.intentionallyClosed ||
@@ -152,12 +153,9 @@ export class WebRuntimeConnectionTransport {
       this.retriedForV2Latch ||
       handshake.framing !== 'legacy' ||
       this.auth.isCheckingLatchedHost ||
+      deadlineMs - this.now() <= 0 ||
       !isWebHostLatchedToE2EEV2(this.connection.hostPublicKeyB64)
     ) {
-      return false
-    }
-    const deadlineMs = this.handshakeDeadlineMs ?? this.now() + 10_000
-    if (deadlineMs - this.now() <= 0) {
       return false
     }
     this.retriedForV2Latch = true
@@ -216,7 +214,9 @@ export class WebRuntimeConnectionTransport {
   }
 
   private failAuth(error: WebRuntimeClientError): void {
+    this.openGeneration += 1
     this.intentionallyClosed = true
+    this.clearTimers()
     this.setState('auth-failed')
     this.requestRegistry.rejectAll(error)
     this.subscriptionRegistry.notifyError('unauthorized', error.message)
@@ -231,6 +231,7 @@ export class WebRuntimeConnectionTransport {
   }
 
   private interruptAndReconnect(): void {
+    this.openGeneration += 1
     this.ws = this.handshake = this.handshakeDeadlineMs = null
     this.retriedForV2Latch = false
     this.timers.clear('connect')
@@ -270,17 +271,23 @@ export class WebRuntimeConnectionTransport {
     if (this.intentionallyClosed) {
       return
     }
+    const gen = ++this.openGeneration
     this.handshakeDeadlineMs = replacementDeadlineMs ?? null
+    const isCurrent = () => this.openGeneration === gen && !this.intentionallyClosed && !this.ws
+    const remaining = replacementDeadlineMs === undefined ? 1 : replacementDeadlineMs - this.now()
+    if (remaining <= 0) {
+      return this.interruptAndReconnect()
+    }
+    if (replacementDeadlineMs !== undefined) {
+      this.timers.arm('handshake', remaining, () => isCurrent() && this.interruptAndReconnect())
+    }
     this.auth.open((plan) => {
-      if (this.intentionallyClosed || this.ws) {
-        return
-      }
+      this.timers.clear('handshake')
       if (replacementDeadlineMs !== undefined && replacementDeadlineMs - this.now() <= 0) {
-        this.interruptAndReconnect()
-        return
+        return this.interruptAndReconnect()
       }
       this.openSocket(plan)
-    })
+    }, isCurrent)
   }
 
   private openSocket(plan: WebRuntimeAuthPlan): void {

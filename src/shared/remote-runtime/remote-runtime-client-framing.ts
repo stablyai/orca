@@ -190,28 +190,19 @@ export async function withRemoteRuntimeFramingFallback<TResult>(
   hostPublicKeyB64: string,
   dial: FramingDial<TResult>
 ): Promise<TResult> {
-  let retriedFallback = false
-  let retriedV2Latched = false
+  let [retriedFallback, retriedV2Latched] = [false, false]
   for (;;) {
     const handshake = createRemoteRuntimeClientHandshake(hostPublicKeyB64, { probeV2: true })
     try {
       return await dial.attempt(handshake)
     } catch (error) {
       const refusal = dial.signal?.aborted ? null : handshake.v2Refusal(error)
-      if (!refusal) {
+      if (!refusal || (refusal === 'v2-latched' ? retriedV2Latched : retriedFallback)) {
         throw error
       }
       if (refusal === 'v2-latched') {
-        if (retriedV2Latched) {
-          throw error
-        }
-        retriedV2Latched = true
-        // Do not re-enter older-host fallback after replacing a superseded legacy dial with v2.
-        retriedFallback = true
+        retriedV2Latched = retriedFallback = true
         continue
-      }
-      if (retriedFallback) {
-        throw error
       }
       if (
         refusal === 'latched-host' &&
@@ -236,7 +227,10 @@ async function latchedHostPredatesV2Token(
     )
   } catch (error) {
     // A sealed refusal of this device's credential proves the pinned host answered: it was revoked.
-    if (isCredentialRefusal(error) || isTimeoutError(error)) {
+    if (
+      isCredentialRefusal(error) ||
+      (error instanceof RemoteRuntimeClientError && error.code === 'runtime_timeout')
+    ) {
       throw error
     }
     return false
@@ -272,8 +266,4 @@ function isCredentialRefusal(error: unknown): boolean {
     error.code === 'unauthorized' &&
     error.pairingStage === 'access-grant'
   )
-}
-
-function isTimeoutError(error: unknown): boolean {
-  return error instanceof RemoteRuntimeClientError && error.code === 'runtime_timeout'
 }

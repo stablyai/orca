@@ -50,10 +50,8 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, {
       probeV2: true
     })
-    const retryDeadlineMs = attempt > 0 ? deadline : undefined
-    const attemptTimeoutMs =
-      retryDeadlineMs !== undefined ? Math.ceil(retryDeadlineMs - performance.now()) : timeoutMs
-    if (retryDeadlineMs !== undefined && attemptTimeoutMs <= 0) {
+    const attemptTimeoutMs = attempt > 0 ? deadline - performance.now() : timeoutMs
+    if (attempt > 0 && attemptTimeoutMs <= 0) {
       throw subscriptionStartTimeoutError()
     }
     try {
@@ -64,7 +62,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         requestId,
         serializedRequest,
         timeoutMs: attemptTimeoutMs,
-        retryDeadlineMs,
+        retryDeadlineMs: attempt > 0 ? deadline : undefined,
         callbacks,
         options
       })
@@ -78,7 +76,6 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       }
       seenRefusals.add(refusal)
       if (refusal === 'v2-latched') {
-        // Do not re-enter older-host fallback after replacing a superseded legacy dial with v2.
         seenRefusals.add('older-host')
       }
     }

@@ -72,17 +72,23 @@ export class WebRuntimeConnectionAuth {
   }
 
   /** Resolves the next plan, then opens; synchronous for a token-only source. */
-  open(openSocket: (plan: WebRuntimeAuthPlan) => void): void {
+  open(openSocket: (plan: WebRuntimeAuthPlan) => void, isCurrent = () => true): void {
     withWebRuntimeAuthPlan(
       this.credential,
       this.allowKeyMigration,
       (plan) => {
+        if (!isCurrent()) {
+          return
+        }
         this.plan = plan
         this.readyAccepted = false
         openSocket(plan)
       },
-      this.retryLater,
+      () => isCurrent() && this.retryLater(),
       (error) => {
+        if (!isCurrent()) {
+          return
+        }
         this.failureReason = error.reason
         this.failAuth(error)
       }

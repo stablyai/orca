@@ -5,7 +5,6 @@ import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
   parseRemoteRuntimeReplyText,
-  remoteRuntimeAuthReplyError,
   remoteRuntimeReadyError,
   toRemoteRuntimeHandshakeError,
   unparsedRemoteRuntimeFrameError
@@ -86,26 +85,48 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
+    let frame: string
     try {
-      const frame = await this.options.sealAuth()
-      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
-        this.options.send(frame)
-      }
+      frame = await this.options.sealAuth()
     } catch (error) {
       if (!this.options.isSettled()) {
         this.options.finishError(
           toRemoteRuntimeHandshakeError(error, { pairingStage: 'host-identity' })
         )
       }
+      return
+    }
+    if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+      this.options.send(frame)
     }
   }
 
   private handleAuthenticatedFrame(plaintext: string): void {
-    const error = remoteRuntimeAuthReplyError(this.options.handshake.classifyAuthReply(plaintext), {
-      pairingStage: 'host-identity'
-    })
-    if (error) {
-      this.options.finishError(error)
+    const authenticated = this.options.handshake.classifyAuthReply(plaintext)
+    if (authenticated.kind === 'downgrade_refused') {
+      this.options.finishError(
+        remoteRuntimeReadyError('downgrade_refused', { pairingStage: 'host-identity' })!
+      )
+      return
+    }
+    if (authenticated.kind === 'invalid') {
+      this.options.finishError(
+        new RemoteRuntimeClientError(
+          'invalid_runtime_response',
+          'Remote Orca runtime returned an invalid E2EE auth frame.',
+          { pairingStage: 'host-identity' }
+        )
+      )
+      return
+    }
+    if (authenticated.kind !== 'authenticated') {
+      const code =
+        authenticated.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
+      this.options.finishError(
+        new RemoteRuntimeClientError(code, 'Remote Orca runtime rejected the pairing token.', {
+          pairingStage: code === 'unauthorized' ? 'access-grant' : 'host-identity'
+        })
+      )
       return
     }
     this.state = 'ready'

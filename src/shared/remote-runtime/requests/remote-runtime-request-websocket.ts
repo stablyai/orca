@@ -11,6 +11,7 @@ import {
 } from '../remote-runtime-connect-bound'
 import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../remote-runtime-memory-limits'
 import {
+  remoteRuntimeTimeoutError,
   remoteRuntimeUnavailableError,
   toRemoteRuntimeHandshakeError
 } from './remote-runtime-request-frames'
@@ -34,6 +35,7 @@ export type RemoteRuntimeWebSocketCallbacks = {
   // Pongs and heartbeat pings expose half-open tunnels that never emit close (#7718).
   onPong?: (ws: WebSocket) => void
   onPing?: (ws: WebSocket) => void
+  retryDeadlineMs?: number
 }
 
 export function openRemoteRuntimeWebSocket(
@@ -42,7 +44,7 @@ export function openRemoteRuntimeWebSocket(
   // Override for connect-bound tests without waiting the production timeout.
   connectTimeoutMs?: number
 ): { ok: true; socket: RemoteRuntimeWebSocket } | { ok: false; error: RemoteRuntimeClientError } {
-  const opened = createSocket(connection, connectTimeoutMs)
+  const opened = createSocket(connection, connectTimeoutMs, callbacks.retryDeadlineMs)
   if (!opened.ok) {
     return opened
   }
@@ -100,7 +102,8 @@ function ignoreLateSocketError(): void {}
 
 function createSocket(
   connection: PairedRuntimeConnection,
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  retryDeadlineMs?: number
 ):
   | { ok: true; ws: WebSocket; handshake: RemoteRuntimeClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
@@ -120,6 +123,10 @@ function createSocket(
         `Invalid remote pairing key: ${message}`
       )
     }
+  }
+  if (retryDeadlineMs !== undefined && retryDeadlineMs - performance.now() <= 0) {
+    const msg = 'Timed out connecting to the remote Orca runtime.'
+    return { ok: false, error: remoteRuntimeTimeoutError(msg, { data: { requestSent: false } }) }
   }
   try {
     return {

@@ -33,17 +33,14 @@ export function installWebRuntimeSocket({
   rejectUnavailable: () => void
   assertCurrent?: () => void
 }): void {
-  const failSocket = (): void => {
-    socket.close()
-    owner.handleSocketClosed(socket)
-  }
+  const failSocket = (): void => (socket.close(), owner.handleSocketClosed(socket))
   const replacementDeadlineMs = owner.handshakeDeadlineMs
   owner.setState('connecting')
-  const connectTimeoutMs =
+  const connectMs =
     replacementDeadlineMs !== null
       ? Math.min(12_000, Math.max(0, replacementDeadlineMs - now()))
       : 12_000
-  timers.arm('connect', connectTimeoutMs, () => {
+  timers.arm('connect', connectMs, () => {
     if (owner.ws === socket && socket.readyState === WebSocket.CONNECTING) {
       failSocket()
     }
@@ -54,14 +51,12 @@ export function installWebRuntimeSocket({
     }
     assertCurrent?.()
     timers.clear('connect')
-    const effectiveDeadlineMs = replacementDeadlineMs ?? now() + 10_000
-    owner.handshakeDeadlineMs = effectiveDeadlineMs
-    if (effectiveDeadlineMs - now() <= 0) {
+    const deadlineMs = (owner.handshakeDeadlineMs = replacementDeadlineMs ?? now() + 10_000)
+    if (deadlineMs - now() <= 0) {
       return failSocket()
     }
     owner.setState('handshaking')
-    const handshake = auth.createHandshake(plan)
-    owner.handshake = handshake
+    const handshake = (owner.handshake = auth.createHandshake(plan))
     try {
       socket.send(handshake.helloText())
     } catch (error) {
@@ -70,11 +65,11 @@ export function installWebRuntimeSocket({
       }
       return failSocket()
     }
-    const handshakeTimeoutMs = Math.min(10_000, effectiveDeadlineMs - now())
-    if (handshakeTimeoutMs <= 0) {
+    const handshakeMs = Math.min(10_000, deadlineMs - now())
+    if (handshakeMs <= 0) {
       return failSocket()
     }
-    timers.arm('handshake', handshakeTimeoutMs, () => {
+    timers.arm('handshake', handshakeMs, () => {
       if (owner.ws === socket && (owner.state === 'handshaking' || owner.state === 'migrating')) {
         failSocket()
       }
@@ -132,9 +127,7 @@ export function sendWebRuntimeSocketAuth(
         return
       }
       socket?.close()
-      if (socket) {
-        owner.handleSocketClosed(socket)
-      }
+      void (socket && owner.handleSocketClosed(socket))
     }
   })
 }

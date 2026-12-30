@@ -260,41 +260,29 @@ describe('direct E2EE v2 handshake error routing', () => {
     framing.dispose()
   })
 
-  it('refuses legacy auth completion when the host latches v2 while e2ee_auth is in flight', async () => {
-    const socket = new WebSocket('ws://desktop.invalid')
-    const [mockSocket, noop] = [sockets.at(-1)!, () => {}]
-    const errors: Error[] = []
-    let [allowLegacy, authed] = [true, false]
-    const framing = createDirectSocketFraming({
-      framing: 'legacy',
-      mayUseLegacy: () => allowLegacy,
-      socket,
-      serverPublicKeyB64: desktopPublicKeyB64,
-      deviceToken: 'device-token',
-      emitLog: noop,
-      events: {
-        onReadyAccepted: noop,
-        onAuthenticated: () => (authed = true),
-        onText: noop,
-        onBinary: noop,
-        onAuthRejected: () => expect.unreachable(),
-        onProtocolError: (e) => errors.push(e)
-      }
-    })
-    framing.start()
-    const key = deriveSharedKey(
-      desktopKeys.secretKey,
-      Buffer.from(String(JSON.parse(String(mockSocket.sent[0])).publicKeyB64), 'base64')
-    )
-    framing.handleInbound(JSON.stringify({ type: 'e2ee_ready' }))
+  it('refuses legacy auth completion when host latches v2 in flight', async () => {
+    const [socket, mock, noop] = [new WebSocket('ws://x'), sockets.at(-1)!, () => {}]
+    const errs: Error[] = []
+    let [allow, authed] = [true, false]
+    const ev1 = { onReadyAccepted: noop, onText: noop, onBinary: noop }
+    const ev2 = {
+      onAuthenticated: () => (authed = true),
+      onAuthRejected: () => expect.unreachable(),
+      onProtocolError: (e: Error) => errs.push(e)
+    }
+    const base = { framing: 'legacy' as const, mayUseLegacy: () => allow, socket, emitLog: noop }
+    const opts = { ...base, serverPublicKeyB64: desktopPublicKeyB64, deviceToken: 'device-token' }
+    const f = createDirectSocketFraming({ ...opts, events: { ...ev1, ...ev2 } })
+    f.start()
+    const pub = Buffer.from(String(JSON.parse(String(mock.sent[0])).publicKeyB64), 'base64')
+    const key = deriveSharedKey(desktopKeys.secretKey, pub)
+    f.handleInbound('{"type":"e2ee_ready"}')
     await flush()
-    allowLegacy = false
-    framing.handleInbound(encrypt(JSON.stringify({ type: 'e2ee_authenticated' }), key))
+    allow = false
+    f.handleInbound(encrypt('{"type":"e2ee_authenticated"}', key))
     await flush()
-    expect([authed, errors[0]?.message]).toEqual([
-      false,
-      expect.stringContaining('latched to E2EE v2')
-    ])
-    framing.dispose()
+    expect(authed).toBe(false)
+    expect(errs[0]?.message).toContain('latched to E2EE v2')
+    f.dispose()
   })
 })

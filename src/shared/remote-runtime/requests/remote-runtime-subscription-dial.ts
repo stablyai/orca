@@ -19,7 +19,10 @@ import {
 } from '../remote-runtime-memory-limits'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import { RemoteRuntimeSubscriptionFrameRouter } from './remote-runtime-subscription-frame-router'
-import { toRemoteRuntimeHandshakeError } from './remote-runtime-request-frames'
+import {
+  remoteRuntimeTimeoutError,
+  toRemoteRuntimeHandshakeError
+} from './remote-runtime-request-frames'
 import { RemoteRuntimeSubscriptionOutbound } from './remote-runtime-subscription-outbound'
 import { RemoteRuntimeSubscriptionRequestChannel } from './remote-runtime-subscription-request-channel'
 import {
@@ -85,11 +88,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       isSettled: () => settled || terminalFailure || closing,
       serializedRequest,
       requestId,
-      send: (frame) => {
-        if (ws?.readyState === WebSocket.OPEN) {
-          ws.send(frame)
-        }
-      },
+      send: (frame) => void (ws?.readyState === WebSocket.OPEN && ws.send(frame)),
       fail: (error) => fail(error),
       onAuthenticated: () => succeed(),
       resolvePendingRequest: (response) => requestChannel.resolveResponse(response),
@@ -308,10 +307,8 @@ export function dialRemoteRuntimeSubscription<TResult>({
   })
 }
 
-export function subscriptionStartTimeoutError(): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
-    'runtime_timeout',
+export const subscriptionStartTimeoutError = (): RemoteRuntimeClientError =>
+  remoteRuntimeTimeoutError(
     'Timed out waiting for the remote Orca runtime subscription to start.',
     { data: { requestSent: false } }
   )
-}

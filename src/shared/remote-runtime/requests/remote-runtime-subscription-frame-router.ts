@@ -6,7 +6,6 @@ import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import { parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
   parseRemoteRuntimeReplyText,
-  remoteRuntimeAuthReplyError,
   remoteRuntimeReadyError,
   toRemoteRuntimeHandshakeError
 } from './remote-runtime-request-frames'
@@ -77,22 +76,41 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
+    let frame: string
     try {
-      const frame = await this.options.sealAuth()
-      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
-        this.options.send(frame)
-      }
+      frame = await this.options.sealAuth()
     } catch (error) {
       if (!this.options.isSettled()) {
         this.options.fail(toRemoteRuntimeHandshakeError(error))
       }
+      return
+    }
+    if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+      this.options.send(frame)
     }
   }
 
   private handleAuthenticatedFrame(plaintext: string): void {
-    const error = remoteRuntimeAuthReplyError(this.options.handshake.classifyAuthReply(plaintext))
-    if (error) {
-      this.options.fail(error)
+    const authenticated = this.options.handshake.classifyAuthReply(plaintext)
+    if (authenticated.kind === 'downgrade_refused') {
+      this.options.fail(remoteRuntimeReadyError('downgrade_refused')!)
+      return
+    }
+    if (authenticated.kind === 'invalid') {
+      this.options.fail(
+        new RemoteRuntimeClientError(
+          'invalid_runtime_response',
+          'Remote Orca runtime returned an invalid E2EE auth frame.'
+        )
+      )
+      return
+    }
+    if (authenticated.kind !== 'authenticated') {
+      const code =
+        authenticated.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
+      this.options.fail(
+        new RemoteRuntimeClientError(code, 'Remote Orca runtime rejected the pairing token.')
+      )
       return
     }
     this.state = 'ready'

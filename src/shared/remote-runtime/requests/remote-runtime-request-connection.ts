@@ -44,7 +44,7 @@ export class RemoteRuntimeRequestConnection {
   private socketCleanup: (() => void) | null = null
   private retriedForV2Latch = false
   private readonly pendingRequests = new Map<string, RemoteRuntimePendingRequest<unknown>>()
-  private readonly readyWaiters: RemoteRuntimeRequestReadyWaiter[] = []
+  private readonly readyWaiters = new Set<RemoteRuntimeRequestReadyWaiter>()
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
@@ -83,15 +83,11 @@ export class RemoteRuntimeRequestConnection {
     this.clearIdleCloseTimer()
     return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       const readyAbort = this.isReady() ? null : new AbortController()
-      const retireIfOrphaned = (error: Error): void => {
+      const retireIfOrphaned = (error: Error): void =>
         scheduleOrphanedRemoteRuntimeSocketClose(
-          () =>
-            this.pendingRequests.size === 0 &&
-            this.readyWaiters.length === 0 &&
-            this.state !== 'ready',
+          () => !this.pendingRequests.size && !this.readyWaiters.size && this.state !== 'ready',
           () => this.close(error)
         )
-      }
       const onAbort = (): void => {
         const error = abortSignalReason(signal!)
         readyAbort?.abort(error)
@@ -106,8 +102,7 @@ export class RemoteRuntimeRequestConnection {
         readyAbort?.abort(error)
         this.rejectPendingRequest(requestId, error)
         if (this.state !== 'ready') {
-          retireIfOrphaned(error)
-          return
+          return retireIfOrphaned(error)
         }
         this.close(error)
       }, timeoutMs)
@@ -149,12 +144,9 @@ export class RemoteRuntimeRequestConnection {
   }
 
   private detachSocket(): void {
-    const ws = this.ws
-    const cleanup = this.socketCleanup
-    this.ws = this.handshake = null
-    this.socketCleanup = null
+    const [ws, cleanup] = [this.ws, this.socketCleanup]
+    this.ws = this.handshake = this.socketCleanup = null
     this.state = 'closed'
-
     try {
       cleanup?.()
       ws?.close()
@@ -170,13 +162,12 @@ export class RemoteRuntimeRequestConnection {
     if (
       this.state !== 'ready' &&
       !this.retriedForV2Latch &&
-      (this.pendingRequests.size > 0 || this.readyWaiters.length > 0) &&
+      (this.pendingRequests.size > 0 || this.readyWaiters.size > 0) &&
       handshake?.v2Refusal(error) === 'v2-latched'
     ) {
       this.retriedForV2Latch = true
       this.detachSocket()
-      this.open()
-      return
+      return this.open()
     }
     this.close(error)
   }
@@ -344,7 +335,7 @@ export class RemoteRuntimeRequestConnection {
   }
 
   private scheduleIdleCloseIfUnused(): void {
-    if (this.pendingRequests.size > 0 || this.readyWaiters.length > 0 || this.state !== 'ready') {
+    if (this.pendingRequests.size > 0 || this.readyWaiters.size > 0 || this.state !== 'ready') {
       return
     }
     this.clearIdleCloseTimer()

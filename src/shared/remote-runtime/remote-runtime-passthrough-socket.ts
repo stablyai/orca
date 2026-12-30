@@ -15,7 +15,8 @@ import {
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
 import {
   remoteRuntimeAuthReplyError,
-  remoteRuntimeReadyError
+  remoteRuntimeReadyError,
+  remoteRuntimeTimeoutError
 } from './requests/remote-runtime-request-frames'
 import type { RemoteRuntimeClientHandshake } from './remote-runtime-client-framing'
 import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
@@ -47,20 +48,18 @@ export async function openRemoteRuntimePassthroughSocket(
   const deadline = performance.now() + options.timeoutMs
   for (let retried = false; ; retried = true) {
     const attempt: { handshake: RemoteRuntimeClientHandshake | null } = { handshake: null }
-    const timeoutMs = retried ? Math.ceil(deadline - performance.now()) : options.timeoutMs
-    if (retried && timeoutMs <= 0) {
-      throw new RemoteRuntimeClientError(
-        'runtime_timeout',
-        'Timed out connecting to the remote Orca runtime.',
-        { data: { requestSent: false } }
-      )
+    const retryDeadlineMs = retried ? deadline : undefined
+    if (retryDeadlineMs !== undefined && retryDeadlineMs - performance.now() <= 0) {
+      throw remoteRuntimeTimeoutError('Timed out connecting to the remote Orca runtime.', {
+        data: { requestSent: false }
+      })
     }
     try {
-      return await dialRemoteRuntimePassthroughSocket(
+      return await dialPassthrough(
         connection,
         clientCapabilities,
         callbacks,
-        { ...options, timeoutMs },
+        { ...options, retryDeadlineMs },
         (current) => (attempt.handshake = current)
       )
     } catch (error) {
@@ -71,16 +70,17 @@ export async function openRemoteRuntimePassthroughSocket(
   }
 }
 
-function dialRemoteRuntimePassthroughSocket(
+function dialPassthrough(
   connection: PairedRuntimeConnection,
   clientCapabilities: readonly RuntimeCapability[],
   callbacks: RemoteRuntimePassthroughCallbacks,
-  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number },
+  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number; retryDeadlineMs?: number },
   onHandshake: (handshake: RemoteRuntimeClientHandshake) => void
 ): Promise<RemoteRuntimePassthroughSocket> {
   return new Promise((resolve, reject) => {
     let state: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' | 'ended' = 'awaiting_ready'
     const opened = openRemoteRuntimeWebSocket(connection, {
+      retryDeadlineMs: options.retryDeadlineMs,
       onFrame: (_ws, frame) =>
         typeof frame === 'string' ? onTextFrame(frame) : onBinaryFrame(frame),
       onError: (_ws, error) => end(error),
@@ -101,6 +101,10 @@ function dialRemoteRuntimePassthroughSocket(
     const { ws, handshake, cleanup } = opened.socket
     onHandshake(handshake)
     const outbound = new RemoteRuntimeSubscriptionOutbound({ fail: (error) => end(error) })
+    const dialMs =
+      options.retryDeadlineMs !== undefined
+        ? Math.max(0, options.retryDeadlineMs - performance.now())
+        : options.timeoutMs
     const timeout = setTimeout(
       () =>
         end(
@@ -109,7 +113,7 @@ function dialRemoteRuntimePassthroughSocket(
             'Timed out connecting to the remote Orca runtime.'
           )
         ),
-      options.timeoutMs
+      dialMs
     )
     const liveness = startRemoteRuntimeSocketLiveness({
       ping: () => {
