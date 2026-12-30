@@ -205,6 +205,7 @@ export const BACKEND_TOOL_ROOT_SUFFIXES = [
   '/src/main/ipc/google-setup.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/oauth-loopback-relay.ts',
+  '/src/main/ipc/orca-uninstall-desktop.ts',
   '/src/main/ipc/pets/pet-window-ipc.ts',
   '/src/main/ipc/pets/pet.ts',
   '/src/main/ipc/ports/localhost-worktree-labels.ts',
