@@ -29341,6 +29341,8 @@
       "dismissVerification": "Ignorer",
       "addExpired": "Reconnectez-vous d’abord au compte expiré.",
       "addInstall": "Installez la CLI agy sur cet hôte pour ajouter un compte.",
+      "addUpdate": "Mettez à jour la CLI agy sur cet hôte pour ajouter un compte.",
+      "updateAgy": "Mettre à jour agy",
       "addPlatform": "Utilisez agy dans un terminal pour vous connecter sur cet hôte.",
       "addWsl": "Connectez-vous avec agy dans votre terminal WSL pour ajouter un compte."
     },

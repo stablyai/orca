@@ -29040,6 +29040,8 @@
       "chatsUseActive": "Yeni sohbetler etkin hesabı kullanır",
       "addExpired": "Önce süresi dolan hesaba yeniden oturum açın.",
       "addInstall": "Hesap eklemek için bu ana bilgisayara agy CLI kurun.",
+      "addUpdate": "Hesap eklemek için bu ana bilgisayardaki agy CLI'yi güncelleyin.",
+      "updateAgy": "agy'yi güncelle",
       "addPlatform": "Bu ana bilgisayarda oturum açmak için bir terminalde agy kullanın.",
       "addWsl": "Hesap eklemek için WSL terminalinizde agy ile oturum açın.",
       "verificationTitle": "Hesap doğrulaması gerekli",

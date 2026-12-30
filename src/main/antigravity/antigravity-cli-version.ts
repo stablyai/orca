@@ -1,14 +1,13 @@
 import { recordAgyAccountResult as countAgy } from '../telemetry/agy-account-result'
+import { savedAgyMinimum as sharedMinimum } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import {
   hasReachedAppVersion,
   isValidAppVersion,
   parseCliVersion
 } from '#shared/app-lifecycle/identity/app-version'
 
-// Older Mac builds can still read the Keychain even when agy is asked to use files.
-export function savedAgyMinimum(platform: NodeJS.Platform = process.platform) {
-  return platform === 'darwin' ? '1.6.5' : '1.5.16'
-}
+export const savedAgyMinimum = (platform: NodeJS.Platform = process.platform) =>
+  sharedMinimum(platform)
 
 export function requireSavedAgyVersion(version?: string | null, platform = process.platform) {
   const minimum = savedAgyMinimum(platform)

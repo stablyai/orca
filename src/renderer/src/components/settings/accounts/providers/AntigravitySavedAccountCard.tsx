@@ -40,6 +40,7 @@ export function AntigravitySavedAccountCard({
   busy,
   rename,
   signInAgain,
+  updateAgy,
   savedAccountFallback,
   t,
   onSelect,
@@ -52,7 +53,7 @@ export function AntigravitySavedAccountCard({
   drifted: boolean
   selecting: boolean
   limits?: ProviderRateLimits
-  /** Why an inactive account has no reading, once its host has tried; nullish otherwise. */
+  /** Why it has no reading: its login stopped working, or its host's last try while not in use. */
   unreadStatus: InactiveAntigravityReadStatus | undefined | null
   paused?: boolean
   adc: boolean
@@ -64,9 +65,12 @@ export function AntigravitySavedAccountCard({
   busy: boolean
   rename?: AntigravityAccountRename
   signInAgain?: { disabled: boolean; onClick: () => void }
+  /** The update this account needs before it works. */
+  updateAgy?: React.ReactNode
   savedAccountFallback: string
   t: Translate
-  onSelect: () => void
+  /** Absent while this account can't be used. */
+  onSelect?: () => void
   onRemove: () => void
   onTogglePause?: () => void
 }): React.JSX.Element {
@@ -88,7 +92,7 @@ export function AntigravitySavedAccountCard({
   // Without a button to say it, the row itself says the login has expired.
   const detail = joinAccountDetails([note, signInAgain ? null : expiredOn])
   // An inactive account's host says when its login no longer reads usage.
-  const heldOut = !active && unreadStatus === 'sign-in-hold'
+  const heldOut = unreadStatus === 'sign-in-hold'
   const unreadReason = unreadStatus == null ? null : antigravityUnreadReason(unreadStatus, t)
   const problem: AccountProblem | null = expired
     ? { lines: [expiredOn] }
@@ -183,7 +187,9 @@ export function AntigravitySavedAccountCard({
       selecting={selecting}
       selectDisabled={busy}
       action={
-        problem && signInAgain ? (
+        updateAgy ? (
+          updateAgy
+        ) : problem && signInAgain ? (
           <SignInAgainButton
             identity={label}
             problem={problem}
@@ -192,6 +198,7 @@ export function AntigravitySavedAccountCard({
           />
         ) : undefined
       }
+      shortAction={Boolean(updateAgy)}
       menu={moreMenu}
     />
   )
