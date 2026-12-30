@@ -138,8 +138,11 @@ export class AutomaticSwitchLimitReachedDeduper {
       return
     }
     const previous = limit.last
-    const initial = decision === 'not_eligible' || decision === 'person_or_newer_work'
-    if (!this.reportLimit(limit) || (initial && previous)) {
+    if (
+      !this.reportLimit(limit) ||
+      (decision === 'not_eligible' && previous) ||
+      (decision === 'person_or_newer_work' && previous === 'moved')
+    ) {
       return
     }
     const reason =
@@ -224,21 +227,15 @@ export class AutomaticSwitchLimitReachedDeduper {
       } else if (skip && skip.reason !== 'stays-on-profile') {
         const reason = skip.timedOut ? 'timeout' : skip.reason
         this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
+      } else if (failed || stopped === 'switch_failed') {
+        this.attempt(c.id, c.cut, now(), 'switch_failed', 0, undefined, failed)
       } else if (c.childWorkActive) {
         this.attempt(c.id, c.cut, now(), 'child_work_active')
       } else if (typeof stopped === 'object') {
         const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
         this.attempt(c.id, c.cut, now(), reason)
       } else if (stopped !== 'waiting' && !waiting?.has(c.id)) {
-        this.attempt(
-          c.id,
-          c.cut,
-          now(),
-          failed ? 'switch_failed' : (stopped ?? 'unnamed'),
-          0,
-          undefined,
-          failed
-        )
+        this.attempt(c.id, c.cut, now(), stopped ?? 'unnamed')
       }
     }
   }

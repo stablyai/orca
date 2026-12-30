@@ -541,6 +541,8 @@ it('re-checks the selected account at final admission right before enqueue when 
 
 it.each([
   ['helper working', ['child_work_active'], null],
+  ['pick after helper wait', ['child_work_active', 'person_or_newer_work'], null],
+  ['failed follow with helper', ['switch_failed'], null],
   ['newer pick', ['person_or_newer_work'], null],
   ['five continues', ['chain_limit'], { chain: 5 }],
   ['unknown launch', ['source_unknown'], { fence: 99, launchAccount: undefined }],
@@ -560,8 +562,15 @@ it.each([
       const cut = await clientDelivery.readUsageLimitCut(SESSION, true)
       assert(cut)
       vi.spyOn(clientDelivery, 'readUsageLimitCut').mockResolvedValue({ ...cut, ...patch })
-    } else if (state === 'helper working') {
+    } else if (
+      state === 'helper working' ||
+      state === 'pick after helper wait' ||
+      state === 'failed follow with helper'
+    ) {
       t.setOpenWork(() => true)
+      if (state === 'failed follow with helper') {
+        vi.spyOn(t.adapter, 'switch').mockRejectedValue(new Error('follow failed'))
+      }
     } else if (state === 'newer pick') {
       t.updateSettings({ automaticAccountSwitchFloors: { codex: NOW + 2500 } })
     } else if (state === 'closed') {
@@ -582,10 +591,17 @@ it.each([
     }
     t.enable()
     await t.sweep()
+    if (state === 'pick after helper wait') {
+      t.updateSettings({ automaticAccountSwitchFloors: { codex: NOW + 2500 } })
+      await t.sweep()
+    }
     await t.sweep()
     const attempts = track.mock.calls.filter(
       ([event]) => event === 'automatic_account_switch_attempt'
     )
+    if (state === 'failed follow with helper') {
+      expect(attempts[0]?.[1]).toMatchObject({ outcome: 'failed', failure_class: 'threw' })
+    }
     expect(attempts.map(([, props]) => props && 'reason' in props && props.reason)).toEqual(
       expected
     )
