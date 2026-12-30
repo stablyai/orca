@@ -435,6 +435,7 @@ export class DaemonPtyCheckpointPersistence {
       : null
     if (folded) {
       this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(folded, take.seq))
+      this.parts.needs.refusedScreens.delete(sessionId)
       if (this.parts.historyManager?.keptOutput(sessionId)) {
         this.parts.historyManager.keepOutput(sessionId, null)
       }

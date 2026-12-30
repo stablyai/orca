@@ -77,20 +77,24 @@ function indexUniqueRows(rows: readonly string[]): Map<string, number> {
 }
 
 /** Puts live behind the replayed older rows when output in between is missing: both stay complete,
- *  and rows that both hold are kept once where that is certain. */
+ *  and rows that both hold are kept once where that is certain. `repeatsOldRows` is false when live
+ *  is known to start after the missing output. */
 export async function joinLiveOnReplay(
   emulator: DurableHistoryReplayEmulator,
   replay: ColdRestoreReplayWriter,
   live: TerminalSnapshot,
-  baseCwd: string | null | undefined
+  baseCwd: string | null | undefined,
+  repeatsOldRows: boolean
 ): Promise<TerminalSnapshot> {
   let head: NormalBufferHead | null = null
   if (isValidTerminalHistorySize(live.cols, live.rows)) {
     // Rows can only be compared when both wrap at the same width.
     await replay.resize(live.cols, live.rows)
-    const { rows, screenStart } = emulator.readNormalBufferRows()
-    const repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
-    head = repeated && emulator.serializeNormalBufferWithout(...repeated)
+    if (repeatsOldRows) {
+      const { rows, screenStart } = emulator.readNormalBufferRows()
+      const repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
+      head = repeated && emulator.serializeNormalBufferWithout(...repeated)
+    }
   }
   return {
     ...rebaseOnOlderRows(live, head ?? emulator.serializeNormalBufferHead(0)),

@@ -303,4 +303,44 @@ describe('foldDurableHistorySnapshot', () => {
 
     expect(folded).toBe(liveSnapshot)
   })
+
+  it.each<[string, PendingOutputRecord[], [number, number][]]>([
+    [
+      'more rows than live holds',
+      [output(numberedLines(1601, 3600))],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
+    ],
+    [
+      'a clear',
+      [output(numberedLines(1601, 1700)), { kind: 'clear' }, output(numberedLines(1701, 3600))],
+      [[1701, 3600]]
+    ]
+  ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
+    const liveSnapshot = writeDurableHistoryFoldSession(dir, 'gap', {
+      ...sessions.plain,
+      pending: [output(numberedLines(1401, 1600)), ...pending]
+    })
+
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId: 'gap',
+      liveSnapshot,
+      pendingRecords: pending,
+      isFirstTake: false,
+      requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ + 1,
+      joinsOverGap: true
+    })
+
+    const restored = await replayTerminalSnapshot(folded, { scrollbackRows: 5_000 })
+    try {
+      const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
+      const expected = kept.flatMap(([from, to]) => numberedLines(from, to).trimEnd().split('\r\n'))
+      expect(rows.filter((row) => row.startsWith('line'))).toEqual(expected)
+    } finally {
+      restored.dispose()
+    }
+  })
 })

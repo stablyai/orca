@@ -147,7 +147,10 @@ export async function buildDurableCheckpointSnapshot(opts: {
       }
     }
     if (opts.hasGap) {
-      return await joinLiveOnReplay(emulator, replay, liveSnapshot, restoreInfo?.cwd)
+      return await joinDrainedOnReplay(emulator, replay, {
+        ...opts,
+        baseCwd: restoreInfo?.cwd
+      })
     }
     return await rebaseLiveOnReplay(
       emulator,
@@ -163,6 +166,32 @@ export async function buildDurableCheckpointSnapshot(opts: {
     replay?.reportIfSlow(opts.sessionId)
     emulator?.dispose()
   }
+}
+
+/** Like joinLiveOnReplay, with the output drained for this save: live may no longer hold all of it. */
+export async function joinDrainedOnReplay(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  opts: {
+    sessionId: string
+    liveSnapshot: TerminalSnapshot
+    pendingRecords: readonly PendingOutputRecord[]
+    resizeModel?: string | null
+    baseCwd: string | null | undefined
+  }
+): Promise<TerminalSnapshot> {
+  const { liveSnapshot, pendingRecords, baseCwd } = opts
+  const newer = await buildDurableCheckpointSnapshot({
+    ...opts,
+    restoreInfo: null,
+    isFirstTake: false,
+    hasGap: false
+  })
+  if (pendingRecords.some((record) => record.kind === 'clear')) {
+    return { ...newer, cwd: newer.cwd ?? baseCwd ?? null }
+  }
+  const startsAfterGap = newer.scrollbackLines > liveSnapshot.scrollbackLines
+  return await joinLiveOnReplay(emulator, replay, newer, baseCwd, !startsAfterGap)
 }
 
 /** Finish a replay that holds the durable base; any failure yields live unchanged. */
