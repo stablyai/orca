@@ -38,7 +38,7 @@ export class BotItemsEdits {
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'eventsBefore' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
     private readonly transactions: Pick<
       BotItemTransactions,
@@ -238,8 +238,11 @@ export class BotItemsEdits {
     if (item.questionEvent !== null) {
       return false
     }
-    const [last] = this.tables.events(item.uid, item.lastEventId - 1, 1)
+    const [before, last] = this.tables.eventsBefore(item.uid, 0, 2)
+    // A status set together with an edit keeps its note on the edit.
+    const noteOnEdit = before?.kind === 'edited' && before.data.note !== undefined
     return (
+      !noteOnEdit &&
       last?.kind === 'status' &&
       last.data.to === 'needs_you' &&
       last.data.note === undefined &&
