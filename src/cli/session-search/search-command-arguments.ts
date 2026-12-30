@@ -9,7 +9,7 @@ import type { AiVaultSearchRequest } from '#shared/ai-vault/search/ai-vault-sear
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag
+  getPresentNonBlankRepeatedStringFlag
 } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -50,7 +50,7 @@ function readEnum<TValue extends string>(
 }
 
 function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | undefined {
-  const agents = getRepeatedStringFlag(flags, 'agent')
+  const agents = getPresentNonBlankRepeatedStringFlag(flags, 'agent')
   return agents.length > 0 ? agents : undefined
 }
 
@@ -74,7 +74,7 @@ export async function assertSearchAgentsExist(
 }
 
 function readScopePaths(flags: Map<string, string | boolean>): string[] | undefined {
-  const paths = getRepeatedStringFlag(flags, 'path')
+  const paths = getPresentNonBlankRepeatedStringFlag(flags, 'path')
   if (paths.length === 0) {
     return undefined
   }
