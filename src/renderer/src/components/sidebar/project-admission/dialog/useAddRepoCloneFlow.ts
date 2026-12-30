@@ -205,12 +205,13 @@ export function useAddRepoCloneFlow({
               })
             ).repo
           : await cloneLocally(cloneArgs)
-      if (!isCurrent()) {
-        return
-      }
+      // A server finishes the clone after the dialog closes, so list the project either way.
       const { repo: ownedRepo } = upsertAddedRepoWithProjectHostSetup(repo, {
         runtimeEnvironmentId: activeRuntimeEnvironmentId
       })
+      if (!isCurrent()) {
+        return
+      }
       toast.success(
         translate('auto.components.sidebar.useAddRepoCloneFlow.4d0013cc93', 'Repository cloned'),
         { description: ownedRepo.displayName }

@@ -5,6 +5,7 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 import type { NestedRepoScanResult } from '../../../../shared/project/groups/project-group-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import { claimAddedProjects } from '@/lib/spaces/claim-added-projects'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { RepoSlice } from '../repos/repo-state'
@@ -106,6 +107,12 @@ export function createNestedRepositoryActions(
         await (args.runtimeEnvironmentId
           ? get().fetchRuntimeEnvironmentRepos(args.runtimeEnvironmentId)
           : get().fetchRepos(catalogOptions))
+        claimAddedProjects(
+          get(),
+          result.projects.flatMap(({ status, projectId }) =>
+            status === 'imported' && projectId ? [projectId] : []
+          )
+        )
         set({ folderWorkspacePathStatuses: {} })
         return result
       } catch (err) {

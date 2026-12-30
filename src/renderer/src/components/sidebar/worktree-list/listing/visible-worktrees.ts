@@ -26,7 +26,7 @@ import {
   computeRenderedSidebarRows,
   withUnmountedNoProjectRows
 } from './rendered-sidebar-worktree-order'
-import { withReposHiddenOutsideSpace } from '../../spaces/space-scope'
+import { withReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import {
   getPinnedWorktreeDisplayPolicy,
   type PinnedWorktreeDisplayPolicy

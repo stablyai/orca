@@ -44,7 +44,7 @@ import {
 import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
-import { useIsListedInSpace, useReposHiddenOutsideSpace } from '../../spaces/space-scope'
+import { useIsListedInSpace, useReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'

@@ -7,6 +7,7 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
 import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
+import { claimAddedProjects } from '@/lib/spaces/claim-added-projects'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
@@ -155,6 +156,7 @@ export function createRepoAddActions(
             description: repo.displayName
           })
         } else {
+          claimAddedProjects(get(), [repo.id])
           toast.success(
             isGitRepoKind(repo)
               ? translate('auto.store.slices.repos.8bb3ad7935', 'Project added')

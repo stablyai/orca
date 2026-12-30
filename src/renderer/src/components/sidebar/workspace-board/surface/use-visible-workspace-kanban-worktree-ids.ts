@@ -30,7 +30,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { useReposHiddenOutsideSpace } from '../../spaces/space-scope'
+import { useReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 type UseVisibleWorkspaceKanbanWorktreeIdsParams = {

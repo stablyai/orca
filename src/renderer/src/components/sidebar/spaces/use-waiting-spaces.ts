@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { mapAgentStatusStateToVisualStatus } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
-import { spaceIdOfProject, type SpaceLayout } from './space-layout'
+import { spaceIdOfProject, type SpaceLayout } from '@/lib/spaces/space-layout'
 
 /** Spaces with an agent that needs an answer, which the list on screen may not show. */
 export function useWaitingSpaces(layout: SpaceLayout): ReadonlySet<string> {

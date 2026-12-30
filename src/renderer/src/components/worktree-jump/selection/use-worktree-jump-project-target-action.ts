@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
 import type { CmdJProjectSearchResult } from '@/components/cmd-j/palette-project-results'
-import { showSpaceOfProject } from '@/components/sidebar/spaces/space-switching'
+import { showSpaceOfGroup, showSpaceOfProject } from '@/components/sidebar/spaces/space-switching'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 
 export function useWorktreeJumpProjectTargetAction({
@@ -38,6 +38,8 @@ export function useWorktreeJumpProjectTargetAction({
       appStoreActions.setSidebarBody('workspaces')
       if (result.kind === 'project') {
         showSpaceOfProject(result.repo.id)
+      } else {
+        showSpaceOfGroup(result.rowKey)
       }
       revealSidebarRow(result.rowKey, { behavior: 'smooth', highlight: true })
       recordFeatureInteraction('cmd-j')

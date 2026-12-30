@@ -8,7 +8,7 @@ import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspace
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
-import { useThreadsInSpace } from '../spaces/space-scope'
+import { useThreadsInSpace } from '@/lib/spaces/space-scope'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { sidebarThreads, workerThread } from './sidebar-threads'

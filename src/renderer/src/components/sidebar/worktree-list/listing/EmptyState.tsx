@@ -11,7 +11,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
-import { useReposInSpace } from '../../spaces/space-scope'
+import { useReposInSpace } from '@/lib/spaces/space-scope'
 import { watchHeldRename } from '../navigation/watch-pending-sidebar-rename'
 import { selectHasListedWorkspaces } from './sidebar-empty-state-gate'
 
@@ -53,6 +53,8 @@ export function SidebarWorktreeListEmptyState({
     [projectWindowScope, listedRepos]
   )
   const emptySpace = !projectWindowScope && repos.length > 0 && listedRepos.length === 0
+  // Every Space lists the folder workspaces, so a filter can be what hides them.
+  const hasFolders = useAppStoreKey('folderWorkspaces', (folders) => folders.length > 0)
   if (projectWindowScope?.kind === 'pending' || projectWindowScope?.kind === 'tab') {
     return (
       <div
@@ -93,7 +95,7 @@ export function SidebarWorktreeListEmptyState({
               )}
             </span>
           )}
-          {hasFilters && !emptySpace ? (
+          {hasFilters && (!emptySpace || hasFolders) ? (
             hasListedWorkspaces ? (
               <Button
                 variant="secondary"

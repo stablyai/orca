@@ -3,7 +3,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
-import { useReposInSpace } from '../spaces/space-scope'
+import { useReposInSpace } from '@/lib/spaces/space-scope'
 
 const HiddenProjectsSectionSurface = lazy(() => import('./HiddenProjectsSectionSurface'))
 

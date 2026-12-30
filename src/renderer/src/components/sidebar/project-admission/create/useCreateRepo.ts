@@ -146,10 +146,10 @@ export function useCreateRepo(
                 name,
                 kind
               })
-        if (!isCurrent()) {
-          return
-        }
         if ('error' in result) {
+          if (!isCurrent()) {
+            return
+          }
           const refusal =
             'windowsDriveRefusal' in result
               ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
@@ -167,6 +167,9 @@ export function useCreateRepo(
             runtimeEnvironmentId: options.runtimeEnvironmentId
           }
         )
+        if (!isCurrent()) {
+          return
+        }
         // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
         if (wasDeduped) {
           toast.info(

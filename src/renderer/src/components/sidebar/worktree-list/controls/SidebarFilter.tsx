@@ -42,7 +42,7 @@ import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useReposHiddenOutsideSpace } from '../../spaces/space-scope'
+import { useReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()

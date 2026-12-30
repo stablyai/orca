@@ -1,17 +1,15 @@
 import { useEffect } from 'react'
 import { flushSync } from 'react-dom'
+import { getProjectGroupSubtreeIds } from '#shared/project/groups/project-groups'
+import { getProjectGroupHeaderKey } from '#shared/sidebar-list/sections/group-keys'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import type { AppState } from '@/store/types'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getPublishedVisibleWorktreeShortcutTargets } from '../worktree-list/listing/visible-worktrees'
-import { DEFAULT_SPACE_ID, moveProjects, spaceIdOfProject } from './space-layout'
-import { isScoped } from './space-scope'
-import { readSpaces, saveSpaces, setActiveSpaceId, useSpaces } from './space-storage'
-
-/** A row this young was just added here; older ones arrive when a host reconnects. */
-const JUST_ADDED_MS = 60_000
+import { spaceIdOfProject } from '@/lib/spaces/space-layout'
+import { isScoped } from '@/lib/spaces/space-scope'
+import { readSpaces, setActiveSpaceId, useSpaces } from '@/lib/spaces/space-storage'
 
 export function showSpace(spaceId: string): void {
   if (spaceId === readSpaces().active.id) {
@@ -28,6 +26,27 @@ export function showSpaceOfProject(projectId: string): void {
   const spaces = readSpaces()
   if (isScoped(spaces)) {
     showSpace(spaceIdOfProject(spaces.layout, projectId))
+  }
+}
+
+/** A group is listed in every Space that holds one of its projects, or in all if it has a folder. */
+export function showSpaceOfGroup(rowKey: string): void {
+  const { layout, active } = readSpaces()
+  const { folderWorkspaces, projectGroups, repos } = useAppStore.getState()
+  const group = projectGroups.find(({ id }) => getProjectGroupHeaderKey(id) === rowKey)
+  if (!group) {
+    return
+  }
+  const groupIds = getProjectGroupSubtreeIds(projectGroups, group.id)
+  if (folderWorkspaces.some(({ projectGroupId }) => groupIds.has(projectGroupId))) {
+    return
+  }
+  const members = repos.filter(
+    ({ projectGroupId, hiddenAt }) =>
+      projectGroupId && groupIds.has(projectGroupId) && hiddenAt === undefined
+  )
+  if (members.length > 0 && !members.some(({ id }) => spaceIdOfProject(layout, id) === active.id)) {
+    showSpaceOfProject(members[0].id)
   }
 }
 
@@ -56,32 +75,14 @@ function showSpaceOfOpenWorkspace(): void {
   }
 }
 
-/** What was just added joins the Space on screen, or it would vanish at once. */
-function claimAddedProjects(state: AppState, before: AppState): void {
-  const { layout, active } = readSpaces()
-  // A reload lists every project anew, so only what came after it counts.
-  const since = Math.max(Date.now() - JUST_ADDED_MS, performance.timeOrigin)
-  const known = new Set(before.repos.map((repo) => repo.id))
-  const added = state.repos
-    .filter((repo) => repo.addedAt >= since && !known.has(repo.id))
-    .map((repo) => repo.id)
-    .filter((id) => spaceIdOfProject(layout, id) === DEFAULT_SPACE_ID)
-  if (added.length > 0 && active.id !== DEFAULT_SPACE_ID) {
-    saveSpaces((current) => moveProjects(current, added, active.id))
-  }
-}
-
 function followOpenWorkspace(): () => void {
   let previous = useAppStore.getState()
   return subscribeAppStoreKeys(
-    ['activeWorktreeId', 'activeWorkspaceExecutionHostId', 'pendingRevealWorktree', 'repos'],
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId', 'pendingRevealWorktree'],
     () => {
       const state = useAppStore.getState()
       const before = previous
       previous = state
-      if (state.repos !== before.repos) {
-        claimAddedProjects(state, before)
-      }
       const reveal = state.pendingRevealWorktree
       const opened =
         state.activeWorktreeId !== before.activeWorktreeId ||

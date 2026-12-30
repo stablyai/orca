@@ -16,9 +16,9 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { moveReposToSpace } from './move-repos-to-space'
 import { openSpaceDialog, useSpaceDialog, type SpaceDialogAction } from './space-dialog-state'
-import { MAX_SPACE_NAME_LENGTH, putSpace } from './space-layout'
+import { MAX_SPACE_NAME_LENGTH, putSpace, type SpaceLayout } from '@/lib/spaces/space-layout'
 import { spaceName } from './space-name'
-import { saveSpaces } from './space-storage'
+import { saveSpaces } from '@/lib/spaces/space-storage'
 import { showSpace } from './space-switching'
 import { SpaceGlyph } from './SpaceGlyph'
 
@@ -50,17 +50,19 @@ function SpaceForm({ action, open }: { action: SpaceDialogAction; open: boolean 
     const id = space?.id ?? createNonSecureContextUuid()
     // The default name stays unsaved until it is changed, so it follows the language.
     const edited = { id, name: space && name === savedName ? space.name : name, emoji }
-    if (!saveSpaces((layout) => putSpace(layout, edited))) {
+    // Another browser tab can delete the Space while this dialog is open.
+    const isGone = (layout: SpaceLayout): boolean =>
+      space !== null && !layout.spaces.some((other) => other.id === id)
+    const put = (layout: SpaceLayout): SpaceLayout =>
+      isGone(layout) ? layout : putSpace(layout, edited)
+    const moved = action.kind === 'new' ? action.repos : []
+    if (!(moved.length > 0 ? moveReposToSpace(moved, id, put) : saveSpaces(put))) {
       return
     }
     close()
-    if (action.kind === 'new') {
-      if (action.repos.length > 0) {
-        // Moving one project out should not take the user away from the rest.
-        moveReposToSpace(action.repos, id)
-      } else {
-        showSpace(id)
-      }
+    // Moving one project out should not take the user away from the rest.
+    if (action.kind === 'new' && moved.length === 0) {
+      showSpace(id)
     }
   }
   return (

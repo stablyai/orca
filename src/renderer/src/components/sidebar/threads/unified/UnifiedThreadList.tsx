@@ -44,7 +44,7 @@ import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGrou
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
-import { useReposInSpace } from '../../spaces/space-scope'
+import { useReposInSpace } from '@/lib/spaces/space-scope'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'

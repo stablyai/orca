@@ -12,12 +12,17 @@ import type { Repo } from '#shared/repository/repo-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { appStoreActions } from '@/store/actions'
 import { moveReposToSpace } from './move-repos-to-space'
 import { openSpaceDialog } from './space-dialog-state'
-import { DEFAULT_SPACE_ID, hasSpaces, removeSpace, spaceIdOfProject } from './space-layout'
+import {
+  DEFAULT_SPACE_ID,
+  hasSpaces,
+  removeSpace,
+  spaceIdOfProject
+} from '@/lib/spaces/space-layout'
 import { spaceName } from './space-name'
-import { saveSpaces, useSpaces } from './space-storage'
-import { showSpace } from './space-switching'
+import { saveSpaces, useSpaces } from '@/lib/spaces/space-storage'
 import { SpaceGlyph } from './SpaceGlyph'
 
 export function MoveToSpaceMenu({
@@ -84,9 +89,9 @@ export function SpaceMenuItems(): React.JSX.Element | null {
       confirmLabel: t('sidebar.spaces.delete', 'Delete Space'),
       confirmVariant: 'destructive'
     })
-    if (confirmed) {
-      showSpace(DEFAULT_SPACE_ID)
-      saveSpaces((current) => removeSpace(current, active.id))
+    if (confirmed && saveSpaces((current) => removeSpace(current, active.id))) {
+      // It names projects of the deleted Space.
+      appStoreActions.setFilterRepoIds([])
     }
   }
   return (

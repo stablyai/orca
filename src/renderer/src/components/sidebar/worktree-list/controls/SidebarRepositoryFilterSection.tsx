@@ -8,7 +8,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { optionRowClass, OptionRowValue } from './OptionRowValue'
-import { useReposInSpace } from '../../spaces/space-scope'
+import { useReposInSpace } from '@/lib/spaces/space-scope'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
