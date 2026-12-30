@@ -156,7 +156,7 @@ export async function deleteBotHandler(
   const deleted = await runtime.parts.bots.records.delete(params)
   const cleanup = cleanUpAfterDelete('Google setup', () => googleSetupRuns().forget(params.botId))
   if (bot) {
-    await cleanUpAfterDelete('workspace links', () => releaseDeletedBotLinks(runtime, bot))
+    void cleanUpAfterDelete('workspace links', () => releaseDeletedBotLinks(runtime, bot))
     await cleanUpAfterDelete('Composio connections', () => composioBotsOf(runtime).forget(bot.id))
   }
   await cleanUpAfterDelete('unread requests', () =>
