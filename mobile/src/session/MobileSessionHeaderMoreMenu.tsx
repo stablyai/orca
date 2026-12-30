@@ -115,7 +115,8 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
   const workerActions = useMobileWorkerKeepOpenActions(
     controller.connection.client,
-    menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
+    menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null,
+    controller.feedback.showToast
   )
   const thread = useSessionThreadActions(controller, activeSessionTab ?? null, menu.visible)
   // Prefetch on an active browser tab so the profile footer is ready before the menu opens.

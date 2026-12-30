@@ -6,8 +6,8 @@ import {
   applyProxySettingsToSession,
   getProxySessionApplicationReadiness
 } from '../network/proxy-settings'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
 
 function isHttpUrl(url: string): boolean {

@@ -1,13 +1,13 @@
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/local-account-runtime'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
-import { AntigravityDisplayNameTracker } from '../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
+import { AntigravityDisplayNameTracker } from '#shared/agent-usage/rate-limits/antigravity-account-usage-name'
 import type {
   AntigravityAccountUsage,
   RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityTargetMatchesFetchTarget } from '../../antigravity/accounts/native-account-usage-reading'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { ActiveReadings } from './active-readings'
@@ -150,7 +150,6 @@ export class AntigravityUsageAccounts {
       }
       if (
         options?.refreshIfActiveChanged &&
-        previousActiveId &&
         snapshot.login?.accountId &&
         snapshot.login.accountId !== previousActiveId
       ) {

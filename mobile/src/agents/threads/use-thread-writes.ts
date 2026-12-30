@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { CALM_STATUS_REVEAL_DELAY_MS } from '../../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
 import type {
   ThreadChangeRefusal,
   ThreadsChangeResult
 } from '../../../../src/shared/threads/thread-wire'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { threadRowKey } from '../agent-list-rows'
 import type { PendingThread, ThreadAddress } from './row-thread'
@@ -71,7 +73,8 @@ export function useThreadWrites(
       setPending((now) => ({ ...now, [key]: shownAs(next) }))
       try {
         const client = clientsRef.current.find((entry) => entry.hostId === hostId)?.client
-        if (client?.getState() !== 'connected') {
+        // Its rows look connected for this long, so a change made then waits for the connection too.
+        if (!client || !(await waitForRpcClientReconnected(client, CALM_STATUS_REVEAL_DELAY_MS))) {
           return { ok: false, refusal: null }
         }
         const target = executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client

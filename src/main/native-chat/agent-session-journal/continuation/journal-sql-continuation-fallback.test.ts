@@ -3,7 +3,7 @@ import Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
 import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'

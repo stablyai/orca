@@ -1,14 +1,14 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   landsOnlyInMain,
   windowReleaseDestinations
-} from '../../../shared/window-ownership/window-release-destinations'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-release-destinations'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   canMoveWorkspaceToNewWindowFromFocused,
   executeMoveWorkspaceToNewWindowFromMenu,
