@@ -1875,7 +1875,11 @@
     "loadError": {
       "title": "无法加载",
       "generic": "出了点问题，请重试",
-      "unreachable": "无法连接到桌面，请重试"
+      "unreachable": "无法连接到你的电脑，请重试",
+      "denied": "你的电脑未授予 Orca 此权限",
+      "exists": "已存在同名项目",
+      "missing": "此内容已不在你的电脑上",
+      "diskFull": "你的电脑磁盘已满"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
@@ -1910,7 +1914,8 @@
     "loading": "正在加载…",
     "listSeparator": "、",
     "listAnd": "{{head}}和{{last}}",
-    "listOr": "{{head}}或{{last}}"
+    "listOr": "{{head}}或{{last}}",
+    "slowWait": "所需时间比平时更长"
   },
   "components": {
     "accountsSnapshot": {
@@ -2365,6 +2370,10 @@
       "title": "出了点问题",
       "tryAgain": "重试",
       "home": "首页"
+    },
+    "rowBoundary": {
+      "item": "无法显示此项目",
+      "message": "无法显示这条消息"
     },
     "pullDownMenu": {
       "close": "关闭菜单"
@@ -5109,7 +5118,6 @@
     "contentState": {
       "connectingTo": "正在连接到 {{host}}…",
       "connecting": "正在连接…",
-      "tabsStalled": "标签页加载时间比预期更长",
       "tabsAsOf": "截至 {{time}} 的标签页"
     },
     "presentation": {

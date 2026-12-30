@@ -41,6 +41,7 @@ export function MobileSessionTabsButton({
   tabs,
   loaded,
   activeTabId,
+  opening,
   active,
   onPress
 }: {
@@ -48,12 +49,14 @@ export function MobileSessionTabsButton({
   /** The tabs have been read; until then the box says no number. */
   loaded: boolean
   activeTabId: string | null
+  /** A new tab is on its way, and already counted. */
+  opening: boolean
   /** The docked sidebar is showing. */
   active: boolean
   onPress: () => void
 }) {
   const t = useMobileTranslation()
-  const count = countMobileSessionDesktopTabs(tabs)
+  const count = countMobileSessionDesktopTabs(tabs) + (opening ? 1 : 0)
   const needYou = countMobileSessionDesktopTabs(
     tabs.filter((row) => row.tab.id !== activeTabId && row.group === 'needs-you')
   )

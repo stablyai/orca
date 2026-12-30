@@ -32,6 +32,8 @@ type Props = {
   children: ReactNode
   /** False while a commit is in flight: no swipe, backdrop tap or Back closes it. */
   dismissible?: boolean
+  /** Asked for a close `dismissible` holds back, e.g. to offer dropping unsaved edits. */
+  onDismissBlocked?: () => void
   dragContentToDismiss?: boolean
   contentScrollable?: boolean
   // Stable outer frame keeps docked input above keyboard while results reflow; content-sized sheets move it on every list change.
