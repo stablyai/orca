@@ -32,6 +32,8 @@ import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-g
 
 export type MainPaneAttach = {
   mainStartAttach?: { keepsOutput?: boolean } | null
+  /** Agent Sleep saved this pane's text; the wake's paint shows it once. */
+  wokenFromSleep?: boolean
   paneStartOwnerWait?: (() => void) | null
 }
 
