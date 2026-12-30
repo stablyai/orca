@@ -67,7 +67,7 @@ export function createPureClientDesktopOverlaySync(
   options?: PureClientDesktopOverlaySyncOptions
 ): {
   sync: (state: AppState, force?: boolean) => void
-  /** False when a text did not reach main; the next flush sends it again. */
+  /** False while a text has not reached the process that stores it. */
   flush: (state: AppState) => Promise<boolean>
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
@@ -76,6 +76,9 @@ export function createPureClientDesktopOverlaySync(
     options?.sendPatch ??
     ((envId: string, patch: PureClientDesktopOverlayPatch) =>
       window.api?.session?.savePureClientDesktopOverlay?.(envId, patch))
+
+  const flushQueue =
+    typeof window !== 'undefined' && window.api?.session?.flushPureClientDesktopOverlay
 
   // At the last change, sent or not.
   let lastSeen: ReturnType<typeof overlayFields> | null = null
@@ -195,15 +198,17 @@ export function createPureClientDesktopOverlaySync(
     if (Object.keys(patch).length === 0) {
       return
     }
-    // The backend queue retains failed edits. Forgetting one here would hide a later removal.
-    const retryHere = typeof window === 'undefined' || !window.api?.ssh?.onBackendConnectionChanged
+    const sent = Promise.resolve(sendPatch(environmentId, patch))
+    if (flushQueue) {
+      // Preload retains failures and owns both retry and delivery reporting.
+      void sent.catch(() => {})
+      return
+    }
     const earlier = arrivals
-    arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
+    arrivals = sent.then(
       () => earlier,
       () => {
-        if (retryHere) {
-          resendAfterFailure(patch, removedAnnotationWorktrees)
-        }
+        resendAfterFailure(patch, removedAnnotationWorktrees)
         return false
       }
     )
@@ -246,9 +251,15 @@ export function createPureClientDesktopOverlaySync(
       lastSeen = overlayFields(state)
       flushState(state)
     }
+    if (flushQueue) {
+      return flushQueue()
+    }
     const sent = arrivals
-    arrivals = Promise.resolve(true)
-    return sent
+    const delivered = await sent
+    if (arrivals === sent) {
+      arrivals = Promise.resolve(true)
+    }
+    return delivered
   }
 
   const onBeforeUnload = (): void => {
