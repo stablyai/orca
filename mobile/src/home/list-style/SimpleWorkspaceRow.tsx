@@ -311,15 +311,19 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                       {session}
                     </Text>
                   ) : null}
-                  {where ? (
-                    <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
-                      {session ? ` · ${where}` : where}
-                    </Text>
-                  ) : null}
-                  {health ? (
-                    <Text style={[styles.where, styles.health]}>
-                      {session || where ? ` · ${health}` : health}
-                    </Text>
+                  {where || health ? (
+                    <View style={styles.host}>
+                      {where ? (
+                        <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
+                          {session ? ` · ${where}` : where}
+                        </Text>
+                      ) : null}
+                      {health ? (
+                        <Text style={[styles.where, styles.health]}>
+                          {session || where ? ` · ${health}` : health}
+                        </Text>
+                      ) : null}
+                    </View>
                   ) : null}
                   {/* Under the agent marks, so the right edge scans for recency. */}
                   {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
@@ -417,9 +421,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
+  // Takes what the time leaves, so a long trouble word wraps instead of pushing the time out.
+  host: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1, minWidth: 0 },
   whereRest: { flexShrink: 1, minWidth: 0 },
-  // A host's trouble word stays readable while its name truncates, wrapping to leave the time room.
-  health: { flexShrink: 0, maxWidth: '65%', color: colors.statusAmber },
+  // A host's trouble word stays readable while its name truncates.
+  health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
   when: {
     ...type.meta,
     marginLeft: 'auto',
