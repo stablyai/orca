@@ -304,11 +304,13 @@
       "systemMono": "システム等幅",
       "defaultFont": "デフォルト",
       "resetFont": "フォント設定をリセット",
-      "phoneSize": "スマートフォンサイズ",
+      "fontReset": "フォント設定をリセットしました",
+      "phoneSize": "戻さない",
       "offline": "オフライン",
       "fontAndSize": "フォントとサイズ",
       "keyRow": "キー列",
-      "leaveAppFooter": "タイマー設定時のみデスクトップサイズに戻ります。",
+      "leaveAppFooter": "ターミナルをコンピュータのサイズに戻すまでの時間です。「戻さない」ではスマートフォンのサイズのままです。",
+      "leaveAppSaveFailed": "{{name}} の選択を保存できませんでした。もう一度お試しください。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",
@@ -399,12 +401,13 @@
     "stream": {
       "updateApp": "ここでブラウザのタブをストリーミングするには、Orca アプリを更新してください。",
       "hostCannotStream": "このホストはブラウザのタブをここにストリーミングできません。",
-      "checking": "デスクトップのブラウザストリーミングへの対応を確認しています。",
       "pageUnavailable": "ブラウザのページはまだ利用できません。",
       "timedOut": "ブラウザのストリーミングがタイムアウトしました。",
       "stopped": "ストリーミングが停止しました",
       "dialogTitle": "ブラウザダイアログ",
-      "failed": "ブラウザストリームに失敗しました。"
+      "failed": "ブラウザストリームに失敗しました。",
+      "noPictureFrom": "{{host}}から映像が届きません。画面がオフになっている可能性があります。",
+      "noPicture": "コンピュータから映像が届きません。画面がオフになっている可能性があります。"
     },
     "loadFailure": {
       "retry": "再試行",
@@ -1935,6 +1938,7 @@
   },
   "common": {
     "details": "詳細",
+    "undo": "元に戻す",
     "loadError": {
       "title": "読み込めません",
       "generic": "問題が発生しました。再試行してください。",
@@ -2386,7 +2390,9 @@
       "delete": "削除",
       "deleteKey": "{{label}} を削除",
       "yourKeys": "自分のキー",
-      "resetKeys": "キーをリセット"
+      "resetKeys": "キーをリセット",
+      "resetTitle": "キー列をリセットしますか？",
+      "resetMessage": "ツールバー、キー、並び順が初期設定に戻ります。自分で作ったキーは残ります。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "レート制限のリセット枠を使用しますか？",
@@ -3417,6 +3423,7 @@
     },
     "feed": {
       "nothingNeedsYou": "確認が必要なものはありません",
+      "nothingWasWaiting": "{{time}} 時点で、待っているものはありませんでした",
       "moreInSessions": "スレッドにあと {{count}} 件",
       "ask": {
         "plan": "プランの確認待ち",
@@ -4369,7 +4376,9 @@
       "titleOthers_other": "他の {{count}} 個のタブを閉じますか？",
       "confirm_other": "{{count}} 個のタブを閉じる",
       "titleOthers_one": "他の {{count}} 個のタブを閉じますか？",
-      "confirm_one": "{{count}} 個のタブを閉じる"
+      "confirm_one": "{{count}} 個のタブを閉じる",
+      "stops_one": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。",
+      "stops_other": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。"
     },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",
@@ -5323,6 +5332,9 @@
     },
     "terminalSelection": {
       "selectAll": "すべて選択"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },
   "settings": {
@@ -5427,7 +5439,9 @@
       "spacingCompact": "コンパクト",
       "spacingDefault": "デフォルト",
       "spacingRelaxed": "ゆったり",
-      "reset": "テキスト設定をリセット"
+      "reset": "テキスト設定をリセット",
+      "resetDone": "テキスト設定をリセットしました",
+      "sample": "返信を読むのが**早すぎて**テストが失敗していました。今は待つようにしました。\n\n- 42 件のテストすべてに合格\n- `pnpm test resume` で確認できます"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",
@@ -6138,7 +6152,7 @@
       "stageAll": "すべてステージ",
       "mergedCleanly": "競合なくマージ済み",
       "unstageAll": "すべてのステージを解除",
-      "onThisBranch": "このブランチ {{count}}",
+      "onThisBranchHeading": "このブランチ",
       "versusBase": "{{base}} と比較"
     },
     "diff": {
@@ -6176,7 +6190,6 @@
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
       "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
-      "linearIssue": "Linear Issue",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
@@ -6245,14 +6258,16 @@
       "mergeMergeRequest": "MR をマージ",
       "mergePullRequest": "PR をマージ",
       "addCommentFailed": "コメントの追加に失敗しました",
-      "addLinearCommentFailed": "Linear コメントの追加に失敗しました",
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
       "mergeFailed": "マージに失敗しました",
-      "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
-      "openWorkspace": "ワークスペースを開く"
+      "openWorkspace": "ワークスペースを開く",
+      "closed": "{{item}} を閉じました",
+      "reopened": "{{item}} を再オープンしました",
+      "merged": "{{item}} をマージしました",
+      "mergeScheduled": "{{item}} は準備ができ次第マージされます"
     },
     "itemDetailContent": {
       "checks": "チェック",
@@ -6670,7 +6685,6 @@
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
       "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateGitHubStatusFailed": "GitHub ステータスの更新に失敗しました",
       "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },

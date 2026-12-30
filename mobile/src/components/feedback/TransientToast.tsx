@@ -81,6 +81,18 @@ export function useTransientToast() {
     },
     [announce]
   )
+  /** Takes the toast away early, e.g. as another page covers what it was about; one waiting behind it shows. */
+  const dismissToast = useCallback(() => {
+    if (queuedMessage.current !== null) {
+      present(queuedMessage.current)
+      return
+    }
+    clearTimeout(timer.current)
+    generation.current += 1
+    activeAction.current = false
+    setMessage(null)
+    setAction(null)
+  }, [present])
   const showToast = useCallback(
     (toast: string | ToastContent) => {
       const content = toastContent(toast)
@@ -96,7 +108,7 @@ export function useTransientToast() {
     (text: string, next?: TransientToastAction) => showToast({ message: text, action: next }),
     [showToast]
   )
-  return { message, action, showToast, showActionToast }
+  return { message, action, showToast, showActionToast, dismissToast }
 }
 
 type ShownToast = { message: string; action: TransientToastAction | null }

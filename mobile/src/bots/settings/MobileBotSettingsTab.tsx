@@ -11,7 +11,7 @@ import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete, botUpdate } from '../core/bot-sheet-operations'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
@@ -210,8 +210,6 @@ export function MobileBotSettingsTab(props: {
 
   const deleteBot = async (client: RpcClient) => {
     setSaving(true)
-    // The destructive confirm press is also the send's start: one buzz, the confirm kind.
-    triggerMediumImpact()
     try {
       botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })

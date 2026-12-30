@@ -188,7 +188,7 @@ export function useMobileAccountsSnapshot({
     readAt: data != null ? dataUpdatedAt : null,
     error,
     refresh: refreshAll,
-    /** A one-shot read is out: a slow wait's Retry asks for that one again rather than replace it. */
+    /** A one-shot read is out. */
     isReading: useCallback(() => reading.current, []),
     acceptSnapshot
   }
