@@ -52,6 +52,16 @@ describe('CSV text mutations', () => {
       expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows[1]).toEqual(untouched)
     }
   )
+  it('keeps prices in their cells after removing a comma from a product name', () => {
+    const source = 'Item;Price, EUR\r\nTea, green;1,50\r\nCoffee;2,75\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 1, column: 0, value: 'Tea' }] }
+    )
+    expect(result).toBe('Item;"Price, EUR"\r\nTea;1,50\r\nCoffee;2,75\r\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows[2]).toEqual(['Coffee', '2,75'])
+  })
   it('keeps tab-separated prices together after adding a comma to a heading', () => {
     const source = 'Item\tPrice\r\nTea\t1,50\r\nCoffee\t2,75\r\n'
     const edit = (path: string): string =>

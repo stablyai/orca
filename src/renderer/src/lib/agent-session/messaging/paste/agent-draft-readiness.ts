@@ -10,6 +10,30 @@ import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-lau
 
 const BRACKETED_PASTE_QUIET_MS = 1500
 
+/** Reads a PTY's output beside xterm's own handler, starting with what arrived before the pane attached. */
+export function observePtyOutput(
+  ptyId: string,
+  onData: (data: string) => void,
+  onUnavailable: () => void,
+  owner?: RemotePtyOwner
+): () => void {
+  if (!isRemoteRuntimePtyId(ptyId)) {
+    const unsubscribe = subscribeToPtyData(ptyId, onData)
+    // Replay early buffered output to this observer without consuming xterm’s primary copy.
+    replayPreHandlerPtyData(ptyId, onData)
+    return unsubscribe
+  }
+  const controller = new AbortController()
+  void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, onData, {
+    owner,
+    signal: controller.signal,
+    onEnd: onUnavailable,
+    onError: onUnavailable,
+    onTransportClose: onUnavailable
+  }).catch(onUnavailable)
+  return () => controller.abort()
+}
+
 /** Observe without taking xterm’s primary handler; retain recent bytes because readiness markers can span chunks and the pane may attach mid-flight. */
 export function waitForAgentDraftInputReady(
   ptyId: string,
@@ -67,22 +91,10 @@ export function waitForAgentDraftInputReady(
       }
     }
 
-    if (isRemoteRuntimePtyId(ptyId)) {
-      const controller = new AbortController()
-      unsubscribe = () => controller.abort()
-      // Only a timeout permits a blind paste. A refused or lost observer cannot vouch for the PTY.
-      const unavailable = (): void => finish(null)
-      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData, {
-        owner,
-        signal: controller.signal,
-        onEnd: unavailable,
-        onError: unavailable,
-        onTransportClose: unavailable
-      }).catch(unavailable)
-    } else {
-      unsubscribe = subscribeToPtyData(ptyId, observeData)
-      // Replay early buffered Codex output to this observer without consuming xterm’s primary copy.
-      replayPreHandlerPtyData(ptyId, observeData)
+    // Only a timeout permits a blind paste. A refused or lost observer cannot vouch for the PTY.
+    unsubscribe = observePtyOutput(ptyId, observeData, () => finish(null), owner)
+    if (settled) {
+      unsubscribe()
     }
 
     if (!settled) {

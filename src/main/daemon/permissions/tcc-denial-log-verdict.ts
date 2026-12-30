@@ -1,8 +1,6 @@
 // macOS's own record of a terminal-host folder denial: tccd decisions and kernel sandbox denies.
 
 import type { runProcess } from '@orca/process-host'
-import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { MacTccFolderClass } from '#shared/telemetry/daemon-adoption-telemetry'
 import type {
   TccAsked,
@@ -50,11 +48,6 @@ type MsgGroup = {
   result: { authValue: string; authReason: string } | null
 }
 
-const LOG_ENTRY_SCHEMA = lazyZodSchema(() =>
-  z.object({
-    eventMessage: z.string()
-  })
-)
 const MSG_ID_PATTERN = /\bmsgID=(\d+\.\d+)/
 const ANY_PID_PATTERN = /\bpid=\d+/
 const SERVICE_PATTERN = /\bservice=kTCCService(\w+)/
@@ -84,11 +77,15 @@ function toRecord(rawLine: string): LogRecord | null {
   } catch {
     return null
   }
-  const entry = LOG_ENTRY_SCHEMA.safeParse(parsed)
-  if (!entry.success) {
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('eventMessage' in parsed) ||
+    typeof parsed.eventMessage !== 'string'
+  ) {
     return null
   }
-  const message = entry.data.eventMessage
+  const message = parsed.eventMessage
   return { message, msgId: MSG_ID_PATTERN.exec(message)?.[1] ?? null }
 }
 
