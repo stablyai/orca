@@ -1,3 +1,5 @@
+import { mcpServersBroken } from '../../../../../../src/shared/native-chat/transcript/notices/mcp-servers-notice'
+import { mobileMcpCountParts } from '../../mcp/mobile-native-chat-mcp-server-copy'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -279,6 +281,18 @@ export function MobileNativeChatNoticeRow({
           {nativeChatAccountSwitchNoticeText(look, t)}
         </MobileNativeChatQuietNotice>
       )
+    case 'mcp-servers': {
+      const { counts } = look
+      const shown = mcpServersBroken(counts) ? { ...counts, connected: 0 } : counts
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {[
+            t('chat.mcp.title', 'MCP servers'),
+            ...mobileMcpCountParts(shown, t).map((p) => p.text)
+          ].join(' · ')}
+        </MobileNativeChatQuietNotice>
+      )
+    }
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'bot-offline-skills':

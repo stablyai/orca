@@ -1,3 +1,4 @@
+import type { McpServerCounts } from '../../../../../src/shared/native-chat/transcript/notices/mcp-servers-notice'
 import type {
   AgentSessionMcpServer,
   AgentSessionMcpSignIn
@@ -94,9 +95,17 @@ export function mobileMcpTraySummary(
   }
   const count = (status: AgentSessionMcpServer['status']): number =>
     servers.filter((server) => agentSessionMcpShownStatus(server) === status).length
-  const connected = count('connected')
-  const needsAuth = count('needs-auth')
-  const failed = count('failed')
+  return mobileMcpCountParts(
+    { connected: count('connected'), needsAuth: count('needs-auth'), failed: count('failed') },
+    t
+  )
+}
+
+/** The counts above zero, in words. */
+export function mobileMcpCountParts(
+  { connected, needsAuth, failed }: McpServerCounts,
+  t: Translate
+): MobileMcpSummaryPart[] {
   const parts: MobileMcpSummaryPart[] = []
   if (connected > 0) {
     parts.push({

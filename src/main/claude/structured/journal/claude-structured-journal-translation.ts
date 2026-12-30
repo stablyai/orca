@@ -1,3 +1,5 @@
+import { McpServersLine } from '../../../native-chat/agent-session-wire/providers/mcp-servers-line'
+import { observeClaudeInitMcpServers } from './claude-init-mcp-servers'
 import * as correctionRows from '../../subagents/claude-provisional-row-corrections'
 import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
@@ -76,6 +78,7 @@ export function createClaudeJournalTranslator(
   const context = new ClaudeContextFacts(turn, deps.sink)
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
+  const mcpLine = new McpServersLine(deps.sink, 'claude')
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
@@ -211,6 +214,7 @@ export function createClaudeJournalTranslator(
     } else if (event.type === 'message' && event.message.type === 'result') {
       claudeResults.journalClaudeResult(resultContext, event.message, at, event.commandAnswer)
     } else if (event.type === 'message') {
+      observeClaudeInitMcpServers(mcpLine, event.message)
       backgroundTasks.observe(event.message, at)
       messageContext.assistantFailures.observe(event.message)
       messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
@@ -233,6 +237,9 @@ export function createClaudeJournalTranslator(
           event.startedSend ? { liveRetryShown: true } : undefined,
           corrections.stampFor(claudeFrameParentRef(event.message))
         )
+      }
+      if (turn.isOpen) {
+        mcpLine.flush(turnScope(), true)
       }
       context.observeResponse(event.message, at)
       turnActivity.publish(event)
@@ -276,6 +283,10 @@ export function createClaudeJournalTranslator(
       return turn.isOpen && turn.inputChoiceWorkObserved
     },
     flush,
+    mcpServers: (servers) => {
+      mcpLine.report(servers)
+      mcpLine.flush(turnScope(), turn.isOpen)
+    },
     taskInvocations,
     taskAnswers,
     childTaskParent: subagents.parentOf,
