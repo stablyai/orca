@@ -11,9 +11,9 @@ Both sides are built from the same sources; only this PR differs. `off` = its pa
 | Row set | Runner       | Start                                                        | Jobs x rounds |
 | ------- | ------------ | ------------------------------------------------------------ | ------------- |
 | linux   | ubuntu-24.04 | `orca serve`                                                 | 4 x 12        |
-| mac     | macos-15     | `orca serve` on the Node server (`ORCA_SERVE_RUNTIME=orcad`) | 3 x 10        |
-| win     | windows-2025 | `orca serve`                                                 | 4 x 10        |
-| win-ssh | windows-2025 | the command a desktop sends over SSH                         | 4 x 10        |
+| mac     | macos-15     | `orca serve` on the Node server (`ORCA_SERVE_RUNTIME=orcad`) | 3 x 12        |
+| win     | windows-2025 | `orca serve`                                                 | 4 x 12        |
+| win-ssh | windows-2025 | the command a desktop sends over SSH                         | 4 x 12        |
 
 A round starts all three side by side, each with its own files and profile, and measures them in turns, in rotating order.
 
@@ -47,3 +47,7 @@ Every job counts, except one that ends without a result file; it is repeated onc
 ## Trial
 
 First runs with `off` and `same` only, to test the harness. Their numbers don't count. They led to two changes before any counted run: `idle1` was 75 s, when the C library had returned freed memory in some copies and not yet in others (300 or 420 MB in identical ones), and `output` was 30 MB, which took only 1.4 s.
+
+The finished trial (3 rounds on Linux, 2 over Windows SSH) led to one more: all row sets now have 12 rounds instead of 10 on macOS and Windows, because six rounds go through all six orders of the three once. With only two arms `off` had always gone first, and the second copy was 2% slower on Linux.
+
+The self-update check first failed because its folder lacked the command that marks a server tarball, so the supervisor offered no updates; the PR was not changed for it.

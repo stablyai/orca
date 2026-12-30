@@ -42,7 +42,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 6
       matrix:
         row: '${{ fromJSON(needs.build.outputs.plan).rows }}'
     name: '${{ matrix.row.name }} ${{ matrix.row.n }}'
