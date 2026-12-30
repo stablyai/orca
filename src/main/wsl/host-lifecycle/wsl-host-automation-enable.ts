@@ -76,7 +76,11 @@ export async function enableWslHostAutomations(
       onSettled?.(moved.id)
       continue
     }
-    const updated = await request('automation.update', { id: moved.id, updates: { enabled: true } })
+    // A run that came due during the move is the host's now; an older host skips it.
+    const updated = await request('automation.update', {
+      id: moved.id,
+      updates: { enabled: true, keepDueRun: true }
+    })
     if (!updated.ok) {
       throw new Error(`wsl_move_automation_enable_failed:${updated.error.message}`)
     }
