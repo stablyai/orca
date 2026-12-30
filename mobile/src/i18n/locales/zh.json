@@ -3675,7 +3675,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "已就绪",
-      "unconfirmed": "无法确认工作区是否已创建"
+      "unconfirmed": "无法确认工作区是否已创建",
+      "title": "新建的工作区",
+      "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
+      "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
+      "someReady": "{{total}} 个工作区中有 {{ready}} 个已就绪",
+      "allReady_one": "{{count}} 个工作区已就绪",
+      "allReady_other": "{{count}} 个工作区已就绪",
+      "needAttention_one": "{{count}} 个工作区需要处理",
+      "needAttention_other": "{{count}} 个工作区需要处理"
     },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
