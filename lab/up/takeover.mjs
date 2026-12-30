@@ -225,6 +225,9 @@ async function session(spec) {
       +m[2] + r.marks.app,
       m[3].trim().slice(0, 120)
     ])
+    const listFrom = performance.now()
+    fs.readdirSync(join(o.ud, 'daemon'))
+    r.listMs = performance.now() - listFrom
     r.deadShells = T.filter((t) => !alive(t.pid)).length
     need(!(await o.quit()).forced, 'the app did not quit after')
     await sleep(20000)

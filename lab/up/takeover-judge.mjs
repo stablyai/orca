@@ -60,6 +60,20 @@ const split = (r) => {
     'all terminals fed at': r.pane.findLast((p) => p.reply && p.at < 30000)?.at
   }
 }
+/** The two stretches in which code of the change runs: the takeover itself, and from the first terminal asked for until all are fed and the visible one is drawn. */
+const spanOf = (r, end, first) => {
+  const asked = r.calls.find((c) => c.kind === 'exportHandoverState')?.asked,
+    moved = r.calls.find((c) => c.kind === 'rebindEndpoint')?.answered
+  // The new service also lists one folder at its start, before the takeover.
+  return asked && moved ? moved - asked + (end - first) + (r.listMs ?? 0) : null
+}
+const longestBlock = (r, from, to) =>
+  Math.max(
+    0,
+    ...(r.windowBlocks ?? [])
+      .filter(([at, ms]) => at + ms > from && at < to)
+      .map(([at, ms]) => Math.min(ms, at + ms - from))
+  )
 /** What RULE.md judges in a reopening, in ms after the start of the app or as a duration; null when a mark is absent. */
 export const judged = (r) => {
   const p = split(r),
@@ -90,7 +104,10 @@ export const judged = (r) => {
     rest: r.drawnMs - history,
     drawnMs: r.drawnMs,
     allMs: fed.size >= r.size ? Math.max(...fed.values()) : null,
-    restoring: Math.max(...fed.values()) - p['first terminal asked at']
+    restoring: Math.max(...fed.values()) - p['first terminal asked at'],
+    span: spanOf(r, Math.max(...fed.values(), r.drawnMs), p['first terminal asked at']),
+    block: longestBlock(r, r.drawnMs, Math.max(...fed.values())),
+    blockInAll: longestBlock(r, p['first terminal asked at'], Math.max(...fed.values()))
   }
 }
 /** The four numbers of all pairs as fix minus main; returns [verdict, explanation]. */
@@ -335,6 +352,27 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           console.log(`${other} - main, ${k}: median ${med(d)} (${d.join(' ')})`)
         }
         const [verdict, why] = judgeReopening(pairs, LIMIT.drawnMs[size])
+        const verdictOf = (d, limit) => {
+          const i = interval(d)
+          return `${!i ? 'UNDECIDED' : i[1] <= limit ? 'PASS' : i[0] > limit ? 'FAIL' : 'UNDECIDED'}, ${i ? `${i[0]} to ${i[1]}` : 'fewer than 6 pairs'}, median ${med(d)}`
+        }
+        if (size === 20) {
+          console.log(
+            `WINDOW BLOCK ${other}, once the first terminal is drawn, limit 100: ${verdictOf(
+              pairs.map(([a, b]) => a.block - b.block),
+              100
+            )}; over the whole restore, information: median ${med(pairs.map(([a, b]) => a.blockInAll - b.blockInAll))}`
+          )
+        }
+        if (fit) {
+          const spans = pairs.filter(([a, b]) => a.span !== null && b.span !== null)
+          console.log(
+            `SPAN OF THE CHANGE ${other}, output that fits, limit 300${os.startsWith('darwin') ? '' : ' (information)'}: ${verdictOf(
+              spans.map(([a, b]) => a.span - b.span),
+              300
+            )}, ${spans.length} pairs`
+          )
+        }
         const restoring = pairs.map(([a, b]) => a.restoring - b.restoring)
         console.log(
           `INFORMATION ${other} - main, from the first terminal asked for to the last fed: median ${med(restoring)}, interval ${interval(restoring)?.join(' to ')}`
@@ -349,7 +387,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
                 ? 'PASS'
                 : 'UNDECIDED'
           console.log(
-            `NOT SLOWER ${other}, output that fits, all terminals, limit 300: ${verdict}, ${i?.join(' to ') ?? 'fewer than 6 pairs'}${i && i[0] > 0 ? '; slower than main beyond chance' : ''}`
+            `NOT SLOWER ${other}, output that fits, all terminals, limit 300${os.startsWith('darwin') ? ' (information, too noisy to decide)' : ''}: ${verdict}, ${i?.join(' to ') ?? 'fewer than 6 pairs'}${i && i[0] > 0 ? '; slower than main beyond chance' : ''}`
           )
         }
         console.log(`REOPENING ${other}, limit ${LIMIT.drawnMs[size]}: ${verdict}, ${why}`)

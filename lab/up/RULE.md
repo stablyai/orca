@@ -487,19 +487,27 @@ Added before the counted run, with trial data seen (52759969634 and 52759699126)
 - After a forced collection, 10 MiB: this is what never comes back, and an update repeats it. It is a quarter of what the service could keep by mistake (2 MiB for each of 20), so one that holds the
   output of six terminals or more fails.
 
-macOS, 3 jobs, at most 2 at once, in a run of its own:
+macOS, 6 jobs, at most 2 at once, in a run of its own:
 
 | case                                                          | macOS                           |
 | ------------------------------------------------------------- | ------------------------------- |
+| 20 terminals, output that fits                                | 80 pairs                        |
 | 20 terminals, with loss                                       | 15 pairs                        |
 | 1 terminal, with loss                                         | 12 pairs                        |
-| 20 terminals, output that fits                                | 15 pairs                        |
 | before the update only, 20 terminals with loss, split 165 MiB | 36 rounds of main, copy and fix |
 | memory of the open app                                        | 9 pairs                         |
 
-- Trial: history parts vary little enough (an identical copy passes 96 times in 100 with 12 pairs for 1 terminal and with 15 for 20). The whole time from the start doesn't: a second main was up to 6.3 s
-  off the first in the same round. For the 300 ms limit on output that fits an identical copy needs about 400 pairs to pass 9 times in 10. What the Mac does with that case is the lead's decision and is
-  written here before the run; without one, 15 pairs under the same limit, which will most likely end undecided.
-- main and its copy are the baseline together in the memory by state, now on the Mac too, from the sessions that end before the update.
+- Output that fits, on macOS only, decided by the lead: the whole time from the start is too noisy there (a second main was up to 6.3 s off the first), so the judged time is the span in which code of the
+  change runs, limit 300 ms as elsewhere. PASS if the upper end of the interval is at most 300. The whole time is given with its interval, marked as too noisy to decide.
+- The span: from the request to the old service to hand over until the app has moved to the new one (listing old handover files, writing, reading and rebuilding), plus from the first terminal asked for until
+  every terminal has its data in the window and the one on screen is drawn (replays and the pause). Between the two the app starts its window, and no code of the change runs. One thing of the change
+  runs before the first stretch: the new service lists its folder once at its start (0.02 ms in 200 tries locally). The start of the service itself varies by up to 1.5 s, so the span isn't widened over it;
+  the listing is timed in each session instead and added. Hidden terminals aren't drawn, so "in the window" is their end; the change has no code there.
+- 80 pairs: from the 11 differences between equal builds, or around their median, in both Mac trials an identical copy passes 90 times in 100.
+- Memory by state: main and its copy are the baseline together, now on the Mac too, from the sessions that end before the update.
+
+Longest time the window's thread is held, 20 terminals, all systems, both cases: from the drawing of the first terminal, when a user can type, until the last is fed. The fix may hold it at most 100 ms longer
+than main, by the upper end of the interval: a key answered within 100 ms feels immediate, so one block that much longer is the least a user can notice. Before the first drawing there is nothing to type into;
+that part is printed only. The app's own thread stays recorded.
 
 The measured head must be the one that merges: main and the fix are named in takeover.json when the run starts, and the seven rows run again on it on Linux and Windows.
