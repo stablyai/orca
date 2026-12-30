@@ -78,6 +78,10 @@ export class AcpTurnFlight {
   }
 
   start(send: AcpTurnSend): void {
+    // A queued send may start a prompt after the previous turn changed models.
+    if (send.promptSelection) {
+      send.answeringFor = send.promptSelection()
+    }
     const entry = this.begin(send)
     const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
     this.send(entry, opened.promptId)
