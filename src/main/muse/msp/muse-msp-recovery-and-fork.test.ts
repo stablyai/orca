@@ -501,4 +501,58 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
       await muse.adapter.closeAll()
     }
   })
+
+  it.each([
+    [
+      [{ modelId: 'muse-active', displayLabel: 'Active', isActive: true }],
+      undefined,
+      'muse-active',
+      ''
+    ],
+    [[], undefined, 'muse-default', ''],
+    [
+      [{ modelId: 'muse-active', displayLabel: 'Active', isActive: true }],
+      'muse-own',
+      'muse-own',
+      'muse-own'
+    ]
+  ])(
+    'reports only the model the session names, showing the catalog one beside it (%j, %s)',
+    async (active, own, shown, reported) => {
+      const models = [
+        { modelId: 'muse-default', displayLabel: 'Default', isDefault: true },
+        ...active
+      ]
+      const session = {
+        sessionId: 'muse-s1',
+        approvalMode: 'onRequest',
+        ...(own ? { model: { modelId: own } } : {})
+      }
+      const script = `require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+        const msg = JSON.parse(line); if (!msg.id) return;
+        const result = msg.method === 'initialize' ? { grantedCapabilities: [], experimentalApi: true }
+          : msg.method === 'session/start' ? { session: ${JSON.stringify(session)}, viewCursor: 'c1' }
+          : { models: ${JSON.stringify(models)}, skills: [] };
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
+      });`
+      const muse = createFakeMuseHarness('controls', { prefixArgs: ['-e', script] })
+      try {
+        const { acquisitionGeneration } = await muse.adapter.acquire({
+          identity: IDENTITY,
+          fence: 1,
+          spawnToken: 'spawn-model',
+          events: muse.events
+        })
+        const opened = await muse.adapter.open({
+          sessionId: IDENTITY.sessionId,
+          fence: 1,
+          acquisitionGeneration,
+          signal: AbortSignal.timeout(5_000)
+        })
+        expect([opened.reportedOptions.model, opened.reportedModel]).toEqual([shown, reported])
+      } finally {
+        await muse.adapter.closeAll()
+      }
+    }
+  )
 })

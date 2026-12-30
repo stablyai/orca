@@ -251,7 +251,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   dispatch = withInputOffer(async (input) => {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
-    const readReportedModel = reportedModel.codexDispatchReportedModel(session)
     try {
       const outcome = await dispatchCodexTurn(
         session,
@@ -271,7 +270,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
           model: '',
           reportedPermissionMode: session.reportedOptions.reportedPermissionMode
         },
-        reportedModel: readReportedModel()
+        reportedModel: session.appliedSettings?.modelEvidence.value ?? ''
       })
       return outcome
     } finally {

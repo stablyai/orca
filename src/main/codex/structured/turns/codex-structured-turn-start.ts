@@ -109,6 +109,7 @@ export async function startCodexTurn(
   let replacementEffort: string | undefined
   let enqueued = false
   let discardSettingsAttempt: (() => void) | undefined
+  let modelSwitched: ((picked: string) => boolean) | undefined
   const enqueue = (
     permission: Parameters<Parameters<typeof admitCodexTurnPermission>[2]>[0],
     body = input.body,
@@ -199,6 +200,8 @@ export async function startCodexTurn(
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
     }
+    // At the write: a model Codex named before it may be the one this turn leaves.
+    modelSwitched = host.appliedSettings?.modelEvidence.beginSwitch()
     return {
       response: requestCodexTurn(
         host,
@@ -270,6 +273,9 @@ export async function startCodexTurn(
     ...retainedApplied,
     ...requested,
     ...(replacementEffort ? { effort: replacementEffort } : {})
+  }
+  if (requested.model && requested.model !== previousApplied?.model) {
+    modelSwitched?.(requested.model)
   }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,

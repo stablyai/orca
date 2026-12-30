@@ -174,13 +174,16 @@ export class ZcodeStructuredOptions {
     }
 
     const modelRec = asRecord(settings.model)
-    const currentRef =
-      parseZcodeModelSelection(modelRec?.current) ??
-      parseZcodeModelSelection(modelRec?.lastUsed) ??
-      parseZcodeModelSelection(sessionRec?.model)
+    const current = parseZcodeModelSelection(modelRec?.current)
+    const sessionModel = parseZcodeModelSelection(sessionRec?.model)
+    const currentRef = current ?? parseZcodeModelSelection(modelRec?.lastUsed) ?? sessionModel
     if (currentRef) {
       this.currentModel = formatZcodeModelId(currentRef)
-      this.modelEvidence.report(this.currentModel)
+    }
+    // The last used model may be the one a switch just left.
+    const reportedRef = current ?? sessionModel
+    if (reportedRef) {
+      this.modelEvidence.report(formatZcodeModelId(reportedRef))
     }
 
     const parsedModels = parseZcodeAvailableModels(settings, {

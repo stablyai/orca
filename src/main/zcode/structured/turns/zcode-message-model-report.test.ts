@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { ZcodeAppServerRequestError } from '../../app-server/zcode-app-server-errors'
+import { ZcodeStructuredOptions } from '../options/zcode-structured-options'
 import { ZcodeStructuredSession } from '../session-lifecycle/zcode-structured-session'
 
 const noop = () => {}
@@ -103,4 +104,24 @@ it('reports the model a message switches to at once, whatever fails later', asyn
   closing = true
   expect(await send('z/d')).not.toContain('report default')
   expect(steps).toContain('session/close')
+})
+
+it('never takes the last used model for the one ZCode runs', async () => {
+  const options = new ZcodeStructuredOptions()
+  options.adoptSnapshot({ settings: { model: { current: 'z/a' } } })
+  const answers = (reply: unknown) => ({
+    request: async () => JSON.parse(JSON.stringify(reply))
+  })
+  const pick = async (reply: unknown) => {
+    await options.writeOption(answers(reply), 's', 'model', 'z/b', null)
+    return [options.modelEvidence.value, options.activeModel]
+  }
+  expect(await pick({ settings: { model: { lastUsed: 'z/a' } } })).toEqual(['default', 'z/a'])
+  expect(
+    await pick({ settings: { model: { lastUsed: 'z/a' } }, session: { model: 'z/c' } })
+  ).toEqual(['z/c', 'z/a'])
+  expect(await pick({ settings: { model: { lastUsed: 'z/a', current: 'z/b' } } })).toEqual([
+    'z/b',
+    'z/b'
+  ])
 })

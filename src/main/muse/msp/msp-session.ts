@@ -194,9 +194,9 @@ export class MuseMspSession {
 
     this._mspSessionId = sessionSnapshot.sessionId
     this._viewCursor = viewCursor
-    const runningModel = mspSessionEffectiveModelId(sessionSnapshot) ?? catalog?.activeModelId
+    const runningModel = mspSessionEffectiveModelId(sessionSnapshot)
     this.modelEvidence.report(runningModel)
-    this.currentModel = runningModel ?? catalog?.defaultModelId
+    this.currentModel = runningModel ?? catalog?.activeModelId ?? catalog?.defaultModelId
     this.currentEffort = sessionSnapshot.reasoningEffort ?? undefined
     const effectiveApproval = mspSessionEffectiveApprovalMode(sessionSnapshot)
     this.approval.observe(effectiveApproval)
