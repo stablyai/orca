@@ -2,8 +2,8 @@ import type React from 'react'
 import type {
   ProviderApiSpend,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatApiSpend } from '#shared/agent-usage/display/api-spend-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ProviderIcon } from './provider-usage-labels'
 import { formatApiSpendUnit } from './usage-chip-title'

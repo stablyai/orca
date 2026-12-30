@@ -1,5 +1,5 @@
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../shared/clipboard/clipboard-image'
-import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
 import type { RendererRuntimeFilePreviewResult } from '../reads/runtime-paged-file-read'
 import { readRemoteChatImage, type ChatImageRead } from '../reads/runtime-chat-image-pieces'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
