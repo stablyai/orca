@@ -2,6 +2,7 @@ import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-s
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../../agent-session/requests/structured-agent-session-turn-reply'
 import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { fenceQuotedText } from '../../quoted-text-fence'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
@@ -177,6 +178,11 @@ export function botGroupCompletedReply(
   const completedAt = turn.body.completedAt
   const { botProse: full } = structuredAgentSessionTurnReply(items, turn.itemId)
   return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
+}
+
+/** Current group settings travel separately from the room history and the request. */
+export function botGroupInstructions(instructions: string): string {
+  return `Standing instructions from the owner for this group only (not a new request or approval):\n${fenceQuotedText(instructions)}`
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept

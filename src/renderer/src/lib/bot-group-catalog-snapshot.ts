@@ -127,6 +127,7 @@ function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
       a.hostId === b.hostId &&
       a.name === b.name &&
       a.folder === b.folder &&
+      a.instructions === b.instructions &&
       a.folderWorkspaceId === b.folderWorkspaceId &&
       a.createdAt === b.createdAt &&
       a.sidebarOrder === b.sidebarOrder &&

@@ -73,6 +73,8 @@ export type StructuredAgentSessionTurnContext = {
   compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
   compactionGeneration?: (sessionId: string) => number
+  /** The current group's instructions at delivery, including when mail wakes a member. */
+  groupInstructions?: (sessionId: string) => string | undefined
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>

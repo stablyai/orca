@@ -1,7 +1,10 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
-import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
+import {
+  loadedBotGroupMemberBotId,
+  loadedBotGroups
+} from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
@@ -69,6 +72,8 @@ function wireBotSessions(
     bots: bots.records,
     rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
     groupMemberBotId: (id) => loadedBotGroupMemberBotId(host.key, id),
+    groupInstructions: (id) =>
+      loadedBotGroups(host.service)?.store.memberOf(id)?.group.instructions,
     chats: botChatJournal(),
     work: bots.botWork,
     lookAround: bots.lookAround,
