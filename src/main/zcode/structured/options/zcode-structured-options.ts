@@ -1,4 +1,5 @@
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { StructuredAgentSessionModelEvidence } from '../../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import type { AgentModelCatalogLiveListing } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { StructuredAgentSessionLiveOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -126,8 +127,8 @@ export function parseZcodeAvailableModels(
 export class ZcodeStructuredOptions {
   readonly modes = new ZcodeCollaborationModes()
   private currentModel: string | undefined
-  /** ZCode's own report, never a pick; `default` once a switch outdates it. */
-  reportedModel = ''
+  /** ZCode's own reports, never a pick. */
+  readonly modelEvidence = new StructuredAgentSessionModelEvidence()
   private currentEffort: string | undefined
   private availableEfforts: string[] = []
   private defaultEffort: string | undefined
@@ -179,7 +180,7 @@ export class ZcodeStructuredOptions {
       parseZcodeModelSelection(sessionRec?.model)
     if (currentRef) {
       this.currentModel = formatZcodeModelId(currentRef)
-      this.reportedModel = this.currentModel
+      this.modelEvidence.report(this.currentModel)
     }
 
     const parsedModels = parseZcodeAvailableModels(settings, {
@@ -288,16 +289,14 @@ export class ZcodeStructuredOptions {
       if (!selection) {
         throw new Error(`Invalid ZCode model identifier "${value}"; expected "providerId/modelId"`)
       }
+      const switched = this.modelEvidence.beginSwitch()
       const result = await connection.request(
         'session/setModel',
         { sessionId, model: selection },
         { timeoutMs, signal }
       )
-      const picked = formatZcodeModelId(selection)
-      if (picked !== this.reportedModel) {
-        this.reportedModel = 'default'
-      }
-      this.currentModel = picked
+      this.currentModel = formatZcodeModelId(selection)
+      switched(this.currentModel)
       this.adoptSnapshot(result)
       return {
         model: this.currentModel,

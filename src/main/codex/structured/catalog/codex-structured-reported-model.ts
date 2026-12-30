@@ -6,24 +6,24 @@ type ReportedModelSession = Pick<CodexSession, 'appliedSettings' | 'appliedTurnO
 
 /** Codex's own model report after a send, never the pick the send carried. */
 export function codexDispatchReportedModel(session: ReportedModelSession): () => string {
-  const reportedBefore = session.appliedSettings?.model
+  const evidence = session.appliedSettings?.modelEvidence
+  const switched = evidence?.beginSwitch()
   const appliedBefore = session.appliedTurnOptions?.model
   return () => {
-    const reported = session.appliedSettings?.model
     const applied = session.appliedTurnOptions?.model
-    // The send switched models and Codex has not reported since, so its last report is stale.
-    const stale =
-      applied !== undefined &&
-      applied !== appliedBefore &&
-      applied !== reported &&
-      reported === reportedBefore
-    return stale ? 'default' : (reported ?? '')
+    if (applied !== undefined && applied !== appliedBefore) {
+      switched?.(applied)
+    }
+    return evidence?.value ?? ''
   }
 }
 
 /** Codex reports a model change in its thread settings, outside any send's reply. */
 export function codexSettingsModelReport(
-  session: Pick<CodexSession, 'threadId' | 'fence' | 'acquisitionGeneration' | 'reportedOptions'>,
+  session: Pick<
+    CodexSession,
+    'threadId' | 'fence' | 'acquisitionGeneration' | 'reportedOptions' | 'appliedSettings'
+  >,
   event: { sessionId: string; threadId: string; method: string; params: unknown }
 ): StructuredAgentSessionOptionsReportedEvent | null {
   if (event.method !== 'thread/settings/updated' || event.threadId !== session.threadId) {
@@ -42,6 +42,7 @@ export function codexSettingsModelReport(
       model: '',
       reportedPermissionMode: session.reportedOptions.reportedPermissionMode
     },
-    reportedModel: model
+    // Noted at receipt; a send may have outdated this frame since.
+    reportedModel: session.appliedSettings?.modelEvidence.value ?? model
   }
 }

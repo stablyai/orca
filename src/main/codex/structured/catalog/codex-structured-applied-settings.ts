@@ -2,6 +2,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { StructuredAgentSessionModelEvidence } from '../../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -44,6 +45,8 @@ export class CodexAppliedSettings {
   private ended = false
   private unsupported = false
 
+  readonly modelEvidence = new StructuredAgentSessionModelEvidence()
+
   /** Unknown until Codex names it: a resume before 0.156 doesn't, and only a change is echoed. */
   get interactionModeKnown(): boolean {
     return this.snapshot.interactionMode !== undefined
@@ -53,11 +56,6 @@ export class CodexAppliedSettings {
   get confirmedInteractionMode(): string | undefined {
     const { interactionMode } = this.snapshot
     return this.equivalent({ interactionMode }) ? interactionMode : undefined
-  }
-
-  /** The thread's model as Codex last reported it. */
-  get model(): string | undefined {
-    return this.snapshot.model
   }
 
   observe(value: unknown): void {
@@ -71,6 +69,7 @@ export class CodexAppliedSettings {
         ? { interactionMode: mode }
         : {})
     }
+    this.modelEvidence.report(this.snapshot.model)
     const changed = new Set(SETTING_KEYS.filter((key) => previous[key] !== this.snapshot[key]))
     if (changed.size === 0) {
       return

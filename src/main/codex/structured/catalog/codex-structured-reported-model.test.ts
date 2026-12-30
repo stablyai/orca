@@ -33,4 +33,26 @@ describe('the model a Codex send leaves reported', () => {
     // The next send on that pick does not doubt it.
     expect(codexDispatchReportedModel(codex)()).toBe('gpt-b-rerouted')
   })
+
+  it('stays withdrawn over later sends and picks until Codex reports again', () => {
+    const codex = session('gpt-a')
+    const send = (model: string, report?: string): string => {
+      const read = codexDispatchReportedModel(codex)
+      codex.appliedTurnOptions = { model }
+      if (report) {
+        codex.appliedSettings.observe({ model: report, effort: null })
+      }
+      return read()
+    }
+    expect(send('gpt-b')).toBe('default')
+    expect(send('gpt-b')).toBe('default')
+    expect(send('gpt-c')).toBe('default')
+    expect(send('gpt-a')).toBe('default')
+    // The same name as before the withdrawal is still a new report.
+    expect(send('gpt-a', 'gpt-a')).toBe('gpt-a')
+    expect(send('gpt-a')).toBe('gpt-a')
+    expect(send('gpt-b')).toBe('default')
+    codex.appliedSettings.observe({ model: 'gpt-a', effort: null })
+    expect(send('gpt-b')).toBe('gpt-a')
+  })
 })

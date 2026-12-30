@@ -256,7 +256,7 @@ export class ZcodeStructuredSession {
         observedAt: Date.now()
       },
       reportedOptions: this.options.reportedOptions(),
-      reportedModel: this.options.reportedModel,
+      reportedModel: this.options.modelEvidence.value,
       ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {}),
       startupPermissionMode
     }
@@ -420,7 +420,7 @@ export class ZcodeStructuredSession {
       fence: this.fence,
       acquisitionGeneration: this.generation,
       reportedOptions: this.options.reportedOptions(),
-      reportedModel: this.options.reportedModel,
+      reportedModel: this.options.modelEvidence.value,
       ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {})
     })
     return updated
