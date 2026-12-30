@@ -41,10 +41,15 @@ function kindOf(text: string, side: 0 | 1): string | null {
 
 /** The queries that several remote views get. The first answer counts: another one reaches the program as typed text. */
 export class SharedQueryAnswers {
+  /** Until the note is too old, the shell exits, or fewer than two views are left. */
   private readonly terminals = new Map<string, { numbering: number; queries: SharedQuery[] }>()
 
   forget(ptyId: string): void {
     this.terminals.delete(ptyId)
+  }
+
+  isCounting(ptyId: string): boolean {
+    return this.terminals.has(ptyId)
   }
 
   note(ptyId: string, numbering: number, queries: readonly { seq: number; data: string }[]): void {
