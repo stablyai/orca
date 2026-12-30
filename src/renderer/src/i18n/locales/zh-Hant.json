@@ -28990,7 +28990,6 @@
       "adcTitle": "gcloud 憑證",
       "environment": "環境變數",
       "googleLogin": "Google 登入",
-      "expired": "已過期",
       "expiredUnused": "已於 {{date}} 過期 · 未儲存",
       "expiredOn": "已於 {{date}} 過期",
       "signInAgain": "重新登入",
@@ -29238,7 +29237,10 @@
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
       "title": "自動切換帳戶",
-      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。"
+      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。",
+      "offForOne": "已對 {{value0}} 關閉",
+      "offForTwo": "已對 {{value0}} 和 {{value1}} 關閉",
+      "offForMany": "已對 {{value0}} 個供應商關閉"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
@@ -29333,6 +29335,10 @@
     },
     "usage": {
       "otherAccount": "其他帳戶"
+    },
+    "cliLogin": {
+      "add": "加入 Orca",
+      "addHint": "再登入一次，自動切換即可使用此帳戶。"
     }
   },
   "fileSearch": {
