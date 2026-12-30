@@ -183,6 +183,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
+          relayed: true,
           preparation: relayedCallPreparation({ audience: options?.audience }),
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),

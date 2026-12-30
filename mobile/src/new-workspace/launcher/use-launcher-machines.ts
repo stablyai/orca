@@ -4,7 +4,7 @@ import {
   selectConnectableHostProfiles,
   sortHostsByLastConnected
 } from '../../host-catalog/host-catalog-selection'
-import { loadHostCatalog } from '../../host-catalog/host-store'
+import { loadHostCatalog, peekHostCatalog } from '../../host-catalog/host-store'
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
 import { loadLastLauncherHost } from './last-launcher-host'
 
@@ -18,17 +18,25 @@ export function useLauncherMachines(offered: readonly string[]) {
   const key = offered.join(',')
   useEffect(() => {
     let live = true
-    void Promise.all([
-      loadHostCatalog().then(selectConnectableHostProfiles, () => []),
-      loadLastLauncherHost()
-    ]).then(([profiles, last]) => {
-      if (!live) {
-        return
+    const ids = key.split(',').filter(Boolean)
+    const cached = peekHostCatalog()
+    const profiles = cached && selectConnectableHostProfiles(cached)
+    const ready = new Set(profiles?.map((host) => host.id))
+    const catalog =
+      profiles && ids.every((id) => ready.has(id))
+        ? profiles
+        : loadHostCatalog().then(selectConnectableHostProfiles, () => [])
+    void Promise.all([catalog, ids.length > 1 ? loadLastLauncherHost() : null]).then(
+      ([entries, last]) => {
+        if (!live) {
+          return
+        }
+        const hosts = sortHostsByLastConnected(entries)
+        const available = entries === profiles ? ready : new Set(hosts.map((host) => host.id))
+        const choices = ids.filter((id) => available.has(id))
+        setLoaded({ hosts, start: (last && choices.includes(last) ? last : choices[0]) ?? null })
       }
-      const hosts = sortHostsByLastConnected(profiles)
-      const ids = key.split(',').filter((id) => hosts.some((host) => host.id === id))
-      setLoaded({ hosts, start: (last && ids.includes(last) ? last : ids[0]) ?? null })
-    })
+    )
     return () => {
       live = false
     }
