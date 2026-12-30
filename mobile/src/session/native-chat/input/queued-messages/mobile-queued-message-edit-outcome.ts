@@ -90,17 +90,15 @@ function readReply(result: UpdateResult): Reply {
   if (result.status === 'unknown') {
     return { kind: 'unknown' }
   }
-  switch (result.value.status) {
-    case 'gone':
-    case 'changed':
-      return { kind: result.value.status }
-    case 'updated':
-    case 'unchanged':
-      return { kind: 'updated', fingerprint: result.value.fingerprint }
-    case 'not-editable':
-    default: // A newer host may send a status this app does not know.
-      return { kind: 'refused' }
+  const { value } = result
+  if (value.status === 'gone' || value.status === 'changed') {
+    return { kind: value.status }
   }
+  if (value.status === 'updated' || value.status === 'unchanged') {
+    return { kind: 'updated', fingerprint: value.fingerprint }
+  }
+  // Also for a status that only a newer host knows.
+  return { kind: 'refused' }
 }
 
 function settleSavedAttempt(
