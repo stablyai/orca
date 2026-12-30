@@ -115,6 +115,20 @@ export const JIRA_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['jira', 'field', 'set'],
+    summary: 'Replace the text in an editable Jira custom field',
+    usage: 'orca jira field set <key> --field <idOrName> --value <text> [--site <id>] [--json]',
+    allowedFlags: [...SITE_FLAGS, 'key', 'field', 'value'],
+    positionalArgs: ['key'],
+    preserveMissingValueFlags: ['field', 'value'],
+    notes: [
+      'Use a field ID such as customfield_10354 or a unique display name. Only editable single-line and multiline text fields are supported. The value replaces the entire field.'
+    ],
+    examples: [
+      'orca jira field set ENG-123 --field "Test Instructions" --value "1. Open Settings" --json'
+    ]
+  },
+  {
     path: ['jira', 'assignee', 'list'],
     summary: 'List assignable users for a Jira issue',
     usage: 'orca jira assignee list <key> [--query <text>] [--site <id>] [--json]',

@@ -93,6 +93,13 @@ export const IssueUpdate = lazyZodSchema(() =>
     updates: z
       .object({
         title: OptionalString,
+        customTextField: z
+          .object({
+            field: z.string().trim().min(1),
+            value: z.string().regex(/\S/, 'A nonblank field value is required')
+          })
+          .strict()
+          .optional(),
         labels: z.array(z.string()).optional(),
         labelOperations: z
           .object({

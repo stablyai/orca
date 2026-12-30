@@ -19,6 +19,11 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'jira field set': {
+    site: '--site <id>            Connected Jira site ID from orca jira connection',
+    field: '--field <idOrName>     Custom field ID or unique display name',
+    value: '--value <text>         Replacement text for the field'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

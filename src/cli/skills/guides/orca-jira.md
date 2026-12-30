@@ -53,6 +53,7 @@ ORCA jira comment list <key> [--site <id>] [--json]
 ORCA jira comment add <key> --body <text> [--site <id>] [--json]
 ORCA jira status list <key> [--site <id>] [--json]
 ORCA jira status set <key> (--to <name> | --to-id <transitionId>) [--site <id>] [--json]
+ORCA jira field set <key> --field <idOrName> --value <text> [--site <id>] [--json]
 ORCA jira assignee list <key> [--query <text>] [--site <id>] [--json]
 ORCA jira assignee set <key> --to-id <accountId> [--site <id>] [--json]
 ORCA jira assignee clear <key> [--site <id>] [--json]
@@ -78,6 +79,8 @@ ORCA jira assignee list ENG-123 --query alex --json
 `create` requires a numeric `--type` from `project types`; `priority set` requires a `--to-id` from `priority list`; `assignee set` requires an `accountId` from `assignee list`.
 
 `label set` replaces the complete label set — read the issue first and pass every label you intend to keep. Use `label add` or `label rm` to change only named labels without overwriting other labels.
+
+`field set` replaces the entire value of one editable custom text field. Use its ID when names repeat. For example, `ORCA jira field set ENG-123 --field customfield_10354 --value "1. Open Settings" --json` writes literal text. Multiline values require a paragraph field.
 
 ## Transitions
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { JiraIssueUpdate } from '../../shared/jira/jira-types'
+import type { JiraAgentIssueUpdate } from '../../shared/jira/jira-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { readCommandBody } from '../arguments/command-body-input'
 import {
@@ -44,14 +44,16 @@ async function callJiraWrite<
   }
 }
 
-async function applyUpdate(context: HandlerContext, updates: JiraIssueUpdate): Promise<void> {
+async function applyUpdate(context: HandlerContext, updates: JiraAgentIssueUpdate): Promise<void> {
   if (updates.assigneeAccountId === '' || updates.priorityId === '') {
     throw new RuntimeClientError(
       'invalid_argument',
       '--to-id cannot be blank. Use the clear command to clear a field.'
     )
   }
-  const target = await resolveJiraTarget(context, getRequiredStringFlag(context.flags, 'key'))
+  const target = await resolveJiraTarget(context, getRequiredStringFlag(context.flags, 'key'), {
+    requireCustomTextField: updates.customTextField !== undefined
+  })
   const response = await callJiraWrite(context, 'jira.updateIssue', {
     key: target.key,
     siteId: target.siteId,
@@ -224,6 +226,14 @@ export const JIRA_WRITE_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, () => `Commented on ${target.key} (${target.siteId})`)
   },
   'jira status set': transition,
+  'jira field set': (context) => {
+    const field = getRequiredStringFlag(context.flags, 'field').trim()
+    const value = getRequiredStringFlag(context.flags, 'value')
+    if (!field || !value.trim()) {
+      throw new RuntimeClientError('invalid_argument', '--field and --value must be nonblank.')
+    }
+    return applyUpdate(context, { customTextField: { field, value } })
+  },
   'jira assignee set': (context) =>
     applyUpdate(context, {
       assigneeAccountId: getRequiredStringFlag(context.flags, 'to-id').trim()
