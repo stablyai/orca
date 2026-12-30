@@ -2,7 +2,7 @@ import { win32 } from 'node:path'
 import {
   findGitSubcommandIndex,
   isWslDirectGitReadCommand
-} from '../../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-classification'
 
 /** autocrlf normalizes CRLF; minimal stat avoids drvfs rehashes from Windows index metadata (Git >=2.25). */
 export const WINDOWS_CHECKOUT_GIT_CONFIG_ARGS: readonly string[] = [

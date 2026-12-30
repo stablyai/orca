@@ -1,4 +1,4 @@
-import type { SshManagedServerStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshManagedServerStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nodeMirrorRecoveryLabel } from '@/ssh/ssh-host-node-download-copy'
 import {

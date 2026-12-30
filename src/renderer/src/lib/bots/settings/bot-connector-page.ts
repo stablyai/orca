@@ -9,7 +9,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let openPage: string | null = null
 const listeners = createListenerSet()

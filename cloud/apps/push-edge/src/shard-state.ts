@@ -3,10 +3,10 @@ import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 
 // Hosts repeat a send once, seconds later, and no alert outlives 5 minutes. So events are needed only
 // for the 15-minute quota, and a dismissal only as long as an alert it overtook.
-export const DISMISSAL_RETENTION_MS = 10 * 60_000
+const DISMISSAL_RETENTION_MS = 10 * 60_000
 
 // Kept small: a busy shard holds tens of thousands.
-export type EventRecord = {
+type EventRecord = {
   key: string
   host: string
   kind: 'alert' | 'dismiss'
@@ -35,7 +35,7 @@ export type QueuedAlert = {
   attempts: number
 }
 
-export type Dismissal = { key: string; seq: number; at: number }
+type Dismissal = { key: string; seq: number; at: number }
 export type Receipt = {
   id: string
   registrationId: string
@@ -65,14 +65,14 @@ const EVENT_WEIGHT = 170
 const RECEIPT_WEIGHT = 250
 const DISMISSAL_WEIGHT = 80
 const recipientWeight = (id: string, receiptId: string): number => id.length + receiptId.length + 6
-export function eventWeight({ recipients }: EventRecord): number {
+function eventWeight({ recipients }: EventRecord): number {
   let weight = EVENT_WEIGHT
   for (let index = 0; index < recipients.length; index += 2) {
     weight += recipientWeight(recipients[index]!, recipients[index + 1]!)
   }
   return weight
 }
-export function alertWeight({ notification }: QueuedAlert): number {
+function alertWeight({ notification }: QueuedAlert): number {
   let weight = 500
   for (const value of Object.values(notification)) {
     weight += typeof value === 'string' ? value.length : 0
