@@ -1,9 +1,16 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  hasAppEnvironment,
+  getAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '#shared/app-lifecycle/app-environment'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
@@ -39,8 +46,18 @@ import {
 } from '../persistence/loading-store/profile-loading/legacy-opencode-go-api-key-migration'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 
+const homeState = vi.hoisted(() => ({ dir: '' }))
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof Os>()
+  return {
+    ...actual,
+    homedir: () => homeState.dir || actual.homedir()
+  }
+})
+
 const safeStorage = vi.hoisted(() => ({
-  isEncryptionAvailable: () => true,
+  isEncryptionAvailable: vi.fn(() => true),
   isAsyncEncryptionAvailable: async () => true,
   encryptString: vi.fn<(value: string) => Buffer>(),
   decryptString: vi.fn<(cipher: Buffer) => string>(),
@@ -467,5 +484,315 @@ describe('desktop secrets host channel and async Store hydration', () => {
     finishRecoveryStatus()
     await olderSuccess
     expect(recoveryStore.isEncryptionAvailable()).toBe(false)
+  })
+
+  it('round-trips all four stored-key stores and readability across main and backend, and fails closed on a lost port', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-stored-keys-'))
+    const userData = join(dir, 'user-data')
+    const previousEnv = hasAppEnvironment() ? getAppEnvironment() : null
+    homeState.dir = dir
+    setAppEnvironment({
+      getPath: () => userData,
+      getAppPath: () => dir,
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    } satisfies AppEnvironment)
+
+    const syncAes = createRealAesCipher()
+    safeStorage.encryptString.mockImplementation(syncAes.encrypt)
+    safeStorage.decryptString.mockImplementation(syncAes.decrypt)
+    // Distinct async cipher proves stored keys use main's electron-sync format.
+    const wrongAsyncAes = createRealAesCipher()
+    safeStorage.encryptStringAsync.mockImplementation(async (v) => wrongAsyncAes.encrypt(v))
+    safeStorage.decryptStringAsync.mockImplementation(async (c) => ({
+      result: wrongAsyncAes.decrypt(c),
+      shouldReEncrypt: false
+    }))
+
+    const loadStores = async () => {
+      vi.resetModules()
+      const [apiKeyStore, miniMaxStore, zcodeStore, agyStore, readability] = await Promise.all([
+        import('../credentials/encrypted-api-key-file-store'),
+        import('../minimax/minimax-cookie-store'),
+        import('../zcode/zcode-plan-api-key-store'),
+        import('../antigravity/chat/antigravity-chat-api-key-store'),
+        import('../credentials/saved-credential-readability')
+      ])
+      const deepSeek = apiKeyStore.createEncryptedApiKeyFileStore({
+        fileName: 'deepseek-api-key.enc',
+        envelopePrefix: 'orca-deepseek-api-key:v1:',
+        providerLabel: 'DeepSeek',
+        logScope: 'deepseek'
+      })
+      return { deepSeek, miniMaxStore, zcodeStore, agyStore, readability }
+    }
+    type Stores = Awaited<ReturnType<typeof loadStores>>
+
+    const saveThreeOps = (s: Stores, tag: string): (() => Promise<void>)[] => [
+      () => s.deepSeek.save(`ds-${tag}`),
+      () => s.miniMaxStore.saveMiniMaxSessionCookie(`Cookie: mm=${tag}`),
+      () => s.zcodeStore.saveZcodePlanApiKey(`zc-${tag}`)
+    ]
+    const readFour = (s: Stores) =>
+      Promise.all([
+        s.deepSeek.read(),
+        s.miniMaxStore.readMiniMaxSessionCookie(),
+        s.zcodeStore.readZcodePlanApiKey(),
+        s.agyStore.readAntigravityChatApiKey()
+      ])
+    const expectThreeReadable = async (s: Stores) => {
+      for (const spec of [
+        s.deepSeek.envelopeFile(),
+        {
+          path: s.miniMaxStore.getMiniMaxCookiePath(),
+          envelopePrefix: s.miniMaxStore.COOKIE_ENVELOPE_PREFIX,
+          legacyRaw: true
+        },
+        {
+          path: s.zcodeStore.getZcodePlanApiKeyPath(),
+          envelopePrefix: s.zcodeStore.API_KEY_ENVELOPE_PREFIX
+        }
+      ]) {
+        expect(await s.readability.savedCredentialUnreadable(spec)).toBeUndefined()
+      }
+    }
+    const connectWithCapabilities = async (
+      encryptionAvailable: boolean,
+      electronSyncAvailable: boolean
+    ) => {
+      const p = createControlPair({
+        isAsyncEncryptionAvailable: async () => encryptionAvailable,
+        encryptStringAsync: async (v) => wrongAsyncAes.encrypt(v),
+        decryptStringAsync: async (c) => ({
+          result: wrongAsyncAes.decrypt(c),
+          shouldReEncrypt: false
+        }),
+        assessSecretProtection: () =>
+          electronSyncAvailable
+            ? { level: 'os', gap: null }
+            : { level: 'unavailable', gap: 'unavailable' },
+        isMockKeychain: () => false
+      })
+      closers.push(p.close)
+      await prepareDesktopBackendSecrets((m, params, s) => p.backendRpc.call(m, params, s))
+      return p
+    }
+
+    try {
+      // 1. Save in normal mode (ElectronSecretStore).
+      setSecretStore(new ElectronSecretStore())
+      const normalA = await loadStores()
+      await Promise.all([
+        ...saveThreeOps(normalA, 'main-key').map((op) => op()),
+        normalA.agyStore.saveAntigravityChatApiKey('agy-main-key')
+      ])
+
+      // 2. Backend mode: read main-sealed keys, verify readability, and rotate all four.
+      const pair = createControlPair()
+      closers.push(pair.close)
+      await prepareDesktopBackendSecrets((m, p, s) => pair.backendRpc.call(m, p, s))
+
+      const backend = await loadStores()
+      expect(await readFour(backend)).toEqual([
+        'ds-main-key',
+        'Cookie: mm=main-key',
+        'zc-main-key',
+        'agy-main-key'
+      ])
+      await expectThreeReadable(backend)
+
+      const foreignPath = join(dir, '.orca', 'foreign-key.enc')
+      await writeFile(
+        foreignPath,
+        `orca-foreign:v1:encrypted:${wrongAsyncAes.encrypt('other-app').toString('base64')}`,
+        'utf8'
+      )
+      expect(
+        await backend.readability.savedCredentialUnreadable({
+          path: foreignPath,
+          envelopePrefix: 'orca-foreign:v1:'
+        })
+      ).toBe('sealed-elsewhere')
+
+      await Promise.all([
+        ...saveThreeOps(backend, 'backend-key').map((op) => op()),
+        backend.agyStore.saveAntigravityChatApiKey('agy-backend-key')
+      ])
+
+      const paths = [
+        backend.deepSeek.envelopeFile().path,
+        backend.miniMaxStore.getMiniMaxCookiePath(),
+        backend.zcodeStore.getZcodePlanApiKeyPath(),
+        join(userData, 'antigravity-chat', 'gemini-api-key.enc')
+      ]
+      const snapshotFiles = () => Promise.all(paths.map((p) => readFile(p, 'utf8')))
+      const sealedBefore = await snapshotFiles()
+
+      // 3. Lost control port with healthy cached status: fail closed on reads, readability, and saves.
+      pair.close()
+      const disconnected = await loadStores()
+      for (const op of [
+        () => disconnected.deepSeek.read(),
+        () => disconnected.miniMaxStore.readMiniMaxSessionCookie(),
+        () => disconnected.zcodeStore.readZcodePlanApiKey(),
+        () => disconnected.agyStore.readAntigravityChatApiKey(),
+        ...saveThreeOps(disconnected, 'should-not-write'),
+        () => disconnected.agyStore.saveAntigravityChatApiKey('agy-should-not-write')
+      ]) {
+        await expect(op()).rejects.toThrow(/Orca disconnected/)
+      }
+      expect(
+        await disconnected.readability.savedCredentialUnreadable(
+          disconnected.deepSeek.envelopeFile()
+        )
+      ).toBe('unreadable')
+      expect(await snapshotFiles()).toEqual(sealedBefore)
+
+      // 4. Stale-status lost connections (mixed or both-false) refuse and preserve sealed bytes.
+      const staleMixedTrueFalse = await connectWithCapabilities(true, false)
+      await expect((await loadStores()).agyStore.readAntigravityChatApiKey()).rejects.toThrow(
+        /secrets_unavailable/
+      )
+      staleMixedTrueFalse.close()
+      for (const op of saveThreeOps(await loadStores(), 'stale-mixed')) {
+        await expect(op()).rejects.toThrow(/Orca disconnected/)
+      }
+
+      const staleMixedFalseTrue = await connectWithCapabilities(false, true)
+      staleMixedFalseTrue.close()
+      for (const op of saveThreeOps(await loadStores(), 'stale-mixed-ft')) {
+        await expect(op()).rejects.toThrow(/Orca disconnected/)
+      }
+
+      const staleBothFalse = await connectWithCapabilities(false, false)
+      staleBothFalse.close()
+      for (const op of saveThreeOps(await loadStores(), 'stale-none')) {
+        await expect(op()).rejects.toThrow(/Orca disconnected/)
+      }
+      expect(await snapshotFiles()).toEqual(sealedBefore)
+
+      // 5. Switch back to normal mode: backend-sealed keys open cleanly and Gemini read skips availability probes.
+      setSecretStore(new ElectronSecretStore())
+      const normalB = await loadStores()
+      safeStorage.isEncryptionAvailable.mockClear()
+      expect(await normalB.agyStore.readAntigravityChatApiKey()).toBe('agy-backend-key')
+      expect(safeStorage.isEncryptionAvailable).not.toHaveBeenCalled()
+      expect(await readFour(normalB)).toEqual([
+        'ds-backend-key',
+        'Cookie: mm=backend-key',
+        'zc-backend-key',
+        'agy-backend-key'
+      ])
+      await expectThreeReadable(normalB)
+
+      // 6. Only electron-sync availability decides sealing vs plaintext:
+      // (a) electron-sync true with general false seals like normal mode.
+      await connectWithCapabilities(false, true)
+      const mixedFalseTrueBackend = await loadStores()
+      await Promise.all(saveThreeOps(mixedFalseTrueBackend, 'mixed-ft').map((op) => op()))
+      for (const file of paths.slice(0, 3)) {
+        expect(await readFile(file, 'utf8')).toContain(':encrypted:')
+      }
+      const mixedFalseTrueReader = await loadStores()
+      expect(await mixedFalseTrueReader.deepSeek.read()).toBe('ds-mixed-ft')
+      expect(await mixedFalseTrueReader.miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=mixed-ft'
+      )
+      expect(await mixedFalseTrueReader.zcodeStore.readZcodePlanApiKey()).toBe('zc-mixed-ft')
+
+      // (b) electron-sync false with general true (e.g. Linux --password-store=basic) saves plaintext like normal mode.
+      await connectWithCapabilities(true, false)
+      const mixedTrueFalseBackend = await loadStores()
+      await Promise.all(saveThreeOps(mixedTrueFalseBackend, 'mixed-tf').map((op) => op()))
+      for (const file of paths.slice(0, 3)) {
+        expect(await readFile(file, 'utf8')).toContain(':plaintext:')
+      }
+      const mixedTrueFalseReader = await loadStores()
+      expect(await mixedTrueFalseReader.deepSeek.read()).toBe('ds-mixed-tf')
+      expect(await mixedTrueFalseReader.miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=mixed-tf'
+      )
+      expect(await mixedTrueFalseReader.zcodeStore.readZcodePlanApiKey()).toBe('zc-mixed-tf')
+
+      // (c) Connected no-keyring desktop (both capabilities false live) also permits intentional plaintext save.
+      await connectWithCapabilities(false, false)
+      const noKeyringBackend = await loadStores()
+      await noKeyringBackend.deepSeek.save('ds-plaintext-key')
+      expect(await readFile(paths[0], 'utf8')).toContain(':plaintext:')
+      expect(await noKeyringBackend.deepSeek.read()).toBe('ds-plaintext-key')
+
+      // 7. Legacy raw MiniMax cookie sealed by main opens in backend mode and fails closed on lost port.
+      await writeFile(paths[1], syncAes.encrypt('Cookie: mm=legacy-raw'))
+      const legacyPair = createControlPair()
+      closers.push(legacyPair.close)
+      await prepareDesktopBackendSecrets((m, p, s) => legacyPair.backendRpc.call(m, p, s))
+      expect(await (await loadStores()).miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=legacy-raw'
+      )
+      legacyPair.close()
+      await expect((await loadStores()).miniMaxStore.readMiniMaxSessionCookie()).rejects.toThrow(
+        /Orca disconnected/
+      )
+
+      // 8. A clear landing while an async Antigravity save waits on the port keeps the key cleared.
+      let releaseSeal!: () => void
+      const sealGate = new Promise<void>((resolve) => {
+        releaseSeal = resolve
+      })
+      let sealStartedResolve!: () => void
+      const sealStarted = new Promise<void>((resolve) => {
+        sealStartedResolve = resolve
+      })
+      const gatedHost = createDesktopSecretsHost()
+      const { port1, port2 } = new MessageChannel()
+      const gatedMainRpc = new BackendPortRpc(
+        wrapNodePort(port1),
+        'desktop',
+        async (method, params) => {
+          if (method === DESKTOP_SECRETS_STATUS_METHOD) {
+            return gatedHost.status()
+          }
+          if (method === DESKTOP_SECRETS_SEAL_METHOD) {
+            sealStartedResolve()
+            await sealGate
+            return gatedHost.seal(params)
+          }
+          if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
+            return gatedHost.unseal(params)
+          }
+          throw new Error(`Unsupported method: ${method}`)
+        }
+      )
+      const gatedBackendRpc = new BackendPortRpc(wrapNodePort(port2), 'backend-1', async () => null)
+      closers.push(() => {
+        gatedBackendRpc.close()
+        gatedMainRpc.close()
+      })
+      await prepareDesktopBackendSecrets((m, p, s) => gatedBackendRpc.call(m, p, s))
+      const orderingBackend = await loadStores()
+      const pendingSave = orderingBackend.agyStore.saveAntigravityChatApiKey('agy-superseded')
+      await sealStarted
+      const pendingClear = orderingBackend.agyStore.clearAntigravityChatApiKey()
+      releaseSeal()
+      await Promise.all([pendingSave, pendingClear])
+      expect(await orderingBackend.agyStore.hasAntigravityChatApiKey()).toBe(false)
+      expect(await orderingBackend.agyStore.readAntigravityChatApiKey()).toBeNull()
+    } finally {
+      homeState.dir = ''
+      if (previousEnv) {
+        setAppEnvironment(previousEnv)
+      } else {
+        Reflect.deleteProperty(globalThis, Symbol.for('orca.host.appEnvironment'))
+      }
+      safeStorage.isEncryptionAvailable.mockClear()
+      safeStorage.encryptString.mockReset()
+      safeStorage.decryptString.mockReset()
+      safeStorage.encryptStringAsync.mockReset()
+      safeStorage.decryptStringAsync.mockReset()
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
