@@ -8,6 +8,7 @@ import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bot
 import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/items/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-items-dictation-host'
 import {
@@ -21,6 +22,7 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useBackClaim } from '../navigation/use-back-claim'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import { spacing } from '../theme/mobile-theme'
@@ -126,6 +128,15 @@ export function MobileBotGroupItems({
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
   useEffect(() => void (visible && forget()), [visible, forget])
+  const backToList =
+    visible && pager.page
+      ? () => {
+          pager.close()
+          return true
+        }
+      : null
+  useBottomDrawerModalHostBackClaim(backToList)
+  useBackClaim(backToList)
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(visible, showToast)
   const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
