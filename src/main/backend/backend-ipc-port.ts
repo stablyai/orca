@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import process from 'node:process'
-import type { createRuntimePipeTransport } from '#shared/runtime/runtime-ipc-pipes'
 import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
 import { errorMessage } from '#shared/errors/error-message'
 import type { BackendNativePort } from './backend-message-port'
@@ -110,10 +109,15 @@ function createVirtualNativePort(
   }
 }
 
-type ChildTransport = ReturnType<typeof createRuntimePipeTransport>
+type ChildTransport = {
+  readonly connected: boolean
+  send?(message: object): void
+  on(event: 'message', listener: (message: unknown) => void): void
+  on(event: 'disconnect', listener: () => void): void
+}
 
 export function createBackendChildIpcParent(
-  transport: ChildTransport | NodeJS.Process = process
+  transport: ChildTransport = process
 ): BackendParentChannel | undefined {
   if (typeof transport.send !== 'function') {
     return undefined
