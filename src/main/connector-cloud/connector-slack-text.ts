@@ -219,8 +219,7 @@ const distinct = (items: readonly string[]) => new Set(items).size === items.len
 const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
 
 /** Redacts local paths and trims an item-ask card title to the wire length limit. */
-export const sanitizeSlackItemAskTitle = (title: string): string =>
-  cleanField(title, L.maxTitleChars)
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
 
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */

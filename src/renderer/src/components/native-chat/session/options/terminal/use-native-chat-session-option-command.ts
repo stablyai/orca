@@ -110,7 +110,11 @@ export function useNativeChatSessionOptionCommand(args: {
           throw new NativeChatHeldPickDeferredError()
         }
         if (options?.keepUnsentText) {
-          await assertNoUnsentTerminalText(readTerminalDraft, sendController.signal)
+          await assertNoUnsentTerminalText(
+            readTerminalDraft,
+            sendController.signal,
+            options.optionId
+          )
         }
         const detectClaudeConfirmation =
           options?.detectAgentInteraction === 'claude-model-switch-confirmation'
@@ -177,7 +181,8 @@ export function useNativeChatSessionOptionCommand(args: {
 /** The command starts by clearing the agent's input line, so an unreadable line is refused too. */
 async function assertNoUnsentTerminalText(
   readTerminalDraft: ReadTerminalDraft | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  optionId: string | undefined
 ): Promise<void> {
   const deadline = Date.now() + INPUT_LINE_EMPTY_WAIT_MS
   for (;;) {
@@ -189,6 +194,9 @@ async function assertNoUnsentTerminalText(
       return
     }
     if (Date.now() >= deadline) {
+      if (optionId !== 'effort') {
+        throw commandRejected()
+      }
       throw new SessionOptionApplyError(
         text === null ? 'unreadableTerminalInput' : 'unsentTerminalText'
       )

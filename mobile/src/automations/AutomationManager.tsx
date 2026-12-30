@@ -54,6 +54,8 @@ export function AutomationManager(props: {
   client: RpcClient | null
   hostId: string
   executionHost?: ExecutionHostId
+  /** Reopened by a launch on the server it was left on, so its first read is not the user's. */
+  reopened?: boolean
   /** Opens on a new automation's editor, shown once the catalog loads; read on mount only. */
   startInEditor?: boolean
   /** Opens on this automation and its runs once the catalog lists it; read on mount only. */
@@ -73,7 +75,10 @@ export function AutomationManager(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
+  const opening = props.reopened ? null : ''
+  const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost, {
+    tap: opening
+  })
   // Runs of one automation wait for the catalog to scope them, so no unscoped read goes out first.
   const startTab = props.startOnRuns && !props.startOnAutomation ? 'runs' : 'automations'
   const [tab, setTab] = useState<'automations' | 'runs'>(startTab)
@@ -148,7 +153,8 @@ export function AutomationManager(props: {
     catalog.connected,
     openedRun?.run,
     // A rooted page covered by its pushed runs page stops reading runs until it shows again.
-    useRouteShown() && (row !== null || openedRun !== null || tab === 'runs')
+    useRouteShown() && (row !== null || openedRun !== null || tab === 'runs'),
+    row || tab !== startTab ? tab : opening
   )
   function allRuns(automationId = '') {
     if (props.rooted && opened) {
@@ -161,6 +167,7 @@ export function AutomationManager(props: {
   }
   function toggle(selected: MobileAutomationRow, enabled: boolean) {
     void catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationUpdateWrite.interpret(
           await automationUpdateWrite.request(
@@ -183,6 +190,7 @@ export function AutomationManager(props: {
   }
   function edit(selected: MobileAutomationRow, section?: AutomationEditorSection) {
     void catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationShowRead.interpret(
           await automationShowRead.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
@@ -198,6 +206,7 @@ export function AutomationManager(props: {
     let accepted = false
     const visit = detailVisit()
     await catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationRunWrite.interpret(
           await automationRunWrite.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
@@ -211,6 +220,7 @@ export function AutomationManager(props: {
   }
   function remove(selected: MobileAutomationRow) {
     void catalog.perform(
+      selected.automation.id,
       async (client) =>
         automationDeleteWrite.interpret(
           await automationDeleteWrite.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
@@ -227,6 +237,7 @@ export function AutomationManager(props: {
   function save(draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets) {
     const editing = editor?.row
     void catalog.perform(
+      editing?.automation.id ?? null,
       async (client, current) => {
         if (editing) {
           const prepared = await setupConsent.prepare(client, draft, targets, current, original)
@@ -282,10 +293,10 @@ export function AutomationManager(props: {
   const pending = !!onLeave && !!props.startOnAutomation && !missing && !opened && !openedRun
   const loadFailed = catalog.error !== null && (!catalog.loaded || (pending && !runsTab))
   const barHeight = runsTab ? runFilters.barHeight : listSearch.barHeight
-  const notes = (failedLoad: boolean) => (
+  const notes = (failedLoad: boolean, error = catalog.error) => (
     <AutomationCatalogNotes
       connected={catalog.connected}
-      error={catalog.error}
+      error={error}
       hostOutdated={catalog.hostOutdated}
       failedLoad={failedLoad}
       onRetry={disabled ? null : () => void catalog.refresh(true)}
@@ -351,7 +362,7 @@ export function AutomationManager(props: {
         executionHost={props.executionHost}
         connected={catalog.connected}
         history={history}
-        notes={notes(false)}
+        notes={notes(false, catalog.errorFor(openedRun.run.automationId))}
         toast={toast.message}
       />
     </View>
@@ -377,7 +388,7 @@ export function AutomationManager(props: {
         contentContainerStyle={styles.grouped}
         keyboardShouldPersistTaps="handled"
       >
-        {notes(false)}
+        {notes(false, catalog.errorFor(row.automation.id))}
         <AutomationDetail
           row={row}
           client={props.client}

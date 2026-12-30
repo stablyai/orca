@@ -1,5 +1,5 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
-import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { isNamedAgentForeground } from '#shared/agent-status/process/agent-process-recognition'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -59,7 +59,7 @@ async function runsOtherWork(record: SavedThread, ptyId: string): Promise<boolea
     (entry.providerSession !== undefined && entry.providerSession.id !== record.provider) ||
     (entry.turnStartedAt !== undefined && entry.turnStartedAt > (record.turn || record.at)) ||
     !isAiVaultAgent(record.agent) ||
-    !isAgentForegroundProcess(probe.foregroundProcess, record.agent)
+    !isNamedAgentForeground(probe.foregroundProcess, record.agent)
   )
 }
 
