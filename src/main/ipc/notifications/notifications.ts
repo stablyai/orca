@@ -5,7 +5,6 @@ import {
 } from '#shared/agent-session/view/agent-session-attention'
 import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
-import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   NotificationAttentionAcknowledgement,
@@ -34,6 +33,7 @@ import { registerStructuredPromptSettleHandlers } from './structured-prompt-sett
 import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 
 const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
+  'notifications:listPopupDisplays',
   'notifications:openSystemSettings',
   'notifications:getPermissionStatus',
   'notifications:probeDelivery'
@@ -78,20 +78,19 @@ export function registerNotificationHandlers(
   const pending = backend?.pending
   const announced = createAnnouncedNotificationRegistry()
 
-  const closeNativeAnnouncements = (entries: readonly AnnouncedNotification[]): number => {
+  const closeDesktopAnnouncements = (entries: readonly AnnouncedNotification[]): number => {
     let dismissed = 0
     for (const entry of entries) {
-      const native = activeNotificationsById.get(entry.id)
-      if (native) {
-        closeDesktopNotification(native.notification)
-        native.release()
+      const close = activeNotificationsById.get(entry.id)
+      if (close) {
+        close()
         dismissed += 1
       }
     }
     return dismissed
   }
   const discardEvictedAnnouncements = (entries: readonly AnnouncedNotification[]): void => {
-    closeNativeAnnouncements(entries)
+    closeDesktopAnnouncements(entries)
     for (const entry of entries) {
       if (entry.paneKey && !entry.pendingOnly) {
         removeReadMacosNotifications(entry.paneKey, [entry], false)
@@ -103,7 +102,7 @@ export function registerNotificationHandlers(
     retired: readonly AnnouncedNotification[],
     paneKeys: string[] = []
   ): number => {
-    const dismissed = closeNativeAnnouncements(retired)
+    const dismissed = closeDesktopAnnouncements(retired)
     const byPane = new Map<string, AnnouncedNotification[]>(
       paneKeys.map((paneKey) => [paneKey, []])
     )

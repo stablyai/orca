@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { WindowsAgentNotificationSettings } from './WindowsAgentNotificationSettings'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
 import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
@@ -9,7 +10,7 @@ import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
-import { getUnreadBadgeLabel } from './local-notifications-search'
+import { getUnreadBadgeLabel, supportsWindowsAgentPopups } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -124,10 +125,17 @@ export function NotificationsPane({
       <SettingsGroup>
         <NotificationSettingToggle
           label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
-          description={t(
-            'auto.components.settings.NotificationsPane.deff6d30da',
-            'Native system notifications for background events.'
-          )}
+          description={
+            supportsWindowsAgentPopups()
+              ? t(
+                  'settings.notifications.agentStyle.enabled',
+                  'Desktop notifications for background events.'
+                )
+              : t(
+                  'auto.components.settings.NotificationsPane.deff6d30da',
+                  'Native system notifications for background events.'
+                )
+          }
           checked={notificationSettings.enabled}
           onToggle={() => {
             if (!notificationSettings.enabled) {
@@ -136,6 +144,13 @@ export function NotificationsPane({
             void updateNotificationSettings({ enabled: !notificationSettings.enabled })
           }}
         />
+
+        {supportsWindowsAgentPopups() && (
+          <WindowsAgentNotificationSettings
+            settings={notificationSettings}
+            onChange={updateNotificationSettings}
+          />
+        )}
 
         <NotificationSettingToggle
           icon={<Bot className="size-4" />}
