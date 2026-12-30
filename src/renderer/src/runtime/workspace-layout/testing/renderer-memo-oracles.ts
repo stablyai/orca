@@ -6,8 +6,8 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { HostSessionRouting } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import type { HostRoutingState } from '@/lib/workspace/persistence/host-session-routing-memo'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled

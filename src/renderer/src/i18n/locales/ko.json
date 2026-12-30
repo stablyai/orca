@@ -31014,6 +31014,7 @@
       "counts": "프로젝트: {{projects}} · 워크스페이스: {{workspaces}} · 터미널: {{terminals}} · 채팅: {{chats}}",
       "whatHappens": "파일은 현재 위치에 그대로 남습니다. 터미널은 같은 폴더에서 다시 시작되며, 출력, 셸 기록, 에이전트 대화는 유지됩니다.",
       "whyHost": "작업이 파일 바로 옆의 Linux 안에서 실행되므로 터미널, Git, 파일 변경이 더 빠르고 안정적입니다. 프로젝트는 바뀌지 않습니다.",
+      "staysUsable": "그동안 이 프로젝트를 Windows에서 계속 사용할 수 있습니다.",
       "projects": "{{distro}}의 프로젝트",
       "folderBadge": "폴더",
       "notMoving": "이동하지 않음",

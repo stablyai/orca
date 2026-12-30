@@ -1,21 +1,21 @@
 import type {
   CommitMessageAgentCapability,
   CommitMessageModelCapability
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   getCommitMessageModelDiscoveryHostKeyForScope,
   getRepoCommitMessageModelDiscoveryHostKey
-} from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/source-control/ai/generation/commit-message-host-key'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   pickCommitMessageGenerationSettings,
   type CommitMessageGenerationSettings
-} from '../../../../../shared/source-control/ai/generation/commit-message-generation-settings'
-import type { HostedReviewProvider } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/source-control/ai/generation/commit-message-generation-settings'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type RuntimePullRequestGenerationInput = {
   base: string

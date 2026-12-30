@@ -7,13 +7,13 @@ import {
 
 export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 
-export const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
 
 export function isValidBase64(value: string): boolean {
   return value.length % 4 !== 1 && BASE64_PATTERN.test(value)
 }
 
-export function clipboardImageBase64Payload(maxChars: number, tooLargeMessage: string) {
+function clipboardImageBase64Payload(maxChars: number, tooLargeMessage: string) {
   return z.unknown().transform((value, ctx): string => {
     if (typeof value !== 'string') {
       ctx.addIssue({ code: 'custom', message: 'Missing image content' })
