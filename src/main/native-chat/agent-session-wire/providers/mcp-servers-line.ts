@@ -22,10 +22,12 @@ const IDENTITY: AgentJournalItemIdentity = {
 export class McpServersLine {
   /** Unset while a server still connects and none is broken. */
   private latest: string | undefined
-  /** What the row shows, as far as the journal took it. */
+  /** The last counts the journal took. */
   private written: string | undefined
   /** This process wrote the row; one from an earlier process may exist without it. */
   private shown = false
+  /** `written` may have found no row to change, so the next open turn adds one. */
+  private owed = false
 
   constructor(
     private readonly sink: StructuredAgentSessionEventSink,
@@ -46,7 +48,7 @@ export class McpServersLine {
    *  turns only a line already there changes. */
   flush(turnScope: AgentJournalTurnScope, turnOpen: boolean): void {
     const frame = this.latest
-    if (frame === undefined || frame === this.written) {
+    if (frame === undefined || (frame === this.written && !(this.owed && turnOpen))) {
       return
     }
     const counts = JSON.parse(frame)
@@ -65,6 +67,7 @@ export class McpServersLine {
       if (this.sink.tryAppendItem?.(IDENTITY, body, { turnScope }).accepted) {
         this.sink.publish()
         this.shown = true
+        this.owed = false
         this.written = frame
       }
       return
@@ -74,8 +77,8 @@ export class McpServersLine {
       { kind: 'literal-if-present', identity: IDENTITY, body },
       { turnScope }
     )
-    // With no row to change, a broken server still owes one to the next turn.
-    if (revised?.accepted && (this.shown || !broken)) {
+    if (revised?.accepted) {
+      this.owed = broken && !this.shown
       this.written = frame
     }
   }
