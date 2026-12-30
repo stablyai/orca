@@ -5,6 +5,7 @@ import {
 } from './item-detail/tasks-github-update-notice'
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { TaskErrorBanner } from './screen/task-error-banner'
+import { SetUpGitHubBanner } from './screen/set-up-github'
 import { startWorkspaceBarHeight } from './item-detail/mobile-tasks-item-detail-page'
 import { TransientToast } from '../components/feedback/TransientToast'
 import {
@@ -28,7 +29,6 @@ import {
   getHostedMergeConfirmMessage,
   getProjectGitHubMergeConfirmMessage,
   getHostedStateConfirmTitle,
-  getHostedStateConfirmMessage,
   getHostedStateConfirmLabel
 } from './hosted-review/mobile-tasks-hosted-review'
 import { renderMobileTasksChrome } from './screen/mobile-tasks-screen-chrome'
@@ -117,6 +117,8 @@ export function MobileTasksLegacySurface({
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
+          ) : error && !mobileTasksListShowsError(screen) && screen.githubNeedsSetup ? (
+            <SetUpGitHubBanner model={screen} />
           ) : error && !mobileTasksListShowsError(screen) ? (
             <TaskErrorBanner
               error={error}
@@ -372,11 +374,6 @@ export function MobileTasksLegacySurface({
             pendingHostedStateChange
               ? getHostedStateConfirmTitle(pendingHostedStateChange, t)
               : t('tasks.legacySurface.updateItemTitle', 'Update Item')
-          }
-          message={
-            pendingHostedStateChange
-              ? getHostedStateConfirmMessage(pendingHostedStateChange, t)
-              : undefined
           }
           confirmLabel={
             pendingHostedStateChange

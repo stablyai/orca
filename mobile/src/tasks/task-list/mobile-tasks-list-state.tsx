@@ -16,6 +16,7 @@ import { useHostProfile } from '../../host-catalog/use-host-profile'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { clearMobileTasksListSearch } from '../screen/mobile-tasks-search-control'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { SetUpGitHub } from '../screen/set-up-github'
 
 export function ignoreKeptRowPress(): void {}
 
@@ -64,6 +65,9 @@ export function renderMobileTasksListState(
     !model.listsGitHub &&
     Boolean(model.streamLoadMoreNotice) &&
     model.error === model.streamLoadMoreNotice
+  if (model.githubNeedsSetup) {
+    return <SetUpGitHub model={model} bottomInset={bottomBarHeight} />
+  }
   if (model.error && !searchLoadMoreNotice) {
     return (
       <MobileLoadErrorState

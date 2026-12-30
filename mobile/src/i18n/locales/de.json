@@ -6421,7 +6421,6 @@
       "linearCreatedDescription": "Von dir erstellte Issues",
       "mergedState": "Gemergt",
       "myIssues": "Meine Issues",
-      "noGrouping": "Keine Gruppierung",
       "openState": "Offen",
       "priority": "Priorität",
       "repository": "Repository",
@@ -6507,7 +6506,6 @@
       "workspace": "Arbeitsbereich"
     },
     "reviewerLinear": {
-      "issues": "Issues",
       "unassigned": "Nicht zugewiesen"
     },
     "screenChrome": {
@@ -6691,23 +6689,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Dringend",
-      "closePullRequestTitle": "Pull Request schließen",
-      "closePrConfirm": "PR #{{number}} schließen?",
-      "closePrLabel": "PR schließen",
-      "reopenPullRequestTitle": "Pull Request wieder öffnen",
-      "reopenPrConfirm": "PR #{{number}} wieder öffnen?",
-      "reopenPrLabel": "PR wieder öffnen",
-      "closeMergeRequestTitle": "Merge Request schließen",
-      "closeMrConfirm": "MR #{{number}} schließen?",
-      "closeMrLabel": "MR schließen",
-      "reopenMergeRequestTitle": "Merge Request wieder öffnen",
-      "reopenMrConfirm": "MR #{{number}} wieder öffnen?",
-      "reopenMrLabel": "MR wieder öffnen",
-      "closeIssueTitle": "Issue schließen",
-      "closeIssueConfirm": "Issue #{{number}} schließen?",
-      "reopenIssueTitle": "Issue wieder öffnen",
-      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?",
-      "detailsNotLoaded": "Details sind noch nicht geladen."
+      "detailsNotLoaded": "Details sind noch nicht geladen.",
+      "closeConfirm": "{{item}} schließen?",
+      "reopenConfirm": "{{item}} wieder öffnen?"
     },
     "repositories": {
       "count_one": "{{count}} Repository",
@@ -6744,10 +6728,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Installiere glab auf deinem Computer und melde dich dort an."
+      "gitlabHint": "Installiere glab auf deinem Computer und melde dich dort an.",
+      "githubHint": "Installiere gh auf deinem Computer und melde dich dort an."
     },
     "tabs": {
       "forYou": "Für dich"
+    },
+    "setUpGitHub": {
+      "title": "GitHub auf {{computer}} einrichten",
+      "steps": "Installiere dort die GitHub CLI und führe dann gh auth login aus."
     }
   },
   "terminal": {
@@ -7019,7 +7008,7 @@
       "hostUnavailable": "Automatisierungen sind auf diesem Host nicht verfügbar. Aktualisiere Orca auf diesem Host und verbinde dich erneut.",
       "hostUnreachable": "Dieser Host ist nicht erreichbar. Verbinde dich erneut und aktualisiere, um seinen aktuellen Status zu prüfen.",
       "actionFailed": "Diese Aktion konnte auf dem Host nicht abgeschlossen werden. Aktualisiere und versuche es erneut.",
-      "dispatched": "Übermittelt",
+      "dispatched": "Läuft",
       "skippedPrecheck": "Übersprungen · Vorprüfung",
       "skippedHostUnavailable": "Übersprungen · Host nicht verfügbar",
       "skippedSignInNeeded": "Übersprungen · Anmeldung erforderlich",

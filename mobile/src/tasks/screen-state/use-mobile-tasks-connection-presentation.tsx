@@ -300,6 +300,12 @@ export function useMobileTasksConnectionPresentation(
     !isGithubProjectSearch &&
     !(connState === 'connected' && error) &&
     listed > 0
+  // Repos on another server can still read GitHub without the computer's own `gh`.
+  const githubNeedsSetup =
+    model.githubMissing &&
+    error !== '' &&
+    model.shownSources.includes('github') &&
+    !model.items.some((item) => item.provider === 'github')
   const { verdict: headerVerdict, waiting: waitingForHost } = useHostScreenConnection(
     connState,
     connectionInputs,
@@ -321,6 +327,7 @@ export function useMobileTasksConnectionPresentation(
     steadyBaseEntries,
     emptyLabel,
     error,
+    githubNeedsSetup,
     githubCanRetryPage: !githubListPending && model.githubCanRetryPage,
     githubCanShowPagination: !githubListPending && model.githubCanShowPagination,
     githubSourceErrors: githubListPending ? EMPTY_SOURCE_ERRORS : model.githubSourceErrors,
