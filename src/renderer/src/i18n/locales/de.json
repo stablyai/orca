@@ -30389,8 +30389,10 @@
       "titleOne": "1 Projekt in {{distro}} wird von Windows aus geöffnet",
       "titleMany": "{{n}} Projekte in {{distro}} werden von Windows aus geöffnet",
       "why": "Ein zukünftiges Update öffnet WSL-Projekte nicht mehr von Windows aus. Deine Dateien bleiben, wo sie sind.",
-      "switchOff": "Aktiviere WSL-Hosts und verschiebe sie dann auf den Host {{distro}}.",
-      "declined": "Verschiebe sie auf den Host {{distro}}, um sie weiter in Orca zu nutzen.",
+      "turnOnThenMoveOne": "Aktiviere WSL-Hosts und verschiebe das Projekt dann auf den Host {{distro}}.",
+      "turnOnThenMoveMany": "Aktiviere WSL-Hosts und verschiebe die Projekte dann auf den Host {{distro}}.",
+      "moveOne": "Verschiebe das Projekt auf den Host {{distro}}, um es weiter in Orca zu nutzen.",
+      "moveMany": "Verschiebe die Projekte auf den Host {{distro}}, um sie weiter in Orca zu nutzen.",
       "copyCommand": "Befehl kopieren",
       "copied": "Befehl kopiert",
       "turnOn": "WSL-Hosts aktivieren",
@@ -37847,5 +37849,12 @@
     "menuItem": "In Arbeitsbereich verschieben…",
     "title": "Tab in Arbeitsbereich verschieben",
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChecks": "Checks werden geladen",
+    "noChecksYet": "Noch keine Checks",
+    "openOnProvider": "Auf {{provider}} öffnen"
   }
 }
