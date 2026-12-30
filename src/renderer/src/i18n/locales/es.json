@@ -36555,7 +36555,16 @@
       "removeConfirm": "Quitar",
       "removeFailed": "No se pudo quitar {{app}}.",
       "through": "Mediante el plugin {{plugin}}",
-      "removeAction": "Quitar {{app}}…"
+      "removeAction": "Quitar {{app}}…",
+      "notRunning": "El plugin {{plugin}} no se está ejecutando.",
+      "loginRejected": "{{service}} no aceptó ese inicio de sesión.",
+      "otherAccount": "Ese inicio de sesión pertenece a otra cuenta.",
+      "signedOut": "{{app}} cerró la sesión de {{name}}. Vuelve a conectar para continuar.",
+      "blocked": "{{app}} no permite el acceso a {{name}}.",
+      "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
+      "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
+      "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
+      "says": "{{app}} dice: {{text}}"
     },
     "lark": {
       "setup": {
