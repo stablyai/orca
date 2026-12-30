@@ -54,7 +54,11 @@ function lineMatches(rawLine: string, matcher: LineMatcher): boolean {
 }
 
 function matchesErrorMarker(candidate: string): boolean {
-  return ERROR_LINE_PATTERN.test(candidate.replace(CARGO_PASSING_SUMMARY_PATTERN, '$1'))
+  // Most lines have no marker, so only a match pays for the replace.
+  return (
+    ERROR_LINE_PATTERN.test(candidate) &&
+    ERROR_LINE_PATTERN.test(candidate.replace(CARGO_PASSING_SUMMARY_PATTERN, '$1'))
+  )
 }
 
 export function isCheckLogErrorLine(line: string): boolean {
