@@ -1,3 +1,4 @@
+import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -180,7 +181,7 @@ export type RuntimeNotifier = {
   closeSessionTab(
     tabId: string,
     worktreeId: string,
-    options?: { force?: boolean }
+    options?: SessionTabCloseConsent
   ): void | Promise<void>
   moveSessionTab(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */

@@ -25,6 +25,7 @@ import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -105,7 +106,7 @@ export function projectAgentLaunchProfile(
     kept.length === parsed.tokens.length &&
     kept.every((token, index) => token === parsed.tokens[index])
       ? userArgs
-      : kept.map((token) => quoteStartupArg(token, shell)).join(' ')
+      : kept.map(typedStartupArgQuoter(userArgs, shell)).join(' ')
   if (input.target === 'structured') {
     return { args: raw, choices, launch }
   }

@@ -11,6 +11,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import type {
   WslMovePreview,
+  WslMoveRefusal,
   WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
@@ -168,6 +169,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 ) : null}
               </div>
               {isOffline ? <p className="text-xs text-muted-foreground">{wayBack}</p> : null}
+              {!isOffline && checkBrokeOff(preview) ? (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'wslMove.preview.staysUsable',
+                    'You can keep using these projects from Windows in the meantime.'
+                  )}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </Collapse>
@@ -205,6 +214,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         </Button>
       </DialogFooter>
     </>
+  )
+}
+
+/** Not for a distro that is gone: its projects don't open from Windows either. */
+function checkBrokeOff({ code, detail, hostFailure }: WslMoveRefusal): boolean {
+  return (
+    detail === 'preview-failed' ||
+    (code === 'wsl_move_host_unavailable' && hostFailure !== 'distro_missing')
   )
 }
 

@@ -24,6 +24,7 @@ import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -171,8 +172,8 @@ export function resolveAgentLaunchCommand(
   const keptTokens = args.sessionOptionsOverrideAgentArgs
     ? removeOverriddenAgentSessionArgs(args.agent, resolvedOptions.appliedValues, rawTokens)
     : rawTokens
-  const render = (tokens: readonly string[]): string =>
-    tokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')
+  const quoteArg = typedStartupArgQuoter(args.agentArgs ?? '', args.shell)
+  const render = (tokens: readonly string[]): string => tokens.map(quoteArg).join(' ')
   const withArgs = (suffix: string, head = command): string => (suffix ? `${head} ${suffix}` : head)
   const initialTokens = args.sessionOptionsOverrideAgentArgs
     ? insertBeforeAgentArgTerminator(args.agent, keptTokens, resolvedOptions.args)
@@ -258,6 +259,7 @@ export function terminalSessionOptionInputs(args: {
     const merged = mergeParsedExtraAgentArgs({
       agent: args.agent,
       defaultArgs: raw,
+      extraAgentArgs: args.extraAgentArgs,
       extras,
       shell: args.shell
     })
