@@ -24,9 +24,10 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     return { value: null }
   }
   const home = session.accountHome
+  const agent: string = agent
   const defaultValue = () =>
-    session.agent === 'claude' || session.agent === 'codex'
-      ? cliLoginLabel(session.agent, translate)
+    agent === 'claude' || agent === 'codex'
+      ? cliLoginLabel(agent, translate)
       : translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
   if (home === null) {
     return { value: defaultValue() }
