@@ -6,11 +6,11 @@ import {
   type Bot,
   type BotMember,
   type BotTelegramLink
-} from '../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   type ConnectorTelegramBotStatus
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'

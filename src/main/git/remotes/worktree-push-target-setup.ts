@@ -1,12 +1,12 @@
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   findGitRemoteNameByFetchUrl,
   parseGitRemoteFetchUrls
-} from '../../../shared/git/remotes/git-remote-url-index'
+} from '#shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
 import {
   remoteHasOrcaProvenance,

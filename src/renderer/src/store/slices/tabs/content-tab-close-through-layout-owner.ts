@@ -29,7 +29,8 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
 function selectAfterClose(
   get: () => AppState,
   tab: Pick<Tab, 'id' | 'worktreeId' | 'groupId'>,
-  nextActiveTabId: string | null
+  nextActiveTabId: string | null,
+  closedInBackground: boolean
 ): void {
   const state = get()
   const worktreeId = tab.worktreeId
@@ -38,12 +39,16 @@ function selectAfterClose(
   }
   const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
   const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === tab.groupId)
+  // A background close leaves the shown tab alone, so one picked while main answered stays.
+  const shown = closedInBackground ? group?.activeTabId : null
   const next =
-    group && nextActiveTabId && group.tabOrder.includes(nextActiveTabId)
-      ? nextActiveTabId
-      : group
-        ? pickNextActiveTab(group.tabOrder, group.recentTabIds, tab.id)
-        : null
+    group && shown && group.tabOrder.includes(shown)
+      ? shown
+      : group && nextActiveTabId && group.tabOrder.includes(nextActiveTabId)
+        ? nextActiveTabId
+        : group
+          ? pickNextActiveTab(group.tabOrder, group.recentTabIds, tab.id)
+          : null
   if (next && group?.activeTabId !== next) {
     state.activateTab(next, { worktreeId, preservePreview: true, recordFocus: false })
   }
@@ -95,13 +100,16 @@ export function closeContentTabThroughLayoutOwner(
     })
     return true
   }
+  const closedInBackground =
+    get().groupsByWorktree[tab.worktreeId]?.find((entry) => entry.id === tab.groupId)
+      ?.activeTabId !== tab.id
   const settle = beginPendingTab(tab.id, tab.worktreeId, tab.entityId, { kind: 'close' })
   const dropped = (): void => {
     // Waiters first: a closeFile's content cleanup must not undo the selection.
     settle(tab.id)
     close.closed?.()
     if (!close.landIfEmptied?.()) {
-      selectAfterClose(get, tab, close.nextActiveTabId)
+      selectAfterClose(get, tab, close.nextActiveTabId, closedInBackground)
     }
   }
   const closeAsToday = (): void => {

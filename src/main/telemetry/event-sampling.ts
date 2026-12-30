@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import {
   isWorkflowOutcomeEventName,
   isWorkflowOutcomeSampledInstallId,
   workflowOutcomeSlotFromProps
-} from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+} from '#shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import {
   isPullRequestSidebarSampledInstallId,
   PULL_REQUEST_SIDEBAR_SAMPLE_RATE
