@@ -20,9 +20,9 @@ import {
 import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 
 export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`

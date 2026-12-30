@@ -32,7 +32,7 @@ import type {
 } from './agent-session-wire-refusals'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export const AGENT_SESSION_REFUSAL_REASONS = {
+const AGENT_SESSION_REFUSAL_REASONS = {
   agent_session_operation_invalid: [
     // The request
     'requestMalformed',
@@ -285,7 +285,7 @@ function isNamedAgent(value: unknown): value is TuiAgent {
   return typeof value === 'string' && Object.hasOwn(TUI_AGENT_DISPLAY_NAMES, value)
 }
 
-export function isAgentSessionRefusalReason<C extends AgentSessionWireRefusalCode>(
+function isAgentSessionRefusalReason<C extends AgentSessionWireRefusalCode>(
   code: C,
   value: unknown
 ): value is AgentSessionRefusalReason<C> {

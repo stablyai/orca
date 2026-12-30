@@ -2,7 +2,7 @@ import {
   SHARE_BY_ATTACHMENT,
   SHARE_BY_SESSION,
   SHARE_SELF
-} from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+} from '#shared/bots/sharing/bot-share-rpc-methods'
 // Store client chat attachments on this host under the structured-session gate, separate from session-host access.
 // Negotiate attachments.v1; older hosts return method_not_found.
 
@@ -17,12 +17,12 @@ import {
   AttachmentUploadAppendParams,
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
 import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
 import type { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
-import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
+import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '#shared/agent-session/agent-session-attachment-upload-stream'
 import { ownerActor } from '../../bots/items/owner-person'
 import { resolveItem } from '../../bots/items/write-support'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'

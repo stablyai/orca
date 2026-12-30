@@ -4,10 +4,10 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
-import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
-import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,

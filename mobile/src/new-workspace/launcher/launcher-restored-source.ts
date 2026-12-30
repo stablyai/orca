@@ -23,6 +23,22 @@ export function forgetRestoredSource(key: string): void {
   }
 }
 
+// Launchers whose open form holds a name, issue or branch, none of which reach the saved draft.
+const inUse = new Set<string>()
+
+export function holdLauncherSource(key: string): () => void {
+  inUse.add(key)
+  return () => void inUse.delete(key)
+}
+
+export const isLauncherSourceInUse = (key: string) => inUse.has(key)
+
+/** Before the form unmounts, so a create that fails at once still has somewhere to go back to. */
+export function closeLauncherSource(key: string): void {
+  inUse.delete(key)
+  forgetRestoredSource(key)
+}
+
 export const hasRestoredSource = (key: string) => restored.has(key)
 
 export const useRestoredSource = (key: string) =>

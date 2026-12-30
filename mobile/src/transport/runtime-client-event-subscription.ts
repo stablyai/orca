@@ -4,7 +4,7 @@ import {
   type SharedClientEventsClient
 } from './connection/shared-client-events'
 
-export type RuntimeClientEventHandlers = {
+type RuntimeClientEventHandlers = {
   /** Every ready; `replayed` once the stream reconnected, when changes in between sent no event. */
   onReady: (replayed: boolean) => void
   onLost?: () => void

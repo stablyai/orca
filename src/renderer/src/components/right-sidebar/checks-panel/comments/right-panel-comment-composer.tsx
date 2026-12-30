@@ -58,12 +58,25 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
         selectionStart: start + 1,
         selectionEnd: start + 1 + (selected || 'emphasis').length
       }
-    case 'code':
-      return {
-        value: `${value.slice(0, start)}\`${selected || 'code'}\`${value.slice(end)}`,
-        selectionStart: start + 1,
-        selectionEnd: start + 1 + (selected || 'code').length
+    case 'code': {
+      const code = selected || 'code'
+      // Why: a backtick inside one line would close a single-backtick span early; multiline keeps
+      // one backtick so a longer run at a line start can't become a fence that swallows later text.
+      let run = 0
+      if (!code.includes('\n')) {
+        for (const [ticks] of code.matchAll(/`+/g)) {
+          run = Math.max(run, ticks.length)
+        }
       }
+      const fence = '`'.repeat(run + 1)
+      const pad = run > 0 && (code.startsWith('`') || code.endsWith('`')) ? ' ' : ''
+      const open = fence + pad
+      return {
+        value: `${value.slice(0, start)}${open}${code}${pad}${fence}${value.slice(end)}`,
+        selectionStart: start + open.length,
+        selectionEnd: start + open.length + code.length
+      }
+    }
     case 'quote':
     case 'list': {
       const isQuote = action === 'quote'
@@ -242,6 +255,8 @@ export function RightPanelCommentComposer({
     }
   }, [body, disabled, onCancel, onSubmit, send, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
+  const submitDisabled = disabled || submitting || imagePending.pending || !canSubmitComment
+  const submitDisabledReason = disabled && disabledReason ? disabledReason : undefined
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -353,24 +368,36 @@ export function RightPanelCommentComposer({
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="xs"
-              aria-label={submitLabel}
-              disabled={disabled || submitting || imagePending.pending || !canSubmitComment}
-              onClick={() => void submit()}
+            {/* Disabled buttons drop pointer events and focus, so the wrapper carries the tooltip. */}
+            <span
+              className={cn(
+                'inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                submitDisabled && 'cursor-not-allowed'
+              )}
+              tabIndex={submitDisabledReason ? 0 : undefined}
+              aria-disabled={submitDisabled || undefined}
             >
-              {submitting
-                ? t(
-                    'auto.components.right.sidebar.right.panel.comment.composer.87aff03d63',
-                    'Sending...'
-                  )
-                : submitLabel}
-            </Button>
+              <Button
+                type="button"
+                size="xs"
+                aria-label={submitLabel}
+                aria-description={submitDisabledReason}
+                aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
+                disabled={submitDisabled}
+                onClick={() => void submit()}
+              >
+                {submitting
+                  ? t(
+                      'auto.components.right.sidebar.right.panel.comment.composer.87aff03d63',
+                      'Sending...'
+                    )
+                  : submitLabel}
+              </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {disabled && disabledReason ? (
-              <span>{disabledReason}</span>
+            {submitDisabledReason ? (
+              <span>{submitDisabledReason}</span>
             ) : (
               <span className="flex items-center gap-2">
                 <span>{submitLabel}</span>

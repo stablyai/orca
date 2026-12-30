@@ -6,12 +6,9 @@ import {
   googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
-} from '../../../../../../shared/google/google-setup-run'
-import type { GoogleStatusView } from '../../../../../../shared/google/google-connect-types'
-import {
-  googleSetupDoneRefusal,
-  googleSetupKeyBlocker
-} from '../../../../../../shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-run'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
+import { googleSetupDoneRefusal, googleSetupKeyBlocker } from '#shared/google/google-setup-blocker'
 import { resolveGoogleConnect } from '../../../../../google/google-connect-slot'
 import { markGoogleSetupFinishedOutside } from '../../../../../google/google-setup-finished-outside'
 import {
@@ -23,11 +20,11 @@ import {
 } from '../../../../../google/google-setup-runs'
 import { rewriteGoogleSetupWaitingCard } from '../../../../../google/google-setup-chat-cards'
 import { requireSetupPageInAgentWorkspace } from '../../../../../google/google-setup-page-binding'
-import type { GoogleSetupWrite } from '../../../../../../shared/rpc-contract/google-setup-params'
+import type { GoogleSetupWrite } from '#shared/rpc-contract/google-setup-params'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
-import { sameBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import { sameBotHome } from '#shared/bots/chats/bot-home-of'
 import {
   callerSetupHome,
   joinRunningGoogleSetup,

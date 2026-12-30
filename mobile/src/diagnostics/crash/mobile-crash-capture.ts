@@ -13,6 +13,7 @@ import {
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
+  metricKitDetails,
   type MobileCrashEnvironment,
   type MobileCrashReportInput,
   type MobileCrashReport
@@ -97,7 +98,7 @@ export const mobileCrashStore = createMobileCrashStore({
 })
 
 /** What a thrown value says about itself; getters on it may throw. */
-export function crashErrorDetails(error: unknown): Record<string, unknown> {
+function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {
@@ -208,6 +209,7 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
   // On iOS the fatal ends in an abort (signal 6) that MetricKit reports for a period, not a moment.
   return (
     Platform.OS === 'ios' &&
+    entry.jsError !== false &&
     /\bsignal 6\b/.test(text(entry.name) ?? '') &&
     typeof entry.from === 'number' &&
     typeof entry.to === 'number' &&
@@ -262,7 +264,8 @@ export function importNativeCrashes(): void {
             error_name: text(entry.name) ?? 'unknown',
             error_message: nativeCrashMessage(entry),
             native_stack: text(entry.stack),
-            thread: text(entry.thread)
+            thread: text(entry.thread),
+            ...(Platform.OS === 'ios' ? metricKitDetails(entry) : {})
           }
         })
       }

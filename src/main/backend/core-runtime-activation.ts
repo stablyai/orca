@@ -175,6 +175,7 @@ export async function activateBackendRuntime(
   if (birthProof) {
     void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
   }
+  const publishStatus = host.installDesktopAgentStatusPublisher?.(agentHookServer, registerCleanup)
   await startOrcadAgentHookServer(agentHookServer, {
     ...(isDesktop
       ? hookServerSettings(profileStore.getSettings(), () => activeRuntime)
@@ -208,6 +209,16 @@ export async function activateBackendRuntime(
 
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
+  if (host.elevatedTerminalRestart && getDaemonProvider()) {
+    const { signal, confirm } = host.elevatedTerminalRestart
+    await timed('administrator-terminals', async () => {
+      const { restartLocalTerminalsAfterElevation } =
+        await import('../startup/quit/restart-local-terminals-after-elevation')
+      await restartLocalTerminalsAfterElevation(signal, confirm, () =>
+        host.onProgress?.('administrator-daemon-start')
+      )
+    }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
+  }
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null
@@ -225,7 +236,8 @@ export async function activateBackendRuntime(
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     registerCleanup,
-    clientCodexHomes: codexAccountHomes
+    clientCodexHomes: codexAccountHomes,
+    statusBarVisibility: host.statusBarVisibility
   })
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
@@ -300,7 +312,7 @@ export async function activateBackendRuntime(
     () => runtime.parts.tabs
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
-  host.installDesktopAgentStatusPublisher?.(runtime, agentHookServer, registerCleanup)
+  publishStatus?.(runtime)
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
@@ -392,7 +404,7 @@ export async function activateBackendRuntime(
     host.getAutomationTelemetryTick?.()
   )
   connector.connect()
-  relay.start(rpc)
+  relay.start(rpc, host.relayNetwork?.())
   startOrcadDesktopPushService(runtime, rpc)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
@@ -425,7 +437,11 @@ export async function activateBackendRuntime(
       (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
+  const { startOrcadUpdateSchedule } =
+    await import('../orcad/host-runtime/orcad-update-schedule-host')
+  startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
+  const accountServices = accountLaunch?.services ?? null
   const fenceCloudForRelaunch = (): void => {
     stopQuitService('connector', connector.fence)
     stopQuitService('phone relay', relay.stop)
@@ -437,6 +453,6 @@ export async function activateBackendRuntime(
     getAdditionalCodexHomePaths,
     fenceCloudForRelaunch
   }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }

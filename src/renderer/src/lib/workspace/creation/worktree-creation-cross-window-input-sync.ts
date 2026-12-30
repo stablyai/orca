@@ -16,12 +16,12 @@ import {
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   OwnershipWorktreeCreationComposerDraft,
   OwnershipWorktreeCreationLaunchPayload,
   OwnershipWorktreeCreationQueuedChatMessage
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 export type WorktreeCreationCrossWindowHandoff = {
   readonly hasPendingChatInput?: boolean

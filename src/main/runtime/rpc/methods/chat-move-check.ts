@@ -135,13 +135,44 @@ async function hostCheck(
     : checkTarget(ctx, host, params, signal)
 }
 
+export async function moveSourceRepo(ctx: RpcContext, workspaceId: string, signal: AbortSignal) {
+  const { parts } = ctx.runtime
+  const store = parts.host.requireStore()
+  let largeFiles = false
+  const tree = await parts.catalog.showManagedWorktree(`id:${workspaceId}`, LOCAL_EXECUTION_HOST_ID)
+  const repo = store.getRepo(tree.repoId)
+  if (!repo || !isRepoOnCatalogHost(repo) || isWslUncPath(tree.path)) {
+    return { reason: 'unsupported' } as const
+  }
+  let commits: string[] = []
+  const projects = await withMoveGit(
+    tree.path,
+    async (git) => {
+      await git.records(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'], () => {
+        largeFiles = true
+        return true
+      })
+      const named = remoteProjects(repo, await git.run(['remote', '-v']))
+      if (named.length) {
+        await readMoveHead(git)
+        commits = await readBranchCommits(git)
+      }
+      return named
+    },
+    signal
+  )
+  if (!projects.length) {
+    return { reason: 'no-remote' } as const
+  }
+  return { tree, projects, commits, largeFiles }
+}
+
 async function checkSource(
   ctx: RpcContext,
   host: Host,
   params: Extract<Request, { sessionId: string }>,
   signal: AbortSignal
 ): Promise<ChatMoveCheckReply> {
-  const { parts } = ctx.runtime
   const { installationId, sessionId } = params
   const reason = await sourceRefusal(ctx, host, sessionId)
   if (reason) {
@@ -163,35 +194,15 @@ async function checkSource(
   let commits: string[] = []
   let largeFiles = false
   if (!isFloatingWorkspaceId(location.workspaceId)) {
-    const tree = await parts.catalog.showManagedWorktree(
-      `id:${location.workspaceId}`,
-      LOCAL_EXECUTION_HOST_ID
-    )
-    const repo = parts.host.requireStore().getRepo(tree.repoId)
-    if (!repo || !isRepoOnCatalogHost(repo) || isWslUncPath(tree.path)) {
-      return { reason: 'unsupported' }
+    const match = await moveSourceRepo(ctx, location.workspaceId, signal)
+    if (match.reason) {
+      return match
     }
-    projects = await withMoveGit(
-      tree.path,
-      async (git) => {
-        await git.records(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'], () => {
-          largeFiles = true
-          return true
-        })
-        const named = remoteProjects(repo, await git.run(['remote', '-v']))
-        if (named.length) {
-          await readMoveHead(git)
-          commits = await readBranchCommits(git)
-        }
-        return named
-      },
-      signal
-    )
-    if (!projects.length) {
-      return { reason: 'no-remote' }
-    }
+    projects = match.projects
+    commits = match.commits
+    largeFiles = match.largeFiles
     if (params.trial && working) {
-      await tryMoveBundle(tree.path, params.trial, trialFolder(host), signal)
+      await tryMoveBundle(match.tree.path, params.trial, trialFolder(host), signal)
     }
   }
   const options = filterSupportedSwitchOptions(
@@ -227,16 +238,8 @@ function remoteProjects(repo: Repo, remoteVerbose: string) {
   )
 }
 
-async function checkTarget(
-  ctx: RpcContext,
-  host: Host,
-  params: Extract<Request, { agent: string }>,
-  signal: AbortSignal
-): Promise<ChatMoveCheckReply> {
-  const { parts } = ctx.runtime
-  const store = parts.host.requireStore()
-  const { installationId, agent, projects, permissionMode } = params
-  requireStructuredAgentAudience(ctx, agent)
+export async function moveTargetRepo(ctx: RpcContext, projects: string[], signal: AbortSignal) {
+  const store = ctx.runtime.parts.host.requireStore()
   const repos = runtimeVisibleRepos(store).filter(
     (repo) => isRepoOnCatalogHost(repo) && repo.kind !== 'folder'
   )
@@ -261,9 +264,27 @@ async function checkTarget(
   const { project = null, matches = [] } = found ?? {}
   if (projects.length && matches.length !== 1) {
     const wsl = repos.some((it) => inWsl(it) && projects.includes(getProjectIdentityKey(it)))
-    return { reason: found ? 'project-ambiguous' : wsl ? 'unsupported' : 'project-missing' }
+    const missing = wsl ? 'unsupported' : 'project-missing'
+    return { reason: found ? 'project-ambiguous' : missing } as const
   }
-  const repo = matches[0]
+  return { repo: matches[0], project }
+}
+
+async function checkTarget(
+  ctx: RpcContext,
+  host: Host,
+  params: Extract<Request, { agent: string }>,
+  signal: AbortSignal
+): Promise<ChatMoveCheckReply> {
+  const { parts } = ctx.runtime
+  const { installationId } = params
+  const { agent, projects, permissionMode } = params
+  requireStructuredAgentAudience(ctx, agent)
+  const match = await moveTargetRepo(ctx, projects, signal)
+  if (match.reason) {
+    return match
+  }
+  const { repo, project } = match
   const held = repo
     ? await withMoveGit(repo.path, (git) => readHeldCommits(git, params.commits), signal)
     : []
@@ -310,6 +331,48 @@ async function checkTarget(
   }
 }
 
+/** Both computers' answers inside the caller's scope, so a move can go on in the same one. */
+export async function checkBothHosts(
+  ctx: RpcContext,
+  params: Extract<ChatMoveCheckParams, { from: string | null }>,
+  ids: { local: string; remote: string },
+  signal: AbortSignal
+): Promise<ChatMoveCheckResult> {
+  const id = params.from ?? params.to ?? ''
+  const { local, remote } = ids
+  const { readCheck } = await import('./chat-move-remote')
+  const { sessionId } = params
+  const askSource = (trial?: string[]) =>
+    params.from
+      ? readCheck(id, { sessionId, trial, installationId: remote }, signal)
+      : hostCheck(ctx, { sessionId, trial, installationId: local }, signal)
+  const source = await askSource()
+  if ('reason' in source) {
+    return source
+  }
+  if (source.side !== 'source') {
+    return { reason: 'invalid' }
+  }
+  const { agent, options, projects, commits, permissionMode } = source
+  const targetParams = { agent, options, projects, commits, permissionMode }
+  const target = params.to
+    ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
+    : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
+  if ('reason' in target) {
+    return target
+  }
+  if (target.side !== 'target') {
+    return { reason: 'invalid' }
+  }
+  if (params.trial && source.working && target.project) {
+    const tried = await askSource(target.held)
+    if ('reason' in tried) {
+      return tried
+    }
+  }
+  return { source, target }
+}
+
 export async function checkChatMove(
   ctx: RpcContext,
   params: ChatMoveCheckParams,
@@ -328,39 +391,10 @@ export async function checkChatMove(
       return { reason: 'this-computer-first' }
     }
     const local = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
-    const { withRemoteHost, readCheck } = await import('./chat-move-remote')
-    return await withRemoteHost(id, local, signal, async (remote, signal) => {
-      const { sessionId } = params
-      const askSource = (trial?: string[]) =>
-        params.from
-          ? readCheck(id, { sessionId, trial, installationId: remote }, signal)
-          : hostCheck(ctx, { sessionId, trial, installationId: local }, signal)
-      const source = await askSource()
-      if ('reason' in source) {
-        return source
-      }
-      if (source.side !== 'source') {
-        return { reason: 'invalid' }
-      }
-      const { agent, options, projects, commits, permissionMode } = source
-      const targetParams = { agent, options, projects, commits, permissionMode }
-      const target = params.to
-        ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
-        : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
-      if ('reason' in target) {
-        return target
-      }
-      if (target.side !== 'target') {
-        return { reason: 'invalid' }
-      }
-      if (params.trial && source.working && target.project) {
-        const tried = await askSource(target.held)
-        if ('reason' in tried) {
-          return tried
-        }
-      }
-      return { source, target }
-    })
+    const { withRemoteHost } = await import('./chat-move-remote')
+    return await withRemoteHost(id, local, signal, (remote, signal) =>
+      checkBothHosts(ctx, params, { local, remote }, signal)
+    )
   } catch (error) {
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }

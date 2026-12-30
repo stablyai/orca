@@ -23,7 +23,7 @@ export function pinnedPaneOutcome(
     const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
     noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, now)
   }
-  const reasonText = automaticAccountSwitchReasonText('workspace-pinned', adapter)
+  const reasonText = automaticAccountSwitchReasonText('workspace-pinned', adapter.label)
   return limit ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 

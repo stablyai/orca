@@ -26,11 +26,11 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { sshConnectVerb } from '@/ssh/ssh-connect-verb'
 import { formatSshUserFacingError } from '@/components/settings/ssh/targets/ssh-user-facing-error'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isDirectUserPairedRuntimeEnvironment,
   runtimePairingRepairRoute
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import {
   openWslHostSetAsideDialog,
@@ -41,8 +41,8 @@ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { HostHeaderRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { buildHostHeaderMenuModel } from '../../host-lifecycle/host-header-menu-items'
 import { selectStartableStoppedWslDistro } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { HostRenameDialog } from '../../host-lifecycle/HostRenameDialog'
@@ -56,7 +56,7 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 
 function blockedTitle(

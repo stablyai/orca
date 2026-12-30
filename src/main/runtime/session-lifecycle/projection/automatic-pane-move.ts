@@ -2,9 +2,9 @@ import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-a
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type {
   ForegroundRefusal,
   AutomaticSwitchProvider,

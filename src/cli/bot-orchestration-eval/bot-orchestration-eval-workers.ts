@@ -1,7 +1,7 @@
 // The stand-in's workers: starting one, a report settling it, and its terminal closing on its own
 // once the runtime's grace passes, in the runtime's receipt shapes.
 import { RuntimeClientError } from '../runtime/connection/types'
-import { composeWorktreeId } from '../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 
 /** A worker as the stand-in keeps it; list and show answer from it in the runtime's shapes. */
