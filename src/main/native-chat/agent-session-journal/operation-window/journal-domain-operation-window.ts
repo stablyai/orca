@@ -9,7 +9,7 @@ import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { readOperationWindowItems, readWindowSubmissions } from './journal-operation-window-rows'
 import { marginBefore } from './journal-operation-window-turn-ahead'
-import { windowEnd } from './journal-operation-window-end'
+import { marginAfter, windowEnd } from './journal-operation-window-end'
 import {
   type Send,
   newestTurnsOnly,
@@ -65,6 +65,8 @@ export type JournalOperationWindowAnchors = {
   /** A send still unanswered from before the anchors (one Orca died handing over) neither widens
    *  the window nor comes along; later ones, and ones with no rows yet, still do. */
   anchorsOnly?: boolean
+  /** Group restart searches for unsaved replies all the way back to the oldest unanswered send. */
+  groupRecovery?: boolean
   /** With `latestTurns` alone: a read that would take the whole conversation's sends throws
    *  `JournalWindowNotIndexed` instead, for a reader whose answer is optional and must stay cheap. */
   indexedOnly?: boolean
@@ -101,7 +103,7 @@ export type JournalOperationWindow = {
  * them: every turn the window holds has the root turn before it and that turn's prompt, and every
  * send that names, opened, steered into or shares a provider id or card with a held turn is present,
  * so per-turn readings (attribution, sole input, answers) over it equal those over the conversation.
- * Sends before the window are settled and placed ahead of every held turn, which those readings skip.
+ * Older unanswered sends bring their own evidence without the intervening history.
  */
 export function readJournalDomainOperationWindow(
   scope: JournalSqlScope,
@@ -139,6 +141,7 @@ export function readJournalDomainOperationWindow(
   // import, placed by position, whose own turn may be that first one).
   const reaches: { last: number; placed: boolean }[] = []
   const anchorAt = anchorPositions(scope, anchors, bounded ? reaches : undefined)
+  const separate = !bounded && !anchors.anchorsOnly && !anchors.groupRecovery
   const anchored = [
     ...sends.flatMap((send) => {
       if (operations.has(send.messageId)) {
@@ -153,7 +156,7 @@ export function readJournalDomainOperationWindow(
         // Nothing of it is saved where a reading can place it: only the whole conversation answers.
         return at.length > 0 ? at : send.submittedSequence !== null ? [send.submittedSequence] : [0]
       }
-      return unanswered(send) && !anchors.anchorsOnly ? send.positions : []
+      return !separate && unanswered(send) && !anchors.anchorsOnly ? send.positions : []
     }),
     ...anchorAt
   ]
@@ -174,6 +177,7 @@ export function readJournalDomainOperationWindow(
   const limits = bounded ? undefined : newestOnly ? NEWEST_TURN_LIMITS : SINGLE_ANCHOR_LIMITS
   let previousStart: number | null = null
   let kept: Send[] = []
+  let unansweredFamily: Set<Send> | undefined
   // A held send's own rows, and the head it was sent at, are held too: a turn may claim a send by
   // that position. No margin here, so the window never walks back a turn per held send.
   for (; !withoutSends;) {
@@ -188,10 +192,15 @@ export function readJournalDomainOperationWindow(
       sends = walked ?? wholeSends(scope, anchors)
     }
     kept = keptSends(sends, operations, start, end, anchors.anchorsOnly === true)
-    const reach = kept.flatMap((send) => [
-      ...send.positions,
-      ...(send.submittedSequence !== null ? [send.submittedSequence] : [])
-    ])
+    unansweredFamily =
+      separate && kept.some(unanswered)
+        ? new Set(keptSends(kept, new Set(), null, null, false))
+        : undefined
+    const reach = kept.flatMap((send) =>
+      unansweredFamily?.has(send) && !operations.has(send.messageId)
+        ? []
+        : [...send.positions, ...(send.submittedSequence !== null ? [send.submittedSequence] : [])]
+    )
     const next = reach.length > 0 ? Math.min(start ?? Infinity, ...reach) : start
     if (next === null || (start !== null && next >= start)) {
       break
@@ -209,18 +218,7 @@ export function readJournalDomainOperationWindow(
     previousStart = start
     start = next
   }
-  const items =
-    start === null
-      ? []
-      : readOperationWindowItems(
-          scope,
-          start,
-          anchors,
-          end,
-          anchors.sendTurnEvidence
-            ? kept.map((send) => agentJournalSubmissionKey(send.messageId))
-            : undefined
-        )
+  const items = readHeldItems(scope, anchors, start, end, kept, unansweredFamily)
   const first = scope.db
     .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0`)
@@ -240,6 +238,59 @@ export function readJournalDomainOperationWindow(
       end === null &&
       (first === null || first === undefined || (start !== null && start <= Number(first)))
   }
+}
+
+function readHeldItems(
+  scope: JournalSqlScope,
+  anchors: JournalOperationWindowAnchors,
+  start: number | null,
+  end: number | null,
+  kept: Send[],
+  unansweredFamily: Set<Send> | undefined
+): AgentJournalRenderItem[] {
+  const earlier = unansweredFamily && earlierEvidence(scope, unansweredFamily, start ?? Infinity)
+  if (start === null && !earlier) {
+    return []
+  }
+  return readOperationWindowItems(
+    scope,
+    start ?? Number.MAX_SAFE_INTEGER,
+    anchors,
+    end,
+    anchors.sendTurnEvidence
+      ? kept.map((send) => agentJournalSubmissionKey(send.messageId))
+      : undefined,
+    earlier
+  )
+}
+
+/** Keep distant prompts with turns that name them. Without an echo, only the next root turn
+ * can claim a prompt by position. The gap must never make that turn look like a recent one. */
+function earlierEvidence(scope: JournalSqlScope, family: Set<Send>, start: number) {
+  const items = new Set<string>()
+  const positions = new Set<number>()
+  for (const send of family) {
+    for (const at of send.positions) {
+      if (at >= start) {
+        continue
+      }
+      items.add(send.itemId)
+      if (send.providerItemId) {
+        items.add(send.providerItemId)
+      }
+      positions.add(at)
+      const next = marginAfter(scope, at)
+      if (next !== null && next < start) {
+        positions.add(next)
+      }
+    }
+    for (const at of openedTurnPositions(scope, send)) {
+      if (at < start) {
+        positions.add(at)
+      }
+    }
+  }
+  return positions.size ? { positions: [...positions], items: [...items] } : undefined
 }
 
 /** Each operation's sends (its own id, every send that carried it as a queued card, and the card's

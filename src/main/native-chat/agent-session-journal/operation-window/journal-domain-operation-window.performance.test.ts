@@ -267,3 +267,23 @@ it('reads the latest Bot reply without scanning every earlier send', () => {
   expect(snapshot.submissions.map((send) => send.clientMessageId)).toEqual(['m418', 'm419'])
   expect(scope.work.rows).toBeLessThanOrEqual(18)
 })
+
+// #47878: an unanswered send must still place its turn without pulling in the whole chat.
+it('keeps an old prompt and its next turn without the intervening history', () => {
+  for (const turns of [20, 200]) {
+    const db = chat(turns, undefined, 0)
+    try {
+      const { snapshot, complete } = readJournalDomainOperationWindow(
+        new JournalSqlScope(db, 'chat', 'epoch'),
+        { latestTurns: 2 }
+      )
+      expect(complete).toBe(false)
+      expect(snapshot.items).toHaveLength(8)
+      expect(snapshot.items[0]?.itemId).toBe(agentJournalSubmissionKey('m0'))
+      expect(snapshot.items[1]?.body).toMatchObject({ turnId: 'turn-1' })
+      expect(snapshot.submissions[0]?.dispatchState).toBe('pending')
+    } finally {
+      db.close()
+    }
+  }
+})
