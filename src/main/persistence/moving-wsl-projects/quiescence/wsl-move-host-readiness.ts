@@ -5,8 +5,10 @@
  */
 import {
   readSettledConfirmedRunningWslDistros,
+  type WslDistroRunningState,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { confirmWslDistroRunsPastDeath } from '../../../wsl/orcad/wsl-orcad-background-death-check'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
   WslHostFailedStep,
@@ -24,6 +26,8 @@ import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrato
 export type WslMoveHostReadinessDeps = {
   /** Defaults to the gate's settled read, begun now: after a stop, a kept list would hide a later start. */
   readRunningDistros?: (distro: string) => Promise<WslRunningDistrosRead>
+  /** Whether the distro still runs after WSL itself failed at `failedAt`; never boots it. */
+  runsPastFailure?: (distro: string, failedAt: number) => Promise<WslDistroRunningState>
   isHostReady: (distro: string) => boolean
   /** A Remove that could not prove the server stopped; such a host is never touched. */
   removalPending: (distro: string) => boolean | Promise<boolean>
@@ -49,6 +53,10 @@ export async function prepareWslMoveHost(
   const readRunning =
     deps.readRunningDistros ??
     ((target) => readSettledConfirmedRunningWslDistros(target, performance.now()))
+  const runsPastFailure =
+    deps.runsPastFailure ??
+    ((target, failedAt) =>
+      confirmWslDistroRunsPastDeath(target, failedAt, { retryUnverifiable: true }))
   const running = await readRunning(distro).catch((): WslRunningDistrosRead => ({
     status: 'unavailable'
   }))
@@ -67,6 +75,22 @@ export async function prepareWslMoveHost(
   // Re-read after the running-distro await: a Remove may have started, or finished, meanwhile.
   if ((await deps.removalPending(distro)) || !stillWanted()) {
     return 'failed'
+  }
+  const failed = async (
+    reason: WslHostFailureReason,
+    setupError: string | undefined,
+    step: WslHostFailedStep | undefined
+  ): Promise<WslMoveHostReadiness> => {
+    // A stop during the set-up ends its command the same way as a WSL failure.
+    const state =
+      reason === 'distro_start'
+        ? await runsPastFailure(distro, performance.now()).catch(() => 'unverifiable' as const)
+        : 'running'
+    return state === 'running'
+      ? setupReadiness(reason, setupError, step)
+      : state === 'stopped'
+        ? 'not-running'
+        : 'unverifiable'
   }
   try {
     if (await deps.hasHost(distro)) {
@@ -88,7 +112,7 @@ export async function prepareWslMoveHost(
         // The other refusals stand until the user changes something.
         const tried = added.kind === 'failed' || added.kind === 'deferred'
         return stillWanted()
-          ? setupReadiness(reason, tried ? added.message : undefined, added.failedStep)
+          ? await failed(reason, tried ? added.message : undefined, added.failedStep)
           : 'failed'
       }
     }
@@ -98,11 +122,7 @@ export async function prepareWslMoveHost(
     }
     return (await deps.keptDisconnected(distro))
       ? 'kept-disconnected'
-      : setupReadiness(
-          wslHostFailureReason(error),
-          errorMessage(error),
-          failedStepOf(error).failedStep
-        )
+      : failed(wslHostFailureReason(error), errorMessage(error), failedStepOf(error).failedStep)
   }
   // Tried again and counted like a failed set-up: nothing else wakes the move.
   return deps.isHostReady(distro)

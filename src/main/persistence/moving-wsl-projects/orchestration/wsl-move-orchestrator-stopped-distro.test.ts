@@ -54,6 +54,28 @@ it('tries again by itself after the host could not be set up, only while the dis
   expect(ports.start).toHaveBeenCalledTimes(1)
 })
 
+it.each([
+  { runsPastFailure: 'stopped', failures: undefined },
+  { runsPastFailure: 'unverifiable', failures: undefined },
+  { runsPastFailure: 'running', failures: 1 }
+] as const)(
+  'counts a WSL failure during a set-up only for a distro still running: $runsPastFailure',
+  async ({ runsPastFailure, failures }) => {
+    const { ports } = stage2
+    stage2.running = ['Ubuntu']
+    stage2.runsPastFailure = runsPastFailure
+    stage2.connect.mockRejectedValueOnce(
+      Object.assign(new Error('WSL failed'), { exitCode: -1, stdout: '' })
+    )
+    await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
+    expect(stage2.orchestrator().list()[0]?.failing?.tries).toBe(failures)
+
+    await ports.advance(FIVE_MINUTES)
+    expect(stage2.connect).toHaveBeenCalledTimes(2)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+  }
+)
+
 it('moves at once when the user sets the failed host up by hand', async () => {
   stage2.running = ['Ubuntu']
   stage2.connect.mockRejectedValueOnce(new Error('could not download Node'))
