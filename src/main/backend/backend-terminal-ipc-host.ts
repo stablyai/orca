@@ -166,10 +166,12 @@ export function createBackendTerminalIpcHost(
       sendingBell = ptyId
       try {
         emit()
-        return sendingBell === undefined
-      } finally {
-        sendingBell = undefined
+      } catch {
+        // The legacy pty:data copy can throw after the tracker already reported delivery.
       }
+      const delivered = sendingBell === undefined
+      sendingBell = undefined
+      return delivered
     },
     isVisible(window) {
       const key = documents?.windowKeyOfSender(window.webContents)

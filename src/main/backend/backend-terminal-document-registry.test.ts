@@ -470,7 +470,8 @@ it('rings for a live approval but not when a replacement core restores it', asyn
       const session = createPtyIpcSession({ runtime })
       wirePtyIpcSession(session)
       host.desktopTerminal.onInstalled(session)
-      host.direct.onAdmit(document(1, 'main'), () => true)
+      host.getSettings = () => ({ terminalMainSideEffectAuthority: false })
+      host.direct.onAdmit(document(1, 'main'), () => restarted)
       const cleanups: BackendServiceCleanup[] = []
       try {
         const publish = backendAgentStatusPublisher(() => {}, host)(agentHookServer, (cleanup) =>
@@ -489,6 +490,8 @@ it('rings for a live approval but not when a replacement core restores it', asyn
           payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
         })
         if (!restarted) {
+          expect(bells).toEqual([])
+          host.direct.onAdmit(document(2, 'main'), () => true)
           expect(agentHookServer.flushStatusPersistSync()).toBe(true)
         }
         expect(bells).toEqual(['folder:demo@@pty'])

@@ -120,7 +120,7 @@ function createWindowDirectory(
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,
-      isVisible: () => !state.destroyed && anyVisible,
+      isVisible: () => !state.destroyed && (state.row.visible ?? anyVisible),
       isMinimized: () => false,
       on: (ev, fn) => emitter.on(ev, fn),
       removeListener: (ev, fn) => emitter.removeListener(ev, fn)
