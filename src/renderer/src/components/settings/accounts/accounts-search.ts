@@ -68,6 +68,22 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => {
+  const entry = getAutomaticSwitchSearchEntry()
+  return [
+    {
+      title: entry.title,
+      keywords: [
+        ...entry.keywords,
+        ...searchKeywords([
+          ['auto.components.settings.accounts.search.06662af91e', 'account'],
+          ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
+        ])
+      ]
+    }
+  ]
+})
+
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
@@ -231,7 +247,6 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
 
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [
-    getAutomaticSwitchSearchEntry(),
     ...getAccountsLocationSearchEntries(),
     ...getAccountsClaudeSearchEntries(),
     ...getAccountsCodexSearchEntries(),
@@ -258,8 +273,12 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
+  includeAutomaticSwitching?: boolean
 }): SettingsSearchEntry[] {
-  return options?.includeZcodeCliSetup
-    ? getAccountsPaneSearchEntriesWithZcodeCli()
-    : getAccountsPaneSearchEntriesWithoutZcodeCli()
+  return [
+    ...(options?.includeAutomaticSwitching ? getAutomaticSwitchingSearchEntries() : []),
+    ...(options?.includeZcodeCliSetup
+      ? getAccountsPaneSearchEntriesWithZcodeCli()
+      : getAccountsPaneSearchEntriesWithoutZcodeCli())
+  ]
 }

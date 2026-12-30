@@ -15,6 +15,7 @@ export type LazyWorkspacePortRegistrar = IpcHandleRegistrar & {
 type WorkspacePortHandlersOptions = {
   advertisedUrlEvents?: Pick<AdvertisedUrlWatcher, 'onDidChange'>
   broadcast?: (event: WorkspacePortAdvertisedUrlChangedEvent) => void
+  protectedPids?: readonly number[]
 }
 
 let unsubscribeAdvertisedUrlChanges: (() => void) | null = null
@@ -56,7 +57,7 @@ export function registerLazyWorkspacePortHandlers(
   }
   registerLazyIpcGroup(registrar, WORKSPACE_PORT_IPC_CHANNELS, async (ipc) => {
     const { registerWorkspacePortIpcHandlers } = await import('./workspace-ports')
-    registerWorkspacePortIpcHandlers(store, ipc)
+    registerWorkspacePortIpcHandlers(store, ipc, options.protectedPids)
   })
 
   return () => {

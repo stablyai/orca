@@ -9,6 +9,7 @@ import { isTestCodePath } from '#shared/git/status/test-code-path'
 import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
+  buildGoGroupEntryPattern,
   DECLARATION_KEYWORDS,
   mapWithBoundedConcurrency,
   MAX_DECLARATION_RESULTS
@@ -18,7 +19,7 @@ import {
   resolveGrammarForFile,
   type LanguageFamilyId
 } from './language-grammar-registry'
-import { findAllDefinitionsInText } from './navigation-worker-client'
+import { findAllDefinitionsInText, findDeclaringFilePaths } from './navigation-worker-client'
 import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
@@ -138,8 +139,13 @@ export async function searchWorkspaceSymbols(
   if (request.signal?.aborted) {
     return []
   }
-  // Uses alone can fill the cap.
-  if (mentions.totalMatches < MAX_RIPGREP_RESULTS) {
+  const capped = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  if (!capped && mentions.files.length <= MAX_CANDIDATE_FILES) {
+    return firstHits
+  }
+  const goFiles = mentions.files.filter((file) => file.relativePath.endsWith('.go'))
+  const unreadGo = goFiles.filter((file) => !parsedFiles.has(file.filePath))
+  if (!capped && (unreadGo.length === 0 || firstHits.some((hit) => hit.name === query))) {
     return firstHits
   }
   if (firstHits.length > 0) {
@@ -151,23 +157,74 @@ export async function searchWorkspaceSymbols(
     /[a-z]/gi,
     (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
   )
-  // Declarations of longer names could fill the cap too, so ask for the exact name.
-  const declarationSearch: SearchOptions = {
-    ...textSearch,
-    query: buildDeclarationPattern(anyCaseName),
-    useRegex: true,
-    caseSensitive: true,
-    maxResults: MAX_DECLARATION_RESULTS
+  // A write looks like a Go group entry. Only try unread files after the normal candidates.
+  if (!capped) {
+    const pattern = buildGoGroupEntryPattern(`\\w*${anyCaseName}\\w*`)
+    const paths = await findDeclaringFilePaths(unreadGo, pattern)
+    const groups = unreadGo.filter((file) => paths.includes(file.filePath))
+    const more = await findSymbolsInFiles(groups, query, parsedFiles, request, host)
+    return request.signal?.aborted ? [] : [...firstHits, ...more].sort(compareHits)
   }
-  const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
-  const laterHits = declarations
-    ? await findSymbolsInFiles(declarations.files, query, parsedFiles, request, host)
-    : []
-  return request.signal?.aborted ? [] : [...firstHits, ...laterHits].sort(compareHits)
+  // Declarations of longer names could fill the cap too, so ask for the exact name.
+  const searchDeclarations = (
+    pattern: string,
+    includePattern = textSearch.includePattern
+  ): Promise<SearchResult | null> =>
+    host
+      .searchFiles(
+        {
+          ...textSearch,
+          includePattern,
+          query: pattern,
+          useRegex: true,
+          caseSensitive: true,
+          maxResults: MAX_DECLARATION_RESULTS
+        },
+        request.signal
+      )
+      .catch(() => null)
+  const declarationPattern = buildDeclarationPattern(anyCaseName)
+  const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+  const declarations = await searchDeclarations(
+    canBePythonName
+      ? `${declarationPattern}|${buildPythonAssignmentPattern(anyCaseName)}`
+      : declarationPattern
+  )
+  let declarationFiles = declarations?.files ?? []
+  // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
+  if (
+    canBePythonName &&
+    declarations &&
+    declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
+    !request.signal?.aborted
+  ) {
+    const keywordFiles = (await searchDeclarations(declarationPattern))?.files ?? []
+    const keywordPaths = new Set(keywordFiles.map((file) => file.filePath))
+    declarationFiles = [
+      ...keywordFiles,
+      ...declarationFiles.filter((file) => !keywordPaths.has(file.filePath))
+    ]
+  }
+  const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
+  const hits = [...firstHits, ...laterHits]
+  if (
+    !request.signal?.aborted &&
+    /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
+    goFiles.length > 0 &&
+    !hits.some((hit) => hit.name === query)
+  ) {
+    const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
+    hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
+  }
+  return request.signal?.aborted ? [] : hits.sort(compareHits)
 }
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
   return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+}
+
+function buildPythonAssignmentPattern(name: string): string {
+  return `^(${name})[ \\t]*(?::[^=\\n]{1,160})?=(?:[^=\\n]|$)`
 }
 
 /** Regex source for the indented variables that parsing lists, which are not locals. */
@@ -191,16 +248,23 @@ async function findSymbolsInFiles(
   request: SearchWorkspaceSymbolsRequest,
   host: WorkspaceSymbolSearchHost
 ): Promise<ScoredSymbolHit[]> {
-  const name = `[\\w$]*${escapeRegex(query)}[\\w$]*`
+  const escapedQuery = escapeRegex(query)
+  const name = `[\\w$]*${escapedQuery}[\\w$]*`
+  const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
     if (!pattern) {
       const sources = [
+        family === 'python' && canMatchPythonAssignment
+          ? buildPythonAssignmentPattern(
+              `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
+            )
+          : null,
         buildIndentedVariablePattern(name, family),
         buildDeclarationPattern(name, family)
       ]
-      pattern = new RegExp(sources.filter(Boolean).join('|'), 'i')
+      pattern = new RegExp(sources.filter(Boolean).join('|'), family === 'python' ? 'iu' : 'i')
       patterns.set(family, pattern)
     }
     return pattern
@@ -220,7 +284,11 @@ async function findSymbolsInFiles(
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
-          fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(declaredName, query))
+          const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
+          const isPythonAssignment =
+            grammar.family === 'python' && canMatchPythonAssignment && declaration[1] !== undefined
+          // Repeated assignments like `router = APIRouter()` must not push keyword declarations out of the parse slots.
+          fileScore = Math.max(fileScore, isPythonAssignment ? matchScore / 10 : matchScore)
         } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
           fileScore = Math.max(fileScore, 20)
         }

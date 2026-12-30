@@ -210,6 +210,7 @@ export function SparsePresetSettingsSection({
       submitting={submitting}
       onSave={() => void handleSaveDraft()}
       repoRootPath={repo.path}
+      repoHostId={hostId}
       repoConnectionId={repo.connectionId ?? undefined}
     />
   ) : null
@@ -249,7 +250,10 @@ export function SparsePresetSettingsSection({
           </div>
         ) : null}
 
-        {draft?.mode === 'new' ? <div className="py-3">{draftEditor}</div> : null}
+        {/* Another window can delete the preset being edited, and its row with it. */}
+        {draft && !sortedPresets.some((preset) => preset.id === draft.presetId) ? (
+          <div className="py-3">{draftEditor}</div>
+        ) : null}
 
         {presets === undefined ? (
           <div className="py-4 text-sm text-muted-foreground">

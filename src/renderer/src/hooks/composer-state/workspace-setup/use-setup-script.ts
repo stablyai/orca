@@ -14,11 +14,13 @@ import {
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
+import { isSameRepoOnHost, type RepoOnHost } from '../workspace-target/use-is-restored-target'
 
 type CheckPhase = 'background' | 'submit'
-type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
+type KeptChoice = RepoOnHost & { decision: 'run' | 'skip' }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
 export function useSetupScript({
@@ -29,6 +31,7 @@ export function useSetupScript({
   support,
   enabled,
   initialChoice,
+  isRestoredTarget,
   keepsChoice
 }: {
   repoId: string
@@ -40,17 +43,26 @@ export function useSetupScript({
   enabled: boolean
   /** What a saved draft had chosen, for its own repo. */
   initialChoice: KeptChoice | null
+  /** False once a reopened form has been on another repo. */
+  isRestoredTarget: boolean
   /** The start page's Run/Skip stands until its user changes it, also after a new answer. */
   keepsChoice: boolean
 }) {
   // The newest answer of any repo; it counts only while that repo is the selected one.
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
-  const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
+  const [choice, setChoice] = useState<'run' | 'skip' | null>(null)
+  const [isPicked, setIsPicked] = useState(false)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
-  const keptDecision = keptChoice?.repoId === repoId ? keptChoice.decision : null
+  const keptDecision =
+    keepsChoice && keptChoice && isSameRepoOnHost(keptChoice, { repoId, hostId: executionHostId })
+      ? keptChoice.decision
+      : null
+  /** The Skip a reopened dialog starts with, until its user picks. */
+  const reopenedChoiceRef = useRef(keepsChoice ? null : initialChoice)
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
+  const readSelectedKey = useLatestHandler(() => repoKey)
   const isChecked = answer?.repoKey === repoKey
   const hooks = isChecked ? answer.hooks : null
   const isCheckPending = repoKey !== null && !isChecked
@@ -78,13 +90,14 @@ export function useSetupScript({
   } = deriveWorkspaceSetupState(
     selectedRepo,
     setupConfig,
-    decision,
+    choice,
     support !== 'unsupported',
     support === 'pending' || isCheckPending
   )
   const defaultDecision = shouldWaitForSetupCheck
     ? null
     : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy)
+  const decision = choice ?? defaultDecision
 
   const loadHooks = useCallback(
     (phase: CheckPhase): Promise<HookCheckResult> => {
@@ -137,19 +150,24 @@ export function useSetupScript({
     runtimeEnvironmentId // null until settings arrive
   ])
 
-  // A new script or policy drops a choice that is not kept, also when the default stays the same.
+  // Only a new script or policy drops a choice that is not kept; the end of a check does not.
   useEffect(() => {
-    setDecision(keptDecision ?? defaultDecision)
-  }, [keptDecision, defaultDecision, setupKey, shouldWaitForSetupCheck])
+    const reopened = isRestoredTarget ? reopenedChoiceRef.current : null
+    setChoice(keptDecision ?? reopened?.decision ?? null)
+    setIsPicked(reopened !== null)
+  }, [keptDecision, isRestoredTarget, repoId, setupKey])
 
   const chooseDecision = useCallback(
-    (choice: 'run' | 'skip'): void => {
-      setDecision(choice)
+    (picked: 'run' | 'skip'): void => {
+      setChoice(picked)
+      setIsPicked(true)
       if (keepsChoice) {
-        setKeptChoice({ repoId, decision: choice })
+        setKeptChoice({ repoId, hostId: executionHostId, decision: picked })
+      } else {
+        reopenedChoiceRef.current = null
       }
     },
-    [keepsChoice, repoId]
+    [executionHostId, keepsChoice, repoId]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision
@@ -168,8 +186,10 @@ export function useSetupScript({
       if (!commit) {
         return null
       }
-      // Stored even if another repo is selected by now: coming back uses it.
-      setAnswer({ repoKey, hooks: commit.hooks })
+      // Another repo selected by now keeps its own answer and choice; coming back checks again.
+      if (readSelectedKey() === repoKey) {
+        setAnswer({ repoKey, hooks: commit.hooks })
+      }
       const setup = deriveWorkspaceSetupState(
         selectedRepo,
         getSetupConfig(selectedRepo, commit.hooks),
@@ -180,7 +200,7 @@ export function useSetupScript({
         needsChoice: setup.requiresExplicitSetupChoice && !decision
       }
     },
-    [decision, loadHooks, repoKey, selectedRepo]
+    [decision, loadHooks, readSelectedKey, repoKey, selectedRepo]
   )
 
   /** Whether the project's saved script or run policy is no longer the one this render shows. */
@@ -196,6 +216,8 @@ export function useSetupScript({
     decision,
     setDecision: chooseDecision,
     keptDecision,
+    /** Whether the user made the decision, also where it equals the default. */
+    isPicked,
     defaultDecision,
     resolvedSetupDecision,
     requiresExplicitSetupChoice,
