@@ -67,6 +67,10 @@
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportSourceSelect.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportSteps.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/use-browser-import-folder.ts # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-order.ts # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-details.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-row.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/pull-request-sidebar-telemetry.ts # pull request sidebar telemetry, pending wiring in PRs #69606 and #89683
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-base-branch-picker.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-branch-name.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
