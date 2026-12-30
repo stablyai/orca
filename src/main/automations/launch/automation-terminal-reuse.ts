@@ -13,10 +13,7 @@ import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane
 import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { terminalHoldsProfileClosedToAutomations } from '../../endpoint-profiles/endpoint-profile-launch-env'
-import {
-  abortOnEndpointProfilesChange,
-  endpointProfilesRevision
-} from '../../endpoint-profiles/endpoint-profiles-revision'
+import { abortOnEndpointProfilesChangeAnywhere } from '../../endpoint-profiles/endpoint-profile-store'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -195,18 +192,17 @@ export async function sendToReusableSession(
   if (staleCodexAccount) {
     return null
   }
-  // A fresh launch starts without the key of a profile now closed to automations.
-  const profilesChecked = endpointProfilesRevision()
-  const closedProfile = await terminalHoldsProfileClosedToAutomations(ptyId)
-  request.gate.check()
-  if (closedProfile) {
-    return null
-  }
-  // The ready wait can be long: a profile change since the check aborts every remaining wait and
-  // write, up to Enter, and the fresh launch then asks again.
-  const profiles = abortOnEndpointProfilesChange(profilesChecked)
+  // A fresh launch starts without the key of a profile now closed to automations. The ready wait can
+  // be long: a change from any process after this check aborts every remaining wait and write, up to
+  // Enter, and the fresh launch then asks again.
+  const profiles = abortOnEndpointProfilesChangeAnywhere()
   let delivered: boolean
   try {
+    const closedProfile = await terminalHoldsProfileClosedToAutomations(ptyId)
+    request.gate.check()
+    if (closedProfile) {
+      return null
+    }
     delivered = await deliverTerminalAgentLaunchPrompt({
       signal: AbortSignal.any([request.gate.signal, profiles.signal]),
       runtime,

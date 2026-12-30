@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
-import { bumpEndpointProfilesRevision } from './endpoint-profiles-revision'
+import { unwatchFile, watchFile, type Stats } from 'node:fs'
+import {
+  abortOnEndpointProfilesChange,
+  bumpEndpointProfilesRevision,
+  endpointProfilesRevision
+} from './endpoint-profiles-revision'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import {
@@ -22,6 +27,31 @@ export const endpointProfilesEnvelopeFile = store.envelopeFile
 export const endpointProfilesProtection = store.protection
 
 const KEY_HINT_MIN_LENGTH = 16
+// Polled only while a caller waits, so another Orca process's change stops that wait within this.
+const PROFILE_FILE_POLL_MS = 1_000
+
+/** Aborts on the next profile change from any process sharing this profile file: one made here,
+ *  or the file changing under another Orca process's write. `dispose` stops watching. */
+export function abortOnEndpointProfilesChangeAnywhere(): {
+  signal: AbortSignal
+  dispose: () => void
+} {
+  const local = abortOnEndpointProfilesChange(endpointProfilesRevision())
+  const { path } = store.envelopeFile()
+  const changed = (current: Stats, previous: Stats): void => {
+    if (current.mtimeMs !== previous.mtimeMs || current.size !== previous.size) {
+      bumpEndpointProfilesRevision()
+    }
+  }
+  watchFile(path, { interval: PROFILE_FILE_POLL_MS, persistent: false }, changed)
+  return {
+    signal: local.signal,
+    dispose: () => {
+      unwatchFile(path, changed)
+      local.dispose()
+    }
+  }
+}
 
 const sealedProfilesSchema = lazyZodSchema(() =>
   z.object({
