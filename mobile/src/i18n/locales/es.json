@@ -3621,6 +3621,10 @@
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
       "updateComputerFirst": "Actualiza primero {{computer}}",
+      "requiresVersion": "Requiere {{product}} {{version}}+",
+      "switchTo": "Cambiar a {{target}}",
+      "channelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Ejecútalo en {{host}}",
       "updateInstructions": "Instrucciones de actualización:",
       "failure": {
         "restartToInstallFailedMac": "No se pudo reiniciar para instalar la actualización. Cierra y vuelve a abrir Orca, luego inténtalo de nuevo.",
@@ -4302,7 +4306,11 @@
       "noConflicts": "Sin conflictos"
     },
     "checkStatus": {
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "actionRequired": "Acción requerida",
+      "checksNeedAction_one": "{{count}} verificación requiere acción",
+      "checksNeedAction_other": "{{count}} verificaciones requieren acción",
+      "checksNeedAction_many": "{{count}} verificaciones requieren acción"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Haz checkout de una rama antes de crear una pull request.",
@@ -10981,6 +10989,19 @@
       "resolved": "Comentario de {{author}} marcado como resuelto",
       "spam": "Comentario de {{author}} marcado como spam",
       "hidden": "Comentario oculto de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Conectando",
+      "disconnected": "Desconectado",
+      "error": "Requiere atención",
+      "provisioning": "Aprovisionando",
+      "resumeFailed": "No se pudo reanudar",
+      "setupFailed": "Falló la configuración",
+      "suspended": "Suspendido",
+      "update": "Requiere actualización",
+      "waking": "Activándose"
     }
   }
 }

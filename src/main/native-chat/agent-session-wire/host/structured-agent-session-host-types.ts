@@ -208,6 +208,8 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchArgs?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
+  /** Whether the agent's current launch arguments set an effort. */
+  launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
   /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
   resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
   openCodeProfileStatus?: (

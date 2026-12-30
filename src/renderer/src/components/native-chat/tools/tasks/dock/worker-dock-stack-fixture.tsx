@@ -137,7 +137,7 @@ const noop = () => {}
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 /** The real message box, so row edges are measured against what a chat draws. */
-export function RealComposer() {
+export function RealComposer({ escapeStopArmed = false }: { escapeStopArmed?: boolean }) {
   return (
     <div data-native-chat-composer-scope="fixture:dock-alignment">
       <NativeChatComposerField
@@ -153,7 +153,8 @@ export function RealComposer() {
         notices={[]}
         imageAttachments={[]}
         sendButtonDisabled={false}
-        isWorking={false}
+        isWorking={escapeStopArmed}
+        escapeStopArmed={escapeStopArmed}
         hasDraft={false}
         attachDisabled={false}
         dictationDisabled={false}
