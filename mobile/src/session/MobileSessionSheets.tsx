@@ -131,7 +131,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         clientId={controller.connection.clientId}
         setVisible={setShowQuickCommands}
         available={
-          controller.connection.connState === 'connected' && quickCommandsSupported === true
+          controller.connection.presentedConnState === 'connected' &&
+          quickCommandsSupported === true
         }
         client={client}
         repoId={
