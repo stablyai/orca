@@ -123,6 +123,18 @@ describe('readBashStartupEnvVar', () => {
       ['XDG=~/old\n[ -d / ] && XDG=/new\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
       ['f() {\n  XDG=/fn\n}\nexport CODEX_HOME=${XDG:-/a}/codex', '${XDG:-/a}/codex'],
       ['f() {\n  CODEX_HOME=/fn\n}\nexport CODEX_HOME="${CODEX_HOME:-$HOME/a}"', `${dir}/a`],
+      // Code this parser doesn't read may change any variable.
+      ...[
+        '[ -f ~/.l ] && . ~/.l',
+        '[ -s ~/.l ] && \\. ~/.l',
+        'eval "$(cmd)"',
+        'read -r XDG < ~/.v',
+        'export A=$(b c); source ~/.l'
+      ].map((line): [string, string] => [
+        `XDG=~/old\n${line}\nexport CODEX_HOME=$XDG/codex`,
+        '$XDG/codex'
+      ]),
+      ['source ~/.l\nXDG=~/new\nexport CODEX_HOME=$XDG/codex', `${dir}/new/codex`],
       // A variable these files never assign may come from a sourced file, so its default is only a guess.
       ['export CODEX_HOME="${XDG:-$HOME/.config}/codex"', `\${XDG:-${dir}/.config}/codex`],
       [
@@ -187,6 +199,7 @@ describe('readShellStartupEnvVar', () => {
       expect(read(': "${XDG_CONFIG_HOME:=$HOME/w}"\n', '')).toBe(
         `\${XDG_CONFIG_HOME:-${dir}/.config}/codex`
       )
+      expect(read('source ~/.x\n', '')).toBe(`\${XDG_CONFIG_HOME:-${dir}/.config}/codex`)
     }
   )
 
@@ -204,6 +217,26 @@ describe('readShellStartupEnvVar', () => {
     writeFileSync(join(dir, '.config', 'zsh', '.zshrc'), 'export CODEX_HOME="$HOME/.codex-work"\n')
     expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', '')).toBe(`${dir}/.codex-work`)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'forgets fish variables once a line sources other code',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      mkdirSync(join(dir, '.config', 'fish'), { recursive: true })
+      const read = (line: string): string | undefined => {
+        __resetShellStartupEnvCache()
+        writeFileSync(
+          join(dir, '.config', 'fish', 'config.fish'),
+          `set -gx XDG ~/old\n${line}\nset -gx CODEX_HOME $XDG/codex\n`
+        )
+        return readShellStartupEnvVar('CODEX_HOME', dir, '/usr/bin/fish', '')
+      }
+      expect(read('')).toBe(`${dir}/old/codex`)
+      expect(read('cmd init fish | source')).toBe('$XDG/codex')
+      expect(read('set -gx A b; source ~/.l')).toBe('$XDG/codex')
+    }
+  )
 
   it.skipIf(process.platform === 'win32')(
     'ignores a .zshenv ZDOTDIR that only prefixes a command, as zsh does',

@@ -78,7 +78,8 @@ export function parseAssignedValues(
     if (expanded.length > 0 && names.has(assigned) && (prefix || syntax === 'parameter')) {
       lastValues.set(assigned, expanded)
     }
-    if (mayNotRun || expanded.length === 0) {
+    // A value that isn't one word may hide further commands, e.g. `export A=$(b c); source d`.
+    if (mayNotRun || expanded.length === 0 || !isSingleShellWord(value)) {
       markUncertain(line, variables)
     } else {
       setVariable(variables, assigned, expanded)
@@ -142,9 +143,17 @@ function setVariable(variables: StartupVariables, name: string, value: string | 
   }
 }
 
-/** Forgets the value of each variable that a line may change in a way this parser can't follow. */
+const RUNS_UNREAD_CODE = /(?:^|[\s;&|(){}\\])(?:source\b|eval\b|\.\s)/
+
+/** Forgets each variable that a line may change in a way this parser can't follow; sourced or evaluated code may change any. */
 function markUncertain(line: string, variables: StartupVariables): void {
-  const changesByName = /\b(?:unset|set)\b/.test(line)
+  if (RUNS_UNREAD_CODE.test(line)) {
+    const home = variables.get('HOME')
+    variables.clear()
+    variables.set('HOME', home)
+    return
+  }
+  const changesByName = /\b(?:unset|set|read|for|printf)\b/.test(line)
   if (!changesByName && !line.includes('=')) {
     return
   }
@@ -431,7 +440,7 @@ export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
 const cache = new Map<string, string | undefined>()
 
 /** Discover exported overlay sources before GUI-launched Orca's PTY rc files overwrite the overlay.
- * Static hint only: active-shell startup order, last assignment wins; no conditionals or sourcing; expands tilde, variables that earlier top-level lines assign, and ${NAME:-word} in NAME's own assignment or when NAME is known to be unset.
+ * Static hint only: active-shell startup order, last assignment wins; no conditionals or sourcing; expands tilde, variables that earlier top-level lines assign (until a line sources or evals other code), and ${NAME:-word} in NAME's own assignment or when NAME is known to be unset.
  * fish universal values require a config assignment; Windows defaults read nothing (Git Bash/PowerShell use separate probes).
  * Bounded memoization keys by name, home, shell and configHome. */
 export function readShellStartupEnvVar(
