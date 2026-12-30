@@ -16,6 +16,8 @@ A collection's cost falls on whichever row is running, and allocating less moves
 
 - `fix` = parser + options only (now local commit `9bcd3ecaa45`). Line layout is out, and with it the memory saving on long history; Lifecycle is out unless the parts run shows a clear gain and no loss anywhere.
 - It is rebuilt on the main it will merge into. The head is frozen only after CI and the review threads are clean, and nothing is counted before that. The parts run used an older main and never counts.
+- The counted run uses the exact pushed head on Linux, Windows and macOS, Node and Bun, with `snapshot linkrow` and the Electron window included. This rule is committed before it. macOS is measured only there.
+- Run 52699313059 (parts on two Macs, a diagnosis) was cancelled by its author at 07:07 UTC, 2026-12-30, after the coordinator's first Mac decision. It has no result, none was read, and it isn't repeated.
 - **Gain** (proposal): on Node, the upper end of the interval of `open` must be at most -5% on Linux, macOS and Windows. Without that the PR is dropped, even if nothing got slower.
 - **macOS**: every row against main, `snapshot linkrow` included, which failed in 028ed5d5352. That row can't end as NO ANSWER on macOS.
 - **Window**: its own check in the Electron window, all desktop rows of `RULE.md`, reading rows included, at the limits of `RULE.md` and `MERGE-DESKTOP.md`. It needs an answer on every platform.
