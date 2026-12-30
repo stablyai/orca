@@ -17,8 +17,8 @@ export const LINEAGE_IMMEDIATE_PARENT_STEP =
 export const LINEAGE_CHILDREN_INLINE_OFFSET =
   LINEAGE_IMMEDIATE_PARENT_STEP - FLUSH_CARD_MIN_CONTENT_INSET
 export const LEGACY_STATUS_LANE_CENTER = 8
-// Why: header icon+gap (22) vs. card margin+border+legacy lane+gap (23) minus pullback lands the title on the header label.
-const GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET = 3
+// Why: aligns grouped card content under the project header title (icon+gap) for clear nesting.
+const GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET = 22
 export const PROJECT_GROUP_HEADER_BASE_PADDING = 10
 // Why: shared with project headers so titles don't shift when grouping mode changes.
 export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PADDING
@@ -27,6 +27,9 @@ export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PA
 export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
 export const PROJECT_GROUP_HEADER_INDENT = 10
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
+// Reserves space under the project badge (center at +8px) so tree lines never cross card borders.
+export const PROJECT_TREE_GUTTER = 26
+export const PROJECT_TREE_ICON_CENTER_OFFSET = 8
 
 function clampDepth(depth: number): number {
   return Math.max(0, Math.floor(Number.isFinite(depth) ? depth : 0))
