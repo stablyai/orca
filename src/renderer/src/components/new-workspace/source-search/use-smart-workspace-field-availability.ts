@@ -21,7 +21,7 @@ type FieldState = ReturnType<typeof useWorkItemSourceState>
  */
 const lastKnownGlabByContext = new Map<string, boolean>()
 
-export function resolveLocalGitlabAvailable(args: {
+function resolveLocalGitlabAvailable(args: {
   preflightStatusCurrent: boolean
   glabInstalled: boolean | undefined
   contextKey: string

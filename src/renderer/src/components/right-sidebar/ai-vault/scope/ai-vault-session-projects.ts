@@ -30,7 +30,7 @@ import {
   type AiVaultSessionProject
 } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 
-export type AiVaultProjectContext = {
+type AiVaultProjectContext = {
   activeProjectKey: string | null
   activeRepoId: string | null
   projectLabelByKey: Map<string, string>

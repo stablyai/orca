@@ -255,6 +255,11 @@ export async function finishBotToolSignInAttempt(
   return pending.view
 }
 
+export function isBotToolSignInOpen(flowId: string): boolean {
+  const state = attempts.get(flowId)?.view.state
+  return state === 'waiting' || state === 'finishing'
+}
+
 /** Ends the attempt unless its code is already being exchanged (`evenExchanging`: then too); answers
  *  how it stands. */
 export function cancelBotToolSignInAttempt(

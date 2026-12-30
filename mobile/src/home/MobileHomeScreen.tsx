@@ -1,8 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useAppScreenFocus, useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
@@ -50,13 +49,10 @@ import {
 } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
-import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
-import { botGroupRouteHref } from '../bots/bot-group-room-host'
-import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
+import { homeNewBotComputers } from './bots/home-bot-rows'
+import { useHomeBotOpening } from './bots/use-home-bot-opening'
 import { BotOpeningToast } from './bots/BotOpeningToast'
 import { HomeSentTray } from './HomeSentTray'
-import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
-import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
@@ -69,26 +65,6 @@ import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'workspaces', 'bots'])
-
-function useHomeFocus(cancelBot: () => void): boolean {
-  useAppScreenFocus(
-    useCallback(() => {
-      let generation = botLinkPublishGeneration()
-      const unsubscribe = subscribeToPendingBotLink(() => {
-        const latest = botLinkPublishGeneration()
-        if (latest !== generation) {
-          generation = latest
-          cancelBot()
-        }
-      })
-      return () => {
-        unsubscribe()
-        cancelBot()
-      }
-    }, [cancelBot])
-  )
-  return useAppScreenFocused()
-}
 
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -113,20 +89,13 @@ export function MobileHomeScreen() {
   const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
   const [automationTarget, setAutomationTarget] = useState<HomeAutomationTarget | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
-  const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [workspacesBarHeight, setWorkspacesBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
-  // An older tap cannot open a chat after leaving Home or making another choice.
-  const botTap = useRef(0)
-  const [openingBot, setOpeningBot] = useState(false)
-  const cancelBot = useCallback(() => {
-    botTap.current += 1
-    setOpeningBot(false)
-  }, [])
+  const { openBot, openingBot, cancelBot, focused } = useHomeBotOpening(data.router)
   const cancelOpening = openingBot ? cancelBot : null
   const selectTab = useCallback(
     (next: HomeTabId) => {
@@ -135,7 +104,6 @@ export function MobileHomeScreen() {
     },
     [cancelBot, switchTab]
   )
-  const focused = useHomeFocus(cancelBot)
   const automationsHasFab =
     automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'
   // What Home's bottom chrome covers: the tab bar, plus the open tab's bar or button above it.
@@ -239,43 +207,6 @@ export function MobileHomeScreen() {
     [router]
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
-  const openBot = useCallback(
-    async (row: HomeBotRow, paneKey?: string) => {
-      const tap = ++botTap.current
-      setOpeningBot(false)
-      if (row.kind === 'shared') {
-        // A shared agent opens while its owner's computer is away: its page says so.
-        router.push(
-          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
-        )
-        return
-      }
-      if (row.offline) {
-        const stored = row.kind === 'bot' && (await holdsStoredBotHomeChat(row, row.bot))
-        if (tap !== botTap.current) {
-          return
-        }
-        if (!stored) {
-          Alert.alert(
-            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-              host: row.hostLabel
-            })
-          )
-          return
-        }
-      }
-      if (row.kind === 'bot') {
-        openBotHome(row, row.bot, {
-          ...(row.offline ? { offline: true } : { paneKey }),
-          onWaiting: setOpeningBot,
-          current: () => tap === botTap.current
-        })
-      } else {
-        router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
-      }
-    },
-    [openBotHome, router, t]
-  )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
     () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),
@@ -474,7 +405,7 @@ export function MobileHomeScreen() {
               ? (data.hostLastConnected[actionTarget.id] ?? null) != null
               : false,
             onDismiss: () => setActionTarget(null),
-            onReconnect: (hostId) => void reconnectHost?.(hostId),
+            onReconnect: (hostId) => void reconnectHost(hostId),
             onDisconnect: disconnectHostClient,
             onDiagnostics: (hostId) =>
               data.router.push({ pathname: '/connection-log', params: { hostId } }),

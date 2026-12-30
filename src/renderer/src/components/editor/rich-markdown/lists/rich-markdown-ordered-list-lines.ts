@@ -13,7 +13,7 @@ const paragraphInterrupters = [heading, bulletItem, listCodeFence, blockMath, li
 const orderedListMarker = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]`)
 const lineTerminator = /[\n\r\u2028\u2029]/
 
-export type OrderedListItemLine = {
+type OrderedListItemLine = {
   indent: number
   number: number
   prefix: string
