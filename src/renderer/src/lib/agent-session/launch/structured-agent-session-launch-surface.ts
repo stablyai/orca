@@ -3,15 +3,12 @@ import {
   findIndexedWorktreeOwner
 } from '../../workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwner } from '../../workspace/ownership/repo-owner-index'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
 import { structuredLaunchSlotTabId } from './structured-agent-session-launch-slot'
 import { useAppStore } from '@/store/index'
 import { resolveUnifiedTabCreatePlacement } from '@/store/slices/tabs/tabs-create-placement'

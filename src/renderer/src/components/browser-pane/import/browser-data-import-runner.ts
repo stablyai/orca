@@ -9,8 +9,8 @@ import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection,
   BrowserHistoryImportCategoryResult
-} from '../../../../../shared/browser/import/browser-data-import-types'
-import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/import/browser-data-import-types'
+import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export class ImportSourceExpiredError extends Error {}

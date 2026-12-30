@@ -15,12 +15,12 @@ import {
   type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
 import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
-import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../shared/github/work-items/work-item-target'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '#shared/github/work-items/work-item-target'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { ReviewerAvatar } from '@/components/github/work-item-state-presentation'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { appStoreActions } from '@/store/actions'
 
 export function PRAssigneesPanel({

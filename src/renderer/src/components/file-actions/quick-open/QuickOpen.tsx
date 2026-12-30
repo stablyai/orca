@@ -19,12 +19,11 @@ import {
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import {
   parseQuickOpenQueryTarget,
-  preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
-} from '../../../../../shared/quick-open/quick-open-query-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/quick-open/quick-open-query-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
-import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
+import { findQuickOpenMatches, type QuickOpenMatch } from './quick-open-matches'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
@@ -127,19 +126,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(
-    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
-    [files, deferredQuery, parsedTarget]
-  )
-  const filtered = useMemo(() => {
+  const filtered = useMemo((): QuickOpenMatch[] => {
     if (isSymbolMode) {
       return []
     }
     if (absoluteQuery) {
-      return [{ path: parsedTarget.pathQuery, score: 0 }]
+      return [{ path: parsedTarget.pathQuery, target: parsedTarget }]
     }
-    return rankQuickOpenFilesWithHistory(
-      effectiveTarget.pathQuery,
+    return findQuickOpenMatches(
+      deferredQuery,
+      parsedTarget,
       files,
       history,
       () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath),
@@ -148,8 +144,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [
     isSymbolMode,
     absoluteQuery,
-    parsedTarget.pathQuery,
-    effectiveTarget.pathQuery,
+    deferredQuery,
+    parsedTarget,
     files,
     hostSearch?.matches,
     history,
@@ -164,7 +160,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [closeModal, skipReturnFocus])
 
   const handleSelect = useCallback(
-    async (selectedPath: string) => {
+    async ({ path, target }: QuickOpenMatch) => {
       if (!activeWorktreeId || !worktreePath || opening) {
         return
       }
@@ -172,10 +168,10 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       setOpenError(null)
       try {
         await openQuickOpenFile(
-          selectedPath,
+          path,
           activeWorktreeId,
           worktreePath,
-          effectiveTarget,
+          target,
           deferredQuery,
           interaction.assertCurrent,
           { onOpened: closeForOpenedFile }
@@ -188,15 +184,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         interaction.finish()
       }
     },
-    [
-      activeWorktreeId,
-      worktreePath,
-      effectiveTarget,
-      deferredQuery,
-      opening,
-      begin,
-      closeForOpenedFile
-    ]
+    [activeWorktreeId, worktreePath, deferredQuery, opening, begin, closeForOpenedFile]
   )
 
   const handleSelectSymbol = useCallback(
@@ -329,7 +317,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
                   key={item.path}
                   value={item.path}
                   onSelect={() => {
-                    void handleSelect(item.path)
+                    void handleSelect(item)
                   }}
                   disabled={opening}
                   // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
