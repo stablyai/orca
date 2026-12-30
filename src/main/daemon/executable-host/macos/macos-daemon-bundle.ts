@@ -25,6 +25,8 @@ export type MacDaemonBundle = {
   requiredPath: string
   /** Arguments that select the daemon, before the daemon's own. */
   entryArgs: string[]
+  /** An earlier launch or task already copied and verified it. */
+  reused?: true
 }
 
 type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
@@ -251,7 +253,7 @@ export async function materializeMacDaemonBundle(
   claimedCopies.add(copy.directory)
   // Only reuse a published copy when its executable and what it needs beside it are actually present.
   if (await isCopyComplete(copy)) {
-    return copy
+    return { ...copy, reused: true }
   }
   await ensurePrivateDirAsync(root)
   // The PID keeps our collector from deleting an in-progress staging copy.

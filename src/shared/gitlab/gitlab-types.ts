@@ -81,7 +81,9 @@ export type GitLabDiscussionResolveResult = { ok: true } | { ok: false; error: s
 /** `autoMerge`: GitLab will merge once the pipeline passes; the merge request is still open. */
 export type GitLabMergeMRResult = { ok: true; autoMerge?: true } | { ok: false; error: string }
 
-export type GitLabJobTraceResult = { ok: true; trace: string } | { ok: false; error: string }
+export type GitLabJobTraceResult =
+  | { ok: true; trace: string; traceHeadCode?: string }
+  | { ok: false; error: string }
 
 export type GitLabRetryJobResult =
   | { ok: true; job?: GitLabPipelineJob }
@@ -307,10 +309,19 @@ export type GitLabIssueUpdate = {
 export type GitLabMRUpdate = {
   title?: string
   body?: string
+  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseBody?: string
+  /** Earlier saves of this edit that failed, though GitLab may hold one of them. */
+  unconfirmedBodies?: string[]
   addLabels?: string[]
   removeLabels?: string[]
   readyForReview?: true
 }
+
+export type GitLabMRUpdateResult =
+  | { ok: true }
+  /** `bodyNotSent`: GitLab cannot hold this body, so a retry need not allow for it; older hosts omit it. */
+  | { ok: false; error: string; bodyNotSent?: true }
 
 // Why: GitLab-native MR list filter replacing GitHub's search-DSL; 'all' maps to no state filter.
 export type MRListState = 'opened' | 'merged' | 'closed' | 'all'

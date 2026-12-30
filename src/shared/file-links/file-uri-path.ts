@@ -44,12 +44,38 @@ export function filesystemPathToFileUri(filePath: string): string {
     const [, host, share, rest = ''] = uncMatch
     const pathSegments = [share, ...rest.replaceAll('\\', '/').split('/').filter(Boolean)]
     // UNC hosts belong in URI authority; file:////server/share loses the host on decode.
-    return `file://${encodeURIComponent(host)}/${pathSegments.map(encodeURIComponent).join('/')}`
+    const encodedPath = pathSegments.map(encodeURIComponent).join('/')
+    const authorityUri = `file://${encodeURIComponent(host)}/${encodedPath}`
+    try {
+      new URL(authorityUri)
+      return authorityUri
+    } catch {
+      // Chromium on Windows reads file:////host as an authority; an encoded slash stays a path.
+      return `file:///%2F${encodeURIComponent(host)}/${encodedPath}`
+    }
   }
 
   const normalizedPath = filePath.startsWith('/') ? filePath : filePath.replaceAll('\\', '/')
   const encodedPath = encodePathSegments(normalizedPath)
   return normalizedPath.startsWith('/') ? `file://${encodedPath}` : `file:///${encodedPath}`
+}
+
+const PATH_FORM_UNC_URI = /^file:\/{3}%2F([^/]+)(\/.*)$/
+const UNC_HOST_PLACEHOLDER = 'unc-host.invalid'
+
+/** Resolves an href against the document at `filePath`; throws like `new URL` when it cannot. */
+export function resolveHrefFromFilesystemPath(href: string, filePath: string): URL {
+  const baseUri = filesystemPathToFileUri(filePath)
+  const uncMatch = PATH_FORM_UNC_URI.exec(baseUri)
+  if (!uncMatch) {
+    return new URL(href, baseUri)
+  }
+  // Resolve with a valid host, so `/x` and `..` stay on the share instead of replacing its host.
+  const [, host, path] = uncMatch
+  const resolved = new URL(href, `file://${UNC_HOST_PLACEHOLDER}${path}`)
+  return resolved.hostname === UNC_HOST_PLACEHOLDER
+    ? new URL(`file:///%2F${host}${resolved.pathname}${resolved.search}${resolved.hash}`)
+    : resolved
 }
 
 function decodeHrefPath(pathHref: string): string {

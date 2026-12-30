@@ -4,7 +4,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 
 function callerSessionId(): string {
   const id = readInjectedAgentSessionId()
@@ -17,7 +17,7 @@ function callerSessionId(): string {
 export const BOT_COMPOSIO_HANDLERS: Record<string, CommandHandler> = {
   'bot composio events': async ({ client, flags, json }) => {
     const config = getOptionalStringFlag(flags, 'config')
-    const result = await callBots<{ message: string }>(client, 'bots.composio.events', {
+    const result = await callBots(client, 'bots.composio.events', {
       callerSessionId: callerSessionId(),
       hookId: getRequiredStringFlag(flags, 'hook'),
       trigger: getRequiredStringFlag(flags, 'trigger'),
@@ -28,11 +28,11 @@ export const BOT_COMPOSIO_HANDLERS: Record<string, CommandHandler> = {
   'bot composio setup': async ({ client, flags, json }) => {
     const app = getOptionalStringFlag(flags, 'app')
     const name = getOptionalStringFlag(flags, 'name')
-    const result = await callBots<{ card: string | null; message: string }>(
-      client,
-      'bots.composio.setup',
-      { callerSessionId: callerSessionId(), ...(app ? { app } : {}), ...(name ? { name } : {}) }
-    )
+    const result = await callBots(client, 'bots.composio.setup', {
+      callerSessionId: callerSessionId(),
+      ...(app ? { app } : {}),
+      ...(name ? { name } : {})
+    })
     printResult(result, json, (value) => value.message)
   }
 }

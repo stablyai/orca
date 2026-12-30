@@ -85,7 +85,7 @@ describe("a Run whose coordinator's terminal ended", () => {
   })
 
   it('keeps its coordinator through a restart in place', async () => {
-    runtime.intentionalPtyStops.mark('pty-c', 'replaced', null)
+    runtime.parts.records.intentionalPtyStops.mark('pty-c', 'replaced', null)
     await runtime.parts.exits.onPtyExit('pty-c', 0)
     expect(getQuestionTaker(db, ask())).toBeNull()
   })
@@ -200,7 +200,7 @@ describe("a Run whose coordinator's terminal ended", () => {
     if (sleptTerminal) {
       // Slept in place: its record and pane stay, disconnected, and the sleep keeps its Runs.
       registerBoundPty(window, 'pty-s', 'wt', null, { tabId: 'tab_s', leafId: OTHER_LEAF })
-      window.intentionalPtyStops.mark('pty-s', 'reversible', null)
+      window.parts.records.intentionalPtyStops.mark('pty-s', 'reversible', null)
       await window.parts.exits.onPtyExit('pty-s', 0)
     }
     const open = ask()

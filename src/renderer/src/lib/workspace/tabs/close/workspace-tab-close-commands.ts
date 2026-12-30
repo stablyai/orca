@@ -1,4 +1,5 @@
 import { isListedThreadChat } from './listed-thread-chats'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { editorContentIsReferenced } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -31,13 +32,15 @@ export function createWorkspaceTabCloseCommands({
   const closeEditorIfUnreferenced = (
     entityId: string,
     closingTabId: string,
-    whenEmptied: (() => void) | null
+    whenEmptied: (() => void) | null,
+    pinConfirmed: boolean | undefined
   ) => {
     const otherReference = editorContentIsReferenced(useAppStore.getState(), entityId, closingTabId)
     if (!otherReference && needsSavePromptOnClose(useAppStore.getState(), entityId)) {
       // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
       requestEditorFileClose(entityId, {
         tabId: closingTabId,
+        pinConfirmed,
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })
       return false
@@ -48,13 +51,19 @@ export function createWorkspaceTabCloseCommands({
   /** `whenEmptied` is captured by the caller when the close is requested, before any prompt. */
   const closeItem = (
     itemId: string,
-    opts?: { whenEmptied?: () => void; skipRunningProcessConfirm?: boolean }
+    opts?: {
+      whenEmptied?: () => void
+      skipRunningProcessConfirm?: boolean
+      beforeClose?: () => boolean
+      pinConfirmed?: boolean
+    }
   ) => {
     const item = groupTabs.find((candidate) => candidate.id === itemId)
     if (!item) {
       return
     }
     const whenEmptied = opts?.whenEmptied ?? null
+    const pinConfirmed = opts?.pinConfirmed
     if (item.contentType === 'agent-session') {
       const close = () => {
         const state = useAppStore.getState()
@@ -64,7 +73,7 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id, { recordClose: 'user' })) {
+        if (state.closeUnifiedTab(item.id, { recordClose: 'user', pinConfirmed })) {
           whenEmptied?.()
         }
       }
@@ -100,8 +109,13 @@ export function createWorkspaceTabCloseCommands({
               }
               const chat = live ?? item
               const current = useAppStore.getState()
+              // Only skip confirmation when the sidebar currently lists threads (not Workspaces mode).
+              const threadsListed =
+                current.settings?.experimentalUnifiedSidebar === true
+                  ? showsThreadListOnly(current.settings)
+                  : current.settings?.showThreadsSection === true
               if (
-                current.settings?.showThreadsSection === true &&
+                threadsListed &&
                 isListedThreadChat(
                   current.activeOrcaProfileId,
                   chat,
@@ -133,6 +147,7 @@ export function createWorkspaceTabCloseCommands({
       closeTerminalTab(item.entityId, {
         reason: 'user',
         ...(opts?.skipRunningProcessConfirm ? { skipRunningProcessConfirm: true } : {}),
+        ...(opts?.beforeClose ? { beforeClose: opts.beforeClose } : {}),
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })
       return
@@ -157,8 +172,8 @@ export function createWorkspaceTabCloseCommands({
         if (!live || !isEditorTabContentType(live.contentType)) {
           return
         }
-        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied)) {
-          closeUnifiedTab(item.id)
+        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied, pinConfirmed)) {
+          closeUnifiedTab(item.id, { pinConfirmed })
           whenEmptied?.()
         }
       })
