@@ -676,6 +676,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'browser.viewport': CALLERS_17,
   'browser.wait': CALLERS_16,
   'browser.zoom': CALLERS_16,
+  'chat.close': CALLERS_0,
   'clientWrite.answer': CALLERS_1,
   'clipboard.abortImageUpload': CALLERS_20,
   'clipboard.appendImageUploadChunk': CALLERS_20,

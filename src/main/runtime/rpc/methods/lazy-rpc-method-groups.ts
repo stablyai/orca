@@ -134,7 +134,8 @@ const SESSION_GROUPS = [
   group(
     ['agent.'],
     async () =>
-      (await import('./agent-conversations/agent-conversation-methods')).AGENT_CONVERSATION_METHODS
+      (await import('./agent-conversations/agent-conversation-methods')).AGENT_CONVERSATION_METHODS,
+    { exactNames: ['chat.close'] }
   ),
   group(
     ['nativeChat.'],

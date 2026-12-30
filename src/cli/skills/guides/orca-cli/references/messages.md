@@ -1,4 +1,4 @@
-# Messages: find the right agent, rename it, understand a mail warning, read your mail
+# Messages: find the right agent, rename it, close a chat, understand a mail warning, read your mail
 
 ## Find the agent
 
@@ -24,6 +24,14 @@ ORCA terminal set-pane-title --terminal <handle> --title '<name>' --json
 ```
 
 A chat has no terminal handle, so only the first works on it. The second names a whole tab, the third one pane of a split tab.
+
+## Close a chat
+
+```text
+ORCA chat close --session <orca_session_id:id> --json
+```
+
+Use it for a finished chat, such as an automation run or an agent you handed off. It stops the agent and keeps the chat in Session History, except for a bot run: that agent keeps running in the bot's Activity. `--session` is always required. A terminal agent is refused; use `terminal close` for those.
 
 ## After you send
 
