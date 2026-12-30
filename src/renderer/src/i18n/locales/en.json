@@ -36479,7 +36479,7 @@
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
     },
-    "newerVersionWaits": "Version {{value0}} is out. Orca has not checked it yet.",
+    "newerVersionWaits": "Version {{version}} is out. Orca has not checked it yet.",
     "notCheckedYet": "Not checked yet",
     "waitsForCheck": "Orca checks each version of a plugin that connects a chat app before it runs. This version still waits for that."
   },
