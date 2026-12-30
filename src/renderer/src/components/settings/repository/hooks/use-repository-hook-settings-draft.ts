@@ -30,6 +30,7 @@ function withoutSaved({ setup, archive }: ScriptSaveStatuses): ScriptSaveStatuse
 
 /** Keeps an edit made while the save was on its way. */
 function forgetSaved(unsaved: HookSettingsChange, saved: HookSettingsChange): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy of the unsaved change, which only typed fields are written to.
   for (const field of Object.keys(saved) as (keyof HookSettingsChange)[]) {
     if (unsaved[field] === saved[field]) {
       delete unsaved[field]
