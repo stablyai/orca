@@ -663,7 +663,12 @@ privateTest(
   async () => {
     const { bindAgyAccountResults } = await import('../../telemetry/agy-account-result')
     const { requireSavedAgyVersion } = await import('../antigravity-cli-version')
-    const { a, b, reopen } = await privateAccounts()
+    const { a, b, h, reopen } = await privateAccounts()
+    h.backend.readWithoutPrompt = async () => ({
+      fingerprint: 'changed',
+      stableFrom: 0,
+      settled: true
+    })
     let telemetry: TelemetrySettings = {
       installId: 'test',
       existedBeforeTelemetryRelease: false
@@ -688,16 +693,15 @@ privateTest(
     )
     await reopen().prepareProfile(a, 'chat')
     for (const code of ['antigravityKeychainDenied', 'antigravityKeychainUnanswered'] as const) {
-      await expect(
-        reopen(async () => {
-          throw new AntigravityKeychainAccessError(code)
-        }).prepareProfile(b)
-      ).rejects.toBeInstanceOf(AntigravityKeychainAccessError)
+      await reopen(async () => {
+        throw new AntigravityKeychainAccessError(code)
+      }).prepareProfile(b)
     }
+    await expect(reopen().prepareProfile('missing')).rejects.toThrow(/not found/)
     expect(() => requireSavedAgyVersion(null)).toThrow()
     expect(telemetry.agyAccounts?.counts).toEqual({
-      prepared: 1,
-      failed: 2,
+      prepared: 3,
+      failed: 1,
       keychain: 2,
       unreadable_version: 1
     })
