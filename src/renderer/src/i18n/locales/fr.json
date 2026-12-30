@@ -14432,7 +14432,6 @@
             "0acdc17891": "Famille de polices du terminal par défaut pour les nouveaux volets et les mises à jour en direct.",
             "33031c1465": "taille du texte",
             "0fe0073f0c": "Taille de police du terminal par défaut pour les nouveaux volets et les mises à jour en direct.",
-            "ask_before_closing_running_terminals_description": "Confirmez avant de fermer un terminal exécutant une commande ou un agent.",
             "scrollSpeed": {
               "description": "Ajustez le défilement normal, rapide et plein écran du terminal.",
               "dd481aaad2": "Vitesse de défilement"
@@ -14449,11 +14448,6 @@
             "wheel": "molette",
             "trackpad": "pavé tactile",
             "tui": "tui",
-            "a0c44061ee": "confirmer",
-            "close_terminal": "fermer",
-            "running": "en cours d'exécution",
-            "command": "commande",
-            "agent": "agent",
             "process": "processus",
             "prompt": "prompt",
             "stop": "arrêt",
@@ -23174,8 +23168,7 @@
       },
       "errors": {
         "hostChangedInFlight": "L'hôte a changé pendant l'exécution de {{method}} ; actualisez pour vérifier si l'opération a bien été exécutée.",
-        "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear.",
-        "remoteDownloadUpdateRequired": "Le téléchargement de fichiers distants nécessite un serveur Orca plus récent. Mettez à jour le serveur headless et réessayez."
+        "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} autres",
@@ -24204,7 +24197,11 @@
         "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
-        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."
+        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
+        "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} mise à jour. Renvoyez.",
+        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -27489,6 +27486,7 @@
       "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation."
     },
     "agentNotes": {
+      "customCliUnavailable": "Vos notes restent modifiables. Choisissez un agent intégré si disponible.",
       "targetSelected": "sélectionné",
       "targetActive": "actif",
       "empty": "Aucune note à envoyer.",
@@ -29609,6 +29607,9 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "usage": {
+      "otherAccount": "Autre compte"
     }
   },
   "osDocumentOpen": {
@@ -37678,6 +37679,8 @@
     "usage": {
       "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite ({{window}}) dans {{duration}}",
       "blockedUntilResetUnknown": "Bloqué jusqu’à la réinitialisation de la limite ({{window}})",
+      "limitReached": "Limite ({{limit}}) atteinte · {{usage}}",
+      "modelWeekly": "{{model}} hebdomadaire",
       "cursorModelsPool": "Modèles Cursor"
     }
   },

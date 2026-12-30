@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatMessageAt,
+  ChatOutgoing,
+  ChatDone
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type {
   OutboundFileItem,
   OutboundFileSendResult
@@ -26,6 +30,28 @@ export const threadAround = ({
   thread?: string
 }): string | undefined => (thread === id ? undefined : thread)
 
+/** Where a post of ours is, for a change of it. */
+export function postAt(
+  message: string,
+  said: { chat: string; thread?: string; sentTo?: string }
+): ChatMessageAt {
+  const thread = threadAround({ id: message, thread: said.thread }) ?? said.sentTo
+  return { chat: said.chat, message, ...(thread ? { thread } : {}) }
+}
+
+/** Where a post with buttons went; without `message` while the app has not named it. */
+export type PressedPlace = Partial<ChatMessageAt> & { chat: string }
+
+/** False when a press names another place than the one the button went to. */
+export function isPressedAt(sent: PressedPlace, { chat, message, thread }: ChatMessageAt): boolean {
+  const inThread = threadAround({ id: message, thread })
+  return (
+    sent.chat === chat &&
+    (sent.message ?? message) === message &&
+    (!inThread || !sent.thread || sent.thread === inThread)
+  )
+}
+
 /** The conversation the files go to. */
 export type ChatAppFilePlace = {
   isOpen: () => boolean
@@ -36,7 +62,7 @@ export type ChatAppFilePlace = {
   send: (
     post: Pick<ChatOutgoing, 'id' | 'text' | 'files'>,
     options: { thread?: string; alone?: true; before: () => Promise<boolean> }
-  ) => Promise<(ChatSendResult & { alone?: true }) | null>
+  ) => Promise<(ChatDone & { alone?: true }) | null>
 }
 
 /** Each in a post of its own, after the words that wait for this chat. `endOf`: of the words that

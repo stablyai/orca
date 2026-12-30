@@ -17,12 +17,13 @@ export const CHAT_WORKER_METHODS = {
   remove: 'chat.remove',
   busy: 'chat.busy',
   download: 'chat.download',
+  history: 'chat.history',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download'] as const
+export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download', 'history'] as const
 /** What a chat app may show besides the simple text. */
 const CHAT_RICH_TEXT = ['tables', 'headings'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
@@ -32,6 +33,8 @@ export const CHAT_HOST_METHODS = {
   received: 'chat.received',
   /** A message the worker could not read, so that Orca can tell the owner. */
   refused: 'chat.refused',
+  pressed: 'chat.pressed',
+  chatChanged: 'chat.chatChanged',
   status: 'chat.status'
 } as const
 
@@ -46,9 +49,12 @@ const LABEL_MAX_LENGTH = 200
 const FILE_ID_MAX_LENGTH = 4096
 const MOST_FILES = 100
 const MOST_TAGS = 100
+const MOST_FORWARDED = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
+const HISTORY_TEXT_MAX_LENGTH = 2_000
+const MOST_EARLIER = 100
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
 /** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
@@ -104,23 +110,28 @@ const tagsSchema = lazyZodSchema(() =>
 /** Where a text names a person, counted like a JavaScript string. */
 export type ChatTag = z.infer<typeof tagsSchema>[number]
 
+/** The app may know only the name of whoever wrote it, and not which message it was. */
 const quoteSchema = lazyZodSchema(() =>
   z.object({
-    id: id(),
-    sender: personSchema.optional(),
+    id: id().optional(),
+    sender: personSchema.partial({ id: true }).optional(),
     text: cut(QUOTE_TEXT_MAX_LENGTH).optional(),
     files: files()
+  })
+)
+
+const placeSchema = lazyZodSchema(() =>
+  z.object({
+    id: id(),
+    kind: word(['direct', 'group'], 'group'),
+    name: label().optional()
   })
 )
 
 const incomingSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
-    chat: z.object({
-      id: id(),
-      kind: word(['direct', 'group'], 'group'),
-      name: label().optional()
-    }),
+    chat: placeSchema,
     thread: id().optional(),
     sender: personSchema,
     sentAt: time().optional(),
@@ -130,7 +141,10 @@ const incomingSchema = lazyZodSchema(() =>
     files: files(),
     addressed: word(['me', 'others', 'nobody'], 'nobody'),
     replyTo: quoteSchema.optional(),
-    threadStart: quoteSchema.optional()
+    threadStart: quoteSchema.required({ id: true }).optional(),
+    /** Never the sender's own words: they answer no question and allow nothing. Required, so that no
+     *  plugin puts them into `text` without a thought. */
+    forwarded: z.array(quoteSchema).max(MOST_FORWARDED)
   })
 )
 export type ChatIncoming = z.infer<typeof incomingSchema>
@@ -148,6 +162,40 @@ const refusalSchema = lazyZodSchema(() =>
   })
 )
 export type ChatRefusal = z.infer<typeof refusalSchema>
+
+const messageAtSchema = lazyZodSchema(() =>
+  z.object({ chat: id(), thread: id().optional(), message: id() })
+)
+const pressSchema = lazyZodSchema(() =>
+  z.object({ id: id(), at: messageAtSchema, button: id(), sender: personSchema })
+)
+/** Somebody pressed a button under a post. */
+export type ChatPress = z.infer<typeof pressSchema>
+export const readChatPress = (press: unknown): ChatPress => pressSchema.parse(press)
+
+export const chatPressedParamsSchema = lazyZodSchema(() =>
+  z.object({ connection: connectionId(), press: pressSchema })
+)
+/** `note`: only for who pressed. `post`: the new look of the post; without a text it keeps its own. */
+export type ChatPressed = { note?: string; post?: Pick<ChatChange, 'buttons'> & { text?: string } }
+
+const chatChangedSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('what', [
+    z.object({
+      what: z.literal('moved'),
+      chat: placeSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
+      from: id()
+    }),
+    z.object({ what: z.enum(['joined', 'left']), chat: placeSchema })
+  ])
+)
+/** Of these Orca uses only `moved`: the group has a new id, and `from` is the old one. */
+export type ChatPlaceChange = z.infer<typeof chatChangedSchema>
+export const readChatPlaceChange = (change: unknown): ChatPlaceChange =>
+  chatChangedSchema.parse(change)
+export const chatChangedParamsSchema = lazyZodSchema(() =>
+  z.object({ connection: connectionId(), change: chatChangedSchema })
+)
 
 export const chatRefusedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), refusal: refusalSchema })
@@ -211,7 +259,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
           .optional(),
         mentions: z.boolean().optional()
       }),
-      files: z.object({ maxBytes: z.number().int().positive() }).optional()
+      files: z.object({ maxBytes: z.number().int().positive() }).optional(),
+      buttons: z.object({ max: z.number().int().positive() }).optional()
     })
   })
 )
@@ -228,6 +277,18 @@ export function readChatConnected(answer: unknown): ChatConnected {
   )
 }
 
+/** Of a history. One that Orca cannot read is left out: none of them is an order. */
+const historySchema = lazyZodSchema(() =>
+  z.array(z.unknown()).transform((messages) =>
+    messages.slice(-MOST_EARLIER).flatMap((message): ChatIncoming[] => {
+      const { data } = incomingSchema.safeParse(message)
+      return data
+        ? [{ ...data, text: sliceAtCodeUnitLimit(data.text, HISTORY_TEXT_MAX_LENGTH) }]
+        : []
+    })
+  )
+)
+
 const sendResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -235,7 +296,8 @@ const sendResultSchema = lazyZodSchema(() =>
       // Why catch: the post is out, whatever else is wrong with the answer.
       id: id().optional().catch(undefined),
       thread: id().optional().catch(undefined),
-      sentAt: time().optional().catch(undefined)
+      sentAt: time().optional().catch(undefined),
+      messages: historySchema.optional().catch(undefined)
     }),
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({
@@ -243,15 +305,24 @@ const sendResultSchema = lazyZodSchema(() =>
       why: z.enum(['expired', 'too-long', 'gone', 'refused']).catch('refused'),
       text: ownerText()
     }),
+    /** The group has this new id, and nothing was done in the old one. */
+    z.object({ kind: z.literal('moved'), to: id() }),
     z.object({ kind: z.literal('unknown') })
   ])
 )
 export type ChatSendResult = z.infer<typeof sendResultSchema>
+/** What is left once Orca went after a chat that has a new id. */
+export type ChatDone = Exclude<ChatSendResult, { kind: 'moved' }>
 
 export function readChatSendResult(answer: unknown): ChatSendResult {
   const parsed = sendResultSchema.safeParse(answer)
   return parsed.success ? parsed.data : { kind: 'unknown' }
 }
+
+/** `id`: at most 40 plain characters. */
+export type ChatButton = { id: string; label: string; style?: 'good' | 'bad' }
+/** The whole post as it is to be; in some apps a change without its buttons takes them away. */
+export type ChatChange = { text: string; buttons: ChatButton[] }
 
 export type ChatOutgoing = {
   /** A UUID, the same when Orca tries again. */
@@ -262,12 +333,13 @@ export type ChatOutgoing = {
   text: string
   tags?: ChatTag[]
   files?: { name: string; path: string }[]
+  buttons?: ChatButton[]
   /** Changed and taken away later; posted without a sound. */
   working?: true
 }
 
 /** Points at one post. */
-export type ChatMessageAt = { chat: string; thread?: string; message: string }
+export type ChatMessageAt = z.infer<typeof messageAtSchema>
 
 export type ChatLogin = Record<string, string>
 

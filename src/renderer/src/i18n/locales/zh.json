@@ -13373,7 +13373,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "自定义"
             },
-            "ask_before_closing_running_terminals_description": "关闭有活动命令或智能体的终端前要求确认。",
             "scrollSpeed": {
               "description": "调整普通、快速和全屏终端滚动。",
               "dd481aaad2": "滚动速度"
@@ -13390,11 +13389,6 @@
             "wheel": "滚轮",
             "trackpad": "触控板",
             "tui": "TUI",
-            "a0c44061ee": "确认",
-            "close_terminal": "关闭",
-            "running": "运行中",
-            "command": "命令",
-            "agent": "智能体",
             "process": "进程",
             "prompt": "提示词",
             "stop": "停止",
@@ -22055,8 +22049,7 @@
       },
       "errors": {
         "hostChangedInFlight": "执行 {{method}} 期间主机发生了变化；请刷新查看是否已执行。",
-        "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。",
-        "remoteDownloadUpdateRequired": "远程文件下载需要更新版本的 Orca 服务器。请更新无头服务器后重试。"
+        "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 及另外 {{count}} 处",
@@ -23056,7 +23049,11 @@
         "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
         "changedFromCli": "已从命令行更改 · {{when}}",
         "changedInChat": "已在此聊天中更改 · {{when}}",
-        "changedAt": "已更改 · {{when}}"
+        "changedAt": "已更改 · {{when}}",
+        "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更高版本。",
+        "modelRequiresNewerCli": "{{model}} 需要更新版本的 {{cli}}。",
+        "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
+        "cliUpdatedNewChat": "{{cli}} 已更新。开始新对话即可使用新版本。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节",
@@ -26242,6 +26239,7 @@
       "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
     },
     "agentNotes": {
+      "customCliUnavailable": "备注仍可编辑。如可用，请选择内置智能体",
       "targetSelected": "所选",
       "targetActive": "当前",
       "empty": "没有可发送的备注",
@@ -29078,6 +29076,9 @@
     },
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
+    },
+    "usage": {
+      "otherAccount": "其他账户"
     }
   },
   "osDocumentOpen": {
@@ -36998,6 +36999,8 @@
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
+      "limitReached": "已达到 {{limit}} 上限 · {{usage}}",
+      "modelWeekly": "{{model}} 每周",
       "cursorModelsPool": "Cursor 模型"
     }
   },
