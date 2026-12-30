@@ -13,7 +13,7 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
-export type McpCapabilityStatus = 'checking' | 'supported' | 'unsupported' | 'unreachable'
+type McpCapabilityStatus = 'checking' | 'supported' | 'unsupported' | 'unreachable'
 
 function readLocalMcpCapabilityStatus(): McpCapabilityStatus {
   const capabilities = readLocalRuntimeCapabilitiesOrUnknown()

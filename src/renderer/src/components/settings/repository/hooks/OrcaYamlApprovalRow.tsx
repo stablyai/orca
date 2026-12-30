@@ -19,7 +19,7 @@ type OrcaYamlApprovalRowProps = {
   forceVisible?: boolean
 }
 
-export async function requestSettingsOrcaYamlApproval(
+async function requestSettingsOrcaYamlApproval(
   repoId: string,
   scriptKind: 'setup' | 'archive',
   hostId: ExecutionHostId,

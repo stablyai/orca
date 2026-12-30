@@ -16,7 +16,7 @@ import {
   type RuntimeStatusStore
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
-export type PaneWindowsPtyModelContext = {
+type PaneWindowsPtyModelContext = {
   terminal: Pick<Terminal, 'options'>
   owner: {
     executionHostId: ExecutionHostId

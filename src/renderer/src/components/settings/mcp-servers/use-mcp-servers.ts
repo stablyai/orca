@@ -15,7 +15,7 @@ import {
 } from '@/runtime/mcp-servers/mcp-servers-client'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 
-export type McpServersState = {
+type McpServersState = {
   list: McpServerList | null
   discovered: DiscoveredMcpServer[]
   problems: Record<string, BotToolProblem>

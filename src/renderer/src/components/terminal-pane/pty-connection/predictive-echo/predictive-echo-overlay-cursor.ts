@@ -3,9 +3,9 @@ import type { PredictiveEchoOverlayState } from '#shared/terminal/predictive-ech
 import { isBoxDrawingOrBorderChar } from '#shared/terminal/predictive-echo/policy'
 import type { TerminalWithInternalCore } from './predictive-echo-overlay-style'
 
-export type OverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
+type OverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
 
-export type OverlayCursorCell = {
+type OverlayCursorCell = {
   drawCol: number
   width: number
   char: string

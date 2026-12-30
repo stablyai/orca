@@ -14,7 +14,7 @@ export function useHomeReconnect(
   const router = useRouteHandoff()
   const clients = useRpcClientContext()
   const forceReconnect = useForceReconnect()
-  const reconnect = useCallback(
+  return useCallback(
     async (hostId: string) => {
       const host = hosts.find((one) => one.id === hostId)
       if (computersServiceUrl && host?.openedBy && refusesPhone(clients, hostId)) {
@@ -23,12 +23,11 @@ export function useHomeReconnect(
           params: { key: host.publicKeyB64, renew: '1' }
         })
       } else {
-        await forceReconnect?.(hostId)
+        await forceReconnect(hostId)
       }
     },
     [clients, forceReconnect, hosts, router]
   )
-  return forceReconnect && reconnect
 }
 
 /** The computer whose sheet is open; none for good once the sign-in that brought it is over. */
