@@ -1,5 +1,5 @@
 import { useSubmitAttempt } from '@/components/ui/field-error'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -51,7 +51,6 @@ type TerminalQuickCommandDialogProps = {
   defaultAdvancedOpen?: boolean
   /** An older target host's agent-prompt character cap; `null` (the default) means none. */
   agentPromptMaxLength?: number | null
-  saveUnavailable?: ReactNode
   onOpenChange: (open: boolean) => void
   /** Resolves whether the save landed; the dialog closes only then, so a refusal keeps the text. */
   onSave: (command: TerminalQuickCommand) => Promise<boolean> | boolean
@@ -69,7 +68,6 @@ export function TerminalQuickCommandDialog({
   repos = EMPTY_REPOS,
   defaultAdvancedOpen = false,
   agentPromptMaxLength = null,
-  saveUnavailable,
   onOpenChange,
   onSave,
   onCloseAutoFocus
@@ -160,7 +158,7 @@ export function TerminalQuickCommandDialog({
 
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const saveDraft = async (): Promise<void> => {
-    if (savingRef.current || saveUnavailable) {
+    if (savingRef.current) {
       return
     }
     setAttempted(true)
@@ -208,10 +206,7 @@ export function TerminalQuickCommandDialog({
     }
   }
 
-  const canSave =
-    !saving &&
-    !saveUnavailable &&
-    (!isAgentAction || supportsTerminalAgentQuickCommand(draft.agent))
+  const canSave = !saving && (!isAgentAction || supportsTerminalAgentQuickCommand(draft.agent))
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
@@ -263,8 +258,6 @@ export function TerminalQuickCommandDialog({
             </DialogDescription>
           </DialogHeader>
         </div>
-
-        {saveUnavailable}
 
         {/* Why: Chromium won't wheel-scroll an overflowing fieldset, so a plain div owns the overflow. */}
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">

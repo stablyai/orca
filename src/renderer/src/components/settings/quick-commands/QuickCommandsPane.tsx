@@ -7,7 +7,6 @@ import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-com
 import { TerminalQuickCommandDialog } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
 import { searchTerminalQuickCommands } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-search'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -31,19 +30,26 @@ import {
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { appStoreActions } from '@/store/actions'
-import type { RuntimeTerminalQuickCommands } from '@/store/terminals/quick-commands/terminal-quick-command-hosts'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
   addCommandIntentSignal?: number
 }
 
-type EditorState = {
-  mode: 'add' | 'edit'
-  command: TerminalQuickCommand
-  pairingRevision: number | undefined
-  hostId: ExecutionHostId
-}
+type EditorState =
+  | {
+      mode: 'add'
+      command: TerminalQuickCommand
+      pairingRevision: number | undefined
+      hostId: ExecutionHostId
+    }
+  | {
+      mode: 'edit'
+      command: TerminalQuickCommand
+      pairingRevision: number | undefined
+      hostId: ExecutionHostId
+    }
+  | null
 
 export function shouldOpenQuickCommandAddIntent(
   addCommandIntentSignal: number | undefined,
@@ -61,13 +67,17 @@ export function getAvailableQuickCommandHostId(
     : LOCAL_EXECUTION_HOST_ID
 }
 
-function canSaveRuntimeQuickCommand(
-  entry: { connectionGeneration: number; ready: boolean; supported: boolean | null } | undefined,
-  connectionGeneration: number
-): boolean {
-  return (
-    entry?.connectionGeneration === connectionGeneration && entry.ready && entry.supported === true
-  )
+function getQuickCommandHostPairingRevision(
+  hostId: ExecutionHostId,
+  runtimeEnvironments: readonly { id: string; createdAt: number; pairingRevision?: number }[]
+): number | undefined {
+  const host = parseExecutionHostId(hostId)
+  return host?.kind === 'runtime'
+    ? listedRuntimeEnvironmentRevision(
+        runtimeEnvironments.find((environment) => environment.id === host.environmentId),
+        host.environmentId
+      )
+    : undefined
 }
 
 export function shouldShowQuickCommandsRefreshError(
@@ -75,45 +85,6 @@ export function shouldShowQuickCommandsRefreshError(
   runtimeCommands: { error: string | null; ready: boolean } | undefined
 ): boolean {
   return commandsAreCurrent && runtimeCommands?.ready === true && Boolean(runtimeCommands.error)
-}
-
-function getQuickCommandSaveNotice(
-  commandsAreCurrent: boolean,
-  commands: RuntimeTerminalQuickCommands | undefined,
-  labels: { unsupported: string; failed: string; loading: string }
-): { label: string; canRetry: boolean } {
-  const canRetry = commandsAreCurrent && Boolean(commands?.error)
-  const unsupported = commandsAreCurrent && commands?.supported === false
-  return {
-    label: unsupported ? labels.unsupported : canRetry ? labels.failed : labels.loading,
-    canRetry
-  }
-}
-
-async function saveQuickCommand(editor: EditorState, next: TerminalQuickCommand): Promise<boolean> {
-  const host = parseExecutionHostId(editor.hostId)
-  if (host?.kind !== 'runtime') {
-    appStoreActions.recordFeatureInteraction('quick-commands')
-    return await appStoreActions.upsertTerminalQuickCommand(editor.hostId, next)
-  }
-  const state = useAppStore.getState()
-  const environment = state.runtimeEnvironments.find((entry) => entry.id === host.environmentId)
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(host.environmentId)
-  if (
-    !environment ||
-    listedRuntimeEnvironmentRevision(environment, host.environmentId) !== editor.pairingRevision ||
-    !canSaveRuntimeQuickCommand(
-      state.runtimeTerminalQuickCommands.get(host.environmentId),
-      connectionGeneration
-    )
-  ) {
-    return false
-  }
-  appStoreActions.recordFeatureInteraction('quick-commands')
-  return await appStoreActions.upsertTerminalQuickCommand(editor.hostId, next, {
-    connectionGeneration,
-    expectedEnvironmentPairingRevision: editor.pairingRevision
-  })
 }
 
 export function QuickCommandsPane({
@@ -132,15 +103,8 @@ export function QuickCommandsPane({
   const [selectedHostId, setSelectedHostId] = useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
   const selectedHost = parseExecutionHostId(selectedHostId)
   const selectedEnvironmentId = selectedHost?.kind === 'runtime' ? selectedHost.environmentId : null
-  const selectedPairingRevision = selectedEnvironmentId
-    ? listedRuntimeEnvironmentRevision(
-        runtimeEnvironments.find((environment) => environment.id === selectedEnvironmentId),
-        selectedEnvironmentId
-      )
-    : undefined
   const selectedRuntimeConnectionGeneration = selectedEnvironmentId
-    ? (runtimeStatuses.get(selectedEnvironmentId)?.connectionGeneration ??
-      getRuntimeEnvironmentConnectionGeneration(selectedEnvironmentId))
+    ? (runtimeStatuses.get(selectedEnvironmentId)?.connectionGeneration ?? 0)
     : 0
   const selectedRuntimeCommands = selectedEnvironmentId
     ? runtimeCommands.get(selectedEnvironmentId)
@@ -154,7 +118,7 @@ export function QuickCommandsPane({
     : (settings.terminalQuickCommands ?? [])
   const canManageSelectedHost =
     !selectedEnvironmentId ||
-    canSaveRuntimeQuickCommand(selectedRuntimeCommands, selectedRuntimeConnectionGeneration)
+    (selectedRuntimeCommandsAreCurrent && selectedRuntimeCommands?.supported === true)
 
   useEffect(() => {
     if (selectedEnvironmentId) {
@@ -164,7 +128,7 @@ export function QuickCommandsPane({
 
   const hostOptions = getTerminalQuickCommandHostOptions(settings, runtimeEnvironments)
 
-  const [editor, setEditor] = useState<EditorState | null>(null)
+  const [editor, setEditor] = useState<EditorState>(null)
   const [consumedAddIntentSignal, setConsumedAddIntentSignal] = useState(0)
   // Null means sticky All so newly added repos appear automatically, matching Tasks filtering.
   const [scopeSelection, setScopeSelection] = useState<ReadonlySet<string> | null>(null)
@@ -172,14 +136,17 @@ export function QuickCommandsPane({
   const [query, setQuery] = useState('')
 
   const availableHostId = getAvailableQuickCommandHostId(selectedHostId, hostOptions)
+  // Why not the connection: a server restart keeps its pairing, and closing the editor drops the draft.
+  const editorHostIsCurrent =
+    editor === null ||
+    (hostOptions.some((option) => option.id === editor.hostId) &&
+      getQuickCommandHostPairingRevision(editor.hostId, runtimeEnvironments) ===
+        editor.pairingRevision)
   if (availableHostId !== selectedHostId) {
     setSelectedHostId(availableHostId)
     setScopeSelection(null)
   }
-  if (
-    editor &&
-    (editor.hostId !== availableHostId || editor.pairingRevision !== selectedPairingRevision)
-  ) {
+  if (!editorHostIsCurrent) {
     setEditor(null)
   }
 
@@ -228,9 +195,6 @@ export function QuickCommandsPane({
     return createTerminalQuickCommandDraft({ type: 'global' })
   }, [activeRepoId, effectiveSelection, repoById, showAll])
 
-  const openEditor = (mode: EditorState['mode'], command: TerminalQuickCommand): void =>
-    setEditor({ mode, command, pairingRevision: selectedPairingRevision, hostId: selectedHostId })
-
   const intentSignal = addCommandIntentSignal
   if (
     typeof intentSignal === 'number' &&
@@ -238,7 +202,12 @@ export function QuickCommandsPane({
   ) {
     // Consume deep-link add intent before paint so the editor opens without a pane-only flash.
     setConsumedAddIntentSignal(intentSignal)
-    openEditor('add', createDraftForCurrentFilter())
+    setEditor({
+      mode: 'add',
+      command: createDraftForCurrentFilter(),
+      pairingRevision: getQuickCommandHostPairingRevision(selectedHostId, runtimeEnvironments),
+      hostId: selectedHostId
+    })
   }
 
   const toggleScope = (key: string): void => {
@@ -264,6 +233,14 @@ export function QuickCommandsPane({
     setScopeSelection(null)
   }
 
+  const saveCommand = async (next: TerminalQuickCommand): Promise<boolean> => {
+    if (!editor) {
+      return false
+    }
+    useAppStore.getState().recordFeatureInteraction('quick-commands')
+    return await useAppStore.getState().upsertTerminalQuickCommand(editor.hostId, next)
+  }
+
   const removeCommand = async (command: TerminalQuickCommand): Promise<void> => {
     const confirmed = await confirm({
       title: t('common.delete', 'Delete'),
@@ -283,24 +260,13 @@ export function QuickCommandsPane({
     void useAppStore.getState().deleteTerminalQuickCommand(selectedHostId, command.id)
   }
 
-  const openAddDialog = (): void => openEditor('add', createDraftForCurrentFilter())
-  const loadFailedLabel = t(
-    'auto.components.settings.QuickCommandsPane.f2bf411640',
-    'Could not load commands from this host.'
-  )
-  const loadingLabel = t(
-    'auto.components.settings.QuickCommandsPane.601d6af51f',
-    'Loading commands…'
-  )
-  const unsupportedLabel = t(
-    'auto.components.settings.QuickCommandsPane.d59bd333c3',
-    'Update this Orca server to manage its quick commands.'
-  )
-  const saveNotice = getQuickCommandSaveNotice(
-    selectedRuntimeCommandsAreCurrent,
-    selectedRuntimeCommands,
-    { unsupported: unsupportedLabel, failed: loadFailedLabel, loading: loadingLabel }
-  )
+  const openAddDialog = (): void =>
+    setEditor({
+      mode: 'add',
+      command: createDraftForCurrentFilter(),
+      pairingRevision: getQuickCommandHostPairingRevision(selectedHostId, runtimeEnvironments),
+      hostId: selectedHostId
+    })
 
   return (
     <div id={QUICK_COMMANDS_SETTINGS_TARGET_ID} className="space-y-4">
@@ -330,12 +296,22 @@ export function QuickCommandsPane({
       />
 
       {selectedRuntimeCommandsAreCurrent && selectedRuntimeCommands?.supported === false ? (
-        <div className="px-3 py-6 text-sm text-muted-foreground">{unsupportedLabel}</div>
+        <div className="px-3 py-6 text-sm text-muted-foreground">
+          {t(
+            'auto.components.settings.QuickCommandsPane.d59bd333c3',
+            'Update this Orca server to manage its quick commands.'
+          )}
+        </div>
       ) : selectedRuntimeCommandsAreCurrent &&
         selectedRuntimeCommands?.error &&
         !selectedRuntimeCommands.ready ? (
         <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-3">
-          <span className="text-sm text-muted-foreground">{loadFailedLabel}</span>
+          <span className="text-sm text-muted-foreground">
+            {t(
+              'auto.components.settings.QuickCommandsPane.f2bf411640',
+              'Could not load commands from this host.'
+            )}
+          </span>
           <Button
             type="button"
             variant="outline"
@@ -351,7 +327,9 @@ export function QuickCommandsPane({
       ) : selectedEnvironmentId &&
         (!selectedRuntimeCommandsAreCurrent ||
           (selectedRuntimeCommands?.loading && !selectedRuntimeCommands.ready)) ? (
-        <div className="px-3 py-6 text-sm text-muted-foreground">{loadingLabel}</div>
+        <div className="px-3 py-6 text-sm text-muted-foreground">
+          {t('auto.components.settings.QuickCommandsPane.601d6af51f', 'Loading commands…')}
+        </div>
       ) : (
         <>
           {shouldShowQuickCommandsRefreshError(
@@ -383,7 +361,17 @@ export function QuickCommandsPane({
             visibleCommands={visibleCommands}
             hasQuery={query.trim().length > 0}
             repoById={repoById}
-            onEdit={(command) => openEditor('edit', command)}
+            onEdit={(command) =>
+              setEditor({
+                mode: 'edit',
+                command,
+                pairingRevision: getQuickCommandHostPairingRevision(
+                  selectedHostId,
+                  runtimeEnvironments
+                ),
+                hostId: selectedHostId
+              })
+            }
             onRemove={(command) => void removeCommand(command)}
           />
         </>
@@ -391,7 +379,6 @@ export function QuickCommandsPane({
 
       {editor !== null ? (
         <TerminalQuickCommandDialog
-          key={editor.command.id}
           open
           mode={editor.mode}
           command={editor.command}
@@ -402,27 +389,8 @@ export function QuickCommandsPane({
             runtimeStatuses,
             editor.hostId
           )}
-          saveUnavailable={
-            selectedEnvironmentId && !canManageSelectedHost ? (
-              <div className="flex items-center gap-3 px-4 pt-3 text-sm text-muted-foreground">
-                <span role="status">{saveNotice.label}</span>
-                {saveNotice.canRetry ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => void loadRuntimeCommands(selectedEnvironmentId, { force: true })}
-                  >
-                    {t('auto.components.settings.QuickCommandsPane.7ecfee5b8e', 'Retry')}
-                  </Button>
-                ) : null}
-              </div>
-            ) : undefined
-          }
-          onOpenChange={(open) =>
-            !open && setEditor((current) => (current === editor ? null : current))
-          }
-          onSave={(next) => saveQuickCommand(editor, next)}
+          onOpenChange={(open) => !open && setEditor(null)}
+          onSave={saveCommand}
         />
       ) : null}
     </div>

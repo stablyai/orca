@@ -13,7 +13,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { IntegrationHostWritePin } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -28,8 +27,6 @@ export type RuntimeTerminalQuickCommands = {
   supported: boolean | null
 }
 
-type QuickCommandWriteFence = IntegrationHostWritePin & { connectionGeneration: number }
-
 export type TerminalQuickCommandHostsSlice = {
   runtimeTerminalQuickCommands: Map<string, RuntimeTerminalQuickCommands>
   loadRuntimeTerminalQuickCommands: (
@@ -38,8 +35,7 @@ export type TerminalQuickCommandHostsSlice = {
   ) => Promise<void>
   upsertTerminalQuickCommand: (
     hostId: ExecutionHostId,
-    command: TerminalQuickCommand,
-    fence?: QuickCommandWriteFence
+    command: TerminalQuickCommand
   ) => Promise<boolean>
   deleteTerminalQuickCommand: (hostId: ExecutionHostId, commandId: string) => Promise<boolean>
   retainRuntimeTerminalQuickCommands: (environmentIds: Iterable<string>) => void
@@ -102,28 +98,22 @@ async function mutateLocalCommands(
 async function mutateRemoteCommands(
   set: AppStoreSet,
   environmentId: string,
-  mutation: TerminalQuickCommandMutation,
-  fence?: QuickCommandWriteFence
+  mutation: TerminalQuickCommandMutation
 ): Promise<boolean> {
   mutationRevisions.set(environmentId, (mutationRevisions.get(environmentId) ?? 0) + 1)
   const previous = mutationChains.get(environmentId) ?? Promise.resolve()
   let succeeded = false
   const request = previous.then(async () => {
     const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
-    if (fence && connectionGeneration !== fence.connectionGeneration) {
-      return
-    }
     try {
       const result = await callRuntimeRpc(
         { kind: 'environment', environmentId },
         'settings.updateTerminalQuickCommands',
         { mutation },
-        {
-          timeoutMs: 15_000,
-          expectedEnvironmentPairingRevision: fence?.expectedEnvironmentPairingRevision
-        }
+        { timeoutMs: 15_000 }
       )
       const commands = readCommands(result)
+      succeeded = true
       if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
         return
       }
@@ -136,11 +126,7 @@ async function mutateRemoteCommands(
         ready: true,
         supported: true
       }))
-      succeeded = true
     } catch (error) {
-      if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
-        return
-      }
       const message =
         error instanceof Error
           ? error.message
@@ -148,14 +134,16 @@ async function mutateRemoteCommands(
               'auto.store.slices.terminalQuickCommandHosts.saveFailed',
               'Failed to save quick command.'
             )
-      updateEntry(set, environmentId, (current) => ({
-        commands: current?.commands ?? [],
-        connectionGeneration,
-        error: message,
-        loading: false,
-        ready: current?.ready ?? false,
-        supported: current?.supported ?? null
-      }))
+      if (getRuntimeEnvironmentConnectionGeneration(environmentId) === connectionGeneration) {
+        updateEntry(set, environmentId, (current) => ({
+          commands: current?.commands ?? [],
+          connectionGeneration,
+          error: message,
+          loading: false,
+          ready: current?.ready ?? false,
+          supported: current?.supported ?? null
+        }))
+      }
       toast.error(
         translate(
           'auto.store.slices.terminal.quick.command.hosts.5b7d781d67',
@@ -278,12 +266,12 @@ export const createTerminalQuickCommandHostsSlice: StateCreator<
     }
   },
 
-  upsertTerminalQuickCommand: async (hostId, command, fence) => {
+  upsertTerminalQuickCommand: async (hostId, command) => {
     const parsed = parseExecutionHostId(hostId)
     if (!parsed || parsed.kind !== 'runtime') {
       return mutateLocalCommands(get, { type: 'upsert', command })
     }
-    return mutateRemoteCommands(set, parsed.environmentId, { type: 'upsert', command }, fence)
+    return mutateRemoteCommands(set, parsed.environmentId, { type: 'upsert', command })
   },
 
   deleteTerminalQuickCommand: async (hostId, commandId) => {
