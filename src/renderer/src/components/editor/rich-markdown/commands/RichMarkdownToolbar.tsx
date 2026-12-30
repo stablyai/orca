@@ -36,7 +36,6 @@ import {
   isSelectionInTable,
   type SlashCommandId
 } from './rich-markdown-slash-command-primitives'
-import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox'
 
 type RichMarkdownToolbarProps = {
   editor: Editor | null
@@ -275,7 +274,7 @@ export function RichMarkdownToolbar({
         active={false}
         disabled={isReadOnly}
         label={t('auto.components.editor.RichMarkdownToolbar.f97031be09', 'Checklist')}
-        onClick={() => (editor ? toggleRichMarkdownChecklist(editor) : undefined)}
+        onClick={() => editor?.chain().focus().toggleTaskList().run()}
       >
         <ListTodo className="size-3.5" />
       </RichMarkdownToolbarButton>

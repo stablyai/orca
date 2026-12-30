@@ -1155,9 +1155,6 @@
         "insert": "Insert",
         "codeBlock": "Code block",
         "math": "Math"
-      },
-      "tableCellCheckbox": {
-        "label": "Toggle checkbox"
       }
     },
     "markdownPreview": {

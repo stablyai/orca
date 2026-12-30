@@ -45,82 +45,6 @@ const LINK_TARGET_PATTERN = new RegExp(
   'y'
 )
 
-const TABLE_DELIMITER_ROW =
-  /^(?=[^\n]*[:|])[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
-const TABLE_LINE_CONTAINER_PREFIX = /^[ \t>]*?(?:(?:[*+-]|\d+[.)])[ \t]+)?/
-const HTML_LINE_BREAK_PREFIX = /^<br\s*\/?>/i
-
-function stripTableLinePrefix(line: string): string {
-  return line.replace(TABLE_LINE_CONTAINER_PREFIX, '')
-}
-
-function collectPipeTableRowStarts(
-  markdown: string,
-  isInsideFence: (index: number) => boolean
-): Set<number> {
-  const rowStarts = new Set<number>()
-  const lines: { start: number; stripped: string; fenced: boolean }[] = []
-  forEachReferenceDefinitionLine(markdown, (line, _newline, lineStart) => {
-    const fenced = isInsideFence(lineStart)
-    lines.push({ start: lineStart, stripped: fenced ? '' : stripTableLinePrefix(line), fenced })
-  })
-  for (let i = 0; i + 1 < lines.length; i += 1) {
-    if (
-      lines[i].fenced ||
-      lines[i + 1].fenced ||
-      !lines[i].stripped.includes('|') ||
-      !TABLE_DELIMITER_ROW.test(lines[i + 1].stripped)
-    ) {
-      continue
-    }
-    rowStarts.add(lines[i].start)
-    let end = i + 2
-    while (end < lines.length && !lines[end].fenced && lines[end].stripped.includes('|')) {
-      rowStarts.add(lines[end].start)
-      end += 1
-    }
-    i = end - 1
-  }
-  return rowStarts
-}
-
-function isLeadingTableCellCheckboxMarker(
-  markdown: string,
-  openIndex: number,
-  closeIndex: number,
-  getTableRowStarts: () => Set<number>
-): boolean {
-  if (closeIndex !== openIndex + 2) {
-    return false
-  }
-  const inner = markdown[openIndex + 1]
-  if (inner !== ' ' && inner !== 'x' && inner !== 'X') {
-    return false
-  }
-  const after = markdown[closeIndex + 1]
-  const validFollower =
-    after === undefined ||
-    after === ' ' ||
-    after === '\t' ||
-    after === '\r' ||
-    after === '\n' ||
-    after === '|' ||
-    (after === '<' && HTML_LINE_BREAK_PREFIX.test(markdown.slice(closeIndex + 1, closeIndex + 10)))
-  if (!validFollower) {
-    return false
-  }
-  const lineStart = openIndex === 0 ? 0 : markdown.lastIndexOf('\n', openIndex - 1) + 1
-  let cursor = openIndex - 1
-  while (cursor >= lineStart && (markdown[cursor] === ' ' || markdown[cursor] === '\t')) {
-    cursor -= 1
-  }
-  const startsCell =
-    (cursor >= lineStart && markdown[cursor] === '|' && !isEscaped(markdown, cursor)) ||
-    cursor < lineStart ||
-    stripTableLinePrefix(markdown.slice(lineStart, cursor + 1)).trim().length === 0
-  return startsCell && getTableRowStarts().has(lineStart)
-}
-
 function normalizeReferenceLabel(label: string): string {
   let normalized = ''
   let pendingWhitespace = false
@@ -257,18 +181,9 @@ function replaceReferenceLinks(
 ): string {
   let result = ''
   let index = 0
-  const fencedRanges = getMarkdownFenceRanges(markdown)
-  const isInsideFence = createMarkdownFenceRangeCursor(fencedRanges)
+  const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
   const codeSpans = createMarkdownCodeSpanScanner(markdown)
   const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
-  let tableRowStarts: Set<number> | null = null
-  const getTableRowStarts = (): Set<number> => {
-    tableRowStarts ??= collectPipeTableRowStarts(
-      markdown,
-      createMarkdownFenceRangeCursor(fencedRanges)
-    )
-    return tableRowStarts
-  }
   // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
   let literalBacktickEnd = 0
 
@@ -322,10 +237,7 @@ function replaceReferenceLinks(
     } else {
       const label = normalizeReferenceLabel(text)
       const definition = definitions.get(label)
-      if (
-        definition &&
-        !isLeadingTableCellCheckboxMarker(markdown, index, closingTextIndex, getTableRowStarts)
-      ) {
+      if (definition) {
         inlinedLabels?.add(label)
         result += formatInlineReferenceLink(text, definition)
         index = closingTextIndex + 1
