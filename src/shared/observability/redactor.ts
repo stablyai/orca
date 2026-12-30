@@ -64,9 +64,9 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 // Other schemes keep a bare user (ssh://git@host); only user:password@ goes, and the user may hold @.
 // A port is not a password (redis://cache:6379,a@b.c), nor is an image tag before @sha256:.
-// No brackets in the user, so an IPv6 host or an earlier [redacted] never starts one.
+// No brackets in the user, so an IPv6 host or an earlier [redacted] never starts one; file:// has a drive.
 const URL_PASSWORD =
-  /(\b[a-z][a-z0-9+.-]{1,31}:\/\/)[^\s/:?#"<>[\]]*:(?!\d{1,5}[^\w@%-])(?:[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:)/gi
+  /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)[^\s/:?#"<>[\]]*:(?!\d{1,5}[^\w@%-])(?:[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:)/gi
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 // A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.

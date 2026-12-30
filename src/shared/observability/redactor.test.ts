@@ -453,8 +453,8 @@ describe('redactor — URL userinfo', () => {
       'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com'
     ],
     [
-      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc",
-      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc"
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log",
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log"
     ]
   ])(
     'redacts user:password in other URL schemes and keeps a bare user, a port or an image tag %#',
