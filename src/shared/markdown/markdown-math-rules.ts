@@ -119,29 +119,69 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** Before a glued name (`$n$th`) math ends on a term; a separator there joins shell variables. */
-function endsMathBeforeName(body: string): boolean {
+// A name or path before the next variable, as in `$HOME/bin:$PATH` or `$USER@$HOST`.
+const SHELL_VARIABLE = /^(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})(?:\/[^$\r\n]*)?[:@]$/
+const NAME_AFTER_MARK = /(?:\\?[_*])+[A-Za-z0-9]/y
+const SHELL_ARGUMENT = /^(?:[A-Za-z_]\w*|\{[^}\n]+\}|@)(?:[./:-][^"\n]*)?"./s
+const VARIABLE_BEFORE_PROSE =
+  /^\w{2,}\s+"$|^(?:\w+|\{\w+\})(?:[.,]\s|\s+(?:\p{L}{2,}\s|[A-Z_]\w*=|\\?[*~\p{Ps}]))/u
+const PROSE_BEFORE_MATH = /(?:[:="]|[\s\\*~\p{Ps}][*~\p{Ps}])$/u
+
+/** A single `$` cannot close math after whitespace, before a digit or where it starts a variable or route param. */
+export function singleDollarRejection(
+  body: string,
+  next: string | undefined,
+  before: string | undefined
+): boolean | 'checkName' {
+  const previous = body.at(-1)
+  const code = next?.charCodeAt(0) ?? -1
+  if (!previous || isMathDelimiterSpace(previous) || isDigit(code)) {
+    return true
+  }
+  if (!next) {
+    return false
+  }
+  const name = isAsciiLetter(code) || next === '_' || next === '{'
+  if (name && ('./('.includes(previous) || CJK_TEXT.test(previous))) {
+    return true
+  }
+  const pair =
+    (name || next === '\\' || next === '*') &&
+    body.length > 2 &&
+    (previous === ':' || previous === '@')
+  const argument = before !== undefined && ':@"/='.includes(before)
+  if (!pair && !argument) {
+    return false
+  }
+  // Rich Markdown escapes punctuation in table cells and can save _NAME_ as *NAME*.
+  const unescaped = body.includes('\\_') ? body.replaceAll('\\_', '_') : body
+  const variable = unescaped.replace(/^(\{?_*)\*+(\w+)\*+/, '$1_$2_')
+  if (pair && SHELL_VARIABLE.test(variable) && !/\\[^`*_[\]~]/.test(variable)) {
+    // The next mark can close emphasis around math or start an emphasized variable.
+    return next === '_' || next === '*' || next === '\\' ? 'checkName' : true
+  }
   return (
-    // A term (`f'`, `n!`), a TeX space (`5\,`) or a signed script (`Na^+`).
-    /(?:[A-Za-z0-9)\]}%|~\u0080-\uffff]|\\[,:;>!]|[\^_][+*-])['!]*$/.test(body) ||
-    // `$n-$th` keeps the hyphen of one symbol; two letters are a variable (`$NAME-$TAG`).
-    (body.endsWith('-') && !/^[{(\s]*[A-Za-z]{2}/.test(body)) ||
-    // A lone operator (`a$<$b`), but not a path (`$/$slug`) or a subexpression (`$($id)`).
-    /^[^\w./(]+$/.test(body)
+    argument &&
+    (SHELL_ARGUMENT.test(variable) ||
+      (/[\p{L}_@{(\\]/u.test(next) &&
+        VARIABLE_BEFORE_PROSE.test(variable) &&
+        PROSE_BEFORE_MATH.test(variable))) &&
+    !isFinishedExpression(body)
   )
 }
 
-/** Prices, shell variables (`$HOME:$PATH`, `${A}v${B}`) and route params (`a.$id`) stay literal,
- *  and a `$` between CJK text and a name belongs to the name. */
-export function rejectsSingleDollarClose(body: string, next: string | undefined): boolean {
-  const previous = body.at(-1)
-  return (
-    isMathDelimiterSpace(previous) ||
-    (previous !== undefined && CJK_TEXT.test(previous) && /[A-Za-z_{]/.test(next ?? '')) ||
-    isDigit(next?.charCodeAt(0) ?? -1) ||
-    (next === '{' && body.startsWith('{')) ||
-    (next !== undefined && /[A-Za-z_{(@]/.test(next) && !endsMathBeforeName(body))
-  )
+export function rejectsSingleDollarClose(
+  body: string,
+  text: string,
+  close: number,
+  before: string | undefined
+): boolean {
+  const rejection = singleDollarRejection(body, text[close + 1], before)
+  if (rejection !== 'checkName') {
+    return rejection
+  }
+  NAME_AFTER_MARK.lastIndex = close + 1
+  return NAME_AFTER_MARK.test(text)
 }
 
 /** `\[1, 2\]` is an escaped citation, not display math. */

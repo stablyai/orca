@@ -29,7 +29,8 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
     const char = src[end]
     if (char === '$' && !escaped) {
       const latex = src.slice(1, end)
-      return rejectsSingleDollarClose(latex, src[end + 1]) || isDollarAmount(latex)
+      return rejectsSingleDollarClose(latex, src, end, previous?.raw?.at(-1)) ||
+        isDollarAmount(latex)
         ? undefined
         : // Untrimmed: the rule leaves no edge whitespace, and trimming is what glued `cost $300`.
           { type: 'inlineMath', raw: src.slice(0, end + 1), latex }
@@ -74,7 +75,11 @@ export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
       const next =
         stop === text.length - 1 && touchesMath(1, node, parentNode) ? '$' : text[stop + 1]
       // Every `$` skipped before a stop is escaped and stays prose, so no text is scanned twice.
-      if (text[stop] !== '$' || next === '$' || rejectsSingleDollarClose(text[stop - 1], next)) {
+      if (
+        text[stop] !== '$' ||
+        next === '$' ||
+        rejectsSingleDollarClose(text.slice(dollar + 1, stop), text, stop, text[dollar - 1])
+      ) {
         dollar = text.indexOf('$', stop)
         continue
       }

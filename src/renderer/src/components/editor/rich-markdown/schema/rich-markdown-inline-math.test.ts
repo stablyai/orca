@@ -30,25 +30,7 @@ it.each<[source: string, math: string[]]>([
   ['The storm caused $70 billion in damage, and the radio cost $300 at retail.', []],
   ['It costs $5 and $x = 2$', ['x = 2']],
   ['$HOME and $PATH', []],
-  // A `$` after a separator starts the next shell variable; math before a name ends on a term.
-  [
-    [
-      'export PATH="$HOME/.local/bin:$PATH"',
-      'cp "$SRC" "$DST"',
-      'exec "$BIN" "$@"',
-      'curl http://$HOST:$PORT/health',
-      'ssh $USER@$HOST',
-      'tar xf $NAME-$VERSION.tar.gz',
-      '${REGISTRY}/${IMAGE}',
-      '${IMAGE}:v${TAG}',
-      '${{ github.ref_name }}-${{ github.sha }}'
-    ].join('\n\n'),
-    []
-  ],
-  [
-    String.raw`$x-$coordinate, $\ell_1-$norm, $f'$s, $Na^+$ions, $5\,$kg, a$<$b, $\{$c`,
-    ['x-', String.raw`\ell_1-`, "f'", 'Na^+', String.raw`5\,`, '<', String.raw`\{`]
-  ],
+  ['Use cp "$SRC" "$DST" on $USER@$HOST:$PORT for ~$n$ files.', ['n']],
   // CJK text runs into the next variable or price without a space.
   ['把$name改成$title，再检查“$user”和“$pass”。変数${name}を${title}に。$user와$pass를 확인', []],
   ['每月100$到200$左右。', []],

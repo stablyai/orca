@@ -16,7 +16,7 @@ import {
   isCitationBracketMath,
   isDollarAmount,
   markdownMathCloser,
-  rejectsSingleDollarClose,
+  singleDollarRejection,
   rejectsSingleDollarOpen
 } from './markdown-math-rules'
 import { chatMathFromMarkdown, transformChatMath } from './chat-markdown-math-nodes'
@@ -35,6 +35,22 @@ declare module 'micromark-util-types' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging extends upstream tokens.
   interface Token {
     chatMath?: { opener: string; closer: string; flow: boolean; closed: boolean }
+  }
+}
+
+const nameAfterMark: Construct = {
+  partial: true,
+  tokenize(effects, ok, nok) {
+    const mark = (code: Code) => code === 42 || code === 95
+    const escaped: State = (code) => (mark(code) ? scan(code) : nok(code))
+    function scan(code: Code): State | undefined {
+      if (code === 92 || mark(code)) {
+        effects.consume(code)
+        return code === 92 ? escaped : scan
+      }
+      return /[A-Za-z0-9]/.test(charOf(code) ?? '') ? ok(code) : nok(code)
+    }
+    return scan
   }
 }
 
@@ -198,12 +214,18 @@ function construct(flow: boolean, singleDollar = false): Construct {
         body += '$'.repeat(closeSize)
         return between(code)
       }
-      if (
-        opener === '$' &&
-        (rejectsSingleDollarClose(body, charOf(code)) || isDollarAmount(body))
-      ) {
-        return nok(code)
+      if (opener === '$') {
+        const rejection = singleDollarRejection(body, charOf(code), charBeforeOpener)
+        if (rejection === true || isDollarAmount(body)) {
+          return nok(code)
+        }
+        if (rejection === 'checkName') {
+          return effects.check(nameAfterMark, nok, acceptClose)(code)
+        }
       }
+      return acceptClose(code)
+    }
+    function acceptClose(code: Code): State | undefined {
       effects.exit(names.marker)
       return flow ? trailing(code) : closed(code)
     }
