@@ -150,7 +150,8 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         ...(retryableStart
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
-        ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
+        ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
+        precheckResult,
         ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
       })
       return expired ? timedOut(ctx, failed) : failed.run
@@ -163,7 +164,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     const linked = ctx.transition({
       status: 'dispatching',
       ...launchRunTarget,
-      launchedAt: dispatchedAt
+      launchedAt: dispatchedAt,
+      // Why: a failed prompt delivery below must not lose the precheck that already passed.
+      precheckResult
     })
     if (!linked.applied) {
       return linked.run

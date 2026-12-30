@@ -3,8 +3,9 @@ import type {
   RateLimitRuntimeTarget
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult } from '../../../wsl/execution/wsl-runner'
+import { usageReadError } from '../../service/target-usage-read-error'
+import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
 import { fetchGrokRateLimits } from './grok-fetcher'
 import {
   grokRejectedUsageCommand,
@@ -103,6 +104,7 @@ async function readWslGrokUsage(
   distro: string,
   signal: AbortSignal
 ): Promise<ProviderRateLimits | null> {
+  let stoppedReason: string | null = null
   const result = await runWslProcess({
     script: GROK_WSL_USAGE_SCRIPT,
     distro,
@@ -111,8 +113,14 @@ async function readWslGrokUsage(
     timeoutMs: WSL_USAGE_TIMEOUT_MS,
     maxOutputBytes: MAX_OUTPUT_BYTES,
     signal,
-    canStart: () => isWslDistroRunning(distro, { startedAfter: performance.now() })
+    canStart: async () => {
+      stoppedReason = await stoppedWslUsageReason(distro, { startedAfter: performance.now() })
+      return stoppedReason === null
+    }
   })
+  if (stoppedReason !== null && !signal.aborted) {
+    return usageReadError('grok', stoppedReason)
+  }
   return parseGrokWslUsage(result)
 }
 

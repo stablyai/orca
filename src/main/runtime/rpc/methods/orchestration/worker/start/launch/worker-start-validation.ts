@@ -145,7 +145,7 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-  listedEfforts?: readonly string[]
+  listedEfforts?: readonly string[] | null
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -227,7 +227,7 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
-  listedEfforts?: readonly string[]
+  listedEfforts?: readonly string[] | null
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {

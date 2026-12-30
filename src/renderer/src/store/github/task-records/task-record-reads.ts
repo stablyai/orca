@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
@@ -12,7 +11,6 @@ import {
   type TaskChange
 } from './task-change'
 import {
-  connection,
   contribute,
   sameFacts,
   sources,
@@ -92,20 +90,13 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
       void this.verify(next)
     }
   }
-  /** A live record keeps tracking its started edits even after its server proves unsupported. */
-  canTrack(binding: TaskBinding, item?: GitHubWorkItem) {
-    return (
-      !!(item && this.record(item, binding)) ||
-      (this.current(binding) && !this.unsupported(binding))
-    )
-  }
   /** Settle returns the caller's item with the owner's surviving changes (or the accepted value). */
   operation(
     item: GitHubWorkItem,
     binding: TaskBinding,
     change: TaskChange
   ): (success: boolean) => GitHubWorkItem {
-    if (item.type !== 'issue' || !this.canTrack(binding, item)) {
+    if (item.type !== 'issue' || !this.current(binding)) {
       const associations = binding.observation.associations.map(({ source }) => source)
       return untrackedTaskOperation(this.store, item, change, associations)
     }
@@ -143,6 +134,10 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
         record.visible = record.base && contribute(record.base, record)
         const replacement = this.records.get(this.key(item, binding.observation.hostId))
         if (replacement && this.current(replacement.binding)) {
+          if (success) {
+            // The replacement's read refreshes task rows only, not the issue copies on cards.
+            this.store.getState().applyConfirmedIssueChange(item, change)
+          }
           replacement.needsRead = true
           void this.verify(replacement)
         } else if (success) {
@@ -155,10 +150,7 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
       }
       this.retire(record)
       this.emit(record)
-      if (this.unsupported(record.binding) && !record.pending.size) {
-        // A server without the item route keeps no unresolved record once its last edit settles.
-        this.records.delete(this.key(item, binding.observation.hostId))
-      } else if (record.needsRead && record.failedAt === undefined) {
+      if (record.needsRead && record.failedAt === undefined) {
         void this.verify(record)
       }
       return value()
@@ -211,9 +203,9 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
     light = false
   ): Promise<boolean> {
     // Admission is re-entered after every wait: the owner this read queued behind may have retired,
-    // been replaced, or lost its binding or server support meanwhile.
+    // been replaced, or lost its binding meanwhile.
     const admit = () =>
-      item.type === 'issue' && this.canTrack(binding) ? this.remember(item, binding) : undefined
+      item.type === 'issue' && this.current(binding) ? this.remember(item, binding) : undefined
     let owner = admit()
     // A full conversation read waits for the existing item read.
     while (owner?.read) {
@@ -262,23 +254,8 @@ export abstract class TaskRecordReads extends TaskRecordOwners {
         record.failedAt = undefined
         this.emit(record)
         return true
-      } catch (error) {
-        const { hostId, repoId, fence } = binding.observation
-        const entry = this.bindings.get(`${hostId}\0${repoId}`)
-        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_3)) {
-          // Only the connection that answered lacks the route; a late old answer says nothing new.
-          if (entry && this.current(binding)) {
-            entry.unsupported = connection(fence)
-            // Records with edits in flight stay until those settle; a confirmed change is already on the
-            // copies, so idle records simply retire.
-            for (const [key, owner] of this.records) {
-              if (owner.binding.incarnation === binding.incarnation && !owner.pending.size) {
-                this.records.delete(key)
-              }
-            }
-            this.notify()
-          }
-        } else if (accepts() && record.needsRead) {
+      } catch {
+        if (accepts() && record.needsRead) {
           record.failedAt = nextProviderRequestId()
         }
         return false

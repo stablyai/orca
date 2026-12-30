@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { type ComponentProps } from 'react'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -15,7 +15,7 @@ type ComposerBaseRefPickerProps = {
   readOnly?: boolean
   /** In the start page's option rows; the page itself shows the reset hint. */
   row?: boolean
-}
+} & Pick<ComponentProps<typeof CreateFromPicker>, 'focusAfterPickRef'>
 
 /** Own store subscriptions only while the picker is shown, leaving the name section presentational. */
 export function ComposerBaseRefPicker({
@@ -24,7 +24,8 @@ export function ComposerBaseRefPicker({
   onBaseBranchChange,
   resetHint,
   readOnly = false,
-  row = false
+  row = false,
+  focusAfterPickRef
 }: ComposerBaseRefPickerProps): React.JSX.Element {
   const t = useTranslate()
   const repoMap = useRepoMap()
@@ -43,6 +44,7 @@ export function ComposerBaseRefPicker({
         compact
         row={row}
         readOnly={readOnly}
+        focusAfterPickRef={focusAfterPickRef}
         onValueChange={(nextBaseBranch) => onBaseBranchChange(nextBaseBranch || undefined)}
         onSetDefault={
           readOnly

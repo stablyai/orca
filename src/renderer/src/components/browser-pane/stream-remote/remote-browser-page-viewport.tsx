@@ -23,7 +23,7 @@ import type { BrowserScreencastPointer } from '../../../../../shared/browser/run
 import {
   getRemoteBrowserFrameCursor,
   getRemoteBrowserFrameStyle
-} from './remote-browser-frame-style'
+} from './stream/remote-browser-frame-style'
 import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
@@ -40,7 +40,7 @@ import {
   canReconnectRemoteBrowserStream,
   remoteBrowserStreamNotice,
   type RemoteBrowserStreamStatus
-} from './remote-browser-stream-status'
+} from './stream/remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   RemoteBrowserPaneNotice,
@@ -54,7 +54,7 @@ import {
 } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 import { RemoteBrowserPageDriverOverlay } from './remote-browser-page-driver-overlay'
-import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer-state'
+import type { RemoteBrowserPageDriver } from './stream/use-remote-browser-stream-viewer-state'
 
 function visibleBrowserError(
   pane: RemoteBrowserPaneNotice | null,
@@ -239,7 +239,7 @@ export function RemoteBrowserPageViewport({
             // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.
             inert={phoneDriven || markupActive}
             style={remoteImageStyle}
-            className="absolute top-0 left-0 max-w-none bg-white outline-none"
+            className="absolute top-0 left-0 max-w-none bg-white outline-none select-none"
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
