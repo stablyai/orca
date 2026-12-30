@@ -24,6 +24,7 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
     tokenizer: {
       ...language.tokenizer,
       root: [
+        [/^\s+(?=#!(?!.*\b(?:ba|da|k|z|a)?sh\b))/, 'white', '@otherLanguageRecipe'],
         [/\((?=\()/, '@brackets', '@arithmeticGroup'],
         [/\$(?=\[)/, 'delimiter', '@arithmeticStart'],
         [/\$\((?=\()/, 'variable', '@arithmeticExpansion'],
@@ -74,6 +75,8 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/[^"]+/, 'string']
       ],
       stockHeredoc: heredoc,
+      // In another language's Justfile recipe, `<<` is a shift or an append. An unindented line ends the recipe.
+      otherLanguageRecipe: [[/^(?=\S)/, { token: '', next: '@pop' }], ...stockRoot],
       unsupportedHeredoc: [[looseEnd, text, '@pop'], ...stockRoot],
       heredoc: [
         [
