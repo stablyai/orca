@@ -9,6 +9,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
 type WslHosts = readonly PluginViewWslHost[] | null
+const RENDERER_REPLY_GRACE_MS = 500
 
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
@@ -21,7 +22,8 @@ export type PluginHostRendererActions = {
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  timeoutMs?: number
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -31,8 +33,8 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<void> {
-  const pending = request?.(body) ?? null
+async function ask(body: PluginViewRequestBody, timeoutMs?: number): Promise<void> {
+  const pending = request?.(body, timeoutMs) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
@@ -57,7 +59,10 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
         openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
         waitForWslHostWorkspace: (workspaceId, wslHosts, timeoutMs) =>
-          ask({ kind: 'wait-for-wsl-host-workspace', workspaceId, wslHosts, timeoutMs }),
+          ask(
+            { kind: 'wait-for-wsl-host-workspace', workspaceId, wslHosts, timeoutMs },
+            timeoutMs + RENDERER_REPLY_GRACE_MS
+          ),
         openWslHostWorkspace: (workspaceId, wslHosts) =>
           ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts })
       }

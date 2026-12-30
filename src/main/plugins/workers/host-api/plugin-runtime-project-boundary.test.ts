@@ -417,6 +417,7 @@ it('opens the exact WSL workspace after a cold host finishes connecting', async 
 it('does not wait for or wake a WSL host that is actually stopped', async () => {
   const workspaceId = 'identity:wt2:runtime%3Awsl%253Aorca-lab:stopped-instance'
   let subscriptions = 0
+  let catalogWaits = 0
   const opened: string[] = []
   const outcome = await executePluginHostCall({
     pluginId: 'acme.issues',
@@ -441,23 +442,22 @@ it('does not wait for or wake a WSL host that is actually stopped', async () => 
         runAction: async () => {},
         openFolderWorkspace: async () => {},
         waitForWslHostWorkspace: async () => {
-          throw new PluginHostCallError('action_failed', 'That WSL host is not running.')
+          catalogWaits += 1
         },
         openWslHostWorkspace: async (id) => void opened.push(id)
       }
     }),
     audit: { record: async () => {} }
   })
-
   expect(outcome).toEqual({
     ok: false,
-    code: 'action_failed',
+    code: 'unavailable',
     error: 'That WSL host is not running.'
   })
   expect(subscriptions).toBe(0)
+  expect(catalogWaits).toBe(0)
   expect(opened).toEqual([])
 })
-
 it('bounds a connecting WSL open and cleans up without opening', async () => {
   vi.useFakeTimers()
   const workspaceId = 'identity:wt2:runtime%3Awsl%253Aorca-lab:waiting-instance'

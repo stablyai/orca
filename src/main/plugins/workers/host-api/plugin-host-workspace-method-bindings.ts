@@ -185,6 +185,10 @@ export async function openPluginWslHostWorkspace(
       Math.max(0, deadline - Date.now())
     )
     ctx.scope.assertActive()
+    const host = workspaceWslHost(workspaceId, wslHosts)
+    if (host && !host.running && !host.connecting) {
+      throw new PluginHostCallError('unavailable', 'That WSL host is not running.')
+    }
     await actions.waitForWslHostWorkspace(workspaceId, wslHosts, Math.max(0, deadline - Date.now()))
     // Approval may have been revoked while this window learned about the new workspace.
     ctx.scope.assertActive()
