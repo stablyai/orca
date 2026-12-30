@@ -3,6 +3,7 @@ import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
+import type { ThreadNotificationSnooze } from '../notifications/thread-snooze'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
 import type { ReleaseChannel } from '../updater/release-channel'
 import type { WorkspaceCleanupUIState } from '../workspace-cleanup/workspace-cleanup'
@@ -106,6 +107,8 @@ export type PersistedUIState = {
   showDotfilesByWorktree?: Record<string, boolean>
   /** Per-worktree notification mute. Missing entries inherit the default: not muted. */
   notificationsMutedByWorktree?: Record<string, boolean>
+  /** Expired entries keep only the last revision, so an offline client cannot restart a mute. */
+  threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
   filterRepoIds: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds
@@ -246,7 +249,7 @@ export type PersistedUIState = {
       manuallyUnreadTurnsByPaneKey?: Record<string, number>
     }
   >
-  /** User-hidden setup-guide sidebar entry; a reversible declutter pref (Help menu stays available), not completion. */
+  /** Legacy sidebar dismissal used to migrate browser milestone progress. */
   setupGuideSidebarDismissed?: boolean
   /** One-shot marker for the browser setup-guide milestone; profiles missing it are evaluated once in the renderer (completion needs runtime probes). */
   setupGuideBrowserMilestoneMigrated?: boolean

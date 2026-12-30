@@ -13,7 +13,7 @@ import {
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
@@ -39,6 +39,7 @@ export function MobileMcpAddSheet(props: {
   online: boolean
   banner?: ReactNode
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
   /** A server on the host now, added here or already there: its page opens. */
   onOpen: (server: PhoneMcpServer) => void
   /** Multiple servers added at once from a pasted config: return to the list with all of them. */
@@ -142,7 +143,7 @@ export function MobileMcpAddSheet(props: {
       })
       .catch((caught: unknown) => {
         if (open.current) {
-          setError(errorMessage(caught))
+          setError(toolChangeErrorText(caught))
         }
       })
       .finally(() => open.current && setAdding(null))
@@ -151,6 +152,7 @@ export function MobileMcpAddSheet(props: {
   if (page.kind === 'custom') {
     return (
       <MobileMcpCustomServerPage
+        onUnsavedChange={props.onUnsavedChange}
         client={props.client}
         hostName={props.hostName}
         taken={taken}

@@ -1,9 +1,12 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { use, useId, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
-import { nativeChatFindHits } from '../viewport/find/native-chat-find-query'
+import {
+  NativeChatFindFoldContext,
+  nativeChatFindHits
+} from '../viewport/find/native-chat-find-query'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 
 /** The automation's saved prompt: four lines, then Show all. Shown whole while Find matches it. */
@@ -21,7 +24,8 @@ export function NativeChatAutomationRunInstructions({
   showLess: string
 }): React.JSX.Element {
   const disclosure = useNativeChatDisclosure(`automation-run-instructions:${messageId}`, false)
-  const whole = disclosure.open || nativeChatFindHits(instructions, findQuery)
+  const whole =
+    disclosure.open || nativeChatFindHits(instructions, findQuery, use(NativeChatFindFoldContext))
   const clipRef = useRef<HTMLDivElement | null>(null)
   const clipId = useId()
   // Measured, since four lines of Markdown depend on the pane's width.

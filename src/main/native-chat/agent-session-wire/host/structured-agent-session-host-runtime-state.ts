@@ -101,15 +101,18 @@ export class StructuredAgentSessionHostRuntimeState {
     this.reconcileLeases = createRestartReconciler(leaseBase)
   }
 
-  hasDeliveryWork(sessionId: string): boolean {
-    return this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
+  private executing(sessionId: string): boolean {
+    return this.hasDeliveryWork(sessionId, 'execution')
   }
 
-  private executing(sessionId: string): boolean {
+  hasDeliveryWork(sessionId: string, scope?: 'execution'): boolean {
+    const delivery = this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
+    if (!scope || delivery) {
+      return delivery
+    }
     const session = this.sessions.get(sessionId)
     const child = session?.child
     return (
-      this.hasDeliveryWork(sessionId) ||
       this.acquireAborts.has(sessionId) ||
       this.hasPendingIngress(sessionId) ||
       (!!child &&
