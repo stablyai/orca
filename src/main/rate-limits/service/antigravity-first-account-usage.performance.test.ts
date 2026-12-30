@@ -24,6 +24,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+// PR #96528: every settings listing started agy again while the first saved account had no reading.
 it('starts agy once for the first saved account, not again on each listing', async () => {
   const { service } = harness()
   const rateLimits = new RateLimitService()
