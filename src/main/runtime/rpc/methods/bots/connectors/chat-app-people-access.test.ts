@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../../dispatcher'
 import { botShareCallerScopeOf } from '../../../server/pairing/device-principal'
@@ -13,8 +14,10 @@ const ALL_RPC_METHODS = await loadAllRpcMethods()
 const PEOPLE_CALLS: [method: string, params: unknown][] = [
   ['bots.discord.people', { guildId: '100000000000000001', query: '' }],
   ['bots.telegram.people', { telegramBotId: '7000000001', query: '' }],
+  ['bots.plugin.people', { botId: 'bot-1', accountId: 'acme.my-app/my-app//scout', query: '' }],
   ['bots.lark.people', { appId: 'cli_00000000000000aa', query: '' }],
-  ['bots.imessage.setup', { action: 'state' }]
+  ['bots.imessage.setup', { action: 'state' }],
+  ['bots.resultPlaces', { botId: 'bot-1' }]
 ]
 const card = { botId: 'bot-1', status: 'connected', address: 'maya@example.com', generation: 'g' }
 const host = { card: vi.fn(async () => card), manage: vi.fn(), setup: vi.fn() }
@@ -86,5 +89,20 @@ it('still refuses a teammate the people of the owner’s chat apps', async () =>
         error: { message: `Method '${method}' is not available to a shared agent's teammates` }
       })
     }
+  }
+})
+
+it('lists the private channels a bot is in to a person, never to an agent on the computer', async () => {
+  const list = async (caller: RpcCallerIdentity) => {
+    const request = { id: 'r', authToken: '', method: 'bots.resultPlaces', params: { botId: 'b' } }
+    const answer = await dispatcher.dispatch(request, { caller })
+    return answer.ok ? null : answer.error.message
+  }
+  const phone = { kind: 'paired-device', deviceId: 'device' } as const
+  for (const agent of [{ kind: 'local-cli' }, { ...phone, agent: true }] as const) {
+    expect(await list(agent)).toContain("Only the bot's owner can list")
+  }
+  for (const person of [{ kind: 'desktop' }, phone] as const) {
+    expect(await list(person)).toBe('bot_not_found')
   }
 })
