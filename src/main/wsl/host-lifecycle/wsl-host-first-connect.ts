@@ -68,14 +68,18 @@ export async function wslHostAddStoppedUnderRefusal(
   error: unknown,
   distro: string
 ): Promise<WslHostAddRefusal | null> {
-  const isCommand = (node: object): boolean => isSshCommandExitError(node) || isSshExecTimeout(node)
-  if (!sshFailureChain(error).some(isCommand)) {
+  const commands = sshFailureChain(error).filter(
+    (node) => isSshCommandExitError(node) || isSshExecTimeout(node)
+  )
+  if (commands.length === 0) {
     return null
   }
   const state = await confirmWslDistroRunsPastDeath(distro, performance.now(), {
     retryUnverifiable: true
   }).catch(() => 'unverifiable' as const)
-  if (state === 'running') {
+  // An unreadable list says less than an error with words of its own, so it only replaces a raw command.
+  const quotesCommand = commands.some((node) => errorMessage(error).includes(errorMessage(node)))
+  if (state === 'running' || (state === 'unverifiable' && !quotesCommand)) {
     return null
   }
   console.warn(`[wsl] Adding ${distro} failed (distro ${state}):`, errorMessage(error))
@@ -114,59 +118,12 @@ export async function connectForWslHostAdd(
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null
     void noteWslHostSetupError(distro, error, { adding: true, stillWanted })
-    const stoppedUnder = options.noBoot ? null : await wslHostAddStoppedUnderRefusal(error, distro)
+    const typed = typedConnectRefusal(error, distro)
+    const stoppedUnder =
+      typed || options.noBoot ? null : await wslHostAddStoppedUnderRefusal(error, distro)
     await abandonWslHostAdd(connector, distro)
-    const notStarted = wslHostAddNotStartedRefusal(error, distro)
-    if (notStarted) {
-      return notStarted
-    }
-    if (
-      error instanceof WslSetAsideRefusedError ||
-      error instanceof WslOrcadUnrecordedInstanceError
-    ) {
-      const { text, code, params } = error.coded
-      return {
-        ok: false,
-        kind: 'failed',
-        message: text,
-        errorCode: code,
-        errorParams: params,
-        failureReason: 'leftover_server',
-        ...failedStepOf(error),
-        ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
-      }
-    }
-    if (error instanceof WslOrcadLaunchDeferredError) {
-      return {
-        ok: false,
-        kind: 'deferred',
-        message: error.launch.reason,
-        ...failedStepOf(error),
-        ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
-      }
-    }
-    if (error instanceof WslDistroVersion1Error) {
-      return wslHostAddRefusal('unsupported-wsl1', 'wsl1', { distro: error.distro })
-    }
-    if (error instanceof WslDistroNotRegisteredError) {
-      return wslHostAddRefusal('unsupported-distro', 'notRegistered', { distro: error.distro })
-    }
-    const mirror = nodeDownloadBlockedMirror(error)
-    if (mirror) {
-      return {
-        ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
-        failureReason: 'node_download',
-        ...failedStepOf(error),
-        failureDetail: errorMessage(error)
-      }
-    }
-    if (sshFailureChain(error).some((node) => node instanceof RemoteInstallOutOfSpaceError)) {
-      return {
-        ...wslHostAddRefusal('failed', 'diskFull', { distro }),
-        failureReason: 'disk',
-        ...failedStepOf(error),
-        failureDetail: errorMessage(error)
-      }
+    if (typed) {
+      return typed
     }
     const kind = connectFailureKind(error)
     // An unreadable list says less than a distro that answered that it can't run Orca.
@@ -197,4 +154,61 @@ function connectFailureKind(error: unknown): WslHostAddRefusal['kind'] {
     error instanceof RemoteNodeRuntimeSelfTestError
     ? 'unsupported-distro'
     : 'failed'
+}
+
+/** A connect failure with a sentence of its own, whatever the distro does now. */
+function typedConnectRefusal(error: unknown, distro: string): WslHostAddRefusal | null {
+  const notStarted = wslHostAddNotStartedRefusal(error, distro)
+  if (notStarted) {
+    return notStarted
+  }
+  if (
+    error instanceof WslSetAsideRefusedError ||
+    error instanceof WslOrcadUnrecordedInstanceError
+  ) {
+    const { text, code, params } = error.coded
+    return {
+      ok: false,
+      kind: 'failed',
+      message: text,
+      errorCode: code,
+      errorParams: params,
+      failureReason: 'leftover_server',
+      ...failedStepOf(error),
+      ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
+    }
+  }
+  if (error instanceof WslOrcadLaunchDeferredError) {
+    return {
+      ok: false,
+      kind: 'deferred',
+      message: error.launch.reason,
+      ...failedStepOf(error),
+      ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
+    }
+  }
+  if (error instanceof WslDistroVersion1Error) {
+    return wslHostAddRefusal('unsupported-wsl1', 'wsl1', { distro: error.distro })
+  }
+  if (error instanceof WslDistroNotRegisteredError) {
+    return wslHostAddRefusal('unsupported-distro', 'notRegistered', { distro: error.distro })
+  }
+  const mirror = nodeDownloadBlockedMirror(error)
+  if (mirror) {
+    return {
+      ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
+      failureReason: 'node_download',
+      ...failedStepOf(error),
+      failureDetail: errorMessage(error)
+    }
+  }
+  if (sshFailureChain(error).some((node) => node instanceof RemoteInstallOutOfSpaceError)) {
+    return {
+      ...wslHostAddRefusal('failed', 'diskFull', { distro }),
+      failureReason: 'disk',
+      ...failedStepOf(error),
+      failureDetail: errorMessage(error)
+    }
+  }
+  return null
 }
