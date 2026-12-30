@@ -11,6 +11,7 @@ import { HiddenOutputRestoreQueue } from './hidden-output-restore-queue'
 import { HiddenOutputRestoreBudget } from './hidden-output-restore-budget'
 import { RestoreFloodCooldown } from './restore-flood-cooldown'
 import { RestoredSnapshotBaseline } from './restored-snapshot-baseline'
+import { noteOutputLostAgain } from './hidden-output-flood-repaint'
 import { HiddenDropEpisodes } from './hidden-drop-episodes'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
@@ -63,6 +64,7 @@ type HiddenOutputRestoreDemandSession = HiddenOutputRestorePtyResetSession &
     | 'transportStreamGeneration'
     | 'revokeHiddenGraphicsAfterGap'
     | 'legacyRelayBridgePtyId'
+    | 'hiddenRestoreBudget'
   >
 
 export function bindHiddenOutputRestoreDemand(session: HiddenOutputRestoreDemandSession): void {
@@ -74,6 +76,7 @@ export function bindHiddenOutputRestoreDemand(session: HiddenOutputRestoreDemand
     if (session.hiddenRestore.ptyId !== null && session.hiddenRestore.ptyId !== ptyId) {
       session.clearHiddenOutputRestoreState()
     }
+    noteOutputLostAgain(session)
     session.hiddenRestore.owe(ptyId)
     if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
       session.requestHiddenOutputRestoreIfNeeded()

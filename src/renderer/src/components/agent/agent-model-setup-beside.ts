@@ -59,7 +59,9 @@ export function usePointerHeadedToSetup(
       }
       settle.current = setTimeout(() => {
         left.current = null
-        row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+        row.dispatchEvent(
+          new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y })
+        )
       }, 80)
       return true
     }

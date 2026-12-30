@@ -49,11 +49,21 @@ export class BrowserPageDownloads {
   /** A page's download events, for the devices streaming a page no window here shows. */
   watch(
     browserPageId: string,
-    listener: (event: BrowserScreencastDownloadResult) => void
+    listener: (event: BrowserScreencastDownloadResult) => void,
+    resume?: { key: string; finish: (download: BrowserDownloadFinishedEvent) => void }
   ): () => void {
     const viewerId = ++this.lastViewerId
     const forward = (event: BrowserScreencastDownloadResult, through = this.lastViewerId) => {
       if (viewerId <= through) {
+        if (resume) {
+          const download = this.downloadsById.get(event.download.downloadId)
+          if (download && event.type === 'downloadRequested') {
+            download.waitingViewers ??= new Map()
+            download.waitingViewers.set(resume.key, resume.finish)
+          } else {
+            download?.waitingViewers?.delete(resume.key)
+          }
+        }
         listener(event)
       }
     }
@@ -192,7 +202,14 @@ export class BrowserPageDownloads {
       return
     }
     this.tellViewers(browserTabId, { type: 'downloadFinished', download: payload })
-    const owner = this.downloadsById.get(payload.downloadId)?.deferredRendererId
+    // Only viewers missing the finish remain. A closed page must never replay to its replacement.
+    const download = this.downloadsById.get(payload.downloadId)
+    if (download?.waitingViewers && download.lastViewerId === undefined) {
+      for (const finish of download.waitingViewers.values()) {
+        finish(payload)
+      }
+    }
+    const owner = download?.deferredRendererId
     this.host.rendererForPage(browserTabId, owner)?.send('browser:download-finished', payload)
   }
 
