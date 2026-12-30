@@ -118,24 +118,24 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
   ) {
     super();
 
-    // Setup and initialize services
+    // Setup and initialize services (Orca: construct core services directly so Bun AOT optimizes them without DI decorators).
     this._instantiationService = new InstantiationService();
     this.optionsService = this._register(new OptionsService(options));
     this._instantiationService.setService(IOptionsService, this.optionsService);
-    this._logService = this._register(this._instantiationService.createInstance(LogService));
+    this._logService = this._register(new LogService(this.optionsService));
     this._instantiationService.setService(ILogService, this._logService);
-    this._bufferService = this._register(this._instantiationService.createInstance(BufferService));
+    this._bufferService = this._register(new BufferService(this.optionsService, this._logService));
     this._instantiationService.setService(IBufferService, this._bufferService);
-    this.coreService = this._register(this._instantiationService.createInstance(CoreService));
+    this.coreService = this._register(new CoreService(this._bufferService, this._logService, this.optionsService));
     this._instantiationService.setService(ICoreService, this.coreService);
-    this.mouseStateService = this._register(this._instantiationService.createInstance(MouseStateService));
+    this.mouseStateService = this._register(new MouseStateService());
     this._instantiationService.setService(IMouseStateService, this.mouseStateService);
-    this.unicodeService = this._register(this._instantiationService.createInstance(UnicodeService));
+    this.unicodeService = this._register(new UnicodeService());
     this.unicodeService.register(new UnicodeV6());
     this._instantiationService.setService(IUnicodeService, this.unicodeService);
-    this._charsetService = this._instantiationService.createInstance(CharsetService);
+    this._charsetService = new CharsetService();
     this._instantiationService.setService(ICharsetService, this._charsetService);
-    this._oscLinkService = this._instantiationService.createInstance(OscLinkService);
+    this._oscLinkService = new OscLinkService(this._bufferService);
     this._instantiationService.setService(IOscLinkService, this._oscLinkService);
 
 

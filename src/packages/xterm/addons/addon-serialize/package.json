@@ -6,6 +6,16 @@
   "main": "lib/addon-serialize.js",
   "module": "lib/addon-serialize.mjs",
   "types": "typings/addon-serialize.d.ts",
+  "exports": {
+    ".": {
+      "types": "./typings/addon-serialize.d.ts",
+      "orca-source": "./lib/addon-serialize.mjs",
+      "import": "./lib/addon-serialize.mjs",
+      "require": "./lib/addon-serialize.js",
+      "default": "./lib/addon-serialize.js"
+    },
+    "./package.json": "./package.json"
+  },
   "peerDependencies": {
     "@xterm/xterm": "workspace:*"
   }

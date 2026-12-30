@@ -50,32 +50,51 @@ export const DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
 // Shared empty backing and canonical empty cell content (width = 1, codepoint = 0, fg = 0, bg = 0).
 const EMPTY_LINE_DATA = new Uint32Array(0);
 const DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << Content.WIDTH_SHIFT;
-// Orca: index from the first entry so a single mark near the right margin doesn't allocate a whole row.
+// Orca: non-negative offsets from `_start` avoid negative array keys and `delete` shape transitions in Bun AOT.
 class SparseCells<T> {
-  private readonly _values: T[] = [];
+  private _start: number;
+  private readonly _values: (T | undefined)[] = [];
 
-  constructor(private readonly _start: number) {}
+  constructor(start: number) {
+    this._start = start;
+  }
 
   public get(col: number): T {
-    return this._values[col - this._start];
+    const offset = col - this._start;
+    return (offset >= 0 ? this._values[offset] : undefined) as T;
   }
 
   public set(col: number, value: T): void {
-    this._values[col - this._start] = value;
+    const offset = col - this._start;
+    if (offset >= 0) {
+      this._values[offset] = value;
+      return;
+    }
+    // Expand leftward geometrically so reverse-order writes (e.g. shrink reflow) stay amortized O(1).
+    const target = col > 0 ? Math.max(0, col - this._values.length) : col;
+    const shift = this._start - target;
+    for (let i = this._values.length - 1; i >= 0; i--) {
+      this._values[i + shift] = this._values[i];
+      this._values[i] = undefined;
+    }
+    this._start = target;
+    this._values[col - target] = value;
   }
 
   public trim(cols: number): this | undefined {
-    // Writes left of the first entry have negative offsets, outside the array's length.
-    let retained = false;
-    for (const key of Object.keys(this._values)) {
-      const offset = Number(key);
-      if (this._start + offset >= cols) {
-        delete this._values[offset];
-      } else {
-        retained = true;
+    const limit = cols - this._start;
+    if (limit <= 0) {
+      return undefined;
+    }
+    if (this._values.length > limit) {
+      this._values.length = limit;
+    }
+    for (let i = 0; i < this._values.length; i++) {
+      if (this._values[i] !== undefined) {
+        return this;
       }
     }
-    return retained ? this : undefined;
+    return undefined;
   }
 }
 

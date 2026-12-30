@@ -87,16 +87,27 @@ function charsetTable(charset: ICharset | undefined): Uint16Array | null {
   return table;
 }
 
+const DEC_SPECIAL_CHARSET = CHARSETS['0'];
+
 /** Width per BMP codepoint, shared by every terminal; 255 until first use. */
-const $widthsByVersion = new Map<string, Uint8Array>();
+let $widthsV6: Uint8Array | undefined;
+let $widthsV11: Uint8Array | undefined;
+let $widthsV11Zwj: Uint8Array | undefined;
+
+function allocWidths(): Uint8Array {
+  const widths = new Uint8Array(0x10000);
+  widths.fill(255);
+  return widths;
+}
 
 function widthsForVersion(version: string): Uint8Array {
-  let widths = $widthsByVersion.get(version);
-  if (!widths) {
-    widths = new Uint8Array(0x10000).fill(255);
-    $widthsByVersion.set(version, widths);
+  if (version === '11') {
+    return ($widthsV11 ??= allocWidths());
   }
-  return widths;
+  if (version === 'orca-11-zwj') {
+    return ($widthsV11Zwj ??= allocWidths());
+  }
+  return ($widthsV6 ??= allocWidths());
 }
 
 /** Handles plain text and common sequences in one loop; xterm's own path makes several calls per character. */
@@ -284,7 +295,7 @@ export class GroundRun {
             clearSplitCell(cells, x, fg, bg);
           }
         }
-        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? CHARSETS['0'] : DEFAULT_CHARSET);
+        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? DEC_SPECIAL_CHARSET : DEFAULT_CHARSET);
         table = charsetTable(this._charsetService.charset);
         i += 3;
         segment = i;

@@ -3797,7 +3797,7 @@ class DirtyRowTracker implements IDirtyRowTracker {
   public end!: number;
 
   constructor(
-    @IBufferService private readonly _bufferService: IBufferService
+    private readonly _bufferService: IBufferService
   ) {
     this.clearRange();
   }

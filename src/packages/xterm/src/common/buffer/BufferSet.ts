@@ -14,9 +14,9 @@ import { Emitter } from '../Event';
  * provides also utilities for working with them.
  */
 export class BufferSet extends Disposable implements IBufferSet {
-  private _normal!: Buffer;
-  private _alt!: Buffer;
-  private _activeBuffer!: Buffer;
+  private _normal: Buffer;
+  private _alt: Buffer;
+  private _activeBuffer: Buffer;
   private readonly _normalBuffer = this._register(new MutableDisposable<Buffer>());
   private readonly _altBuffer = this._register(new MutableDisposable<Buffer>());
 
@@ -32,7 +32,14 @@ export class BufferSet extends Disposable implements IBufferSet {
     private readonly _logService: ILogService
   ) {
     super();
-    this.reset();
+    // Orca: initialize buffers directly in constructor so Bun AOT proves they are never undefined.
+    this._normal = new Buffer(true, this._optionsService, this._bufferService, this._logService);
+    this._normalBuffer.value = this._normal;
+    this._normal.fillViewportRows();
+    this._alt = new Buffer(false, this._optionsService, this._bufferService, this._logService);
+    this._altBuffer.value = this._alt;
+    this._activeBuffer = this._normal;
+    this.setupTabStops();
     this._register(this._optionsService.onSpecificOptionChange('scrollback', () => this.resize(this._bufferService.cols, this._bufferService.rows)));
     this._register(this._optionsService.onSpecificOptionChange('tabStopWidth', () => this.setupTabStops()));
   }

@@ -38,7 +38,7 @@ export class LogService extends Disposable implements ILogService {
   public get logLevel(): LogLevelEnum { return this._logLevel; }
 
   constructor(
-    @IOptionsService private readonly _optionsService: IOptionsService
+    private readonly _optionsService: IOptionsService
   ) {
     super();
     this._updateLogLevel();

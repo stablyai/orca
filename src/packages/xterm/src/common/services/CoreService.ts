@@ -8,11 +8,12 @@ import { IDecPrivateModes, IKittyKeyboardState, IModes } from '../Types';
 import { IBufferService, ICoreService, ILogService, IOptionsService } from './Services';
 import { Emitter } from '../Event';
 
-const DEFAULT_MODES: IModes = Object.freeze({
+// Orca: explicit literal factories instead of structuredClone so Bun AOT preserves mode object shapes.
+const createDefaultModes = (): IModes => ({
   insertMode: false
 });
 
-const DEFAULT_DEC_PRIVATE_MODES: IDecPrivateModes = Object.freeze({
+const createDefaultDecPrivateModes = (): IDecPrivateModes => ({
   applicationCursorKeys: false,
   applicationKeypad: false,
   bracketedPasteMode: false,
@@ -54,20 +55,20 @@ export class CoreService extends Disposable implements ICoreService {
   public readonly onRequestScrollToBottom = this._onRequestScrollToBottom.event;
 
   constructor(
-    @IBufferService private readonly _bufferService: IBufferService,
-    @ILogService private readonly _logService: ILogService,
-    @IOptionsService private readonly _optionsService: IOptionsService
+    private readonly _bufferService: IBufferService,
+    private readonly _logService: ILogService,
+    private readonly _optionsService: IOptionsService
   ) {
     super();
     this.isCursorInitialized = _optionsService.rawOptions.showCursorImmediately ?? false;
-    this.modes = structuredClone(DEFAULT_MODES);
-    this.decPrivateModes = structuredClone(DEFAULT_DEC_PRIVATE_MODES);
+    this.modes = createDefaultModes();
+    this.decPrivateModes = createDefaultDecPrivateModes();
     this.kittyKeyboard = DEFAULT_KITTY_KEYBOARD_STATE();
   }
 
   public reset(): void {
-    this.modes = structuredClone(DEFAULT_MODES);
-    this.decPrivateModes = structuredClone(DEFAULT_DEC_PRIVATE_MODES);
+    this.modes = createDefaultModes();
+    this.decPrivateModes = createDefaultDecPrivateModes();
     this.kittyKeyboard = DEFAULT_KITTY_KEYBOARD_STATE();
   }
 

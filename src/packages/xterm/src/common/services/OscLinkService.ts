@@ -28,7 +28,7 @@ export class OscLinkService implements IOscLinkService {
   private _dataByLinkId: Map<number, IOscLinkEntry> = new Map();
 
   constructor(
-    @IBufferService private readonly _bufferService: IBufferService
+    private readonly _bufferService: IBufferService
   ) {
   }
 
@@ -72,7 +72,12 @@ export class OscLinkService implements IOscLinkService {
     if (!entry) {
       return;
     }
-    if (entry.lines[entry.lines.length - 1]?.line !== y && entry.lines.every(e => e.line !== y)) {
+    if (entry.lines[entry.lines.length - 1]?.line !== y) {
+      for (let i = 0; i < entry.lines.length - 1; i++) {
+        if (entry.lines[i].line === y) {
+          return;
+        }
+      }
       const marker = this._bufferService.buffer.addMarker(y, true);
       entry.lines.push(marker);
       marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
