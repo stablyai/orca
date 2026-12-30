@@ -767,7 +767,7 @@
 13 src/main/orcad/credentials/orcad-secret-key-resolution.ts # one-shot orcad startup: adopts the pre-machine-id key record once
 2 src/main/orcad/credentials/orcad-secret-store-startup.ts
 3 src/main/orcad/credentials/orcad-secret-store.ts
-3 src/main/orcad/daemon/orcad-daemon-supervision.ts
+2 src/main/orcad/daemon/orcad-daemon-supervision.ts
 7 src/main/orcad/diagnostics/orcad-health.ts
 1 src/main/orcad/diagnostics/orcad-observability.ts
 2 src/main/orcad/host-lifecycle/idle-exit/orcad-idle-stop-record.ts

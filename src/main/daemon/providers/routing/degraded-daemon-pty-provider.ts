@@ -30,6 +30,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
   private legacy: DaemonPtyAdapter[]
   /** Runs terminals in this process, so they die with it. */
   readonly fallback: IPtyProvider
+  readonly initiallyDaemonBacked: boolean
   private sessionProviders = new Map<string, IPtyProvider>()
   private freshSpawns: DegradedDaemonFreshSpawnRouter
   private ownerRecovery: DegradedDaemonOwnerRecovery
@@ -42,6 +43,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     legacy: DaemonPtyAdapter[]
     onLegacyRetainedForChats?: (adapter: DaemonPtyAdapter) => void
     fallback: IPtyProvider
+    initiallyDaemonBacked?: boolean
     probeCurrentDaemonSpawn?: () => Promise<DaemonSpawnProbeVerdict>
     historyPath?: string
     /** Set when the current daemon failed to start; it owns nothing here until its spawn probe succeeds. */
@@ -51,6 +53,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     this.current = opts.current
     this.legacy = opts.legacy.slice()
     this.fallback = opts.fallback
+    this.initiallyDaemonBacked = opts.initiallyDaemonBacked === true
     this.freshSpawns = new DegradedDaemonFreshSpawnRouter(opts, this.sessionProviders)
     this.ownerRecovery = new DegradedDaemonOwnerRecovery(
       this.allProviders(),
@@ -118,7 +121,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
 
   async probePtyLiveness(id: string): Promise<boolean | null> {
     const mapped = this.sessionProviders.get(id)
-    if (mapped && (mapped.hasPty?.(id) ?? true)) {
+    if ((mapped && (mapped.hasPty?.(id) ?? true)) || this.fallback.hasPty?.(id)) {
       return true
     }
     const alive = await this.ownerRecovery.probe(id)

@@ -94,6 +94,8 @@ export type DaemonSpawnerOptions = {
 }
 
 export type DaemonLaunchPolicy = {
+  /** Background reconnection can only acquire an existing endpoint. */
+  adoptOnly?: () => boolean
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
@@ -147,6 +149,7 @@ export type CleanupDaemonForProtocolOptions = {
 }
 
 export type ReplacementPreflightOptions = {
+  adoptOnly?: boolean
   runtimeDir: string
   socketPath: string
   tokenPath: string

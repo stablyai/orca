@@ -282,11 +282,13 @@ orca-ide serve --pairing-address 100.64.1.20
 
 ### Keep work on a slow terminal daemon
 
-By default, if the terminal daemon stops answering during startup, `orca serve` can replace it after retries. This ends any terminals and chat agents it still runs.
+By default, if the terminal daemon stops answering during startup, `orca serve` can replace it after retries. Replacement disconnects Orca from the daemon's terminals and chat agents. Some processes may keep running on the host even though Orca can no longer reach them.
 
 To keep that work when the server is under load, set `ORCA_SERVE_PRESERVE_DAEMON_WORK=1` in the environment that starts `orca serve` or in its service unit. Like the desktop app, the server then keeps a silent daemon if it finds running work or can't rule it out. It can still replace an idle daemon or one whose endpoint is gone.
 
-A hung daemon can leave terminals unavailable indefinitely with this setting. To restore automatic replacement, unset the variable and restart the server. This can end any work still on the hung daemon.
+The whole server is unavailable during its two startup attempts. Without `--supervise`, if it still can't connect to the daemon it kept, the server starts accepting connections and retries the daemon in the background. When the daemon answers again, its terminals become reachable without another server restart. Terminals opened in the meantime keep running in the server process and remain usable after reconnection. They end when that server process exits.
+
+With `--supervise`, if both connection attempts fail, the server exits and the supervisor retries startup. Use this mode to avoid opening temporary terminals while the daemon is silent. If the daemon never answers, its work stays unreachable. To allow automatic replacement again, unset the variable and restart the server.
 
 ### Use the GPU on a Linux server
 

@@ -327,7 +327,8 @@ export function releaseDaemonRetirementFence(): void {
 
 /** The current daemon's client when it can relay chat agents. */
 export function getProviderRelayHostClient(): DaemonClient | null {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
+  return adapter &&
+    (!(adapter instanceof DegradedDaemonPtyProvider) || adapter.initiallyDaemonBacked)
     ? getCurrentDaemonAdapter(adapter).getProviderRelayClient()
     : null
 }

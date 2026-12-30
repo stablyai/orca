@@ -29,6 +29,7 @@ export class DegradedDaemonFreshSpawnRouter {
     opts: {
       current: DaemonPtyAdapter
       fallback: IPtyProvider
+      initiallyDaemonBacked?: boolean
       probeCurrentDaemonSpawn?: () => Promise<DaemonSpawnProbeVerdict>
       historyPath?: string
     },
@@ -38,7 +39,7 @@ export class DegradedDaemonFreshSpawnRouter {
     this.fallback = opts.fallback
     this.probeCurrent = opts.probeCurrentDaemonSpawn ?? null
     this.historyPath = opts.historyPath
-    this.target = opts.fallback
+    this.target = opts.initiallyDaemonBacked ? opts.current : opts.fallback
   }
 
   get routesToFallback(): true | undefined {
@@ -101,7 +102,10 @@ export class DegradedDaemonFreshSpawnRouter {
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     const mapped = opts.sessionId ? this.sessionProviders.get(opts.sessionId) : undefined
-    const target = mapped ?? this.target
+    // An in-flight local spawn can publish its id after the reconnect inventory was read.
+    const target =
+      mapped ??
+      (opts.sessionId && this.fallback.hasPty?.(opts.sessionId) ? this.fallback : this.target)
     const result = await target.spawn(opts)
     if (!result.exitedBeforeSpawnReply) {
       this.sessionProviders.set(result.id, target)

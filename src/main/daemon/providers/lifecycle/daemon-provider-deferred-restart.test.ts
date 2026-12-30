@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import * as localRuntime from '../../../providers/local-pty/local-pty-runtime-spawn'
 import * as inProcessSessions from '../../../providers/pty/kill-all'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -545,6 +546,97 @@ async function serveDaemon(
   servers.push(server)
   await server.start()
 }
+
+it('reconnects a kept daemon without losing the terminal opened while it was silent', async () => {
+  const { startOrcadDaemon, stopOrcadDaemon } =
+    await import('../../../orcad/daemon/orcad-daemon-supervision')
+  const dir = getDaemonRuntimeDir()
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  const client = new DaemonClient({
+    socketPath: getDaemonSocketPath(dir),
+    tokenPath: getDaemonTokenPath(dir)
+  })
+  const size = { cols: 80, rows: 24 }
+  // Exercise the local provider without depending on the test runner's native PTY or login shell.
+  const shell = createRecordingMockSubprocess()
+  using _spawn = vi
+    .spyOn(localRuntime, 'loadLocalPtyRuntimeSpawn')
+    .mockResolvedValue(({ shellPath }) => ({
+      shellPath,
+      process: {
+        ...size,
+        pid: shell.pid,
+        process: shellPath,
+        handleFlowControl: false,
+        onData(listener) {
+          shell.onData(listener)
+          return { dispose() {} }
+        },
+        onExit(listener) {
+          shell.onExit((exitCode) => listener({ exitCode }))
+          return { dispose() {} }
+        },
+        write: (data) => shell.write(data.toString()),
+        resize() {},
+        clear() {},
+        pause() {},
+        resume() {},
+        kill: () => shell.kill()
+      }
+    }))
+  using silent = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockReturnValue(async () => {
+    throw new DaemonEndpointOwnershipError('The running daemon did not answer')
+  })
+  vi.stubEnv('ORCA_SERVE_PRESERVE_DAEMON_WORK', '1')
+  try {
+    await serveDaemon(servers, PROTOCOL_VERSION, 'kept')
+    await client.ensureConnected()
+    await client.request('createOrAttach', { ...size, sessionId: 'kept-terminal' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await expect(startOrcadDaemon()).resolves.toMatchObject({ state: 'unavailable' })
+    const local = await getLocalPtyProvider().spawn({ ...size, cwd: dir })
+    expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(false)
+    expect(getLocalPtyProvider().getPtyAvailability?.(local.id)).toBe(true)
+    silent.mockRestore()
+    await vi.advanceTimersByTimeAsync(5_000)
+    vi.useRealTimers()
+    await vi.waitFor(() =>
+      expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(true)
+    )
+    const provider = getLocalPtyProvider()
+    await expect(
+      provider.spawn({ ...size, sessionId: 'kept-terminal', attachOnly: true })
+    ).resolves.toMatchObject({ isReattach: true })
+    expect(provider.getPtyAvailability?.(local.id)).toBe(true)
+    await provider.attach(local.id)
+    await expect(
+      provider.spawn({ ...size, sessionId: local.id, attachOnly: true })
+    ).resolves.toMatchObject({ isReattach: true, incarnationId: local.incarnationId })
+    expect(provider.write(local.id, '\r')).toBe(true)
+    expect(shell.writes).toContain('\r')
+    await provider.spawn({ ...size, sessionId: 'after-reconnect', isNewSession: true })
+    await expect(client.request('listSessions', undefined)).resolves.toMatchObject({
+      sessions: expect.arrayContaining([
+        expect.objectContaining({ sessionId: 'after-reconnect', isAlive: true })
+      ])
+    })
+    await expect(provider.listProcesses()).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: local.id }),
+        expect.objectContaining({ id: 'kept-terminal' })
+      ])
+    )
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    shell.kill()
+    await stopOrcadDaemon()
+    client.disconnect()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
 
 it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
   const fallback = getLocalPtyProvider()

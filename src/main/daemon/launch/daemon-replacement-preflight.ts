@@ -155,7 +155,7 @@ export async function prepareDaemonReplacement(
     }
     options.onIncumbentReplaced?.(adoptionIdentity, { unprovenLiveOwner: true })
   }
-  if (!mayReplace() && adoptionIdentity) {
+  if (options.adoptOnly || (!mayReplace() && adoptionIdentity)) {
     return reprobeOwner()
   }
   let health = await probeHealth()

@@ -11,13 +11,13 @@ export function listProviderSessionIds(
     .map(([id]) => id)
 }
 
-/** Refuse fallback attach: its resolving no-op would report success for a blank daemon stream. */
+/** A local attach succeeds even for an unknown id; require a live local PTY first. */
 export async function attachDaemonOwnedSession(
   owner: IPtyProvider,
   fallback: IPtyProvider,
   sessionId: string
 ): ReturnType<IPtyProvider['attach']> {
-  if (owner === fallback) {
+  if (owner === fallback && !fallback.hasPty?.(sessionId)) {
     throw new SessionNotFoundError(sessionId)
   }
   return await owner.attach(sessionId)
