@@ -37,5 +37,5 @@ export type PluginServiceOptions = {
   appearance?: PluginAppearanceService
   /** What `editor.readTypography` answers; absent where no profile settings are loaded. */
   editorTypography?: PluginEditorTypographySource
-  google?: PluginGoogleHostService | null
+  google?: PluginGoogleHostService | null | (() => Promise<PluginGoogleHostService>)
 }

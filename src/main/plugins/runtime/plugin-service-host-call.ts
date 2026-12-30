@@ -184,7 +184,10 @@ export type PluginServiceHostCall = (
 
 /** PluginService's one host-call entry: authenticate the request, then bind policy per call. */
 export function createPluginServiceHostCall(
-  policy: (pluginKey: string, caller: PluginHostCaller | undefined) => PluginHostCallPolicy
+  policy: (
+    pluginKey: string,
+    caller: PluginHostCaller | undefined
+  ) => PluginHostCallPolicy | Promise<PluginHostCallPolicy>
 ): PluginServiceHostCall {
   return async (pluginKey, method, params, surface, caller) => {
     const runtime = await loadPluginHostCallRuntime()
