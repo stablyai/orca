@@ -16,14 +16,14 @@ type Arguments =
 
 export const browserCommandArguments = {
   browserSnapshot: 'data',
-  browserClick: 'host',
+  browserClick: 'data',
   browserGoto: 'caller',
   browserFill: 'data',
   browserType: 'data',
   browserSelect: 'data',
   browserScroll: 'data',
-  browserBack: 'host',
-  browserReload: 'host',
+  browserBack: 'data',
+  browserReload: 'data',
   browserZoom: 'data',
   browserSiteDisplay: 'data',
   browserSetSiteColorScheme: 'data',
@@ -39,13 +39,13 @@ export const browserCommandArguments = {
   browserScreenshot: 'data',
   browserScreencast: 'stream',
   browserEval: 'signal',
-  browserTabList: 'host',
+  browserTabList: 'data',
   browserOwnListTabs: 'host',
   browserProceedCertificate: 'admit',
-  browserTabShow: 'host',
-  browserTabCurrent: 'host',
-  browserTabAnnotations: 'host',
-  browserTabSwitch: 'host',
+  browserTabShow: 'data',
+  browserTabCurrent: 'data',
+  browserTabAnnotations: 'data',
+  browserTabSwitch: 'data',
   browserHover: 'data',
   browserDrag: 'data',
   browserUpload: 'data',
@@ -70,7 +70,7 @@ export const browserCommandArguments = {
   browserConsoleLog: 'data',
   browserNetworkLog: 'data',
   browserDblclick: 'data',
-  browserForward: 'host',
+  browserForward: 'data',
   browserScrollIntoView: 'data',
   browserGet: 'data',
   browserIs: 'data',
@@ -127,7 +127,7 @@ export const browserCommandArguments = {
   browserProfileClearGoogleCookies: 'host',
   browserProfileClearDefaultCookies: 'host',
   browserProfileClearCookies: 'host',
-  browserTabClose: 'host'
+  browserTabClose: 'data'
 } satisfies Record<BrowserCommandName, Arguments>
 
 export function isBrowserCommandName(name: unknown): name is BrowserCommandName {
