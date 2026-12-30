@@ -166,14 +166,18 @@ export class ThreadsPart implements Threads {
     if (this.waiting.has(pane)) {
       return
     }
-    const timer = setTimeout(() => {
-      this.waiting.delete(pane)
-      const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
-      if (row) {
-        this.agentRowChanged(row)
-      }
-      // A timer can fire a little before the clock says so.
-    }, SNOOZE_NEWS_STANDS_MS + 50)
+    const oldest = Math.min(...(this.news.get(pane)?.values() ?? []), Date.now())
+    const timer = setTimeout(
+      () => {
+        this.waiting.delete(pane)
+        const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
+        if (row) {
+          this.agentRowChanged(row)
+        }
+        // A timer can fire a little before the clock says so.
+      },
+      oldest + SNOOZE_NEWS_STANDS_MS + 50 - Date.now()
+    )
     timer.unref()
     this.waiting.set(pane, timer)
   }
