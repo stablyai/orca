@@ -29,7 +29,7 @@ export async function readWslDistroOrcadPublicKey(
   transport: OrcadHostTransport,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const key = (await execCommand(transport, READ_PUBLIC_KEY, { signal })).trim()
+  const key = (await execCommand(transport, READ_PUBLIC_KEY, { signal, readOnly: true })).trim()
   return /^[A-Za-z0-9+/]+={0,2}$/.test(key) ? key : null
 }
 
