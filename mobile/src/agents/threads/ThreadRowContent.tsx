@@ -116,7 +116,7 @@ export function ThreadRowContent(props: {
               </Text>
             ) : null}
             {host ? (
-              <Text style={styles.meta} numberOfLines={1}>
+              <Text style={[styles.meta, styles.host]} numberOfLines={1}>
                 {under ? ` · ${host}` : host}
               </Text>
             ) : null}
@@ -159,7 +159,15 @@ function WorkersToggle(props: { row: AgentListRow; open: boolean; onToggle: () =
 const WORKERS_HIT_SLOP = { top: 14, bottom: 13, left: 12, right: 6 } as const
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  text: { flex: 1, minWidth: 0, paddingVertical: 10, paddingRight: spacing.lg, gap: 3 },
+  text: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingRight: spacing.lg,
+    gap: 3
+  },
   slim: {
     flex: 1,
     minWidth: 0,
@@ -176,6 +184,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   project: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   where: { flex: 1, minWidth: 0, flexDirection: 'row' },
   meta: { ...type.meta, flexShrink: 1, minWidth: 0, color: colors.textMuted },
+  // A long workspace or request gives way first.
+  host: { flexShrink: 0, maxWidth: '60%' },
   title: {
     ...type.rowTitle,
     flex: 1,

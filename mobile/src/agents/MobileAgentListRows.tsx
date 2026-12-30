@@ -165,13 +165,15 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   // A last-seen row draws no state of its own.
   const mark = threadPlace && row.stale && placeMark === 'woke' ? null : placeMark
   const spokenState =
-    row.dotState === 'monitoring' ||
-    slot === 'working' ||
-    (threadPlace && row.place === 'open' && row.dotState === 'unverifiable')
-      ? agentStateLabel(row.dotState, t)
-      : needsYou
-        ? needsYouWord
-        : (slotWord?.text ?? stateWord)
+    threadPlace && row.stale
+      ? ''
+      : row.dotState === 'monitoring' ||
+          slot === 'working' ||
+          (threadPlace && row.place === 'open' && row.dotState === 'unverifiable')
+        ? agentStateLabel(row.dotState, t)
+        : needsYou
+          ? needsYouWord
+          : (slotWord?.text ?? stateWord)
   const place = [
     threadPlace && !threadPlace.headed ? (row.entry.bot?.name ?? threadPlace.project.name) : null,
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
@@ -367,7 +369,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                   ? spokenPullRequest(row.entry.pullRequest, t)
                   : null,
                 (mark ? spokenThreadMark(mark, until, t) : spokenState) || null,
-                preview || null,
+                preview === spokenTitle ? null : preview || null,
                 place,
                 age,
                 workersAction ? workersLabel : null

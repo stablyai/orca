@@ -35,7 +35,12 @@ export function ThreadRowCorner(props: {
   const at = slot === 'working' ? agentRowWorkingSince(row) : agentRowShownAt(row)
   const age = useAgentAge(until ? 0 : at)
   return (
-    <View style={styles.corner}>
+    <View
+      style={styles.corner}
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       {mark?.glyph}
       {mark?.word ? (
         <Text style={[styles.word, { color: mark.word.color }]} numberOfLines={1}>
@@ -100,7 +105,7 @@ function useThreadMark({
       return row.dotState === 'unconfirmed' || row.dotState === 'unverifiable'
         ? {
             glyph: <AgentSpinner status="unconfirmed" />,
-            word: { text: agentStateLabel(row.dotState, t), color: colors.statusAmber }
+            word: { text: agentStateLabel(row.dotState, t), color: colors.statusAmberText }
           }
         : null
   }
