@@ -134,6 +134,7 @@ export type PtyIpcSession = {
     code: number
     incarnationId?: string
     hostLost?: true
+    hostStopping?: true
   }) => void
   sendPtySpawnedToRenderer: (id: string) => void
   requestSerializedBuffer: (

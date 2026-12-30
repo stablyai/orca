@@ -142,6 +142,12 @@ import {
   UsageCredentialSessionCookieParams
 } from './accounts/usage-credentials-params'
 import {
+  AcpRegistryInstallParams,
+  AcpRegistryListParams,
+  AcpRegistryProbeParams,
+  AcpRegistryRemoveRuntimeParams
+} from './acp-registry/acp-registry-params'
+import {
   AgentActivityMarkParams,
   AgentActivityMarksParams
 } from './agent-activity/agent-activity-marks-params'
@@ -233,6 +239,8 @@ import {
   BotLinearMembers,
   BotLinearWorkspace,
   BotLinkedAccount,
+  BotPluginDisconnect,
+  BotResultPlacesAsk,
   BotSlackBot,
   BotSlackGrant,
   BotSlackMembers,
@@ -331,7 +339,11 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
-import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
+import {
+  BotTeamSharesAdd,
+  BotTeamSharesRemove,
+  BotTeamSharesResend
+} from './bots-team-shares-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -442,6 +454,11 @@ import {
   ScreencastUnsubscribe
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
+import {
+  ChatMoveDiscardParams,
+  ChatMovePackParams,
+  ChatMoveReadParams
+} from './chat-move/chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
@@ -817,6 +834,7 @@ import {
   NotificationPushCoverageParams,
   NotificationRegisterPushParams,
   NotificationReportDesktopPresenceParams,
+  NotificationSetThreadSnoozeParams,
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications/notifications-params'
@@ -1237,6 +1255,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
+import { ThreadsListParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -1403,6 +1422,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
+  'acpRegistry.install': AcpRegistryInstallParams,
+  'acpRegistry.list': AcpRegistryListParams,
+  'acpRegistry.probe': AcpRegistryProbeParams,
+  'acpRegistry.removeRuntime': AcpRegistryRemoveRuntimeParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,
@@ -1672,7 +1695,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reservation': BotOfferKey,
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
+  'bots.plugin.disconnect': BotPluginDisconnect,
   'bots.request.outcome': BotRequestOutcomeParams,
+  'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
   'bots.session.start': BotSessionStart,
@@ -1699,7 +1724,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
-  'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,
@@ -1883,6 +1908,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'chatMove.discard': ChatMoveDiscardParams,
+  'chatMove.pack': ChatMovePackParams,
+  'chatMove.readChunk': ChatMoveReadParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -2337,6 +2365,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.pushCoverage': NotificationPushCoverageParams,
   'notifications.registerPush': NotificationRegisterPushParams,
   'notifications.reportDesktopPresence': NotificationReportDesktopPresenceParams,
+  'notifications.setThreadSnooze': NotificationSetThreadSnoozeParams,
   'notifications.subscribe': NotificationsSubscribeParams,
   'notifications.testPush': null,
   'notifications.unregisterPush': null,
@@ -2670,6 +2699,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'threads.list': ThreadsListParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

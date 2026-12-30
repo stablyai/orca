@@ -4,6 +4,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ConflictBanner } from '../conflict-review/ConflictComponents'
+import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { getChangesModeModifiedSide } from './changes-mode-modified-side'
 import { useTranslate } from '@/i18n/use-translate'
@@ -48,6 +49,9 @@ export function ChangesModeView({
     )
   }
   if (dc.kind === 'binary') {
+    if (dc.tooLarge) {
+      return <DiffTooLargeNotice forConnection={dc.tooLargeForConnection} />
+    }
     return (
       <div className="flex h-full items-center justify-center px-6 text-center">
         <div className="space-y-2">
