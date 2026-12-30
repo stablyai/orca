@@ -357,14 +357,15 @@ describe('remote runtime client E2EE framing', () => {
     const [ptP] = [openPt(pt.host.connection, [], ptCb, { timeoutMs: 50 }), await pt.paused.promise]
     seq(latch(pt.host), pt.release.resolve(), await tOut(ptP), eq(pt.host.stats()[1], 1))
     const ownH = (hsSpy.mockRestore(), await startHost('current', undefined, expH(49.6)))
-    const origPrep = (latch(ownH), reqPrep.prepareRuntimeSocketRequest)
+    const oP = (latch(ownH), reqPrep.prepareRuntimeSocketRequest)
     const pS = sp(reqPrep, 'prepareRuntimeSocketRequest')
-    pS.mockImplementation((...a) => ((t += ++pN === 2 ? 0.5 : 0), origPrep(...a)))
+    pS.mockImplementation((...a) => ((t += ++pN === 2 ? 0.5 : 0), oP(...a)))
     seq(await tOut(own(ownH, 50)), eq(ownH.stats()[1], 1))
   })
   it('persists latch, caches independently, bounds cap, retries errors, routers/backend', async () => {
     const file = join(userDataPath, lm.REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME)
     const [dir, wf, fsp] = [file.slice(0, -5), writeFileSync, fs.promises]
+    const [oUl, oOp] = [fsp.unlink, fsp.open]
     type S = lm.NodeE2EEV2HostLatchStore
     const reg = (s: S) => (cleanups.push(() => s.flush(true)), s)
     const mk = (p = file) => reg(lm.createNodeE2EEV2HostLatchStore(p))
@@ -415,9 +416,11 @@ describe('remote runtime client E2EE framing', () => {
     eq([w.isLatched('retry-u'), has('retry-u'), cor.isLatched('a-0')], [false, true, true])
     await vi.waitFor(() => eq([has('b', lf), has('retry-u')], [false, false]))
     const [cf, cDir] = [join(userDataPath, 'cap.json'), join(userDataPath, 'cap')]
+    const onCl = (h: fs.promises.FileHandle, fn: () => unknown, cl = h.close.bind(h)) =>
+      Object.assign(h, { close: () => cl().finally(fn) })
     const stag = async (d: string, stop: boolean, c = 0) => {
       const [r1, g1, r2, g2, gO, d2] = Array.from({ length: 6 }, barrier)
-      const [oR, oO, rS, s] = [fsp.readdir, fsp.open, sp(fsp, 'readdir'), mk(`${d}.json`)]
+      const [oR, rS, s] = [fsp.readdir, sp(fsp, 'readdir'), mk(`${d}.json`)]
       const hold = (h: typeof r1, g: typeof r1) =>
         rS.mockImplementationOnce((...a) =>
           Reflect.apply(oR, fsp, a).then(async (r) => (h.resolve(), await g.promise, r))
@@ -426,10 +429,8 @@ describe('remote runtime client E2EE framing', () => {
       ;[...Array(511)].forEach((_, i) => s.latch(`h-${i + 1}`))
       await vi.waitFor(() => eq(fN(d), 512)).then(() => new Promise((r) => setImmediate(r)))
       const oS = sp(fsp, 'open').mockImplementation(async (...a) => {
-        const h = (await gO.promise, await Reflect.apply(oO, fsp, a))
-        const cl = h.close.bind(h)
         const ok = () => ++c === 2 && (oS.mockRestore(), rS.mockRestore(), setImmediate(d2.resolve))
-        return ((h.close = () => cl().finally(ok)), h)
+        return onCl((await gO.promise, await oOp(...a)), ok)
       })
       seq(s.latch('h-512'), s.latch('h-513'), g1.resolve(), await r2.promise, gO.resolve())
       return (await d2.promise, await ((f) => (g2.resolve(), f))(s.flush(stop)), fs.readdirSync(d))
@@ -440,18 +441,25 @@ describe('remote runtime client E2EE framing', () => {
     const gone = pre.find((n) => !fs.existsSync(join(cDir, n)))!
     const capS = (wf(join(cDir, gone), ''), mk(cf))
     eq([fN(cDir), capS.isLatched('h-514'), capS.isLatched('h-515')], [513, true, true])
-    seq(await capS.hydrate(), await capS.flush())
+    const [dec] = [sp(Buffer, 'from'), await capS.hydrate(), await capS.flush()]
+    seq(eq(dec.mock.calls.filter((a) => Array.isArray(a[0])).length, 513), dec.mockRestore())
     eq([fN(cDir), (rej('open'), await op(capS, 'h-516'), fN(cDir))], [512, 512])
     await vi.waitFor(() => eq([has('h-516', cf), fN(cDir) <= 512], [true, true]))
     seq(await op(mk(cf), 'h-stop', 2), eq([fN(cDir), has('h-stop', cf)], [512, true]))
-    const [preR, uh, ug, oUl] = [new Set(fs.readdirSync(cDir)), barrier(), barrier(), fsp.unlink]
-    const rN = (await op(mk(cf), 'h-race'), fs.readdirSync(cDir).find((n) => !preR.has(n))!)
-    const [p1, p2, ur] = [mk(cf), mk(cf), (cleanups.push(ug.resolve), sp(fsp, 'unlink'))]
-    const hU = (p: fs.PathLike) => (ur.mockRestore(), uh.resolve(), ug.promise.then(() => oUl(p)))
-    seq(fs.utimesSync(join(cDir, rN), 1, 1), wf(join(cDir, 'me.v2'), ''))
-    ur.mockImplementation((p) => (String(p).endsWith(rN) ? hU(p) : oUl(p)))
-    seq(await p1.hydrate(), await uh.promise, await op(p2, 'h-race'), ug.resolve())
-    eq([(await p1.flush(), p2.isLatched('h-race')), has('h-race', cf), fN(cDir)], [true, true, 512])
+    for (const t of [4, 1] as const) {
+      const [kR, preR, uh, ug] = [`h-r-${t}`, new Set(fs.readdirSync(cDir)), barrier(), barrier()]
+      const r0 = (await op(mk(cf), kR), fs.readdirSync(cDir).find((n) => !preR.has(n))!)
+      const [rN, m] = [`${r0.split('.')[0]}.zzzzzzzzz-ffffffff.v2`, t > 1 ? 4 : 2]
+      seq(fs.renameSync(join(cDir, r0), join(cDir, rN)), fs.utimesSync(join(cDir, rN), m, m))
+      const [p1, p2, ur] = [mk(cf), mk(cf), (cleanups.push(ug.resolve), sp(fsp, 'unlink'))]
+      const hU = (p: fs.PathLike) => (ur.mockRestore(), uh.resolve(), ug.promise.then(() => oUl(p)))
+      ur.mockImplementation((p) => (String(p).endsWith(rN) ? hU(p) : oUl(p)))
+      seq(wf(join(cDir, t > 1 ? 'me.v2' : 'mi.v2'), ''), await p1.hydrate(), await uh.promise)
+      const ut = (p: fs.PathLike) => () => fs.utimesSync(p, t, t)
+      sp(fsp, 'open').mockImplementationOnce((p, ...a) => oOp(p, ...a).then((h) => onCl(h, ut(p))))
+      seq(await op(p2, kR), ug.resolve())
+      eq([(await p1.flush(), p2.isLatched(kR)), has(kR, cf), fN(cDir)], [true, true, 512])
+    }
     let [fScan, ef, s] = [0, join(userDataPath, 'eio.json'), Array<string>()]
     const uS = (vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }), sp(fsp, 'unlink'))
     const rs = (uS.mockImplementation(async (p) => die((s.push(String(p)), eC('EIO')))), mk(ef))
@@ -492,15 +500,10 @@ describe('remote runtime client E2EE framing', () => {
     ae.setAppEnvironment({ ...e1, isPackaged: () => false, exit: noop, getAppMetrics: () => [] })
     const h1 = { userDataPath, supervised: false, options: {}, prepareCliLauncher: async () => {} }
     const h2 = { ...h1, runQuitHandlers: noop, prepareSecrets: async () => die(eC('stop')) }
-    const rc: ((s: { failed: boolean }) => unknown)[] = []
-    const act = activateBackendRuntime(
-      h2,
-      (c) => void rc.push(c),
-      new Shutdown(),
-      (c) => (cO = c)
-    )
+    const [rc, setO] = [Array<(s: { failed: boolean }) => unknown>(), (c: typeof cO) => (cO = c)]
+    const act = activateBackendRuntime(h2, (c) => void rc.push(c), new Shutdown(), setO)
     seq(await fail(act, 'stop'), eq([ls().isLatched(key), mkHs(key).framing], [true, 'v2']))
-    const [k2, oh, og, oOp] = [b64Key(), barrier(), barrier(), fsp.open]
+    const [k2, oh, og] = [b64Key(), barrier(), barrier()]
     const hO: typeof oOp = (...a) => (oh.resolve(), og.promise.then(() => oOp(...a)))
     let drd = (cleanups.push(og.resolve), sp(fsp, 'open').mockImplementationOnce(hO), false)
     const runC = () => Promise.all(rc.toReversed().map((c) => c({ failed: false })))

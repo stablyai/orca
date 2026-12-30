@@ -56,8 +56,8 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   let [cnt, timer, trimP]: [number | null, Tmr, Promise<void> | null] = [null, null, null]
   const [leg, uLeg] = Array.from({ length: 2 }, (): Leg => ({ fp: null, v: new Set() }))
   const mrk: Src<ReturnType<typeof empM>> = { fp: null, v: empM() }
-  const [ops, keepT] = [new Map<string, { p: Promise<void>; op: Op }>(), new Set<string>()]
-  const [fail, retryQ] = [new Map<string, Op>(), new Map<string, number>()]
+  const [ops, fail] = [new Map<string, { p: Promise<void>; op: Op }>(), new Map<string, Op>()]
+  const [retryQ, keepT] = [new Map<string, number>(), new Map<string, string>()]
   const stopT = () => void (timer && (clearTimeout(timer), (timer = null)))
   const dropR = (k: string) => void (retryQ.delete(k) && !retryQ.size && stopT())
   const clearF = (k: string) => void (fail.delete(k), dropR(k))
@@ -93,14 +93,14 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const arm = () => void (!timer && (timer = setTimeout(fn, RETRY_MS[3 - left])).unref?.())
     void (!disposed && left > 0 && (retryQ.set(k, left), arm()))
   }
-  const trim = (key?: string) => {
-    if (!dir || (key && keepCap(keepT, key), trimP)) {
+  const trim = (key?: string, file = '') => {
+    if (!dir || (key && file && keepCap(keepT, key, file), trimP)) {
       return void (trimP && (trimAgain = true))
     }
     const step = async (): Promise<void> => {
-      const s = new Set(keepT)
-      const b = (k: string) => s.has(k) || ops.get(k)?.op === 'latch' || fail.get(k) === 'latch'
-      const [del, n] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b))
+      const [s, f] = [new Map(keepT), (k: string) => keepT.get(k) ?? s.get(k) ?? '']
+      const b = (k: string) => !!f(k) || ops.get(k)?.op === 'latch' || fail.get(k) === 'latch'
+      const [del, n] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b, f))
       const rm = (k: string) => !b(k) && (!leg.v.has(k) || mrk.v[1].has(k)) && latched?.delete(k)
       del.forEach((k) => void (mrk.v[0].delete(k), rm(k)))
       return (([cnt, writes, mrk.v[2]] = [n, 0, false]), trimAgain ? step() : undefined)
@@ -110,12 +110,12 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   }
   const enqueue = (k: string, op: Op, left = RETRY_MS.length): void => {
     let p!: Promise<void>
-    const ok = (off: boolean) => {
+    const ok = (r: string | boolean) => {
       const [add, v2, t] = [(void (ops.get(k)?.p === p && clearF(k)), op === 'latch'), ...mrk.v]
-      const had = add ? v2.has(k) : v2.delete(k)
-      void (add ? (v2.add(k), t.delete(k)) : off && t.add(k))
+      const [had, f] = [add ? v2.has(k) : v2.delete(k), typeof r === 'string' ? r : '']
+      void (add ? (v2.add(k), t.delete(k)) : (keepT.delete(k), r && t.add(k)))
       void (cnt !== null && (cnt = Math.max(0, cnt + (add ? +!had : -+had))))
-      void (add && (trimP || cnt === null || cnt >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k))
+      void (f && (trimP || (cnt ?? 512) >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k, f))
     }
     const err = (e: unknown) =>
       void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, op), retry(k, left)))
@@ -151,14 +151,14 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
 }
 async function persistKey(dir: string, file: string, k: string, op: Op, leg: Leg, uLeg: Leg) {
   const [fsp, enc, add] = [fs.promises, b32Enc(k), op === 'latch']
-  const [off, p] = [join(dir, `${enc}.off`), add ? join(dir, `${enc}.${gen()}.v2`) : '']
+  const [off, nm] = [`${enc}.off`, add ? `${enc}.${gen()}.v2` : '']
   const rm = (n: string) => n.startsWith(`${enc}.`) && v2Split(n)?.[0] === k
-  const ms = add ? [] : ((await fsp.readdir(dir).catch(noEnt)) ?? []).filter(rm)
-  await (add ? ul(off) : Promise.all(ms.map((n) => ul(join(dir, n)))))
+  const ms = add ? [off] : ((await fsp.readdir(dir).catch(noEnt)) ?? []).filter(rm)
+  const p = (await ul(dir, ms), join(dir, nm || off))
   const inLeg = add ? false : leg.v.has(k) || (await readLegacyAsync(file, k, leg, uLeg))
-  const open = () => fsp.open(p || off, 'wx', 0o600).then((h) => h.close(), add ? undefined : noEx)
+  const open = () => fsp.open(p, 'wx', 0o600).then((h) => h.close(), add ? undefined : noEx)
   const mk = () => fsp.mkdir(dir, { recursive: true, mode: 0o700 }).then(open)
-  return (void ((add || inLeg) && (await mk())), inLeg)
+  return (void ((add || inLeg) && (await mk())), add ? nm : inLeg)
 }
 async function readLegacyAsync(file: string, k: string, leg: Leg, uLeg: Leg): Promise<boolean> {
   const s = await fs.promises.stat(file, { bigint: true }).catch(noEnt)
@@ -172,28 +172,25 @@ async function readLegacyAsync(file: string, k: string, leg: Leg, uLeg: Leg): Pr
     ? Promise.reject(r.error)
     : (void (got && !isErr(fp) && ([uLeg.fp, uLeg.v] = [fp, r])), r.has(k))
 }
-async function trimExcess(dir: string, blocked: (k: string) => boolean) {
-  const [fsp, m, s, j] = [fs.promises, rec<string>(), rec<Ent>(), (n: string) => join(dir, n)]
+async function trimExcess(dir: string, blk: (k: string) => boolean, keep: (k: string) => string) {
+  const [fsp, m, s] = [fs.promises, rec<[string, string, string]>(), rec<Ent>()]
   let [keys, stK] = [0, 0]
-  const ns = (await fsp.readdir(dir).catch(noEnt)) ?? []
-  ns.forEach((n) => void (v2Split(n) && (keys += put(m, v2Split(n)![0], n))))
+  const addM = (n: string, p = v2Split(n)) => void (p && (keys += put(m, p[0], [n, p[0], p[1]])))
+  ;((await fsp.readdir(dir).catch(noEnt)) ?? []).forEach((n) => addM(n))
   const [over, rm, b] = [keys > MAX_LATCHED_HOSTS, Array<string>(), Array<Ent>()]
-  const nd = Object.entries(m).flatMap(([k, xs]) =>
-    over || xs.length > 1 ? (++stK, xs.map((n): [string, string] => [n, k])) : []
-  )
-  const st = ([n, k]: [string, string]) =>
-    fsp.stat(j(n), { bigint: true }).then((x): Ent => [n, k, x.mtimeNs, v2Split(n)![1]], noEnt)
+  const nd = Object.values(m).flatMap((xs) => (over || xs.length > 1 ? (++stK, xs) : []))
+  const st = ([n, k, g]: [string, string, string]) =>
+    fsp.stat(join(dir, n), { bigint: true }).then((x): Ent => [n, k, x.mtimeNs, g], noEnt)
   let a = keys - stK
   for (let i = 0; i < nd.length; i += 32) {
     ;(await Promise.all(nd.slice(i, i + 32).map(st))).forEach((x) => (a += x ? put(s, x[1], x) : 0))
   }
   const c = (x: Ent, y: Ent) => dCmp(x[2], y[2]) || dCmp(x[3], y[3]) || dCmp(x[0], y[0])
-  Object.values(s).forEach((x) => void (b.push(x.sort(c).pop()!), x.forEach((e) => rm.push(e[0]))))
-  const [cap, open] = [Math.max(0, a - MAX_LATCHED_HOSTS), (e: Ent) => !blocked(e[1])]
+  const d = (x: Ent, y: Ent) => +(x[0] === keep(x[1])) - +(y[0] === keep(y[1])) || c(x, y)
+  Object.values(s).forEach((x) => void (b.push(x.sort(d).pop()!), x.forEach((e) => rm.push(e[0]))))
+  const [cap, open] = [Math.max(0, a - MAX_LATCHED_HOSTS), (e: Ent) => !blk(e[1])]
   const ev = over ? b.filter(open).sort(c).slice(0, cap) : []
-  for (let i = 0, del = [...rm, ...ev.map((e) => e[0])]; i < del.length; i += 32) {
-    await Promise.all(del.slice(i, i + 32).map((n) => ul(j(n))))
-  }
+  await ul(dir, [...rm, ...ev.map((e) => e[0])])
   return [ev.map((e) => e[1]), a - ev.length] as const
 }
 const fpOf = (s: fs.BigIntStats, isDir: boolean, p: string): string | Err =>
@@ -254,10 +251,14 @@ const empM = (): [Set<string>, Set<string>, boolean] => [new Set(), new Set(), f
 const rec = <T>(): Record<string, T[]> => Object.create(null)
 const put = <T>(m: Record<string, T[]>, k: string, v: T) => +((m[k] ??= []).push(v) === 1)
 const dCmp = <T extends bigint | string>(a: T, b: T) => +(a > b) - +(a < b)
-const ul = (p: string) => fs.promises.unlink(p).catch(noEnt)
+async function ul(d: string, ns: string[]) {
+  for (let i = 0; i < ns.length; i += 32) {
+    await Promise.all(ns.slice(i, i + 32).map((n) => fs.promises.unlink(join(d, n)).catch(noEnt)))
+  }
+}
 const gen = () => `${Date.now().toString(36).padStart(9, '0')}-${randomBytes(4).toString('hex')}`
-const keepCap = (s: Set<string>, k: string, max = MAX_LATCHED_HOSTS) =>
-  void (s.delete(k), s.size >= max && s.delete(s.values().next().value ?? k), s.add(k))
+const keepCap = (s: Map<string, string>, k: string, f: string, max = MAX_LATCHED_HOSTS) =>
+  void (s.delete(k), s.size >= max && s.delete(s.keys().next().value ?? k), s.set(k, f))
 const ign = (c: string) => (e: unknown) => (code(e) === c ? undefined : Promise.reject(e))
 const [noEnt, noEx] = [ign('ENOENT'), ign('EEXIST')]
 const warn = (o: string, e: unknown) => console.warn(`[remote-runtime] Could not ${o} E2EE v2:`, e)
