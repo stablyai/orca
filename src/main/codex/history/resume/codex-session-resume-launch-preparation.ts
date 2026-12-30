@@ -13,7 +13,11 @@ import {
   type VerifiedCodexResumeSource
 } from './codex-session-resume-preparation'
 import { isArchivedCodexRolloutPath, liveCodexRolloutPath } from './codex-rollout-layout'
-import { cancelCodexThreadArchive, restoreCodexThread } from '../archive/codex-thread-archive'
+import {
+  cancelCodexThreadArchive,
+  isCodexThreadArchived,
+  restoreCodexThread
+} from '../archive/codex-thread-archive'
 import {
   prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume,
@@ -60,6 +64,11 @@ async function restoreArchivedResumeSource(
     (await restoreCodexThread(threadId, source.homePath))
     ? { ...source, transcriptPath: liveCodexRolloutPath(source.transcriptPath) }
     : source
+}
+
+/** An archived thread has no live rollout to tell which account it was saved on. */
+async function restoreThreadIfArchived(threadId: string, home: string): Promise<boolean> {
+  return (await isCodexThreadArchived(threadId, home)) && restoreCodexThread(threadId, home)
 }
 
 async function trustedSavedHome(saved: string, homes: string[]) {
@@ -241,7 +250,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
       requireAccountFileCapacity(id)
-      const system = await lstatIfPresent(path).catch(() => null)
+      let system = await lstatIfPresent(path).catch(() => null)
+      if (!system && (await restoreThreadIfArchived(args.providerSession.id, systemHomePath))) {
+        system = await lstatIfPresent(path).catch(() => null)
+      }
       if (!system?.isFile()) {
         return path
       }
