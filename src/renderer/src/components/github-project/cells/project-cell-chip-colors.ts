@@ -1,5 +1,6 @@
 import type React from 'react'
 import { contrastRatio, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
+import { githubProjectOptionHex } from '#shared/github/projects/project-option-colors'
 
 export function colorHex(color: string): string {
   if (typeof color !== 'string' || !color) {
@@ -9,17 +10,6 @@ export function colorHex(color: string): string {
     return color
   }
   return /^[0-9a-fA-F]{6}$/.test(color) ? `#${color}` : color
-}
-
-const SINGLE_SELECT_HEX: Record<string, string> = {
-  GRAY: '#8b949e',
-  RED: '#f85149',
-  ORANGE: '#db6d28',
-  YELLOW: '#d29922',
-  GREEN: '#3fb950',
-  BLUE: '#58a6ff',
-  PURPLE: '#bc8cff',
-  PINK: '#db61a2'
 }
 
 type ChipColors = {
@@ -39,10 +29,7 @@ export function chipStyle(colors: ChipColors): React.CSSProperties {
 }
 
 export function singleSelectChipColors(color: string): ChipColors {
-  if (!color) {
-    return labelChipColors('')
-  }
-  return labelChipColors(SINGLE_SELECT_HEX[color.toUpperCase()] ?? color)
+  return labelChipColors(githubProjectOptionHex(color) ?? '')
 }
 
 export function labelChipColors(color: string): ChipColors {

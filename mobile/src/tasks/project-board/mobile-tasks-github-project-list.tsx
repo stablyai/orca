@@ -1,4 +1,5 @@
 import { projectContentField } from '../../../../src/shared/github/projects/project-content-field'
+import { githubProjectOptionHex } from '../../../../src/shared/github/projects/project-option-colors'
 import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from './use-project-board'
@@ -20,10 +21,7 @@ import {
   projectFieldDisplayLabel,
   projectGroupMeta
 } from './mobile-tasks-project-fields'
-import {
-  githubProjectOptionColor,
-  projectRowStatusLabel
-} from '../item-detail/mobile-tasks-item-mapping'
+import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
 import { useTaskAge } from '../item-detail/use-task-age'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import type { GitHubProjectField, GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -296,7 +294,7 @@ function ProjectRow({
                                 aria-hidden
                                 style={[
                                   styles.projectFieldPillDot,
-                                  { color: githubProjectOptionColor(color, colors) }
+                                  { color: githubProjectOptionHex(color) ?? colors.textMuted }
                                 ]}
                               >
                                 {name ? '●\u00a0' : ''}
