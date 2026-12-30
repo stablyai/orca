@@ -5440,7 +5440,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",
       "saveFailed": "Zustellungseinstellungen konnten nicht gespeichert werden. Erneut versuchen.",
-      "updateDesktopHint": "Einen Computer mit aktuellem Orca koppeln, um auf diesem Smartphone Benachrichtigungen zu erhalten.",
+      "updateDesktopHint": "Einen Host mit aktueller Orca-Version koppeln, um auf diesem Smartphone Benachrichtigungen zu erhalten.",
       "needsNewerOrca": "Benachrichtigungen auf diesem Telefon erfordern eine neuere Version."
     },
     "notificationDisplayTest": {

@@ -5364,7 +5364,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
       "saveFailed": "無法儲存通知傳送設定，請再試一次。",
-      "updateDesktopHint": "配對裝有最新版 Orca 的電腦，即可在此手機上接收通知。",
+      "updateDesktopHint": "請配對已更新 Orca 的主機，即可在此手機上接收通知。",
       "needsNewerOrca": "在此手機上接收通知需要更新的版本。"
     },
     "notificationDisplayTest": {

@@ -29,11 +29,11 @@ export function AppPageRoute(props: {
       return undefined
     }
     // The page reads its values just after it draws, so they are in before it is seen.
-    const [next, delayMs] =
-      cover === 'painted'
-        ? (['leaving', spinnerDelayMs] as const)
-        : (['gone', crossfadeMs] as const)
-    const timer = setTimeout(() => setCover(next), delayMs)
+    const painted = cover === 'painted'
+    const timer = setTimeout(
+      () => setCover(painted ? 'leaving' : 'gone'),
+      painted ? spinnerDelayMs : crossfadeMs
+    )
     return () => clearTimeout(timer)
   }, [cover])
   const covered = page === null || cover === 'shown' || cover === 'painted'

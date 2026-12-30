@@ -115,7 +115,7 @@ export function NativeNotificationDeliverySettings({
           <SettingsNote>
             {t(
               'settings.nativeNotificationDeliverySettings.updateDesktopHint',
-              'Pair a computer with the latest Orca to get notifications on this phone.'
+              'Pair an updated host to receive notifications on this phone.'
             )}
           </SettingsNote>
         )}

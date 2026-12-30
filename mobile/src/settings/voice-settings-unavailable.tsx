@@ -18,33 +18,29 @@ export function VoiceComputersUnreachable({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  if (computers.length === 0) {
-    return (
-      <SettingsSection first separatorInset={LIST_LEADING_INSET}>
+  const paired = computers.length > 0
+  const ActionIcon = paired ? RefreshCw : Plus
+  return (
+    <SettingsSection first separatorInset={LIST_LEADING_INSET}>
+      {paired ? (
+        computers.map(({ id, name }) => (
+          <ListRow key={id} title={name} value={t('app.terminalSettings.offline', 'Offline')} />
+        ))
+      ) : (
         <SettingsEmptyRow key="empty">
           {t('app.terminalSettings.noComputers', 'No computers paired yet.')}
         </SettingsEmptyRow>
-        <ListRow
-          key="pair"
-          title={t('home.computers.pairComputer', 'Pair a computer')}
-          accent
-          leading={<Plus size={18} color={colors.accentBlue} />}
-          onPress={onPair}
-        />
-      </SettingsSection>
-    )
-  }
-  return (
-    <SettingsSection first separatorInset={LIST_LEADING_INSET}>
-      {computers.map(({ id, name }) => (
-        <ListRow key={id} title={name} value={t('app.terminalSettings.offline', 'Offline')} />
-      ))}
+      )}
       <ListRow
-        key="reconnect"
-        title={t('hostScreen.hostListActionSheetActions.reconnect', 'Reconnect')}
+        key="action"
+        title={
+          paired
+            ? t('hostScreen.hostListActionSheetActions.reconnect', 'Reconnect')
+            : t('home.computers.pairComputer', 'Pair a computer')
+        }
         accent
-        leading={<RefreshCw size={18} color={colors.accentBlue} />}
-        onPress={onReconnect}
+        leading={<ActionIcon size={18} color={colors.accentBlue} />}
+        onPress={paired ? onReconnect : onPair}
       />
     </SettingsSection>
   )
