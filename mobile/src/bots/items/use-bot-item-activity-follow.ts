@@ -40,6 +40,10 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   const centring = useRef<CentringScroll | null>(null)
   // The answer card is folding away: the page keeps its place meanwhile, then lands at the end.
   const landing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopLanding = useCallback(() => {
+    clearTimeout(landing.current ?? undefined)
+    landing.current = null
+  }, [])
   const attach = tail.listProps.ref
   const ref = useCallback(
     (view: BotItemActivityScrollView | null) => {
@@ -79,6 +83,8 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       const resized =
         contentSize.height !== contentHeight.current ||
         layoutMeasurement.height !== viewHeight.current
+      const fromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height)
+      const wentUp = contentOffset.y < offset.current - 1 && fromEnd > 1
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
@@ -95,9 +101,14 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       } else {
         centring.current = null
       }
-      report(event.nativeEvent, step === 'reader' && !resized)
+      // The fold moves the page up too, but only as far as its end.
+      const leaves = landing.current !== null && step === 'reader' && wentUp
+      if (leaves) {
+        stopLanding()
+      }
+      report(event.nativeEvent, leaves || (step === 'reader' && !resized))
     },
-    [report, scopeKey]
+    [report, scopeKey, stopLanding]
   )
   const pin = tail.pinToTailAfterContentResize
   const recheckEnd = useCallback(() => {
@@ -166,7 +177,15 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [pinOnLayout, recheckEnd]
   )
-  const release = tail.releaseFollow
+  const { releaseFollow, beginUserScroll } = tail
+  const release = useCallback(() => {
+    stopLanding()
+    releaseFollow()
+  }, [stopLanding, releaseFollow])
+  const beginDrag = useCallback(() => {
+    stopLanding()
+    beginUserScroll()
+  }, [stopLanding, beginUserScroll])
   /** A span measured in the window to the middle of the view, as the desktop centres a question. */
   const center = useCallback(
     (y: number, height: number, animated: boolean) => {
@@ -189,10 +208,6 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     centring.current = null
     followTail()
   }, [followTail])
-  const stopLanding = useCallback(() => {
-    clearTimeout(landing.current ?? undefined)
-    landing.current = null
-  }, [])
   const landAtTail = useCallback(() => {
     stopLanding()
     landing.current = setTimeout(() => {
@@ -202,7 +217,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   }, [jumpToTail, stopLanding])
   useEffect(() => stopLanding, [scopeKey, stopLanding])
   return {
-    tail,
+    tail: { ...tail, releaseFollow: release, beginUserScroll: beginDrag },
     ref,
     onScroll,
     onContentSizeChange,
