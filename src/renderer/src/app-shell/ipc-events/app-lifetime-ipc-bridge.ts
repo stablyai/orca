@@ -1,3 +1,4 @@
+import { onOverlayBackendConnection } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -205,6 +206,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     if (window.api.ssh.onBackendConnectionChanged) {
       unsubs.push(
         window.api.ssh.onBackendConnectionChanged((connected) => {
+          onOverlayBackendConnection(connected, useAppStore.getState)
           if (!connected) {
             lost = true
             generation++
