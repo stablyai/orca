@@ -130,7 +130,10 @@ export type CleanupDaemonForProtocolOptions = {
   onShutdownRequested?: () => void
   /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */
   idleOnly?: boolean
-  /** Stop only when no PTY or agent still runs and an app has collected all ended relays' output. */
+  /**
+   * Stop only when no PTY or agent still runs and an app has collected all ended relays' output:
+   * through `shutdownIfIdle` when the daemon accepts it, else through `shutdown`.
+   */
   unlessRunning?: boolean
   /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */
   existingClient?: DaemonClient

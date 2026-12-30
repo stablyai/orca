@@ -128,7 +128,12 @@ export async function replaceStaleOrMismatchedDaemon(
       if (
         handover?.status === 'declined' &&
         params.stalePackagedBundle &&
-        (await stopStaleDaemonRunningNothing(params.runtimeDir, incumbent, params.isCanceled))
+        (await stopStaleDaemonRunningNothing(
+          params.runtimeDir,
+          incumbent,
+          params.isCanceled,
+          adoptedForCleanup?.isConnected() ? adoptedForCleanup : undefined
+        ))
       ) {
         if (params.expectedOwner) {
           params.onIncumbentReplaced?.(params.expectedOwner, { confirmedAbsentOnly: true })

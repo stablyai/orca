@@ -50,27 +50,35 @@ function relayOutputCollected(relay: ProviderRelayInfo): boolean {
 }
 
 /**
- * Whether an app has taken every line the listed relays printed, so stopping their daemon loses
- * none. Chats collect it themselves when they reattach, and ack a line once they have it. Any
- * unacked line, a relay still open, a count that doesn't match, or no answer means no.
+ * The relays the daemon holds, once an app has taken every line they printed, so stopping their
+ * daemon loses none. Chats collect it themselves when they reattach, and ack a line once they have
+ * it. Null on any unacked line, a relay still open, a count that doesn't match, or no answer.
  */
+export async function listCollectedDaemonRelays(
+  client: Pick<DaemonClient, 'request'>,
+  listed: ListSessionsResult
+): Promise<ProviderRelayInfo[] | null> {
+  const held = listed.liveRelays === undefined ? 0 : listed.liveRelays
+  if (!isRelayCount(held)) {
+    return null
+  }
+  if (held === 0) {
+    return []
+  }
+  try {
+    const { relays } = await client.request<ProviderRelayListResult>('relayList', {})
+    return relays.length === held && relays.every(relayOutputCollected) ? relays : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether stopping the daemon would lose no output (see `listCollectedDaemonRelays`). */
 export async function daemonRelayOutputCollected(
   client: Pick<DaemonClient, 'request'>,
   listed: ListSessionsResult
 ): Promise<boolean> {
-  const held = listed.liveRelays === undefined ? 0 : listed.liveRelays
-  if (!isRelayCount(held)) {
-    return false
-  }
-  if (held === 0) {
-    return true
-  }
-  try {
-    const { relays } = await client.request<ProviderRelayListResult>('relayList', {})
-    return relays.length === held && relays.every(relayOutputCollected)
-  } catch {
-    return false
-  }
+  return (await listCollectedDaemonRelays(client, listed)) !== null
 }
 
 /** Ended relays a stop would discard; 0 when unknown. */

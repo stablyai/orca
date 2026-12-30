@@ -18,15 +18,10 @@ import {
 } from './daemon-idle-retirement'
 import { stopRecordedDaemon } from './daemon-recorded-owner-stop'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
-import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import * as probes from './daemon-cleanup-probes'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
-import {
-  countEndedDaemonRelays,
-  countRunningDaemonWork,
-  daemonRelayOutputCollected
-} from '../protocol/daemon-running-work'
+import * as endedRelays from './daemon-ended-relays-retirement'
 
 export {
   DAEMON_SELF_SHUTDOWN_WAIT_MS,
@@ -48,7 +43,8 @@ export async function cleanupDaemonForProtocol(
   const prior = options?.existingClient
   const matches = prior?.socketPath === socketPath && prior.protocolVersion === protocolVersion
   const matchingClient = matches ? prior : null
-  const reusableClient = idleOnly && matchingClient?.isConnected() ? matchingClient : null
+  const mayReuse = idleOnly || options?.unlessRunning === true
+  const reusableClient = mayReuse && matchingClient?.isConnected() ? matchingClient : null
   if (prior && prior !== reusableClient) {
     prior.disconnect()
   }
@@ -120,9 +116,7 @@ export async function cleanupDaemonForProtocol(
     }
     if (idleOnly) {
       if (!(await requestIdleRetirement(client, options?.isCanceled))) {
-        if (options?.keepClientOnBusy && reusableClient?.isConnected()) {
-          keepReusableClient = true
-        }
+        keepReusableClient = endedRelays.keepsClientOnBusy(options, reusableClient)
         return { cleaned: false, killedCount: 0, idleOutcome: 'busy' }
       }
       didRequestShutdown = true
@@ -131,30 +125,18 @@ export async function cleanupDaemonForProtocol(
       const listed = await client
         .request<ListSessionsResult>('listSessions', undefined)
         .catch(() => null)
-      // Checked here, not by the daemon: a stale daemon runs old code that has no such check. Nothing
-      // but these listings precedes `shutdown`, but work started in between (for example a second
-      // Orca instance opening a terminal on this daemon) is still ended by the stop.
-      if (options?.unlessRunning === true) {
-        if (
-          !listed ||
-          countRunningDaemonWork(listed) !== 0 ||
-          !(await daemonRelayOutputCollected(client, listed))
-        ) {
-          return { cleaned: false, killedCount: 0 }
-        }
-        endedRelayCount = countEndedDaemonRelays(listed)
+      const retirement = await endedRelays.retireDaemonRunningNothing(client, listed, options)
+      if (retirement?.outcome === 'keep') {
+        keepReusableClient = endedRelays.keepsClientOnBusy(options, reusableClient)
+        return { cleaned: false, killedCount: 0 }
       }
+      endedRelayCount = retirement?.endedRelayCount
       ;({ killedCount, killedRelayCount } = countKilledWork(listed ?? { sessions: [] }))
-      if (options?.isCanceled?.()) {
-        throw new adoption.DaemonOperationCanceledError('Daemon cleanup canceled')
-      }
-      if (!client.isConnected()) {
-        throw new DaemonConnectionLostError('Daemon disconnected before shutdown')
-      }
+      endedRelays.assertShutdownMayProceed(client, retirement, options)
       options?.onShutdownRequested?.()
       didRequestShutdown = true
       try {
-        await client.request('shutdown', { killSessions: true })
+        await endedRelays.requestShutdownUnlessRetiring(client, retirement)
         shutdownAccepted = true
         probes.safeCallback(options?.onShutdownAcknowledged)
       } catch (error) {

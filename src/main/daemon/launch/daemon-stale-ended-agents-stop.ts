@@ -10,6 +10,7 @@ import {
   DaemonShutdownExitTimeoutError
 } from './daemon-protocol-cleanup'
 import { getDaemonSocketPath } from './daemon-spawner'
+import type { DaemonClient } from '../transport/client/daemon-client'
 
 const ENDPOINT_GONE_RECHECK_MS = 500
 
@@ -30,12 +31,15 @@ async function isEndpointGone(socketPath: string): Promise<boolean> {
  * can hold ended agents it never settles, so it would never go idle (#57828). Only the
  * `incumbent` start is stopped (a pid alone can be reused), and only once an app has collected
  * everything those agents printed: unread output, or a daemon that can't say, keeps it for the
- * periodic recheck to try again.
+ * periodic recheck to try again. The daemon is first asked to retire by itself, and gets a plain
+ * shutdown only when it refuses. Pass the app's open `adoptionClient`: a daemon with a second
+ * client connected always refuses. It stays connected when the daemon is found busy.
  */
 export async function stopStaleDaemonRunningNothing(
   runtimeDir: string,
   incumbent: DaemonEndpointIdentity | null,
-  isCanceled?: () => boolean
+  isCanceled?: () => boolean,
+  adoptionClient?: DaemonClient
 ): Promise<boolean> {
   if (!incumbent || isCanceled?.()) {
     return false
@@ -44,7 +48,8 @@ export async function stopStaleDaemonRunningNothing(
   try {
     const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, incumbent, {
       unlessRunning: true,
-      isCanceled
+      isCanceled,
+      ...(adoptionClient ? { existingClient: adoptionClient, keepClientOnBusy: true } : {})
     })
     if (!result.cleaned) {
       return false
