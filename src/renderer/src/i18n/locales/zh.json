@@ -27612,7 +27612,12 @@
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
-      "openAnyway": "仍然打开"
+      "openAnyway": "仍然打开",
+      "toolbar": {
+        "insert": "插入",
+        "codeBlock": "代码块",
+        "math": "数学公式"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "主机找不到此文件所属的工作区，该工作区可能已被移除，或者主机尚未识别它，请重试，或从标签栏关闭此标签页",
@@ -27679,6 +27684,11 @@
         "stoppedBySignal": "已因信号 {{signal}} 停止。",
         "timedOut": "已超时。"
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "已复制 Markdown",
+      "copyAsMarkdownFailed": "无法复制 Markdown",
+      "copyAsMarkdown": "复制为 Markdown"
     }
   },
   "featureTips": {
