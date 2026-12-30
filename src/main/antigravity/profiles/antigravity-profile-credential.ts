@@ -278,10 +278,15 @@ export async function syncProfileCredential(
       (!live ||
         (live.accessTokenExpiresAt && imported.accessTokenExpiresAt > live.accessTokenExpiresAt))
     const other = newer ? imported : live
-    const expiry = saved.refreshToken && saved.accessTokenExpiresAt
+    const expiry = saved.accessTokenExpiresAt
     const nextExpiry = other?.refreshToken && other.accessTokenExpiresAt
-    if (live && (!expiry || !nextExpiry || (expiry === nextExpiry && other === live))) {
-      return null
+    if (live) {
+      if (!expiry || !nextExpiry || (expiry === nextExpiry && other === live)) {
+        return null
+      }
+      if (expiry > nextExpiry && !saved.refreshToken) {
+        return null
+      }
     }
     const next = other && expiry && nextExpiry && nextExpiry > expiry ? other : saved
     await check()
@@ -329,7 +334,12 @@ export async function removeProfileCredentials(userData: string, id: string) {
     return
   }
   try {
-    for (const name of slots.ANTIGRAVITY_LOGIN_FILES) {
+    const recovery = stage.antigravityCredentialStageDir(
+      join(pinned.dirPath, slots.ANTIGRAVITY_LEGACY_TOKEN_FILE)
+    )
+    await pinned.assertStillContained()
+    await rm(recovery, { recursive: true, force: true })
+    for (const name of await slots.agyLoginArtifactNames(pinned.dirPath)) {
       await pinned.assertStillContained()
       await rm(join(pinned.dirPath, name), { force: true })
     }

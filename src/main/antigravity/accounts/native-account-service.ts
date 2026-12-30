@@ -290,12 +290,21 @@ export class AntigravityAccountService {
   }
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
+    const root = this.privateUserData
+    if (root) {
+      const remove = () => profiles.removePrivateAccount(root, id, this.store)
+      // A chat waiting for the account queue may itself hold the session lock.
+      return this.serialize(() => this.withVaultWrite(remove)).then(
+        async ({ vault, removeCopies }) => {
+          const state = this.summary(vault)
+          await removeCopies().catch(() =>
+            console.warn('[antigravity] Chat login cleanup deferred.')
+          )
+          return state
+        }
+      )
+    }
     return this.serialize(async () => {
-      const root = this.privateUserData
-      if (root) {
-        const remove = () => profiles.removePrivateAccount(root, id, this.store)
-        return this.summary(await this.withVaultWrite(remove))
-      }
       const { vault: initial, current } = await this.reconcile()
       stateHelpers.assertRemovable(initial, id, current, this.resolveLogin)
       const vault = await this.withVaultWrite(() =>
