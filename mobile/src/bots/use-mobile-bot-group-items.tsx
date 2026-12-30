@@ -1,10 +1,23 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { AppState } from 'react-native'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { botWorkerChatMap } from '../../../src/shared/bots/groups/bot-group-items-scope'
+import {
+  botWorkerChatMap,
+  type BotGroupItemsScope
+} from '../../../src/shared/bots/groups/bot-group-items-scope'
+import { nextBotGroupItemsScope } from '../../../src/shared/bots/groups/bot-group-items-scope-choice'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -164,7 +177,16 @@ export function useMobileBotGroupItems({
   const { group, allGroups, groupChatIds, groupError } = groupState
 
   const [filterGroupId, setFilterGroupId] = useState(groupId)
-  const { scope, setScope } = useBotGroupItemsScope(hostKey, groupId)
+  const { scope, setScope: setStoredScope } = useBotGroupItemsScope(hostKey, groupId)
+  const setScope = useCallback(
+    (next: BotGroupItemsScope) => {
+      const allowed = nextBotGroupItemsScope(scope, next, online)
+      if (allowed !== null) {
+        setStoredScope(allowed)
+      }
+    },
+    [online, scope, setStoredScope]
+  )
   const [pickedIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
   if (filterGroupId !== groupId) {
