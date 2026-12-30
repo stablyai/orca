@@ -51,3 +51,9 @@ First runs with `off` and `same` only, to test the harness. Their numbers don't 
 The finished trial (3 rounds on Linux, 2 over Windows SSH) led to one more: all row sets now have 12 rounds instead of 10 on macOS and Windows, because six rounds go through all six orders of the three once. With only two arms `off` had always gone first, and the second copy was 2% slower on Linux.
 
 The self-update check first failed because its folder lacked the command that marks a server tarball, so the supervisor offered no updates; the PR was not changed for it.
+
+## Job `linux 4` of run 52651679342, written before any other job's result was read
+
+It ended in the uncounted warm-up round with the PR build, waiting 180 s for an end mark. Very likely the mark came in a screen image, which `client.mjs` doesn't search: a client that pauses 300 ms at 6 of 10 MB causes this every time, on main and on the PR (run 52687475533). Not proven for this job, and not shown to be independent of the flag.
+
+The rule has no answer for it. The exception is for a job "without a result file"; this one left a file, but without a finished round. The rule also doesn't say whether the client may be repaired. The same drop would shorten an `output` time unseen in the other jobs, since received bytes were not counted. Until this is decided no result is read and nothing is repeated.
