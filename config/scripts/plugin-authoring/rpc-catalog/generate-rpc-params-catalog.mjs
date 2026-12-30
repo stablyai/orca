@@ -6,6 +6,7 @@ import {
   globSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -426,18 +427,42 @@ function cacheSignature() {
     JSON.stringify([
       analysisSignature(import.meta.filename, ['oxfmt']),
       readOptionalHash(path.join(REPO_ROOT, '.oxfmtrc.json')),
+      readOptionalHash(path.join(REPO_ROOT, '.editorconfig')),
       readOptionalHash(path.join(REPO_ROOT, 'tsconfig.json')),
       readOptionalHash(path.join(REPO_ROOT, 'config', '.bun-version')),
       readOptionalHash(path.join(REPO_ROOT, 'package.json')),
-      readOptionalHash(lockfile)
+      readOptionalHash(lockfile),
+      globSync('src/packages/*/package.json', { cwd: REPO_ROOT })
+        .sort()
+        .map((file) => [posix(file), readOptionalHash(path.join(REPO_ROOT, file))])
     ])
   )
+}
+
+const moduleStem = (file) => file.replace(/(?:\/index)?\.[^./]+$/, '')
+
+// A new `x.tsx` or `x.mts` beside a loaded `x.ts` can take over its extensionless imports.
+function withSameStemFiles(depPaths) {
+  const stems = new Set(depPaths.map(moduleStem))
+  const directories = new Set(
+    depPaths.flatMap((file) => [path.posix.dirname(file), path.posix.dirname(moduleStem(file))])
+  )
+  const files = new Set(depPaths)
+  for (const directory of directories) {
+    for (const entry of readdirSync(path.join(REPO_ROOT, directory), { withFileTypes: true })) {
+      const file = `${directory}/${entry.name}`
+      if (!entry.isDirectory() && stems.has(moduleStem(file))) {
+        files.add(file)
+      }
+    }
+  }
+  return [...files].sort()
 }
 
 function digestFiles(depPaths, maxMtimeMs = null) {
   const hasher = createHash('sha256')
   try {
-    for (const rel of depPaths) {
+    for (const rel of withSameStemFiles(depPaths)) {
       const fullPath = path.join(REPO_ROOT, rel)
       if (maxMtimeMs !== null) {
         const info = statSync(fullPath)
@@ -510,10 +535,11 @@ async function resolveFormattedCatalogs() {
       })
     : null
   let modulesKey = null
+  let modules = []
   if (cache) {
-    const modules = indexableModules()
+    modules = indexableModules().map(repoPath)
     const rpcFiles = globSync('**/*.ts', { cwd: RPC_DIR }).filter(isProductionModule).sort()
-    modulesKey = hash('sha256', JSON.stringify([modules.map(repoPath), rpcFiles]), 'base64url')
+    modulesKey = hash('sha256', JSON.stringify([modules, rpcFiles]), 'base64url')
     const depPaths = cache.get(`deps\0${modulesKey}`)
     if (depPaths) {
       const depDigest = digestFiles(depPaths)
@@ -531,9 +557,11 @@ async function resolveFormattedCatalogs() {
   const rendered = bun ? renderWithBun(bun) : await renderCatalogs()
   const formatted = formatCatalogs(rendered, cache)
   if (cache && modulesKey && Array.isArray(rendered.depPaths) && rendered.depPaths.length > 0) {
-    const depDigest = digestFiles(rendered.depPaths, startedAt)
+    // Listed modules too, so one missing only while the registry loaded is noticed.
+    const depPaths = [...new Set([...rendered.depPaths, ...modules])].sort()
+    const depDigest = digestFiles(depPaths, startedAt)
     if (depDigest) {
-      cache.set(`deps\0${modulesKey}`, rendered.depPaths)
+      cache.set(`deps\0${modulesKey}`, depPaths)
       cache.set(`catalog\0${modulesKey}\0${depDigest}`, formatted)
     }
     cache.save()
