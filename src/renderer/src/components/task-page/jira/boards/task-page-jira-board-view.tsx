@@ -57,7 +57,10 @@ export function TaskPageJiraBoardView({
   const [prompt, setPrompt] = useState<JiraBoardMovePrompt | null>(null)
   const [pending, setPending] = useState(false)
   const lockedIssueRef = useRef<string | null>(null)
-  const lastDestinationRef = useRef<TaskPageJiraBoardSection | null>(null)
+  const lastMoveRef = useRef<{
+    destination: TaskPageJiraBoardSection
+    attemptedTransition: JiraTransition | null
+  } | null>(null)
   const requestRef = useRef(0)
   useEffect(
     () => () => {
@@ -162,14 +165,15 @@ export function TaskPageJiraBoardView({
   async function move(
     issue: JiraIssue,
     destination: TaskPageJiraBoardSection,
-    force = false
+    retry?: { attemptedTransition: JiraTransition | null }
   ): Promise<void> {
-    if (loading || !target || lockedIssueRef.current) {
+    if (loading || !target || (!retry && lockedIssueRef.current)) {
       return
     }
     const request = ++requestRef.current
     lockedIssueRef.current = jiraBoardIssueRefKey(issue)
-    lastDestinationRef.current = destination
+    const attemptedTransition = retry?.attemptedTransition ?? null
+    lastMoveRef.current = { destination, attemptedTransition }
     setPrompt({
       issue,
       destination: destination.label,
@@ -184,7 +188,7 @@ export function TaskPageJiraBoardView({
         scopeKey,
         issue,
         destination,
-        force
+        Boolean(retry)
       )
       if (requestRef.current !== request) {
         return
@@ -206,7 +210,16 @@ export function TaskPageJiraBoardView({
         loading: false
       })
       if (transitions.length === 1) {
-        await choose(issue, transitions[0])
+        const [transition] = transitions
+        // A sole replacement can still be a different action from the one the user chose.
+        if (
+          !attemptedTransition ||
+          (transition.id === attemptedTransition.id &&
+            transition.name === attemptedTransition.name &&
+            transition.to.id === attemptedTransition.to.id)
+        ) {
+          await choose(issue, transition)
+        }
       }
     } catch (error) {
       if (requestRef.current !== request) {
@@ -263,13 +276,13 @@ export function TaskPageJiraBoardView({
           prompt?.selected ? apply(prompt.issue, prompt.selected, updates) : false
         }
         onRetry={() => {
-          if (!prompt || !lastDestinationRef.current) {
+          const lastMove = lastMoveRef.current
+          if (!prompt || !lastMove || prompt.loading || pending) {
             return
           }
-          const issue = prompt.issue
-          const destination = lastDestinationRef.current
-          lockedIssueRef.current = null
-          void move(issue, destination, true)
+          void move(prompt.issue, lastMove.destination, {
+            attemptedTransition: prompt.selected ?? lastMove.attemptedTransition
+          })
         }}
       />
     </>
