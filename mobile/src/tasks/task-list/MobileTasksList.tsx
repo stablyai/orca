@@ -104,7 +104,8 @@ function TaskRows({
     listsGitHub,
     loadMoreTaskStreams,
     loading,
-    refreshTasks,
+    pullTasks,
+    pullingTasks,
     refreshing,
     retryGitHubPage,
     retryLoadMoreTaskStreams,
@@ -245,7 +246,7 @@ function TaskRows({
             <Heading title={listHeading(model)} first />
           )
         }
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshTasks} />}
+        refreshControl={<RefreshControl refreshing={pullingTasks} onRefresh={pullTasks} />}
         onEndReached={
           canLoadMore
             ? () =>
