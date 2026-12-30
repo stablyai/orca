@@ -2,6 +2,7 @@ import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorPluginClaim,
   ConnectorPluginRefusal,
+  ConnectorPluginSignIn,
   ConnectorPluginState
 } from '#shared/connector-bot-plugin-contract'
 import type {
@@ -149,7 +150,13 @@ export type ConnectorRpcResults = {
   'bots.slack.ownerSignInOffered': BotSlackResult<undefined>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
   'bots.plugin.claimState': BotSlackResult<ConnectorPluginClaim | null>
-  'bots.plugin.connect': BotSlackResult<ConnectorPluginClaim | ConnectorPluginRefusal>
+  'bots.plugin.connect': BotSlackResult<
+    ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+  >
+  'bots.plugin.signIn': BotSlackResult<
+    ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+  >
+  'bots.plugin.stopSignIn': BotSlackResult<undefined>
   'bots.plugin.disconnect': BotSlackResult<undefined>
   'bots.plugin.people': BotSlackResult<ConnectorTelegramPeopleResult>
   'bots.plugin.retry': BotSlackResult<undefined>
