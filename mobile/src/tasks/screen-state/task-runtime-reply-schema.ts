@@ -25,14 +25,13 @@ export const taskUiStateSchema = z
   .transform((reply) => reply?.ui)
 
 // Advisory preflight must decode nullish replies as not installed; reader refusal would fail the whole hydration.
+const cliStatusSchema = z.looseObject({ installed: salvagedOptional('installed', z.boolean()) })
 export const taskPreflightSchema = z
   .looseObject({
-    glab: salvagedOptional(
-      'glab',
-      z.looseObject({ installed: salvagedOptional('installed', z.boolean()) })
-    )
+    gh: salvagedOptional('gh', cliStatusSchema),
+    glab: salvagedOptional('glab', cliStatusSchema)
   })
-  .catch({ glab: undefined })
+  .catch({ gh: undefined, glab: undefined })
 
 // Nullish Linear probes mean not connected; workspace ids let hydration open on the selected stream before context loads.
 export const taskLinearStatusSchema = z
