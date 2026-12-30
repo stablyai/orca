@@ -1119,7 +1119,15 @@
   },
   "newWorkspace": {
     "groupProjects_one": "Group · {{count}} project",
-    "groupProjects_other": "Group · {{count}} projects"
+    "groupProjects_other": "Group · {{count}} projects",
+    "sent": {
+      "allReady_one": "{{count}} workspace ready",
+      "allReady_other": "{{count}} workspaces ready",
+      "creatingSeveral_one": "Creating {{count}} workspace…",
+      "creatingSeveral_other": "Creating {{count}} workspaces…",
+      "needAttention_one": "{{count}} workspace needs attention",
+      "needAttention_other": "{{count}} workspaces need attention"
+    }
   },
   "pullRequest": {
     "checkStatus": {
