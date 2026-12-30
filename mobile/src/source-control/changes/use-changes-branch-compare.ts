@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { markHostQueriesStale } from '../../query/host-event-router'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'

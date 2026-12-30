@@ -1,5 +1,5 @@
-import type { ExpectedRuntimeSource } from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/links/bot-link-open-target'
+import type { ExpectedRuntimeSource } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { BotLinkOpenTarget } from '#shared/bots/links/bot-link-open-target'
 import {
   openStructuredAgentSession,
   structuredSessionOpenFailure,
@@ -7,8 +7,8 @@ import {
   type StructuredSessionOpenSource,
   type StructuredSessionOpenTab,
   type StructuredSessionOpenTarget
-} from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
-import { isStructuredAgentId } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/view/open-structured-agent-session'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   structuredOpenLocation,
@@ -23,11 +23,11 @@ import {
   groupRoomOfMemberSession,
   type MobileGroupRoomTarget
 } from './mobile-group-member-room'
-import { isBotGroupMemberSession } from '../../../../../src/shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { readWhileBotLinkConnected } from '../../../bots/links/bot-link-connection-read'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
-import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'
-import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 
 /** The workspace client already carries executionHost; a single budget includes connect waits.
  *  A group member's chat comes back as its `room` and is never activated or revealed. */

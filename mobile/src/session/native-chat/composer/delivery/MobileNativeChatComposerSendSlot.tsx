@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from '../field/mobile-native-chat-composer-styles'
-import type { NativeChatSendFollowUp } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { MobileNativeChatStopButton } from '../../input/MobileNativeChatStopButton'
 import { MobileNativeChatControlSwap } from '../../input/mobile-native-chat-control-swap'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'

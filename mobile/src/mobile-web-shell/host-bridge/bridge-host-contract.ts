@@ -3,7 +3,7 @@ import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,

@@ -1,4 +1,4 @@
-import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
+import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import { View, Text, Pressable } from 'react-native'
 import type { ReactNode } from 'react'

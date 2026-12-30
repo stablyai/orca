@@ -6,12 +6,12 @@ import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react-native'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { getQuickCommandDisplayPreview } from './quick-commands'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand as isAgentQuickCommand
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 

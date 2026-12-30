@@ -8,7 +8,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   BrowserPagePromptRequest,
   BrowserStreamedPagePromptKind
-} from '../../../../src/shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 import { browserPagePromptAnswer } from './mobile-browser-command-operations'
 
 type MobileBrowserPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>

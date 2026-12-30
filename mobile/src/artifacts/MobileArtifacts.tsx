@@ -25,7 +25,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../src/shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { formatEventTime } from '../i18n/event-time-format'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'

@@ -16,7 +16,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import {
   buildMobileCommitsListItems,
   buildMobileCommitsView,

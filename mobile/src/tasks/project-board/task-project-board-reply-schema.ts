@@ -1,10 +1,6 @@
 import * as z from 'zod'
-import type { GitHubProjectOwnerType } from '../../../../src/shared/github/projects/project-types'
-import {
-  hostUnionArms,
-  salvagedOptional,
-  salvagingArray
-} from '../../../../src/shared/validation/zod-salvage'
+import type { GitHubProjectOwnerType } from '#shared/github/projects/project-types'
+import { hostUnionArms, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import {
   detailCheckListSchema,

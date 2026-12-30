@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { FileText, ListChecks } from 'lucide-react-native'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../../../components/host-connection/MobileOfflineState'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'

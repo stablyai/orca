@@ -6,31 +6,31 @@ import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatTurnEnd } from './use-mobile-native-chat-turn-end'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
 import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatReasoningDisclosureKey,
   selectNativeChatLiveReasoning
-} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+} from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   mobileLiveLineGate,
   mobileNativeChatLiveLineView
 } from './mobile-native-chat-live-line-gate'
-import { nativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
-import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { nativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
+import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import { nativeChatTurnMembership } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { mobileNativeChatListedRows } from './mobile-native-chat-listed-rows'
-import { NATIVE_CHAT_STREAMING_ID } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
+import { NATIVE_CHAT_STREAMING_ID } from '#shared/native-chat/transcript/streaming/native-chat-streaming'
 import { mobileNativeChatFooterGap } from '../projection/mobile-native-chat-row-gaps'
 import { mobileNativeChatTurnLineSideProps } from './mobile-native-chat-turn-line-sides'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
-import { nativeChatRowsInDrawOrder } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import { nativeChatRowsInDrawOrder } from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
 import { useMobileNativeChatTurnEffects } from './use-mobile-native-chat-turn-effects'
 import { noteMobileNativeChatSetupRowsSubset } from '../bot-cards/mobile-native-chat-setup-run'
-import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
+import { structuredAgentTurnOpeningSendPending } from '#shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
   MobileNativeChatTurnDisclosureInput,

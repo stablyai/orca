@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type SetStateAction } from 'react'
-import { withTimeout } from '../../../../src/shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import {

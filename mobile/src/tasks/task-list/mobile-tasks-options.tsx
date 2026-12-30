@@ -4,10 +4,10 @@ import {
   resolveLinearAutoName,
   resolveWorkItemAutoName
 } from '../../new-workspace/source-selection/composer-linked-work-item'
-import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import type { GitHubProjectSettings } from '../project-board/github-project-reference'
-import type { GitHubProjectSortDirection } from '../../../../src/shared/github/projects/project-types'
-import type { ProjectGroup } from '../../../../src/shared/github/projects/project-group-sort'
+import type { GitHubProjectSortDirection } from '#shared/github/projects/project-types'
+import type { ProjectGroup } from '#shared/github/projects/project-group-sort'
 import type {
   GitHubProjectRow,
   LinearDisplayProperty,

@@ -9,13 +9,13 @@ import type {
 import type { LinearMobileIssue as LinearIssue } from './providers/linear/linear-mobile-issue-read'
 import type { WorkspaceAgentChoice } from '../new-workspace/creation/workspace-agent-selection'
 import type { ComposerHostedBase } from '../new-workspace/source-selection/composer-source-base-resolve'
-import type { SparsePreset } from '../../../src/shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
-import type { GitHubPRMergeMethodSettings } from '../../../src/shared/github/pull-requests/pull-request-types'
-import type { JiraIssue } from '../../../src/shared/jira/jira-types'
+import type { GitHubPRMergeMethodSettings } from '#shared/github/pull-requests/pull-request-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import type { MergeHead } from './hosted-review/merge-head'
 import type { TaskSection } from './task-list/task-streams'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type TaskItem =
   | {

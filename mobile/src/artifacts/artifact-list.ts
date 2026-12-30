@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 

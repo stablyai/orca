@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
-import { resolveGitHubWorkItemTarget } from '../../../../src/shared/github/work-items/work-item-target'
-import { getGitRemoteProviderIdentity } from '../../../../src/shared/project/host-setup/project-host-setup-projection'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
-import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { resolveGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
+import { getGitRemoteProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
+import type { TaskProvider } from '#shared/work-items/task-providers'
+import type { TaskRepo } from '#shared/work-items/task-repo-selection'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createGitHubTask,

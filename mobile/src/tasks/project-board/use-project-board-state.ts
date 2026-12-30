@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
+import type { GitHubProjectIdentity as GitHubProjectRef } from '#shared/github/projects/project-identity'
 import type { GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import {
   EMPTY_GITHUB_PROJECT_SETTINGS,

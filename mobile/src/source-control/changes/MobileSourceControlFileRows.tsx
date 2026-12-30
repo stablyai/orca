@@ -3,11 +3,8 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { PressWash } from '../../components/list/PressWash'
 import { CircleAlert, Minus, Plus, Undo2 } from 'lucide-react-native'
-import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
-import type {
-  GitConflictKind,
-  GitFileStatus
-} from '../../../../src/shared/git/status/git-status-types'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
+import type { GitConflictKind, GitFileStatus } from '#shared/git/status/git-status-types'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

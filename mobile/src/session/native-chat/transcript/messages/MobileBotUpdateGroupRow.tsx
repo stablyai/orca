@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { agentMessagePrimarySender } from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
-} from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
