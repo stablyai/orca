@@ -1,4 +1,5 @@
 import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../src/shared/agent-accounts/antigravity/antigravity-account-types'
+import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountInlineLabel } from '../../../src/shared/agent-accounts/managed-account-display-names'
 import type { Translate } from '../i18n/mobile-i18n'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
@@ -12,7 +13,7 @@ import {
 
 export async function requestAntigravitySelect(
   client: RpcClient,
-  accountId: string
+  accountId: string | null
 ): Promise<AntigravityAccountState> {
   return selectAntigravityAccount.interpret(
     // Reading agy's login may raise a keychain dialog on the host; desktop waits as long.
@@ -28,7 +29,7 @@ export async function requestAntigravitySelect(
 export function antigravitySwitchedMessage(
   t: Translate,
   state: AntigravityAccountState,
-  accountId: string
+  accountId: string | null
 ): string {
   const account = state.accounts.find((entry) => entry.id === accountId)
   return t(
@@ -40,7 +41,9 @@ export function antigravitySwitchedMessage(
             account,
             account.subject ?? t('accounts.screen.antigravitySaved', 'Saved Google account')
           )
-        : t('accounts.screen.antigravitySaved', 'Saved Google account')
+        : accountId === null
+          ? cliLoginLabel('antigravity', t)
+          : t('accounts.screen.antigravitySaved', 'Saved Google account')
     }
   )
 }
@@ -58,7 +61,7 @@ export function antigravityChatAccountId(state: AntigravityAccountState): string
 export type AntigravityChatAccounts = {
   list: () => Promise<AntigravityAccountState>
   /** Null when the chat can no longer move to another account. */
-  select: (accountId: string) => Promise<AntigravityAccountState | null>
+  select: (accountId: string | null) => Promise<AntigravityAccountState | null>
 }
 
 export function antigravityChatAccounts(

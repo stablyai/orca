@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
+import {
+  ANTIGRAVITY_CLI_LOGIN_ID,
+  antigravityCliLogin
+} from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
+import { cliLoginLabel } from '../../../../../../src/shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -77,11 +82,14 @@ export function MobileAntigravityChatAccountSheet({
       setState(null)
     }
   }, [accounts, onClose, onToast, t])
-  const selectedId = state ? (antigravityChatAccountId(state) ?? '') : ''
-  const select = (accountId: string): void => {
-    if (!accounts || accountId === selectedId) {
+  const cli = antigravityCliLogin(state)
+  const selectedId =
+    (state && antigravityChatAccountId(state)) ?? (cli ? ANTIGRAVITY_CLI_LOGIN_ID : '')
+  const select = (id: string): void => {
+    if (!accounts || (id === selectedId && !state?.signedOutAccountIds?.includes(id))) {
       return
     }
+    const accountId = id === ANTIGRAVITY_CLI_LOGIN_ID ? null : id
     accounts.select(accountId).then(
       (next) =>
         onToast(
@@ -100,14 +108,17 @@ export function MobileAntigravityChatAccountSheet({
     <PickerListDrawer
       visible={accounts !== null}
       title={t('chat.usageLimit.accounts', 'Accounts')}
-      items={(state?.accounts ?? []).map((account) => {
-        const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
-        return {
-          id: account.id,
-          label,
-          detail: account.email && label !== account.email ? account.email : undefined
-        }
-      })}
+      items={[
+        ...(cli ? [{ id: ANTIGRAVITY_CLI_LOGIN_ID, label: cliLoginLabel('antigravity', t) }] : []),
+        ...(state?.accounts ?? []).map((account) => {
+          const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
+          return {
+            id: account.id,
+            label,
+            detail: account.email && label !== account.email ? account.email : undefined
+          }
+        })
+      ]}
       selectedId={selectedId}
       onSelect={(item) => select(item.id)}
       onClose={onClose}

@@ -175,7 +175,8 @@ export const AccountsSnapshotSchema = z
         antigravityTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         inactiveClaudeAccounts: z.array(InactiveAccountUsageSchema),
         inactiveCodexAccounts: z.array(InactiveAccountUsageSchema),
-        antigravityAccounts: z.array(AntigravityAccountUsageSchema).optional().catch(undefined)
+        antigravityAccounts: z.array(AntigravityAccountUsageSchema).optional().catch(undefined),
+        antigravityCliLogin: ProviderRateLimitsSchema.nullable().optional().catch(undefined)
       })
       .passthrough()
   })

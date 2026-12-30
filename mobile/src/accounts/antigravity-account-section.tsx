@@ -4,6 +4,8 @@ import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
+import { ANTIGRAVITY_CLI_LOGIN_ID } from '../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
+import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import {
   getOptionalEmailAccountInlineLabel,
@@ -129,8 +131,8 @@ export function useProviderAccountSwitch(
   }
 }
 
-export function antigravityBusyId(accountId: string): string {
-  return `antigravity:${accountId}`
+export function antigravityBusyId(accountId: string | null): string {
+  return `antigravity:${accountId ?? ANTIGRAVITY_CLI_LOGIN_ID}`
 }
 
 export function AntigravityAccountSection({
@@ -144,12 +146,12 @@ export function AntigravityAccountSection({
   now: number
   busyAccountId: string | null
   switchBlocked: boolean
-  onSelect: (accountId: string) => void
+  onSelect: (accountId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  if (view.rows.length === 0) {
+  if (view.rows.length === 0 && !view.cliLogin) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
@@ -186,6 +188,20 @@ export function AntigravityAccountSection({
         icon={<MobileAgentIcon agentId="antigravity" size={14} />}
       />
       <ListGroup>
+        {view.cliLogin ? (
+          <ListRow
+            title={cliLoginLabel('antigravity', t)}
+            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            detail={renderUsageDetail(view.cliLogin.usage)}
+            accessory={
+              busyAccountId === antigravityBusyId(null) ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : undefined
+            }
+            selected={view.cliLogin.active}
+            onPress={switchBlocked || view.cliLogin.active ? undefined : () => onSelect(null)}
+          />
+        ) : null}
         {view.rows.map((row) => {
           const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
           const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)

@@ -67,9 +67,8 @@ export function antigravityAccounts(ctx: HandlerContext) {
   const timeoutMs = ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS
   return {
     label: 'Antigravity',
-    // Why: the native `agy` login is always one of the saved accounts; there is no
-    // separate system sign-in to fall back to.
-    hasSystemDefault: false,
+    // Only where saved logins are kept apart from agy's own; `select` refuses it elsewhere.
+    hasSystemDefault: true,
     choices: async () =>
       (await read()).result.accounts.map((account) => ({
         id: account.id,
@@ -77,7 +76,7 @@ export function antigravityAccounts(ctx: HandlerContext) {
       })),
     list: async () => printResult(await read(), json, formatAntigravityAccounts),
     select: async (accountId: string | null) => {
-      if (accountId === null) {
+      if (accountId === null && !(await read()).result.signedOutAccountIds) {
         throw new RuntimeClientError('invalid_argument', 'Antigravity has no system default.')
       }
       printResult(
