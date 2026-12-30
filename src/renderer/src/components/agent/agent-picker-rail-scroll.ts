@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type UIEvent } from 'react'
 
 // Fades whichever rail edge has more agents past it, so an overflowing rail shows it scrolls.
-const markScrollEdges = (rail: HTMLElement) => {
+export const markScrollEdges = (rail: HTMLElement) => {
   const above = rail.scrollTop > 1
   const below = rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1
   const fade = above && below ? 'both' : above ? 'top' : below ? 'bottom' : ''

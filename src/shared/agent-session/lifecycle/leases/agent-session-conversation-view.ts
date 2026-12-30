@@ -8,6 +8,14 @@ export type AgentSessionConversationView = Readonly<
 }
 export type AgentSessionOwnerObservation = AgentSessionConversationView['ownerObservation']
 
+export function chatMoveNotice(
+  move: NonNullable<AgentSessionConversationView['chatMove']>
+): string {
+  return move.state === 'locked'
+    ? `This chat is being moved to ${move.label}.`
+    : `This chat continues on ${move.label}.`
+}
+
 type ConversationFacts = Omit<AgentSessionRecord, 'lease'> & {
   lease: AgentSessionObservedLease
 }

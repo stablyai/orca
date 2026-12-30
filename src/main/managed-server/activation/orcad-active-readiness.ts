@@ -8,6 +8,7 @@ import {
 } from '../install/orcad-remote-launch'
 import {
   execOrcadRemote,
+  readOrcadRemote,
   launchOrcadAndAwaitReadiness,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
@@ -138,7 +139,7 @@ export async function probeActiveOrcadReadiness(
     )
   } else {
     const [liveness = '', readiness = ''] = orcadActiveProbeSections(
-      await execOrcadRemote(target, orcadActiveProbeCommand(host, remoteInstallDir)),
+      await readOrcadRemote(target, orcadActiveProbeCommand(host, remoteInstallDir)),
       2,
       expectation.fullVersion
     )

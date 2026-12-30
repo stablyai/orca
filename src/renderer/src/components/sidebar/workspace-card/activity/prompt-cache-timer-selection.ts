@@ -1,6 +1,6 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { mainAgentDoneAt } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { mainAgentDoneAt } from '#shared/agent-status/lifecycle/main-agent-status'
 
 /** When a Claude row's last turn ended; null when it has nothing cached. Undefined means no row, or one that names
  * neither a main agent nor a finished prompt (hooks off, a quit on a paired host): the title timer decides. */

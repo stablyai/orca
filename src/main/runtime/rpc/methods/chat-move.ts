@@ -1,8 +1,9 @@
 import { ChatMoveTransferParams } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import { transferStep } from './chat-move-transfer'
 import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
-import { checkChatMove, hasUnreadMoveMail, sourceRefusal } from './chat-move-check'
+import { chatMoveMailCheck, checkChatMove, sourceRefusal } from './chat-move-check'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { callerTabPerson } from '../../../bots/team-share/teammate-rules'
@@ -48,7 +49,8 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   if (await sourceRefusal(ctx, host, sessionId)) {
     throw new Error('chat_move_busy')
   }
-  return () => hasUnreadMoveMail(ctx, sessionId)
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
+  return chatMoveMailCheck(db, createChatOrcaSessionIdResolver()(sessionId))
 }
 
 async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'source' | 'target') {

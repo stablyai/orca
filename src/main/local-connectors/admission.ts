@@ -1,12 +1,13 @@
 // Shared desktop connector admission: authorization, paused/not-allowed cooldowns, teammate buffer, and mention/thread rules.
 import type { Bot } from '../../shared/bot-types'
+import type { LocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import { LocalBotAsks } from './bot-asks'
 import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from './sender-role'
 
-export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
+export type LocalConnectorSource = LocalChatAppSource
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
 export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {
@@ -37,6 +38,9 @@ export type InboundMessage = {
   readonly conversationId?: string
   /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
   readonly writtenFor?: string
+  /** It was looked at before and its turn has come: a request from a bot is counted already, and a
+   *  leave may stand behind it, so it must not wait for one. */
+  readonly again?: true
 }
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
@@ -112,6 +116,7 @@ export class LocalConnectorAdmission {
   ): Promise<AdmissionDecision> {
     const extId = msg.place.externalId ?? msg.place.threadId
     await (extId &&
+      !msg.again &&
       threadMuteSaving({ source: this.source, externalId: extId })?.catch(() => undefined))
     const decision = this.evaluate(bot, ownerId, msg, now)
     if (decision.kind === 'admit' && decision.reopenedLeftThread && extId) {
@@ -229,7 +234,7 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
-    if (!this.botAsks.take(msg, now)) {
+    if (!msg.again && !this.botAsks.take(msg, now)) {
       return IGNORED
     }
     return this.admit(accountId, place.threadId, role)
