@@ -153,6 +153,9 @@ export const editorSelectionCache = new EditorViewStateCache<readonly ISelection
 export type RichMarkdownSelection = { anchor: number; head: number; text: string }
 export const richMarkdownSelectionCache = new EditorViewStateCache<RichMarkdownSelection>()
 
+// Preserve open <details> blocks when the Markdown preview remounts after a tab switch.
+export const markdownPreviewDetailsOpenCache = new EditorViewStateCache<boolean>()
+
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
 export const pdfViewPositionCache = new EditorViewStateCache<PdfViewPosition>()
