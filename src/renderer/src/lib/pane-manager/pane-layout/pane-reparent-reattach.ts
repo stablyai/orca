@@ -11,7 +11,7 @@ import {
 } from '../terminal-scroll/pane-scroll-snapshot'
 import { restoreScrollState } from '../terminal-scroll/pane-scroll'
 
-export type ReparentReattachCallbacks = {
+type ReparentReattachCallbacks = {
   getRoot: () => HTMLElement
   getPanes?: () => Map<number, ManagedPaneInternal>
   safeFit: (pane: ManagedPane) => void

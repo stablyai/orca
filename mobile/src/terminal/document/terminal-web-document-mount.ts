@@ -23,7 +23,11 @@ import { terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
 import { terminalPageFontCss } from '../fonts/terminal-page-font-css'
 import { createTerminalDocument } from './create-terminal-document'
 import { registerTerminalRedraw } from './terminal-canvas-redraw'
-import { pageTextZoom, unzoomTerminalText, unzoomedTerminalTextStyle } from './terminal-text-unzoom'
+import {
+  terminalTextZoom,
+  unzoomTerminalText,
+  unzoomedTerminalTextStyle
+} from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 
@@ -56,7 +60,7 @@ function ensureDocumentStyle() {
 
 // Use the terminal host as overlay containing block; fixed positioning would include the app header.
 function hostFrameStyle(prefix: string) {
-  return `${prefix} { position: relative; }
+  return `${prefix} { position: relative; -webkit-text-size-adjust: 100%; }
 ${prefix} #selection-overlay, ${prefix} #scroll-indicator { position: absolute; }`
 }
 
@@ -219,7 +223,7 @@ function startPageDocument(
       const term = unzoomTerminalText(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
         new Terminal(options) as unknown as TerminalDocumentTerminal,
-        pageTextZoom(host.ownerDocument)
+        terminalTextZoom(host.ownerDocument)
       )
       registerTerminalRedraw(host, term)
       return term

@@ -17,7 +17,8 @@ import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
 import { useNow } from '../../../../hooks/use-now'
-import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
+import { MotionView } from '../../../../components/motion/css-transition'
+import { useCommentBarDock } from './use-comment-bar-dock'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
@@ -89,7 +90,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
-  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
+  const { barRef, barStyle, listEnd } = useCommentBarDock(bottomInset)
   const [pages, setPages] = useState(1)
   const threadShown = threadPager.page !== null && openThreadId !== null
   // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
@@ -236,14 +237,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       footer={
         (canComment && data) || commentActions.error ? (
           // Outside the scroll view, so it lifts over the keyboard and a failed write shows even on an empty list.
-          <View
-            style={[
-              styles.composerBar,
-              keyboardHeight > 0
-                ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
-                : { paddingBottom: Math.max(bottomInset, spacing.md) }
-            ]}
-          >
+          <MotionView ref={barRef} style={[styles.composerBar, barStyle]}>
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
             {canComment && data ? (
               <PRCommentComposer
@@ -264,7 +258,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 inline
               />
             ) : null}
-          </View>
+          </MotionView>
         ) : null
       }
     >
@@ -281,7 +275,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             'pullRequest.commentsSection.commentsLoadFailedRetry',
             'Could not load comments.'
           )}
-          onRetry={() => tab.refetch({ includeDetails: true })}
+          onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
         />
       ) : open.length + resolved.length + sending.length === 0 ? (
         <MobileStateView
@@ -303,7 +297,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       ) : (
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={listEnd}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
@@ -414,7 +408,6 @@ function isUnresolvedThread(group: PRCommentGroup): boolean {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   layer: { flex: 1 },
-  content: { paddingBottom: spacing.lg },
   error: { ...type.footnote, color: colors.statusRed },
   // A host that can't start agents: a quiet fact at the list's end, not an error.
   footnote: { ...type.footnote, color: colors.textMuted },
