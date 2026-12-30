@@ -23,6 +23,7 @@ import {
 } from './quick-action-context'
 import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
+import { isModalShownBehindPalette } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -65,6 +66,11 @@ function currentWorkspaceActionAvailability(
 
 /** A tab opened behind another page looks like nothing happened; Settings asks about unsaved text first. */
 async function runInWorkspaceView(run: () => void | Promise<void>): Promise<void> {
+  // Leaving the page would drop what its open dialog holds unsaved.
+  if (useAppStore.getState().activeView !== 'terminal' && isModalShownBehindPalette()) {
+    await run()
+    return
+  }
   let shown = false
   await leaveSettingsThen(
     () => useAppStore.getState().activeView === 'settings',
