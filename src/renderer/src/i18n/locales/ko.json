@@ -34073,8 +34073,7 @@
         "toHost": "{{host}}이(가) 로그인한 Orca 계정 {{email}}에 연결됩니다."
       },
       "owner": {
-        "onComputer": "컴퓨터에서 Slack을 연결하세요",
-        "why": "{{name}}이(가) 여기에서 나를 알아볼 수 있습니다."
+        "onComputer": "컴퓨터에서 Slack을 연결하세요"
       }
     },
     "whoCanAsk": {

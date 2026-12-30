@@ -35,26 +35,14 @@ export function SlackOwnerRow({
   const title = web
     ? t('bots.slack.owner.onComputer', 'Link Slack on your computer')
     : t('bots.slack.link.title', 'Link your Slack account')
-  const slot = '{bot}'
-  const [before, after] = t('bots.slack.owner.why', 'So {{name}} knows it is you here.', {
-    name: slot
-  }).split(slot)
   return (
-    <div data-inset-row="" className="flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2">
+    <div data-inset-row="" className="flex min-h-11 min-w-0 items-center gap-2.5 px-3 py-2">
       <span className="size-5.5 shrink-0">
         <BotOwnerAvatar />
       </span>
-      <div className="min-w-0 flex-1">
-        <p id={titleId} className="text-[13px] leading-[18px] font-medium">
-          {title}
-        </p>
-        <p className="mt-px flex min-w-0 text-xs leading-4 whitespace-pre text-muted-foreground">
-          <span className="shrink-0">{before}</span>
-          {/* The name is cut first, the words after it only once none of it is left to cut. */}
-          <span className="min-w-0 shrink-[99999] truncate">{bot.name}</span>
-          <span className="min-w-0 overflow-hidden text-ellipsis">{after}</span>
-        </p>
-      </div>
+      <p id={titleId} className="min-w-0 flex-1 text-[13px] font-medium">
+        {title}
+      </p>
       {web ? null : (
         <Button
           size="xs"

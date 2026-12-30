@@ -1462,7 +1462,6 @@
     "bots.slack.orca.unopened",
     "bots.slack.orca.waitingDetail",
     "bots.slack.owner.onComputer",
-    "bots.slack.owner.why",
     "bots.slack.postAs.app",
     "bots.slack.postAs.approve",
     "bots.slack.postAs.cancel",

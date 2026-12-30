@@ -35956,8 +35956,7 @@
         "toHost": "Il sera associé à {{email}}, le compte Orca auquel {{host}} est connecté."
       },
       "owner": {
-        "onComputer": "Associez Slack sur votre ordinateur",
-        "why": "Pour que {{name}} vous reconnaisse ici."
+        "onComputer": "Associez Slack sur votre ordinateur"
       }
     },
     "whoCanAsk": {

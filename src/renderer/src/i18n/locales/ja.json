@@ -34128,8 +34128,7 @@
         "toHost": "{{host}} がサインインしている Orca アカウント {{email}} と連携されます。"
       },
       "owner": {
-        "onComputer": "パソコンで Slack を連携してください",
-        "why": "ここで {{name}} があなたを認識します。"
+        "onComputer": "パソコンで Slack を連携してください"
       }
     },
     "whoCanAsk": {

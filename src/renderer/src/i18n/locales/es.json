@@ -34719,8 +34719,7 @@
         "toHost": "Se vinculará a {{email}}, la cuenta de Orca con la que {{host}} tiene la sesión iniciada."
       },
       "owner": {
-        "onComputer": "Vincula Slack en tu ordenador",
-        "why": "Para que {{name}} te reconozca aquí."
+        "onComputer": "Vincula Slack en tu ordenador"
       }
     },
     "whoCanAsk": {

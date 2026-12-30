@@ -34530,8 +34530,7 @@
         "toHost": "Ela será vinculada a {{email}}, a conta do Orca em que {{host}} está conectado."
       },
       "owner": {
-        "onComputer": "Vincule o Slack no seu computador",
-        "why": "Para {{name}} reconhecer você aqui."
+        "onComputer": "Vincule o Slack no seu computador"
       }
     },
     "groups": {

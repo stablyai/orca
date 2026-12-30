@@ -33816,8 +33816,7 @@
         "toHost": "Es wird mit {{email}} verknüpft, dem Orca-Konto, mit dem {{host}} angemeldet ist."
       },
       "owner": {
-        "onComputer": "Verknüpfe Slack auf deinem Computer",
-        "why": "Damit {{name}} dich hier erkennt."
+        "onComputer": "Verknüpfe Slack auf deinem Computer"
       }
     },
     "whoCanAsk": {

@@ -47,8 +47,8 @@ function withOwner<T extends ConnectorBotSlackState>(slack: T, links: readonly C
   const [link, other] = links.filter(
     ({ source, workspaceId }) => source === 'slack' && workspaceId === slack.teamId
   )
-  // Links carry no picture; the poster's is the owner's when it is the same person.
-  const avatarUrl = slack.poster?.name === link?.name ? slack.poster?.avatarUrl : undefined
+  // Links carry no picture; the poster's is the owner's only with the same Slack id.
+  const avatarUrl = slack.poster?.userId === link?.userId ? slack.poster?.avatarUrl : undefined
   return {
     ...slack,
     owner: link && !other ? { userId: link.userId, name: link.name, avatarUrl } : undefined,

@@ -150,6 +150,7 @@ export function MobileBotWhoCanAskPicker(props: {
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
   ) : null
+  const cutShort = search.status === 'ready' && !idle && !partFailed && !search.found.complete
   const people = idle ? (
     <MobileStateView title={idle.title} message={idle.detail} />
   ) : search.status === 'loading' ? (
@@ -165,7 +166,7 @@ export function MobileBotWhoCanAskPicker(props: {
     failedView
   ) : needle === '' && connector.emptyHint && !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
-  ) : withAccess.length > 0 ? null : found.length > 0 ? (
+  ) : withAccess.length > 0 || (needle === '' && cutShort) ? null : found.length > 0 ? (
     <MobileStateView title={t('bots.whoCanAsk.nobodyLeft', 'No one to add')} />
   ) : needle === '' ? null : (
     <NoMatch
@@ -182,7 +183,7 @@ export function MobileBotWhoCanAskPicker(props: {
           '{{count}} of {{max}} added. At {{max}}, remove someone to add another.',
           { count, max: cap }
         )
-      : search.status === 'ready' && !idle && !partFailed && !search.found.complete
+      : cutShort
         ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
         : null
 

@@ -32395,8 +32395,7 @@
         "toHost": "It will be linked to {{email}}, the Orca account {{host}} is signed in to."
       },
       "owner": {
-        "onComputer": "Link Slack on your computer",
-        "why": "So {{name}} knows it is you here."
+        "onComputer": "Link Slack on your computer"
       }
     },
     "whoCanAsk": {

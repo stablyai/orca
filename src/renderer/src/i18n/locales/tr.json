@@ -34556,8 +34556,7 @@
         "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanacak."
       },
       "owner": {
-        "onComputer": "Slack’i bilgisayarınızda bağlayın",
-        "why": "{{name}} burada sizi tanısın diye."
+        "onComputer": "Slack’i bilgisayarınızda bağlayın"
       }
     },
     "whoCanAsk": {

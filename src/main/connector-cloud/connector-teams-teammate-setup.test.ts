@@ -218,6 +218,21 @@ it('names as a Slack bot’s owner only the one person its account links there',
   expect(await owner(link)).toMatchObject({
     value: { owner: { userId: 'U-maya', name: 'Maya Lin', avatarUrl: undefined } }
   })
+  // Two people can share a name: only the same Slack id makes the poster's picture the owner's.
+  const pictureWith = async (id: { userId?: string }) => {
+    const poster = { name: 'Maya Lin', avatarUrl: 'https://x/maya', ...id }
+    answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = {
+      ok: true,
+      value: { ...slack, ...ben, poster }
+    }
+    return owner(link)
+  }
+  for (const id of [{}, { userId: 'U-other' }]) {
+    expect(await pictureWith(id)).toMatchObject({ value: { owner: { avatarUrl: undefined } } })
+  }
+  expect(await pictureWith({ userId: 'U-maya' })).toMatchObject({
+    value: { owner: { avatarUrl: 'https://x/maya' } }
+  })
   const unknown = { value: { owner: undefined } }
   expect(await owner()).toMatchObject(unknown)
   expect(await owner(link, { ...link, userId: 'U-ben' })).toMatchObject(unknown)

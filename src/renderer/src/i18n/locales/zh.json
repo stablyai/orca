@@ -35295,8 +35295,7 @@
         "toHost": "它会关联到 {{host}} 所登录的 Orca 账户 {{email}}。"
       },
       "owner": {
-        "onComputer": "请在电脑上关联 Slack",
-        "why": "让 {{name}} 在这里认出你。"
+        "onComputer": "请在电脑上关联 Slack"
       }
     },
     "page": {

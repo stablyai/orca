@@ -33888,8 +33888,7 @@
         "toHost": "它會連結到 {{host}} 所登入的 Orca 帳戶 {{email}}。"
       },
       "owner": {
-        "onComputer": "請在電腦上連結 Slack",
-        "why": "讓 {{name}} 在這裡認得你。"
+        "onComputer": "請在電腦上連結 Slack"
       }
     },
     "automations": {
