@@ -6,9 +6,11 @@ import {
   canArchiveBotChat,
   isBotChatArchived,
   parseBotChatArchive,
+  saveBotChatArchived,
   withBotChatArchive,
   withBotChatRestored,
   type BotChatArchive,
+  type BotChatArchiveStore,
   type BotChatAutoArchiveView
 } from './bot-chat-archive'
 import { botChatFoldKey, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
@@ -320,5 +322,56 @@ describe('bot chat auto-archive', () => {
     expect(
       isBotChatArchived(archivedAt(target), 'host-a', 'bot-a', target, autoView(HOUR, 0))
     ).toBe(true)
+  })
+
+  it('writes the restore mark before un-archiving, and keeps the chat archived if it fails', () => {
+    const target = chat('target', { lastActiveAt: 0 })
+    const writes: string[] = []
+    const store = (name: string, initial: BotChatArchive, ok: () => boolean) => {
+      const box = { value: initial }
+      const each: BotChatArchiveStore = {
+        fresh: () => box.value,
+        write: (next) => {
+          writes.push(name)
+          if (!ok()) {
+            return false
+          }
+          box.value = next
+          return true
+        }
+      }
+      return { box, each }
+    }
+    const restoredAt = 5 * HOUR
+    const view = (restored: BotChatArchive): BotChatAutoArchiveView =>
+      autoView(HOUR, restoredAt, { restored })
+
+    const archive = store('archive', archivedAt(target), () => true)
+    const failing = store('restored', {}, () => false)
+    const stores = { archive: archive.each, restored: failing.each }
+    saveBotChatArchived(stores, 'host-a', 'bot-a', target, false, restoredAt)
+    expect(writes).toEqual(['restored'])
+    expect(archive.box.value).toEqual(archivedAt(target))
+    expect(isBotChatArchived(archive.box.value, 'host-a', 'bot-a', target, view({}))).toBe(true)
+
+    writes.length = 0
+    const restored = store('restored', {}, () => true)
+    stores.restored = restored.each
+    saveBotChatArchived(stores, 'host-a', 'bot-a', target, false, restoredAt)
+    expect(writes).toEqual(['restored', 'archive'])
+    expect(archive.box.value).toEqual({})
+    expect(
+      isBotChatArchived(archive.box.value, 'host-a', 'bot-a', target, view(restored.box.value))
+    ).toBe(false)
+
+    // A failed archive write leaves the restore mark alone.
+    writes.length = 0
+    const refusing = store('archive', {}, () => false)
+    stores.archive = refusing.each
+    saveBotChatArchived(stores, 'host-a', 'bot-a', target, true, restoredAt)
+    expect(writes).toEqual(['archive'])
+    expect(restored.box.value).toEqual(
+      withBotChatRestored({}, 'host-a', 'bot-a', target, restoredAt)
+    )
   })
 })

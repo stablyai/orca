@@ -145,6 +145,42 @@ export function withBotChatArchive(
   return next
 }
 
+export type BotChatArchiveStore = {
+  fresh: () => BotChatArchive
+  /** False when the value was not saved. */
+  write: (next: BotChatArchive) => boolean
+}
+
+/** Saves an archive or restore so a failed write leaves the chat in the list it was in. */
+export function saveBotChatArchived(
+  stores: { archive: BotChatArchiveStore; restored: BotChatArchiveStore },
+  hostId: string,
+  botId: string,
+  chat: BotChatTreeChat,
+  archived: boolean,
+  now: number
+): void {
+  const writeArchive = (): boolean => {
+    const base = stores.archive.fresh()
+    const next = withBotChatArchive(base, hostId, botId, chat, archived)
+    return next === base || stores.archive.write(next)
+  }
+  const writeRestored = (): boolean => {
+    const base = stores.restored.fresh()
+    const next = withBotChatRestored(base, hostId, botId, chat, archived ? null : now)
+    return next === base || stores.restored.write(next)
+  }
+  // The archive entry goes first on archive and last on restore, so the restore mark is in place
+  // before the chat returns to Active; otherwise its old activity would auto-archive it again.
+  if (archived) {
+    if (writeArchive()) {
+      writeRestored()
+    }
+  } else if (writeRestored()) {
+    writeArchive()
+  }
+}
+
 /** A stored archive, or null when anything in it is malformed. */
 export function parseBotChatArchive(value: unknown): BotChatArchive | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {

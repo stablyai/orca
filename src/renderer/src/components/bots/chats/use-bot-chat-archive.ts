@@ -8,8 +8,7 @@ import {
   botChatAutoArchiveIdleMs,
   isBotChatArchived,
   isBotChatAutoArchive,
-  withBotChatArchive,
-  withBotChatRestored,
+  saveBotChatArchived,
   type BotChatArchive,
   type BotChatAutoArchive,
   type BotChatAutoArchiveView
@@ -139,23 +138,14 @@ export function setBotChatArchived(
   chat: BotChatTreeChat,
   archived: boolean
 ): void {
-  const base = archivePref.fresh()
-  const next = withBotChatArchive(base, hostId, botId, chat, archived)
-  // An archive that didn't save keeps the restore mark, so the chat stays where it was.
-  if (next !== base && !archivePref.write(next)) {
-    return
-  }
-  const restored = restoredPref.fresh()
-  const nextRestored = withBotChatRestored(
-    restored,
+  saveBotChatArchived(
+    { archive: archivePref, restored: restoredPref },
     hostId,
     botId,
     chat,
-    archived ? null : Date.now()
+    archived,
+    Date.now()
   )
-  if (nextRestored !== restored) {
-    restoredPref.write(nextRestored)
-  }
 }
 
 export type BotChatsScope = 'active' | 'archived'
