@@ -83,22 +83,34 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
   if (!isAbsolute(entry)) {
     return null
   }
-  const dir = dirname(await realpath(entry))
-  const candidates = runtime.bundlePath
-    ? [join(dir, '..', 'config', 'provider', 'zcode-builtin.json')]
-    : [
-        join(dir, '..', 'vendor', 'provider', 'zcode-builtin.json'),
-        join(dir, 'node_modules', 'zcode-app-cli', 'vendor', 'provider', 'zcode-builtin.json')
-      ]
-  candidates.push(join(dir, 'provider', 'zcode-builtin.json'))
+  let dir: string
+  try {
+    dir = dirname(await realpath(entry))
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+  // Probe every supported layout regardless of runtime.kind or agentCmdOverrides.
+  const candidates = [
+    join(dir, 'provider', 'zcode-builtin.json'),
+    join(dir, '..', 'config', 'provider', 'zcode-builtin.json'),
+    join(dir, '..', 'vendor', 'provider', 'zcode-builtin.json'),
+    join(dir, 'node_modules', 'zcode-app-cli', 'vendor', 'provider', 'zcode-builtin.json')
+  ]
+  let firstInvalidError: unknown = null
   for (const path of candidates) {
     try {
       return await readCatalog(path)
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
-        throw error
+        firstInvalidError ??= error
       }
     }
+  }
+  if (firstInvalidError !== null) {
+    throw firstInvalidError
   }
   return null
 }
@@ -106,8 +118,7 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
 async function resolveCatalog(
   env: Record<string, string>,
   runtime: ResolvedZcodeRuntime,
-  settings: StructuredAgentCommandSettings,
-  hasCredentials: boolean
+  settings: StructuredAgentCommandSettings
 ) {
   // Only the user's ZCode settings may override the catalog, never an inherited desktop setting.
   const explicit = readEnvironmentVariable(
@@ -119,9 +130,6 @@ async function resolveCatalog(
       throw new Error('ZCODE_BUILTIN_PROVIDER_CONFIG_FILE must be an absolute path.')
     }
     return readCatalog(explicit)
-  }
-  if (!hasCredentials && runtime.kind === 'standalone-cli') {
-    return null
   }
   const catalog = await builtinCatalog(runtime)
   if (catalog || !settings.agentCmdOverrides?.zcode?.trim()) {
@@ -146,7 +154,7 @@ export async function prepareZcodeAccount(
   settings: StructuredAgentCommandSettings
 ): Promise<{ account?: ZcodeAccount; env: Record<string, string> }> {
   const credentials = await readZcodeChatCredentials(env, runtime, settings.zcodePlanSite)
-  const catalog = await resolveCatalog(env, runtime, settings, credentials !== null)
+  const catalog = await resolveCatalog(env, runtime, settings)
   if (!catalog) {
     if (credentials) {
       throw new Error(
@@ -160,7 +168,7 @@ export async function prepareZcodeAccount(
   const providerEnv = {
     ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: catalog.path,
     ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:
-      env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE?.trim() ||
+      readEnvironmentVariable(env, 'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE')?.trim() ||
       join(home, '.zcode', 'v2', 'provider_config.json')
   }
   if (!credentials) {

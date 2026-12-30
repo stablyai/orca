@@ -34,6 +34,8 @@ export async function resolveZcodeAppServer(
       if (!(name in prepared.env)) {
         envToDelete.push(key)
       }
+    } else if (process.platform === 'win32' && name in prepared.env && key !== name) {
+      delete env[key]
     }
   }
   return {
