@@ -59,7 +59,7 @@ describe('unreadable bot records', () => {
       shares: [{ kind: 'team', teamId: 'future-team' }],
       futureField: { keep: true }
     }
-    const unknownAgent = { ...makeTestBot({ id: 'future' }), agent: 'future-agent' }
+    const unknownAgent = { ...makeTestBot({ id: 'future' }), agent: '123-future-agent' }
     seed({
       bots: [makeTestBot(), unreadable],
       botsNewerAgents: [unknownAgent]

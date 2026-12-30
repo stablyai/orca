@@ -2,6 +2,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { normalizeRepoSourceControlAiOverrides } from '../../source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
+import {
+  EXTERNAL_WORKTREE_VISIBILITIES,
+  FORK_SYNC_MODES,
+  ISSUE_SOURCE_PREFERENCES
+} from '../../repository/repo-types'
+import { SETUP_AGENT_STARTUP_POLICIES } from '../../workspace-setup/orca-yaml-hook-types'
+import { AGENT_WORKSPACE_TRUST_DECISIONS } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import { normalizeGhAccountBinding } from '../../github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../jira/jira-project-reference'
@@ -62,14 +69,14 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       upstream: RepoUpstream,
       hookSettings: z.unknown().optional(),
       // Changes only this hook setting on the row as saved now; older hosts strip it and change nothing.
-      setupAgentStartupPolicy: z.enum(['start-immediately', 'wait-for-setup']).optional(),
+      setupAgentStartupPolicy: z.enum(SETUP_AGENT_STARTUP_POLICIES).optional(),
       editorFormatter: editorFormatterSchema.optional(),
       worktreeBaseRef: OptionalString,
       worktreeBasePath: OptionalString,
       kind: z.enum(['git', 'folder']).optional(),
       symlinkPaths: z.array(z.string()).optional(),
       dictationTerms: z.unknown().transform(normalizeDictationTerms).optional(),
-      issueSourcePreference: z.enum(['auto', 'upstream', 'origin']).optional(),
+      issueSourcePreference: z.enum(ISSUE_SOURCE_PREFERENCES).optional(),
       defaultJiraProject: z.unknown().optional().transform(normalizeJiraProjectReference),
       ghAccount: z
         .unknown()
@@ -84,15 +91,15 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
           // Why: malformed bindings must omit the key (IPC deletes); never clear via undefined.
           return normalizeGhAccountBinding(value) ?? undefined
         }),
-      forkSyncMode: z.enum(['ask', 'safe-auto', 'off']).optional(),
-      agentWorkspaceTrust: z.enum(['pre-trust', 'agent-asks']).optional(),
-      externalWorktreeVisibility: z.enum(['hide', 'show']).nullable().optional(),
+      forkSyncMode: z.enum(FORK_SYNC_MODES).optional(),
+      agentWorkspaceTrust: z.enum(AGENT_WORKSPACE_TRUST_DECISIONS).optional(),
+      externalWorktreeVisibility: z.enum(EXTERNAL_WORKTREE_VISIBILITIES).nullable().optional(),
       externalWorktreeVisibilityPromptDismissedAt: z.number().finite().optional(),
       externalWorktreeInboxBaselinePaths: z.array(z.string()).optional(),
       importedExternalWorktreePaths: z.array(z.string()).optional(),
       importedExternalWorktreePathsBase: z.array(z.string()).optional(),
       forgottenWorktreePathsRestore: z.array(z.string()).optional(),
-      agentWorktreeVisibility: z.enum(['hide', 'show']).nullable().optional(),
+      agentWorktreeVisibility: z.enum(EXTERNAL_WORKTREE_VISIBILITIES).nullable().optional(),
       customWorktreeVisibilitySources: z
         .unknown()
         .transform((value) => normalizeCustomWorktreeVisibilitySources(value))
