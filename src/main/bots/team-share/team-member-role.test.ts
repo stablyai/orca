@@ -426,7 +426,7 @@ describe('a team Member', () => {
           }
         }
       }),
-      signIns: { begin: () => started, stop }
+      signIns: { begin: () => started, isOpen: () => true, stop }
     })
     cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
 
