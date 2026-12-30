@@ -60,6 +60,11 @@ export class ReaderSlot {
     return this.pending.size + this.conversions
   }
 
+  get exportingTranscript(): boolean {
+    const op = this.pending.values().next().value?.operation
+    return op?.kind === 'point' && op.request.operation.kind === 'continuation-transcript'
+  }
+
   constructor(
     filename: string,
     originalFilename: string,
@@ -127,7 +132,12 @@ export class ReaderSlot {
           this.credit?.release(reply.bytes)
         }
       }
-      this.notifyIdle()
+      // Let the collector request its next page before a long export can take this reader.
+      if (reply.type === 'history-page') {
+        queueMicrotask(() => this.notifyIdle())
+      } else {
+        this.notifyIdle()
+      }
     })
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
@@ -311,7 +321,19 @@ export class ReaderSlot {
   }
 
   private rejectPending(error: Error): void {
-    this.pending.forEach((pending) => pending.reject(error))
+    this.pending.forEach((pending) => {
+      const { operation } = pending
+      // The host unlinks these files on rejection. A terminating reader can still create them.
+      if (
+        operation.kind === 'point' &&
+        (operation.request.operation.kind === 'continuation-transcript' ||
+          operation.request.operation.kind === 'continuation-spill')
+      ) {
+        void this.exited.promise.then(() => pending.reject(error))
+      } else {
+        pending.reject(error)
+      }
+    })
     this.pending.clear()
     this.recordRunning()
   }
