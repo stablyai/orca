@@ -246,7 +246,12 @@ export async function collectDiagnosticBundle(
   }
   const options: CollectBundleOptions = {
     traceFilePath: getTraceFilePath(),
-    coreTraceLines: diagnostics?.traces,
+    // A core that ended or hangs cannot send its traces: read what it saved.
+    coreTraceLines:
+      diagnostics?.traces ??
+      (core
+        ? await collectCoreTraceLines(getOrcadTraceFilePath(), DEFAULT_MAX_FILES, cutoffMs)
+        : undefined),
     maxFiles: DEFAULT_MAX_FILES,
     // The daemon writes a separate file; collection does not glob the directory.
     daemonLogFilePath: getDaemonLogFilePath(),
