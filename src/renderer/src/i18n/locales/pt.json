@@ -4123,6 +4123,8 @@
       "notifyNeedsPermissionDescription": "Quando o bot ou um worker precisa da sua aprovação.",
       "notifyTaskComplete": "Tarefa concluída",
       "notifyTaskCompleteDescription": "Quando uma thread, automação ou worker termina.",
+      "telegramPickupReaction": "Reação de recebimento no Telegram",
+      "telegramPickupReactionDetail": "Reagir com 👀 quando o bot começar a processar uma mensagem.",
       "notifyCouldNotFinish": "Não conseguiu terminar",
       "notifyCouldNotFinishDescription": "Uma execução de automação ou worker falha.",
       "notifications": "Notificações",

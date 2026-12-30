@@ -7886,6 +7886,8 @@
       "needsPermission": "Нужно разрешение",
       "taskComplete": "Задача выполнена",
       "couldNotFinish": "Не удалось завершить",
+      "telegramPickupReaction": "Реакция на получение в Telegram",
+      "telegramPickupReactionDetail": "Ставить 👀, когда бот начинает обрабатывать сообщение.",
       "couldNotFinishDetail": "Запуск автоматизации или исполнитель завершился с ошибкой.",
       "you": "Вы",
       "owner": "Владелец",
