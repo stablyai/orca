@@ -1,4 +1,10 @@
-import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import {
+  DESKTOP_BROWSER_BRIDGE_MAX_PENDING,
+  DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { randomUUID } from 'node:crypto'
 import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -179,18 +185,31 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         (await client.call('status.get')).result.capabilities?.includes(
           DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
         )
-      let results = bridge
-        ? (
-            await client.call(
-              'browser.tabCloseBatch',
-              { pages: ids, worktree, closeBatchId },
-              { timeoutMs: 65_000 }
-            )
-          ).result.results
-        : null
+      let results: RpcResultByMethod['browser.tabCloseBatch']['results'] = null
+      let limit = ids.length
+      if (bridge) {
+        try {
+          const batch = await client.call(
+            'browser.tabCloseBatch',
+            { pages: ids, worktree, closeBatchId },
+            { timeoutMs: 65_000 }
+          )
+          results = batch.result.results
+        } catch (error) {
+          // Only these refusals precede dispatch. A lost reply may mean pages already closed.
+          if (
+            !(error instanceof RuntimeRpcFailureError) ||
+            (!isMethodMissing(error, HOSTS_BEFORE.v1_4_328) &&
+              error.code !== DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE)
+          ) {
+            throw error
+          }
+          limit = DESKTOP_BROWSER_BRIDGE_MAX_PENDING
+        }
+      }
       if (results === null) {
-        const replies = await Promise.allSettled(
-          ids.map((page) => client.call('browser.tabClose', { page, worktree, closeBatchId }))
+        const replies = await mapSettledWithConcurrency(ids, limit, (page) =>
+          client.call('browser.tabClose', { page, worktree, closeBatchId })
         )
         results = replies.map((reply, index) => ({
           page: ids[index],

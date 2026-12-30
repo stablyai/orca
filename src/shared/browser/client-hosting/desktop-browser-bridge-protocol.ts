@@ -7,6 +7,8 @@ import {
 } from './browser-client-automation-protocol'
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from './desktop-browser-bridge-file-transfer-protocol'
 
+// Stay below the subscription's 32-unacknowledged-request bound, including on legacy fallback.
+export const DESKTOP_BROWSER_BRIDGE_MAX_PENDING = 16
 export const DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY = 'browser.desktopBridge.v1'
 /** Send cancel only when negotiated: older desktops drop the whole attachment on unknown event types. */
 export const DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY = 'browser.desktopBridge.cancel.v1'
