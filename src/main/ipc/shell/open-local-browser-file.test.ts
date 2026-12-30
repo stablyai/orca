@@ -1,4 +1,12 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { lstat, type readlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +31,8 @@ const fullCore: ShellCorePort = {
 let directory = ''
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-open-local-browser-file-'))
+  // Canonicalize tmpdir (e.g. macOS /var -> /private/var) so fixture paths match resolved canonical paths.
+  directory = realpathSync(mkdtempSync(join(tmpdir(), 'orca-open-local-browser-file-')))
 })
 
 afterEach(() => {
@@ -163,6 +172,89 @@ describe('openLocalBrowserFile', () => {
     ).resolves.toBe(false)
 
     expect(lstatCalls.some((p) => p.includes('unapproved-host'))).toBe(false)
+    expect(openFile).not.toHaveBeenCalled()
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(openPath).not.toHaveBeenCalled()
+  })
+
+  it('expands symlinks before applying .. segments (POSIX semantics)', async () => {
+    const baseDir = join(directory, 'base')
+    const otherDir = join(directory, 'other')
+    const otherChildDir = join(otherDir, 'child')
+    mkdirSync(baseDir)
+    mkdirSync(otherChildDir, { recursive: true })
+
+    const basePagePath = join(baseDir, 'page.html')
+    const otherPagePath = join(otherDir, 'page.html')
+    writeFileSync(basePagePath, '<!doctype html><html><body>wrong-base</body></html>')
+    writeFileSync(otherPagePath, '<!doctype html><html><body>right-other</body></html>')
+
+    const linkHtmlPath = join(baseDir, 'link.html')
+    const viaDirPath = join(baseDir, 'via')
+
+    const mockLstat = vi.fn(async (target: Parameters<typeof lstat>[0]) => {
+      const pathStr = String(target)
+      if (pathStr === linkHtmlPath || pathStr === viaDirPath) {
+        return { isSymbolicLink: () => true } as Awaited<ReturnType<typeof lstat>>
+      }
+      return lstat(pathStr)
+    }) as unknown as typeof lstat
+
+    const mockReadlink = vi.fn(async (target: Parameters<typeof readlink>[0]) => {
+      const pathStr = String(target)
+      if (pathStr === linkHtmlPath) {
+        return 'via/../page.html'
+      }
+      if (pathStr === viaDirPath) {
+        return '../other/child'
+      }
+      throw new Error(`unexpected readlink: ${pathStr}`)
+    }) as unknown as typeof readlink
+
+    const openExternal = vi.fn(async () => {})
+    const openPath = vi.fn(async () => '')
+
+    await expect(
+      openLocalBrowserFile(core, pathToFileURL(linkHtmlPath).toString(), {
+        lstat: mockLstat,
+        readlink: mockReadlink,
+        openExternal,
+        openPath
+      })
+    ).resolves.toBe(true)
+
+    expect(openExternal).toHaveBeenCalledWith(pathToFileURL(otherPagePath).toString())
+    expect(openExternal).not.toHaveBeenCalledWith(pathToFileURL(basePagePath).toString())
+    expect(openPath).not.toHaveBeenCalled()
+  })
+
+  it('rejects non-regular files such as POSIX FIFOs before calling open', async () => {
+    const fifoPath = join(directory, 'pipe.html')
+    const openFile = vi.fn()
+    const openExternal = vi.fn(async () => {})
+    const openPath = vi.fn(async () => '')
+
+    const mockLstat = vi.fn(async (target: Parameters<typeof lstat>[0]) => {
+      const pathStr = String(target)
+      if (pathStr === fifoPath) {
+        return {
+          isSymbolicLink: () => false,
+          isFile: () => false,
+          isDirectory: () => false
+        } as Awaited<ReturnType<typeof lstat>>
+      }
+      return lstat(pathStr)
+    }) as unknown as typeof lstat
+
+    await expect(
+      openLocalBrowserFile(core, pathToFileURL(fifoPath).toString(), {
+        lstat: mockLstat,
+        openFile,
+        openExternal,
+        openPath
+      })
+    ).resolves.toBe(false)
+
     expect(openFile).not.toHaveBeenCalled()
     expect(openExternal).not.toHaveBeenCalled()
     expect(openPath).not.toHaveBeenCalled()

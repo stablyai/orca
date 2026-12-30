@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { lstat, open, readlink, type FileHandle } from 'node:fs/promises'
-import { dirname, isAbsolute, join, normalize, parse, resolve, sep } from 'node:path'
+import { isAbsolute, join, parse } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { shell } from 'electron'
 import {
@@ -49,102 +49,136 @@ function isUncOrDevicePath(pathValue: string): boolean {
   return backslashed.startsWith('\\\\')
 }
 
-function splitPathAfterRoot(normalizedPath: string): { root: string; segments: string[] } | null {
-  const { root } = parse(normalizedPath)
-  if (!root) {
-    return null
-  }
-  const rest = normalizedPath.slice(root.length)
+function splitRawPath(rawPath: string): { root: string; segments: string[] } {
+  const { root } = parse(rawPath)
+  const rest = root ? rawPath.slice(root.length) : rawPath
   const segments = rest.split(/[\\/]+/).filter(Boolean)
   return { root, segments }
 }
 
+function buildResolvedPath(root: string, segments: readonly string[]): string {
+  return segments.length === 0 ? root : join(root, ...segments)
+}
+
 /**
- * Walk every path component with `lstat` + `readlink` without ever following a symlink into a
- * UNC share or device namespace. Returns the symlink-free canonical path and all visited file-level names.
+ * Walk every path segment with a queue using `lstat` + `readlink` so symlinks are expanded
+ * before any following `..` (matching POSIX path resolution) and UNC/device hops are blocked
+ * before any stat or open touches them.
  */
 async function resolveLocalPathNoFollow(
   initialPath: string,
   core: Pick<ShellCorePort, 'permitNetworkPaths'>,
   deps: Pick<OpenLocalBrowserFileDeps, 'lstat' | 'readlink'>
-): Promise<{ canonicalPath: string; names: string[] } | null> {
-  const names: string[] = [initialPath]
-  let current = normalize(initialPath)
-  let hops = 0
-
-  while (hops <= MAX_SYMLINK_HOPS) {
-    if (
-      !isAbsolute(current) ||
-      isUncOrDevicePath(current) ||
-      !(await isPermittedShellNetworkPath(current, core))
-    ) {
-      return null
-    }
-    const split = splitPathAfterRoot(current)
-    if (!split || split.segments.length === 0) {
-      return null
-    }
-
-    let prefix = split.root
-    let redirected = false
-
-    for (let i = 0; i < split.segments.length; i++) {
-      prefix = i === 0 ? `${split.root}${split.segments[i]}` : join(prefix, split.segments[i])
-      let entryStats: Awaited<ReturnType<typeof lstat>>
-      try {
-        entryStats = await deps.lstat(prefix)
-      } catch {
-        return null
-      }
-
-      if (!entryStats.isSymbolicLink()) {
-        continue
-      }
-
-      hops += 1
-      if (hops > MAX_SYMLINK_HOPS) {
-        return null
-      }
-
-      let rawTarget: string
-      try {
-        rawTarget = await deps.readlink(prefix)
-      } catch {
-        return null
-      }
-
-      if (!rawTarget || isUncOrDevicePath(rawTarget)) {
-        return null
-      }
-
-      const resolvedLink = isAbsolute(rawTarget)
-        ? normalize(rawTarget)
-        : resolve(dirname(prefix), rawTarget)
-      if (isUncOrDevicePath(resolvedLink)) {
-        return null
-      }
-
-      const remaining = split.segments.slice(i + 1)
-      current =
-        remaining.length > 0
-          ? normalize(`${resolvedLink}${sep}${remaining.join(sep)}`)
-          : resolvedLink
-      if (remaining.length === 0) {
-        names.push(current)
-      }
-      redirected = true
-      break
-    }
-
-    if (!redirected) {
-      if (names.at(-1) !== current) {
-        names.push(current)
-      }
-      return { canonicalPath: current, names }
-    }
+): Promise<{
+  canonicalPath: string
+  names: string[]
+  finalStats: Awaited<ReturnType<typeof lstat>>
+} | null> {
+  if (
+    !isAbsolute(initialPath) ||
+    isUncOrDevicePath(initialPath) ||
+    !(await isPermittedShellNetworkPath(initialPath, core))
+  ) {
+    return null
+  }
+  const initial = splitRawPath(initialPath)
+  if (!initial.root || initial.segments.length === 0) {
+    return null
   }
 
-  return null
+  let root = initial.root
+  const resolvedSegments: string[] = []
+  const queue: string[] = [...initial.segments]
+  const names: string[] = [initialPath]
+  let hops = 0
+  let finalStats: Awaited<ReturnType<typeof lstat>> | null = null
+
+  while (queue.length > 0) {
+    const segment = queue.shift()
+    if (!segment || segment === '.') {
+      continue
+    }
+    if (segment === '..') {
+      if (resolvedSegments.length > 0) {
+        resolvedSegments.pop()
+      }
+      finalStats = null
+      continue
+    }
+
+    const candidate = buildResolvedPath(root, [...resolvedSegments, segment])
+    if (isUncOrDevicePath(candidate) || !(await isPermittedShellNetworkPath(candidate, core))) {
+      return null
+    }
+
+    let entryStats: Awaited<ReturnType<typeof lstat>>
+    try {
+      entryStats = await deps.lstat(candidate)
+    } catch {
+      return null
+    }
+
+    if (!entryStats.isSymbolicLink()) {
+      resolvedSegments.push(segment)
+      finalStats = entryStats
+      continue
+    }
+
+    hops += 1
+    if (hops > MAX_SYMLINK_HOPS) {
+      return null
+    }
+
+    let rawTarget: string
+    try {
+      rawTarget = await deps.readlink(candidate)
+    } catch {
+      return null
+    }
+
+    if (!rawTarget || isUncOrDevicePath(rawTarget)) {
+      return null
+    }
+
+    const targetSplit = splitRawPath(rawTarget)
+    if (isAbsolute(rawTarget)) {
+      if (
+        !targetSplit.root ||
+        isUncOrDevicePath(targetSplit.root) ||
+        !(await isPermittedShellNetworkPath(rawTarget, core))
+      ) {
+        return null
+      }
+      if (queue.length === 0) {
+        names.push(rawTarget)
+      }
+      root = targetSplit.root
+      resolvedSegments.length = 0
+      queue.unshift(...targetSplit.segments)
+    } else {
+      if (queue.length === 0) {
+        names.push(rawTarget)
+      }
+      queue.unshift(...targetSplit.segments)
+    }
+    finalStats = null
+  }
+
+  if (resolvedSegments.length === 0 || !finalStats) {
+    return null
+  }
+
+  const canonicalPath = buildResolvedPath(root, resolvedSegments)
+  if (
+    isUncOrDevicePath(canonicalPath) ||
+    !(await isPermittedShellNetworkPath(canonicalPath, core))
+  ) {
+    return null
+  }
+  if (names.at(-1) !== canonicalPath) {
+    names.push(canonicalPath)
+  }
+  return { canonicalPath, names, finalStats }
 }
 
 async function matchesOpenedFileIdentity(
@@ -167,8 +201,9 @@ async function matchesOpenedFileIdentity(
 
 /**
  * Open a local web-document `file:` URL in the system default browser.
- * Walks symlinks hop-by-hop (blocking UNC/device hops before any stat/open), inspects the
- * single opened file descriptor, and binds both OS handoff paths to the verified canonical file.
+ * Walks symlinks hop-by-hop (blocking UNC/device hops before any stat/open), rejects
+ * non-regular files (e.g. FIFOs) before open, inspects the single opened file descriptor,
+ * and binds both OS handoff paths to the verified canonical file.
  */
 export async function openLocalBrowserFile(
   core: Pick<ShellCorePort, 'permitNetworkPaths'>,
@@ -189,14 +224,19 @@ export async function openLocalBrowserFile(
   if (!resolved) {
     return false
   }
-  const { canonicalPath, names } = resolved
+  const { canonicalPath, names, finalStats } = resolved
+  if (!finalStats.isFile() || finalStats.isDirectory()) {
+    return false
+  }
   if (!hasSafeExternalLocalBrowserFileExtension(canonicalPath)) {
     return false
   }
 
   const openFlags =
-    process.platform !== 'win32' && typeof constants.O_NOFOLLOW === 'number'
-      ? constants.O_RDONLY | constants.O_NOFOLLOW
+    process.platform !== 'win32'
+      ? constants.O_RDONLY |
+        (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0) |
+        (typeof constants.O_NONBLOCK === 'number' ? constants.O_NONBLOCK : 0)
       : constants.O_RDONLY
 
   let handle: FileHandle
