@@ -1,5 +1,5 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import { providerTitleKeepsScript } from '../../../shared/agent-session/conversation-naming/conversation-title-script'
+import { providerTitleKeepsScript } from '#shared/agent-session/conversation-naming/conversation-title-script'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -106,7 +106,11 @@ export function createStructuredChatProviderNamer(
   }
 
   return {
-    setProviderName: async (sessionId: string, name: string): Promise<boolean> => {
+    setProviderName: async (
+      sessionId: string,
+      name: string,
+      options?: { mayBeUserRename?: boolean }
+    ): Promise<boolean> => {
       const normalized = normalizeAgentSessionConversationName(name)
       const store = deps.getStore()
       const record = normalized === null ? null : store?.getRecord(sessionId)
@@ -117,7 +121,10 @@ export function createStructuredChatProviderNamer(
       if (isDisallowed(settings, record, normalized)) {
         return false
       }
-      if (!providerTitleKeepsScript(record.conversationName, normalized)) {
+      if (
+        !options?.mayBeUserRename &&
+        !providerTitleKeepsScript(record.conversationName, normalized)
+      ) {
         return false
       }
       const context = contextId(record)
@@ -213,8 +220,7 @@ export function createStructuredChatProviderNamer(
         candidate === null ||
         current.conversationName !== undefined ||
         contextId(current) !== context ||
-        isDisallowed(deps.getSettings(), current, candidate) ||
-        !providerTitleKeepsScript(current.conversationName, candidate)
+        isDisallowed(deps.getSettings(), current, candidate)
       ) {
         if (deferred && deferredTitles.get(record.sessionId) === deferred) {
           deferredTitles.delete(record.sessionId)
