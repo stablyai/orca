@@ -28,7 +28,10 @@ import {
   BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
   BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS
 } from './backend-orca-profiles-ipc-channels'
-import { BACKEND_SKILLS_HOST_SEND_CHANNELS, BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channels'
+import {
+  BACKEND_SKILLS_HOST_SEND_CHANNELS,
+  BACKEND_SKILLS_IPC_INVOKE_CHANNELS
+} from './backend-skills-ipc-channels'
 import { BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS } from './backend-telemetry-ipc-channels'
 import {
   BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS,
