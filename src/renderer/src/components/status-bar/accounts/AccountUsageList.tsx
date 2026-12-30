@@ -74,8 +74,12 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
     placedAt = list.scrollTop
   }
   const resized = new ResizeObserver(keep)
-  // A key scrolls to the row it focuses, but only after this event.
-  const onFocus = (): void => queueMicrotask(keep)
+  const onFocus = ({ target }: FocusEvent): void => {
+    // A key scrolls to the row it focuses, but only after this event. The pointer focuses rows too.
+    if (target instanceof Element && target.matches(':focus-visible')) {
+      queueMicrotask(keep)
+    }
+  }
   const stop = (): void => {
     resized.disconnect()
     list.style.overflowAnchor = ''
