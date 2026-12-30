@@ -434,12 +434,29 @@ describe('OpenCode account removal', () => {
     return { current, remove, accounts }
   }
 
-  it('keeps the login requirements when a running chat has no live options route', async () => {
+  it('waits for a starting chat to release the login without a live options route', async () => {
     const { current, remove } = await openChat()
-    await current.workingSend()
+    await current.host.close(SESSION, 'evict', { evictedBy: 'managed-agent-stop' })
+    const release = current.holdNextStart()
+    const acquiring = Promise.withResolvers<void>()
+    current.starts.mockImplementationOnce(() => acquiring.resolve())
+    const send = current.send('Starting', undefined, {
+      fence: current.store.getConversation(SESSION)!.currentFence
+    })
+    expect(await send.result).toMatchObject({ ok: true })
+    await acquiring.promise
     const router = new StructuredAgentSessionAdapterRouter(current.host.deps.agents, async () => {})
     current.host.deps.adapter.readOptions = router.readOptions
-    await remove()
+    const removing = remove()
+    try {
+      await Promise.race([
+        removing,
+        eventually(() => expect(current.host.reads.agentStarting(SESSION)).toBe(false))
+      ])
+    } finally {
+      release()
+    }
+    await removing
     expect(current.store.getRecord(SESSION)).toMatchObject({
       lease: { claimStatus: 'released', ownerProcess: null },
       accountHome: { locator: { requiredIntegrations: ['fake', 'other'] } }
