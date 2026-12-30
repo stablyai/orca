@@ -46,6 +46,15 @@ export function useNativeChatSendLifecycle(
     },
     []
   )
+  // Returning or retiring a message the agent already has would invite a second send; its own acknowledgment settles
+  // it, so it is neither canceled (which would also mute a refusal) nor settled here.
+  const dropDeliveredSends = useCallback(() => {
+    for (const handle of pendingSendHandlesRef.current.keys()) {
+      if (handle.enterSent?.()) {
+        pendingSendHandlesRef.current.delete(handle)
+      }
+    }
+  }, [])
   const onPendingSendAbandoned = cardOwnership?.onPendingSendAbandoned ?? onPendingSendCanceled
   // Before its Enter the agent never got the message, so it goes back to the box.
   const cancelPendingSends = useCallback(
@@ -77,31 +86,23 @@ export function useNativeChatSendLifecycle(
   // Cancel delayed Enter/image writes during commit before a swapped PTY can close or be reused.
   useLayoutEffect(
     () => () => {
-      for (const handle of pendingSendHandlesRef.current.keys()) {
-        // Returning a message the agent already has would invite a second send; its own acknowledgment settles it.
-        if (handle.enterSent?.()) {
-          pendingSendHandlesRef.current.delete(handle)
-        }
-      }
+      dropDeliveredSends()
       settlePendingSends(() => onPendingSendAbandoned)
     },
-    [settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
+    [dropDeliveredSends, settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
   )
 
   // An exited agent retires delayed writes too, or the shell would run them.
   const writesRetired =
     cardOwnership?.inputOwnedByCard === true || cardOwnership?.sendBlocked === true
   const onPendingSendRetired = cardOwnership?.onPendingSendRetired ?? onPendingSendCanceled
-  // Card ownership makes a pending Enter an answer; retire it without typing a line-clear under the dialog. A send
-  // whose Enter went out reached the agent: its own acknowledgment settles it.
+  // Card ownership makes a pending Enter an answer; retire it without typing a line-clear under the dialog.
   useLayoutEffect(() => {
     if (writesRetired) {
-      settlePendingSends(
-        (handle) => (handle.enterSent?.() ? undefined : onPendingSendRetired),
-        true
-      )
+      dropDeliveredSends()
+      settlePendingSends(() => onPendingSendRetired, true)
     }
-  }, [writesRetired, onPendingSendRetired, settlePendingSends])
+  }, [writesRetired, onPendingSendRetired, dropDeliveredSends, settlePendingSends])
 
   return { cancelPendingSends, trackPendingSend }
 }
