@@ -24198,7 +24198,11 @@
         "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
-        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."
+        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}} requiert {{cli}} {{minVersion}} ou version ultérieure.",
+        "modelRequiresNewerCli": "{{model}} requiert une version plus récente de {{cli}}.",
+        "cliUpdatedSendAgain": "Mise à jour de {{cli}} effectuée. Renvoyez votre message.",
+        "cliUpdatedNewChat": "Mise à jour de {{cli}} effectuée. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",

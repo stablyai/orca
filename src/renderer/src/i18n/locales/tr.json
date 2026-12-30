@@ -23949,7 +23949,11 @@
         "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
-        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yenisini gerektirir.",
+        "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} gerektirir.",
+        "cliUpdatedSendAgain": "{{cli}} güncellendi. Tekrar gönder.",
+        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlat."
       },
       "composer": {
         "planMode": "Planla",
