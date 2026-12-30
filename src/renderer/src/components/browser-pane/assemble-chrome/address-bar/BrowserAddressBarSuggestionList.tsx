@@ -53,7 +53,7 @@ export default function BrowserAddressBarSuggestionList({
                 }
               }}
               onSelect={() => onSelect(entry.url)}
-              className="flex items-center gap-2 px-3 py-2"
+              className="group/suggestion flex items-center gap-2 px-3 py-2"
             >
               {entry.isSearch ? (
                 <Search className="size-3.5 shrink-0 text-muted-foreground" />
@@ -69,7 +69,9 @@ export default function BrowserAddressBarSuggestionList({
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm">{entry.title}</span>
                 {entry.subtitle ? (
-                  <span className="truncate text-xs text-muted-foreground">{entry.subtitle}</span>
+                  <span className="truncate text-xs text-muted-foreground group-data-[selected=true]/suggestion:text-popover-foreground/85">
+                    {entry.subtitle}
+                  </span>
                 ) : null}
               </div>
               {hasSwitchTarget(entry) ? (
