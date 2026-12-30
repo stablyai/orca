@@ -26,7 +26,7 @@ import {
   type NativeChatActiveTurnLabel
 } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useSharedNowSnapshot } from '../../../../hooks/use-now'
-import { MobileNativeChatControlSwap } from '../../input/mobile-native-chat-control-swap'
+import { ControlSwap } from '../../../../components/motion/ControlSwap'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -49,6 +49,8 @@ import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mob
 import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
 
 type LiveWords = {
+  /** Names what the line says; a clock, count or countdown in it ticks in place. */
+  key: string
   Glyph: LucideIcon
   /** Null: only the clock, "Working for 12s". */
   label: string | null
@@ -66,7 +68,7 @@ function liveWordsOf(
 ): LiveWords {
   if (line.waitingOnYou) {
     const label = t('chat.turnStatus.waitingForYou', 'Waiting for you')
-    return { Glyph: Hourglass, label, startedAt: null, moves: false }
+    return { key: 'waitingOnYou', Glyph: Hourglass, label, startedAt: null, moves: false }
   }
   if (line.waitingOnTasks) {
     const { count, commands } = line.waitingOnTasks
@@ -79,17 +81,23 @@ function liveWordsOf(
           count,
           defaultValue_one: 'Waiting on {{count}} background task'
         })
-    return { Glyph: Clock, label, startedAt: null, moves: false }
+    return { key: 'waitingOnTasks', Glyph: Clock, label, startedAt: null, moves: false }
   }
   const startedAt = line.startedAt ?? null
   const working =
     (resolved.source === 'status' && resolved.key === 'working') ||
     (resolved.source === 'activity' && line.repeatsRun)
   if (working && startedAt !== null) {
-    return { Glyph: Activity, label: null, startedAt, moves: true }
+    return { key: 'clock', Glyph: Activity, label: null, startedAt, moves: true }
   }
   const thinks = resolved.source === 'status' && resolved.key === 'thinking'
   return {
+    key:
+      resolved.source === 'status'
+        ? resolved.key
+        : resolved.source === 'activity'
+          ? resolved.text
+          : resolved.source,
     Glyph:
       resolved.source === 'retry'
         ? RotateCw
@@ -220,13 +228,9 @@ export function MobileNativeChatLiveLine({
         accessibilityLabel={words.label ?? undefined}
         accessibilityLiveRegion="polite"
       >
-        <MobileNativeChatControlSwap
-          line
-          // A clock or countdown ticks in place.
-          swapKey={resolved.source === 'retry' ? 'retry' : (words.label ?? 'clock')}
-        >
+        <ControlSwap line swapKey={words.key}>
           <LiveLineWords words={words} fontScale={fontScale} />
-        </MobileNativeChatControlSwap>
+        </ControlSwap>
         {reasoning ? (
           <View style={styles.rowEnd}>
             <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
