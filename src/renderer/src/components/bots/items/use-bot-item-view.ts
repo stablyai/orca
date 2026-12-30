@@ -29,7 +29,7 @@ export type BotItemViewRead = {
   events: BotItemEvent[]
   /** False while the item shows from its list row and its Activity is still being read. */
   eventsRead: boolean
-  /** True when this read attempt has landed. Reopens and retries may still show an older read. */
+  /** True once the latest requested read has landed, including queued refreshes. */
   refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
@@ -223,10 +223,15 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
       }
     })
-    scheduler.schedule(true)
+    // A notice or explicit reread can invalidate a successful read within the same attempt.
+    const requestRead = (immediate: boolean): void => {
+      setRefreshedAttempt(null)
+      scheduler.schedule(immediate)
+    }
+    requestRead(true)
     const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
       if (lastReadFailed || shouldReadBotItemOnNotice(scope, id, uid, loadedLinks)) {
-        scheduler.schedule(false)
+        requestRead(false)
       }
     }
     // Automations too: a linked wait that ends or is cancelled leaves the header.
@@ -234,9 +239,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       botId: id,
       kinds: ['items', 'workers', 'automations']
     })
-    const stopReread = addBotItemViewReread(`${hostId}\0${id}\0${uid}`, () =>
-      scheduler.schedule(true)
-    )
+    const stopReread = addBotItemViewReread(`${hostId}\0${id}\0${uid}`, () => requestRead(true))
     return () => {
       live = false
       scheduler.dispose()
