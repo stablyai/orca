@@ -226,6 +226,54 @@ it.each([
   }
 )
 
+it.each([
+  { cli: 'reports command_lifecycle', lifecycle: true },
+  { cli: 'never reports command_lifecycle', lifecycle: false }
+])(
+  "never cuts the turn an unconfirmed notice opened while a person's message was prepared: CLI $cli",
+  async ({ lifecycle }) => {
+    const h = openHarness()
+    await h.startSession()
+    const promptUuid = await h.openFirstTurn(lifecycle ? undefined : null)
+    await sendText(h, 'notice', 'Worker finished')
+    const noticeUuid = sentUuid(h.sent[1])
+    const state = (at: number, name: string) =>
+      lifecycle && h.emit(at, { type: 'command_lifecycle', command_uuid: noticeUuid, state: name })
+    state(11_880, 'queued')
+
+    const read = Promise.withResolvers<void>()
+    const person = h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'person',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Look at this' }] },
+      fence: 1,
+      beforeDispatch: () => read.promise
+    })
+    h.emit(11_890, {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      uuid: 'res-1',
+      user_message_uuid: promptUuid
+    })
+    h.emit(11_891, { type: 'system', subtype: 'init', uuid: 'init-2' })
+    state(11_892, 'started')
+    h.emit(11_893, {
+      type: 'assistant',
+      uuid: 'asst-2',
+      message: { id: 'msg_2', role: 'assistant', content: [{ type: 'text', text: 'Noted' }] }
+    })
+    read.resolve()
+    expect(await person).toMatchObject({ state: 'admitted' })
+
+    expect(h.sent).toHaveLength(3)
+    expect(h.sent[2]).not.toHaveProperty('priority')
+    emitEcho(h, 11_894, noticeUuid, 'Worker finished')
+    await sendText(h, 'later', 'And this')
+    expect(h.sent[3]).toMatchObject({ priority: 'now' })
+  }
+)
+
 it('keeps the opener on its reply when a send made after output began is echoed first', async () => {
   const h = openHarness()
   await h.startSession()

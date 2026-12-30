@@ -43,6 +43,16 @@ export function waitForReplay(
   return { waiter, promise }
 }
 
+/** A send not echoed yet may have opened the running turn. Cutting it then reads as never run, so the
+ *  send would go out a second time. */
+export function claudeRunningTurnOpenerUnechoed(session: ClaudeSession): boolean {
+  return session.dispatchWaiters.some(
+    (waiter) =>
+      waiter.commandLifecycle !== 'queued' &&
+      waiter.openTurnIdAtSend !== session.translator?.currentTurnId
+  )
+}
+
 export function forgetWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaiter): void {
   const index = session.dispatchWaiters.indexOf(waiter)
   if (index !== -1) {

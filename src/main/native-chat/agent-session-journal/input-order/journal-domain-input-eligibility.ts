@@ -97,20 +97,10 @@ function owedSendsJoin(owed: readonly AgentJournalSubmission[], anySender: boole
   )
 }
 
-/** Whether this send is a notice, not a Task, handed to the turn still running. One that itself
- *  opened the turn may already be read: cutting it would put it back and deliver it twice. */
-function isMailNoticeInTurn(
-  context: JournalSqlStatusContext,
-  send: AgentJournalSubmission,
-  activeTurnItemId: string | undefined
-): boolean {
-  const item = context.item(agentJournalSubmissionKey(send.clientMessageId))
-  return (
-    item?.body.kind === 'message' &&
-    orchestrationMailNotice(item.body.from) !== null &&
-    item.turnScope?.kind === 'turn' &&
-    item.turnScope.turnItemId === activeTurnItemId
-  )
+/** The send itself names only an agent; its row says whether that was a notice or a Task. */
+function isMailNoticeSend(context: JournalSqlStatusContext, send: AgentJournalSubmission): boolean {
+  const body = context.item(agentJournalSubmissionKey(send.clientMessageId))?.body
+  return body?.kind === 'message' && orchestrationMailNotice(body.from) !== null
 }
 
 export function selectJournalEligibleQueueCard(
@@ -161,9 +151,7 @@ export function selectJournalEligibleQueueCard(
         mailOnly,
         personPastMail:
           takesSendNow === 'past-mail' &&
-          state.handover.every((send) =>
-            isMailNoticeInTurn(state.context, send, state.activeTurnItemId)
-          ),
+          state.handover.every((send) => isMailNoticeSend(state.context, send)),
         mailJoinsTurn,
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
         ...(queueBoundary

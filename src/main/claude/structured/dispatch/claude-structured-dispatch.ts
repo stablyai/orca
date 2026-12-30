@@ -6,6 +6,7 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import {
+  claudeRunningTurnOpenerUnechoed,
   forgetRetiredWaiter,
   forgetWaiter,
   retireWaiter,
@@ -213,8 +214,10 @@ export async function dispatchClaudeTurn(
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
           checkTarget()
+          // Read at commit: a turn that opened during preparation takes this without being cut.
+          const cuts = steers && !claudeRunningTurnOpenerUnechoed(session)
           pending.replay = arm()
-          if (steers) {
+          if (cuts) {
             // `now` ends the running step at once; its open turn carries on with this message. It
             // would also abort and restart Claude's compaction, so `next` joins the request after
             // the summary. Read at commit, after admission's wait, so the write sees current state.
