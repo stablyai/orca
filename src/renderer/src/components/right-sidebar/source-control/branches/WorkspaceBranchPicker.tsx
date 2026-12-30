@@ -24,7 +24,7 @@ export type WorkspaceBranchPickerProps = {
   repoId: string
   target: RuntimeClientTarget
   branch: string
-  /** Replaces the generic agent notice, e.g. when the working agent is this chat's own. */
+  /** Set while this chat's own agent works, also when its status row names another workspace. */
   agentNotice?: string
   trigger?: ReactNode
   /** Reads status when the picker opens; polling already covers the selected workspace. */
@@ -79,9 +79,10 @@ export function WorkspaceBranchPicker({
     [environmentId]
   )
   const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
-  const agentWorking = useAppStateValue(
+  const workspaceAgentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
+  const agentWorking = workspaceAgentWorking || agentNotice !== undefined
   const showDirtyBlocker =
     statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
   const changedCount = useMemo(

@@ -13372,7 +13372,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "custom"
             },
-            "ask_before_closing_running_terminals_description": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인합니다.",
             "scrollSpeed": {
               "description": "일반, 빠른 및 전체 화면 터미널 스크롤을 조절합니다.",
               "dd481aaad2": "스크롤 속도"
@@ -13389,11 +13388,6 @@
             "wheel": "휠",
             "trackpad": "트랙패드",
             "tui": "TUI",
-            "a0c44061ee": "확인",
-            "close_terminal": "닫다",
-            "running": "실행 중",
-            "command": "명령",
-            "agent": "에이전트",
             "process": "프로세스",
             "prompt": "프롬프트",
             "stop": "중지",
@@ -23159,7 +23153,11 @@
         "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
-        "dshSandboxKept": "이 채팅은 DeepSeek Harness 샌드박스가 켜진 상태로 저장되었으므로 명령과 파일 변경이 샌드박스에서 시작됩니다. 전체 액세스 모드에서는 샌드박스 밖에서 실행하는 요청이 자동으로 승인됩니다. 샌드박스 없이 작업하려면 새 채팅을 시작하세요."
+        "dshSandboxKept": "이 채팅은 DeepSeek Harness 샌드박스가 켜진 상태로 저장되었으므로 명령과 파일 변경이 샌드박스에서 시작됩니다. 전체 액세스 모드에서는 샌드박스 밖에서 실행하는 요청이 자동으로 승인됩니다. 샌드박스 없이 작업하려면 새 채팅을 시작하세요.",
+        "modelRequiresCliVersion": "{{model}}에는 {{cli}} {{minVersion}} 이상이 필요합니다.",
+        "modelRequiresNewerCli": "{{model}}에는 더 새로운 버전의 {{cli}}가 필요합니다.",
+        "cliUpdatedSendAgain": "{{cli}}가 업데이트되었습니다. 다시 보내세요.",
+        "cliUpdatedNewChat": "{{cli}}가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요."
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -29070,6 +29068,9 @@
     },
     "switchSessions": {
       "notChecked": "실행 중인 {{agent}} 세션을 확인하지 못했습니다. 계속 실행 중인 세션은 다시 시작할 때까지 이전 계정에 남아 있습니다."
+    },
+    "usage": {
+      "otherAccount": "다른 계정"
     }
   },
   "osDocumentOpen": {
