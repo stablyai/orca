@@ -104,6 +104,9 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 
 const MAX_REMEMBERED = 32
 
+const CHANGEABLE_VERSION_TTL_MS = 10_000
+const UNREAD_VERSION_RETRY_MS = 10 * 60_000
+
 export type ClaudeCliLaunch = {
   command: string
   prefixArgs?: readonly string[]
@@ -142,6 +145,12 @@ export type ClaudeCliFlagSupport = {
   ) => Promise<ClaudeCliFlagFact>
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
+  /** The version this launch would start, as last read for its file; `changeable` reads it again
+   *  after a moment, for a program whose file stays the same when its version changes. */
+  installed: (
+    launch: ClaudeCliLaunch,
+    changeable: boolean
+  ) => Promise<{ program: string; version: string | null }>
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
   observeExit: (
     launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
@@ -176,6 +185,7 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 
 type BinaryFacts = {
   version?: string
+  readAt?: number
   refused: Set<string>
   refusedByAccount: Map<string, Map<string, number>>
 }
@@ -218,9 +228,9 @@ export function createClaudeCliFlagSupport(
   }
   // Failed probes stay retryable; cache only versions and explicit flag rejections.
   const settle = (key: string, version: string | null): void => {
-    if (version !== null) {
-      touch(key).version = version
-    }
+    const facts = touch(key)
+    facts.readAt = deps.now()
+    facts.version = version ?? facts.version
   }
   const versionOf = (key: string): string | undefined =>
     known.has(key) ? touch(key).version : undefined
@@ -302,6 +312,23 @@ export function createClaudeCliFlagSupport(
         },
         () => {}
       )
+    },
+    installed: async (launch, changeable) => {
+      const key = await keyOf(launch)
+      if (key === null) {
+        return { program: launch.command, version: null }
+      }
+      const facts = known.get(key)
+      const ttl =
+        facts?.version === undefined
+          ? UNREAD_VERSION_RETRY_MS
+          : changeable
+            ? CHANGEABLE_VERSION_TTL_MS
+            : Infinity
+      if (facts?.readAt === undefined || deps.now() - facts.readAt > ttl) {
+        await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
+      }
+      return { program: key, version: versionOf(key) ?? null }
     },
     observeExit: (launch, error) => {
       const { options, perAccount } = refusedOptions(error.message)
