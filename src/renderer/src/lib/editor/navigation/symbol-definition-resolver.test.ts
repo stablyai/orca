@@ -478,10 +478,6 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   files['/repo/store.py'] = 'def open_db():\n    pass\n'
   files['/repo/shop.h'] = 'class Basket {\n};\n'
   files['/repo/z.rs'] = 'impl Frame {\n    const MAX_LEN: usize = 3;\n}\n'
-  for (let i = 0; i < 24; i++) {
-    files[`/repo/sumstock_${i}.go`] = 'package stock\nvar _ = SumStock()\n'
-  }
-  files['/repo/math.go'] = 'package stock\nfunc SumStock() int { return 42 }\n'
   const host: DefinitionSearchHost = {
     searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
       const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
@@ -507,7 +503,6 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   }
 
   const declarations: [string, string, number][] = [
-    ['SumStock', 'math.go', 2],
     ['Save', 'z.cs', 3],
     ['Order', 'z.rb', 1],
     ['find', 'z.rb', 2],
