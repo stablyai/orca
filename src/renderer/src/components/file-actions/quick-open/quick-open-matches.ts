@@ -17,7 +17,7 @@ export function findQuickOpenMatches(
   hostFoldsUnicodeSpellings: () => boolean,
   hostMatches?: readonly string[]
 ): QuickOpenMatch[] {
-  const target = preferListedQuickOpenTarget(query, parsed, files)
+  const target = preferListedQuickOpenTarget(query, parsed, files, hostMatches)
   const matches = rankQuickOpenFilesWithHistory(
     target.pathQuery,
     files,
@@ -25,7 +25,8 @@ export function findQuickOpenMatches(
     hostFoldsUnicodeSpellings,
     hostMatches
   ).map(({ path }) => ({ path, target }))
-  const diffTarget = target === parsed ? findQuickOpenDiffTarget(query, parsed, files) : null
+  const diffTarget =
+    target === parsed ? findQuickOpenDiffTarget(query, parsed, files, hostMatches) : null
   if (!diffTarget) {
     return matches
   }

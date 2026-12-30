@@ -44,40 +44,49 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
 export function preferListedQuickOpenTarget(
   query: string,
   parsed: QuickOpenQueryTarget,
-  files: readonly string[]
+  files: readonly string[],
+  hostMatches: readonly string[] = []
 ): QuickOpenQueryTarget {
+  const listings = [files, hostMatches]
   const typed = query.trim()
   const text = quickOpenPathText(query)
-  const listedName = [...new Set([typed, text])].find(
-    (name) => name !== parsed.pathQuery && namesListedFile(name, files)
-  )
-  return listedName === undefined ? parsed : { pathQuery: listedName }
+  // A real name with the quotes in it, also in a folder, comes first.
+  if (typed !== text && listings.some((paths) => hasFileEndingInPath(typed, paths))) {
+    return { pathQuery: typed }
+  }
+  return text !== parsed.pathQuery && listings.some((paths) => namesListedFile(text, paths))
+    ? { pathQuery: text }
+    : parsed
 }
 
 /** `git diff` names the two sides of `src/cart.ts` `a/src/cart.ts` and `b/src/cart.ts`. */
 export function findQuickOpenDiffTarget(
   query: string,
   typed: QuickOpenQueryTarget,
-  files: readonly string[]
+  files: readonly string[],
+  hostMatches: readonly string[] = []
 ): QuickOpenQueryTarget | null {
   const text = quickOpenPathText(query)
   if (!/^[ab]\//.test(text)) {
     return null
   }
+  const listings = [files, hostMatches]
+  const isListed = (path: string): boolean => listings.some((paths) => paths.includes(path))
   const undiffed = text.slice(2)
-  const target = files.includes(undiffed)
-    ? { pathQuery: undiffed }
-    : parseQuickOpenQueryTarget(undiffed)
-  if (!files.includes(target.pathQuery)) {
+  const target = isListed(undiffed) ? { pathQuery: undiffed } : parseQuickOpenQueryTarget(undiffed)
+  if (!isListed(target.pathQuery)) {
     return null
   }
   // A real folder named `a` or `b`, also a nested one, comes first.
-  const inFolder = `/${lowerQuickOpenText(typed.pathQuery)}`
-  return getPreparedQuickOpenFiles(files).some(({ lowerPath }) =>
-    `/${lowerPath}`.endsWith(inFolder)
+  return listings.some((paths) => hasFileEndingInPath(typed.pathQuery, paths)) ? null : target
+}
+
+function hasFileEndingInPath(path: string, files: readonly string[]): boolean {
+  const lower = lowerQuickOpenText(path)
+  const nested = `/${lower}`
+  return getPreparedQuickOpenFiles(files).some(
+    ({ lowerPath }) => lowerPath === lower || lowerPath.endsWith(nested)
   )
-    ? null
-    : target
 }
 
 function namesListedFile(name: string, files: readonly string[]): boolean {
