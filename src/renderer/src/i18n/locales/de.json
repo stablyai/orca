@@ -16844,7 +16844,8 @@
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
-          "history": "Änderungen auf {{value0}} ansehen"
+          "history": "Änderungen auf {{value0}} ansehen",
+          "chatApp": "Verlangt nichts Neues. Orca fragt vor jedem Update eines Plugins, das eine Chat-App verbindet."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seinem Herausgeber",
@@ -17087,7 +17088,8 @@
           "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
-          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
+          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung.",
+          "chatAppTitle": "{{value0}} {{value1}} braucht deine Zustimmung"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} als helles Design festgelegt",
@@ -22247,10 +22249,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agenten verwalten",
           "986f946354": "Leeres Terminal",
           "579c768bde": "Keine Agenten entsprechen der Suche.",
-          "48c6a5a9b4": "Agenten suchen…",
           "9c6b59fe58": "Als Standard festlegen",
           "1b0d6965fa": "Aktueller Standard"
         },
@@ -26362,7 +26362,6 @@
       "handOffToAnotherAgent": "An Agenten übergeben",
       "untitledSession": "Aktuelle Sitzung",
       "agent": "Agent",
-      "selectAgent": "Agenten auswählen",
       "detectingAgents": "Agenten auf dem Host dieses Arbeitsbereichs werden erkannt…",
       "detectionFailed": "Agenten auf dem Host dieses Arbeitsbereichs konnten nicht erkannt werden.",
       "noAgents": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
@@ -27281,10 +27280,6 @@
       "chat": "Chat",
       "terminal": "Terminal",
       "runChatUnavailable": "Der Ausführungschat ist nicht verfügbar. Der Arbeitsbereich wird angezeigt; gespeicherte Ausgaben bleiben in den Ausführungsdetails."
-    },
-    "agentCombobox": {
-      "clearSelection": "Agentenauswahl aufheben",
-      "startInTerminal": "{{value0}} in einem Terminal starten"
     },
     "newWorkspace": {
       "agentOptional": "Agent [optional]",
@@ -35765,6 +35760,7 @@
       "removeNote": "Die Anmeldung wird gelöscht, und dort kann niemand mehr {{name}} fragen. Das Plugin bleibt installiert.",
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
+      "unreachable": "{{app}} ist gerade nicht erreichbar. Orca versucht es weiter.",
       "through": "Über das Plugin {{plugin}}",
       "removeAction": "{{app}} entfernen…",
       "notRunning": "Das Plugin {{plugin}} läuft nicht.",

@@ -35,14 +35,14 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
     }
     const gitFileContents = readFileResultToText(await args.access.readPath(args.gitFilePath))
     return gitFileContents
-      ? await gitFilePointsAtRepoWorktree(
-          gitFileContents,
-          args.worktreePath,
-          args.repoPath,
-          args.pathOps,
-          args.access,
-          args.requireAdminBacklink
-        )
+      ? await gitFilePointsAtRepoWorktree({
+          contents: gitFileContents,
+          worktreePath: args.worktreePath,
+          repoPath: args.repoPath,
+          pathOps: args.pathOps,
+          access: args.access,
+          requireAdminBacklink: args.requireAdminBacklink
+        })
       : false
   } catch {
     return false
@@ -208,14 +208,23 @@ async function repoGitdirIsLinkedWorktreeAdminEntry(
   }
 }
 
-async function gitFilePointsAtRepoWorktree(
-  contents: string,
-  worktreePath: string,
-  repoPath: string,
-  pathOps: PathOps,
-  access: WorktreeProofAccess,
+type GitFileCheck = {
+  contents: string
+  worktreePath: string
+  repoPath: string
+  pathOps: PathOps
+  access: WorktreeProofAccess
   requireAdminBacklink?: boolean
-): Promise<boolean> {
+}
+
+async function gitFilePointsAtRepoWorktree({
+  contents,
+  worktreePath,
+  repoPath,
+  pathOps,
+  access,
+  requireAdminBacklink
+}: GitFileCheck): Promise<boolean> {
   const gitdirPath = parseGitdirPath(contents)
   if (!gitdirPath) {
     return false
