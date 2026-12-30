@@ -1,6 +1,7 @@
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { memo, useContext, useMemo, type ReactNode, type RefObject } from 'react'
-import { Text as NativeText, View, type ScrollViewInstance } from 'react-native'
+import type { RootContent } from 'mdast'
+import { Text as NativeText, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import {
   markdownTonesSheet,
   scaledMarkdownText,
@@ -22,7 +23,6 @@ import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 import {
   useMobileMarkdownHeadingAnchors,
-  type MarkdownHeadingViews,
   type PendingHeading
 } from './links/use-mobile-markdown-heading-anchors'
 import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
@@ -83,9 +83,11 @@ type Props = {
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
   initialAnchor?: RefObject<PendingHeading | undefined>
-  /** Filled with the headings drawn, for a reader that tells its place by them; needs `scrollView`. */
-  headingViews?: RefObject<MarkdownHeadingViews>
+  /** Filled with the blocks drawn, for a reader that tells its place by them. */
+  blockViews?: RefObject<MarkdownBlockViews>
 }
+
+export type MarkdownBlockViews = Map<RootContent, HostInstance>
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function remoteImageRender(imageUrls?: Record<string, string>): MarkdownImageRender {
@@ -141,7 +143,7 @@ function MobileMarkdownContent({
   slackMentions = false,
   scrollView,
   initialAnchor,
-  headingViews
+  blockViews
 }: Props) {
   const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
@@ -180,7 +182,7 @@ function MobileMarkdownContent({
     documentImages
   )
   const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
-  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor, headingViews)
+  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor)
   const renderRemoteImage = useMemo(() => remoteImageRender(imageUrls), [imageUrls])
   if (!text) {
     return fallback ? (
@@ -227,7 +229,18 @@ function MobileMarkdownContent({
     documentImages,
     mermaidOccurrences: new Map(),
     headingRef: anchors.headingRef,
-    onOpenAnchor: anchors.onOpenAnchor
+    onOpenAnchor: anchors.onOpenAnchor,
+    blockRef:
+      blockViews &&
+      ((node) => (view) => {
+        if (!view) {
+          return
+        }
+        blockViews.current.set(node, view)
+        return () => {
+          blockViews.current.delete(node)
+        }
+      })
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (

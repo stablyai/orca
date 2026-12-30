@@ -17,5 +17,6 @@ export function withFrontMatterAsCode(content: string): string {
   const longest = (fields.match(/~+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 3)
   const codeFence = '~'.repeat(longest + 1)
   const language = /^\uFEFF?\+/.test(raw) ? 'toml' : 'yaml'
-  return `${codeFence}${language}\n${fields}${codeFence}\n\n${body}`
+  // As many lines as the file's own, so a place in one is the same place in the other.
+  return `${codeFence}${language}\n${fields}${codeFence}\n${body}`
 }

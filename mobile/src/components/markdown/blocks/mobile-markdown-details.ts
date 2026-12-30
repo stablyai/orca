@@ -94,6 +94,7 @@ export function noteInlineHtml(htmls: readonly string[], stack: Parent[]): void 
 /** Appends an HTML block to the open parent; its `<details>` markup opens and closes sections. */
 export function appendHtmlBlock(
   html: string,
+  position: RootContent['position'],
   stack: Parent[],
   open: (node: Parent & RootContent) => void,
   summaryPhrasing: (html: string) => PhrasingContent[]
@@ -103,7 +104,7 @@ export function appendHtmlBlock(
     const details = isDetails(current) ? current : null
     if (piece.kind === 'open') {
       if (stack.filter(isDetails).length < MAX_SECTION_DEPTH) {
-        open({ type: 'details', open: piece.open, summary: [], children: [] })
+        open({ type: 'details', position, open: piece.open, summary: [], children: [] })
       }
     } else if (piece.kind === 'close') {
       if (details) {
@@ -114,7 +115,7 @@ export function appendHtmlBlock(
     } else if (piece.kind === 'summary' && details?.summary.length === 0) {
       details.summary = summaryPhrasing(piece.value)
     } else {
-      current.children.push({ type: 'html', value: piece.value })
+      current.children.push({ type: 'html', position, value: piece.value })
     }
   }
 }

@@ -57,15 +57,12 @@ export function MobileFileMarkdownPreview({
   const pendingAnchor = useRef<PendingHeading | undefined>(
     initialAnchor ? { anchor: initialAnchor } : undefined
   )
-  const { headingViews, onContentSizeChange } = useMarkdownPreviewPlace({
+  const { blockViews, onContentSizeChange, stopFollowing } = useMarkdownPreviewPlace({
     scrollView: scrollRef,
     content,
     shown: mode === 'preview',
     pendingAnchor
   })
-  const stopFollowing = () => {
-    pendingAnchor.current = undefined
-  }
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const pending = pendingAnchor.current
     if (!pending) {
@@ -80,8 +77,8 @@ export function MobileFileMarkdownPreview({
   }
   return mode === 'preview' ? (
     <ScrollView
-      onPointerDown={initialAnchor ? stopFollowing : undefined}
-      onKeyDownCapture={initialAnchor ? stopFollowing : undefined}
+      onPointerDown={stopFollowing}
+      onKeyDownCapture={stopFollowing}
       onScroll={initialAnchor ? onScroll : undefined}
       scrollEventThrottle={initialAnchor ? 16 : undefined}
       onContentSizeChange={onContentSizeChange}
@@ -99,7 +96,7 @@ export function MobileFileMarkdownPreview({
         onOpenFile={onOpenFile}
         scrollView={scrollRef}
         initialAnchor={initialAnchor ? pendingAnchor : undefined}
-        headingViews={headingViews}
+        blockViews={blockViews}
         documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId

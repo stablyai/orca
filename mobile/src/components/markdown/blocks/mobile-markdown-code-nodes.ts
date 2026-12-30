@@ -8,17 +8,20 @@ export function codeFenceClosed(node: Code): boolean {
   return !('closed' in node) || node.closed !== false
 }
 
-/** The block's lines in the message. */
-export function blockPosition({ map }: Token): Code['position'] {
+/** The block's lines in the message; `above` counts the ones before the text the token was read from. */
+export function blockPosition({ map }: Token, above: number): Code['position'] {
   return map
-    ? { start: { line: map[0] + 1, column: 1 }, end: { line: map[1], column: 1 } }
+    ? { start: { line: above + map[0] + 1, column: 1 }, end: { line: above + map[1], column: 1 } }
     : undefined
 }
 
-export function codeNode(token: Token, lines: readonly string[]): Code & { closed: boolean } {
+export function codeNode(
+  token: Token,
+  lines: readonly string[],
+  /** So a reader's choice on the block outlives re-parses. */
+  position: Code['position']
+): Code & { closed: boolean } {
   const [start, end] = token.map ?? [0, 0]
-  // So a reader's choice on the block outlives re-parses.
-  const position = blockPosition(token)
   if (token.type !== 'fence') {
     return {
       type: 'code',
