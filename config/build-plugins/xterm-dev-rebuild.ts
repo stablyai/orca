@@ -72,13 +72,12 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
       }
       watchers = SOURCES.map((directory) =>
         watch(join(packageDir, directory), { recursive: true }, (_event, file) => {
-          // The build writes `addons/*/lib`, which also reports the folders themselves.
-          if (
-            file &&
-            extname(file) &&
-            !file.split(sep).includes('lib') &&
-            !file.endsWith('.test.ts')
-          ) {
+          // The build writes `addons/*/{lib,source}`, which also reports the folders themselves.
+          if (!file || !extname(file) || file.endsWith('.test.ts')) {
+            return
+          }
+          const segments = file.split(sep)
+          if (!segments.includes('lib') && !segments.includes('source')) {
             scheduleRebuild(server)
           }
         })

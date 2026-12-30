@@ -173,6 +173,73 @@ function fillPlainCells(data: Uint32Array, from: number, to: number, content: nu
   }
 }
 
+/** Run of non-empty same-style BMP cells as one native-allocated string, or undefined for 0-1 cells. */
+export function sameStyleText(data: Uint32Array, start: number, limit: number): string | undefined {
+  const maxCols = Math.min(limit, (data.length / 3) | 0);
+  const at = start * 3;
+  const endAt = maxCols * 3;
+  if (at + 3 >= endAt) {
+    return undefined;
+  }
+  const fg = data[at + 1];
+  const bg = data[at + 2];
+  if (bg & BgFlags.HAS_EXTENDED) {
+    return undefined;
+  }
+  let bits = 0;
+  let count = 0;
+  const bytes = $latin1;
+  for (let i = at; i < endAt; i += 3) {
+    const content = data[i];
+    if ((content & ~0xFFFF) !== EMPTY_CONTENT || !(content & 0xFFFF) || data[i + 1] !== fg || data[i + 2] !== bg) {
+      break;
+    }
+    if (count < MAX_TEXT_COLS) {
+      bytes[count] = content;
+    }
+    bits |= content;
+    count++;
+  }
+  if (count <= 1) {
+    return undefined;
+  }
+  if (count <= MAX_TEXT_COLS) {
+    if ((bits & 0xFF00) === 0) {
+      return bytes.latin1Slice(0, count);
+    }
+    const codes = $utf16Codes;
+    for (let c = 0, p = at; c < count; c++, p += 3) {
+      codes[c] = data[p];
+    }
+    return $utf16.ucs2Slice(0, count * 2);
+  }
+  let out = '';
+  let offset = at;
+  let remaining = count;
+  if ((bits & 0xFF00) === 0) {
+    out = bytes.latin1Slice(0, MAX_TEXT_COLS);
+    offset += MAX_TEXT_COLS * 3;
+    remaining -= MAX_TEXT_COLS;
+  }
+  while (remaining > 0) {
+    const chunk = remaining > MAX_TEXT_COLS ? MAX_TEXT_COLS : remaining;
+    if ((bits & 0xFF00) === 0) {
+      for (let c = 0; c < chunk; c++, offset += 3) {
+        bytes[c] = data[offset];
+      }
+      out += bytes.latin1Slice(0, chunk);
+    } else {
+      const codes = $utf16Codes;
+      for (let c = 0; c < chunk; c++, offset += 3) {
+        codes[c] = data[offset];
+      }
+      out += $utf16.ucs2Slice(0, chunk * 2);
+    }
+    remaining -= chunk;
+  }
+  return out;
+}
+
 /** Moves cells that have no combined text or extended attributes; false leaves the line untouched. */
 export function movePlainCells(line: BufferLine, to: number, from: number, count: number): boolean {
   if (!isFastPathOn || line._combined !== undefined || line._extendedAttrs !== undefined) {

@@ -7,9 +7,8 @@
 
 import type { IBuffer, IBufferCell, IBufferLine, IBufferRange, ITerminalAddon, Terminal } from '@xterm/xterm';
 import type { IHTMLSerializeOptions, SerializeAddon as ISerializeApi, ISerializeOptions, ISerializeRange } from '@xterm/addon-serialize';
-import { IColor } from 'common/Types';
-import { IAttributeData } from 'common/buffer/Types';
-import { DEFAULT_ANSI_COLORS } from 'browser/Types';
+import type { IColor } from 'common/Types';
+import type { IAttributeData } from 'common/buffer/Types';
 import { Attributes, UnderlineStyle } from 'common/buffer/Constants';
 
 type BufferWrapHandler = ISerializeOptions['onNormalBufferWrap'];
@@ -17,12 +16,71 @@ type OscLinkData = { id?: string; uri: string };
 type OscLinkedCell = { extended?: { urlId?: number; urlData?: OscLinkData } };
 type TerminalWithCursorState = Terminal & {
   _core?: {
-    buffer?: { savedCurAttrData?: IAttributeData };
+    buffer?: { savedCurAttrData?: IAttributeData; scrollTop: number; scrollBottom: number };
     buffers?: { normal?: { savedCurAttrData?: IAttributeData } };
     _inputHandler?: { _curAttrData?: IAttributeData & OscLinkedCell };
     _oscLinkService?: { getLinkData: (linkId: number) => OscLinkData | undefined };
+    _themeService?: { colors: { ansi: Readonly<IColor[]> } };
   };
 };
+
+// Orca: lazy headless HTML fallback avoids importing browser/Types + common/Color and eager 256-color allocation.
+let hexBytes: readonly string[] | undefined;
+function getHexBytes(): readonly string[] {
+  if (!hexBytes) {
+    const out = new Array<string>(256);
+    for (let i = 0; i < 256; i++) {
+      out[i] = i < 16 ? '0' + i.toString(16) : i.toString(16);
+    }
+    hexBytes = out;
+  }
+  return hexBytes;
+}
+
+function formatRgbHex(color: number): string {
+  const hex = getHexBytes();
+  return '#' + hex[(color >>> 16) & 0xFF] + hex[(color >>> 8) & 0xFF] + hex[color & 0xFF];
+}
+
+let defaultAnsiColors: readonly IColor[] | undefined;
+function getDefaultAnsiColors(): readonly IColor[] {
+  if (!defaultAnsiColors) {
+    const hex = getHexBytes();
+    const baseHex = [
+      '#2e3436', '#cc0000', '#4e9a06', '#c4a000', '#3465a4', '#75507b', '#06989a', '#d3d7cf',
+      '#555753', '#ef2929', '#8ae234', '#fce94f', '#729fcf', '#ad7fa8', '#34e2e2', '#eeeeec'
+    ];
+    const colors = new Array<IColor>(256);
+    for (let i = 0; i < 16; i++) {
+      const h = baseHex[i];
+      colors[i] = { css: h, rgba: ((parseInt(h.slice(1), 16) << 8) | 0xFF) >>> 0 };
+    }
+    const v = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff];
+    for (let i = 0; i < 216; i++) {
+      const r = v[(i / 36) % 6 | 0];
+      const g = v[(i / 6) % 6 | 0];
+      const b = v[i % 6];
+      colors[16 + i] = {
+        css: '#' + hex[r] + hex[g] + hex[b],
+        rgba: ((r << 24) | (g << 16) | (b << 8) | 0xFF) >>> 0
+      };
+    }
+    for (let i = 0; i < 24; i++) {
+      const c = 8 + i * 10;
+      const hx = hex[c];
+      colors[232 + i] = {
+        css: '#' + hx + hx + hx,
+        rgba: ((c << 24) | (c << 16) | (c << 8) | 0xFF) >>> 0
+      };
+    }
+    defaultAnsiColors = colors;
+  }
+  return defaultAnsiColors;
+}
+
+const GAP_OR_ERASE_RE = /\x1b\[\d+[CX]/;
+// Blink toggles isolate standalone zero-width cells.
+const JOINER_OR_BARRIER_RE = /\u200d|\x1b\[2?5m/;
 
 function getOscLinkId(cell: IBufferCell | IAttributeData): number {
   return (cell as typeof cell & OscLinkedCell).extended?.urlId ?? 0;
@@ -101,71 +159,6 @@ function escapeHTMLChar(c: string): string {
   return c;
 }
 
-// TODO: Refine this template class later
-abstract class BaseSerializeHandler {
-  constructor(
-    protected readonly _buffer: IBuffer,
-    protected readonly _terminal: Terminal,
-    protected readonly _savingLayout = false
-  ) {
-  }
-
-  public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean, onBufferWrap?: BufferWrapHandler): string {
-    // we need two of them to flip between old and new cell
-    const cell1 = this._buffer.getNullCell();
-    const cell2 = this._buffer.getNullCell();
-    let oldCell = cell1;
-
-    const startRow = range.start.y;
-    const endRow = range.end.y;
-    const startColumn = range.start.x;
-    const endColumn = range.end.x;
-
-    this._beforeSerialize(endRow - startRow, startRow, endRow);
-
-    for (let row = startRow; row <= endRow; row++) {
-      const line = this._buffer.getLine(row);
-      if (line) {
-        const startLineColumn = row === range.start.y ? startColumn : 0;
-        // A line can be longer than cols, so stop at the edge of the grid
-        const endLineColumn = row === range.end.y ? endColumn : Math.min(line.length, this._terminal.cols);
-        const blankTail = findBlankTail(line, startLineColumn, endLineColumn);
-        for (let col = startLineColumn; col < endLineColumn; col++) {
-          // The first blank cell settles the background; the rest can only widen the pending move.
-          if (col > blankTail && this._skipBlankCells(endLineColumn - col)) {
-            break;
-          }
-          let c = line.getCell(col, oldCell === cell1 ? cell2 : cell1);
-          if (!c) {
-            console.warn(`Can't get cell at row=${row}, col=${col}`);
-            continue;
-          }
-          if (isClippedWideCell(line, col, this._terminal.cols, c)) {
-            c = blankClippedWideCell(c);
-          }
-          const extra = this._nextCell(c, oldCell, row, col, line, blankTail);
-          if (extra) {
-            col += extra;
-          }
-          oldCell = c;
-        }
-      }
-      this._rowEnd(row, row === endRow);
-    }
-
-    this._afterSerialize();
-
-    return this._serializeString(excludeFinalCursorPosition, onBufferWrap);
-  }
-
-  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void { }
-  protected _skipBlankCells(count: number): boolean { return false; }
-  protected _rowEnd(row: number, isLastRow: boolean): void { }
-  protected _beforeSerialize(rows: number, startRow: number, endRow: number): void { }
-  protected _afterSerialize(): void { }
-  protected _serializeString(excludeFinalCursorPosition?: boolean, onBufferWrap?: BufferWrapHandler): string { return ''; }
-}
-
 function equalFg(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
   return cell1.getFgColorMode() === cell2.getFgColorMode()
     && cell1.getFgColor() === cell2.getFgColor();
@@ -230,17 +223,21 @@ function isProtected(cell: IBufferCell | IAttributeData): boolean {
   return !!(cell as Partial<IAttributeData>).isProtected?.();
 }
 
-class StringSerializeHandler extends BaseSerializeHandler {
+class StringSerializeHandler {
+  private readonly _buffer: IBuffer;
+  private readonly _terminal: Terminal;
+  private readonly _savingLayout: boolean;
   private _rowIndex: number = 0;
-  private _allRows: string[] = new Array<string>();
-  private _allRowSeparators: string[] = new Array<string>();
+  private _allRows: string[] = [];
+  private _allRowSeparators: string[] = [];
+  private readonly _sgrSeq: string[] = [];
   private _currentRow: string = '';
   private _nullCellCount: number = 0;
 
   // we can see a full colored cell and a null cell that only have background the same style
   // but the information isn't preserved by null cell itself
   // so wee need to record it when required.
-  private _cursorStyle: IBufferCell = this._buffer.getNullCell();
+  private _cursorStyle: IBufferCell;
 
   // where exact the cursor styles comes from
   // because we can't copy the cell directly
@@ -249,8 +246,8 @@ class StringSerializeHandler extends BaseSerializeHandler {
   private _cursorStyleCol: number = 0;
 
   // this is a null cell for reference for checking whether background is empty or not
-  private _backgroundCell: IBufferCell = this._buffer.getNullCell();
-  private _defaultCell: IBufferCell = this._buffer.getNullCell();
+  private _backgroundCell: IBufferCell;
+  private _defaultCell: IBufferCell;
 
   private _firstRow: number = 0;
   private _lastCursorRow: number = 0;
@@ -263,17 +260,91 @@ class StringSerializeHandler extends BaseSerializeHandler {
   private _lastBackgroundCursorRow: number = -1;
   private _lastBackgroundCursorCol: number = 0;
 
-  protected _beforeSerialize(rows: number, start: number, end: number): void {
-    this._allRows = new Array<string>(rows);
-    this._lastContentCursorRow = start;
-    this._lastCursorRow = start;
-    this._firstRow = start;
-    this._cursorStyleRow = start;
+  private _thisRowLastChar: IBufferCell;
+  private _thisRowLastSecondChar: IBufferCell;
+  private _nextRowFirstChar: IBufferCell;
+
+  constructor(buffer: IBuffer, terminal: Terminal, savingLayout = false) {
+    this._buffer = buffer;
+    this._terminal = terminal;
+    this._savingLayout = savingLayout;
+    this._cursorStyle = buffer.getNullCell();
+    this._backgroundCell = buffer.getNullCell();
+    this._defaultCell = buffer.getNullCell();
+    this._thisRowLastChar = buffer.getNullCell();
+    this._thisRowLastSecondChar = buffer.getNullCell();
+    this._nextRowFirstChar = buffer.getNullCell();
   }
 
-  private _thisRowLastChar: IBufferCell = this._buffer.getNullCell();
-  private _thisRowLastSecondChar: IBufferCell = this._buffer.getNullCell();
-  private _nextRowFirstChar: IBufferCell = this._buffer.getNullCell();
+  public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean, onBufferWrap?: BufferWrapHandler): string {
+    return this.serializeRange(
+      range.start.y,
+      range.start.x,
+      range.end.y,
+      range.end.x,
+      excludeFinalCursorPosition,
+      onBufferWrap
+    );
+  }
+
+  public serializeRange(
+    startRow: number,
+    startColumn: number,
+    endRow: number,
+    endColumn: number,
+    excludeFinalCursorPosition?: boolean,
+    onBufferWrap?: BufferWrapHandler
+  ): string {
+    if (endRow < startRow) {
+      return '';
+    }
+    const cell1 = this._buffer.getNullCell();
+    const cell2 = this._buffer.getNullCell();
+    let oldCell = cell1;
+    const cols = this._terminal.cols;
+
+    const count = endRow - startRow + 1;
+    this._rowIndex = 0;
+    this._allRows = new Array<string>(count);
+    this._allRowSeparators = new Array<string>(count);
+    this._lastContentCursorRow = startRow;
+    this._lastCursorRow = startRow;
+    this._firstRow = startRow;
+    this._cursorStyleRow = startRow;
+
+    for (let row = startRow; row <= endRow; row++) {
+      const line = this._buffer.getLine(row);
+      if (line) {
+        const startLineColumn = row === startRow ? startColumn : 0;
+        // A line can be longer than cols, so stop at the edge of the grid
+        const endLineColumn = row === endRow ? endColumn : Math.min(line.length, cols);
+        const blankTail = findBlankTail(line, startLineColumn, endLineColumn);
+        for (let col = startLineColumn; col < endLineColumn; col++) {
+          // The first blank cell settles the background; the rest can only widen the pending move.
+          if (col > blankTail) {
+            this._nullCellCount += endLineColumn - col;
+            break;
+          }
+          let c = line.getCell(col, oldCell === cell1 ? cell2 : cell1);
+          if (!c) {
+            console.warn(`Can't get cell at row=${row}, col=${col}`);
+            continue;
+          }
+          if (isClippedWideCell(line, col, cols, c)) {
+            c = blankClippedWideCell(c);
+          }
+          const extra = this._nextCell(c, oldCell, row, col, line, blankTail);
+          if (extra) {
+            col += extra;
+          }
+          oldCell = c;
+        }
+      }
+      this._rowEnd(row, row === endRow);
+    }
+
+    return this._serializeString(Boolean(excludeFinalCursorPosition), onBufferWrap);
+  }
   protected _rowEnd(row: number, isLastRow: boolean): void {
     // if there is colorful empty cell at line end, we must pad it back, or the color block
     // will missing
@@ -407,7 +478,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
     if (attributesEquals(cell, oldCell)) {
       return protection;
     }
-    const sgrSeq: (number | string)[] = [];
+    // Orca: reuse one monomorphic string[] to avoid per-transition polymorphic arrays and deep string ropes.
+    const sgrSeq = this._sgrSeq;
+    sgrSeq.length = 0;
     const fgChanged = !equalFg(cell, oldCell);
     const bgChanged = !equalBg(cell, oldCell);
     const flagsChanged = !equalFlags(cell, oldCell);
@@ -415,29 +488,31 @@ class StringSerializeHandler extends BaseSerializeHandler {
     if (fgChanged || bgChanged || flagsChanged) {
       if (cell.isAttributeDefault()) {
         if (!oldCell.isAttributeDefault()) {
-          sgrSeq.push(0);
+          sgrSeq.push('0');
         }
       } else {
         if (fgChanged) {
           const color = cell.getFgColor();
-          if (cell.isFgRGB()) { sgrSeq.push(38, 2, (color >>> 16) & 0xFF, (color >>> 8) & 0xFF, color & 0xFF); }
-          else if (cell.isFgPalette()) {
-            if (color >= 16) { sgrSeq.push(38, 5, color); }
-            else { sgrSeq.push(color & 8 ? 90 + (color & 7) : 30 + (color & 7)); }
+          if (cell.isFgRGB()) {
+            sgrSeq.push('38;2;' + ((color >>> 16) & 0xFF) + ';' + ((color >>> 8) & 0xFF) + ';' + (color & 0xFF));
+          } else if (cell.isFgPalette()) {
+            sgrSeq.push(color >= 16 ? '38;5;' + color : '' + (color & 8 ? 90 + (color & 7) : 30 + (color & 7)));
+          } else {
+            sgrSeq.push('39');
           }
-          else { sgrSeq.push(39); }
         }
         if (bgChanged) {
           const color = cell.getBgColor();
-          if (cell.isBgRGB()) { sgrSeq.push(48, 2, (color >>> 16) & 0xFF, (color >>> 8) & 0xFF, color & 0xFF); }
-          else if (cell.isBgPalette()) {
-            if (color >= 16) { sgrSeq.push(48, 5, color); }
-            else { sgrSeq.push(color & 8 ? 100 + (color & 7) : 40 + (color & 7)); }
+          if (cell.isBgRGB()) {
+            sgrSeq.push('48;2;' + ((color >>> 16) & 0xFF) + ';' + ((color >>> 8) & 0xFF) + ';' + (color & 0xFF));
+          } else if (cell.isBgPalette()) {
+            sgrSeq.push(color >= 16 ? '48;5;' + color : '' + (color & 8 ? 100 + (color & 7) : 40 + (color & 7)));
+          } else {
+            sgrSeq.push('49');
           }
-          else { sgrSeq.push(49); }
         }
         if (flagsChanged) {
-          if (cell.isInverse() !== oldCell.isInverse()) { sgrSeq.push(cell.isInverse() ? 7 : 27); }
+          if (cell.isInverse() !== oldCell.isInverse()) { sgrSeq.push(cell.isInverse() ? '7' : '27'); }
           // PATCH(orca): bold (1) and dim (2) share the single reset param 22, so
           // they must be diffed as one intensity group with the clearing 22 emitted
           // BEFORE any re-set. Upstream's independent per-flag diff could emit
@@ -448,17 +523,17 @@ class StringSerializeHandler extends BaseSerializeHandler {
           const dimChanged = cell.isDim() !== oldCell.isDim();
           if (boldChanged || dimChanged) {
             const clearsIntensity = (boldChanged && !cell.isBold()) || (dimChanged && !cell.isDim());
-            if (clearsIntensity) { sgrSeq.push(22); }
-            if (cell.isBold() && (boldChanged || clearsIntensity)) { sgrSeq.push(1); }
-            if (cell.isDim() && (dimChanged || clearsIntensity)) { sgrSeq.push(2); }
+            if (clearsIntensity) { sgrSeq.push('22'); }
+            if (cell.isBold() && (boldChanged || clearsIntensity)) { sgrSeq.push('1'); }
+            if (cell.isDim() && (dimChanged || clearsIntensity)) { sgrSeq.push('2'); }
           }
           if (!equalUnderline(cell, oldCell)) {
             const style = cell.getUnderlineStyle();
             const hasColor = hasUnderlineColor(cell);
             if (style === UnderlineStyle.NONE) {
-              if (oldCell.getUnderlineStyle() !== UnderlineStyle.NONE) { sgrSeq.push(24); }
+              if (oldCell.getUnderlineStyle() !== UnderlineStyle.NONE) { sgrSeq.push('24'); }
             } else if (style === UnderlineStyle.SINGLE && !hasColor) {
-              sgrSeq.push(4);
+              sgrSeq.push('4');
             } else {
               // Use SGR 4:X format for underline styles
               sgrSeq.push('4:' + style);
@@ -468,20 +543,24 @@ class StringSerializeHandler extends BaseSerializeHandler {
               sgrSeq.push(underlineColorSgr(cell.getUnderlineColor(), cell.isUnderlineColorRGB()));
             } else if (hasUnderlineColor(oldCell)) {
               // PATCH(orca): neither 24 nor a new style clears the color, so it would tint a later underline.
-              sgrSeq.push(59);
+              sgrSeq.push('59');
             }
           }
-          if (cell.isOverline() !== oldCell.isOverline()) { sgrSeq.push(cell.isOverline() ? 53 : 55); }
-          if (cell.isBlink() !== oldCell.isBlink()) { sgrSeq.push(cell.isBlink() ? 5 : 25); }
-          if (cell.isInvisible() !== oldCell.isInvisible()) { sgrSeq.push(cell.isInvisible() ? 8 : 28); }
-          if (cell.isItalic() !== oldCell.isItalic()) { sgrSeq.push(cell.isItalic() ? 3 : 23); }
+          if (cell.isOverline() !== oldCell.isOverline()) { sgrSeq.push(cell.isOverline() ? '53' : '55'); }
+          if (cell.isBlink() !== oldCell.isBlink()) { sgrSeq.push(cell.isBlink() ? '5' : '25'); }
+          if (cell.isInvisible() !== oldCell.isInvisible()) { sgrSeq.push(cell.isInvisible() ? '8' : '28'); }
+          if (cell.isItalic() !== oldCell.isItalic()) { sgrSeq.push(cell.isItalic() ? '3' : '23'); }
           // PATCH(orca): dim handled in the intensity group above.
-          if (cell.isStrikethrough() !== oldCell.isStrikethrough()) { sgrSeq.push(cell.isStrikethrough() ? 9 : 29); }
+          if (cell.isStrikethrough() !== oldCell.isStrikethrough()) { sgrSeq.push(cell.isStrikethrough() ? '9' : '29'); }
         }
       }
     }
 
-    return sgrSeq.length ? `\u001b[${sgrSeq.join(';')}m${protection}` : protection;
+    if (sgrSeq.length === 0) {
+      return protection;
+    }
+    const params = sgrSeq.length === 1 ? sgrSeq[0] : sgrSeq.join(';');
+    return `\u001b[${params}m${protection}`;
   }
 
   private _setOscLink(linkId: number, cell?: IBufferCell, row = -1): string {
@@ -499,12 +578,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
     return sequence;
   }
 
-  protected _skipBlankCells(count: number): boolean {
-    this._nullCellCount += count;
-    return true;
-  }
-
-  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void {
+  private _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void {
     // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
     // PATCH(orca): unless it has text. A zero-width character right after an escape takes a column of its own.
     const width = cell.getWidth();
@@ -657,9 +731,6 @@ class StringSerializeHandler extends BaseSerializeHandler {
     }
     let pastCursorLine = false;
     let wrappedBelow = 0;
-    const gapOrErase = /\x1b\[\d+[CX]/;
-    // Blink toggles isolate standalone zero-width cells.
-    const joinerOrBarrier = /\u200d|\x1b\[2?5m/;
     for (let i = start; i < rowEnd; i++) {
       if (i + 1 < rowEnd && this._allRowSeparators[i] !== '\r\n' &&
           this._allRowSeparators[i] !== '') {
@@ -673,12 +744,12 @@ class StringSerializeHandler extends BaseSerializeHandler {
         }
       }
       // A clamped erase or gap can overwrite the margin. Keep a repaint that could restore the same glyph.
-      if (gapOrErase.test(this._allRows[i])) {
+      if (GAP_OR_ERASE_RE.test(this._allRows[i])) {
         if (!pastCursorLine || this._allRowSeparators[i - 1] === '' || this._savedRowText(i).includes(edge)) {
           return false;
         }
       }
-      if (joinerOrBarrier.test(this._allRows[i])) {
+      if (JOINER_OR_BARRIER_RE.test(this._allRows[i])) {
         return false;
       }
     }
@@ -687,7 +758,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
       const separator = this._allRowSeparators[i - 1];
       if (separator === '\r\n') {
         wrappedBelow--;
-      } else if (separator !== '' || gapOrErase.test(this._allRows[i]) || joinerOrBarrier.test(this._allRows[i])) {
+      } else if (separator !== '' || GAP_OR_ERASE_RE.test(this._allRows[i]) || JOINER_OR_BARRIER_RE.test(this._allRows[i])) {
         return false;
       }
     }
@@ -759,7 +830,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
         this._lastContentCursorRow = this._lastBackgroundCursorRow;
         this._lastContentCursorCol = this._lastBackgroundCursorCol;
       }
-      rowEnd = this._lastContentCursorRow + 1 - this._firstRow;
+      rowEnd = Math.min(this._allRows.length, this._lastContentCursorRow + 1 - this._firstRow);
       this._lastCursorCol = this._lastContentCursorCol;
       this._lastCursorRow = this._lastContentCursorRow;
     }
@@ -826,7 +897,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
     // Restore the cursor's current style, see https://github.com/xtermjs/xterm.js/issues/3677
     // HACK: Internal API access since it's awkward to expose this in the API and serialize will
     // likely be the only consumer
-    const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
+    const curAttrData = (this._terminal as TerminalWithCursorState)._core!._inputHandler!._curAttrData!;
     return content + this.serializeStyle(curAttrData, this._cursorStyle);
   }
 
@@ -879,18 +950,20 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
   private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number, onBufferWrap?: BufferWrapHandler): string {
     const maxRows = buffer.length;
     const correctRows = (scrollback === undefined) ? maxRows : constrain(scrollback + terminal.rows, 0, maxRows);
-    return this._serializeBufferByRange(terminal, buffer, {
-      start: maxRows - correctRows,
-      end: maxRows - 1
-    }, false, onBufferWrap);
+    const handler = new StringSerializeHandler(buffer, terminal, !!onBufferWrap);
+    return handler.serializeRange(maxRows - correctRows, 0, maxRows - 1, terminal.cols, false, onBufferWrap);
   }
 
   private _serializeBufferByRange(terminal: Terminal, buffer: IBuffer, range: ISerializeRange, excludeFinalCursorPosition: boolean, onBufferWrap?: BufferWrapHandler): string {
     const handler = new StringSerializeHandler(buffer, terminal, !!onBufferWrap);
-    return handler.serialize({
-      start: { x: 0,             y: typeof range.start === 'number' ? range.start : range.start.line },
-      end:   { x: terminal.cols, y: typeof range.end   === 'number' ? range.end   : range.end.line   }
-    }, excludeFinalCursorPosition, onBufferWrap);
+    return handler.serializeRange(
+      typeof range.start === 'number' ? range.start : range.start.line,
+      0,
+      typeof range.end === 'number' ? range.end : range.end.line,
+      terminal.cols,
+      excludeFinalCursorPosition,
+      onBufferWrap
+    );
   }
 
   private _serializeBufferAsHTML(terminal: Terminal, options: Partial<IHTMLSerializeOptions>): string {
@@ -931,7 +1004,7 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
    */
   private _serializeScrollRegion(terminal: Terminal): string {
     // HACK: Internal API access since scroll region is not exposed in the public API
-    const buffer = (terminal as any)._core.buffer;
+    const buffer = (terminal as TerminalWithCursorState)._core!.buffer!;
     const scrollTop: number = buffer.scrollTop;
     const scrollBottom: number = buffer.scrollBottom;
 
@@ -1039,27 +1112,66 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
   public dispose(): void { }
 }
 
-export class HTMLSerializeHandler extends BaseSerializeHandler {
+export class HTMLSerializeHandler {
+  private readonly _buffer: IBuffer;
+  private readonly _terminal: Terminal;
   private _currentRow: string = '';
 
   private _htmlContent = '';
 
   private _ansiColors: Readonly<IColor[]>;
+  private readonly _styleDefs: string[] = [];
+  private readonly _decorations: string[] = [];
 
   constructor(
     buffer: IBuffer,
     terminal: Terminal,
     private readonly _options: Partial<IHTMLSerializeOptions>
   ) {
-    super(buffer, terminal);
+    this._buffer = buffer;
+    this._terminal = terminal;
 
     // For xterm headless: fallback to ansi colors
-    if ((terminal as any)._core._themeService) {
-      this._ansiColors = (terminal as any)._core._themeService.colors.ansi;
+    const themeService = (terminal as TerminalWithCursorState)._core?._themeService;
+    this._ansiColors = themeService ? themeService.colors.ansi : getDefaultAnsiColors();
+  }
+
+  public serialize(range: IBufferRange): string {
+    const cell1 = this._buffer.getNullCell();
+    const cell2 = this._buffer.getNullCell();
+    let oldCell = cell1;
+
+    const startRow = range.start.y;
+    const endRow = range.end.y;
+    const startColumn = range.start.x;
+    const endColumn = range.end.x;
+    const cols = this._terminal.cols;
+
+    this._beforeSerialize(endRow - startRow, startRow, endRow);
+
+    for (let row = startRow; row <= endRow; row++) {
+      const line = this._buffer.getLine(row);
+      if (line) {
+        const startLineColumn = row === startRow ? startColumn : 0;
+        const endLineColumn = row === endRow ? endColumn : Math.min(line.length, cols);
+        for (let col = startLineColumn; col < endLineColumn; col++) {
+          let c = line.getCell(col, oldCell === cell1 ? cell2 : cell1);
+          if (!c) {
+            console.warn(`Can't get cell at row=${row}, col=${col}`);
+            continue;
+          }
+          if (isClippedWideCell(line, col, cols, c)) {
+            c = blankClippedWideCell(c);
+          }
+          this._nextCell(c, oldCell, row, col);
+          oldCell = c;
+        }
+      }
+      this._rowEnd(row, row === endRow);
     }
-    else {
-      this._ansiColors = DEFAULT_ANSI_COLORS;
-    }
+
+    this._afterSerialize();
+    return this._serializeString();
   }
 
   protected _beforeSerialize(rows: number, start: number, end: number): void {
@@ -1093,12 +1205,7 @@ export class HTMLSerializeHandler extends BaseSerializeHandler {
   private _getHexColor(cell: IBufferCell, isFg: boolean): string | undefined {
     const color = isFg ? cell.getFgColor() : cell.getBgColor();
     if (isFg ? cell.isFgRGB() : cell.isBgRGB()) {
-      const rgb = [
-        (color >> 16) & 255,
-        (color >>  8) & 255,
-        (color      ) & 255
-      ];
-      return '#' + rgb.map(x => x.toString(16).padStart(2, '0')).join('');
+      return formatRgbHex(color);
     }
     if (isFg ? cell.isFgPalette() : cell.isBgPalette()) {
       return this._ansiColors[color].css;
@@ -1112,12 +1219,7 @@ export class HTMLSerializeHandler extends BaseSerializeHandler {
     }
     const color = cell.getUnderlineColor();
     if (cell.isUnderlineColorRGB()) {
-      const rgb = [
-        (color >> 16) & 255,
-        (color >>  8) & 255,
-        (color      ) & 255
-      ];
-      return '#' + rgb.map(x => x.toString(16).padStart(2, '0')).join('');
+      return formatRgbHex(color);
     }
     // Palette color
     return this._ansiColors[color].css;
@@ -1141,11 +1243,12 @@ export class HTMLSerializeHandler extends BaseSerializeHandler {
   }
 
   private _diffStyle(cell: IBufferCell, oldCell: IBufferCell): string[] | undefined {
-    const content: string[] = [];
-
     if (attributesEquals(cell, oldCell)) {
       return undefined;
     }
+
+    const content = this._styleDefs;
+    content.length = 0;
 
     const fgChanged = !equalFg(cell, oldCell);
     const bgChanged = !equalBg(cell, oldCell);
@@ -1166,7 +1269,8 @@ export class HTMLSerializeHandler extends BaseSerializeHandler {
       if (cell.isBold()) { content.push('font-weight: bold;'); }
 
       // Handle text-decoration (underline, overline, strikethrough, blink)
-      const decorations: string[] = [];
+      const decorations = this._decorations;
+      decorations.length = 0;
       if (cell.isUnderline()) {
         decorations.push(this._getUnderlineStyle(cell));
       }

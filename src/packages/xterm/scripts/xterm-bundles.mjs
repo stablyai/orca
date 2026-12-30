@@ -8,7 +8,7 @@ export function isXtermBuildInput(file) {
   }
   return (
     !file.endsWith('.test.ts') &&
-    !parts.some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
+    !parts.some((part) => ['node_modules', 'lib', 'out', 'source', 'test'].includes(part))
   )
 }
 
@@ -105,5 +105,7 @@ export const OUTPUT_DIRECTORIES = [
   'headless/lib-headless',
   'headless/source',
   'headless/typings',
+  'addons/addon-serialize/source',
+  'addons/addon-unicode11/source',
   ...ADDONS.map(({ name }) => `addons/addon-${name}/lib`)
 ]

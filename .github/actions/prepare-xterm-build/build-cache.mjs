@@ -19,7 +19,9 @@ function describeBuild() {
   const required = new Set([
     ...BUNDLE_FILES,
     'headless/typings/xterm-headless.d.ts',
-    'headless/source/tsconfig.json'
+    'headless/source/tsconfig.json',
+    'addons/addon-serialize/source/tsconfig.json',
+    'addons/addon-unicode11/source/tsconfig.json'
   ])
   const files = []
   for (const entry of readdirSync(build, { recursive: true, withFileTypes: true })) {

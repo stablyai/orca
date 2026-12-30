@@ -8,8 +8,8 @@
   "types": "typings/addon-serialize.d.ts",
   "exports": {
     ".": {
+      "orca-source": "./source/index.ts",
       "types": "./typings/addon-serialize.d.ts",
-      "orca-source": "./lib/addon-serialize.mjs",
       "import": "./lib/addon-serialize.mjs",
       "require": "./lib/addon-serialize.js",
       "default": "./lib/addon-serialize.js"

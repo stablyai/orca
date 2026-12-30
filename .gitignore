@@ -20,6 +20,7 @@ src/**/*.d.ts
 /src/packages/xterm/headless/source/
 /src/packages/xterm/headless/typings/
 /src/packages/xterm/addons/*/lib/
+/src/packages/xterm/addons/*/source/
 /src/packages/xterm/.dist-build.lock
 
 node_modules/

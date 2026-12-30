@@ -16,8 +16,23 @@ const TSCONFIG = {
   }
 }
 
+const SOURCE_PATH_ALIASES = [
+  ['common/', 'src/common/'],
+  ['browser/', 'src/browser/']
+]
+
+function resolveAlias(specifier) {
+  for (const [prefix, target] of SOURCE_PATH_ALIASES) {
+    if (specifier.startsWith(prefix)) {
+      return `${target}${specifier.slice(prefix.length)}`
+    }
+  }
+  return null
+}
+
 function resolveImport(sourceRoot, importer, specifier) {
-  const base = path.posix.join(path.posix.dirname(importer), specifier)
+  const aliased = resolveAlias(specifier)
+  const base = aliased ?? path.posix.join(path.posix.dirname(importer), specifier)
   const found = [`${base}.ts`, `${base}.d.ts`].find((file) =>
     existsSync(path.join(sourceRoot, file))
   )
@@ -38,33 +53,54 @@ export function collectTypedSource(sourceRoot, entry) {
     }
     files.add(file)
     const text = readFileSync(path.join(sourceRoot, file), 'utf8')
-    for (const [, specifier] of text.matchAll(/(?:from|import)\s+'(\.[^']+)'/g)) {
-      pending.push(resolveImport(sourceRoot, file, specifier))
+    for (const [, , specifier] of text.matchAll(/\b(?:from|import)\s+(['"])([^'"]+)\1/g)) {
+      if (specifier.startsWith('.') || resolveAlias(specifier) !== null) {
+        pending.push(resolveImport(sourceRoot, file, specifier))
+      }
     }
   }
   return [...files].sort()
 }
 
-// pnpm isolates packages, so the source cannot import `@xterm/xterm`; its API types ship next to it.
-const API_FILES = { '@xterm/xterm': 'xterm-api', '@xterm/headless': 'headless-api' }
-
-function rewriteApiImports(text, file) {
-  return text.replace(/from '(@xterm\/[^']+)'/g, (_, name) => {
-    if (!API_FILES[name]) {
-      throw new Error(`Typed source: ${file} imports ${name}`)
-    }
-    return `from '${path.posix.relative(path.posix.dirname(file), API_FILES[name])}'`
-  })
+// pnpm isolates packages, so the source cannot import `@xterm/*`; its API types ship next to it.
+function apiFileForPackage(packageName) {
+  return `${packageName.replace(/^@xterm\//, '')}-api`
 }
 
-function unwrapModuleDeclaration(typings, packageName) {
+function relativeImport(fromFile, toPath) {
+  const rel = path.posix.relative(path.posix.dirname(fromFile), toPath)
+  return rel.startsWith('.') ? rel : `./${rel}`
+}
+
+function rewriteImports(text, file, apiFiles) {
+  return text.replace(
+    /\b(from|import)(\s+)(['"])([^'"]+)\3/g,
+    (match, keyword, space, quote, specifier) => {
+      if (specifier.startsWith('@xterm/')) {
+        const apiFile = apiFiles[specifier]
+        if (!apiFile) {
+          throw new Error(`Typed source: ${file} imports ${specifier}`)
+        }
+        return `${keyword}${space}${quote}${relativeImport(file, apiFile)}${quote}`
+      }
+      const aliased = resolveAlias(specifier)
+      if (aliased !== null) {
+        return `${keyword}${space}${quote}${relativeImport(file, aliased)}${quote}`
+      }
+      return match
+    }
+  )
+}
+
+function unwrapModuleDeclaration(typings, packageName, apiFiles) {
   const opening = `declare module '${packageName}' {`
   const start = typings.indexOf(opening)
   const end = typings.lastIndexOf('}')
   if (start === -1 || end < start) {
     throw new Error(`Typed source: ${packageName} typings do not declare the module`)
   }
-  return `${typings.slice(0, start)}${typings.slice(start + opening.length, end).trimEnd()}\n`
+  const unwrapped = `${typings.slice(0, start)}${typings.slice(start + opening.length, end).trimEnd()}\n`
+  return rewriteImports(unwrapped, `${apiFiles[packageName]}.d.ts`, apiFiles)
 }
 
 // Setting these at creation helps V8. Bun AOT got 2% slower on arm64 Linux and at most 0.5% faster on Macs.
@@ -85,7 +121,14 @@ function dropV8OnlyInitializers(text, file) {
  * Writes the TypeScript that `--aot` builds import through the `orca-source` condition: Bun only
  * optimizes typed code.
  */
-export function writeTypedSource(sourceRoot, outputDir, { packageName, implementation, typings }) {
+export function writeTypedSource(
+  sourceRoot,
+  outputDir,
+  { packageName, exportName = 'Terminal', implementation, typings }
+) {
+  const apiFiles = Object.fromEntries(
+    Object.keys(typings).map((name) => [name, apiFileForPackage(name)])
+  )
   const write = (file, text) => {
     const target = path.join(outputDir, file)
     mkdirSync(path.dirname(target), { recursive: true })
@@ -94,24 +137,24 @@ export function writeTypedSource(sourceRoot, outputDir, { packageName, implement
   for (const file of collectTypedSource(sourceRoot, implementation)) {
     const text = readFileSync(path.join(sourceRoot, file), 'utf8')
     const typed = dropV8OnlyInitializers(text, file).replaceAll('__HEADLESS_FAST_PATH__', 'true')
-    write(file, rewriteApiImports(typed, file))
+    write(file, rewriteImports(typed, file, apiFiles))
   }
-  for (const [name, file] of Object.entries(API_FILES)) {
+  for (const [name, file] of Object.entries(apiFiles)) {
     const declaration = readFileSync(path.join(sourceRoot, typings[name]), 'utf8')
-    write(`${file}.d.ts`, unwrapModuleDeclaration(declaration, name))
+    write(`${file}.d.ts`, unwrapModuleDeclaration(declaration, name, apiFiles))
   }
   write('tsconfig.json', `${JSON.stringify(TSCONFIG, null, 2)}\n`)
-  const api = API_FILES[packageName]
+  const api = apiFiles[packageName]
   write(
     'index.ts',
     [
-      `import { Terminal as TerminalImplementation } from './${implementation.replace(/\.ts$/, '')}'`,
-      `import type { Terminal as TerminalApi } from './${api}'`,
+      `import { ${exportName} as ${exportName}Implementation } from './${implementation.replace(/\.ts$/, '')}'`,
+      `import type { ${exportName} as ${exportName}Api } from './${api}'`,
       '',
       `export type * from './${api}'`,
       '// The class has private members the published API type does not.',
-      'export const Terminal = TerminalImplementation as unknown as typeof TerminalApi',
-      'export type Terminal = TerminalApi',
+      `export const ${exportName} = ${exportName}Implementation as unknown as typeof ${exportName}Api`,
+      `export type ${exportName} = ${exportName}Api`,
       ''
     ].join('\n')
   )

@@ -5,7 +5,7 @@
 
 import { CharData, ICellData, IExtendedAttrs } from './Types';
 import { stringFromCodePoint } from '../input/TextDecoder';
-import { CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, CHAR_DATA_ATTR_INDEX, Content } from './Constants';
+import { CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, CHAR_DATA_ATTR_INDEX, Content, BgFlags } from './Constants';
 import { AttributeData, ExtendedAttrs } from './AttributeData';
 import type { IBufferCell as IBufferCellApi } from '@xterm/xterm';
 
@@ -94,6 +94,15 @@ export class CellData extends AttributeData implements ICellData {
   }
 
   public attributesEquals(other: IBufferCellApi): boolean {
+    // Orca: identical fg/bg (ignoring DECSCA protected) and extended bits guarantee identical visual attributes.
+    if (
+      other instanceof AttributeData &&
+      this.fg === other.fg &&
+      ((this.bg ^ other.bg) & ~BgFlags.PROTECTED) === 0 &&
+      ((this.bg & BgFlags.HAS_EXTENDED) === 0 || this.extended.ext === other.extended.ext)
+    ) {
+      return true;
+    }
     if (this.getFgColorMode() !== other.getFgColorMode() || this.getFgColor() !== other.getFgColor()) {
       return false;
     }

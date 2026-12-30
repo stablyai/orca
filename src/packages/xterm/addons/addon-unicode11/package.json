@@ -6,6 +6,16 @@
   "main": "lib/addon-unicode11.js",
   "module": "lib/addon-unicode11.mjs",
   "types": "typings/addon-unicode11.d.ts",
+  "exports": {
+    ".": {
+      "orca-source": "./source/index.ts",
+      "types": "./typings/addon-unicode11.d.ts",
+      "import": "./lib/addon-unicode11.mjs",
+      "require": "./lib/addon-unicode11.js",
+      "default": "./lib/addon-unicode11.js"
+    },
+    "./package.json": "./package.json"
+  },
   "peerDependencies": {
     "@xterm/xterm": "workspace:*"
   }

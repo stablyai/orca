@@ -91,10 +91,29 @@ async function buildInto(outputRoot, stagingRoot) {
   copy(join(PACKAGE_DIR, 'typings/xterm-headless.d.ts'), 'headless/typings/xterm-headless.d.ts')
   writeTypedSource(stages.headless, join(outputRoot, 'headless/source'), {
     packageName: '@xterm/headless',
+    exportName: 'Terminal',
     implementation: 'src/headless/public/Terminal.ts',
     typings: {
       '@xterm/xterm': 'typings/xterm.d.ts',
       '@xterm/headless': 'typings/xterm-headless.d.ts'
+    }
+  })
+  writeTypedSource(stages.addons, join(outputRoot, 'addons/addon-serialize/source'), {
+    packageName: '@xterm/addon-serialize',
+    exportName: 'SerializeAddon',
+    implementation: 'addons/addon-serialize/src/SerializeAddon.ts',
+    typings: {
+      '@xterm/xterm': 'typings/xterm.d.ts',
+      '@xterm/addon-serialize': 'addons/addon-serialize/typings/addon-serialize.d.ts'
+    }
+  })
+  writeTypedSource(stages.addons, join(outputRoot, 'addons/addon-unicode11/source'), {
+    packageName: '@xterm/addon-unicode11',
+    exportName: 'Unicode11Addon',
+    implementation: 'addons/addon-unicode11/src/Unicode11Addon.ts',
+    typings: {
+      '@xterm/xterm': 'typings/xterm.d.ts',
+      '@xterm/addon-unicode11': 'addons/addon-unicode11/typings/addon-unicode11.d.ts'
     }
   })
 }

@@ -9,7 +9,7 @@ import { CellData } from './CellData';
 import { Attributes, BgFlags, CHAR_DATA_ATTR_INDEX, CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, Content, NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR } from './Constants';
 import { stringFromCodePoint } from '../input/TextDecoder';
 import { isFastPathOn } from '../fast/FastPath';
-import { compactIndices, compactPalette, fillCells, isWideRun, lastUsedCell, movePlainCells, packedText, packUniform, recordStyle, sameStyleEnd } from '../fast/LineCells';
+import { compactIndices, compactPalette, fillCells, isWideRun, lastUsedCell, movePlainCells, packedText, packUniform, recordStyle, sameStyleEnd, sameStyleText } from '../fast/LineCells';
 
 // Buffer memory layout:
 //
@@ -1130,6 +1130,9 @@ export class BufferLine implements IBufferLine {
       return end > start + 1 ? chars.slice(start, end) : undefined;
     }
     const data = this._data;
+    if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
+      return sameStyleText(data, start, limit);
+    }
     const at = start * Constants.CELL_INDICIES;
     const fg = data[at + Cell.FG];
     const bg = data[at + Cell.BG];
