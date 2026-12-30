@@ -124,7 +124,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       }
       return worker
     }
-    const client = new BotsDbWorkerClient(writerFactory, undefined, undefined, reader.factory)
+    const client = new BotsDbWorkerClient(writerFactory, undefined, reader.factory)
     cleanups.push(() => client.dispose())
     return {
       client,
@@ -388,7 +388,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
   it('retries on the writer when reader spawn fails', async () => {
     const writer = inProcessWorker<BotsDbWorkerRequest>((r) => handleBotsDbRequest(r))
     let attempts = 0
-    const client = new BotsDbWorkerClient(writer.factory, undefined, undefined, () => {
+    const client = new BotsDbWorkerClient(writer.factory, undefined, () => {
       attempts++
       throw new Error('spawn failed')
     })

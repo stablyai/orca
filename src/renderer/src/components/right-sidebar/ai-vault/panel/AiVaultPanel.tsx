@@ -326,7 +326,7 @@ export default function AiVaultPanel({
     query,
     agents: effectiveAgents,
     scope,
-    sort,
+    sort: searching && searchSort === 'newest' ? 'updated' : sort,
     activeWorktreePaths,
     activeWorktreeOwner: scopeWorkspaceOwner,
     activeProjectKey,
