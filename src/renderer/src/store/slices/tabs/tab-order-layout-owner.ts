@@ -1,10 +1,7 @@
 // Send group tab-order changes to main so its frame draws the new order without draw-ahead or holds.
 
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import {
-  tabOrderAnchor,
-  tabOrderMoves
-} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { tabOrderAnchor, tabOrderMoves } from '#shared/workspace-layout/tab-groups/tab-order'
 import type { AppState } from '../../types'
 
 export function sendTabOrderToLayoutOwner(
