@@ -7,6 +7,8 @@ import * as tabActions from '@/components/terminal/tab-lifecycle/terminal-tab-ac
 import * as closeGuard from '@/components/terminal/tab-lifecycle/running-terminal-close-guard'
 import * as splitClose from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
 import { useTerminalPaneCloseActions } from '@/components/terminal-pane/layout/close/use-terminal-pane-close-actions'
+import { reconcileMountedPanesToLayout } from '@/components/terminal-pane/layout/reconciliation/terminal-pane-frame-reconciliation'
+import * as layoutOwnerCommand from '@/runtime/workspace-layout/commands/layout-owner-command'
 import * as runtimeRpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import * as resumeSource from './cli-chat-resume-source'
 import * as resumeAdmission from './cli-chat-resume-close-admission'
@@ -480,49 +482,103 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
   }
 })
 
-it('does not fall back to force-closing the tab in closeLeafById when the store already lists a sibling leaf', () => {
-  seedSinglePane()
-  addSiblingPane()
-  const closeTabSpy = vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation(() => {})
-  const manager = {
-    getNumericIdForLeaf: (id: string) => (id === LEAF ? 1 : null),
-    getPanes: () => [{ id: 1 }]
-  }
-  const { unmount } = renderHook(() =>
-    useTerminalPaneCloseActions({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only the members closeLeafById reads.
-      tabSurface: { tabId: 'tab-1', worktreeId: 'workspace-1', onCloseTab: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies a stale single-pane manager ref for closeLeafById.
-      paneHost: {
-        managerRef: { current: manager },
-        paneTransportsRef: { current: new Map() }
-      } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      dialogs: { pendingCloseConfirmation: null, setPendingCloseConfirmation: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      errors: { setTerminalErrorsByPaneId: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      storeActions: { updateSettings: async () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      bannerActions: { clearSessionRestoredBannerForPane: () => {} } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
-      ptyBindings: { syncPanePtyLayoutBinding: () => {} } as never
+it('materializes and keeps an unmounted store sibling instead of orphaning it or force-closing the tab', () => {
+  for (const layoutOwnerOwned of [false, true] as const) {
+    seedSinglePane()
+    addSiblingPane()
+    const closeTabSpy = vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation(() => {})
+    const panes: { id: number; leafId: string; ptyId?: string }[] = [{ id: 1, leafId: LEAF }]
+    let nextPaneId = 2
+    const suppressLayoutPersistRef = { current: false }
+    const suppressStatesDuringMount: boolean[] = []
+    const mountPane = (leafId: string, ptyId?: string) => {
+      suppressStatesDuringMount.push(suppressLayoutPersistRef.current)
+      const pane = { id: nextPaneId++, leafId, ...(ptyId ? { ptyId } : {}) }
+      panes.push(pane)
+      return pane
+    }
+    const manager = {
+      getNumericIdForLeaf: (id: string) => panes.find((pane) => pane.leafId === id)?.id ?? null,
+      getLeafId: (paneId: number) => panes.find((pane) => pane.id === paneId)?.leafId ?? null,
+      getPanes: () => [...panes],
+      applyLayoutGeometry: () => false,
+      splitPaneAroundLeafIds: (
+        _sourceLeafIds: readonly string[],
+        _fallbackPaneId: number,
+        _direction: 'vertical' | 'horizontal',
+        opts?: { leafId?: string; ptyId?: string }
+      ) => (opts?.leafId ? mountPane(opts.leafId, opts.ptyId) : null),
+      splitPane: (
+        _paneId: number,
+        _direction: 'vertical' | 'horizontal',
+        opts?: { leafId?: string; ptyId?: string }
+      ) => (opts?.leafId ? mountPane(opts.leafId, opts.ptyId) : null),
+      closePane: (paneId: number) => {
+        const index = panes.findIndex((pane) => pane.id === paneId)
+        if (index !== -1) {
+          panes.splice(index, 1)
+        }
+      }
+    }
+    vi.spyOn(layoutOwnerCommand, 'sendLayoutCommandToOwner').mockImplementation(() => {
+      return layoutOwnerOwned
     })
-  )
-  try {
-    splitClose.closeTerminalSplitPane({
-      paneKey: `tab-1:${LEAF}`,
-      worktreeId: 'workspace-1',
-      tabId: 'tab-1',
-      leafId: LEAF
-    })
-    expect(closeTabSpy).not.toHaveBeenCalled()
-    expect(useAppStore.getState().terminalLayoutsByTabId['tab-1']?.root).toEqual({
-      type: 'leaf',
-      leafId: SIBLING
-    })
-  } finally {
-    unmount()
+    const { unmount } = renderHook(() =>
+      useTerminalPaneCloseActions({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only the members closeLeafById reads.
+        tabSurface: { tabId: 'tab-1', worktreeId: 'workspace-1', onCloseTab: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies a stale single-pane manager ref for closeLeafById.
+        paneHost: {
+          managerRef: { current: manager },
+          paneTransportsRef: { current: new Map() }
+        } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        dialogs: { pendingCloseConfirmation: null, setPendingCloseConfirmation: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        errors: { setTerminalErrorsByPaneId: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        storeActions: { updateSettings: async () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        bannerActions: { clearSessionRestoredBannerForPane: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused by closeLeafById.
+        ptyBindings: { syncPanePtyLayoutBinding: () => {} } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verifies sibling materialization suppresses layout write-back.
+        persistence: { suppressLayoutPersistRef } as never
+      })
+    )
+    try {
+      splitClose.closeTerminalSplitPane({
+        paneKey: `tab-1:${LEAF}`,
+        worktreeId: 'workspace-1',
+        tabId: 'tab-1',
+        leafId: LEAF
+      })
+      if (layoutOwnerOwned) {
+        const changed = reconcileMountedPanesToLayout({
+          tabId: 'tab-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: implements the PaneManager members reconcileMountedPanesToLayout calls.
+          manager: manager as never,
+          layout: {
+            root: { type: 'leaf', leafId: SIBLING },
+            activeLeafId: SIBLING,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [SIBLING]: 'pty-sibling' }
+          },
+          isAttached: () => true,
+          isExpanded: false,
+          movedToAnotherTab: () => false,
+          closePane: (paneId) => manager.closePane(paneId)
+        })
+        expect(changed).toBe(true)
+      }
+      expect(closeTabSpy).not.toHaveBeenCalled()
+      expect(panes).toEqual([{ id: 2, leafId: SIBLING, ptyId: 'pty-sibling' }])
+      expect(suppressStatesDuringMount).toEqual([true])
+      expect(suppressLayoutPersistRef.current).toBe(false)
+    } finally {
+      unmount()
+      vi.restoreAllMocks()
+    }
   }
 })
 
