@@ -48,8 +48,10 @@ orca worktree current --json
 orca worktree set --worktree active --comment "reproduced bug" --json
 orca worktree set --worktree active --gitlab-issue 42 --gitlab-mr 77 --json
 orca worktree set --worktree active --pr null --json
-orca worktree rm --worktree id:<id> --force --json
+orca worktree rm --worktree "id:<id>" --json
 ```
+
+Before removing a worktree, save your changes and check for running sessions. Even a normal removal stops its terminals and agents. Avoid `--force` unless you intend to discard local work.
 
 For selectors, setup flags, parent/child worktrees, and the broader command map, see [Orca CLI reference](/docs/cli/reference).
 
