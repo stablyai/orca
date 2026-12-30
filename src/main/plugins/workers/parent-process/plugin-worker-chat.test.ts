@@ -1,159 +1,28 @@
-import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pluginError, pluginFailure } from '#shared/plugins/frames/plugin-protocol'
-import { createPluginWorkerRuntime } from '../child-runtime/plugin-host-runtime'
-import { startPluginWorker } from './plugin-host-process'
-import type { PluginChatListener } from './plugin-worker-chat-connections'
+import {
+  EXIT_DELAY_MS,
+  ME,
+  POST,
+  message,
+  settle,
+  start,
+  startWorker,
+  worker,
+  type PluginChat,
+  type PluginConnect,
+  type PluginSignIn,
+  type WorkerApi
+} from './plugin-worker-chat.test-fixture'
 
-const EXIT_DELAY_MS = 200
-
-// Both real halves of the channel, joined in this process; only the process itself is fake.
-class FakeWorkerProcess extends EventEmitter {
-  // Above any real pid, so ending its process group reaches nothing.
-  pid = 2 ** 31 - 2
-  connected = true
-  stdout = new PassThrough()
-  stderr = new PassThrough()
-  private readonly runtime = createPluginWorkerRuntime({
-    send: (message) => {
-      const copy = structuredClone(message)
-      queueMicrotask(() => this.connected && this.emit('message', copy))
-    },
-    importModule: async () => ({ default: worker.activate, deactivate: worker.deactivate }),
-    exit: (code) => this.leave(code)
-  })
-  // A real process still runs for a while after it was told to end.
-  kill = vi.fn(() => {
-    setTimeout(() => this.leave(null), EXIT_DELAY_MS)
-    return true
-  })
-  sent: { kind: string; id: number }[] = []
-  send(message: { kind: string; id: number }): boolean {
-    const copy = structuredClone(message)
-    this.sent.push(copy)
-    queueMicrotask(() => void this.runtime.handleMessage(copy))
-    return true
-  }
-  private leave(code: number | null): void {
-    if (this.connected) {
-      this.connected = false
-      this.emit('exit', code)
-    }
-  }
-}
-
-type WorkerApi = {
-  chat: { register(id: string, app: { connect: PluginConnect; signIn?: PluginSignIn }): void }
-  host: { call(method: string, params: unknown): Promise<unknown> }
-}
-
-const worker = vi.hoisted(() => {
-  const state: {
-    process: FakeWorkerProcess | null
-    activate: (orca: WorkerApi) => void
-    deactivate: () => unknown
-  } = { process: null, activate: () => undefined, deactivate: () => undefined }
-  return state
+vi.mock('node:child_process', async () => {
+  const { forkWorker } = await import('./plugin-worker-chat.test-fixture')
+  return { fork: forkWorker }
 })
-
-vi.mock('node:child_process', () => ({
-  fork: () => {
-    const process = new FakeWorkerProcess()
-    worker.process = process
-    return process
-  }
-}))
 
 vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
   terminateWindowsProcessTree: async () => true
 }))
-
-type PluginChat = {
-  received: (message: unknown) => Promise<void>
-  status: (report: unknown) => Promise<void>
-  pressed: (press: unknown) => Promise<unknown>
-  chatChanged: (change: unknown) => Promise<void>
-}
-type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
-
-type PluginSignIn = (input: {
-  fields: Record<string, string>
-  show: (step: unknown) => Promise<void>
-  ask: (question: unknown) => Promise<{ values: Record<string, string> }>
-  signal: AbortSignal
-}) => unknown
-
-const ME = { me: { id: 'scout' }, limits: { text: { max: 4000 } } }
-const POST = { id: '7c1f', chat: 'ops', text: 'Hello Maya' }
-const message = (id: string, chat = 'ops') => ({
-  id,
-  chat: { id: chat, kind: 'group' },
-  sender: { id: 'maya' },
-  text: `question ${id}`,
-  addressed: 'me',
-  forwarded: []
-})
-
-async function startWorker(activate: (orca: WorkerApi) => void, holdsConnection: boolean) {
-  worker.activate = activate
-  const hostCalls: string[] = []
-  const lines: string[] = []
-  const handle = await startPluginWorker({
-    pluginId: 'acme.my-app',
-    rootDir: '/plugins/acme.my-app',
-    mainEntry: 'main.js',
-    entryPath: '/app/plugin-host-entry.js',
-    grantedCapabilities: [],
-    holdsConnection,
-    executeHostCall: async (method) => {
-      hostCalls.push(method)
-      return { ok: true, value: null }
-    },
-    log: (_level, line) => lines.push(line)
-  })
-  return { handle, hostCalls, lines }
-}
-
-async function start(connect: PluginConnect, token = 'xoxo-secret') {
-  const { handle, lines } = await startWorker(
-    (orca) => orca.chat.register('my-app', { connect }),
-    true
-  )
-  const events: string[] = []
-  const listener: PluginChatListener = {
-    received: async (incoming) => void events.push(incoming.id),
-    moved: async (from, to) => {
-      // Takes a while, so that the answer to the post would overtake it.
-      for (let turn = 0; turn < 20; turn++) {
-        await Promise.resolve()
-      }
-      events.push(`${from} is ${to}`)
-    },
-    grew: async ({ id }, hasGrown) => void (hasGrown && events.push(`${id} has grown`)),
-    pressed: async ({ button }) => ({ note: `pressed ${button}` }),
-    refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
-    status: (report) => void events.push(report.state),
-    ended: (reason) => void events.push(`ended: ${reason}`)
-  }
-  return {
-    handle,
-    events,
-    lines,
-    listener,
-    connect: (signal?: AbortSignal) =>
-      handle.chat!.connect({
-        app: 'my-app',
-        account: 'account-1',
-        login: { token },
-        secretKeys: ['token'],
-        signal,
-        listener
-      })
-  }
-}
-
-const settle = () => vi.advanceTimersByTimeAsync(0)
 
 describe('orca.chat between Orca and a plugin', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -313,18 +182,107 @@ describe('orca.chat between Orca and a plugin', () => {
     const direct = (id: string) => ({ ...message(id), chat: { id: 'ops', kind: 'direct' } })
     const all = [chat.received(direct('m1')), chat.received(message('m2'))]
     await settle()
-    expect([taken, grown]).toEqual([['m1'], [['ops', false]]])
+    const before = [
+      ['ops', false],
+      ['ops', true]
+    ]
+    expect([taken, grown]).toEqual([['m1'], before])
     // The bad one never gets a turn.
-    await expect(chat.received({ ...message('m3', 'design'), forwarded: 7 })).rejects.toThrow()
+    const bad = { id: 'design', kind: 'supergroup', name: 7 }
+    await expect(chat.received({ ...message('m3'), chat: bad })).rejects.toThrow()
     all.push(chat.chatChanged({ what: 'moved', from: 'a', chat: { id: 'b', kind: 'group' } }))
     all.push(chat.chatChanged({ what: 'grown', chat: { id: 'two', kind: 'group' } }))
     await settle()
-    expect(grown!.slice(1)).toEqual([
+    expect(grown!.slice(2)).toEqual([
       ['design', false],
+      ['a', false],
+      ['b', false],
       ['two', true]
     ])
     slow.resolve()
     await Promise.all(all)
+    // Again in its turn: a first login has no account before it starts.
+    expect(grown!.slice(6)).toEqual([['two', true]])
+  })
+
+  // Else what is for one person goes to a group.
+  const two = { id: 'two', kind: 'group', name: 7 }
+  type Meanwhile = {
+    chat: PluginChat
+    to: Awaited<ReturnType<Awaited<ReturnType<typeof start>>['connect']>>
+  }
+  it.each<[string, (now: Meanwhile, signal: AbortSignal) => unknown]>([
+    ['a message', ({ chat }) => void chat.received(message('m1', 'two'))],
+    [
+      'a refused message',
+      ({ chat }) => chat.received({ ...message('m1'), chat: two }).catch(() => 0)
+    ],
+    ['word that it grew', ({ chat }) => void chat.chatChanged({ what: 'grown', chat: two })],
+    [
+      'word that the bot joined it',
+      ({ chat }) => void chat.chatChanged({ what: 'joined', chat: two })
+    ],
+    [
+      'word of its new id',
+      ({ chat }) => void chat.chatChanged({ what: 'moved', from: 'a', chat: two })
+    ],
+    [
+      'word of its old id',
+      ({ chat }) =>
+        void chat.chatChanged({ what: 'moved', from: 'two', chat: { id: 'b', kind: 'group' } })
+    ],
+    ['a search', ({ to }, signal) => to.find({ text: 'x', want: 'groups' }, signal)],
+    ['earlier messages', ({ to }, signal) => to.history({ chat: 'ops', limit: 5 }, signal)],
+    ['a post that finds its new id', ({ to }) => void to.send(POST)],
+    [
+      'a change that finds its new id',
+      ({ to }) => void to.edit({ chat: 'ops', message: 'm' }, { text: 'x', buttons: [] })
+    ]
+  ])('opens no direct chat in a group that it knows from %s', async (_what, meanwhile) => {
+    let chat!: PluginChat
+    const opened = Promise.withResolvers<unknown>()
+    const moved = () => ({ kind: 'moved', to: 'two' })
+    const { connect } = await start((input) => {
+      chat = input.chat
+      return {
+        ...ME,
+        send: moved,
+        edit: moved,
+        close: () => undefined,
+        openDirect: () => opened.promise,
+        find: () => ({ kind: 'done', chats: [two] }),
+        history: () => ({ kind: 'done', messages: [message('m0', 'two')] })
+      }
+    })
+    const connection = await connect()
+    connection.start()
+    const { signal } = new AbortController()
+    const asked = connection.openDirect({ person: 'maya' }, signal)
+    await meanwhile({ chat, to: connection }, signal)
+    await settle()
+    opened.resolve({ kind: 'done', chat: 'two' })
+    expect(await asked).toMatchObject({ kind: 'never', why: 'refused' })
+  })
+
+  // Else the answer to a message from before goes to whoever joined.
+  it('says before each message that waited that its chat is a group by now', async () => {
+    const said: unknown[] = []
+    const { connect, listener } = await start(({ chat }) => {
+      const direct = { id: 'two', kind: 'direct' }
+      void chat.received({ ...message('m1'), chat: direct })
+      void chat
+        .received({ ...message('m2'), chat: { ...direct, kind: 'group', name: 7 } })
+        .catch(() => 0)
+      return { ...ME, send: () => undefined, close: () => undefined }
+    })
+    const connection = await connect()
+    await settle()
+    // What it said until now was about an account that Orca did not know yet.
+    listener.grew = async ({ id }, hasGrown) => void said.push([id, hasGrown])
+    listener.received = async ({ id }) => void said.push(id)
+    connection.start()
+    await settle()
+    expect(said).toEqual([['two', false], ['two', true], 'm1'])
   })
 
   it('keeps the order of messages that are not ready yet, and passes none after one that fails', async () => {
@@ -525,8 +483,9 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({
         ...ME,
         send: () => {
-          const address = new URL('https://chat.example.com/send')
+          const address = new URL('https://chat.example.com')
           address.password = token
+          address.pathname = `/bot${token}/send`
           address.searchParams.set('key', token)
           throw new Error(`${address.href} ${encodeURIComponent(token)} ${token}`)
         },
@@ -536,7 +495,7 @@ describe('orca.chat between Orca and a plugin', () => {
     )
     await (await connect()).send(POST)
     expect(lines).toEqual([
-      'my-app: send failed: https://:[hidden]@chat.example.com/send?key=[hidden] [hidden] [hidden]'
+      'my-app: send failed: https://:[hidden]@chat.example.com/bot[hidden]/send?key=[hidden] [hidden] [hidden]'
     ])
   })
 
@@ -742,7 +701,7 @@ describe('orca.chat between Orca and a plugin', () => {
       app: 'my-app',
       name: 'Scout',
       fields: { token: 'xoxo-secret' },
-      secrets: ['xoxo-secret'],
+      secrets: ['xoxo-secret', 'xy7', 'wrong/..'],
       signal,
       show: (step) => shown.push(step),
       ask: async (fields) => {
@@ -762,6 +721,11 @@ describe('orca.chat between Orca and a plugin', () => {
       await expect(show({ code: fields.token })).rejects.toThrow('secret')
       const link = `https://chat.example.com/${fields.token}`
       await expect(show({ link })).rejects.toThrow('secret')
+      for (const shown of [{ link: 'https://chat.example.com/botxy7/in' }, { qr: 'pin:xy78' }]) {
+        await expect(show(shown)).rejects.toThrow('secret')
+      }
+      await expect(show({ code: 'AB-xy7' })).rejects.toThrow('secret')
+      show({ code: 'AXY-xy78' })
       const title = `Password for ${fields.token}`
       const { values } = await ask({ fields: [{ key: 'password', title, secret: true }] })
       const { password } = values
@@ -775,7 +739,10 @@ describe('orca.chat between Orca and a plugin', () => {
     await expect(result).rejects.toThrow('no access with [hidden] and [hidden]')
     expect(seen).toEqual(['hunter-22'])
     expect(asked).toEqual(['Password for [hidden]'])
-    expect(shown).toEqual([{ text: 'Trying [hidden]', link: 'https://chat.example.com/a' }])
+    expect(shown).toEqual([
+      { text: 'Trying [hidden]', link: 'https://chat.example.com/a' },
+      { code: 'AXY-xy78' }
+    ])
 
     const wrong = await signIn(() => ({ login: { token: 7, secret: 'abc-secret' } }))
     await expect(wrong.result).rejects.toThrow(/^signIn\(\) must return a login[^:]*$/)

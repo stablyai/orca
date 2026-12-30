@@ -230,6 +230,8 @@ it('writes to the owner and to who may ask, and never into a chat that is not th
   expect(await act('post', 'eve')).toBe('refused')
   app.openDirect = async () => ({ kind: 'done', chat: 'dm-1' })
   expect(await act('post', 'eve')).toBe('refused')
+  app.openDirect = async () => ({ kind: 'never', why: 'refused' })
+  expect(await act('post', 'eve')).toBe('refused')
   app.openDirect = async ({ person }) => ({ kind: 'done', chat: `chat-${person}` })
   expect(await act('post', 'eve')).toMatchObject({ target: { label: 'eve (My App)' } })
   bot.members = []

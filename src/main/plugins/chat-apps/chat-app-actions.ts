@@ -320,8 +320,10 @@ export class ChatAppActions {
       before: async () => !signal?.aborted && this.reach.stillOpen(dest)
     })
     if (said.kind === 'done') {
+      // A thread that is gone: the post stands in the chat by itself.
+      const isOutside = kind !== 'thread' || said.sentTo === undefined
       const own =
-        kind !== 'thread' && said.id && kind !== 'direct'
+        isOutside && said.id && kind !== 'direct'
           ? pluginConversationId({ account, chat: said.chat ?? chat, kind: 'reply', id: said.id })
           : externalId
       return { ok: true, result: { target: { ref: pluginPlaceRef(own), label } } }

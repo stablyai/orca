@@ -57,7 +57,12 @@ export type WslBridgeMovePromptInput = {
   gitDistros?: ReadonlyMap<string, string>
 }
 
-export type WslBridgeMovePrompt = { distro: string; projects: number }
+export type WslBridgeMovePrompt = {
+  distro: string
+  projects: number
+  /** The user's "Not now" lapsed, so the prompt says why it is back. */
+  askedBefore?: true
+}
 
 /** Whether main stored the prompt's choice; a running move keeps the distro's state instead. */
 export function wslBridgeChoiceRecorded(
@@ -217,7 +222,8 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
     if (!running.has(key) && !input.openedDistros.has(key)) {
       continue
     }
-    if (!recordAllowsPrompt(input.records[key], input.now)) {
+    const record = input.records[key]
+    if (!recordAllowsPrompt(record, input.now)) {
       continue
     }
     const hostIds = new Set(
@@ -233,7 +239,8 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
       input.gitDistros
     )
     if (projects > 0) {
-      prompts.push({ distro, projects })
+      const askedBefore = record && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-now'
+      prompts.push({ distro, projects, ...(askedBefore ? { askedBefore } : {}) })
     }
   }
   return prompts
