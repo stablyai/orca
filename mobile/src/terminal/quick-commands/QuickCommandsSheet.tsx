@@ -273,8 +273,9 @@ export function QuickCommandsSheet(props: Props) {
                 backToList()
               }
             }}
-            // Runs after a confirm too, which has already gone back to the list.
-            onCancel={() => setView((current) => (current === 'delete' ? 'editor' : current))}
+            // A lost connection holds the confirm back: the delete would be dropped unsaid.
+            confirmInSheet={{ ready, busy: false }}
+            onCancel={() => setView('editor')}
           />
         ) : null}
 
@@ -294,7 +295,7 @@ export function QuickCommandsSheet(props: Props) {
               setView('agent')
             }}
             onDelete={draft.id ? () => setView('delete') : undefined}
-            deleteDisabled={!ready}
+            deleteDisabled={!ready || saving}
           />
         ) : null}
 
