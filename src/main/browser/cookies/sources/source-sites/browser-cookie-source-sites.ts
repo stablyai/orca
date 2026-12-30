@@ -95,11 +95,16 @@ export function countProfilePasswords(directory: string): number | undefined {
       }
       const db = openReadOnlySqlite(path)
       try {
+        const columns = new Set(
+          db
+            .prepare('PRAGMA table_info(logins)')
+            .all()
+            .map((row) => row.name)
+        )
         const row = db
           .prepare(
             `SELECT count(*) AS total FROM logins
-             WHERE blacklisted_by_user = 0 AND scheme = 0
-               AND typeof(origin_url) = 'text'
+             WHERE ${columns.has('blacklisted_by_user') ? 'blacklisted_by_user = 0 AND ' : ''}${columns.has('scheme') ? 'scheme = 0 AND ' : ''}typeof(origin_url) = 'text'
                AND typeof(password_value) = 'blob' AND length(password_value) > 0`
           )
           .get()
