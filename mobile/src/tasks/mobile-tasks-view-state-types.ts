@@ -5,6 +5,7 @@ import type { GitHubProjectSettings } from './project-board/github-project-refer
 import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../src/shared/github/projects/project-identity'
 import type { GitHubProjectSortDirection } from '../../../src/shared/github/projects/project-types'
 import type { JiraIssueFilter } from '../../../src/shared/jira/jira-types'
+import type { JiraIssueKeyCasing } from '../../../src/shared/ui-chrome/ui-chrome-types'
 
 export type GitHubTaskKind = 'issues' | 'prs'
 
@@ -55,6 +56,7 @@ export type RuntimeTaskSettings = {
   defaultRepoSelection?: string[] | null
   defaultLinearTeamSelection?: string[] | null
   githubProjects?: GitHubProjectSettings
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }
 
 export type LinearWorkspace = {

@@ -4,6 +4,7 @@ import { TextSelection, type Transaction } from '@tiptap/pm/state'
 
 const BLOCKED_CONTAINER_TYPES = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader'])
 const PARAGRAPH_JOIN_NEIGHBOR_TYPES = new Set(['paragraph', 'heading'])
+const LIST_TYPES = new Set(['bulletList', 'orderedList', 'taskList'])
 
 function isEmptyParagraph(node: PmNode | null | undefined): boolean {
   return node?.type.name === 'paragraph' && node.content.size === 0
@@ -13,9 +14,19 @@ function hasSoftNewline(node: PmNode): boolean {
   return node.textContent.includes('\n')
 }
 
-function setSelectionNear(tr: Transaction, pos: number): void {
+function setSelectionNear(tr: Transaction, pos: number, bias = 1): void {
   const clampedPos = Math.max(0, Math.min(pos, tr.doc.content.size))
-  tr.setSelection(TextSelection.near(tr.doc.resolve(clampedPos)))
+  tr.setSelection(TextSelection.near(tr.doc.resolve(clampedPos), bias))
+}
+
+/** Two lists of one kind would be saved as two, each with its own numbers. */
+function joinListsAt(tr: Transaction, pos: number): boolean {
+  const { nodeBefore, nodeAfter } = tr.doc.resolve(pos)
+  if (!nodeBefore || !LIST_TYPES.has(nodeBefore.type.name) || nodeBefore.type !== nodeAfter?.type) {
+    return false
+  }
+  tr.join(pos)
+  return true
 }
 
 type TextblockBoundary = {
@@ -177,7 +188,9 @@ export function deleteAdjacentEmptyParagraph(editor: Editor, direction: 'backwar
       }
       // Delete only the blank block to avoid Backspace join converting preceding soft newlines to hardBreaks.
       const tr = editor.state.tr.delete(currentStart, currentEnd)
-      setSelectionNear(tr, currentStart - 1)
+      // Between joined items, "near" would be the next one.
+      const listsJoined = joinListsAt(tr, currentStart)
+      setSelectionNear(tr, currentStart - 1, listsJoined ? -1 : 1)
       editor.view.dispatch(tr)
       return true
     }
@@ -212,6 +225,7 @@ export function deleteAdjacentEmptyParagraph(editor: Editor, direction: 'backwar
       return false
     }
     const tr = editor.state.tr.delete(currentStart, currentEnd)
+    joinListsAt(tr, currentStart)
     setSelectionNear(tr, currentStart)
     editor.view.dispatch(tr)
     return true

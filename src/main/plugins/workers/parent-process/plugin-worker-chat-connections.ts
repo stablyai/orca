@@ -9,6 +9,7 @@ import {
 } from '#shared/plugins/frames/plugin-protocol'
 import {
   CHAT_CALL_TIMEOUT_MS,
+  CHAT_DOWNLOAD_TIMEOUT_MS,
   CHAT_CLOSE_TIMEOUT_MS,
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
@@ -21,6 +22,8 @@ import {
   type ChatConnected,
   type ChatIncoming,
   type ChatLogin,
+  type ChatMessageAt,
+  type ChatOptionalCall,
   type ChatOutgoing,
   type ChatRefusal,
   type ChatSeen,
@@ -71,6 +74,17 @@ export type PluginChatConnection = ChatConnected & {
   /** Never rejects. `later` without a wait: the connection was gone before anything was sent.
    *  Does not keep an order: whoever sends waits for each part of a chat before the next. */
   send(post: ChatOutgoing): Promise<ChatSendResult>
+  /** Only what `can` names; none rejects, and none is tried again. */
+  edit(at: ChatMessageAt, change: { text: string }): Promise<ChatSendResult>
+  remove(at: ChatMessageAt): Promise<ChatSendResult>
+  busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
+  /** Writes the file to `path`. */
+  download(
+    file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
+  /** Fires once the plugin has closed it or its process has ended. */
+  gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -93,8 +107,11 @@ type Live = {
   gone: AbortController
 }
 
-const lengthOf = ({ text, replyTo, threadStart }: ChatIncoming): number =>
-  text.length + (replyTo?.text?.length ?? 0) + (threadStart?.text?.length ?? 0)
+const lengthOf = ({ replyTo, threadStart, ...message }: ChatIncoming): number =>
+  [message, replyTo, threadStart].reduce(
+    (sum, part) => sum + (part?.text?.length ?? 0) + JSON.stringify(part?.files ?? '').length,
+    0
+  )
 
 /** Orca's half of `orca.chat` for one worker process. */
 export function createPluginWorkerChatConnections(
@@ -103,12 +120,7 @@ export function createPluginWorkerChatConnections(
   worker: { kill: () => void; gone: Promise<void> },
   log: PluginWorkerLogSink
 ) {
-  const request = (
-    name: keyof typeof CHAT_WORKER_METHODS,
-    params: unknown,
-    timeoutMs: number,
-    signal?: AbortSignal
-  ): Promise<unknown> =>
+  const request: Request = (name, params, timeoutMs, signal) =>
     sendPluginWorkerRequest(channel, CHAT_WORKER_METHODS[name], params, timeoutMs, name, signal)
   const connections = new Map<string, Live>()
   const posts = createPostGate()
@@ -148,29 +160,7 @@ export function createPluginWorkerChatConnections(
     return live.closing
   }
 
-  async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
-    if (live.over || posts.held()) {
-      return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
-    }
-    try {
-      const result = readChatSendResult(
-        await posts.track(
-          request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
-        )
-      )
-      return result.kind === 'never' && result.text !== undefined
-        ? { ...result, text: live.ownerText(result.text) }
-        : result
-    } catch (error) {
-      log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
-      if (errorCode(error) === 'timeout') {
-        // Its process may be stuck, and then every other post would be lost the same way. Closing
-        // shows it, and ends the process if need be.
-        end(live, 'a post got no answer')
-      }
-      return { kind: 'unknown' }
-    }
-  }
+  const { send, call } = createPostCalls({ request, posts, log, end })
 
   async function received(live: Live, message: ChatIncoming): Promise<PluginHostCallOutcome> {
     const { waiting, chats } = live
@@ -266,6 +256,11 @@ export function createPluginWorkerChatConnections(
           ...connected,
           start: () => live.started.resolve(),
           send: (post) => send(live, post),
+          edit: (at, change) => call(live, 'edit', [at, change]),
+          remove: (at) => call(live, 'remove', [at]),
+          busy: (at, on) => call(live, 'busy', [at, on]),
+          download: (file, signal) => call(live, 'download', [file], signal),
+          gone: live.gone.signal,
           close: () => close(live)
         }
       } catch (error) {
@@ -351,4 +346,71 @@ function refused(code: PluginErrorCode, error: string): PluginHostCallOutcome {
 
 function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}
+
+type Request = (
+  name: keyof typeof CHAT_WORKER_METHODS,
+  params: unknown,
+  timeoutMs: number,
+  signal?: AbortSignal
+) => Promise<unknown>
+
+function createPostCalls(deps: {
+  request: Request
+  posts: ReturnType<typeof createPostGate>
+  log: PluginWorkerLogSink
+  end: (live: Live, reason: string) => void
+}) {
+  const { request, posts, log, end } = deps
+
+  async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
+    if (live.over || posts.held()) {
+      return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
+    }
+    try {
+      const result = readChatSendResult(
+        await posts.track(
+          request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
+        )
+      )
+      return result.kind === 'never' && result.text !== undefined
+        ? { ...result, text: live.ownerText(result.text) }
+        : result
+    } catch (error) {
+      log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
+      // Without a "working" post nothing is lost, so it must not cut off an answer under way.
+      if (errorCode(error) === 'timeout' && !post.working) {
+        // Its process may be stuck, and then every other post would be lost the same way. Closing
+        // shows it, and ends the process if need be.
+        end(live, 'a post got no answer')
+      }
+      return { kind: 'unknown' }
+    }
+  }
+
+  async function call(
+    live: Live,
+    name: ChatOptionalCall,
+    args: unknown[],
+    /** Ends it before its own time limit. */
+    given?: AbortSignal
+  ): Promise<ChatSendResult> {
+    // A download changes nothing in the chat, so no update waits for it.
+    const isPost = name !== 'download'
+    if (live.over || (isPost && posts.held())) {
+      return { kind: 'later' }
+    }
+    const params = { connection: live.id, args }
+    const timeoutMs = given ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
+    const signal = given ? AbortSignal.any([live.gone.signal, given]) : live.gone.signal
+    try {
+      const said = request(name, params, timeoutMs, signal)
+      return readChatSendResult(await (isPost ? posts.track(said) : said))
+    } catch (error) {
+      log('warn', `${live.input.app}: ${name} failed: ${live.ownerText(errorMessage(error))}`)
+      return { kind: 'unknown' }
+    }
+  }
+
+  return { send, call }
 }
