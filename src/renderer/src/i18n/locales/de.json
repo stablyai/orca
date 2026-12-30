@@ -1150,7 +1150,7 @@
       "toolbar": {
         "insert": "Einfügen",
         "codeBlock": "Codeblock",
-        "math": "Mathematik"
+        "math": "Formel"
       }
     },
     "markdownPreview": {
@@ -12274,7 +12274,7 @@
           "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um diesen Computer mit dem dort laufenden Orca-Server zu koppeln.",
           "6f303a89a3": "Server wechseln",
           "4ae8a4a381": "Server entfernen",
-          "removeForgottenWebDefault": "Durch das Entfernen dieses Servers wird er auch nicht mehr als Standard für neue Projekte verwendet.",
+          "removeForgottenWebDefault": "Wenn du diesen Server entfernst, wird er auch nicht mehr als Standard für neue Projekte verwendet.",
           "removeDefaultServerRowMenuDescription": "Dieser Server ist der Standard-Host für neue Projekte. Ändere den Standard-Host vor dem Entfernen über das ⋯-Menü eines Servers. Bestehende Host-Sitzungen bleiben unverändert.",
           "connectedNewProjectsRowMenuHint": "Mit {{value0}} verbunden. Wähle „Neue Projekte hier öffnen“ im ⋯-Menü dieses Servers, um dort standardmäßig neue Projekte zu erstellen.",
           "removeDefaultServerRowMenuBlocked": "Dieser Server ist der Standard-Host für neue Projekte. Ändere den Standard-Host vor dem Entfernen über das ⋯-Menü eines Servers.",
