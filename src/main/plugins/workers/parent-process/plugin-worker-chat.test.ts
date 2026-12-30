@@ -189,7 +189,7 @@ describe('orca.chat between Orca and a plugin', () => {
     let given!: AbortSignal
     const { connect, events, handle } = await start(() => ({
       ...ME,
-      send: () => undefined,
+      send: () => new Promise(() => undefined),
       close: () => undefined,
       download: (_file: unknown, signal: AbortSignal) => {
         given = signal
@@ -200,6 +200,7 @@ describe('orca.chat between Orca and a plugin', () => {
     const over = new AbortController()
     const file = { id: 'f1', at: { chat: 'room', message: 'm1' }, path: '/nowhere', maxBytes: 1 }
     const said = connection.download(file, over.signal)
+    const sent = connection.send({ ...POST, files: [{ name: 'a.png', path: '/nowhere' }] })
     // An update waits for posts, and all answers with it, but not for a file.
     const release = await handle.chat!.holdPosts()
     release()
@@ -207,6 +208,9 @@ describe('orca.chat between Orca and a plugin', () => {
     over.abort()
     expect(await said).toEqual({ kind: 'unknown' })
     expect(given.aborted).toBe(true)
+    // A file has more time than a post, and does not end the line under an answer.
+    await vi.advanceTimersByTimeAsync(115_000)
+    expect(await sent).toEqual({ kind: 'unknown' })
     expect(events).toEqual([])
   })
 
