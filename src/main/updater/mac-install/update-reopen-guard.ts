@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
@@ -175,7 +176,7 @@ export function decideMacUpdateReopenGuard(
     return argv.length === 1 &&
       userDataDir &&
       isAbsolute(userDataDir) &&
-      resolveRealPathSync(userDataDir)
+      statSync(userDataDir, { throwIfNoEntry: false })?.isDirectory()
       ? { reopenUserDataDir: userDataDir, parkPath: parkRecordPath(parkDir) }
       : 'continue'
   }
