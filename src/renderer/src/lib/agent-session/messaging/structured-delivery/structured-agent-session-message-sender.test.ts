@@ -32,10 +32,12 @@ import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   holdStructuredAgentSessionSends,
-  structuredAgentSessionSendOut
+  structuredAgentSessionSendOut,
+  subscribeToStructuredAgentSessionPendingSends
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { deleteQueuedMessageCard } from '@/components/native-chat/queue/structured-agent-session-sending-queued-cards'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store/index'
@@ -143,6 +145,120 @@ describe('structured agent session message sender', () => {
     await flush()
     expect(phases()).toEqual(['b:sending'])
     expect(calls).toHaveLength(2)
+  })
+
+  it('keeps a recorded queued send across journal cursor reads until a newer queue list answers for it', async () => {
+    const unsubscribe = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    const owner = getStructuredAgentSessionReadOwner(SESSION, target)
+    const releaseOwner = owner.retain()
+    try {
+      owner.publishCreated({
+        sessionId: SESSION,
+        epoch: 'e',
+        direction: 'tail',
+        items: [],
+        removedItemIds: [],
+        submissions: [],
+        window: { oldest: null, newest: null, nextCursor: { epoch: 'e', sequence: 4 } },
+        hasOlder: false,
+        hasNewer: false,
+        queuedMessages: []
+      })
+      const listAtReply = owner.getSnapshot().state.queuedMessages
+      expect(listAtReply).toEqual([])
+      const calls = deferredCalls()
+      const queued = send('queued answer', { delivery: 'queue-if-active' })
+      await flush()
+      calls[0]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 4 },
+        value: {
+          clientMessageId: queued.clientMessageId,
+          queued: { messageId: queued.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      expect(await queued.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+
+      // Queuing does not advance the journal, so a read at or past the reply cursor must not evict the local card before queuedMessages arrives.
+      const read = { epoch: 'e', sequence: 5 }
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, listAtReply)
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        {
+          clientMessageId: queued.clientMessageId,
+          phase: 'recorded',
+          recordedDisposition: 'queued'
+        }
+      ])
+
+      // Once the host publishes the queued card, the local echo clears.
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [queued.clientMessageId], read)
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // A card removed elsewhere before this window saw it must not leave its echo behind.
+      const removed = send('removed elsewhere', { delivery: 'queue-if-active' })
+      await flush()
+      calls[1]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: read,
+        value: {
+          clientMessageId: removed.clientMessageId,
+          queued: { messageId: removed.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      await removed.settlement
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, listAtReply)
+      expect(phases()).toEqual(['removed elsewhere:recorded'])
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, [])
+      expect(phases()).toEqual([])
+
+      // A replayed queued reply whose card was already withdrawn must not linger as a ghost card.
+      const withdrawn = send('withdrawn replay', { delivery: 'queue-if-active' })
+      await flush()
+      calls[2]!.resolve({
+        ok: true,
+        replayed: true,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 5 },
+        value: {
+          clientMessageId: withdrawn.clientMessageId,
+          queued: { messageId: withdrawn.clientMessageId, position: 0, state: 'withdrawn' }
+        }
+      })
+      expect(await withdrawn.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // Deleting a recorded queued send before queuedMessages arrives clears the local echo once confirmed.
+      const deleted = send('delete before list', { delivery: 'queue-if-active' })
+      await flush()
+      calls[3]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 5 },
+        value: {
+          clientMessageId: deleted.clientMessageId,
+          queued: { messageId: deleted.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      expect(await deleted.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      await deleteQueuedMessageCard({
+        sessionId: SESSION,
+        messageId: deleted.clientMessageId,
+        cards: [],
+        queuedMessages: [],
+        isCurrent: () => true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a generic mutate cannot return the delete result this caller asks for.
+        mutate: async () => ({ deleted: true, messageId: deleted.clientMessageId }) as never
+      })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+    } finally {
+      releaseOwner()
+      unsubscribe()
+    }
   })
 
   it('retains an ordinary bubble when its request threw, and never sends it again', async () => {

@@ -18,7 +18,7 @@ export async function assertTerminalAgentSendable(
     options.assertWritable()
     let agentStatus
     try {
-      agentStatus = await options.runtime.getTerminalAgentStatus(options.handle)
+      agentStatus = await options.runtime.parts.agents.getTerminalAgentStatus(options.handle)
     } catch (error) {
       if (isTerminalAgentStatusNotWritable(error)) {
         throw new Error('terminal_guard_not_writable')

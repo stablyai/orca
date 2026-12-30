@@ -9,7 +9,9 @@ import type { LinearWorkspace } from '../../../../../../shared/linear/workspace-
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   getLinearOrganizationUrlKeyFromIssueUrl,
-  parseLinearIssueInput
+  isLinearIssueUrlResolutionMatch,
+  parseLinearIssueInput,
+  parseLinearIssueUrlIntent
 } from '../../../../../../shared/linear/links'
 import {
   getTaskSourceCacheScope,
@@ -189,10 +191,13 @@ export function filterLinearIssuesBySearchQuery(
     return [...issues]
   }
   const searchQuery = toComposedSearchQuery(trimmed)
-  return issues.filter((issue) =>
-    [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
-      (value) => includesComposedSearchText(value.toLowerCase(), searchQuery)
-    )
+  const intent = parseLinearIssueUrlIntent(trimmed)
+  return issues.filter(
+    (issue) =>
+      (intent && isLinearIssueUrlResolutionMatch(intent, issue)) ||
+      [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
+        (value) => includesComposedSearchText(value.toLowerCase(), searchQuery)
+      )
   )
 }
 
