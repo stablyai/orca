@@ -190,7 +190,7 @@ function isFreehandInteractiveRepl(argv: readonly string[]): boolean {
   let i = 0
   while (i < rest.length) {
     if (pattern[i] !== 'O') {
-      // Bare '--' or any positional chunk feeds the subparsers action (needs a valid subcommand, never REPL here).
+      // Bare -- or any positional chunk feeds the subparsers action, which needs a valid subcommand, so this is not the REPL.
       return false
     }
     const option = options.get(i)
