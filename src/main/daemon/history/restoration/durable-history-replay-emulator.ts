@@ -1,6 +1,6 @@
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import { collectNormalBufferOscLinkRanges } from '../../emulation/headless-osc-link-ranges'
-import { RESET_GRAPHIC_RENDITION } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { NORMAL_BUFFER_SEAM } from './normal-buffer-seam'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 
 export type NormalBufferHead = {
@@ -48,7 +48,8 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
 
   /** Serialize every normal-buffer row except those from `start` up to `end`. */
   serializeNormalBufferWithout(start: number, end: number): NormalBufferHead {
-    const rowsWithText = this.readNormalBufferRows().rows.length
+    const { rows } = this.readNormalBufferRows()
+    const rowsWithText = rows.length
     if (end >= rowsWithText) {
       return this.serializeNormalBufferHead(this.terminal.buffer.normal.length - start)
     }
@@ -60,11 +61,13 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
             excludeAltBuffer: true,
             excludeModes: true
           })
-    const before = part(0, start - 1)
+    const lastTextBefore = rows.slice(0, start).findLastIndex((row) => row !== '')
+    // The serializer can leave out blank rows at the end of its range.
+    const lineBreaks = '\r\n'.repeat(start - Math.max(lastTextBefore, 0))
     return {
       rowCount: start + rowsWithText - end,
       continuesWrappedLine: false,
-      ansi: `${before}${before && `${RESET_GRAPHIC_RENDITION}\r\n`}${part(end, rowsWithText - 1)}`,
+      ansi: `${part(0, lastTextBefore)}${NORMAL_BUFFER_SEAM}${lineBreaks}${part(end, rowsWithText - 1)}`,
       oscLinks: collectNormalBufferOscLinkRanges(this.terminal, rowsWithText).flatMap((link) =>
         link.row < start
           ? [link]

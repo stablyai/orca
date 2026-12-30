@@ -236,6 +236,9 @@ export class DaemonPtyCheckpointPersistence {
     }
   ): Promise<SnapshotCheckpointResult> {
     const wasUnsaved = this.parts.historyManager?.hasUnsavedOutput(sessionId) === true
+    if (!wasUnsaved) {
+      this.dropStaleScreens(sessionId)
+    }
     let files: ColdRestoreInfo | null = null
     try {
       files = wasUnsaved ? await this.readFilesForHeldScreen(sessionId) : null
@@ -377,11 +380,16 @@ export class DaemonPtyCheckpointPersistence {
     if (history?.keepsDamagedFiles(sessionId)) {
       return !history.isSessionDisabled(sessionId)
     }
-    if (!history?.hasUnsavedOutput(sessionId)) {
-      // A new shell on the same tab starts from the files, not from what an old save held.
+    this.dropStaleScreens(sessionId)
+    return this.parts.needs.sleptScreens.has(sessionId)
+  }
+
+  /** A new shell on the same tab starts from the files, not from what an old save held. */
+  private dropStaleScreens(sessionId: string): void {
+    const history = this.parts.historyManager
+    if (!history?.keepsDamagedFiles(sessionId) && !history?.hasUnsavedOutput(sessionId)) {
       this.parts.needs.dropHeldScreens(sessionId)
     }
-    return this.parts.needs.sleptScreens.has(sessionId)
   }
 
   private async readFilesForHeldScreen(sessionId: string): Promise<ColdRestoreInfo | null> {

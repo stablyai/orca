@@ -9,6 +9,7 @@ import type { DurableHistoryReplayEmulator } from '../../history/restoration/dur
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
+import { readDrainedOutputScreen } from './daemon-drained-output-screen'
 import { joinLiveOnReplay, rebaseOnOlderRows, restoreSegments } from './daemon-history-row-join'
 import type {
   ColdRestoreInfo,
@@ -17,6 +18,8 @@ import type {
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
+
+const ENTER_ALTERNATE_SCREEN = '\x1b[?1049h'
 
 /** Rebase live on disk history, replaying checkpoint, log and pending records through one emulator when it can. */
 export async function foldDurableHistorySnapshot(opts: {
@@ -180,14 +183,21 @@ export async function joinDrainedOnReplay(
     baseCwd: string | null | undefined
   }
 ): Promise<TerminalSnapshot> {
-  const { liveSnapshot, pendingRecords, baseCwd } = opts
+  const { liveSnapshot, baseCwd } = opts
+  const { startsInAlternate, clearsNormal } = readDrainedOutputScreen(
+    opts.pendingRecords,
+    liveSnapshot.modes.alternateScreen
+  )
   const newer = await buildDurableCheckpointSnapshot({
     ...opts,
+    pendingRecords: startsInAlternate
+      ? [{ kind: 'output', data: ENTER_ALTERNATE_SCREEN }, ...opts.pendingRecords]
+      : opts.pendingRecords,
     restoreInfo: null,
     isFirstTake: false,
     hasGap: false
   })
-  if (pendingRecords.some((record) => record.kind === 'clear')) {
+  if (clearsNormal) {
     return { ...newer, cwd: newer.cwd ?? baseCwd ?? null }
   }
   const startsAfterGap = newer.scrollbackLines > liveSnapshot.scrollbackLines

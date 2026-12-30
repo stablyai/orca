@@ -1,7 +1,7 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { promises as fsPromises } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { HistoryReader } from '../../history/restoration/history-reader'
+import { HistoryReader, TerminalHistoryLockedError } from '../../history/restoration/history-reader'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
 const harness = registerDaemonPtyAdapterHarness('orca-checkpoint-deferred-')
@@ -220,3 +220,31 @@ it.each([
     ])
   }
 )
+
+it('leaves what a refused save held out of a new shell on the same tab', async () => {
+  const session = await spawnCoolingDownSession(900)
+  await session.emitSettled(markedRows('SAVED', 400), 'AFTER_SAVED')
+  expect(await session.writeSessionCheckpoint()).toBe('done')
+  const realWrite = fsPromises.writeFile
+  const write = vi.spyOn(fsPromises, 'writeFile').mockImplementation(async (path, ...rest) => {
+    if (String(path).endsWith('checkpoint.json.tmp')) {
+      throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
+    }
+    await realWrite(path, ...rest)
+  })
+  await session.emitSettled(markedRows('LOST', 3000, 'x'.repeat(870)), 'AFTER_LOST')
+  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+  write.mockRestore()
+
+  harness.subprocess.forceKill()
+  await harness.adapter.spawn({ cols: 900, rows: 24, sessionId: session.id, cwd: '/tmp' })
+  await session.emitSettled(markedRows('NEW', 40), 'AFTER_NEW')
+  const read = vi
+    .spyOn(HistoryReader.prototype, 'detectColdRestore')
+    .mockRejectedValue(new TerminalHistoryLockedError())
+  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+  read.mockRestore()
+  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+
+  expect(await savedRows(session.id)).toEqual([...rowMarks('SAVED', 400), ...rowMarks('NEW', 40)])
+})

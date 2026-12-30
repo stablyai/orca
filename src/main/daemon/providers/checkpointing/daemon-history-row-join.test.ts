@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
-import { findRepeatedRows } from './daemon-history-row-join'
+import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
+import { DurableHistoryReplayEmulator } from '../../history/restoration/durable-history-replay-emulator'
+import { findRepeatedRows, joinLiveOnReplay } from './daemon-history-row-join'
 
 it('finds the rows both sides hold, up to a screen that changed since', () => {
   const old = ['a', 'b', 'c', 'd', 'e', '[##  ] 50%', '$ gi']
@@ -17,4 +19,29 @@ it('keeps rows that only look repeated', () => {
   expect(findRepeatedRows([...run, ...run], [...run, 'x'], 0)).toBeNull()
   expect(findRepeatedRows(['y', 'y', 'y', 'y'], ['y', 'y', 'y'], 0)).toBeNull()
   expect(findRepeatedRows(['a', '', '', ''], ['', '', '', 'b'], 0)).toBeNull()
+})
+
+it('keeps blank rows before the repeated ones, and links on their own row', async () => {
+  const open = (text: string): DurableHistoryReplayEmulator => {
+    const emulator = new DurableHistoryReplayEmulator({ cols: 20, rows: 10, scrollback: 100 })
+    emulator.writeSync(text)
+    return emulator
+  }
+  const old = open('z\r\n\r\n\r\nA\r\nB\r\nC\r\nX\x1b]8;;https://example.com\x1b\\')
+  const live = open('A\r\nB\r\nC\r\nY')
+
+  const joined = await joinLiveOnReplay(
+    old,
+    new ColdRestoreReplayWriter(old),
+    live.getSnapshot(),
+    null,
+    true
+  )
+
+  const restored = open(joined.snapshotAnsi)
+  expect(restored.readNormalBufferRows().rows).toEqual(['z', '', '', 'X', 'A', 'B', 'C', 'Y'])
+  expect(restored.getSnapshot().oscLinks ?? []).toEqual([])
+  for (const emulator of [old, live, restored]) {
+    emulator.dispose()
+  }
 })

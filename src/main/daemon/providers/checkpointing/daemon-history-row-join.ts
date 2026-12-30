@@ -1,15 +1,12 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
+import { NORMAL_BUFFER_SEAM } from '../../history/restoration/normal-buffer-seam'
 import type {
   DurableHistoryReplayEmulator,
   NormalBufferHead
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
-import { RESET_GRAPHIC_RENDITION } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-
-// Reset the older-row serializer's pen and hyperlink before appending live content.
-const OLDER_ROWS_SEAM = `${RESET_GRAPHIC_RENDITION}\x1b]8;;\x1b\\`
 
 const MIN_DIFFERENT_ROWS = 3
 
@@ -148,7 +145,7 @@ export function rebaseOnOlderRows(
   const clearForLive = head.continuesWrappedLine
     ? `\r\x1b[${live.cols}X`
     : `${'\r\n'.repeat(live.rows)}\x1b[H`
-  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${clearForLive}`
+  const prefix = `${head.ansi}${NORMAL_BUFFER_SEAM}${clearForLive}`
   const scrollbackLines = live.scrollbackLines + head.rowCount
   if (live.modes.alternateScreen) {
     // Alternate-screen links are unaffected by older normal-buffer rows.

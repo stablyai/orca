@@ -317,11 +317,35 @@ describe('foldDurableHistorySnapshot', () => {
       'a clear',
       [output(numberedLines(1601, 1700)), { kind: 'clear' }, output(numberedLines(1701, 3600))],
       [[1701, 3600]]
+    ],
+    [
+      'a clear inside a full-screen program',
+      [
+        output('\x1b[?1049h\x1b[Htui'),
+        { kind: 'clear' },
+        output(`\x1b[?1049l${numberedLines(1601, 3600)}`)
+      ],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
+    ],
+    [
+      'the screen of a program opened before it',
+      [output(`${numberedLines(9001, 9900)}\x1b[?1049l`), output(numberedLines(1601, 3600))],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
     ]
   ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
     const liveSnapshot = writeDurableHistoryFoldSession(dir, 'gap', {
       ...sessions.plain,
-      pending: [output(numberedLines(1401, 1600)), ...pending]
+      pending: [
+        output(numberedLines(1401, 1600)),
+        ...(_.startsWith('the screen of') ? [output('\x1b[?1049h')] : []),
+        ...pending
+      ]
     })
 
     const folded = await foldDurableHistorySnapshot({
