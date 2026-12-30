@@ -172,7 +172,7 @@ export function useNativeChatPtyComposerSend(args: {
               },
               onWriteUnconfirmed: () => {
                 if (pendingId) {
-                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId)
+                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId, Boolean(delivery))
                 }
               }
             }
@@ -219,7 +219,7 @@ export function useNativeChatPtyComposerSend(args: {
               if (outcome === 'not-submitted') {
                 args.optimisticSendOutcome?.reject(id)
               } else if (outcome === 'uncertain') {
-                args.optimisticSendOutcome?.holdUnconfirmed(id)
+                args.optimisticSendOutcome?.holdUnconfirmed(id, Boolean(delivery))
               }
             })
           }
