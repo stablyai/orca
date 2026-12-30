@@ -109,7 +109,11 @@ export function MobileHomeActivityTab(props: {
     () => (unreadOnly ? ordered.filter(activityEntryUnread) : ordered),
     [ordered, unreadOnly]
   )
-  const projectOf = useActivityProjects(entries, data.allClients, props.active)
+  const agentRows = useMemo(
+    () => entries.flatMap((entry) => (entry.kind === 'agent' ? [entry.row] : [])),
+    [entries]
+  )
+  const projectOf = useActivityProjects(agentRows, data.allClients, props.active)
 
   // Bulk actions reach agent rows only: asks leave when answered, not when read.
   const unreadRows = useMemo(

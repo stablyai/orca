@@ -1,8 +1,9 @@
 // Perf contract for the Agents tab's load order (#57198): the tab used to mount every row it
 // held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
-// row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
+// row fails the 35 and 60 counts; handing rows `now` again fails the tick count.
 // A spoken age frozen at mount fails the label check.
 import { createElement, type ReactElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RowText from './agent-list-row-text'
@@ -82,17 +83,25 @@ vi.mock('react-native', async () => {
 })
 
 vi.mock('lucide-react-native', () => ({
+  AlarmClock: 'AlarmClock',
+  AlarmClockOff: 'AlarmClockOff',
   Bell: 'Bell',
   Check: 'Check',
   CheckCheck: 'CheckCheck',
   ChevronDown: 'ChevronDown',
   ChevronRight: 'ChevronRight',
+  ChevronUp: 'ChevronUp',
   ChevronsUpDown: 'ChevronsUpDown',
+  CircleAlert: 'CircleAlert',
+  CircleStop: 'CircleStop',
+  Clock: 'Clock',
   Ellipsis: 'Ellipsis',
   Eye: 'Eye',
   EyeOff: 'EyeOff',
+  MessageCircleQuestion: 'MessageCircleQuestion',
   SquareTerminal: 'SquareTerminal',
   Trash2: 'Trash2',
+  Undo2: 'Undo2',
   WifiOff: 'WifiOff',
   X: 'X'
 }))
@@ -123,14 +132,26 @@ vi.mock('../components/list/SwipeRowActions', () => ({
   SwipeRowActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
     props.children((fn) => fn)
 }))
+vi.mock('../components/list/SwipeFullActions', () => ({
+  SwipeFullActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
+    props.children((fn) => fn)
+}))
+vi.mock('../components/list/swiped-row', () => ({ closeSwipedRow: () => {} }))
 vi.mock('../components/motion/css-transition', () => ({
   MotionView: 'View',
   cssTransition: () => ({})
 }))
 vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+vi.mock('../components/icons/MobileRepoIcon', () => ({ MobileRepoIcon: () => null }))
 vi.mock('../bots/avatars/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('./presentation/AgentSpinner', () => ({ AgentSpinner: () => null }))
 vi.mock('../home/MobileHomeSectionHeading', () => ({ MobileHomeSectionHeading: () => null }))
+// Its project reads keep their own cache timers.
+vi.mock('../activity/use-activity-projects', () => {
+  const project = { name: 'Project', color: '#737373', icon: { type: 'letters', text: 'PR' } }
+  const projectOf = () => project
+  return { useActivityProjects: () => projectOf }
+})
 vi.mock('../host-descriptors/use-host-display', () => ({
   useHostDisplay: () => ({ title: 'Computer' })
 }))
@@ -153,7 +174,14 @@ const handlers: AgentListRowHandlers = {
   onOpen: () => {},
   onLongPress: () => {},
   onSetRead: () => {},
-  onClear: () => {}
+  onClear: () => {},
+  thread: {
+    onDone: () => {},
+    onReopen: () => {},
+    onSnooze: () => {},
+    onWake: () => {},
+    onDelete: () => {}
+  }
 }
 
 function homeData(now: number): MobileHomeData {
@@ -171,18 +199,23 @@ function homeData(now: number): MobileHomeData {
   } as unknown as MobileHomeData
 }
 
+const queryClient = new QueryClient()
 const tab = (data: MobileHomeData, active = true) =>
   createElement(
-    AgentSpinnerActiveContext,
-    { value: active },
-    createElement(MobileHomeAgentsTab, {
-      data,
-      handlers,
-      active,
-      segment: 'sessions',
-      onSegmentChange: () => {},
-      onBarHeightChange: () => {}
-    })
+    QueryClientProvider,
+    { client: queryClient },
+    createElement(
+      AgentSpinnerActiveContext,
+      { value: active },
+      createElement(MobileHomeAgentsTab, {
+        data,
+        handlers,
+        active,
+        segment: 'sessions',
+        onSegmentChange: () => {},
+        onBarHeightChange: () => {}
+      })
+    )
   )
 
 function root() {
@@ -202,21 +235,21 @@ const rowNodes = () =>
   )
 const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
-it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks', () => {
+it('hands the list 35 rows, 25 more per tap, and redraws no row on clock ticks', () => {
   vi.useFakeTimers()
   vi.setSystemTime(LARGE_LIST_NOW)
   act(() => {
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
-  expect(rowNodes().length).toBe(55)
+  expect(rowNodes().length).toBe(35)
   // Idle unfolded rows must not attach FoldRow onLayout listeners while scrolling (#77479 / STA-32674).
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
-  const showMoreDone = root().find(
-    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
+  const showMoreRecent = root().find(
+    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 2724 remaining'
   )
-  act(() => showMoreDone.props.onPress())
-  expect(rowNodes().length).toBe(80)
+  act(() => showMoreRecent.props.onPress())
+  expect(rowNodes().length).toBe(60)
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length
@@ -233,4 +266,6 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks',
   expect(vi.getTimerCount()).toBe(1)
   act(() => renderer?.update(tab(homeData(LARGE_LIST_NOW + 60_000), false)))
   expect(vi.getTimerCount()).toBe(0)
+  // Leaving Home redraws no row either.
+  expect(vi.mocked(agentListPreview).mock.calls.length - rowRenders).toBe(0)
 })

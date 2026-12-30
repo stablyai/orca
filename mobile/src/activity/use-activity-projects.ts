@@ -27,7 +27,6 @@ import type {
 import { hostObserverOptions } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import type { ActivityEntry } from './activity-entries'
 
 export type ActivityProject = Readonly<{
   name: string
@@ -63,11 +62,12 @@ function catalogProjects(
     const mark = marks.get(repoMarkKey({ ...place, connectionId: repo.connectionId }))
     if (mark) {
       // Agent rows name no SSH connection, so they look projects up without it.
-      projects.set(repoMarkKey(place), {
-        name: repo.displayName,
-        color: mark.color,
-        icon: mark.icon
-      })
+      const project = { name: repo.displayName, color: mark.color, icon: mark.icon }
+      projects.set(repoMarkKey(place), project)
+      // An SSH project's rows don't say which host it is on; its id alone finds it.
+      if (!projects.has(repo.id)) {
+        projects.set(repo.id, project)
+      }
     }
   }
   return projects
@@ -75,19 +75,13 @@ function catalogProjects(
 
 /** Each agent row's project. Reads only the hosts whose rows are listed, and only while `subscribed`. */
 export function useActivityProjects(
-  entries: readonly ActivityEntry[],
+  rows: readonly AgentListRow[],
   clients: readonly { hostId: string; client: RpcClient }[],
   subscribed: boolean
 ): (row: AgentListRow) => ActivityProject {
   // A string, so the reads keep their identity while the list's rows change.
   const placeKeys = [
-    ...new Set(
-      entries.flatMap((entry) =>
-        entry.kind === 'agent' && !entry.row.entry.bot
-          ? [placeKey(entry.row.hostId, execOf(entry.row))]
-          : []
-      )
-    )
+    ...new Set(rows.flatMap((row) => (row.entry.bot ? [] : [placeKey(row.hostId, execOf(row))])))
   ]
     .sort()
     .join('\0')
@@ -130,7 +124,8 @@ export function useActivityProjects(
       // A scoped relay can describe its own projects as local.
       const known =
         projects?.get(repoMarkKey({ id, executionHostId: exec })) ??
-        projects?.get(repoMarkKey({ id, executionHostId: LOCAL_EXECUTION_HOST_ID }))
+        projects?.get(repoMarkKey({ id, executionHostId: LOCAL_EXECUTION_HOST_ID })) ??
+        projects?.get(id)
       // Until the list arrives, or for a folder it doesn't name, the row's own project name.
       const name = row.entry.repo || row.entry.workspaceName
       return (

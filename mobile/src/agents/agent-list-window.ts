@@ -1,10 +1,13 @@
-import type { AgentListGroupBy, AgentListSection } from './agent-list-model'
+import {
+  isThreadPlaceSection,
+  type AgentListGroupBy,
+  type AgentListSection
+} from './agent-list-model'
 import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
 
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
 export const NEEDS_YOU_FIRST = 25
 export const SECTION_FIRST = 10
-export const GROUP_FIRST = 5
 export const GROUPS_OPEN_FIRST = 3
 export const GROUPS_PER_PAGE = 20
 /** One tap's worth: a "Show more", an opened section or group, a coordinator's workers, a search page. */
@@ -40,6 +43,10 @@ export type AgentListWindowSection = Readonly<{
   remaining: number
   /** Where a header tap records its explicit choice; absent for headers with nothing to fold. */
   disclosureKey?: string
+  /** None's rows say why they are there, so nothing heads them. */
+  bare: boolean
+  /** Paged past its first slice, with no header to fold it back by. */
+  extended: boolean
 }>
 
 export type AgentListWindow = Readonly<{
@@ -47,9 +54,17 @@ export type AgentListWindow = Readonly<{
   groupsRemaining: number
 }>
 
+/** Whether the view is cut into the user's own groups rather than the list's fixed sections. */
+export const isGroupedAgentList = (groupBy: AgentListGroupBy): boolean =>
+  groupBy !== 'none' && groupBy !== 'status'
+
 export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey: string): string {
-  return sectionKey === 'idle'
-    ? `agents:idle:${groupBy}`
+  if (sectionKey === 'idle') {
+    return `agents:idle:${groupBy}`
+  }
+  // Snoozed and Done are the same threads in every view.
+  return sectionKey === 'snoozed' || sectionKey === 'thread-done'
+    ? `agents:section:${sectionKey}`
     : `agents:section:${groupBy}:${sectionKey}`
 }
 
@@ -63,7 +78,8 @@ const ownCount = (
 
 /** The groups a grouped view opens with; latched so live reordering moves none. */
 function defaultOpenGroups(sections: readonly AgentListSection[]): ReadonlySet<string> {
-  return new Set(sections.slice(0, GROUPS_OPEN_FIRST).map((section) => section.key))
+  const groups = sections.filter((section) => !isThreadPlaceSection(section))
+  return new Set(groups.slice(0, GROUPS_OPEN_FIRST).map((section) => section.key))
 }
 
 function firstSlice(
@@ -71,12 +87,16 @@ function firstSlice(
   grouped: boolean,
   openByDefault: ReadonlySet<string>
 ): { defaultOpen: boolean; first: number } {
-  if (grouped) {
+  if (isThreadPlaceSection(section)) {
+    return { defaultOpen: false, first: AGENT_LIST_PAGE }
+  }
+  // Pull request lanes are few and fixed, so all of them start open.
+  if (grouped && section.kind !== 'pull-request') {
     // A group the user opens shows a full page; a default-open group only a preview.
     const latched = openByDefault.has(section.key)
-    return { defaultOpen: latched, first: latched ? GROUP_FIRST : AGENT_LIST_PAGE }
+    return { defaultOpen: latched, first: latched ? SECTION_FIRST : AGENT_LIST_PAGE }
   }
-  // Failed, Working, Done and a last-seen computer start open with SECTION_FIRST rows.
+  // Everything else starts with SECTION_FIRST rows, so Snoozed and Done stay a flick away.
   const first =
     section.kind === 'needs-you'
       ? NEEDS_YOU_FIRST
@@ -92,8 +112,10 @@ function windowSection(
   grouped: boolean
 ): AgentListWindowSection {
   const { defaultOpen, first } = firstSlice(section, grouped, state.openByDefault)
+  const bare =
+    state.groupBy === 'none' && (section.kind === 'needs-you' || section.kind === 'recent')
   // Search, and an offline computer's empty section, have nothing to fold.
-  const foldable = section.kind !== 'search' && section.rows.length > 0
+  const foldable = !bare && section.kind !== 'search' && section.rows.length > 0
   const disclosureKey = agentSectionDisclosureKey(state.groupBy, section.key)
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
@@ -125,7 +147,9 @@ function windowSection(
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
     remaining: open ? total - count : 0,
-    disclosureKey: foldable ? disclosureKey : undefined
+    disclosureKey: foldable ? disclosureKey : undefined,
+    bare,
+    extended: bare && count > first
   }
 }
 
@@ -134,11 +158,14 @@ export function buildAgentListWindow(
   sections: readonly AgentListSection[],
   state: AgentListWindowState
 ): AgentListWindow {
-  const grouped = state.groupBy !== 'status' && !state.searching
-  const listed = grouped ? sections.slice(0, state.groupsShown) : sections
+  const grouped = isGroupedAgentList(state.groupBy) && !state.searching
+  const groups = sections.filter((section) => !isThreadPlaceSection(section))
+  const listed = grouped ? groups.slice(0, state.groupsShown) : groups
   return {
-    sections: listed.map((section) => windowSection(section, state, grouped)),
-    groupsRemaining: grouped ? Math.max(0, sections.length - listed.length) : 0
+    sections: [...listed, ...sections.filter(isThreadPlaceSection)].map((section) =>
+      windowSection(section, state, grouped)
+    ),
+    groupsRemaining: groups.length - listed.length
   }
 }
 
@@ -172,7 +199,9 @@ export function settleAgentListPaging(
           workersShown: {},
           openByDefault: paging?.latchKey === keys.latchKey ? paging.openByDefault : null
         }
-  return current.openByDefault === null && grouped && sections.length > 0
+  return current.openByDefault === null &&
+    grouped &&
+    sections.some((section) => !isThreadPlaceSection(section))
     ? { ...current, openByDefault: defaultOpenGroups(sections) }
     : current
 }

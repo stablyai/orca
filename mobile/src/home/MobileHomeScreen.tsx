@@ -14,6 +14,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
+import { useShowPutAside } from '../agents/threads/use-show-put-aside'
 import { ACTIVITY_UNREAD_TOGGLE_HEIGHT } from '../activity/MobileActivityUnreadToggle'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
@@ -147,7 +148,16 @@ export function MobileHomeScreen() {
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(sortedHosts, applyAgentActivity)
+  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
+  const agentActions = useAgentListRowActions(
+    sortedHosts,
+    data.allClients,
+    // Only Threads lists what reopens, and leaving it is a choice to be elsewhere.
+    focused && tab === 'agents' && sessionsTab.segment === 'sessions',
+    applyAgentActivity,
+    data.changeThread
+  )
+  useShowPutAside(focused, agentActions.showPutAside)
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
@@ -166,7 +176,6 @@ export function MobileHomeScreen() {
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog, bots, allClients } = data
-  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
@@ -500,6 +509,7 @@ export function MobileHomeScreen() {
         {(toastInset) => (
           <BotOpeningToast
             message={agentActions.message}
+            action={agentActions.action}
             onCancel={tab === 'bots' ? null : cancelOpening}
             bottomInset={toastInset}
           />
