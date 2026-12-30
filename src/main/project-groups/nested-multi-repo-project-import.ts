@@ -82,7 +82,7 @@ export async function importNestedAsMultiRepoProject(args: {
   const validatedMembers: {
     repoPath: string
     displayName: string
-    existingRepoId?: string
+    existingRepo?: Repo
     gitRemoteIdentity?: GitRemoteIdentity
   }[] = []
   const seenNormalized = new Set<string>()
@@ -121,15 +121,12 @@ export async function importNestedAsMultiRepoProject(args: {
                 (realPathKey !== null &&
                   normalizeRuntimePathForComparison(candidate.path) === realPathKey))
           ) ?? args.savedThroughWsl?.(resolvedPath)
-      if (existingRepo) {
-        keepProjectRow(store, existingRepo)
-      }
       const gitRemoteIdentity =
         existingRepo?.gitRemoteIdentity ?? (await readOriginIdentity(resolvedPath))
       validatedMembers.push({
         repoPath: resolvedPath,
         displayName: existingRepo?.displayName ?? getRepoName(resolvedPath),
-        ...(existingRepo ? { existingRepoId: existingRepo.id } : {}),
+        ...(existingRepo ? { existingRepo } : {}),
         ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})
       })
     } catch {
@@ -217,18 +214,21 @@ export async function importNestedAsMultiRepoProject(args: {
       const normalizedMember = normalizeRuntimePathForComparison(entry.repoPath)
       if (
         existingPaths.has(normalizedMember) ||
-        (entry.existingRepoId &&
-          nextMembers.some((member) => member.repoId === entry.existingRepoId))
+        (entry.existingRepo &&
+          nextMembers.some((member) => member.repoId === entry.existingRepo?.id))
       ) {
         continue
       }
+      if (entry.existingRepo) {
+        keepProjectRow(store, entry.existingRepo)
+      }
       existingPaths.add(normalizedMember)
       nextMembers.push({
-        id: entry.existingRepoId ? `member_${entry.existingRepoId}` : `member_${randomUUID()}`,
+        id: entry.existingRepo ? `member_${entry.existingRepo.id}` : `member_${randomUUID()}`,
         displayName: entry.displayName,
         kind: 'git',
-        ...(entry.existingRepoId
-          ? { repoId: entry.existingRepoId, sourcePath: entry.repoPath }
+        ...(entry.existingRepo
+          ? { repoId: entry.existingRepo.id, sourcePath: entry.repoPath }
           : { sourcePath: entry.repoPath, sourceHostId: LOCAL_EXECUTION_HOST_ID }),
         ...(entry.gitRemoteIdentity ? { gitRemoteIdentity: entry.gitRemoteIdentity } : {})
       })
