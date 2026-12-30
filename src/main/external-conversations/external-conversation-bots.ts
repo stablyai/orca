@@ -58,7 +58,7 @@ export async function botChatFor(
   key: ConversationKey,
   bot: ExternalConversationBot,
   message: Pick<ConversationOpener, 'asker' | 'memorySource'> &
-    Pick<ConnectorMessage, 'choice' | 'resume'> & { deliveryId?: string },
+    Pick<ConnectorMessage, 'choice'> & { deliveryId?: string },
   signal?: AbortSignal
 ): Promise<LinkableChat | Delivery> {
   if (!bots) {
@@ -89,11 +89,6 @@ export async function botChatFor(
       }
     }
     return refused('prompt_unsupported')
-  }
-  // A Resume is for the chat it stands under.
-  if (linked?.link.startsOver && !message.resume) {
-    const own = { kind: 'bot' as const, botId: bot.botId }
-    return { ...(await bots.open(own, { key, ...message })), bot: own }
   }
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
     const readTarget = bots.targetSelection

@@ -4,6 +4,8 @@ import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
 import { translateMain } from '../bots/shared-with-me/shared-bot-host-answers'
 import { enqueueLocalFilledReply, localReplyJournal } from '../local-connectors/disconnect-replies'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botChatRecordEmpty } from '../runtime/rpc/methods/bots/chats/chat-list'
 import { readAwaitedQuestion } from './external-conversation-async-questions'
 import { chatHasWork, type ConversationChatHost } from './external-conversation-chat'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
@@ -23,7 +25,9 @@ export function directCommandOf(
         })
       : source === 'telegram'
         ? externalId.endsWith(':dm')
-        : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
+        : source === 'plugin'
+          ? externalId.endsWith(':direct')
+          : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
   // Without the reply outbox Orca has no way to answer it, so the agent reads the words.
   const ordinary = !main || !reply || images?.length || notAnAnswer || asker?.app || asker?.via
   return ordinary || asker?.place.kind !== 'direct_message' ? null : directCommandWord(asker.text)
@@ -44,10 +48,16 @@ export async function chatIsHeld(
   return unread || Boolean(asked) || (await chatHasWork(chat, sessionId))
 }
 
+/** Whether nobody has written in the chat yet. */
+export function chatIsEmpty(sessionId: string): boolean {
+  const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+  return Boolean(record && botChatRecordEmpty(record))
+}
+
 /** Answers `!new` in Orca's own words, through the outbox every chat app posts from. */
 export const answerStartOver = (
   { source, externalId }: ConversationKey,
-  sessionId: string | undefined,
+  sessionId: string,
   { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
   held: boolean
 ): Promise<boolean> =>
@@ -56,7 +66,7 @@ export const answerStartOver = (
     ...(reply!.bindingId ? { bindingId: reply!.bindingId } : {}),
     deliveryId,
     conversation: { source, externalId },
-    sessionId: sessionId ?? `post:${externalId}`,
+    sessionId,
     prose: held
       ? translateMain(
           'bots.chat.notStartedOver',
