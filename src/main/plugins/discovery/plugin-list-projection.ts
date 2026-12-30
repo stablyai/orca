@@ -7,6 +7,7 @@ import { needsReconsent } from '../../../shared/plugins/approval/plugin-consent-
 import { pluginPanelTabKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from './plugin-discovery'
+import { listedPluginKey } from './plugin-list-key'
 import { pluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import {
   pluginInstalledImageUrl,
@@ -156,8 +157,7 @@ export async function buildPluginList(
     PLUGIN_LIST_PROJECTION_CONCURRENCY,
     async (plugin, index): Promise<PluginHostListEntry> => {
       if (isInvalidDiscoveredPlugin(plugin)) {
-        // Invalid dev paths may expose private absolute paths; use opaque identities for clients.
-        const fallbackKey = plugin.pluginKey ?? `invalid-development-plugin-${index + 1}`
+        const fallbackKey = listedPluginKey(plugin, index)
         // Why the lock entry: it says which catalog installed it, so the list can offer an update.
         const lockEntry =
           !plugin.isDev && plugin.pluginKey ? lock.plugins[plugin.pluginKey] : undefined

@@ -17,7 +17,7 @@ type PluginRemoveDialogProps = {
   plugin: PluginHostListEntry | null
   busy: boolean
   onCancel: () => void
-  onConfirm: (pluginKey: string) => void
+  onConfirm: (plugin: PluginHostListEntry) => void
 }
 
 export function PluginRemoveDialog({
@@ -28,6 +28,18 @@ export function PluginRemoveDialog({
 }: PluginRemoveDialogProps): React.JSX.Element {
   const t = useTranslate()
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const description = plugin?.isDev
+    ? t(
+        'auto.components.settings.PluginRemoveDialog.devDescription',
+        'It’s a development plugin: Orca stops loading it from its folder. The folder stays on disk; add it again under Development folders.'
+      )
+    : joinSentences([
+        t('auto.components.settings.PluginRemoveDialog.description', 'Its data is removed too.'),
+        t(
+          'auto.components.settings.PluginRemoveDialog.pausesAutomations',
+          'Automations it created are paused, and stay paused if you install it again.'
+        )
+      ])
   return (
     <Dialog open={Boolean(plugin)} onOpenChange={(open) => !open && !busy && onCancel()}>
       <DialogContent
@@ -47,18 +59,7 @@ export function PluginRemoveDialog({
               value0: plugin?.name ?? ''
             })}
           </DialogTitle>
-          <DialogDescription>
-            {joinSentences([
-              t(
-                'auto.components.settings.PluginRemoveDialog.description',
-                'Its data is removed too.'
-              ),
-              t(
-                'auto.components.settings.PluginRemoveDialog.pausesAutomations',
-                'Automations it created are paused, and stay paused if you install it again.'
-              )
-            ])}
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
@@ -68,7 +69,7 @@ export function PluginRemoveDialog({
             variant="destructive"
             size="sm"
             disabled={busy || !plugin}
-            onClick={() => plugin && onConfirm(plugin.pluginKey)}
+            onClick={() => plugin && onConfirm(plugin)}
           >
             {busy ? <Loader2 className="animate-spin" /> : null}
             {t('auto.components.settings.PluginRemoveDialog.remove', 'Remove')}

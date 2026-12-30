@@ -37,6 +37,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:resolveGitSource',
   'plugins:install',
   'plugins:remove',
+  'plugins:removeDevFolder',
   'plugins:panelAction',
   'plugins:panelState',
   'plugins:invokeCommand',

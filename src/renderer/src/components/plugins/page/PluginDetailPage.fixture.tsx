@@ -166,6 +166,35 @@ export const installedMirroredAuthor = defineFixture({
   render: () => render(others, installedMirror)
 })
 
+const invalidDevFolder = pluginListEntryFromInstalled(
+  {
+    pluginKey: 'invalid-development-plugin-1',
+    consentFingerprint: null,
+    name: 'invalid-development-plugin-1',
+    version: '0.0.0',
+    publisher: '',
+    status: 'invalid',
+    needsReconsent: false,
+    error: 'missing orca-plugin.json',
+    isDev: true,
+    official: false,
+    bundled: false,
+    capabilities: [],
+    panels: [],
+    customEditors: [],
+    newFiles: [],
+    commands: [],
+    hasWorker: false,
+    vmRecipes: [],
+    restarts: 0
+  },
+  undefined
+)
+export const invalidDevelopmentFolder = defineFixture({
+  width: 1100,
+  render: () => render([], invalidDevFolder)
+})
+
 const unknownAuthor = entryFor({
   ...main.listing!,
   release: { ...main.listing!.release!, repository: undefined }

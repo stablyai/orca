@@ -10,13 +10,17 @@ export function PluginDetailStatusAlert({
   model,
   controls,
   tooNew,
-  orcaVersion
+  orcaVersion,
+  busy,
+  onRemoveRequest
 }: {
   model: ReturnType<typeof usePluginPageModel>
   controls: ReturnType<typeof installedPluginControls> | null
   /** The listed release needs a newer Orca than this one. */
   tooNew: boolean
   orcaVersion: string | null
+  busy: boolean
+  onRemoveRequest: (pluginKey: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { entry, plugin, listing, stale } = model
@@ -61,6 +65,18 @@ export function PluginDetailStatusAlert({
           'Orca can’t load this plugin'
         )}
         body={typeof controls.description === 'string' ? controls.description : ''}
+        action={
+          plugin?.isDev ? (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={busy}
+              onClick={() => onRemoveRequest(plugin.pluginKey)}
+            >
+              {t('auto.components.settings.PluginManagerRows.remove', 'Remove…')}
+            </Button>
+          ) : undefined
+        }
       />
     )
   }

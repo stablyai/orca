@@ -15701,6 +15701,7 @@
         "PluginRemoveDialog": {
           "title": "Remove {{value0}}?",
           "description": "Its data is removed too.",
+          "devDescription": "It’s a development plugin: Orca stops loading it from its folder. The folder stays on disk; add it again under Development folders.",
           "cancel": "Cancel",
           "remove": "Remove",
           "pausesAutomations": "Automations it created are paused, and stay paused if you install it again."

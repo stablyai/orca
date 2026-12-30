@@ -258,6 +258,8 @@ export function PluginDetailPage({
         controls={controls}
         tooNew={tooNew}
         orcaVersion={orcaVersion}
+        busy={busy}
+        onRemoveRequest={handlers.onRemoveRequest}
       />
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)_14.5rem] gap-7 @max-2xl/plugin-detail:grid-cols-1 @max-2xl/plugin-detail:gap-0">
         <div className="min-w-0">

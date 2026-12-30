@@ -39,6 +39,15 @@ function errorMessage(cause: unknown, fallback: string): string {
   return fallback
 }
 
+/** A development plugin leaves the development folders; an installed one is uninstalled. */
+function removeOnHost(plugin: PluginHostListEntry): Promise<PluginHostListEntry[]> {
+  const { pluginKey } = plugin
+  // Why only the key: the list never carries a folder path, so the host looks it up.
+  return plugin.isDev
+    ? window.api.plugins.removeDevFolder({ pluginKey })
+    : window.api.plugins.remove({ pluginKey })
+}
+
 export function PluginsSettingsSection({
   mounted,
   settings,
@@ -320,13 +329,15 @@ export function PluginsSettingsSection({
     }
   }
 
-  const remove = async (pluginKey: string): Promise<void> => {
-    if (
-      (await mutateList(pluginKey, () => window.api.plugins.remove({ pluginKey }))) &&
-      mountedRef.current
-    ) {
-      setRemovePluginId(null)
+  const remove = async (plugin: PluginHostListEntry): Promise<void> => {
+    const removed = await mutateList(plugin.pluginKey, () => removeOnHost(plugin))
+    if (!removed) {
+      return
     }
+    if (!mountedRef.current) {
+      return
+    }
+    setRemovePluginId(null)
   }
 
   const refresh = async (): Promise<void> => {
@@ -403,7 +414,7 @@ export function PluginsSettingsSection({
         plugin={removePlugin}
         busy={Boolean(removePlugin && busyPluginKeys.has(removePlugin.pluginKey))}
         onCancel={() => setRemovePluginId(null)}
-        onConfirm={(pluginKey) => void remove(pluginKey)}
+        onConfirm={(plugin) => void remove(plugin)}
       />
       <PluginRollbackDialog
         plugin={marketplaceLifecycle.rollbackPlugin}

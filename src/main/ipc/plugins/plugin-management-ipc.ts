@@ -6,6 +6,7 @@ import {
   installPluginFromGit,
   installPluginFromLocalPath
 } from '../../plugins/installation/plugin-install'
+import { unloadPluginDevFolder } from '../../plugins/development/plugin-dev-folders'
 import { uninstallInstalledPlugin } from '../../plugins/installation/plugin-uninstall'
 import { assertTeamAllowsUncatalogedPlugin } from '../../plugins/installation/plugin-team-install-policy'
 import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/plugin-new-file-template'
@@ -52,6 +53,11 @@ const removeArgsSchema = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key')
   })
+)
+
+// Unqualified: a development folder that failed to load is listed under an opaque key.
+const removeDevFolderArgsSchema = lazyZodSchema(() =>
+  z.object({ pluginKey: z.string().min(1).max(256) })
 )
 
 export function parsePluginInstallArgs(args: unknown): z.infer<typeof installArgsSchema> {
@@ -131,6 +137,20 @@ export function registerPluginManagementHandlers(
     if (!removed) {
       throw new Error(`cannot remove protected or non-installed plugin ${parsed.pluginKey}`)
     }
+    return listPluginsForClients(pluginService)
+  })
+
+  ipc.handle('plugins:removeDevFolder', async (_event, args: unknown) => {
+    await pluginService.whenReady()
+    const parsed = removeDevFolderArgsSchema.parse(args)
+    await unloadPluginDevFolder({
+      service: pluginService,
+      writes: {
+        setDevPluginPaths: (devPluginPaths) =>
+          store.updateSettings({ devPluginPaths }, { notifyListeners: true })
+      },
+      target: { pluginKey: parsed.pluginKey }
+    })
     return listPluginsForClients(pluginService)
   })
 }
