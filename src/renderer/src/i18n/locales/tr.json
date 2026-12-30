@@ -25353,6 +25353,10 @@
           },
           "telegram": {
             "message": "Mesaj"
+          },
+          "teams": {
+            "mentioned": "Bahsetme",
+            "message": "Mesaj"
           }
         },
         "afterThirtyDays": "30 gün sonra",
@@ -25377,7 +25381,8 @@
         "waiting": "Bekliyor",
         "waitsFor": "Şunu bekler",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -31285,7 +31290,10 @@
         "telegramGroup_one": "bir Telegram grubu",
         "telegramBot_one": "bir Telegram botu",
         "telegramGroup_other": "{{count}} Telegram grubu",
-        "telegramBot_other": "{{count}} Telegram botu"
+        "telegramBot_other": "{{count}} Telegram botu",
+        "teamsChannel_one": "bir Microsoft Teams kanalı",
+        "teamsChannel_other": "{{count}} Microsoft Teams kanalı",
+        "teamsChannel": "{{count}} Microsoft Teams kanalı"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
@@ -33172,7 +33180,9 @@
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
         "calendarStartingSoon": "Toplantı başlamadan önce",
         "larkMessage": "Bir Feishu / Lark mesajı geldiğinde",
-        "telegramMessage": "Bir Telegram mesajı geldiğinde"
+        "telegramMessage": "Bir Telegram mesajı geldiğinde",
+        "teamsMentioned": "Microsoft Teams’te sizden bahsedildiğinde",
+        "teamsMessage": "Bir Microsoft Teams mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
