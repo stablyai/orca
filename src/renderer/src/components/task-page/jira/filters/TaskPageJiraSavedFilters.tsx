@@ -154,7 +154,12 @@ export function TaskPageJiraSavedFilters({
             </div>
           ) : null}
           {loading && filters.length === 0 ? (
-            <LoaderCircle className="mx-auto my-4 size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none" />
+            <div role="status">
+              <LoaderCircle className="mx-auto my-4 size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none" />
+              <span className="sr-only">
+                {t('auto.components.TaskPage.0eacf48491', 'Loading…')}
+              </span>
+            </div>
           ) : error && filters.length === 0 ? null : (
             <Command filter={composedCommandFilter}>
               <CommandInput placeholder={t('jira.savedFilters.find', 'Find a saved filter')} />
