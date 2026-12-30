@@ -52,7 +52,7 @@ export function ConversationTabActivity({
     markdownGitHubRepo: GitHubOwnerRepo | null
     onToggleReply: (commentId: number) => void
     onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
-    onCancelReply: () => void
+    onCancelReply: (commentId: number) => void
   }
   resolvedReplyingTo: number | null
   onCommentFilterChange: (filter: PRCommentAudienceFilter) => void

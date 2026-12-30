@@ -2,6 +2,8 @@ import { useCallback, useRef, type RefObject } from 'react'
 import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { reachesWindowEdge } from '@/lib/workspace/ownership/floating-drag-row'
 import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
+import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { PointerCoordinates } from './tab-drag-pointer-constraints'
 import { clearTabSpot, endTabSpot, followTabSpot, workspaceListAt } from './tab-spot-tracker'
 import { isHeldWorkspaceOpen, keepHeldWorkspace } from './workspace-hold-preview'
@@ -46,8 +48,24 @@ function carryTab({ preview, offsetX, offsetY }: SidebarDragPreview): CarriedTab
   }
 }
 
+/** Reports the tab closing, alone or with its workspace; dnd-kit goes on dragging it. */
+function watchForClose(
+  { worktreeId, unifiedTabId }: TabDragItemData,
+  onClosed: () => void
+): () => void {
+  const stop = subscribeAppStoreKeys(['unifiedTabsByWorktree'], () => {
+    const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId]
+    if (!tabs?.some(({ id }) => id === unifiedTabId)) {
+      stop()
+      // Going back to the workspace it came from must wait for the change that closed it.
+      queueMicrotask(onClosed)
+    }
+  })
+  return stop
+}
+
 /** Follows a dragged tab out of the window: its floating copy, and the outline on the window under it. */
-export function useTabWindowDrag(): {
+export function useTabWindowDrag(onDraggedTabClosedRef: RefObject<() => void>): {
   setTabPreviewNode: (node: HTMLDivElement | null) => void
   /** A release now would move the tab to another window or workspace. */
   isTabOutsideRef: RefObject<boolean>
@@ -66,14 +84,25 @@ export function useTabWindowDrag(): {
   const reachedEdgeRef = useRef(false)
   const carriedRef = useRef<CarriedTab | null>(null)
   const draggedRef = useRef<TabDragItemData | null>(null)
+  const stopWatchingRef = useRef<(() => void) | null>(null)
   /** dnd-kit forgets the tab once its workspace is hidden. */
-  const draggedTab = useCallback((live: unknown): unknown => {
-    if (isTabDragData(live)) {
-      draggedRef.current = live
-      return live
-    }
-    return isHeldWorkspaceOpen() ? draggedRef.current : live
-  }, [])
+  const draggedTab = useCallback(
+    (live: unknown): unknown => {
+      if (isTabDragData(live)) {
+        if (!stopWatchingRef.current) {
+          stopWatchingRef.current = watchForClose(live, () => {
+            if (draggedRef.current) {
+              onDraggedTabClosedRef.current()
+            }
+          })
+        }
+        draggedRef.current = live
+        return live
+      }
+      return isHeldWorkspaceOpen() ? draggedRef.current : live
+    },
+    [onDraggedTabClosedRef]
+  )
   const setTabPreviewNode = useCallback((node: HTMLDivElement | null): void => {
     previewRef.current = node
   }, [])
@@ -83,6 +112,8 @@ export function useTabWindowDrag(): {
     isTabOutsideRef.current = false
     spotRef.current = null
     draggedRef.current = null
+    stopWatchingRef.current?.()
+    stopWatchingRef.current = null
     carriedRef.current?.box.remove()
     carriedRef.current = null
     endTabSpot()
@@ -156,9 +187,6 @@ export function useTabWindowDrag(): {
       const hovered = from ? followTabSpot(event.clientX, event.clientY, from) : spotRef.current
       if (hovered && isTabDragData(data)) {
         const { spot } = hovered
-        if (spot?.opening) {
-          return true
-        }
         if (spot) {
           const goBack = keepHeldWorkspace()
           void moveTabToWorkspace(data.worktreeId, data.unifiedTabId, spot, false).then((moved) => {
