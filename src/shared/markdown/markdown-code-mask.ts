@@ -49,26 +49,25 @@ function stripQuoteMarkers(line: string, depth: number): string | null {
 // Only a block boundary makes the next unindented paragraph independent.
 type ProseContext = {
   paragraph: { depth: number; minIndent: number } | null
-  listDepth: number | null
-  // Content columns, outermost first. An outdent can resume a parent item.
-  listIndents: number[]
+  // List columns are relative to their quote. Leaving a quote resumes the enclosing item.
+  lists: number[][]
 }
 
 function listIndentAt(context: ProseContext, depth: number, column: number): number {
-  return context.listDepth !== null && depth <= context.listDepth
-    ? (context.listIndents.findLast((indent) => indent <= column) ?? 0)
-    : 0
+  // A fence may immediately follow a quoted list paragraph without repeating the quote marker.
+  const activeDepth = Math.max(depth, context.paragraph?.depth ?? 0)
+  return context.lists[activeDepth]?.findLast((indent) => indent <= column) ?? 0
 }
 
-function resumeList(context: ProseContext, depth: number, column: number): number {
-  if (context.listDepth !== depth) {
-    context.listIndents.length = 0
+function resumeList({ lists }: ProseContext, depth: number, column: number): number {
+  if (lists.length > depth + 1) {
+    lists.length = depth + 1
   }
-  while ((context.listIndents.at(-1) ?? 0) > column) {
-    context.listIndents.pop()
+  const indents = (lists[depth] ??= [])
+  while ((indents.at(-1) ?? 0) > column) {
+    indents.pop()
   }
-  context.listDepth = depth
-  return context.listIndents.at(-1) ?? 0
+  return indents.at(-1) ?? 0
 }
 
 const LIST_ITEM = /^( *(?:[*+-]|\d{1,9}[.)]))([ \t]+|$)/
@@ -88,7 +87,7 @@ function trackListItem(
     body = body.slice(item[0].length)
     // With more than four spaces, only one belongs to the marker. The rest starts code.
     const code = column > markerEnd + 4
-    context.listIndents.push(code || !body ? markerEnd + 1 : column)
+    context.lists[depth].push(code || !body ? markerEnd + 1 : column)
     if (code || !body) {
       context.paragraph = null
       return code
@@ -104,14 +103,38 @@ function trackListItem(
   return false
 }
 
+// Each > can stay in a parent item, outdent from it, or start on the marker line (- > ~~~).
+function trackQuoteParents(context: ProseContext, line: string, depth: number): void {
+  let start = 0
+  for (let level = 0; level < depth; level++) {
+    const quote = line.indexOf('>', start)
+    const prefix = line.slice(start, quote + 1)
+    const indent = measureIndent(prefix)
+    const item = LIST_ITEM.exec(prefix)
+    if (item || (context.lists[level]?.at(-1) ?? 0) > indent) {
+      resumeList(context, level, indent)
+      if (item) {
+        trackListItem(context, level, prefix, item)
+      }
+    }
+    start = quote + 1
+    if (line[start] === ' ' || line[start] === '\t') {
+      start++
+    }
+  }
+}
+
 // Four columns start a code block only at a block boundary, relative to the enclosing item.
 function trackProse(context: ProseContext, line: string): boolean {
   const { depth, rest } = splitBlockquotePrefix(line)
+  trackQuoteParents(context, line, depth)
+  // An outdented paragraph immediately after a nested quote can still belong to its list.
+  const leftQuote = context.lists.length > depth + 1
+  if (leftQuote) {
+    context.lists.length = depth + 1
+  }
   if (!rest.trim()) {
     context.paragraph = null
-    if (depth !== context.listDepth) {
-      context.listIndents.length = 0
-    }
     return false
   }
   const indent = measureIndent(rest)
@@ -122,7 +145,9 @@ function trackProse(context: ProseContext, line: string): boolean {
     indent >= context.paragraph.minIndent
   const marker = LIST_ITEM.exec(rest)
   const itemIndent =
-    continues && !marker ? (context.listIndents.at(-1) ?? 0) : resumeList(context, depth, indent)
+    (continues || leftQuote) && !marker
+      ? (context.lists[depth]?.at(-1) ?? 0)
+      : resumeList(context, depth, indent)
   if (!continues && indent >= itemIndent + 4) {
     return true
   }
@@ -168,6 +193,9 @@ function readFenceOpening(
   }
   const isIndented = column > 3
   const quoteDepth = containers.split('>').length - 1
+  if (context) {
+    trackQuoteParents(context, line, quoteDepth)
+  }
   // Four spaces continue prose, but may start a fence relative to a list item's indent.
   const itemIndent = context ? listIndentAt(context, quoteDepth, column) : 0
   if (context && isIndented && !listMarker && column >= itemIndent + 4) {
@@ -198,8 +226,7 @@ export function scanCodeBlocks(content: string, mode?: 'inline'): CodeBlock[] {
   const blocks: CodeBlock[] = []
   let open: CodeFence | null = null
   // Tag protection must keep ambiguous nested code visible to the HTML guard.
-  const context: ProseContext | null =
-    mode === 'inline' ? { paragraph: null, listDepth: null, listIndents: [] } : null
+  const context: ProseContext | null = mode === 'inline' ? { paragraph: null, lists: [] } : null
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
@@ -230,7 +257,7 @@ export function scanCodeBlocks(content: string, mode?: 'inline'): CodeBlock[] {
       if (context) {
         context.paragraph = null
         if (resumeList(context, open.quoteDepth, open.contentColumn) < open.contentColumn) {
-          context.listIndents.push(open.contentColumn)
+          context.lists[open.quoteDepth].push(open.contentColumn)
         }
       }
     } else if (context && trackProse(context, line)) {
