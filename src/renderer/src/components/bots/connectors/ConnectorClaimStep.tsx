@@ -14,6 +14,8 @@ export function ConnectorClaimStep(p: {
   lead: string
   code: string
   link?: React.ReactNode
+  /** Why the message can't arrive now. */
+  trouble?: string
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -32,7 +34,9 @@ export function ConnectorClaimStep(p: {
         {p.link}
         <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" />
-          <span>{t('bots.telegram.setup.claimWaiting', 'Waiting for your message…')}</span>
+          <span>
+            {p.trouble ?? t('bots.telegram.setup.claimWaiting', 'Waiting for your message…')}
+          </span>
         </p>
       </div>
       <DialogFooter>

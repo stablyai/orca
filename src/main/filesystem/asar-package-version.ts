@@ -1,5 +1,5 @@
 import type { FileHandle } from 'node:fs/promises'
-import { open } from '../../filesystem/asar-transparent-fs'
+import { open } from './asar-transparent-fs'
 import { isRecord } from '#shared/validation/record'
 
 // Pickle header: uint32 payload size, uint32 header pickle size, uint32 string pickle size, uint32 JSON length.
@@ -53,6 +53,7 @@ async function readExact(
  * Reads `package.json`'s version straight from an asar archive's current bytes via `original-fs`.
  * Electron's patched `fs` treats `.asar` as a directory and keeps the header parsed at launch, so
  * reading through it fails or returns the previous build's view after an external package upgrade.
+ * On Windows it would also lock another app's archive until Orca exits, which fails that app's update.
  */
 export async function readAsarPackageVersion(asarPath: string): Promise<string | null> {
   if (!asarPath.endsWith('.asar')) {

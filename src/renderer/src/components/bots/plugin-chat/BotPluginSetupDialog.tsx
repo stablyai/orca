@@ -16,7 +16,12 @@ import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'
 import { ConnectorSetupHeader, SignedInAs } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
-import { pluginLoginsUnreadable } from './bot-plugin-card-face'
+import {
+  pluginLoginsUnreadable,
+  pluginNotRunning,
+  pluginSays,
+  pluginUnreachable
+} from './bot-plugin-card-face'
 import { PLUGIN_BRAND } from './plugin-setup-request'
 import { PluginLoginStep } from './PluginLoginStep'
 
@@ -88,6 +93,16 @@ export function BotPluginSetupDialog(p: {
     }
   }
 
+  const live =
+    view.status === 'ready' ? view.accounts.find(({ id }) => id === claim?.accountId) : undefined
+  const trouble =
+    live?.state === 'plugin-stopped'
+      ? pluginNotRunning(app.pluginKey, t)
+      : live?.text && live.state !== 'connected'
+        ? pluginSays(app.name, live.text, t)
+        : live?.state === 'waiting'
+          ? pluginUnreachable(app.name, t)
+          : undefined
   const waitingFor = claim?.status === 'pending' ? claim.accountId : null
   useEffect(() => {
     if (!waitingFor) {
@@ -163,6 +178,7 @@ export function BotPluginSetupDialog(p: {
             { name: bot.name, service: app.name }
           )}
           code={claim.code}
+          trouble={trouble}
           onClose={p.onClose}
         />
       ) : (
