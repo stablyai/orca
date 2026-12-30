@@ -62,8 +62,8 @@ export async function serveAppAct(
   }
   switch (act.action) {
     case 'reconnect':
-      await app.connections.forceReconnect?.(act.hostId)
-      return { done: app.connections.forceReconnect !== null }
+      await app.connections.forceReconnect(act.hostId)
+      return { done: true }
     case 'disconnect':
       app.connections.disconnectHostClient(act.hostId)
       return { done: true }
