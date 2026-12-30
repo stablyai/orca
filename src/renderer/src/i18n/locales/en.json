@@ -26118,7 +26118,15 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
-      "loadingLatestMessages": "Loading latest messages…"
+      "loadingLatestMessages": "Loading latest messages…",
+      "fileLink": {
+        "copyFileFailed": "Could not copy the file to the clipboard",
+        "copyFileMissing": "The file no longer exists",
+        "copyFileDirectory": "Only files can be copied to the clipboard",
+        "copyFileCopied": "File copied",
+        "copyFile": "Copy File",
+        "copyFileUnreadable": "The file cannot be read"
+      }
     },
     "tab": {
       "bar": {

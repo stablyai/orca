@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
+import { useLinkActionAvailability } from '@/components/link-actions/use-link-action-availability'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 
@@ -62,13 +63,25 @@ export function NativeChatImageActionsMenu({
           ? [actions.primary, actions.alternate, ...(actions.secondaryActions ?? [])].map(
               (action) =>
                 action ? (
-                  <DropdownMenuItem key={action.label} onSelect={() => onRun(action)}>
-                    {action.label}
-                  </DropdownMenuItem>
+                  <NativeChatImageActionMenuItem key={action.label} action={action} onRun={onRun} />
                 ) : null
             )
           : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function NativeChatImageActionMenuItem({
+  action,
+  onRun
+}: {
+  action: LinkAction
+  onRun: (action: LinkAction) => void
+}): React.JSX.Element | null {
+  const available = useLinkActionAvailability(action)
+  if (!available) {
+    return null
+  }
+  return <DropdownMenuItem onSelect={() => onRun(action)}>{action.label}</DropdownMenuItem>
 }

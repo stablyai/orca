@@ -13,6 +13,7 @@ import {
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { useAppStore } from '../../../../store/index'
 import { resolveNativeChatFileLink, type NativeChatResolvedFileLink } from './native-chat-file-link'
+import { buildNativeChatFileCopyAction } from '@/components/native-chat/links/actions/native-chat-file-copy-action'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/native-chat-http-link-source-owner'
 import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
@@ -64,15 +65,30 @@ export function nativeChatFileLinkActions(
   context: NativeChatFileLinkContext,
   t?: Translate
 ): FileLinkActions {
-  return buildFileLinkActions(
+  const sourceOwner = resolveNativeChatHttpLinkSourceOwner(
+    useAppStore.getState(),
+    context.worktreeId
+  )
+  const deps = { ...nativeChatFileOpenDeps(target, context), omitOpenInNewTab: true }
+  const actions = buildFileLinkActions(
     target.absolutePath,
     target.line,
     target.column,
-    { ...nativeChatFileOpenDeps(target, context), omitOpenInNewTab: true },
-    resolveNativeChatHttpLinkSourceOwner(useAppStore.getState(), context.worktreeId),
+    deps,
+    sourceOwner,
     t,
     target.isDirectoryHint ? { directoryHint: true } : undefined
   )
+  const copyAction = buildNativeChatFileCopyAction(
+    actions,
+    deps,
+    sourceOwner,
+    target.isDirectoryHint === true,
+    t
+  )
+  return copyAction
+    ? { ...actions, secondaryActions: [...(actions.secondaryActions ?? []), copyAction] }
+    : actions
 }
 
 export function nativeChatLinkActions(

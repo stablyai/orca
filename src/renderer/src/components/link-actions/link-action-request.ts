@@ -2,7 +2,10 @@ import type { HttpLinkAction } from '@/lib/browser/navigation/http-link-destinat
 
 export type LinkActionKind = 'url' | 'file' | 'workspace' | 'terminal' | 'task'
 
-export type LinkAction = HttpLinkAction
+export type LinkAction = HttpLinkAction & {
+  /** Hides the row until a passive availability check passes; click-time checks still run. */
+  precheck?: () => Promise<boolean>
+}
 
 /** A pending destination choice for one clicked link, anchored at the pointer. */
 export type LinkActionRequest = {

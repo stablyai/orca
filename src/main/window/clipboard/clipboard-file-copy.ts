@@ -21,20 +21,27 @@ export type ClipboardFileDeps = {
 const WINDOWS_CLIPBOARD_FILE_ENV = 'ORCA_CLIPBOARD_FILE'
 export const CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS = 5_000
 
+/** Shared absolute-path guard and bounded resolution for writes and passive checks. */
+export async function resolveClipboardFilePath(
+  filePath: string,
+  deps: Pick<ClipboardFileDeps, 'resolveFilePath'>
+): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
+  if (typeof filePath !== 'string' || !isAbsolute(filePath)) {
+    return { ok: false, reason: 'invalid-path' }
+  }
+  return withTimeout(deps.resolveFilePath(filePath), CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS, {
+    ok: false,
+    reason: 'clipboard-write-failed'
+  })
+}
+
 // Publish local OS file references for file-manager paste; remote files are unavailable here. Return clipboard failures to the renderer.
 export async function writeFileToClipboard(
   filePath: string,
   deps: ClipboardFileDeps
 ): Promise<ClipboardFileResult> {
-  if (typeof filePath !== 'string' || !isAbsolute(filePath)) {
-    return { ok: false, reason: 'invalid-path' }
-  }
   // Copies share one ordered queue, so a hung mount must not block every later clipboard write.
-  const resolvedFile = await withTimeout(
-    deps.resolveFilePath(filePath),
-    CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS,
-    { ok: false, reason: 'clipboard-write-failed' }
-  )
+  const resolvedFile = await resolveClipboardFilePath(filePath, deps)
   if (!resolvedFile.ok) {
     return { ok: false, reason: resolvedFile.reason }
   }

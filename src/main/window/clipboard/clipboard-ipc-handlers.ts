@@ -9,8 +9,11 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { saveRequestedClipboardImage } from './clipboard-image-save-request'
 import { runProcess } from '@orca/process-host'
+import { open as openUnpatched } from '../../filesystem/asar-transparent-fs'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { LOCAL_READ_OPEN_FLAGS } from '../../filesystem/local-file-io/local-regular-file-read'
+import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   assertTrustedClipboardSender,
   assertTrustedClipboardTextSender,
@@ -37,6 +40,7 @@ import {
   type ClipboardImageThumbnail
 } from '../../../shared/clipboard/clipboard-image'
 import {
+  resolveClipboardFilePath,
   writeFileToClipboard,
   type ClipboardFileDeps,
   type ClipboardFileResult
@@ -67,6 +71,10 @@ import { agentSessionPastedImageName } from '../../../shared/agent-session/agent
 type ClipboardWriteFileRequest = {
   filePath: string
   connectionId?: string
+  /** Chat's Copy File needs a readable regular local file, never Explorer's directory/SSH paths. */
+  fileOnly?: boolean
+  /** Runs the same resolution without publishing to the clipboard. */
+  checkOnly?: boolean
 }
 
 export type LocalChatAttachmentFileStore = {
@@ -215,39 +223,7 @@ export function registerClipboardHandlers(
     'clipboard:writeFile',
     (event, args: unknown): ClipboardFileResult | Promise<ClipboardFileResult> => {
       assertTrustedClipboardSender(event)
-      const request = normalizeClipboardWriteFileRequest(args)
-      if (!request) {
-        return { ok: false, reason: 'invalid-path' }
-      }
-      if (request.connectionId) {
-        throw new SshHostNotServedError(request.connectionId)
-      }
-      const resolveFilePath: ClipboardFileDeps['resolveFilePath'] = async (path) => {
-        try {
-          const authorizedPath = await authorizeLocalPath(path)
-          await stat(authorizedPath)
-          return { ok: true, path: authorizedPath }
-        } catch (error) {
-          if (error instanceof Error && error.message === PATH_ACCESS_DENIED_MESSAGE) {
-            return { ok: false, reason: 'access-denied' }
-          }
-          return { ok: false, reason: isENOENT(error) ? 'not-found' : 'invalid-path' }
-        }
-      }
-      return publishClipboardOperation(request.filePath.length * 2, () =>
-        writeFileToClipboard(request.filePath, {
-          platform: process.platform,
-          desktop: process.env.XDG_CURRENT_DESKTOP,
-          resolveFilePath,
-          writeBuffer: writeClipboardBuffer,
-          runProcess
-        })
-      ).catch((error: unknown) => {
-        if (error instanceof ClipboardPublisherBusyError) {
-          return { ok: false, reason: 'clipboard-busy' }
-        }
-        throw error
-      })
+      return handleClipboardWriteFile(args, authorizeLocalPath)
     }
   )
   ipc.handle('clipboard:writeText', async (event, text: string) => {
@@ -302,6 +278,91 @@ export function registerClipboardHandlers(
   })
 }
 
+function handleClipboardWriteFile(
+  args: unknown,
+  authorizeLocalPath: (path: string) => Promise<string>
+): ClipboardFileResult | Promise<ClipboardFileResult> {
+  const request = normalizeClipboardWriteFileRequest(args)
+  if (!request) {
+    return { ok: false, reason: 'invalid-path' }
+  }
+  if (request.connectionId) {
+    throw new SshHostNotServedError(request.connectionId)
+  }
+  const resolveFilePath: ClipboardFileDeps['resolveFilePath'] = (path) =>
+    resolveClipboardWritePath(path, request.fileOnly === true, authorizeLocalPath)
+  if (request.checkOnly) {
+    return resolveClipboardFilePath(request.filePath, clipboardFileDeps(resolveFilePath)).then(
+      (resolved) => (resolved.ok ? { ok: true } : { ok: false, reason: resolved.reason })
+    )
+  }
+  return publishClipboardOperation(request.filePath.length * 2, () =>
+    writeFileToClipboard(request.filePath, clipboardFileDeps(resolveFilePath))
+  ).catch((error: unknown) => {
+    if (error instanceof ClipboardPublisherBusyError) {
+      return { ok: false, reason: 'clipboard-busy' }
+    }
+    throw error
+  })
+}
+
+async function resolveClipboardWritePath(
+  filePath: string,
+  fileOnly: boolean,
+  authorizeLocalPath: (path: string) => Promise<string>
+): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
+  try {
+    const authorizedPath = await authorizeLocalPath(filePath)
+    if (fileOnly) {
+      const handle = await openUnpatched(windowsFsPath(authorizedPath), LOCAL_READ_OPEN_FLAGS)
+      try {
+        const fileStats = await handle.stat()
+        if (!fileStats.isFile()) {
+          return { ok: false, reason: 'not-a-file' }
+        }
+      } finally {
+        await handle.close()
+      }
+    } else {
+      await stat(authorizedPath)
+    }
+    return { ok: true, path: authorizedPath }
+  } catch (error) {
+    if (error instanceof Error && error.message === PATH_ACCESS_DENIED_MESSAGE) {
+      return { ok: false, reason: 'access-denied' }
+    }
+    if (isENOENT(error)) {
+      return { ok: false, reason: 'not-found' }
+    }
+    const code =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+        ? error.code
+        : undefined
+    if (code === 'EISDIR') {
+      return { ok: false, reason: 'not-a-file' }
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, reason: 'not-readable' }
+    }
+    return { ok: false, reason: 'invalid-path' }
+  }
+}
+
+function clipboardFileDeps(
+  resolveFilePath: ClipboardFileDeps['resolveFilePath']
+): ClipboardFileDeps {
+  return {
+    platform: process.platform,
+    desktop: process.env.XDG_CURRENT_DESKTOP,
+    resolveFilePath,
+    writeBuffer: writeClipboardBuffer,
+    runProcess
+  }
+}
+
 function normalizeClipboardWriteFileRequest(args: unknown): ClipboardWriteFileRequest | null {
   if (typeof args === 'string') {
     return { filePath: args }
@@ -314,8 +375,19 @@ function normalizeClipboardWriteFileRequest(args: unknown): ClipboardWriteFileRe
     return null
   }
   const connectionId = (args as { connectionId?: unknown }).connectionId
+  const fileOnly = 'fileOnly' in args ? args.fileOnly : undefined
+  const checkOnly = 'checkOnly' in args ? args.checkOnly : undefined
   if (typeof connectionId === 'string' && connectionId.trim() !== '') {
-    return { filePath, connectionId }
+    return {
+      filePath,
+      connectionId,
+      ...(fileOnly === true ? { fileOnly: true } : {}),
+      ...(checkOnly === true ? { checkOnly: true } : {})
+    }
   }
-  return { filePath }
+  return {
+    filePath,
+    ...(fileOnly === true ? { fileOnly: true } : {}),
+    ...(checkOnly === true ? { checkOnly: true } : {})
+  }
 }
