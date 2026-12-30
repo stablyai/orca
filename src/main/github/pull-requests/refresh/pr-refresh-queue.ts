@@ -192,9 +192,9 @@ export class PRRefreshQueue {
     setLiveAlias(existing.aliases, alias)
     if (
       !routine &&
-      reason === 'visible' &&
+      (reason === 'visible' || reason === 'swr') &&
       (exposureDueAt !== null || !shouldSkipFresh(candidate, reason)) &&
-      existing.reason === 'visible'
+      existing.reason === reason
     ) {
       existing.dueAt = Math.min(existing.dueAt, dueAt)
       existing.followUp = false

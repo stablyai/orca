@@ -35,6 +35,16 @@ import {
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
+function appliedNothing(error: unknown): boolean {
+  const data = error instanceof OrchestrationError ? error.data : null
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'effectsApplied' in data &&
+    data.effectsApplied === false
+  )
+}
+
 /** `send --on <server>`: this Orca carries the mail and keeps the conversation the replies come back on. */
 export async function sendPeerMail(args: {
   params: z.infer<typeof SendParams> & { on: string }
@@ -74,10 +84,15 @@ export async function sendPeerMail(args: {
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
-    ...params,
-    to
-  })
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    {
+      ...params,
+      to
+    }
+  )
   const conversation = runtime.parts.orchestration
     .getOrchestrationDb()
     .peerMail.openHomePeerMailConversation({
@@ -103,6 +118,7 @@ export async function sendPeerMail(args: {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
+  const forgetAsk = recordAsk(id, type, conversation.conversation_id)
   if (type === 'question') {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.
@@ -129,12 +145,16 @@ export async function sendPeerMail(args: {
       item: params.item,
       attachments,
       sender: peerMailSender(runtime, caller.address),
-      ...(askers ? { askers } : {})
+      ...sendingFor
     })
     warnings.push(...held)
   } catch (error) {
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)
+    }
+    // A send that may have arrived keeps its record: its answer can still come.
+    if (appliedNothing(error)) {
+      forgetAsk()
     }
     throw error
   }

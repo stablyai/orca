@@ -1,19 +1,35 @@
+import { countCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserDataImportCategoryResults,
-  BrowserDataImportSelection
+  BrowserDataImportSelection,
+  BrowserHistoryImportCategoryResult
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
+export class ImportSourceExpiredError extends Error {}
+
+type ImportResults = Omit<BrowserDataImportCategoryResults, 'history' | 'cookies'> & {
+  cookies?: BrowserCookiesImportCategoryResult & { siteCount?: number }
+  history?: BrowserHistoryImportCategoryResult & { includesUpdates?: boolean }
+}
+
 export type RunBrowserDataImportResult = {
-  results: BrowserDataImportCategoryResults
+  results: ImportResults
   historyMergedCount: number | null
+}
+
+function withSiteCount(result: BrowserCookiesImportCategoryResult) {
+  const domains = result.summary?.domains
+  return domains && result.status !== 'error'
+    ? { ...result, siteCount: countCookieImportSites(domains) }
+    : result
 }
 
 function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | undefined {
@@ -63,33 +79,31 @@ export async function runBrowserDataImport(args: {
   profileId: string
   option: BrowserImportSourceOption
   categoriesToRun: BrowserDataImportSelection
-  existingResults: BrowserDataImportCategoryResults | null
+  existingResults: ImportResults | null
   existingHistoryMergedCount: number | null
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
   cookiesOnlyRemote: boolean
+  runId?: string
+  extensionIds?: string[]
   /** Registrable domains to import cookies for; undefined imports every site. */
   sites?: readonly string[]
 }): Promise<RunBrowserDataImportResult> {
-  const merged: BrowserDataImportCategoryResults = args.existingResults
-    ? { ...args.existingResults }
-    : {}
+  const merged: ImportResults = args.existingResults ? { ...args.existingResults } : {}
   let nextHistoryMerged = args.existingHistoryMergedCount
 
   if (args.cookiesOnlyRemote) {
     if (!args.categoriesToRun.cookies) {
       return { results: merged, historyMergedCount: nextHistoryMerged }
     }
-    const cookieRes = await useAppStore
-      .getState()
-      .importCookiesFromBrowser(
-        args.profileId,
-        args.option.browserFamily,
-        args.option.profileDirectory,
-        args.pageRoute,
-        args.sites,
-        args.option.machine
-      )
+    const cookieRes = await appStoreActions.importCookiesFromBrowser(
+      args.profileId,
+      args.option.browserFamily,
+      args.option.profileDirectory,
+      args.pageRoute,
+      args.sites,
+      args.option.machine
+    )
     if (!cookieRes.ok && cookieRes.reasonCode === 'sourceMachineChanged') {
       // A Retry would repeat the stale source, so the dialog goes back to choosing.
       throw new Error(browserCookieImportFailureText(cookieRes))
@@ -97,13 +111,13 @@ export async function runBrowserDataImport(args: {
     if (cookieRes.ok) {
       const warning = summarizeCookieWarning(cookieRes.summary)
       const failedAll = cookieRes.summary.importedCookies === 0 && warning !== undefined
-      merged.cookies = {
+      merged.cookies = withSiteCount({
         status: failedAll ? 'error' : warning ? 'warning' : 'success',
         importedCookies: cookieRes.summary.importedCookies,
         skippedCookies: cookieRes.summary.skippedCookies,
         summary: cookieRes.summary,
         ...(failedAll ? { error: warning } : warning ? { warning } : {})
-      }
+      })
     } else {
       merged.cookies = {
         status: 'error',
@@ -121,9 +135,14 @@ export async function runBrowserDataImport(args: {
     browserProfile: args.option.profileDirectory,
     ...(args.sshTargetId ? { sshTargetId: args.sshTargetId } : {}),
     categories: args.categoriesToRun,
+    runId: args.runId,
+    extensionIds: args.extensionIds,
     ...(args.sites && args.categoriesToRun.cookies ? { sites: [...args.sites] } : {})
   })
   if (!response.ok) {
+    if (response.reasonCode === 'importSourceExpired') {
+      throw new ImportSourceExpiredError(response.reason)
+    }
     throw new Error(browserCookieImportFailureText(response))
   }
 
@@ -143,23 +162,19 @@ export async function runBrowserDataImport(args: {
               reasonDetail: cookies.reasonDetail
             })
           }
-        : cookies
+        : withSiteCount(cookies)
     if (cookies.status !== 'error') {
-      useAppStore.getState().recordFeatureInteraction?.('cookie-import')
-      void useAppStore
-        .getState()
-        .fetchBrowserSessionProfiles()
-        .catch(() => {})
+      appStoreActions.recordFeatureInteraction?.('cookie-import')
+      void appStoreActions.fetchBrowserSessionProfiles().catch(() => {})
       notifyCookieRefreshSourcesChanged()
     }
   }
   if (response.categories.history) {
     const { entries, ...historySummary } = response.categories.history
-    if (entries) {
-      nextHistoryMerged = useAppStore.getState().mergeBrowserHistoryEntries(entries)
-    }
-    // Drop the raw entries array after merging into Zustand so dialog state does not retain 1,000 rows.
-    merged.history = historySummary
+    const merge = entries && appStoreActions.mergeBrowserHistoryEntries(entries)
+    nextHistoryMerged = merge?.count ?? null
+    // Keep only the summary in the dialog after merging up to 1,000 history rows.
+    merged.history = { ...historySummary, includesUpdates: merge?.includesUpdates }
   }
   if (response.categories.extensions) {
     merged.extensions = response.categories.extensions

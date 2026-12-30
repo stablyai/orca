@@ -37,6 +37,8 @@ import {
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
@@ -143,6 +145,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      const startedFor = await startedWorkIsFor(
+        runtime,
+        sessionCallerOf(orchestrationCaller)?.sessionId
+      )
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
@@ -177,7 +183,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
+        creator: startingDispatchCreator(
+          runtime,
+          params.from,
+          orchestrationCaller,
+          callerScope,
+          startedFor
+        ),
         maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth()
       })
 

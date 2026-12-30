@@ -124,6 +124,16 @@ function hasNewWorkerRequest(old: WorkerRequests, item: WorkerRequests): boolean
   )
 }
 
+export function hasNewWorkerRequests(
+  prior: readonly WorkerRequests[] = [],
+  pending: readonly WorkerRequests[] = []
+): boolean {
+  return pending.some((item) => {
+    const old = prior.find((known) => known.pane === item.pane)
+    return !old || hasNewWorkerRequest(old, item)
+  })
+}
+
 /** An approval can precede its worker pane. Learn that first prompt, then wake on a change. */
 export function reconcileWorkerRequests(
   prior: readonly WorkerRequests[] | undefined,

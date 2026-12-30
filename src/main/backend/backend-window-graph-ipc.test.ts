@@ -1,11 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  MAIN_WINDOW_KEY,
-  projectIdentityOf,
-  WINDOW_OWNERSHIP_PAYLOAD_VERSION
-} from '#shared/window-ownership/window-claims'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { lineageEdge } from '#shared/window-ownership/window-ownership.test-fixture'
 
 const mocks = vi.hoisted(() => {
   const browserWindows: {
@@ -79,6 +76,13 @@ import {
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import {
+  makeOwnershipRow,
+  restartCatalog,
+  readyWindowPorts,
+  restoreRecord,
+  wsClaim
+} from '../runtime/window-ownership/window-ownership-service.test-fixture'
 import { createBackendWindowHostRestore } from '../window/ownership/backend-window-host-restore'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -173,6 +177,8 @@ function makeFakeWindow(
   return { win, webContents, event: { sender: webContents, senderFrame: mainFrame } }
 }
 
+const idleControl = { readRuntimeControl: async () => null, callRuntimeControl: async () => null }
+
 function createHarness(initialRuntime = createRealRuntime()) {
   let runtime = initialRuntime
   let coreHost = createBackendCoreIpcHost()
@@ -180,25 +186,24 @@ function createHarness(initialRuntime = createRealRuntime()) {
     registrar: coreHost.registrar,
     runtime
   })
-  const control = {
-    callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
-      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
-        coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
-        return null
-      }
-      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
-        return coreHost.invoke(
-          BackendRuntimeControlInvokeParamsSchema.parse(params),
-          signal ?? new AbortController().signal
-        )
-      }
-      expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+  const callRuntimeControl = async (method: string, params: unknown, signal?: AbortSignal) => {
+    if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+      coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
+      return null
+    }
+    if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
       return coreHost.invoke(
-        BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+        BackendRuntimeControlInvokeParamsSchema.parse(params),
         signal ?? new AbortController().signal
       )
     }
+    expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+    return coreHost.invoke(
+      BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+      signal ?? new AbortController().signal
+    )
   }
+  const control = { callRuntimeControl, readRuntimeControl: callRuntimeControl }
   const runtimeForwarder = createBackendRuntimeForwarder(control)
   const coreForwarder = createBackendCoreIpcForwarder(control, {
     trackSender: () => {},
@@ -356,7 +361,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       timers.mockClear()
 
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
-      expect.soft(runtime.parts.host.getStatus()).toMatchObject(headless)
+      expect(runtime.parts.host.getStatus()).toMatchObject(headless)
       expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
 
       const secondary = makeFakeWindow(95, 'workspace', 'ws-secondary')
@@ -376,28 +381,100 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     }
   })
 
-  it('after a restart, holds window notifier until finishRestore so a secondary workspace command never goes to main', async () => {
+  it('keeps unlisted layouts across refused moves and honors releases during restore', async () => {
+    vi.useFakeTimers()
     const runtime = createRealRuntime()
-    runtime.parts.window.windowOwnership.setPorts({
+    const own = runtime.parts.window.windowOwnership
+    const identity = workspaceIdentityOf('local', WORKTREE_B)
+    const projectClaim = { kind: 'project', hostId: 'local', repoId: 'repo-1' } as const
+    const local = wsClaim('repo-2::/listed')
+    const localId = workspaceIdentityOf('local', local.workspaceKey)
+    const offline = { ...wsClaim('repo-3::/offline'), hostId: 'runtime:offline' } as const
+    const parent = wsClaim('repo-2::/parent')
+    const parentRow = makeOwnershipRow(parent.workspaceKey, 'repo-2')
+    const child = makeOwnershipRow('repo-2::/child', 'repo-2')
+    const childId = workspaceIdentityOf('local', child.id)
+    const rows = [makeOwnershipRow(local.workspaceKey, 'repo-2'), parentRow]
+    const lineageById = { [child.id]: lineageEdge(child, parentRow) }
+    let listed = false
+    own.setPorts({
       catalog: {
-        getMembershipInput: () => ({ rows: [] }),
-        getRestoreCatalogSnapshot: () => ({
-          registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
-          existingFolderWorkspaces: new Set()
+        ...restartCatalog(rows),
+        getMembershipInput: () => ({
+          rows,
+          lineageById,
+          isListed: (ws) => listed && ws === identity
         }),
-        hasProject: () => true,
-        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
-        getMainActiveWorkspace: () => null,
-        getMainActiveRepoId: () => null
+        waitForInitialRows: () =>
+          rows.includes(child) ? Promise.resolve() : new Promise<void>(() => {})
       }
     })
+    const core = createBackendCoreIpcHost()
+    const host = installBackendWindowHost({
+      runtime,
+      registrar: core.registrar,
+      callHost: async () => null,
+      windowRestore: {
+        owners: { [identity]: 'project', [localId]: 'mixed', [childId]: 'mixed' },
+        records: [
+          restoreRecord('project', projectClaim),
+          restoreRecord('mixed', local, parent, offline)
+        ]
+      }
+    })
+    try {
+      await host.installed
+      const subscribe = async (key: string) => {
+        await own.ready
+        const { layout } = runtime.parts
+        const { snapshot, unsubscribe } = layout.subscribeWorkspaceLayoutsForWindow(key, () => {})
+        unsubscribe()
+        return snapshot.map((entry) => entry.key)
+      }
+      const first = Promise.all([subscribe(MAIN_WINDOW_KEY), subscribe('project')])
+      await vi.advanceTimersByTimeAsync(5001)
+      const [main, project] = await first
+      expect(project).toContain(WORKTREE_B)
+      expect(main).not.toContain(WORKTREE_B)
+      expect(own.claimsSnapshot().ownerByWorkspace[identity]).toBe('project')
+      const refused = await own.release('project', projectClaim, { targetWindowKey: 'closed' })
+      expect(refused).toEqual({ ok: false, code: 'target_failed' })
+      await own.reconcileMembershipNow()
+      expect(own.ownerOf(identity)).toBe('project')
+      own.setPorts({ windows: readyWindowPorts() })
+      const released = await own.release('mixed', local, { targetWindowKey: MAIN_WINDOW_KEY })
+      expect(released.ok).toBe(true)
+      expect(own.ownerOf(localId)).toBe(MAIN_WINDOW_KEY)
+      expect(own.ownerOf(childId)).toBe('mixed')
+      rows.push(child)
+      await own.reconcileMembershipNow()
+      const moved = await own.claim(parent, 'new-window', {
+        cause: 'user',
+        sourceWindowKey: 'mixed'
+      })
+      assert(moved.ok)
+      expect(moved.windowKey).not.toBe('mixed')
+      expect(own.ownerOf(childId)).toBe(moved.windowKey)
+      expect((await own.release(moved.windowKey, parent)).ok).toBe(true)
+      expect(own.ownerOf(childId)).toBe(MAIN_WINDOW_KEY)
+      listed = true
+      await own.reconcileMembershipNow()
+      expect(own.ownerOf(identity)).toBe(MAIN_WINDOW_KEY)
+    } finally {
+      host.dispose()
+      core.dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('after a restart, holds window notifier until finishRestore so a secondary workspace command never goes to main', async () => {
+    const runtime = createRealRuntime()
+    runtime.parts.window.windowOwnership.setPorts({ catalog: restartCatalog() })
     publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
-    const runtimeForwarder = createBackendRuntimeForwarder({
-      callRuntimeControl: async () => null
-    })
+    const runtimeForwarder = createBackendRuntimeForwarder(idleControl)
     const callHost = (params: unknown) =>
       runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
     const notifyHost = async (params: unknown) => {
@@ -503,22 +580,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       // Reseed claims and settle finishRestore; the same command now goes only to the secondary window.
       await invokeWindowHost({
         call: 'restore',
-        args: {
-          records: [
-            {
-              windowKey: 'ws-secondary',
-              kind: 'workspace',
-              payload: {
-                v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-                claims: [{ kind: 'workspace', hostId: 'local', workspaceKey: WORKTREE_B }],
-                view: {
-                  activeWorkspace: { hostId: 'local', workspaceKey: WORKTREE_B },
-                  activeRepoId: null
-                }
-              }
-            }
-          ]
-        }
+        args: { records: [restoreRecord('ws-secondary', wsClaim(WORKTREE_B))] }
       })
       await invokeWindowHost({
         call: 'finishRestore',
@@ -553,6 +615,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         return req.call === 'restore' ? { restorable: [] } : null
       },
       isQuitting: () => false,
+      readOwners: () => ({}),
       clearStaleReaderIfNeeded: () => {}
     })
     try {
@@ -588,9 +651,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
-    const runtimeForwarder = createBackendRuntimeForwarder({
-      callRuntimeControl: async () => null
-    })
+    const runtimeForwarder = createBackendRuntimeForwarder(idleControl)
     const nodePort = (p: MessageChannel['port1']): BackendPort => ({
       postMessage: (m) => p.postMessage(m),
       onMessage: (fn) => (p.on('message', fn), () => p.off('message', fn)),
@@ -624,8 +685,8 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
     const control = {
-      callRuntimeControl: (method: string, params: unknown, signal?: AbortSignal) =>
-        mainRpc.call(method, params, signal)
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
+      callRuntimeControl: mainRpc.call.bind(mainRpc)
     }
     const callHost = (params: unknown) =>
       backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)

@@ -6,6 +6,7 @@ export type DecoratedDiffComment = DiffComment & {
   /** ISO date; the card shows how long ago it was. */
   postedAt?: string
   url?: string
+  bodyImageUrls?: Record<string, string>
   canDelete?: boolean
   canEdit?: boolean
 }
