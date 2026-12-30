@@ -13,17 +13,17 @@ import {
 import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
-import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
-import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   resolvePaneHeaderTitle,
   type PaneHeaderTitleResult
-} from '../../../../../shared/agent-status/presentation/pane-header-title'
-import { generatedTitleReplacesExisting } from '../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/agent-status/presentation/pane-header-title'
+import { generatedTitleReplacesExisting } from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Title inputs every pane of one tab shares; read once per tab, not once per pane. */

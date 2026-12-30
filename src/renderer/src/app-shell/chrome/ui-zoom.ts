@@ -1,7 +1,7 @@
 import {
   setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
-} from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+} from '#shared/app-lifecycle/windows/ui-zoom-level'
 import { syncRootCssNumber } from '../appearance/root-css-number'
 import { isPairedWebClientWindow } from './desktop-window-chrome'
 
