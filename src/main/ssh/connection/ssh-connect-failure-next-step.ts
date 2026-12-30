@@ -13,7 +13,6 @@ type FailureKind =
   | 'timeout'
   | 'proxy-command-missing'
   | 'proxy-closed'
-  | 'closed-early'
 
 const NEXT_STEPS: Record<FailureKind, string> = {
   'host-key':
@@ -30,18 +29,13 @@ const NEXT_STEPS: Record<FailureKind, string> = {
   'proxy-command-missing':
     'A command this host’s ProxyCommand or jump host needs wasn’t found. Check that it is installed and on the PATH where it runs (this computer or the jump host), then connect again.',
   'proxy-closed':
-    'The connection through this host’s ProxyCommand or jump host closed before sign-in finished. Check that the proxy or jump host is working and can reach this host, then connect again.',
-  'closed-early':
-    'The connection was accepted but closed before sign-in finished. Check the port, any proxy or jump host, and whether the host limits or blocks connections from this computer, then connect again.'
+    'The connection through this host’s ProxyCommand or jump host closed before sign-in finished. Check that the proxy or jump host is working and can reach this host, then connect again.'
 }
 
 // A proxied peer has no address, hence UNKNOWN; negotiation and signature failures name it too, so match only closes.
 const PROXY_CLOSED = /\bConnection (?:closed|reset) by UNKNOWN port 65535\b/
 // Windows OpenSSH's own report that a ProxyCommand didn't start; "ssh_askpass: posix_spawnp:" is not about a proxy.
 const PROXY_SPAWN_FAILED = /(?:^|stderr: )posix_spawnp: No such file or directory/m
-// A bare "Connection closed by … port 22" is left out: it can also follow a refused sign-in.
-const CLOSED_EARLY =
-  /connection lost before handshake|econnreset|\b(?:kex|ssh)_exchange_identification: (?:read: )?connection (?:closed|reset)/
 const SHELL_COMMAND_MISSING =
   /\bexec: [^:\n]+: not found|command not found|is not recognized as an internal or external command/
 
@@ -87,9 +81,6 @@ function classify(error: Error): FailureKind | null {
   }
   if (proxyClosed) {
     return 'proxy-closed'
-  }
-  if (CLOSED_EARLY.test(text)) {
-    return 'closed-early'
   }
   return null
 }
