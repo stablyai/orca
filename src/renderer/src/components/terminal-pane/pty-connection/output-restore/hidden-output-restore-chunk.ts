@@ -109,18 +109,20 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       return
     }
     const openEscape = writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
+    const { isPushed, tail } = session.shownImageEscape
     if (
       startSeq + coveredLength === snapshotSeq &&
-      session.shownImageEscape.isPushed &&
-      session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
+      isPushed &&
+      // An image tells only the last escape, which can be the first half of a string's end.
+      (session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq) || tail === '\x1b')
     ) {
       const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
       const cut = sent === null ? null : cutSentOutput(chunk, sent, rawLength - coveredLength)
       // The app takes the rest of a status report out of the output, unless this block still has the start in it.
       const statusTail = sent === chunk.data ? cut?.statusTail : ''
       const escapeTail = cut?.escapeTail || (cut?.statusTail ? statusTail : openEscape)
-      if (escapeTail) {
-        session.writePtyOutputToXterm(escapeTail, true)
+      if (escapeTail && escapeTail !== tail) {
+        session.writePtyOutputToXterm(`${tail && '\x18'}${escapeTail}`, true)
       }
     }
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
