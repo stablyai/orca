@@ -377,7 +377,7 @@ describe('account_sign_in_result telemetry', () => {
     }
   )
 
-  it('cancels early Codex Add while queued and allows retry', async () => {
+  it('cancels early Codex Add, and quit does not wait for a retry already written', async () => {
     appRoot.dir = makeRoot()
     vi.stubEnv('HOME', appRoot.dir)
     vi.stubEnv('USERPROFILE', appRoot.dir)
@@ -393,12 +393,43 @@ describe('account_sign_in_result telemetry', () => {
     const codex = makeCodexService(makeStore(true))
     const first = codex.addAccount({ copyLink: true })
     const accepted = codex.cancelPendingLogin()
-    const retry = codex.addAccount({ copyLink: true })
+    const settled: string[] = []
+    codex.onPendingLoginUrlChanged(() => {
+      void codex.stopSignIn().then(() => settled.push('quit'))
+    })
+    const retry = codex.addAccount({ copyLink: true }).finally(() => settled.push('retry'))
     const results = await Promise.allSettled([first, retry])
+    expect(settled[0]).toBe('quit')
     expect(accepted).toBe(true)
     expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
     expect(homes).toHaveLength(1)
     expect(signInEvents().map((e) => e.properties.result)).toEqual(['cancelled', 'ok'])
+  })
+
+  it('waits at quit until a cancelled login has ended, but not for setup', async () => {
+    const gate = () => Promise.withResolvers<void>()
+    const [setup, started, aborted, ended] = [gate(), gate(), gate(), gate()]
+    const runLogin: ConstructorParameters<typeof ClaudeAccountService>[3] = async (...args) => {
+      args[3]?.signal?.addEventListener('abort', () => aborted.resolve())
+      started.resolve()
+      await ended.promise
+      throw new Error('Claude sign-in was cancelled.')
+    }
+    const claude = makeClaudeService(makeStore(true), makeRoot(), runLogin, () => setup.promise)
+    const preparing = claude.addAccount()
+    await claude.stopSignIn()
+    setup.resolve()
+    await expect(preparing).rejects.toThrow('cancelled')
+    const running = claude.addAccount()
+    await started.promise
+    // The second call finds the cancel already accepted, as after a person's own Cancel.
+    const stopping = Promise.race([claude.stopSignIn(), claude.stopSignIn()]).then(() => 'stopped')
+    await aborted.promise
+    const pending = new Promise((resolve) => setImmediate(resolve, 'pending'))
+    expect(await Promise.race([stopping, pending])).toBe('pending')
+    ended.resolve()
+    expect(await stopping).toBe('stopped')
+    await expect(running).rejects.toThrow('cancelled')
   })
 
   it('drives ClaudeAccountService and HostAccountSignInFlows through all outcomes once each', async () => {

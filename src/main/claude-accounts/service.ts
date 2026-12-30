@@ -58,6 +58,7 @@ export class ClaudeAccountService {
     () => this.store.getSettings().claudeManagedAccounts
   )
   private readonly supersedePendingLogin = this.signIn.supersede
+  readonly stopSignIn = this.signIn.stop
   private readonly selection: ClaudeAccountSelection
   private readonly registration: ClaudeAccountRegistration
 

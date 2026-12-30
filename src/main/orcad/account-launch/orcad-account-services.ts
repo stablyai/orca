@@ -29,6 +29,7 @@ type StructuredLaunchInput = Parameters<
 >[0]
 
 type OrcadAccountServices = {
+  stopSignIns: () => Promise<void>
   codexRuntimeHome: CodexRuntimeAuthSync
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
@@ -78,8 +79,12 @@ export function createOrcadAccountServices(args: {
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
+  const stopSignIns = async () => {
+    await Promise.all([services.claudeAccounts.stopSignIn(), services.codexAccounts.stopSignIn()])
+  }
   args.registerCleanup(() => {
     services.rateLimits.stop()
+    void stopSignIns()
     args.setClaudeStatusLineListener(null)
   })
   const { codexRuntimeHome } = services
@@ -101,6 +106,7 @@ export function createOrcadAccountServices(args: {
         ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
   return {
+    stopSignIns,
     codexRuntimeHome,
     prepareCodexHome,
     prepareClaudeAuth,

@@ -66,6 +66,7 @@ export function createSignInTracker(
   accounts: () => readonly AccountRow[]
 ) {
   const live = new Set<(replaced: boolean) => boolean>()
+  const ending = new Set<Promise<void>>()
   function cancel(replaced = false): boolean {
     let accepted = false
     for (const stop of live) {
@@ -81,17 +82,26 @@ export function createSignInTracker(
       )
     }
   }
+  /** Ends live sign-ins. Waits only for logins whose cancel was accepted, until their processes end. */
+  async function stop(): Promise<void> {
+    cancel()
+    await Promise.all(ending)
+  }
   function begin() {
     supersede(true)
+    const loginEnded = Promise.withResolvers<void>()
     let cancelled = false
     let replaced = false
-    let stop: (() => boolean) | null | undefined
+    let stopLogin: (() => boolean) | null | undefined
     function cancelAttempt(byReplacement = false): boolean {
-      if (cancelled || stop === null || stop?.() === false) {
+      if (cancelled || stopLogin === null || stopLogin?.() === false) {
         return false
       }
       cancelled = true
       replaced = byReplacement
+      if (stopLogin) {
+        ending.add(loginEnded.promise)
+      }
       return true
     }
     live.add(cancelAttempt)
@@ -101,7 +111,11 @@ export function createSignInTracker(
       }
     }
     function setCancel(fn: (() => boolean) | null) {
-      stop = fn
+      stopLogin = fn
+      if (!fn) {
+        loginEnded.resolve()
+        ending.delete(loginEnded.promise)
+      }
     }
     async function watch<T>(
       way: Props['way'],
@@ -127,7 +141,7 @@ export function createSignInTracker(
     const end = () => void live.delete(cancelAttempt)
     return { check, setCancel, watch, end, cancel: () => cancelAttempt() }
   }
-  return { begin, cancel, supersede }
+  return { begin, cancel, supersede, stop }
 }
 
 export type PendingSignIn = ReturnType<ReturnType<typeof createSignInTracker>['begin']>

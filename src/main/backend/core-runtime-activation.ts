@@ -113,6 +113,9 @@ export async function activateBackendRuntime(
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
+  // Registered before the final save, so it waits after it; the account cleanup already began the stop.
+  let stopSignIns: (() => Promise<void>) | undefined
+  registerCleanup(() => stopSignIns?.())
   registerCleanup(profileShutdown.finalize)
   registerCleanup(async () => {
     // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
@@ -223,6 +226,7 @@ export async function activateBackendRuntime(
     registerCleanup,
     clientCodexHomes: codexAccountHomes
   })
+  stopSignIns = accountLaunch?.stopSignIns
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =

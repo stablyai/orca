@@ -107,10 +107,12 @@ export async function registerCoreHandlers(
       onQuit: lifecycleOptions.onQuit,
       // Restart/profile switching closes these through will-quit; this callback covers relaunch exit.
       onBeforeRelaunchExit: async () => {
-        // Settle both first: a failed dismissal close must not cut the cookie save short.
+        // Settle all first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          flushStartedBrowserSessionCookiesBeforeExit()
+          flushStartedBrowserSessionCookiesBeforeExit(),
+          claudeAccounts.stopSignIn(),
+          codexAccounts.stopSignIn()
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason
