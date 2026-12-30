@@ -60,7 +60,7 @@ function groupItemsState(
   waitingForHost: boolean
 ) {
   if (
-    read.allRead &&
+    (read.allRead || !online) &&
     (read.asks.length > 0 ||
       read.closedTotal > 0 ||
       BOT_ITEM_GROUP_IDS.some((id) => shown[id].length > 0))
