@@ -20,3 +20,7 @@ export function nativeChatImageLabelCopy(t: Translate = translate): NativeChatIm
 export function nativeChatImageLabel(block: NativeChatImageRefBlock): string {
   return sharedNativeChatImageLabel(block, nativeChatImageLabelCopy())
 }
+
+export function nativeChatImageNumberLabel(number: number, t: Translate = translate): string {
+  return t('components.native-chat.composer.imageNumber', 'Image #{{number}}', { number })
+}

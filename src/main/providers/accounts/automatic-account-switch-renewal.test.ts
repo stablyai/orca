@@ -490,6 +490,29 @@ describe('provider-dated marks after an early reset', () => {
   })
 })
 
+// a is the limited account, where the usage comes back; c is one more that works.
+it.each(['c', 'a'])('goes on to %s when a Claude account has no plan', async (last) => {
+  const t = await start('claude', last === 'c' ? ['a', 'b', 'c'] : ['a', 'b'], 'a', {})
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  t.enable()
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(1))
+  await t.acceptLast(SESSION)
+  t.setClock(NOW + 5000)
+  await t.stop(SESSION, 'no-plan', NOW + 4000, false, 'second', true)
+  await t.sweep()
+  await eventually(() => expect(t.moves).toEqual(['b', last]))
+  if (last === 'a') {
+    await t.sweep()
+    expect(t.sends()).toBe(1)
+    t.setClock(NOW + 3 * HOUR + 150_000)
+    await t.sweep()
+  }
+  await eventually(() => expect(t.sends()).toBe(2))
+  expect(t.settings().claudeManagedAccounts[1]).not.toHaveProperty('signedOutAt')
+  expect(t.marks()).toMatchObject({ 'v1:m:b:all': NOW + 4000 + DAY })
+})
+
 it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count, unnamed) => {
   const batch = scenario === 'fresh chat joins'
   const hand = scenario === 'person picked'
