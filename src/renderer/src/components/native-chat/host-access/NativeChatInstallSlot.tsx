@@ -77,6 +77,8 @@ export function useNativeChatInstallSlot(
   agent: string
   agentLabel: string
   slot: NativeChatInstallSlotState
+  /** The host has the agent, so an older failure row's Install has done its work. */
+  agentFound: boolean
   signIn: NativeChatSignInStripState | null
   sendBlockedReason: string | null
   unavailableHint: string | undefined
@@ -88,7 +90,7 @@ export function useNativeChatInstallSlot(
   const installAgent = harnessSwitch?.pendingSwitch?.agent ?? props.agent
   const agentLabel = structuredAgentLabel(installAgent)
   const observation = useManagedRuntimeInstall(props.target, installAgent, props.isVisible)
-  const terminalInstall = useNativeChatTerminalInstall({
+  const { agentFound, install: terminalInstall } = useNativeChatTerminalInstall({
     target: props.target,
     agent: installAgent,
     agentLabel,
@@ -121,6 +123,11 @@ export function useNativeChatInstallSlot(
     agent: installAgent,
     agentLabel,
     slot,
+    agentFound:
+      agentFound ||
+      (observation.kind === 'active' &&
+        observation.snapshot.kind === 'known' &&
+        observation.snapshot.state.source !== null),
     signIn,
     sendBlockedReason: unavailableHint ?? installSlotSendBlockedReason(slot, agentLabel, t),
     unavailableHint:
