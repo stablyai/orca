@@ -65,7 +65,7 @@ export class LarkApiError extends Error {
 
   /** Sending it again won't help. */
   get lasting(): boolean {
-    return !isLarkTransientError(this)
+    return !isLarkTransientError(this) && !isLarkTokenExpiredError(this)
   }
 }
 

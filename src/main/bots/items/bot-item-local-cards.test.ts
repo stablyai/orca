@@ -455,13 +455,17 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
       new LarkApiError({ httpStatus, code, apiMessage: 'refused', path: '/' })
     const telegram = (description: string) =>
       new TelegramApiError({ method: 'editMessageText', httpStatus: 400, description })
+    const larkIds: string[] = []
     const put = async (error: Error, shown: BotItemChatCard) => {
       const refuse = async () => {
         throw error
       }
       const larkClient = {
         patchCardMessage: refuse,
-        sendMessage: async () => ({ messageId: 'new' })
+        sendMessage: async ({ uuid }: { uuid: string }) => {
+          larkIds.push(uuid)
+          return { messageId: 'new' }
+        }
       }
       const telegramClient = {
         editMessageText: refuse,
@@ -487,8 +491,12 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
           )
       /* oxlint-enable typescript/consistent-type-assertions */
     }
-    expect([lark(1, 503).lasting, lark(230027, 400).lasting]).toEqual([false, true])
+    const lasting = [lark(1, 503), lark(99991663, 400), lark(230027, 400)].map((e) => e.lasting)
+    expect(lasting).toEqual([false, false, true])
+    // Tried again as when Lark's answer was lost: one id, so Lark shows one card.
     expect(await put(lark(230031, 400), card)).toBe('new')
+    expect(await put(lark(230031, 400), card)).toBe('new')
+    expect(larkIds).toEqual(['k:old', 'k:old'])
     expect(await put(lark(230031, 400), closed)).toBe('old')
     await expect(put(lark(1, 503), card)).rejects.toThrow('refused')
     await expect(put(lark(230027, 400), closed)).rejects.toThrow('refused')

@@ -196,11 +196,11 @@ export async function putLarkItemCard(
       }
     }
   }
-  // The key fits Lark's 50-character limit, so a retry within the hour posts nothing twice. A card
-  // posted anew leaves it out: Lark would take it for the first one.
+  // Lark posts nothing twice within the hour under one id. A card posted anew has its own, or Lark
+  // would take it for the first one.
   const sent = await deliverLarkMessage(client, target, 'interactive', card, {
     replyInThreadDisabled,
-    ...(ref ? {} : { uuid: key })
+    uuid: ref ? `${key}:${ref}` : key
   })
   return sent.messageId
 }

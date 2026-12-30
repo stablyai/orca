@@ -37,8 +37,9 @@ export class BotItemSlackIntentQueue {
   }
 
   dirty = (limit = 100) => (this.hasTable() ? readDirtySlackIntents(this.db, limit) : [])
+  /** Nothing while read-only: what is sent couldn't be noted, so it would be sent again and again. */
   dirtyPage = (accountId: string, hostId: string, afterUid = '', afterCycle = 0, limit = 100) =>
-    this.hasTable()
+    !this.readOnly && this.hasTable()
       ? readDirtySlackIntentsPage(this.db, accountId, hostId, afterUid, afterCycle, limit)
       : []
   open = (limit = 200, afterUid = '', afterCycle = 0) =>
