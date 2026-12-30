@@ -52,6 +52,7 @@ export function MobileHomeFab(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={props.accessibilityLabel}
+          tabIndex={props.visible ? 0 : -1}
           onPress={props.onPress}
           hitSlop={6}
         >

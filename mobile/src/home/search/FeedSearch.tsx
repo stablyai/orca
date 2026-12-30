@@ -1,12 +1,13 @@
 import { Plus } from 'lucide-react-native'
 import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
-import { Keyboard, StyleSheet, View } from 'react-native'
+import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { MotionView } from '../../components/motion/css-transition'
+import { REDUCED_MOTION_FADE_MS } from '../../components/motion/sheet-motion-values'
 import { useFadePresence } from '../../components/motion/use-fade-presence'
 import { asTopLevel, everyRow, hostAgents } from '../../agents/agent-list-rows'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
@@ -179,7 +180,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   return (
     <>
       <View style={styles.fill}>
-        <View style={styles.fill} aria-hidden={open}>
+        <View style={[styles.fill, open && COVERED]} aria-hidden={open}>
           {props.children}
         </View>
         {panel}
@@ -191,3 +192,15 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } })
+
+// On the page, Tab would still reach a covered Feed. It hides once the results have faded in, and is back at once.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes these CSS strings through; guarded by Platform.OS === 'web'.
+const COVERED = (
+  Platform.OS === 'web'
+    ? {
+        visibility: 'hidden',
+        transitionProperty: 'visibility',
+        transitionDuration: `${REDUCED_MOTION_FADE_MS}ms`
+      }
+    : null
+) as ViewStyle | null
