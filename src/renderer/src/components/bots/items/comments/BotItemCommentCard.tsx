@@ -3,8 +3,8 @@
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
 // Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
-// An answered question folds to the question and a preview of who answered it. The original reply
-// keeps its own card in chronological order.
+// A folded single question previews who replied and what they chose, while
+// the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
