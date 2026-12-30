@@ -74,7 +74,7 @@ export function AgentSurfaceModeRow({
   )
 }
 
-export function AgentStepNotice({
+function AgentStepNotice({
   tone = 'neutral',
   children,
   actionLabel,

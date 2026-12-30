@@ -178,6 +178,8 @@ const baseBunArgs = [
   `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
   '--define',
   `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
+  '--define',
+  '__ORCA_ORCAD_STANDALONE__=true',
   // Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
   ...Object.entries(ORCAD_PRODUCTION_DEFINES).flatMap(([name, value]) => [
     '--define',
@@ -197,7 +199,7 @@ const baseBunArgs = [
   ...bunExternalModules.flatMap((mod) => ['--external', mod])
 ]
 if (aotOrderConfig.recordOrder) {
-  recordOrcadAotOrderProfile({
+  await recordOrcadAotOrderProfile({
     bunExecutable,
     root: ROOT,
     baseBunArgs,

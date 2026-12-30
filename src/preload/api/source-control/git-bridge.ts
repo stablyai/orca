@@ -6,7 +6,7 @@ import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
-import { ipcRenderer } from 'electron'
+import { coreIpc as ipcRenderer } from '../core-ipc'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult

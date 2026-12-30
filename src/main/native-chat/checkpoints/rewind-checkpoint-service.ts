@@ -1,7 +1,7 @@
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
+import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import {
   BASELINE_CAPTURE_BUDGET_MS,
   checkpointScopeRefPrefix,

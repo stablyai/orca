@@ -15,11 +15,12 @@ import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
+import { useGitHubReplyBox } from '@/components/github/use-unsent-github-text'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MentionOption } from '../page-types'
 import { loadPRFileContents } from '../cache/file-content'
 import { CommentReplyForm } from '../comments/reply-form'
@@ -41,6 +42,7 @@ export function ConversationCommentCard({
   mentionOptions,
   resolvedReplyingTo,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   comment: PRComment
@@ -58,9 +60,12 @@ export function ConversationCommentCard({
   mentionOptions: MentionOption[]
   resolvedReplyingTo: number | null
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
+  const replying = resolvedReplyingTo === comment.id
+  const replyBox = useGitHubReplyBox(comment.id, replying, onToggleReply)
   return (
     <div
       className={cn(
@@ -109,7 +114,7 @@ export function ConversationCommentCard({
                 variant="ghost"
                 size="icon-xs"
                 className="size-7"
-                onClick={() => onToggleReply(comment.id)}
+                onClick={replyBox.pressReply}
                 aria-label={t('auto.components.PullRequestPage.d6c6679de7', 'Reply to comment')}
               >
                 <MessageSquarePlus className="size-3.5" />
@@ -165,9 +170,11 @@ export function ConversationCommentCard({
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        {resolvedReplyingTo === comment.id && (
+        {replyBox.open && (
           <CommentReplyForm
             commentId={comment.id}
+            autoFocus={replying}
+            focusRef={replyBox.focusRef}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: repoPath ?? '',
               repoId,
@@ -184,7 +191,7 @@ export function ConversationCommentCard({
                   })
             }
             mentionOptions={mentionOptions}
-            onCancel={() => onToggleReply(comment.id)}
+            onCancel={() => onCancelReply(comment.id)}
             onSubmit={(replyBody) => onSubmitReply(comment, replyBody)}
           />
         )}

@@ -27,8 +27,7 @@ import type {
   TerminalDocumentDisposable,
   TerminalDocumentTerminal,
   TerminalDocumentTheme,
-  TerminalDocumentWebglAddon,
-  TerminalInitialOscLink
+  TerminalDocumentWebglAddon
 } from './document-terminal-shape'
 import type { TerminalMouseGesture } from './surface-input/mouse-click-drag'
 import type { TerminalTouchState } from './surface-input/surface-touch-gestures'
@@ -37,7 +36,9 @@ import type { TerminalDocumentThemeMessage } from './engine/terminal-theme'
 
 // Keep cross-module mutable state per document; module-private state stays local to its factory-emitted module.
 
-export type TerminalDocumentState = {
+export type ReplayScrollbackChange = { offset: number; rows: number }
+
+type TerminalDocumentState = {
   term: TerminalDocumentTerminal | null
   // Pan is measured in viewport pixels.
   panX: number
@@ -56,8 +57,6 @@ export type TerminalDocumentState = {
   // The desktop's Scrollback Rows and Word Separator settings, as the host reported them.
   scrollbackRows: number
   wordSeparator: string
-  initialOscLinks: TerminalInitialOscLink[]
-  initialOscLinkRowOffset: number
   lastEmittedModes: TerminalDocumentModes
   everReady: boolean
   // Encoding is proven by 1006/1016, RIS or live tracking enable, never guessed from replay.
@@ -88,7 +87,14 @@ export type TerminalDocumentState = {
   writeQueue: TerminalWriteQueueEntry[]
   writeQueueHead: number
   writesDraining: boolean
+  linkReplay?: {
+    pending: Set<() => void>
+    submitted: number
+    limits: ReplayScrollbackChange[]
+  }
   afterDrainCallbacks: (() => void)[]
+  // The latest init's, called once its screen is the one drawn.
+  onInitShown?: () => void
   ready: boolean
   smoothScrollOffsetY: number
   pendingNormalScrollDeltaY: number
@@ -100,7 +106,6 @@ export type TerminalDocumentState = {
   edgeScrollDir: number
   edgeScrollClientX: number
   edgeScrollClientY: number
-  initialOscLinkEvictionReady: boolean
   selectionOverlay: HTMLElement | null
   handleStart: HTMLElement | null
   handleEnd: HTMLElement | null
@@ -134,6 +139,8 @@ export type TerminalDocumentState = {
   fitRetryToken: number
   hostFrame: { width: number; height: number } | null
   fitPending: string | null
+  // Runs while resized text waits, at full size, for the host's new grid.
+  resizeHoldTimer: ReturnType<typeof setTimeout> | null
   mouseGesture: TerminalMouseGesture | null
   touchDispatch: TerminalTouchDispatch
   touchGesture: TerminalTouchState
@@ -151,9 +158,9 @@ export type TerminalDocumentSelection = {
   appliedColumns?: { start: number; end: number }
 }
 
-export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
+type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean
@@ -166,7 +173,7 @@ export type TerminalDocumentModes = {
   modifyOtherKeys: number
 }
 
-export type TerminalWriteQueueEntry = string | (() => void) | undefined
+type TerminalWriteQueueEntry = string | (() => void) | undefined
 
 // Each document needs fresh state so remounts cannot inherit prior terminal state.
 
@@ -186,8 +193,6 @@ function createTerminalDocumentState(): TerminalDocumentState {
     terminalMinimumContrastRatio: 3,
     scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
     wordSeparator: TERMINAL_DEFAULT_WORD_SEPARATOR,
-    initialOscLinks: [],
-    initialOscLinkRowOffset: 0,
     lastEmittedModes: {
       bracketedPasteMode: false,
       altScreen: false,
@@ -233,7 +238,6 @@ function createTerminalDocumentState(): TerminalDocumentState {
     edgeScrollDir: 0,
     edgeScrollClientX: 0,
     edgeScrollClientY: 0,
-    initialOscLinkEvictionReady: false,
     selectionOverlay: null,
     handleStart: null,
     handleEnd: null,
@@ -267,6 +271,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     fitRetryToken: 0,
     hostFrame: null,
     fitPending: null,
+    resizeHoldTimer: null,
     mouseGesture: null,
     touchDispatch: {
       mode: 'idle',

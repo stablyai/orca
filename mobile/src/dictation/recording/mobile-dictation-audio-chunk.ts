@@ -54,9 +54,20 @@ export class MobileDictationTranscriptSoFar {
     this.onNote(text)
   }
 
+  replayAs(dictationId: string): void {
+    if (this.kept) {
+      // The new host session starts its transcript revisions over.
+      this.kept = { dictationId, text: this.kept.text, revision: Number.NEGATIVE_INFINITY }
+    }
+  }
+
+  clear(): void {
+    this.kept = null
+  }
+
   take(dictationId: string): string {
     const kept = this.kept
-    this.kept = null
+    this.clear()
     return kept?.dictationId === dictationId ? kept.text : ''
   }
 }
@@ -136,7 +147,7 @@ export function useMobileDictationAudioChunks(capture: DictationCapture, run: Mo
   }, [capture, run])
 }
 
-export function subscribeMobileDictationAudioChunks(
+function subscribeMobileDictationAudioChunks(
   capture: Pick<DictationCapture, 'onChunk'>,
   source: {
     getClient: () => RpcClient | null
@@ -202,7 +213,7 @@ export function subscribeMobileDictationAudioChunks(
 }
 
 // Each chunk RPC holds one of the page bridge's desktop request slots until it settles, through a reconnect too; audio captured while all are busy rides in the next request.
-export const MOBILE_DICTATION_MAX_CHUNK_SENDS_IN_FLIGHT = 4
+const MOBILE_DICTATION_MAX_CHUNK_SENDS_IN_FLIGHT = 4
 
 export function enqueueMobileDictationAudioChunk(
   client: RpcClient,

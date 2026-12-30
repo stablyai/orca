@@ -175,7 +175,7 @@ export function useHostWorktreeCatalog(args: {
     setOptimisticActiveWorktreeIdentity((pending) =>
       clearConfirmedActiveWorktreeIdentity(pending, confirmed)
     )
-    // Clear optimistic sleep overrides once the server confirms inactive (liveTerminalCount === 0).
+    // Clear optimistic sleep overrides once the server confirms inactive (no terminal or activity).
     setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed, false))
     // Sync server pins only without the feed; feed-built lists keep no local pin cache.
     if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {

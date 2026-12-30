@@ -1,12 +1,12 @@
-import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import {
   selectHostModelCatalogSnapshot,
   withHostModelCatalogAnswer,
   type HostModelCatalogLaunch,
   type HostModelCatalogSnapshot
-} from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+} from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { createListenerSet } from '#shared/collections/listener-set'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
 
@@ -19,12 +19,12 @@ const hostWideGenerations = new Map<string, number>()
 const agentGenerations = new Map<string, number>()
 const hostWideRefreshGenerations = new Map<string, number>()
 const agentRefreshGenerations = new Map<string, number>()
-export type HostModelCatalogForgetOptions = {
+type HostModelCatalogForgetOptions = {
   invalidateMenus?: boolean
   refreshChats?: boolean
   evictHost?: boolean
 }
-export type HostModelCatalogForgottenListener = (
+type HostModelCatalogForgottenListener = (
   hostKey: string,
   agents?: readonly string[],
   options?: HostModelCatalogForgetOptions

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import {
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
   type PressableProps,
@@ -19,6 +20,9 @@ import {
   ListTree,
   type LucideIcon
 } from 'lucide-react-native'
+import { MotionView } from '../../../components/motion/css-transition'
+import { MOTION_ROLES } from '../../../components/motion/motion-roles'
+import { useFadePresence } from '../../../components/motion/use-fade-presence'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -53,7 +57,13 @@ import {
   sendTerminalHistoryText,
   type TerminalHistorySendController
 } from './send-terminal-history-text'
-import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
+import { KeyReach } from './KeyReach'
+import {
+  TOOLBAR_HEIGHT,
+  TOOLBAR_KEY_REACH,
+  TOOLBAR_LEADING_OFFSET,
+  terminalToolbarStylesSheet
+} from './terminal-toolbar-styles'
 import { agentKeysWidth, toolbarFillKeyIds, toolbarItemsWidth } from './terminal-toolbar-fill-keys'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
@@ -156,7 +166,9 @@ export function MobileTerminalToolbar({
   }, [])
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys()))
-  const padShown = padOpen && items.some((item) => item.id === 'dpad')
+  // The open Shortcuts panel takes the pad's place, and gives it back.
+  const padShown = padOpen && !shortcutsOpen && items.some((item) => item.id === 'dpad')
+  const pad = useFadePresence(padShown, MOTION_ROLES.menuOpen.fromScale)
   // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
   // the agent's keys are always in Shortcuts.
   const room = viewportWidth - toolbarItemsWidth(items, customById)
@@ -197,7 +209,12 @@ export function MobileTerminalToolbar({
       history: t('session.terminalToolbar.history', 'History')
     }
     const run: Record<TerminalToolbarActionId, () => void> = {
-      dpad: () => setPadOpen((value) => !value),
+      dpad: () => {
+        setPadOpen(!padShown)
+        if (shortcutsOpen) {
+          onShortcuts()
+        }
+      },
       shortcuts: onShortcuts,
       paste: () => void handlePaste(),
       history: () => setHistoryOpen(true)
@@ -223,6 +240,7 @@ export function MobileTerminalToolbar({
         accessibilityLabel={labels[id]}
         aria-expanded={id === 'dpad' || id === 'shortcuts' ? open : undefined}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         {icon(ACTION_ICONS[id])}
       </Pressable>
     )
@@ -266,6 +284,7 @@ export function MobileTerminalToolbar({
           'Double tap to lock. Long press for shortcuts.'
         )}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         {label(MODIFIER_LABELS[id], armed)}
         {latch === 'locked' ? <View style={styles.lockBar} /> : null}
       </Pressable>
@@ -286,6 +305,7 @@ export function MobileTerminalToolbar({
         accessibilityRole="button"
         accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         {KeyIcon ? icon(KeyIcon) : label(key.label)}
       </Pressable>
     )
@@ -317,6 +337,7 @@ export function MobileTerminalToolbar({
           label: key.label
         })}
       >
+        <KeyReach {...TOOLBAR_KEY_REACH} />
         <Text style={[styles.itemText, styles.customItemText]} numberOfLines={1}>
           {key.label}
         </Text>
@@ -347,15 +368,28 @@ export function MobileTerminalToolbar({
 
   return (
     <View>
-      {padShown && padAnchor !== null ? (
-        <MobileTerminalDirectionPad
-          placement={placement}
-          anchorCenter={padAnchor}
-          width={width}
-          maxBottom={maxPadBottom}
-          pressProps={pressProps}
-          onPlacementChange={persistPlacement}
-        />
+      {pad.mounted && padAnchor !== null ? (
+        <MotionView
+          ref={pad.motion.ref}
+          pointerEvents={padShown ? 'box-none' : 'none'}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.padLayer,
+            pad.motion.style,
+            { transformOrigin: [padAnchor, TOOLBAR_HEIGHT / 2, 0] }
+          ]}
+        >
+          <MobileTerminalDirectionPad
+            placement={placement}
+            anchorCenter={padAnchor}
+            width={width}
+            maxBottom={maxPadBottom}
+            pressProps={(key) =>
+              padShown ? pressProps(key) : { ...pressProps(key), disabled: true }
+            }
+            onPlacementChange={persistPlacement}
+          />
+        </MotionView>
       ) : null}
       <View ref={keepsKeyboard} style={styles.pill} {...touch.rowTouchHandlers}>
         <View style={styles.items}>
@@ -381,6 +415,7 @@ export function MobileTerminalToolbar({
                   disabled={!canSend}
                   groupStyle={styles.smartGroup}
                   keyStyle={styles.smartKey}
+                  reach={TOOLBAR_KEY_REACH}
                   onPressIn={(key) => touch.arm(`smart:${key.id}`)}
                   onPress={(key, event) =>
                     touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))

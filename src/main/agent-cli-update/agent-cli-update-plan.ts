@@ -1,11 +1,8 @@
 // Composes the update plan for the CLI this host found, including an install it cannot replace.
 
-import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import {
-  compareAppVersions,
-  parseCliVersion
-} from '../../shared/app-lifecycle/identity/app-version'
-import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { compareAppVersions, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
+import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import {
   latestAgentCliRelease,

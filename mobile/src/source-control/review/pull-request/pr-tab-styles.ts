@@ -28,10 +28,13 @@ export const prTabStylesSheet = themedStyleSheet((colors) => ({
   meta: { ...type.meta, color: colors.textSecondary, flexShrink: 1 },
   title: { ...type.detailTitle, color: colors.textPrimary },
   refs: { ...type.rowSubtitle, color: colors.textSecondary },
+  refsLoading: { height: type.rowSubtitle.lineHeight },
   changesValue: { ...type.rowValue, fontVariant: ['tabular-nums'] },
   additions: { color: colors.gitDecorationAdded },
   deletions: { color: colors.gitDecorationDeleted },
   descriptionHeader: {
+    // Over the text under it, which Edit's tap area reaches into.
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -39,6 +42,14 @@ export const prTabStylesSheet = themedStyleSheet((colors) => ({
   },
   sectionLabel: { ...type.sectionHeader, color: colors.textSecondary },
   textAction: { ...type.buttonCompact, color: colors.textPrimary },
+  // 44 pt to tap, without moving its word or the text under it.
+  descriptionEdit: {
+    minWidth: 44,
+    height: 44,
+    marginVertical: (type.buttonCompact.lineHeight - 44) / 2,
+    alignItems: 'flex-end',
+    justifyContent: 'center'
+  },
   descriptionMuted: { ...type.body, color: colors.textMuted },
   showMore: { ...type.button, color: colors.textPrimary, paddingTop: spacing.xs },
   errorText: { ...type.footnote, color: colors.statusRed },
@@ -77,6 +88,7 @@ export const prSheetStylesSheet = themedStyleSheet((colors) => ({
   // Groups span the sheet like every other sheet's; text lines up with the rows' 16 pt inset.
   body: { paddingBottom: spacing.lg, gap: spacing.md },
   note: { ...type.footnote, color: colors.textSecondary, paddingHorizontal: spacing.lg },
+  noteHidden: { opacity: 0 },
   error: { ...type.footnote, color: colors.statusRed, paddingHorizontal: spacing.lg },
   state: { ...type.meta, color: colors.textSecondary },
   approved: { color: colors.statusGreen },

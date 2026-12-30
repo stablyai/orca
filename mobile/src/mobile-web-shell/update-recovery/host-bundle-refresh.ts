@@ -21,7 +21,7 @@ export function clearHostBundleRefresh(hostId: string): void {
   pendingHosts.delete(hostId)
 }
 
-export function onHostBundleRefresh(hostId: string, listener: () => void): () => void {
+function onHostBundleRefresh(hostId: string, listener: () => void): () => void {
   listeners.set(listener, hostId)
   return () => {
     listeners.delete(listener)

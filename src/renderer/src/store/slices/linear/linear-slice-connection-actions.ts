@@ -13,7 +13,7 @@ import {
   getLinearStatusReadGeneration
 } from './linear-slice-request-state'
 import { looksLikeAuthError } from './linear-cache'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
 import { detachLinearIssuePublication } from './linear-issue-write-publication'
 import { isCurrentLinearRuntimeContext, type LinearReadScope } from './linear-slice-scope'
 import {

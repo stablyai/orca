@@ -1,3 +1,4 @@
+import type { HostLoad } from '../../diagnostics/host-load'
 import type { MemorySnapshot, StatsSummary } from '../../diagnostics/process-stats-types'
 import type { ServerUnsavedFilesResult } from '../../remote-runtime/host-catalog/server-unsaved-files'
 import type { MayLack } from '../older-host-reply'
@@ -6,6 +7,7 @@ import type { MayLack } from '../older-host-reply'
 export type HostRpcResults = {
   'desktop.openMobilePairing': { opened: boolean; host: string }
   'desktop.openWindowInBackground': { requested: boolean }
+  'diagnostics.hostLoad': HostLoad
   'diagnostics.memory': MayLack<MemorySnapshot, 'processMemoryMetric'>
   'host.gitBash.isAvailable': boolean
   'host.pwsh.isAvailable': boolean

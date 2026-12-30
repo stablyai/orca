@@ -171,9 +171,9 @@ export function GitHubItemDialogPRTabs({
             onStateChange={onStateChange}
             projectOrigin={projectOrigin}
             onMutated={onMutated}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {
@@ -206,9 +206,9 @@ export function GitHubItemDialogPRTabs({
                 checks={checks}
                 loading={loading || !detailsLoaded}
                 variant="page"
-                onChecksUpdated={(nextChecks) => {
+                onChecksUpdated={(nextChecks, refreshedOwner) => {
                   if (detailsCacheKey) {
-                    patchCachedPRChecks(detailsCacheKey, nextChecks)
+                    patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
                   }
                 }}
               />

@@ -4,7 +4,7 @@ import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
 import {
   isAgentMenuZeroReady,
   listAgentMenuRows
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+} from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import React, { useRef, useState } from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -15,12 +15,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAgentMenuShortcutLabels } from './agent-menu-shortcut-labels'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   agentMenuRowReady,
   type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   createAgentPickerInventorySource,
   type AgentPickerInventorySource
@@ -174,7 +175,8 @@ export function ProjectedAgentMenuItems({
               </DropdownMenuItem>
             )
           }
-          const shortcutLabel = agentMenuRowReady(row) ? shortcutLabels?.get(agent) : undefined
+          const shortcutLabel =
+            agentMenuRowReady(row) && isTuiAgent(agent) ? shortcutLabels?.get(agent) : undefined
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
@@ -254,7 +256,9 @@ function otherSurfaceRow(
 ): NewTabAgentMenuRow | null {
   const { agent, executionHostId } = row
   if (row.kind === 'chat') {
-    return detectedIds?.includes(agent) ? { kind: 'cli', agent, executionHostId } : null
+    return isTuiAgent(agent) && detectedIds?.includes(agent)
+      ? { kind: 'cli', agent, executionHostId }
+      : null
   }
   return row.kind === 'cli' && row.chat ? { kind: 'chat', agent, executionHostId } : null
 }
