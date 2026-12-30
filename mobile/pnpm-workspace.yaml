@@ -30,6 +30,8 @@ patchedDependencies:
   expo-router@58.1.0: patches/expo-router@58.1.0.patch
   # Desktop's former npm patch, kept here since desktop now builds xterm from source.
   '@xterm/addon-search@0.17.0-beta.334': patches/@xterm__addon-search@0.17.0-beta.334.patch
+  # iOS push completion can free a request while the app delegate is still starting it.
+  expo-task-manager@58.0.15: patches/expo-task-manager@58.0.15.patch
   '@xterm/addon-webgl@0.20.0-beta.333': patches/@xterm__addon-webgl@0.20.0-beta.333.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
   react-native@0.88.2: patches/react-native@0.88.2.patch

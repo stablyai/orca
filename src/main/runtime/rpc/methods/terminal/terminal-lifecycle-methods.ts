@@ -57,8 +57,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const pairedViewer = clientKind !== undefined
       const focus = pairedViewer ? false : params.focus === true
       const activate = pairedViewer ? false : params.activate === true
-      const presentation =
-        pairedViewer && params.presentation === 'focused' ? 'background' : params.presentation
+      const focusedOnViewer = pairedViewer && params.presentation === 'focused'
+      const presentation = focusedOnViewer ? 'background' : params.presentation
       // The window's own new tab, which main starts; refused as a pane-named split is.
       if (params.windowTab) {
         // Only transport-proven local IPC owns these host tabs; paired viewers create tabs on their own hosts.
@@ -143,6 +143,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             focus,
             activate,
             presentation,
+            ...(focusedOnViewer ? { saveTitle: true as const } : {}),
             tabId: params.tabId,
             leafId: params.leafId,
             ...(params.callerPaneKey ? { callerPaneKey: params.callerPaneKey } : {}),

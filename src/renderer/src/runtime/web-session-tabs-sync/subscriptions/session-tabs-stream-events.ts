@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The selected workspace a stream shows, as the active subscription opened it. */
 export type SessionTabsStreamWorkspace = { environmentId: string; worktreeId: string }

@@ -3,12 +3,16 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorItemAskTerminalReason } from '../../../shared/connector-item-ask-contract'
-import type { ConnectorMessageAsker } from '../../../shared/connector-message-asker'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import { slackThreadUrl } from '../../../shared/connectors/slack-mirror-state'
-import type { BotActingTurn, BotActingTurnLookups } from '../access/bot-request-asker'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ConnectorItemAskTerminalReason } from '#shared/connector-item-ask-contract'
+import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { slackThreadUrl } from '#shared/connectors/slack-mirror-state'
+import type {
+  BotActingTurn,
+  BotActingTurnLookups,
+  BotWakingPlace
+} from '../access/bot-request-asker'
 import { botRequestIdsOf } from '../turns/bot-turn-window'
 
 const SLACK_ID = /^[A-Z0-9]+$/
@@ -23,12 +27,15 @@ export type CanonicalSlackExternalId = {
   dm: boolean
 }
 
+/** The chat apps whose items show their questions as cards. */
+export type BotItemCardSource = 'slack' | 'lark' | 'telegram'
+
 export type BotItemSlackOrigin = {
   accountId: string
   hostId: string
   botId: string
   rootChatId: string
-  source: 'slack'
+  source: BotItemCardSource
   externalId: string
 }
 
@@ -41,6 +48,8 @@ export type BotItemSlackIntentRecord = BotItemSlackOrigin & {
   terminalReason: ConnectorItemAskTerminalReason | null
   ackedRevision: number
   updatedAt: number
+  /** What a local app keeps of the message it posted. */
+  card?: string
 }
 
 type TurnShape = Partial<BotActingTurn> &
@@ -85,6 +94,9 @@ const okId = (v: unknown): string | null =>
 
 const getField = (o: object, k: string): unknown => (k in o ? Reflect.get(o, k) : undefined)
 
+export const isCardSource = (source: unknown): source is BotItemCardSource =>
+  source === 'slack' || source === 'lark' || source === 'telegram'
+
 /** Validates a stored `made.data.slackOrigin`; returns null for legacy URL-only or malformed rows. */
 export function parseBotItemSlackOrigin(v: unknown): BotItemSlackOrigin | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) {
@@ -97,14 +109,15 @@ export function parseBotItemSlackOrigin(v: unknown): BotItemSlackOrigin | null {
     'rootChatId',
     'externalId'
   ].map((k) => okId(getField(v, k)))
+  const source = getField(v, 'source')
   return accountId &&
     hostId &&
     botId &&
     rootChatId &&
-    getField(v, 'source') === 'slack' &&
     externalId &&
-    parseCanonicalSlackExternalId(externalId)
-    ? { accountId, hostId, botId, rootChatId, source: 'slack', externalId }
+    isCardSource(source) &&
+    (source !== 'slack' || parseCanonicalSlackExternalId(externalId))
+    ? { accountId, hostId, botId, rootChatId, source, externalId }
     : null
 }
 
@@ -123,19 +136,42 @@ const isHumanSlackAsker = (
     (p.dm ? a.place.kind === 'direct_message' : CHANNEL_KINDS.has(a.place.kind))
   )
 
-const isHumanSlackMsg = (
-  b: AgentJournalItemBody,
-  p: CanonicalSlackExternalId,
-  url: string
-): boolean =>
+/** What counts as this conversation: a person's message in it, and a turn's place. */
+type OriginPlace = {
+  asked: (asker: ConnectorMessageAsker | null | undefined) => boolean
+  at: (place: BotWakingPlace) => boolean
+}
+
+function originPlaceOf(source: string, externalId: string): OriginPlace | null {
+  if (source !== 'slack') {
+    // A local app's message carries no link; the chat it arrived in answers one conversation only.
+    return source === 'lark' || source === 'telegram'
+      ? {
+          asked: (a) => a?.source === source && !a.app && !a.via,
+          at: (place) => place.source === source
+        }
+      : null
+  }
+  const p = parseCanonicalSlackExternalId(externalId)
+  const url = p && canonicalSlackConversationUrl(p)
+  return p && url
+    ? {
+        asked: (asker) => isHumanSlackAsker(asker, p, url),
+        at: (place) =>
+          place.source === 'slack' && place.placeId === p.channelId && place.url === url
+      }
+    : null
+}
+
+const isHumanMsg = (b: AgentJournalItemBody, place: OriginPlace): boolean =>
   b.kind === 'message' &&
   !b.from &&
   b.origin === 'connector' &&
   !b.memorySource &&
   !b.automationRun &&
   !b.triggeredBy &&
-  isHumanSlackAsker(b.asker, p, url) &&
-  (b.carriedAskers ?? []).every((c) => isHumanSlackAsker(c, p, url))
+  place.asked(b.asker) &&
+  (b.carriedAskers ?? []).every(place.asked)
 
 const blockedTurn = (t: TurnShape): boolean =>
   Boolean(
@@ -148,42 +184,46 @@ const blockedTurn = (t: TurnShape): boolean =>
     t.typedByAnother
   )
 
-/** Verifies direct human Slack creation in the creating bot's own dedicated thread or DM. */
-export function verifyDirectSlackOrigin(i: DirectSlackOriginCheck): BotItemSlackOrigin | null {
-  const { link, turn, newestWindow } = i
-  if (
-    !okId(i.accountId) ||
-    !okId(i.hostId) ||
-    !okId(i.botId) ||
-    !okId(i.rootChatId) ||
-    link?.source !== 'slack' ||
-    link.muted ||
-    link.bot?.kind !== 'bot' ||
-    link.bot.botId !== i.botId
-  ) {
-    return null
-  }
-  const p = parseCanonicalSlackExternalId(link.externalId)
-  const url = p ? canonicalSlackConversationUrl(p) : null
-  const ok =
-    p &&
-    url &&
-    slackThreadUrl(link.externalId) === url &&
+/** Whether a person asked for this turn directly, in the assistant's own conversation. */
+function startedByPerson({
+  botId,
+  link,
+  turn,
+  newestWindow
+}: Omit<DirectSlackOriginCheck, 'accountId' | 'hostId'>): boolean {
+  const place = link && originPlaceOf(link.source, link.externalId)
+  return Boolean(
+    place &&
+    !link.muted &&
+    link.bot?.kind === 'bot' &&
+    link.bot.botId === botId &&
     newestWindow.length > 0 &&
     turn.rootItemId !== null &&
     !turn.readBack &&
     !blockedTurn(turn) &&
-    turn.originPlace?.source === 'slack' &&
-    turn.originPlace.placeId === p.channelId &&
-    turn.originPlace.url === url &&
-    newestWindow.every((item) => isHumanSlackMsg(item.body, p, url))
-  return ok
+    turn.originPlace &&
+    place.at(turn.originPlace) &&
+    newestWindow.every((item) => isHumanMsg(item.body, place))
+  )
+}
+
+/** Verifies direct human creation in the creating bot's own dedicated thread, chat or DM. */
+export function verifyDirectSlackOrigin(i: DirectSlackOriginCheck): BotItemSlackOrigin | null {
+  const { accountId, hostId, botId, rootChatId, link } = i
+  return okId(accountId) &&
+    okId(hostId) &&
+    okId(botId) &&
+    okId(rootChatId) &&
+    link &&
+    isCardSource(link.source) &&
+    (link.source !== 'slack' || slackThreadUrl(link.externalId)) &&
+    startedByPerson(i)
     ? {
-        accountId: i.accountId!,
-        hostId: i.hostId!,
-        botId: i.botId,
-        rootChatId: i.rootChatId,
-        source: 'slack',
+        accountId: accountId!,
+        hostId: hostId!,
+        botId,
+        rootChatId,
+        source: link.source,
         externalId: link.externalId
       }
     : null
@@ -197,18 +237,11 @@ export function isSuppressedSlackAskTurn(input: {
   requestIdsOf: BotActingTurnLookups['requestIdsOf']
 }): boolean {
   const { origin, turn, newestWindow, requestIdsOf } = input
-  const p = parseCanonicalSlackExternalId(origin.externalId)
-  const url = p ? canonicalSlackConversationUrl(p) : null
-  const op = turn.originPlace
-  if (
-    !p ||
-    !url ||
-    blockedTurn(turn) ||
-    (op && (op.source !== 'slack' || op.placeId !== p.channelId || op.url !== url))
-  ) {
+  const place = originPlaceOf(origin.source, origin.externalId)
+  if (!place || blockedTurn(turn) || (turn.originPlace && !place.at(turn.originPlace))) {
     return true
   }
-  let sawSlack = false
+  let sawPerson = false
   for (const { body } of newestWindow) {
     if (body.kind !== 'message') {
       continue
@@ -219,10 +252,10 @@ export function isSuppressedSlackAskTurn(input: {
       }
       continue
     }
-    if (!isHumanSlackMsg(body, p, url)) {
+    if (!isHumanMsg(body, place)) {
       return true
     }
-    sawSlack = true
+    sawPerson = true
   }
-  return newestWindow.length > 0 && !sawSlack && turn.rootItemId !== null && !turn.readBack
+  return newestWindow.length > 0 && !sawPerson && turn.rootItemId !== null && !turn.readBack
 }

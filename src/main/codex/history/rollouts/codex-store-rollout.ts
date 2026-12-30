@@ -47,10 +47,10 @@ export async function findCodexThreadRollout(
 }
 
 /** Codex archives a thread's segments together; its current one has the newest name. */
-async function findCodexArchivedRollout(
+export async function findCodexArchivedRollout(
   sessionsDir: string,
   threadId: string,
-  { strictErrors, assertCurrent }: CodexStoreRolloutOptions
+  { strictErrors, assertCurrent }: CodexStoreRolloutOptions = {}
 ): Promise<string | null> {
   assertCurrent?.()
   const archivedDir = codexArchivedDirForSessionsDir(sessionsDir)

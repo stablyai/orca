@@ -17,7 +17,7 @@ import { wrapRuntimeHomeHookCommand } from '../agent-hooks/installation/commands
 import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { droidHookService } from './hook-service'
 import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const EVENTS = [
   'Notification',

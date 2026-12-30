@@ -1,6 +1,6 @@
 import type { ITerminalOptions } from '@xterm/xterm'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   isLocalNativeWindowsConpty,
   type WindowsPtyCompatibilityContext

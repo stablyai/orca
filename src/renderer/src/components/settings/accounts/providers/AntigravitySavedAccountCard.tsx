@@ -9,8 +9,9 @@ import type {
   InactiveAntigravityReadStatus,
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { AntigravityUnreadUsage } from '../../../status-bar/accounts/AntigravityUnreadUsage'
+import { antigravityUnreadReason } from '../../../status-bar/accounts/AntigravityUnreadUsage'
 import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
+import { EmptyAccountUsage } from '../account-usage-empty'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -145,21 +146,13 @@ export function AntigravitySavedAccountCard({
       label={label}
       usage={
         limits ? (
-          <AccountCardUsage
-            provider="antigravity"
-            reading={limits}
-            isRefreshing={false}
-            paused={paused}
-            t={t}
-          />
+          <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
         ) : !active && unreadStatus != null ? (
-          paused ? (
-            <span className="opacity-60">
-              <AntigravityUnreadUsage status={unreadStatus} />
-            </span>
-          ) : (
-            <AntigravityUnreadUsage status={unreadStatus} />
-          )
+          <EmptyAccountUsage
+            provider="antigravity"
+            reason={antigravityUnreadReason(unreadStatus, t)}
+            loading={unreadStatus === 'reading'}
+          />
         ) : undefined
       }
       info={limits && <AccountUsageDetails limits={limits} />}

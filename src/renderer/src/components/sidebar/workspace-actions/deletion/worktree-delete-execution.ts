@@ -15,7 +15,7 @@ import type { PreservedBranchCleanup } from '../../../../../../shared/git/branch
 import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
-import { showLazyPreservedBranchBatchToast } from './load-preserved-branch-batch-toast'
+import { showLazyPreservedBranchBatchToast } from './preserved-branches/load-preserved-branch-batch-toast'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {

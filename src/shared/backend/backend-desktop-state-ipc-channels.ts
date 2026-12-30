@@ -23,6 +23,8 @@ export const BACKEND_SETTINGS_IPC_INVOKE_CHANNELS = [
   'settings:get',
   'settings:set',
   'settings:file-status',
+  'settings:set-agent-hook-enabled',
+  'settings:get-agent-hook-rows',
   'settings:set-perf-notice-off',
   'settings:update-pr-bot-author-override',
   'settings:set-active-runtime-environment-preference'
@@ -60,6 +62,7 @@ export const BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS = [
 ] as const
 
 export const BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS = [
+  'agentHooks:changed',
   'settings:changed',
   'settings:file-status-changed',
   'ui:stateChanged'

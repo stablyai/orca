@@ -1,8 +1,8 @@
 import {
   AgentStatusObservationSequencer,
   createAgentStatusAuthorityId
-} from '../../../../../shared/agent-status/contracts/agent-status-observation'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-observation'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 /** Sequence only renderer-owned remote-runtime OSC/launch/Command Code seeds; main-stamped rows retain main’s authority. Observation IDs across authorities are incomparable (src/shared/agent-status/contracts/agent-status-observation.ts); not yet consumed (STA-4293). */
 export const rendererAgentStatusObservations = new AgentStatusObservationSequencer(

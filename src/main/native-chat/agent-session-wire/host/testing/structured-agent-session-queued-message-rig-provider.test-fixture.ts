@@ -323,11 +323,16 @@ export type RigSendOptions = {
   fence?: number
   /** Another chat on the rig's host; the rig's own otherwise. */
   sessionId?: string
+  imagePath?: string
 }
 
 export function rigMessage(text: string, options?: RigSendOptions): AgentJournalMessageItem {
+  const message = hostTestMessage(text)
   return {
-    ...hostTestMessage(text),
+    ...message,
+    ...(options?.imagePath
+      ? { blocks: [...message.blocks, { type: 'image-ref', path: options.imagePath }] }
+      : {}),
     ...(options?.from ? { from: options.from } : {}),
     ...(options?.origin ? { origin: options.origin } : {})
   }
