@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
+import { captureLaunchPath } from '../shell-environment/launch-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { disabledChromiumFeatures } from './chromium-policy/disabled-chromium-features'
@@ -133,6 +134,7 @@ function resolvePackagedHome(): string {
 }
 
 export function patchPackagedProcessPath(): void {
+  captureLaunchPath()
   if (!app.isPackaged) {
     applyWindowsAppPath(process.env, undefined)
     return

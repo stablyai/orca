@@ -30,6 +30,7 @@ import type { BuildPtyHostEnvOptions } from './types'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
+import { restoreLauncherInheritedPath } from './path'
 import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
@@ -76,6 +77,8 @@ export function buildPtyHostEnv(
   opts: BuildPtyHostEnvOptions & PtyHookSelection
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
+  // Login shells must rebuild PATH from Orca's launcher PATH, not main's seeded/hydrated PATH (#17446).
+  restoreLauncherInheritedPath(baseEnv)
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
 
   const { allowLocalHook, disabledTuiAgents } = opts
