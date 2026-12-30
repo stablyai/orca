@@ -177,7 +177,6 @@ function Fixture() {
                 worktreeId={workspaceId}
                 agentRow={target}
                 openedFromKeyboard={false}
-                onClose={() => setTarget(null)}
                 onCloseAutoFocus={() => {}}
               />
             </DropdownMenu>

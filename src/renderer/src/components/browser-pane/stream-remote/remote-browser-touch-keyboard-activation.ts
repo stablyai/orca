@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, type RefObject } from 'react'
 
 const TOUCH_TAP_SLOP_PX = 10
 const MAX_TRACKED_TOUCH_POINTERS = 16
@@ -36,8 +36,6 @@ export type RemoteBrowserTouchTapTracker = {
   onPointerMove: (event: TouchPointerEvent) => void
   onPointerLeave: (event: TouchPointerIdentity) => void
   onPointerCancel: (event: TouchPointerIdentity) => void
-  /** Updates tap tracking for move/leave/cancel; returns true when the event is a cancel that should not forward hover. */
-  handleMoveEvent: (event: TouchPointerEvent & { type: string }) => boolean
   onPointerUp: (event: TouchPointerEvent) => boolean
   reset: () => void
 }
@@ -117,18 +115,6 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
     onPointerMove,
     onPointerLeave,
     onPointerCancel,
-    handleMoveEvent(event) {
-      if (event.type === 'pointercancel') {
-        onPointerCancel(event)
-        return true
-      }
-      if (event.type === 'pointerleave') {
-        onPointerLeave(event)
-        return false
-      }
-      onPointerMove(event)
-      return false
-    },
     onPointerUp(event) {
       if (!isTouchLikePointerType(event.pointerType)) {
         return false
@@ -186,11 +172,13 @@ export function activateRemoteBrowserTouchKeyboard(
 }
 
 /** Tracks frame touch taps and suppresses tap activation while another contact is active in the viewport gutter. */
-export function useRemoteBrowserTouchTapTracker(
+export function useRemoteBrowserTouchTapTracking(
+  tracker: RemoteBrowserTouchTapTracker,
   remoteViewportRef: RefObject<HTMLDivElement | null>,
-  imageRef: RefObject<HTMLImageElement | null>
-): RemoteBrowserTouchTapTracker {
-  const [tracker] = useState(createRemoteBrowserTouchTapTracker)
+  imageRef: RefObject<HTMLImageElement | null>,
+  cancelPress: (pointerId?: number) => void
+): void {
+  const cancel = useEffectEvent(cancelPress)
   useEffect(() => {
     const viewport = remoteViewportRef.current
     if (!viewport) {
@@ -203,12 +191,14 @@ export function useRemoteBrowserTouchTapTracker(
       }
     }
     const onWindowPointerEnd = (event: PointerEvent): void => {
-      if (event.type === 'pointercancel' || event.target !== imageRef.current) {
+      if (event.type !== 'pointerup' || event.target !== imageRef.current) {
         tracker.onPointerCancel(event)
+        cancel(event.pointerId)
       }
     }
     const onWindowBlur = (): void => {
       tracker.reset()
+      cancel()
     }
     viewport.addEventListener('pointerdown', onViewportPointerDown, {
       capture: true,
@@ -222,14 +212,18 @@ export function useRemoteBrowserTouchTapTracker(
       capture: true,
       passive: true
     })
+    ownerWindow.addEventListener('lostpointercapture', onWindowPointerEnd, {
+      capture: true,
+      passive: true
+    })
     ownerWindow.addEventListener('blur', onWindowBlur)
     return () => {
       viewport.removeEventListener('pointerdown', onViewportPointerDown, { capture: true })
       ownerWindow.removeEventListener('pointerup', onWindowPointerEnd, { capture: true })
       ownerWindow.removeEventListener('pointercancel', onWindowPointerEnd, { capture: true })
+      ownerWindow.removeEventListener('lostpointercapture', onWindowPointerEnd, { capture: true })
       ownerWindow.removeEventListener('blur', onWindowBlur)
       tracker.reset()
     }
   }, [imageRef, remoteViewportRef, tracker])
-  return tracker
 }

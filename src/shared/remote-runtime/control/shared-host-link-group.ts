@@ -36,7 +36,7 @@ export type SharedHostLinkArgs = {
 }
 
 /** A share's opening that waits to hear whether the host's link carries it. */
-export type LinkWaiter = {
+type LinkWaiter = {
   proceed: () => void
   /** `room`: the wait the carrier's dial grew, when Relay refused it for want of room. */
   failWithCarrier: (closed: ChannelClosed, room: RelayHostFullBackoff | null) => void

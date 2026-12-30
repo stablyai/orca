@@ -1,4 +1,5 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { providerTitleKeepsScript } from '#shared/agent-session/conversation-naming/conversation-title-script'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -12,9 +13,19 @@ import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 const DEFERRED_PROVIDER_TITLE_ENTRIES = 64
 const FALLBACK_CONTEXT_ENTRIES = 256
 const FIRST_MESSAGE_NAME_ENTRIES = 256
+// Past this age a chat is known by its name, so its agent's title comes too late.
+const OWN_TITLE_MAX_CHAT_AGE_MS = 24 * 60 * 60 * 1000
 
 const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) =>
   record.providerContextBoundary?.operationId ?? null
+
+/** A /clear starts a new conversation; a provider switch keeps the old one and its name. */
+function conversationStartedAt(record: AgentSessionRecord): number {
+  const boundary = record.providerContextBoundary
+  return boundary && boundary.afterFence !== record.providerSwitchedAtFence
+    ? boundary.clearedAt
+    : record.createdAt
+}
 
 function persistedProviderTitle(record: AgentSessionRecord): string | null {
   const stored = record.providerConversationTitle
@@ -50,6 +61,7 @@ export function createStructuredChatProviderNamer(
     | 'isBotHomeName'
     | 'readOwnTitle'
     | 'readJournalFirstPrompt'
+    | 'now'
   >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void,
@@ -94,7 +106,11 @@ export function createStructuredChatProviderNamer(
   }
 
   return {
-    setProviderName: async (sessionId: string, name: string): Promise<boolean> => {
+    setProviderName: async (
+      sessionId: string,
+      name: string,
+      options?: { mayBeUserRename?: boolean }
+    ): Promise<boolean> => {
       const normalized = normalizeAgentSessionConversationName(name)
       const store = deps.getStore()
       const record = normalized === null ? null : store?.getRecord(sessionId)
@@ -103,6 +119,12 @@ export function createStructuredChatProviderNamer(
       }
       const settings = deps.getSettings()
       if (isDisallowed(settings, record, normalized)) {
+        return false
+      }
+      if (
+        !options?.mayBeUserRename &&
+        !providerTitleKeepsScript(record.conversationName, normalized)
+      ) {
         return false
       }
       const context = contextId(record)
@@ -130,6 +152,9 @@ export function createStructuredChatProviderNamer(
     /** Replaces a name made of the first message with the title the chat's agent saved itself. */
     adoptOwnTitle: async (record: AgentSessionRecord): Promise<void> => {
       const { sessionId, conversationName } = record
+      if ((deps.now ?? Date.now)() - conversationStartedAt(record) > OWN_TITLE_MAX_CHAT_AGE_MS) {
+        return
+      }
       const context = contextId(record)
       const replaceable = (title: string): boolean => {
         const settings = deps.getSettings()
@@ -154,6 +179,9 @@ export function createStructuredChatProviderNamer(
       }
       const title = normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId))
       if (title === null || title === conversationName) {
+        return
+      }
+      if (!providerTitleKeepsScript(conversationName, title)) {
         return
       }
       if (!cached) {

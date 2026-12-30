@@ -223,4 +223,9 @@ export class TelegramApiError extends Error {
     this.retryable = params.retryable ?? false
     this.kind = params.kind ?? classifyTelegramApiError(params.httpStatus, params.errorCode, safe)
   }
+
+  /** Sending it again won't help. */
+  get lasting(): boolean {
+    return [400, 401, 403, 404].includes(this.httpStatus)
+  }
 }

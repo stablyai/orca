@@ -82,3 +82,17 @@ export function vmRecipeContributionRows(
     tone: 'default'
   }))
 }
+
+export function chatAppContributionRows(
+  names: readonly string[],
+  t: Translate = translate
+): PluginContribution[] {
+  const detail = t('auto.components.settings.PluginDetailSections.chatApp', 'Chat app')
+  return names.map((title, index) => ({
+    key: `chatApps:${index}`,
+    kind: 'chatApps',
+    title,
+    detail,
+    tone: 'default'
+  }))
+}

@@ -1,5 +1,8 @@
 // The stage 2 entry points of the ownership service: tab windows and the commands that touch split workspaces.
 
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { remoteLayoutView } from './window-group-remote-projection'
 import {
   isTabWindowClaims,
   MAIN_WINDOW_KEY,
@@ -58,7 +61,7 @@ import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../terminal/pty/pty-window-holder-bridge'
 import { deliverLateHeldPtyInput } from './window-ownership-pty-binding'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -85,6 +88,24 @@ export class WindowGroupOwnership {
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
     return shareOf(this.state, (key) => this.read(key), windowKey, ws)
+  }
+
+  /** Skip host lookups for unrelated workspaces. Matching keys still need the exact host. */
+  remoteView(
+    workspaceKey: string,
+    resolve: (key: string) => WorkspaceIdentity,
+    layout?: WorkspaceLayout
+  ) {
+    if (!this.hasTabWindows()) {
+      return undefined
+    }
+    const key = normalizeWorkspaceSessionKeyToWorkspaceId(workspaceKey)
+    for (const ws of this.state.appliedGroups.keys()) {
+      if (getWorktreeIdFromHostIdentity(ws) === key) {
+        return remoteLayoutView(this.state, resolve(workspaceKey), layout)
+      }
+    }
+    return undefined
   }
 
   /** A claimed group's window, else the workspace's owner. */
@@ -246,7 +267,15 @@ export class WindowGroupOwnership {
       return null
     }
     const ws = this.resolveLayoutWorkspace(command.workspace)
-    const layout = ws && this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
+    const anchorWs =
+      command.type === 'moveTabToWorkspace' ? this.resolveLayoutWorkspace(command.toWorkspace) : ws
+    const anchor = splitAnchorOf(command)
+    const splitsClaimed =
+      anchor !== undefined &&
+      anchorWs !== null &&
+      this.state.appliedGroups.get(anchorWs)?.has(anchor) === true
+    const isSplit = ws !== null && this.state.appliedGroups.has(ws)
+    const layout = ws && (isSplit || splitsClaimed) ? this.read(ws) : undefined
     if (!ws || !layout) {
       return null
     }
@@ -264,15 +293,23 @@ export class WindowGroupOwnership {
       return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
     }
     const levels = ownershipLevelsOf(this.state)
-    const crosses = movesAcrossGroupOwners(
-      { workspaces: { [command.workspace]: layout } },
-      command,
-      (workspaceKey, groupId) =>
-        ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
-    )
-    const anchor = splitAnchorOf(command)
-    return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))
-      ? executeSplitWorkspaceCommand(this.ctx(), ws, command, visibility, crosses)
+    const crosses =
+      isSplit &&
+      movesAcrossGroupOwners(
+        { workspaces: { [command.workspace]: layout } },
+        command,
+        (workspaceKey, groupId) =>
+          ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
+      )
+    return crosses || splitsClaimed
+      ? executeSplitWorkspaceCommand(
+          this.ctx(),
+          ws,
+          command,
+          visibility,
+          crosses,
+          anchorWs ?? undefined
+        )
       : null
   }
 

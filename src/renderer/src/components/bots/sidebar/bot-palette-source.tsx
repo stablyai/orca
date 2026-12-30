@@ -56,7 +56,7 @@ import {
   requestOpenedChatFocus
 } from './bot-palette-open-focus'
 import { useBotHostLabels } from '../hosts/use-bot-host-label'
-import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,

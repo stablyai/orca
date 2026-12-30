@@ -35,7 +35,7 @@ export function createHostWorkspaceStatusActions(
       const request = (hostStatusRequests.get(environmentId) ?? 0) + 1
       hostStatusRequests.set(environmentId, request)
       try {
-        const { ui } = await callRuntimeRpc<{ ui: { workspaceStatuses?: unknown } }>(
+        const { ui } = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'ui.get',
           undefined,

@@ -13,7 +13,11 @@ import {
   MAX_RECENT_CLOSED_EDITOR_TABS,
   type OpenFile
 } from '../types/open-file'
-import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
+import {
+  findReusableEditorFile,
+  getReusableOpenFileModes,
+  mayShareEditorBackingFile
+} from '../file-ids/editor-file-ids'
 import {
   deleteUntouchedUntitledFile,
   shouldDeleteUntouchedUntitledFile
@@ -46,6 +50,22 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
+      // Still open where it was: this would only focus and move it, so the next closed tab reopens.
+      const openId =
+        file.mode === 'diff'
+          ? reopenId
+          : (findReusableEditorFile(
+              get(),
+              file,
+              file.runtimeEnvironmentId,
+              getReusableOpenFileModes(file.mode)
+            )?.id ?? reopenId)
+      const isStillOpen = (get().unifiedTabsByWorktree[worktreeId] ?? []).some(
+        (tab) => tab.entityId === openId && tab.groupId === position?.groupId && !tab.isPreview
+      )
+      if (isStillOpen) {
+        return false
+      }
       const groups = get().groupsByWorktree[worktreeId] ?? []
       // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
       const placement =

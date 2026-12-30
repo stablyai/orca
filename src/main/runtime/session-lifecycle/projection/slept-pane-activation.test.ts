@@ -93,7 +93,7 @@ async function headlessServerWithOnePane() {
     release: () => {},
     requested: 0
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,

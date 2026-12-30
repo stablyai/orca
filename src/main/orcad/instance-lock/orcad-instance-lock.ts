@@ -26,6 +26,7 @@ import { reclaimedUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit
 import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
+  isSameBootForeignLinuxPidNamespace,
   orcadLockHolderLocality,
   orcadLockHolderUnverifiableError
 } from './orcad-lock-holder-locality'
@@ -257,7 +258,10 @@ export function acquireOrcadInstanceLock(
     )
   }
   const holder = orcadLockPeer(existing, lockPath)
-  if (namespaceEnded(existing, 'holder')) {
+  // A confirmed holder in another namespace is proven dead already; its PID means nothing in this one.
+  const provenDead =
+    isSameBootForeignLinuxPidNamespace(holder, self, platform) && judgedHere(existing, 'holder')
+  if (provenDead || namespaceEnded(existing, 'holder')) {
     reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
     return lockFor(
       reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs),

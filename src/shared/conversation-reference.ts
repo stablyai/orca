@@ -1,6 +1,6 @@
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { z } from 'zod'
-import { AI_VAULT_AGENTS } from './ai-vault/contracts/ai-vault-types'
+import { AiVaultAgentSchema } from './ai-vault/contracts/ai-vault-agent-schema'
 import { parseExecutionHostId } from './execution-host/execution-host'
 
 export const CONVERSATION_REFERENCE_CAPABILITY = 'conversation.references.v1' as const
@@ -13,7 +13,7 @@ export const ConversationSourceSchema = lazyZodSchema(() =>
     z
       .object({
         kind: z.literal('transcript'),
-        agent: z.enum(AI_VAULT_AGENTS),
+        agent: AiVaultAgentSchema,
         sessionId: z.string().min(1).max(512),
         filePath: z.string().min(1).max(32_768).optional(),
         codexHome: z.string().max(32_768).nullable().optional()

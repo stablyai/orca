@@ -233,7 +233,7 @@ describe('conversation reference RPC', () => {
     Object.assign(host, { journalReads: async () => reads })
     setStructuredAgentSessionHost(host)
     const dispatcher = structuredDispatcher(
-      { ensureStructuredAgentSessionHost: async () => {} },
+      { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } } },
       CONVERSATION_METHODS
     )
     const created = await dispatcher.dispatch({
@@ -298,7 +298,7 @@ describe('conversation reference RPC', () => {
     Object.assign(host, { journalReads: async () => reads })
     setStructuredAgentSessionHost(host)
     const dispatcher = structuredDispatcher(
-      { ensureStructuredAgentSessionHost: async () => {} },
+      { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } } },
       CONVERSATION_METHODS
     )
     const created = await dispatcher.dispatch({
@@ -366,7 +366,7 @@ describe('conversation reference RPC', () => {
       const dispatcher = structuredDispatcher(
         {
           listAiVaultSessions,
-          ensureStructuredAgentSessionHost: async () => {}
+          parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
         },
         CONVERSATION_METHODS
       )
@@ -525,8 +525,10 @@ describe('conversation reference RPC', () => {
             issues: [],
             scannedAt: new Date(1).toISOString()
           }),
-          getOrchestrationDb: () => orchestration,
-          ensureStructuredAgentSessionHost: ensureHost
+          parts: {
+            orchestration: { getOrchestrationDb: () => orchestration },
+            chatHost: { ensureStructuredAgentSessionHost: ensureHost }
+          }
         },
         CONVERSATION_METHODS
       )

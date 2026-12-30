@@ -25,8 +25,13 @@ export function NotificationCardStack({ children }: { children: ReactNode }): Re
     const unregister = registerNotificationCardLayoutVarReader(stack)
     // Why publish: toasts share this corner and would otherwise render behind the cards (z-50).
     const publish = (): void => {
+      // Cards grow past the top, which scrollHeight leaves out until the box scrolls.
+      stack.toggleAttribute(
+        'data-overflowing',
+        Array.from(stack.children).some((card) => card instanceof HTMLElement && card.offsetTop < 0)
+      )
+      // Read after the toggle, which changes the padding.
       const height = stack.offsetHeight
-      stack.toggleAttribute('data-overflowing', stack.scrollHeight - stack.clientHeight > 1)
       setNotificationCardLayoutVar(
         NOTIFICATION_CARD_STACK_HEIGHT_VAR,
         height > 0 ? `calc(${height}px + 0.5rem)` : null

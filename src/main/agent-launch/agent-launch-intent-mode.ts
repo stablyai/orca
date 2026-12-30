@@ -13,7 +13,7 @@ import {
 /** The same preflight is used for admission and execution, before workspace creation. */
 export function decideAgentLaunchIntentMode(execution: {
   intent: AgentLaunchIntent
-  runtime: Parameters<typeof readAgentLaunchModeSettings>[0]
+  runtime: { parts: { host: Parameters<typeof readAgentLaunchModeSettings>[0] } }
   terminalOnly?: boolean
   callerRendersStructured?: boolean
   vocabulary?: AgentLaunchModeVocabulary
@@ -30,7 +30,9 @@ export function decideAgentLaunchIntentMode(execution: {
         : {}),
       ...(execution.callerRendersStructured === false ? { callerRendersStructured: false } : {})
     },
-    settings: execution.terminalOnly ? undefined : readAgentLaunchModeSettings(runtime, intent),
+    settings: execution.terminalOnly
+      ? undefined
+      : readAgentLaunchModeSettings(runtime.parts.host, intent),
     ...(execution.terminalOnly ? { terminalOnly: true } : {}),
     ...(intent.surface ? { surface: intent.surface } : {}),
     vocabulary: execution.vocabulary ?? DEFAULT_LAUNCH_VOCABULARY

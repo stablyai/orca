@@ -230,12 +230,6 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
 const LEADING_TITLE_LABELS =
   /^(?:(?:\[[^\]]*\]|【[^】]*】|[\w-]+(?:\([^)]*\))?!?(?=[:：]))[:：]?\s*)+/
 
-// `[Bug]: 登录失败` would be named only `bug`.
-function onlyLabelSurvivesSlug(subject: string): boolean {
-  const text = subject.replace(LEADING_TITLE_LABELS, '')
-  return !/[a-z]/i.test(foldLatinAccents(text)) && /\p{L}/u.test(text)
-}
-
 function hasNonLatinLetters(text: string): boolean {
   return Array.from(text).some(
     (character) => /\p{L}/u.test(character) && !/\p{Script=Latin}/u.test(character)
@@ -243,8 +237,19 @@ function hasNonLatinLetters(text: string): boolean {
 }
 
 function needsIssueIdentity(subject: string, seedName: string): boolean {
-  // A non-Latin title that leaves one Latin word (Ошибка API при входе -> api) still needs the item.
-  return onlyLabelSurvivesSlug(subject) || (hasNonLatinLetters(subject) && !seedName.includes('-'))
+  // A label and one Latin word (`[Bug]: Ошибка API` -> bug-api) can't tell two issues apart.
+  const unlabeled = subject.replace(LEADING_TITLE_LABELS, '')
+  if (!/[a-z]/i.test(foldLatinAccents(unlabeled)) && /\p{L}/u.test(unlabeled)) {
+    return true
+  }
+  if (!seedName.includes('-')) {
+    return hasNonLatinLetters(subject)
+  }
+  return (
+    unlabeled !== subject &&
+    hasNonLatinLetters(unlabeled) &&
+    !slugifyForWorkspaceName(unlabeled).includes('-')
+  )
 }
 
 export function getLinkedWorkItemWorkspaceName(

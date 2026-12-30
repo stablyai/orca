@@ -28,14 +28,26 @@ const IDENTITY_REPORT = 'ci-shards/unit-module-cache-identity.json'
 const CACHE_REPORT = 'ci-shards/unit-module-cache.json'
 const CACHE_FORMAT = '1.0.0-beta.10'
 
-function digestInputs(root, files) {
+function rootManifestInputs(bytes) {
+  // Keep numeric metadata verbatim even when it exceeds JavaScript's precision.
+  const manifest = JSON.parse(bytes.toString('utf8'), (_key, value, context) =>
+    typeof value === 'number' ? JSON.rawJSON(context.source) : value
+  )
+  // Commands don't affect module resolution. Imports of package.json still key on its full source.
+  delete manifest.scripts
+  return Buffer.from(JSON.stringify(manifest))
+}
+
+function digestInputs(root, files, { excludeRootScripts = false } = {}) {
   const hash = createHash('sha256')
   for (const file of [...new Set(files)].sort()) {
     if (!existsSync(join(root, file))) {
       hash.update(`${file}\0missing\0`)
       continue
     }
-    const bytes = readFileSync(join(root, file))
+    const source = readFileSync(join(root, file))
+    const bytes =
+      excludeRootScripts && file === 'package.json' ? rootManifestInputs(source) : source
     hash.update(`${file}\0${bytes.length}\0`).update(bytes)
   }
   return hash.digest('hex')
@@ -58,7 +70,7 @@ export function listTransformManifests(root, directory = '') {
   })
 }
 
-export async function moduleCachePolicyHash(root = ROOT) {
+export async function moduleCachePolicyHash(root = ROOT, options) {
   const runnerScripts = globSync('config/scripts/vitest*.{mjs,ts}', { cwd: root }).filter(
     (file) => !file.includes('.test.')
   )
@@ -80,7 +92,7 @@ export async function moduleCachePolicyHash(root = ROOT) {
     metafile: true,
     logLevel: 'silent'
   })
-  return digestInputs(root, [
+  const files = [
     ...Object.keys(metafile.inputs),
     ...workspacePackageManifests(root),
     // tsconfig and package.json (type/imports) steer transforms but are not in Vitest's per-module key.
@@ -97,7 +109,8 @@ export async function moduleCachePolicyHash(root = ROOT) {
     'config/scripts/ci/unit-cache/ci-unit-module-cache.mjs',
     'config/scripts/ci/unit-cache/ci-unit-module-cache-contents.mjs',
     'config/scripts/ci/unit-cache/ci-unit-module-cache-trailer.mjs'
-  ])
+  ]
+  return digestInputs(root, files, options)
 }
 
 export function moduleCacheIdentity({

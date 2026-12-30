@@ -4,10 +4,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { providerDiagnosticOf } from '#shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import { structuredAgentSessionForkBoundary } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-boundary'
+import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { isAgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import { recordAgentSessionProviderHandle } from '../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
@@ -18,7 +23,6 @@ import {
   acquireAndOpen,
   createFakeMuseHarness,
   createFakeMuseSessionRecord,
-  FAKE_MUSE_SERVER_SCRIPT,
   IDENTITY
 } from './muse-msp-test-harness'
 
@@ -45,9 +49,18 @@ async function resolveLaunchForRecord(
 }
 
 describe('Muse MSP fork guards, lost-session warnings, and attachment rejection', () => {
-  it('refuses a checkpoint fork without a turnId before spawning or calling session/fork', async () => {
+  it('unspells journal turnIds for session/fork and refuses unresolvable checkpoint turnIds before spawning', async () => {
     const h = createFakeMuseHarness('controls')
     const launches: string[][] = []
+    const forkEchoScript = [
+      "require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => {",
+      '  const m = JSON.parse(l); if (!m.id) return;',
+      "  const r = m.method === 'initialize' ? { grantedCapabilities: [], experimentalApi: true }",
+      "    : m.method === 'session/fork' ? { session: { sessionId: JSON.stringify({ ...m.params, commandId: undefined }) }, viewCursor: 'c1' }",
+      '    : { left: true };',
+      "  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: r }) + '\\n');",
+      '});'
+    ].join('\n')
     const adapter = new MuseMspSessionAdapter({
       resolveLaunch: async () => h.launch,
       resolveEnvironment: async () => h.launch.env,
@@ -56,7 +69,7 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
         return new StdioMspConnection(
           {
             command: process.execPath,
-            args: ['-e', FAKE_MUSE_SERVER_SCRIPT],
+            args: ['-e', forkEchoScript],
             cwd: process.cwd(),
             env: h.launch.env
           },
@@ -66,22 +79,29 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
       onLifecycle: () => {},
       logger: { warn: () => {}, error: () => {} }
     })
+    const base = { identity: IDENTITY, accountHome: { variable: 'XDG_DATA_HOME', path: '/tmp/a' } }
+    const cp = (turnId?: string) => ({
+      selectedItemId: 'legacy:muse:muse-s1:m1',
+      settled: true,
+      ...(turnId !== undefined ? { turnId } : {})
+    })
 
-    for (const checkpoint of [
-      { selectedItemId: 'legacy:muse:muse-s1:m1', settled: true },
-      { selectedItemId: 'legacy:muse:muse-s1:m1', settled: true, turnId: '   ' }
+    for (const turnId of [
+      undefined,
+      '   ',
+      'm:gen-1%3At1',
+      'p:muse-other:turn-1',
+      'p:muse-s1',
+      'p:muse-s1:turn:extra',
+      spellProviderTimelineKey('muse-s1', { source: 'provider', value: 't'.repeat(300) }),
+      'p:muse-s1:bad%E0%A4%A',
+      'p:muse-s1:%20'
     ]) {
-      let caught: unknown
-      try {
-        await adapter.copyConversation!({
-          identity: IDENTITY,
-          providerSessionId: 'muse-s1',
-          accountHome: { variable: 'XDG_DATA_HOME', path: '/tmp/a' },
-          checkpoint
-        })
-      } catch (error) {
-        caught = error
-      }
+      const caught: unknown = await adapter.copyConversation!({
+        ...base,
+        providerSessionId: 'muse-s1',
+        checkpoint: cp(turnId)
+      }).catch((error: unknown) => error)
       expect(isAgentSessionRefusalError(caught)).toBe(true)
       if (isAgentSessionRefusalError(caught)) {
         expect(caught.refusal).toMatchObject({
@@ -93,6 +113,59 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
       }
     }
     expect(launches).toEqual([])
+
+    const sid = IDENTITY.sessionId
+    const turnId = spellProviderTimelineKey('muse-s1', { source: 'provider', value: 'turn-1' })
+    const turnItemId = `legacy:muse:${sid}:turn-lifecycle:${turnId}`
+    const msgItemId = `legacy:muse:${sid}:m1`
+    const row = { revision: 1, observedAt: 100 }
+    const boundary = structuredAgentSessionForkBoundary(
+      {
+        sessionId: sid,
+        cursor: { epoch: 'e1', sequence: 2 },
+        submissions: [],
+        items: [
+          {
+            ...row,
+            itemId: turnItemId,
+            sequence: 1,
+            turnScope: { kind: 'thread' },
+            body: { kind: 'turn', turnId, state: 'completed' }
+          },
+          {
+            ...row,
+            itemId: msgItemId,
+            sequence: 2,
+            turnScope: { kind: 'turn', turnItemId },
+            body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] }
+          }
+        ]
+      },
+      createFakeMuseSessionRecord(sid),
+      msgItemId
+    )!
+    expect(boundary.checkpoint.turnId).toBe('p:muse-s1:turn-1')
+
+    const forkCalls: unknown[] = []
+    for (const [providerSessionId, checkpoint] of [
+      ['muse-s1', boundary.checkpoint],
+      ['muse:s/1', cp('p:muse%3As%2F1:turn%3A1%2Fa%23b')],
+      ['muse-s1', cp('run-01a1afb4')],
+      ['muse-s1', undefined]
+    ] as const) {
+      const copied = await adapter.copyConversation!({
+        ...base,
+        providerSessionId,
+        ...(checkpoint ? { checkpoint } : {})
+      })
+      forkCalls.push(JSON.parse(copied.sessionId))
+    }
+    expect(forkCalls).toEqual([
+      { sessionId: 'muse-s1', excludeItems: true, cutPoint: { lastTurnId: 'turn-1' } },
+      { sessionId: 'muse:s/1', excludeItems: true, cutPoint: { lastTurnId: 'turn:1/a#b' } },
+      { sessionId: 'muse-s1', excludeItems: true, cutPoint: { lastTurnId: 'run-01a1afb4' } },
+      { sessionId: 'muse-s1', excludeItems: true }
+    ])
   })
 
   it('emits sessionNotRestored on lost sessions with turns, supersedes unsaved sessions silently, and carries prior lossKeys', async () => {
@@ -325,6 +398,87 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
     } finally {
       rmSync(imgDir, { recursive: true, force: true })
       await h.adapter.closeAll()
+    }
+  })
+
+  it('wraps pre-dispatch option failures as option rejections while preserving aborts, disconnects, and restarts', async () => {
+    const optionScript = `require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+      const msg = JSON.parse(line); if (!msg.id) return;
+      const send = (frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\\n');
+      const fail = (message) => send({ id: msg.id, error: { code: -32030, message } });
+      if (msg.method === 'initialize') return send({ id: msg.id, result: { grantedCapabilities: [], experimentalApi: true } });
+      if (msg.method === 'session/start') return send({ id: msg.id, result: { session: { sessionId: 'muse-s1', model: { modelId: 'muse-opus' }, reasoningEffort: 'medium', approvalMode: 'onRequest' }, viewCursor: 'c1' } });
+      if (msg.method === 'turn/start') return send({ id: msg.id, result: { commandId: msg.params.commandId, status: 'accepted', disposition: 'started', turnId: 'turn-1' } });
+      if (msg.method === 'session/setReasoningEffort') return fail('Effort unsupported');
+      if (msg.method !== 'session/setModel') return send({ id: msg.id, result: { models: [], skills: [], left: true } });
+      const model = msg.params?.model?.modelId;
+      if (model === 'muse-hold') return;
+      if (model === 'muse-exit') return process.exit(1);
+      if (model === 'muse-pro') send({ method: 'session/reasoningEffortChanged', params: { sessionId: 'muse-s1', reasoningEffort: 'high' } });
+      if (model === 'muse-pro' || model === 'muse-ok') return send({ id: msg.id, result: { ok: true } });
+      fail(model === 'muse-auth' ? 'Please log in to Muse' : 'Model unavailable');
+    });`
+    const muse = createFakeMuseHarness('controls', { prefixArgs: ['-e', optionScript] })
+    let permissionMode: 'ask' | 'auto' = 'ask'
+    try {
+      await acquireAndOpen(muse, () => permissionMode)
+      const send = (
+        clientMessageId: string,
+        executionOptions: { model?: string; effort?: string },
+        extra?: Partial<Parameters<typeof muse.adapter.dispatch>[0]>
+      ) =>
+        muse.adapter.dispatch({
+          sessionId: IDENTITY.sessionId,
+          fence: 1,
+          clientMessageId,
+          executionOptions,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+          ...extra
+        })
+      const detail = (text: string) => ({ text, audience: 'person' })
+      for (const [id, options, authText, rpcText] of [
+        ['cm-model', { model: 'muse-bad' }, undefined, 'Model unavailable'],
+        ['cm-effort', { effort: 'high' }, undefined, 'Effort unsupported'],
+        ['cm-auth', { model: 'muse-auth' }, 'Please log in to Muse', undefined],
+        ['cm-local', { effort: 'not logged in' }, undefined, undefined]
+      ] as const) {
+        const caught: unknown = await send(id, options).catch((error: unknown) => error)
+        expect(isAgentSessionOptionRejectedError(caught)).toBe(true)
+        if (isAgentSessionOptionRejectedError(caught)) {
+          expect(caught.rejection).toEqual(
+            authText ? { kind: 'notSignedIn', detail: detail(authText) } : undefined
+          )
+          expect(providerDiagnosticOf(caught)).toEqual(rpcText ? detail(rpcText) : undefined)
+        }
+      }
+
+      const abort = new AbortController()
+      const triggerAbort = () =>
+        queueMicrotask(() => abort.abort(new DOMException('Cancelled', 'AbortError')))
+      const abortOpts = { signal: abort.signal, onInputPreparation: triggerAbort }
+      const aborted = send('cm-abort', { model: 'muse-hold' }, abortOpts)
+      await expect(aborted).rejects.toMatchObject({ name: 'AbortError' })
+
+      let staleCalls = 0
+      const isCurrent = () => staleCalls++ === 0
+      expect(await send('cm-stale', { model: 'muse-bad' }, { isCurrent })).toMatchObject({
+        state: 'rejected',
+        rejection: { kind: 'notDelivered', neverReachedAgent: true }
+      })
+
+      const escalateMode = () => {
+        permissionMode = 'auto'
+      }
+      const perm = send('cm-perm', { model: 'muse-ok' }, { onInputPreparation: escalateMode })
+      await expect(perm).rejects.toMatchObject({ reason: 'permission' })
+      permissionMode = 'ask'
+
+      expect((await send('cm-sync', { model: 'muse-pro', effort: 'high' })).state).toBe('accepted')
+
+      const exitSteer = send('cm-exit', { model: 'muse-exit' }, { liveTurnId: 'p:muse-s1:turn-1' })
+      await expect(exitSteer).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+    } finally {
+      await muse.adapter.closeAll()
     }
   })
 })

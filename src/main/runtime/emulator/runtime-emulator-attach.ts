@@ -3,6 +3,7 @@ import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
+import { normalizeSimulatorUdid } from '../../emulator/simctl-simulator-devices'
 import {
   rememberEmulatorDevice,
   resolveEmulatorOpeningPreference
@@ -39,8 +40,9 @@ type ListedDevice = Awaited<ReturnType<EmulatorBridge['listAllDevices']>>[number
 
 /** A device's id, or an Android AVD's name, which Android attaches also accept. */
 function namesDevice(item: ListedDevice, device: string): boolean {
+  const expectedId = item.backend === 'ios' ? normalizeSimulatorUdid(device) : device
   return (
-    item.id === device ||
+    item.id === expectedId ||
     (item.backend === 'android' &&
       ['avd', 'emulator'].includes(item.detail ?? '') &&
       item.name === device)

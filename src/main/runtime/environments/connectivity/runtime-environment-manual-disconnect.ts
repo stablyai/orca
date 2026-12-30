@@ -1,7 +1,9 @@
+import { sshHoldsChanged } from '../../../ssh/application/ssh-holds-changed'
 import {
   requestDesktopBrowserBridgeReconcile,
   resetDesktopBrowserBridgeEnvironment
 } from '../../desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { stopWaitingForManagedOrcadStarts } from '../../../managed-server/lifecycle/orcad-managed-start-tracking'
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 export const RUNTIME_MANUALLY_DISCONNECTED_MESSAGE = 'Runtime environment is manually disconnected.'
@@ -18,20 +20,37 @@ function disconnectedServerId(environmentId: string): string {
   return pairedTeammateViewHost(environmentId) ?? environmentId
 }
 
+export function heldRuntimeEnvironments(): { id: string; reason: string; launch: boolean }[] {
+  return Array.from(manualDisconnectReasons, ([id, reason]) => ({
+    id,
+    reason,
+    launch: launchHolds.has(id)
+  }))
+}
+
 export function markRuntimeEnvironmentManuallyDisconnected(
   environmentId: string,
   reason: string = RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
 ): void {
+  holdEnvironment(environmentId, reason, false)
+}
+
+function holdEnvironment(environmentId: string, reason: string, launch: boolean): void {
   manualDisconnectReasons.set(environmentId, reason)
-  launchHolds.delete(environmentId)
+  if (launch) {
+    launchHolds.add(environmentId)
+  } else {
+    launchHolds.delete(environmentId)
+  }
   manualDisconnects.set(environmentId, (manualDisconnects.get(environmentId) ?? 0) + 1)
+  sshHoldsChanged()
   // Disconnect must revoke the server's desktop browser access immediately.
   resetDesktopBrowserBridgeEnvironment(environmentId)
+  stopWaitingForManagedOrcadStarts(environmentId)
 }
 
 export function holdRuntimeEnvironmentAtLaunch(environmentId: string, reason: string): void {
-  markRuntimeEnvironmentManuallyDisconnected(environmentId, reason)
-  launchHolds.add(environmentId)
+  holdEnvironment(environmentId, reason, true)
 }
 
 export function isRuntimeEnvironmentHeldAtLaunch(environmentId: string): boolean {
@@ -40,7 +59,9 @@ export function isRuntimeEnvironmentHeldAtLaunch(environmentId: string): boolean
 
 export function clearRuntimeEnvironmentManualDisconnect(environmentId: string): void {
   launchHolds.delete(environmentId)
-  manualDisconnectReasons.delete(environmentId)
+  if (manualDisconnectReasons.delete(environmentId)) {
+    sshHoldsChanged()
+  }
   requestDesktopBrowserBridgeReconcile()
 }
 

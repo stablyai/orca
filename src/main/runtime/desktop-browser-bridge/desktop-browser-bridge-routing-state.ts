@@ -1,4 +1,5 @@
 import type { DesktopBrowserBridgeUnroutedReason } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { RuntimeKey } from '../construction/runtime-key'
 import { getActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
 import {
   desktopBrowserBridgePeerMatchesDevice,
@@ -272,17 +273,17 @@ export class DesktopBrowserBridgeRoutingState {
   }
 }
 
-const routingStates = new WeakMap<object, DesktopBrowserBridgeRoutingState>()
+const routingStates = new WeakMap<RuntimeKey, DesktopBrowserBridgeRoutingState>()
 
-export function peekDesktopBrowserBridgeRoutingState(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRoutingState | undefined {
+export function peekDesktopBrowserBridgeRoutingState(
+  runtime: RuntimeKey
+): DesktopBrowserBridgeRoutingState | undefined {
   return routingStates.get(runtime)
 }
 
-export function getDesktopBrowserBridgeRoutingState(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRoutingState {
+export function getDesktopBrowserBridgeRoutingState(
+  runtime: RuntimeKey
+): DesktopBrowserBridgeRoutingState {
   let state = routingStates.get(runtime)
   if (!state) {
     state = new DesktopBrowserBridgeRoutingState()
@@ -292,7 +293,7 @@ export function getDesktopBrowserBridgeRoutingState(runtime: {
 }
 
 export function forgetDesktopBrowserBridgeDevice(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   pairedDeviceId: string
 ): void {
   if (isDesktopBrowserBridgeHostEnabled() && pairedDeviceId) {

@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/folder-workspaces/folder-workspace-create'
 import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
 import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
 import type {
@@ -49,12 +50,12 @@ import type {
   CreateWorktreeArgs,
   CreateWorktreeProgressEvent,
   CreateWorktreeResult,
-  ForceDeleteWorktreeBranchResult,
+  ForceDeleteWorktreeBranchReply,
   RemoveWorktreeResult,
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult,
   SparsePreset
-} from '../../../shared/worktree/create-types'
+} from '#shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type {
@@ -151,11 +152,12 @@ export type WorktreeApi = {
       worktreeId: string
       branchName: string
       expectedHead: string
+      supportsBranchRecovery?: true
       hostId?: ExecutionHostId
       runtimeOwner?: { runtimeId: string; cleanupId?: string }
     },
     beforeSend?: () => void
-  ) => Promise<ForceDeleteWorktreeBranchResult>
+  ) => Promise<ForceDeleteWorktreeBranchReply>
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId
@@ -211,6 +213,7 @@ export type WorktreeApi = {
   ) => () => void
   onMetadataSet?: (callback: (set: WorkspaceMetadataSet) => void) => () => void
   onUnreadChanged?: (callback: (change: WorktreeUnreadChange) => void) => () => void
+  onDiffCommentsChanged?: (callback: (change: WorktreeDiffCommentsChange) => void) => () => void
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void) => () => void
   onRemoteBranchConflict: (
     callback: (data: WorktreeRemoteBranchConflictEvent) => void

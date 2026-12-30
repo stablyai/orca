@@ -1,5 +1,5 @@
-import { normalizePaletteText } from '../../../../shared/palette-match/normalized-text'
-import { PALETTE_QUERY_MAX_TOKENS } from '../../../../shared/palette-match/palette-query'
+import { normalizePaletteText } from '#shared/palette-match/normalized-text'
+import { PALETTE_QUERY_MAX_TOKENS } from '#shared/palette-match/palette-query'
 
 // Unicode spaces are already folded; only ASCII control whitespace remains to collapse.
 function isCmdJPaletteWhitespace(code: number): boolean {
@@ -46,8 +46,23 @@ export function uniqueCmdJPaletteQueryTokens(query: string): string[] {
   return [...new Set(tokenizeCmdJPaletteQuery(query))]
 }
 
-export function uniqueNormalizedCmdJPaletteKeywords(values: readonly string[]): string[] {
-  return [...new Set(values.map(normalizeCmdJPaletteQuery).filter(Boolean))]
+/** Pass one `normalizedByValue` to lists that repeat the same keywords, so each is folded once. */
+export function uniqueNormalizedCmdJPaletteKeywords(
+  values: readonly string[],
+  normalizedByValue = new Map<string, string>()
+): string[] {
+  const unique = new Set<string>()
+  for (const value of values) {
+    let normalized = normalizedByValue.get(value)
+    if (normalized === undefined) {
+      normalized = normalizeCmdJPaletteQuery(value)
+      normalizedByValue.set(value, normalized)
+    }
+    if (normalized) {
+      unique.add(normalized)
+    }
+  }
+  return [...unique]
 }
 
 // Keep whole Unicode words, vowel signs included (किताब), so localized queries cannot bypass coverage.

@@ -4,6 +4,8 @@ import { setActiveSink } from '../../observability/tracer'
 import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
 import { errorMessage } from '../../../shared/errors/error-message'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
@@ -149,20 +151,26 @@ async function computeRequest(
       value: await readConversationTranscript(request.request, signal)
     }
   }
+  const onProgress = (work: AiVaultScanWork) => send({ type: 'progress', id: request.id, work })
   if (request.operation === 'titles') {
     if (request.wslOpenCodeReaders) {
       mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
     }
     const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
-    return {
-      operation: 'titles',
-      value: await readAiVaultSessionTitlesFromFiles(requests, {
-        signal,
-        cache: {
-          get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
-          set: (title) => cacheServiceTitle(titleIndex, title)
-        }
-      })
+    const stopProgress = trackAiVaultScanProgress(signal, onProgress)
+    try {
+      return {
+        operation: 'titles',
+        value: await readAiVaultSessionTitlesFromFiles(requests, {
+          signal,
+          cache: {
+            get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
+            set: (title) => cacheServiceTitle(titleIndex, title)
+          }
+        })
+      }
+    } finally {
+      stopProgress()
     }
   }
   // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
@@ -179,7 +187,7 @@ async function computeRequest(
   const { result, work, pages } = await runScanReportingProgress({
     options: request.options,
     signal,
-    onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
+    onProgress,
     onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
   })
   return {

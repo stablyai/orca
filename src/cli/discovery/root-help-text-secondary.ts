@@ -10,7 +10,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca search --index-status [--json]',
   '  orca conversation read <reference-uri> [--cursor <cursor>] [--json]',
   '  orca conversation search <reference-uri> --query <words> [--cursor <cursor>] [--json]',
-  '  orca account add [--agent claude|codex] [--json]',
+  '  orca account add [--agent claude|codex|opencode|devin|muse] [--json]',
   '  orca account list [--json]',
   '  orca account select --agent claude --account <id|email|system> [--json]',
   '  orca host list [--include-wsl] [--json]',
