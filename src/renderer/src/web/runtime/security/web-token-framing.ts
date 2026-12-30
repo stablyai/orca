@@ -71,6 +71,10 @@ export class WebTokenFraming {
     return this.tokenOverV2
   }
 
+  get isCheckingLatchedHost(): boolean {
+    return this.checkingLatchedHost
+  }
+
   /** A v2 hello or v2 token auth was refused; true when reconnecting is the right response. */
   noteV2Refused(): boolean {
     if (this.policy.helloRefusalIsAuthFailure()) {

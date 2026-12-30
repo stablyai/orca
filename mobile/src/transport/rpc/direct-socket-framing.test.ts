@@ -259,4 +259,56 @@ describe('direct E2EE v2 handshake error routing', () => {
     expect(delivered).toEqual(['binary:pack-frame', 'text:{"type":"end"}'])
     framing.dispose()
   })
+
+  it('refuses legacy auth completion when the host latches v2 while e2ee_auth is in flight', async () => {
+    const socket = new WebSocket('ws://desktop.invalid')
+    const mockSocket = sockets.at(-1)!
+    let allowLegacy = true
+    let authenticated = false
+    const protocolErrors: Error[] = []
+    const framing = createDirectSocketFraming({
+      framing: 'legacy',
+      mayUseLegacy: () => allowLegacy,
+      socket,
+      serverPublicKeyB64: desktopPublicKeyB64,
+      deviceToken: 'device-token',
+      emitLog: () => {},
+      events: {
+        onReadyAccepted: () => {},
+        onAuthenticated: () => {
+          authenticated = true
+        },
+        onText: () => {},
+        onBinary: () => {},
+        onAuthRejected: () => {
+          throw new Error('unexpected auth rejection')
+        },
+        onProtocolError: (error) => {
+          protocolErrors.push(error)
+        }
+      }
+    })
+
+    framing.start()
+    const parsedHello: unknown = JSON.parse(String(mockSocket.sent[0]))
+    const publicKeyB64 =
+      typeof parsedHello === 'object' &&
+      parsedHello !== null &&
+      'publicKeyB64' in parsedHello &&
+      typeof parsedHello.publicKeyB64 === 'string'
+        ? parsedHello.publicKeyB64
+        : ''
+    expect(publicKeyB64.length).toBeGreaterThan(0)
+    const sharedKey = deriveSharedKey(desktopKeys.secretKey, Buffer.from(publicKeyB64, 'base64'))
+    framing.handleInbound(JSON.stringify({ type: 'e2ee_ready' }))
+    await flush()
+    allowLegacy = false
+    framing.handleInbound(encrypt(JSON.stringify({ type: 'e2ee_authenticated' }), sharedKey))
+    await flush()
+
+    expect(authenticated).toBe(false)
+    expect(protocolErrors).toHaveLength(1)
+    expect(protocolErrors[0]?.message).toContain('latched to E2EE v2')
+    framing.dispose()
+  })
 })

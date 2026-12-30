@@ -28,6 +28,7 @@ import {
 import { readSealedFrame } from '../remote-runtime-sealed-frame'
 import { startRemoteRuntimeRequestSocketLiveness } from './remote-runtime-request-socket-liveness'
 import { RemoteRuntimeRequestResponseRouter } from './remote-runtime-request-response-router'
+import { toRemoteRuntimeHandshakeError } from './remote-runtime-request-frames'
 import {
   prepareRuntimeSocketRequest,
   prepareCurrentRuntimeRequest
@@ -81,8 +82,15 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       Boolean(requestSelection)
     )
   // Why a redial is safe: nothing but the handshake is sent before the host authenticates us.
-  const attempt = (handshake: RemoteRuntimeClientHandshake) =>
-    new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
+  const dialDeadline = performance.now() + timeoutMs
+  let attemptCount = 0
+  const attempt = (handshake: RemoteRuntimeClientHandshake) => {
+    const remainingTimeoutMs =
+      attemptCount++ === 0 ? timeoutMs : Math.ceil(dialDeadline - performance.now())
+    if (attemptCount > 1 && remainingTimeoutMs <= 0) {
+      return Promise.reject(dialAttemptExpiredError())
+    }
+    return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       let settled = false
       let ws: WebSocket | null = null
       let network: Socket | undefined
@@ -106,9 +114,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         }
       }
 
-      let phaseTimeoutMs = timeoutMs
-      let deadline = performance.now() + timeoutMs
-      let timeout = setTimeout(onTimeout, timeoutMs)
+      let phaseTimeoutMs = remainingTimeoutMs
+      let deadline = performance.now() + remainingTimeoutMs
+      let timeout = setTimeout(onTimeout, remainingTimeoutMs)
 
       /** Any transport failure or timeout before the requested frame leaves marks it unsent. */
       function failUnanswered(code: string, message: string, closeCode?: number): void {
@@ -234,7 +242,11 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         requestId,
         statusRequestId,
         validateStatus,
-        send: (frame) => ws?.send(frame),
+        send: (frame) => {
+          if (ws?.readyState === WebSocket.OPEN) {
+            ws.send(frame)
+          }
+        },
         sendRequestedRpc,
         refreshTimeout,
         finishError: (error) =>
@@ -290,7 +302,15 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, network, () =>
           failUnavailable('Remote Orca runtime stopped responding; the connection was reset.')
         )
-        ws?.send(handshake.helloText())
+        try {
+          ws?.send(handshake.helloText())
+        } catch (error) {
+          finishError(
+            withRemoteRuntimeRequestUnsent(
+              toRemoteRuntimeHandshakeError(error, { pairingStage: router.pairingStage })
+            )
+          )
+        }
       }
 
       function onError(error: Error): void {
@@ -308,6 +328,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         router.handleFrame(readSealedFrame(data, isBinary))
       }
     })
+  }
   const dialed = latchedHostCheck
     ? attempt(latchedHostCheck)
     : withRemoteRuntimeFramingFallback(connection.hostPublicKeyB64, {
@@ -318,7 +339,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             connection,
             'status.get',
             undefined,
-            timeoutMs,
+            Math.max(0, Math.ceil(dialDeadline - performance.now())),
             undefined,
             undefined,
             signal,
@@ -329,4 +350,12 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
           )
       })
   return await dialed.finally(() => releaseRemoteRuntimePreparedRequest(pendingRequest))
+}
+
+function dialAttemptExpiredError(): RemoteRuntimeClientError {
+  return new RemoteRuntimeClientError(
+    'runtime_timeout',
+    'Timed out waiting for the remote Orca runtime to respond.',
+    { pairingStage: 'connect', data: { requestSent: false } }
+  )
 }

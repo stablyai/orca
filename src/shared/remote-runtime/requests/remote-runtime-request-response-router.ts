@@ -5,7 +5,9 @@ import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
   parseRemoteRuntimeReplyText,
+  remoteRuntimeAuthReplyError,
   remoteRuntimeReadyError,
+  toRemoteRuntimeHandshakeError,
   unparsedRemoteRuntimeFrameError
 } from './remote-runtime-request-frames'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
@@ -84,42 +86,26 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
-    let frame: string
     try {
-      frame = await this.options.sealAuth()
+      const frame = await this.options.sealAuth()
+      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+        this.options.send(frame)
+      }
     } catch (error) {
-      this.options.finishError(
-        error instanceof Error
-          ? error
-          : new RemoteRuntimeClientError('runtime_error', String(error))
-      )
-      return
-    }
-    if (!this.options.isSettled()) {
-      this.options.send(frame)
+      if (!this.options.isSettled()) {
+        this.options.finishError(
+          toRemoteRuntimeHandshakeError(error, { pairingStage: 'host-identity' })
+        )
+      }
     }
   }
 
   private handleAuthenticatedFrame(plaintext: string): void {
-    const authenticated = this.options.handshake.classifyAuthReply(plaintext)
-    if (authenticated.kind === 'invalid') {
-      this.options.finishError(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          'Remote Orca runtime returned an invalid E2EE auth frame.',
-          { pairingStage: 'host-identity' }
-        )
-      )
-      return
-    }
-    if (authenticated.kind !== 'authenticated') {
-      const code =
-        authenticated.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
-      this.options.finishError(
-        new RemoteRuntimeClientError(code, 'Remote Orca runtime rejected the pairing token.', {
-          pairingStage: code === 'unauthorized' ? 'access-grant' : 'host-identity'
-        })
-      )
+    const error = remoteRuntimeAuthReplyError(this.options.handshake.classifyAuthReply(plaintext), {
+      pairingStage: 'host-identity'
+    })
+    if (error) {
+      this.options.finishError(error)
       return
     }
     this.state = 'ready'

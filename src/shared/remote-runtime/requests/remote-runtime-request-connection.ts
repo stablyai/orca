@@ -4,7 +4,7 @@ import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import { scheduleOrphanedRemoteRuntimeSocketClose } from '../remote-runtime-abort-orphaned-socket'
 import { serializeRemoteRuntimeRpcRequest } from '../remote-runtime-memory-limits'
-import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
+import type { RemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
 import {
   prepareRemoteRuntimeRequest,
   releaseRemoteRuntimePreparedRequest,
@@ -40,8 +40,9 @@ const IDLE_CLOSE_MS = 60_000
 export class RemoteRuntimeRequestConnection {
   private state: ConnectionState = 'closed'
   private ws: WebSocket | null = null
-  private handshake: PairedE2EEClientHandshake | null = null
+  private handshake: RemoteRuntimeClientHandshake | null = null
   private socketCleanup: (() => void) | null = null
+  private retriedForV2Latch = false
   private readonly pendingRequests = new Map<string, RemoteRuntimePendingRequest<unknown>>()
   private readonly readyWaiters: RemoteRuntimeRequestReadyWaiter[] = []
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null
@@ -129,11 +130,8 @@ export class RemoteRuntimeRequestConnection {
   }
 
   close(error?: Error): void {
-    const ws = this.ws
-    const cleanup = this.socketCleanup
-    this.ws = this.handshake = null
-    this.socketCleanup = null
-    this.state = 'closed'
+    this.retriedForV2Latch = false
+    this.detachSocket()
     this.clearIdleCloseTimer()
 
     const closeError = error ?? remoteRuntimeUnavailableError()
@@ -141,6 +139,14 @@ export class RemoteRuntimeRequestConnection {
     for (const requestId of this.pendingRequests.keys()) {
       this.rejectPendingRequest(requestId, closeError)
     }
+  }
+
+  private detachSocket(): void {
+    const ws = this.ws
+    const cleanup = this.socketCleanup
+    this.ws = this.handshake = null
+    this.socketCleanup = null
+    this.state = 'closed'
 
     try {
       cleanup?.()
@@ -148,6 +154,24 @@ export class RemoteRuntimeRequestConnection {
     } catch {
       // Best-effort shutdown for a cached remote control connection.
     }
+  }
+
+  private failOrReplaceForV2Latch(
+    handshake: RemoteRuntimeClientHandshake | null,
+    error: Error
+  ): void {
+    if (
+      this.state !== 'ready' &&
+      !this.retriedForV2Latch &&
+      (this.pendingRequests.size > 0 || this.readyWaiters.length > 0) &&
+      handshake?.v2Refusal(error) === 'v2-latched'
+    ) {
+      this.retriedForV2Latch = true
+      this.detachSocket()
+      this.open()
+      return
+    }
+    this.close(error)
   }
 
   private ensureReady(signal?: AbortSignal): Promise<void> {
@@ -178,7 +202,7 @@ export class RemoteRuntimeRequestConnection {
       },
       onError: (ws, error) => {
         if (this.ws === ws) {
-          this.close(error)
+          this.failOrReplaceForV2Latch(this.handshake, error)
         }
       },
       onFrame: (ws, frame) => {
@@ -222,12 +246,12 @@ export class RemoteRuntimeRequestConnection {
   }
 
   private handleReadyFrame(
-    handshake: PairedE2EEClientHandshake,
+    handshake: RemoteRuntimeClientHandshake,
     frame: sealedFrame.RemoteRuntimeSealedFrame
   ): void {
     const error = remoteRuntimeReadyError(sealedFrame.acceptSealedReady(handshake, frame))
     if (error) {
-      this.close(error)
+      this.failOrReplaceForV2Latch(handshake, error)
       return
     }
     this.state = 'awaiting_authenticated'
@@ -235,22 +259,29 @@ export class RemoteRuntimeRequestConnection {
       handshake,
       credential: pairedRuntimeTokenCredential(this.connection),
       clientCapabilities: remoteRuntimeClientCapabilities(this.additionalClientCapabilities),
-      stillAwaiting: () => this.handshake === handshake && this.state === 'awaiting_authenticated',
+      stillAwaiting: () =>
+        this.handshake === handshake &&
+        this.state === 'awaiting_authenticated' &&
+        this.ws?.readyState === WebSocket.OPEN,
       send: (authFrame) => this.ws?.send(authFrame),
       fail: (error) => {
         if (this.handshake === handshake) {
-          this.close(toRemoteRuntimeRequestError(error))
+          this.failOrReplaceForV2Latch(handshake, error)
         }
       }
     })
   }
 
-  private handleAuthenticatedFrame(handshake: PairedE2EEClientHandshake, plaintext: string): void {
+  private handleAuthenticatedFrame(
+    handshake: RemoteRuntimeClientHandshake,
+    plaintext: string
+  ): void {
     const error = remoteRuntimeAuthReplyError(handshake.classifyAuthReply(plaintext))
     if (error) {
-      this.close(error)
+      this.failOrReplaceForV2Latch(handshake, error)
       return
     }
+    this.retriedForV2Latch = false
     this.state = 'ready'
     resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters, this.onReady)
     this.scheduleIdleCloseIfUnused()

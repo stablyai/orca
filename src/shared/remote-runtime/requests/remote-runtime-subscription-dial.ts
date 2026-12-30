@@ -19,6 +19,7 @@ import {
 } from '../remote-runtime-memory-limits'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import { RemoteRuntimeSubscriptionFrameRouter } from './remote-runtime-subscription-frame-router'
+import { toRemoteRuntimeHandshakeError } from './remote-runtime-request-frames'
 import { RemoteRuntimeSubscriptionOutbound } from './remote-runtime-subscription-outbound'
 import { RemoteRuntimeSubscriptionRequestChannel } from './remote-runtime-subscription-request-channel'
 import {
@@ -79,10 +80,14 @@ export function dialRemoteRuntimeSubscription<TResult>({
         handshake.sealAuth(connection.credential, {
           clientCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities)
         }),
-      isSettled: () => terminalFailure || closing,
+      isSettled: () => settled || terminalFailure || closing,
       serializedRequest,
       requestId,
-      send: (frame) => ws?.send(frame),
+      send: (frame) => {
+        if (ws?.readyState === WebSocket.OPEN) {
+          ws.send(frame)
+        }
+      },
       fail: (error) => fail(error),
       onAuthenticated: () => succeed(),
       resolvePendingRequest: (response) => requestChannel.resolveResponse(response),
@@ -224,7 +229,11 @@ export function dialRemoteRuntimeSubscription<TResult>({
     }
 
     function onOpen(): void {
-      ws?.send(handshake.helloText())
+      try {
+        ws?.send(handshake.helloText())
+      } catch (error) {
+        fail(toRemoteRuntimeHandshakeError(error))
+      }
     }
 
     function onError(error: Error): void {

@@ -6,7 +6,9 @@ import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import { parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
   parseRemoteRuntimeReplyText,
-  remoteRuntimeReadyError
+  remoteRuntimeAuthReplyError,
+  remoteRuntimeReadyError,
+  toRemoteRuntimeHandshakeError
 } from './remote-runtime-request-frames'
 import {
   openSealedFrame,
@@ -75,43 +77,31 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
-    let frame: string
     try {
-      frame = await this.options.sealAuth()
+      const frame = await this.options.sealAuth()
+      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+        this.options.send(frame)
+      }
     } catch (error) {
-      this.options.fail(
-        error instanceof RemoteRuntimeClientError
-          ? error
-          : new RemoteRuntimeClientError('invalid_argument', String(error))
-      )
-      return
-    }
-    if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
-      this.options.send(frame)
+      if (!this.options.isSettled()) {
+        this.options.fail(toRemoteRuntimeHandshakeError(error))
+      }
     }
   }
 
   private handleAuthenticatedFrame(plaintext: string): void {
-    const authenticated = this.options.handshake.classifyAuthReply(plaintext)
-    if (authenticated.kind === 'invalid') {
-      this.options.fail(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          'Remote Orca runtime returned an invalid E2EE auth frame.'
-        )
-      )
-      return
-    }
-    if (authenticated.kind !== 'authenticated') {
-      const code =
-        authenticated.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
-      this.options.fail(
-        new RemoteRuntimeClientError(code, 'Remote Orca runtime rejected the pairing token.')
-      )
+    const error = remoteRuntimeAuthReplyError(this.options.handshake.classifyAuthReply(plaintext))
+    if (error) {
+      this.options.fail(error)
       return
     }
     this.state = 'ready'
-    this.options.send(this.options.handshake.channel.sealText(this.options.serializedRequest))
+    try {
+      this.options.send(this.options.handshake.channel.sealText(this.options.serializedRequest))
+    } catch (error) {
+      this.options.fail(toRemoteRuntimeHandshakeError(error))
+      return
+    }
     this.options.onAuthenticated()
   }
 

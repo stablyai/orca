@@ -4,7 +4,10 @@ import type {
   WebRuntimeConnectionAuth
 } from './web-runtime-connection-auth'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import {
+  PairedE2EEDowngradeError,
+  type PairedE2EEClientHandshake
+} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import type { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -25,7 +28,13 @@ export function installWebRuntimeSocket({
   timers: WebRuntimeConnectionTimers
   owner: Pick<
     WebRuntimeConnectionTransport,
-    'ws' | 'state' | 'handshake' | 'setState' | 'handleSocketClosed' | 'handleSocketMessage'
+    | 'ws'
+    | 'state'
+    | 'handshake'
+    | 'setState'
+    | 'handleSocketClosed'
+    | 'handleSocketMessage'
+    | 'replaceForV2Latch'
   >
   noteInboundFrame: () => void
   rejectUnavailable: () => void
@@ -47,7 +56,16 @@ export function installWebRuntimeSocket({
     owner.setState('handshaking')
     const handshake = auth.createHandshake(plan)
     owner.handshake = handshake
-    socket.send(handshake.helloText())
+    try {
+      socket.send(handshake.helloText())
+    } catch (error) {
+      if (error instanceof PairedE2EEDowngradeError && owner.replaceForV2Latch(socket, handshake)) {
+        return
+      }
+      socket.close()
+      owner.handleSocketClosed(socket)
+      return
+    }
     timers.arm('handshake', 10_000, () => {
       if (owner.ws === socket && (owner.state === 'handshaking' || owner.state === 'migrating')) {
         socket.close()
@@ -78,7 +96,7 @@ export function sendWebRuntimeSocketAuth(
     authOwner,
     lifecycle
   }: {
-    owner: Pick<WebRuntimeConnectionTransport, 'ws' | 'handshake' | 'state'>
+    owner: Pick<WebRuntimeConnectionTransport, 'ws' | 'handshake' | 'state' | 'replaceForV2Latch'>
     connection: PairedRuntimeConnection
     authOwner: WebRuntimeConnectionAuth
     lifecycle: WebRuntimeConnectionLifecycle
@@ -98,7 +116,14 @@ export function sendWebRuntimeSocketAuth(
       lifecycle.assertCurrent?.()
       socket?.send(frame)
     },
-    fail: () => {
+    fail: (error) => {
+      if (
+        socket &&
+        error instanceof PairedE2EEDowngradeError &&
+        owner.replaceForV2Latch(socket, handshake)
+      ) {
+        return
+      }
       socket?.close()
     }
   })

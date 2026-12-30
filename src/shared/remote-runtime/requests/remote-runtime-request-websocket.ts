@@ -1,21 +1,26 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
-import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import {
+  createRemoteRuntimeClientHandshake,
+  type RemoteRuntimeClientHandshake
+} from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
 } from '../remote-runtime-connect-bound'
 import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../remote-runtime-memory-limits'
-import { remoteRuntimeUnavailableError } from './remote-runtime-request-frames'
+import {
+  remoteRuntimeUnavailableError,
+  toRemoteRuntimeHandshakeError
+} from './remote-runtime-request-frames'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import { readSealedFrame, type RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
 import { errorMessage } from '../../errors/error-message'
 
 export type RemoteRuntimeWebSocket = {
   ws: WebSocket
-  handshake: PairedE2EEClientHandshake
+  handshake: RemoteRuntimeClientHandshake
   cleanup: () => void
 }
 
@@ -45,7 +50,12 @@ export function openRemoteRuntimeWebSocket(
 
   let cleanedUp = false
   const onOpen = (): void => {
-    ws.send(handshake.helloText())
+    try {
+      ws.send(handshake.helloText())
+    } catch (error) {
+      callbacks.onError(ws, toRemoteRuntimeHandshakeError(error))
+      return
+    }
     callbacks.onOpen?.(ws)
   }
   const onError = (error: Error): void => {
@@ -92,13 +102,13 @@ function createSocket(
   connection: PairedRuntimeConnection,
   connectTimeoutMs?: number
 ):
-  | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
+  | { ok: true; ws: WebSocket; handshake: RemoteRuntimeClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
   const relayOnly = relayOnlyEndpointRefusal(connection.endpoint)
   if (relayOnly) {
     return { ok: false, error: relayOnly }
   }
-  let handshake: PairedE2EEClientHandshake
+  let handshake: RemoteRuntimeClientHandshake
   try {
     handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
   } catch (error) {

@@ -42,9 +42,12 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     idlePassive: options?.idlePassive
   })
   const deadline = performance.now() + timeoutMs
-  for (let retried = false; ; retried = true) {
-    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
-    const attemptTimeoutMs = retried ? Math.ceil(deadline - performance.now()) : timeoutMs
+  const seenRefusals = new Set<'older-host' | 'cipher-fallback' | 'v2-latched'>()
+  for (let attempt = 0; ; attempt += 1) {
+    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, {
+      probeV2: true
+    })
+    const attemptTimeoutMs = attempt === 0 ? timeoutMs : Math.ceil(deadline - performance.now())
     try {
       return await dialRemoteRuntimeSubscription({
         connection,
@@ -57,13 +60,19 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         options
       })
     } catch (error) {
+      const refusal = options?.signal?.aborted ? null : handshake.v2Refusal(error)
       if (
-        retried ||
-        options?.signal?.aborted ||
-        handshake.v2Refusal(error) !== 'cipher-fallback' ||
+        !refusal ||
+        refusal === 'latched-host' ||
+        seenRefusals.has(refusal) ||
         deadline - performance.now() <= 0
       ) {
         throw error
+      }
+      seenRefusals.add(refusal)
+      if (refusal === 'v2-latched') {
+        // Do not re-enter older-host fallback after replacing a superseded legacy dial with v2.
+        seenRefusals.add('older-host')
       }
     }
   }

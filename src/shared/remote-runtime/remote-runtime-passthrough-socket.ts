@@ -13,7 +13,11 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
-import { remoteRuntimeReadyError } from './requests/remote-runtime-request-frames'
+import {
+  remoteRuntimeAuthReplyError,
+  remoteRuntimeReadyError
+} from './requests/remote-runtime-request-frames'
+import type { RemoteRuntimeClientHandshake } from './remote-runtime-client-framing'
 import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 import { isRemoteRuntimeBinaryFrameWithinLimit } from './remote-runtime-memory-limits'
@@ -34,11 +38,42 @@ export type RemoteRuntimePassthroughCallbacks = {
 }
 
 /** Relay E2EE frames for arbitrary multiplexed request IDs; subscription sockets own one ID and reject others. */
-export function openRemoteRuntimePassthroughSocket(
+export async function openRemoteRuntimePassthroughSocket(
   connection: PairedRuntimeConnection,
   clientCapabilities: readonly RuntimeCapability[],
   callbacks: RemoteRuntimePassthroughCallbacks,
   options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number }
+): Promise<RemoteRuntimePassthroughSocket> {
+  const deadline = performance.now() + options.timeoutMs
+  for (let retried = false; ; retried = true) {
+    const attempt: { handshake: RemoteRuntimeClientHandshake | null } = { handshake: null }
+    const attemptTimeoutMs = retried ? Math.ceil(deadline - performance.now()) : options.timeoutMs
+    try {
+      return await dialRemoteRuntimePassthroughSocket(
+        connection,
+        clientCapabilities,
+        callbacks,
+        { ...options, timeoutMs: attemptTimeoutMs },
+        (current) => (attempt.handshake = current)
+      )
+    } catch (error) {
+      if (
+        retried ||
+        attempt.handshake?.v2Refusal(error) !== 'v2-latched' ||
+        deadline - performance.now() <= 0
+      ) {
+        throw error
+      }
+    }
+  }
+}
+
+function dialRemoteRuntimePassthroughSocket(
+  connection: PairedRuntimeConnection,
+  clientCapabilities: readonly RuntimeCapability[],
+  callbacks: RemoteRuntimePassthroughCallbacks,
+  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number },
+  onHandshake: (handshake: RemoteRuntimeClientHandshake) => void
 ): Promise<RemoteRuntimePassthroughSocket> {
   return new Promise((resolve, reject) => {
     let state: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' | 'ended' = 'awaiting_ready'
@@ -61,6 +96,7 @@ export function openRemoteRuntimePassthroughSocket(
       return
     }
     const { ws, handshake, cleanup } = opened.socket
+    onHandshake(handshake)
     const outbound = new RemoteRuntimeSubscriptionOutbound({ fail: (error) => end(error) })
     const timeout = setTimeout(
       () =>
@@ -145,14 +181,10 @@ export function openRemoteRuntimePassthroughSocket(
           handshake,
           credential: pairedRuntimeTokenCredential(connection),
           clientCapabilities,
-          stillAwaiting: () => state === 'awaiting_authenticated',
+          stillAwaiting: () =>
+            state === 'awaiting_authenticated' && ws.readyState === WebSocket.OPEN,
           send: (authFrame) => ws.send(authFrame),
-          fail: (error) =>
-            end(
-              error instanceof RemoteRuntimeClientError
-                ? error
-                : new RemoteRuntimeClientError('invalid_argument', String(error))
-            )
+          fail: (error) => end(error)
         })
         return
       }
@@ -165,16 +197,9 @@ export function openRemoteRuntimePassthroughSocket(
         callbacks.onText(plaintext)
         return
       }
-      const authenticated = handshake.classifyAuthReply(plaintext)
-      if (authenticated.kind !== 'authenticated') {
-        end(
-          authenticated.kind === 'rejected' && authenticated.errorCode === 'unauthorized'
-            ? new RemoteRuntimeClientError(
-                'unauthorized',
-                'Remote Orca runtime rejected the pairing token.'
-              )
-            : protocolError('Remote Orca runtime returned an invalid E2EE auth frame.')
-        )
+      const authError = remoteRuntimeAuthReplyError(handshake.classifyAuthReply(plaintext))
+      if (authError) {
+        end(authError)
         return
       }
       state = 'ready'

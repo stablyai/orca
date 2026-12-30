@@ -17,7 +17,10 @@ import {
 import type { RuntimeRpcResponse } from './rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from './session-graph/runtime-session-contracts'
 import { serializeRemoteRuntimePayload } from './remote-runtime-memory-limits'
-import { parseRemoteRuntimeJsonText } from './requests/remote-runtime-request-frames'
+import {
+  isE2EEDowngradeRefusedError,
+  parseRemoteRuntimeJsonText
+} from './requests/remote-runtime-request-frames'
 
 // Why: a host refusing v2 may be updated while this process runs; try v2 again after a while.
 const V2_REFUSAL_MEMORY_MS = 30 * 60_000
@@ -70,9 +73,13 @@ function framingPolicyFor(
 export type RemoteRuntimeClientHandshake = PairedE2EEClientHandshake & {
   /**
    * How this dial's failure relates to v2: `older-host` (an unproven host refused v2 the way older
-   * hosts do; the redial uses legacy), `latched-host` (a host that took v2 before refused it), or null.
+   * hosts do; the redial uses legacy), `latched-host` (a host that took v2 before refused it),
+   * `cipher-fallback` (rolled-back v2 host refused optional ciphers), `v2-latched` (a concurrent
+   * dial latched v2 while this non-latched legacy attempt was mid-handshake), or null.
    */
-  v2Refusal: (error: unknown) => 'older-host' | 'latched-host' | 'cipher-fallback' | null
+  v2Refusal: (
+    error: unknown
+  ) => 'older-host' | 'latched-host' | 'cipher-fallback' | 'v2-latched' | null
 }
 
 type HandshakeOptions = {
@@ -135,6 +142,14 @@ export function createRemoteRuntimeClientHandshake(
       return reply
     },
     v2Refusal: (error) => {
+      if (
+        handshake.framing === 'legacy' &&
+        !options.latchedHostCheck &&
+        isE2EEDowngradeRefusedError(error) &&
+        store.isLatched(hostPublicKeyB64) === true
+      ) {
+        return 'v2-latched'
+      }
       const helloRefused =
         !readyAccepted &&
         error instanceof RemoteRuntimeClientError &&
@@ -175,19 +190,38 @@ export async function withRemoteRuntimeFramingFallback<TResult>(
   hostPublicKeyB64: string,
   dial: FramingDial<TResult>
 ): Promise<TResult> {
-  const first = createRemoteRuntimeClientHandshake(hostPublicKeyB64, { probeV2: true })
-  try {
-    return await dial.attempt(first)
-  } catch (error) {
-    const refusal = dial.signal?.aborted ? null : first.v2Refusal(error)
-    if (!refusal) {
-      throw error
-    }
-    if (refusal === 'latched-host' && !(await latchedHostPredatesV2Token(hostPublicKeyB64, dial))) {
-      throw latchedHostRefusalError(error)
+  let retriedFallback = false
+  let retriedV2Latched = false
+  for (;;) {
+    const handshake = createRemoteRuntimeClientHandshake(hostPublicKeyB64, { probeV2: true })
+    try {
+      return await dial.attempt(handshake)
+    } catch (error) {
+      const refusal = dial.signal?.aborted ? null : handshake.v2Refusal(error)
+      if (!refusal) {
+        throw error
+      }
+      if (refusal === 'v2-latched') {
+        if (retriedV2Latched) {
+          throw error
+        }
+        retriedV2Latched = true
+        // Do not re-enter older-host fallback after replacing a superseded legacy dial with v2.
+        retriedFallback = true
+        continue
+      }
+      if (retriedFallback) {
+        throw error
+      }
+      if (
+        refusal === 'latched-host' &&
+        !(await latchedHostPredatesV2Token(hostPublicKeyB64, dial))
+      ) {
+        throw latchedHostRefusalError(error)
+      }
+      retriedFallback = true
     }
   }
-  return await dial.attempt(createRemoteRuntimeClientHandshake(hostPublicKeyB64, { probeV2: true }))
 }
 
 async function latchedHostPredatesV2Token(

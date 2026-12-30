@@ -163,6 +163,8 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
     if (reply.kind === 'authenticated') {
       authenticated = true
       events.onAuthenticated()
+    } else if (reply.kind === 'downgrade_refused') {
+      events.onProtocolError(new PairedE2EEDowngradeError('auth'))
     } else if (
       reply.kind === 'rejected' &&
       (reply.type === 'e2ee_error' || reply.errorCode === 'unauthorized')

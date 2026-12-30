@@ -29,6 +29,7 @@ import {
 } from './web-runtime-connection-socket'
 import { WebRuntimeConnectionWaiters } from './web-runtime-connection-waiters'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { isWebHostLatchedToE2EEV2 } from '../security/web-e2ee-v2-host-latch'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
@@ -45,6 +46,7 @@ export class WebRuntimeConnectionTransport {
   private requestCounter = 0
   private reconnectAttempt = 0
   private intentionallyClosed = false
+  private retriedForV2Latch = false
   private readonly lastResumeAt = { online: -Infinity, offline: -Infinity }
   private stopResumeWatch: (() => void) | null = null
   private readonly timers = new WebRuntimeConnectionTimers()
@@ -104,6 +106,7 @@ export class WebRuntimeConnectionTransport {
 
   close(options: { notifySubscriptions?: boolean } = {}): void {
     this.intentionallyClosed = true
+    this.retriedForV2Latch = false
     this.clearTimers()
     this.requestRegistry.rejectAll(
       createWebRuntimeTransportError(
@@ -125,8 +128,39 @@ export class WebRuntimeConnectionTransport {
       subscriptions: this.subscriptions,
       sendAuth: (handshake) => this.sendAuth(handshake),
       setConnected: () => this.handleAuthenticated(),
-      authRejected: (reply) => void this.handleAuthRejected(reply)
+      authRejected: (reply) => void this.handleAuthRejected(reply),
+      downgradeRefused: (socket, handshake) => {
+        if (!socket || !this.replaceForV2Latch(socket, handshake)) {
+          socket?.close()
+        }
+      }
     })
+  }
+
+  replaceForV2Latch(staleSocket: WebSocket, handshake: PairedE2EEClientHandshake): boolean {
+    if (
+      this.ws !== staleSocket ||
+      this.intentionallyClosed ||
+      this.state !== 'handshaking' ||
+      this.retriedForV2Latch ||
+      handshake.framing !== 'legacy' ||
+      this.auth.isCheckingLatchedHost ||
+      !isWebHostLatchedToE2EEV2(this.connection.hostPublicKeyB64)
+    ) {
+      return false
+    }
+    this.retriedForV2Latch = true
+    this.ws = null
+    this.handshake = null
+    this.timers.clear('connect')
+    this.timers.clear('handshake')
+    staleSocket.onopen = null
+    staleSocket.onmessage = null
+    staleSocket.onclose = null
+    staleSocket.onerror = null
+    staleSocket.close()
+    this.openConnection()
+    return true
   }
 
   private handleAuthenticated(): void {
@@ -158,6 +192,7 @@ export class WebRuntimeConnectionTransport {
     }
     this.timers.clear('handshake')
     this.reconnectAttempt = 0
+    this.retriedForV2Latch = false
     this.setState('connected')
   }
 
@@ -186,6 +221,7 @@ export class WebRuntimeConnectionTransport {
     this.auth.socketClosed(closeCode)
     this.ws = null
     this.handshake = null
+    this.retriedForV2Latch = false
     this.timers.clear('connect')
     this.timers.clear('handshake')
     this.heartbeat.clear()

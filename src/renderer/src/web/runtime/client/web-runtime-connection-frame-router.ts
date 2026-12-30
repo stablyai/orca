@@ -36,6 +36,7 @@ type WebRuntimeConnectionFrameContext = {
   sendAuth: (handshake: PairedE2EEClientHandshake) => void
   setConnected: () => void
   authRejected: (reply: Extract<PairedE2EEAuthReply, { kind: 'rejected' }>) => void
+  downgradeRefused?: (socket: WebSocket | null, handshake: PairedE2EEClientHandshake) => void
 }
 
 export function sealWebRuntimeAuth(
@@ -70,36 +71,7 @@ export async function routeWebRuntimeConnectionFrame(
   const raw = typeof rawData === 'string' ? rawData : null
   const handshake = context.getHandshake()
   if (context.getState() === 'handshaking') {
-    if (raw === null || !handshake) {
-      return
-    }
-    // The authenticated control frame is encrypted, so anything but a ready is decrypted below.
-    const readyVerdict = handshake.acceptReadyText(raw)
-    if (readyVerdict === 'accepted') {
-      context.sendAuth(handshake)
-      return
-    }
-    if (readyVerdict === 'host_key_mismatch') {
-      console.warn(
-        '[web-runtime] Remote Orca runtime identity does not match the pinned host key; closing socket'
-      )
-      ;(sourceWs ?? context.getSocket())?.close()
-      return
-    }
-    const plaintext = handshake.channel.openText(raw)
-    if (plaintext === null) {
-      return
-    }
-    // Malformed handshake payloads are ignored; the server closes on timeout.
-    const reply = handshake.classifyAuthReply(plaintext)
-    if (reply.kind === 'authenticated') {
-      context.setConnected()
-    } else if (
-      reply.kind === 'rejected' &&
-      (reply.type === 'e2ee_error' || reply.errorCode === 'unauthorized')
-    ) {
-      context.authRejected(reply)
-    }
+    routeWebRuntimeHandshakingFrame(raw, sourceWs, handshake, context)
     return
   }
 
@@ -174,6 +146,58 @@ export async function routeWebRuntimeConnectionFrame(
   context.pending.delete(response.id)
   window.clearTimeout(pending.timeout)
   pending.resolve(response as RuntimeRpcResponse<unknown>)
+}
+
+function routeWebRuntimeHandshakingFrame(
+  raw: string | null,
+  sourceWs: WebSocket | undefined,
+  handshake: PairedE2EEClientHandshake | null,
+  context: WebRuntimeConnectionFrameContext
+): void {
+  if (raw === null || !handshake) {
+    return
+  }
+  const refuseDowngrade = (): void => {
+    const socket = sourceWs ?? context.getSocket()
+    if (context.downgradeRefused) {
+      context.downgradeRefused(socket, handshake)
+    } else {
+      socket?.close()
+    }
+  }
+  // The authenticated control frame is encrypted, so anything but a ready is decrypted below.
+  const readyVerdict = handshake.acceptReadyText(raw)
+  if (readyVerdict === 'accepted') {
+    context.sendAuth(handshake)
+    return
+  }
+  if (readyVerdict === 'host_key_mismatch') {
+    console.warn(
+      '[web-runtime] Remote Orca runtime identity does not match the pinned host key; closing socket'
+    )
+    ;(sourceWs ?? context.getSocket())?.close()
+    return
+  }
+  if (readyVerdict === 'downgrade_refused') {
+    refuseDowngrade()
+    return
+  }
+  const plaintext = handshake.channel.openText(raw)
+  if (plaintext === null) {
+    return
+  }
+  // Malformed handshake payloads are ignored; the server closes on timeout.
+  const reply = handshake.classifyAuthReply(plaintext)
+  if (reply.kind === 'authenticated') {
+    context.setConnected()
+  } else if (reply.kind === 'downgrade_refused') {
+    refuseDowngrade()
+  } else if (
+    reply.kind === 'rejected' &&
+    (reply.type === 'e2ee_error' || reply.errorCode === 'unauthorized')
+  ) {
+    context.authRejected(reply)
+  }
 }
 
 function isRuntimeFailureResponse(

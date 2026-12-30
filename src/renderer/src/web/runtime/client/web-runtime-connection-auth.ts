@@ -94,6 +94,10 @@ export class WebRuntimeConnectionAuth {
   }
 
   /** True when this socket only checks a latched host's status, then reconnects. */
+  get isCheckingLatchedHost(): boolean {
+    return this.tokenFraming.isCheckingLatchedHost
+  }
+
   checkLatchedHostIfPlanned(
     args: Parameters<WebTokenFraming['checkLatchedHostIfPlanned']>[0]
   ): boolean {
@@ -108,15 +112,13 @@ export class WebRuntimeConnectionAuth {
     fail: (error: unknown) => void
   }): Promise<void> {
     this.readyAccepted = true
-    let frame: string
     try {
-      frame = await sealWebRuntimePlanAuth(args.handshake, this.plan, args.fallbackToken)
+      const frame = await sealWebRuntimePlanAuth(args.handshake, this.plan, args.fallbackToken)
+      if (args.isCurrent()) {
+        args.send(frame)
+      }
     } catch (error) {
       args.fail(error)
-      return
-    }
-    if (args.isCurrent()) {
-      args.send(frame)
     }
   }
 
