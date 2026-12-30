@@ -5,15 +5,19 @@ import {
   parseCliVersion
 } from '#shared/app-lifecycle/identity/app-version'
 
-export const SAVED_AGY_MINIMUM = process.platform === 'darwin' ? '1.6.5' : '1.5.16'
+// Older Mac builds can still read the Keychain even when agy is asked to use files.
+export function savedAgyMinimum(platform: NodeJS.Platform = process.platform) {
+  return platform === 'darwin' ? '1.6.5' : '1.5.16'
+}
 
-export function requireSavedAgyVersion(version?: string | null) {
+export function requireSavedAgyVersion(version?: string | null, platform = process.platform) {
+  const minimum = savedAgyMinimum(platform)
   if (!version || !isValidAppVersion(version)) {
     throw new Error('Orca could not check the agy version for this saved account.')
   }
-  if (!hasReachedAppVersion(version, SAVED_AGY_MINIMUM)) {
+  if (!hasReachedAppVersion(version, minimum)) {
     countAgy('old_cli')
-    throw new Error(`Update agy to ${SAVED_AGY_MINIMUM} or newer to use saved accounts.`)
+    throw new Error(`Update agy to ${minimum} or newer to use saved accounts.`)
   }
 }
 
