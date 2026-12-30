@@ -27,6 +27,8 @@ export type NativeChatWaitingAgentMail = Pick<
   steerHeld: boolean
   /** Which rows offer Edit, which opens one in the queue's editor above the composer. */
   editable: MembershipStore
+  /** Idle mail that can follow a staged agent switch past the current agent's limit. */
+  switchable?: MembershipStore
   focusComposer?: () => void
 }
 
@@ -39,7 +41,12 @@ export const NativeChatWaitingAgentMailRowsContext = createContext<
   readonly NativeChatMessage[] | null
 >(null)
 
-const NOT_EDITABLE: MembershipStore = createMembershipStore(() => false)
+const NO_ROWS: MembershipStore = createMembershipStore(() => false)
+
+function useMailMembership(store: MembershipStore = NO_ROWS, id: string): boolean {
+  const read = (): boolean => store.has(id)
+  return useSyncExternalStore(store.subscribe, read, read)
+}
 
 /** Steer (Send while idle), Edit and Delete on a waiting agent message, as its queued card offered. */
 export function NativeChatWaitingAgentMailActions({
@@ -52,9 +59,8 @@ export function NativeChatWaitingAgentMailActions({
   const ref = useRef<HTMLSpanElement>(null)
   const limitHeld = useUsageLimitHoldsQueue()
   const blockedReason = useContext(QueuedMessagesBlockedReason)
-  const store = actions?.editable ?? NOT_EDITABLE
-  const readEditable = (): boolean => store.has(queuedMessageId)
-  const editable = useSyncExternalStore(store.subscribe, readEditable, readEditable)
+  const followsSwitch = useMailMembership(actions?.switchable, queuedMessageId)
+  const editable = useMailMembership(actions?.editable, queuedMessageId)
   if (!actions) {
     return null
   }
@@ -82,7 +88,7 @@ export function NativeChatWaitingAgentMailActions({
             variant="ghost"
             size="xs"
             className="min-h-[24px] min-w-[24px]"
-            disabled={actions.steerHeld || limitHeld || busy}
+            disabled={actions.steerHeld || (limitHeld && !followsSwitch) || busy}
             onClick={() => refocusAfter(actions.steer(queuedMessageId))}
           >
             <NativeChatPendingIcon pending={pending === 'send'} className="size-3">

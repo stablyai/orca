@@ -1,5 +1,8 @@
-import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
-import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import {
+  isTuiAgent,
+  TUI_AGENT_CONFIG
+} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
 type CtrlEnterPaneState = {

@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { getLinearSourceScope } from '../../../../store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '../../../../lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '../../../../lib/work-items/task-provider-error-copy'
@@ -49,7 +49,8 @@ export function LinearStateCell({
       const nextState: LinearIssue['state'] = {
         name: newState.name,
         type: newState.type,
-        color: newState.color
+        color: newState.color,
+        position: newState.position
       }
       const scope = getLinearSourceScope(providerSettings)
       setPending(true)

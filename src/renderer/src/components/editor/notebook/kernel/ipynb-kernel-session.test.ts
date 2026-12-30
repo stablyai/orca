@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type {
   KernelFrameEvent,
   KernelStartResult
-} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
+} from '#shared/editor/notebooks/notebook-kernel-types'
+import { BACKEND_CONNECTION_CHANGED } from '#shared/backend/backend-service-constants'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
@@ -70,10 +70,12 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+vi.mock('#shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
 }))
-vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+vi.mock('../../../../../../preload/backend/acquire-backend-port', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   acquireBackendPort: async () => {
     const { port1, port2 } = new MessageChannel()
     peerPorts.push(port1)

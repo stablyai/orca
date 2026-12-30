@@ -6,18 +6,7 @@ import {
   buildWorkspaceBoardPaletteDocuments,
   matchWorkspaceBoardWorktrees
 } from './workspace-kanban-search'
-
-function areWorktreeIdSetsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const id of a) {
-    if (!b.has(id)) {
-      return false
-    }
-  }
-  return true
-}
+import { setsEqual } from '#shared/collections/sets-equal'
 
 export function useWorkspaceKanbanSearch(args: {
   open: boolean
@@ -66,9 +55,7 @@ export function useWorkspaceKanbanSearch(args: {
   )
 
   const matchingWorktreeIds =
-    stableMatched && matched && areWorktreeIdSetsEqual(stableMatched, matched)
-      ? stableMatched
-      : matched
+    stableMatched && matched && setsEqual(stableMatched, matched) ? stableMatched : matched
   if (matchingWorktreeIds !== stableMatched) {
     setStableMatched(matchingWorktreeIds)
   }

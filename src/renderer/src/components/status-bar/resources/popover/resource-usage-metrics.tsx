@@ -2,7 +2,10 @@ import React from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AppMemory, UsageValues } from '#shared/diagnostics/process-stats-types'
+import type {
+  AppMemory,
+  UsageValues
+} from '../../../../../../shared/diagnostics/process-stats-types'
 import type { Metric } from '../workspace-attribution/resource-usage-merge-types'
 import { formatMemoryCompact } from './resource-memory-format'
 

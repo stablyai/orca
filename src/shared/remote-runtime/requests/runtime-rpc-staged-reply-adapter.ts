@@ -15,6 +15,12 @@ export type StagedReplyOutcome =
   | 'aborted'
   | 'capacity'
 
+export type StagedReplyMethodPolicy = {
+  onOutcome?: (outcome: StagedReplyOutcome) => void
+  /** A longer reply answers `reply_too_large` without reading its parts. */
+  maxLength?: number
+}
+
 const CODE_OUTCOME: Record<string, StagedReplyOutcome> = {
   not_found: 'expired',
   runtime_timeout: 'timeout',
@@ -53,7 +59,7 @@ export async function readStagedReplyWithBudget<TResult>(
     p: staged.RuntimeRpcReadStagedReplyParams,
     ms: number
   ) => Promise<RuntimeRpcResponse<staged.RuntimeRpcStagedReplyPart>>,
-  onOutcome?: (outcome: StagedReplyOutcome) => void
+  { onOutcome, maxLength }: StagedReplyMethodPolicy = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
   if (!response.ok && response.error.code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
     onOutcome?.('capacity')
@@ -78,8 +84,9 @@ export async function readStagedReplyWithBudget<TResult>(
         }
         return reply
       },
-      { code }
+      { code, maxLength }
     )
+    throwIfSignalAborted(signal)
     const capacity = !joined.ok && joined.error.code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE
     onOutcome?.(
       partCode !== null ? (CODE_OUTCOME[partCode] ?? 'disconnected') : capacity ? 'capacity' : 'ok'
@@ -117,7 +124,7 @@ export async function sendSharedControlRequestInParts<TResult>(
   refusal: StagedReplyRefusal,
   rawRequest: SharedControlRawRequest,
   captureSocketGuard: () => () => void,
-  onOutcome: ((outcome: StagedReplyOutcome) => void) | undefined,
+  policy: StagedReplyMethodPolicy,
   ...[method, params, timeoutMs, envelope, signal, send]: Parameters<SharedControlRawRequest>
 ): Promise<RuntimeRpcResponse<TResult>> {
   if (refusedOnThisSocket(refusal)) {
@@ -191,6 +198,6 @@ export async function sendSharedControlRequestInParts<TResult>(
         signal,
         partSend(ms)
       ),
-    onOutcome
+    policy
   )
 }

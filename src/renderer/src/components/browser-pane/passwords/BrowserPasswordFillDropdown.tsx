@@ -187,9 +187,11 @@ function BrowserPasswordFillList({
         >
           <CommandInput ref={focusPicker} readOnly wrapperClassName="sr-only" />
           <CommandList>
-            <CommandGroup heading={t('browser.passwords.fill.title', 'Saved logins')}>
-              {exact.map(renderRow)}
-            </CommandGroup>
+            {exact.length > 0 ? (
+              <CommandGroup heading={t('browser.passwords.fill.title', 'Saved logins')}>
+                {exact.map(renderRow)}
+              </CommandGroup>
+            ) : null}
             {sameSite.length > 0 ? (
               <CommandGroup
                 heading={t('browser.passwords.fill.otherLogins', 'Other logins on this site')}

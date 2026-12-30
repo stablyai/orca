@@ -138,7 +138,8 @@ export function CheckJobLogTail({
     job.status === 'in_progress' ||
     job.status === 'running' ||
     job.status === 'pending'
-  if (!logTail && !job.logState && !running && resolveStepOutcome(job) !== 'failure') {
+  const failed = resolveStepOutcome(job) === 'failure'
+  if (!logTail && !running && !failed && (!job.logState || job.logState === 'not_requested')) {
     return null
   }
 

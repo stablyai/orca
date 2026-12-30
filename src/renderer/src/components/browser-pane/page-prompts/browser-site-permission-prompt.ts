@@ -11,6 +11,7 @@ export const sitePermissionPrompt: BrowserPagePromptHandler<'site-permission'> =
   ask: async (confirm, { origin, permissions }, signal) => {
     let blocked = false
     const allowed = await confirm({
+      aboveMenus: true,
       signal,
       title:
         origin === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN

@@ -6,6 +6,8 @@ type DeleteWithPermanentFallbackParams = {
   name: string
   isRemote: boolean
   isWindows: boolean
+  /** The user already agreed to a delete that has no Trash. */
+  confirmedPermanent: boolean
   confirm: ConfirmationDialogContextValue
   deletePath: (options?: { permanent?: boolean }) => Promise<void>
   beforePermanentDelete: () => void
@@ -16,13 +18,14 @@ export async function deleteWithPermanentFallback({
   name,
   isRemote,
   isWindows,
+  confirmedPermanent,
   confirm,
   deletePath,
   beforePermanentDelete
 }: DeleteWithPermanentFallbackParams): Promise<{ permanent: boolean } | null> {
   try {
-    await deletePath()
-    return { permanent: false }
+    await deletePath({ permanent: confirmedPermanent })
+    return { permanent: confirmedPermanent }
   } catch (error) {
     if (isRemote || !isTrashDeleteFailure(error)) {
       throw error

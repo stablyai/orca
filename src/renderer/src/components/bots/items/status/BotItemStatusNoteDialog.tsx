@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   BOT_ITEM_LIMITS,
   formatBotItemNumber,
@@ -22,7 +23,7 @@ import { useBotItemOffline } from '../bot-item-offline-context'
 
 /** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being
  *  edited). */
-type BotItemNoting = { items: readonly BotItem[]; text?: string }
+type BotItemNoting = { items: readonly BotItem[]; text?: string; startText?: string }
 
 type NoteDraftState = [BotItemNoting | null, (value: BotItemNoting | null) => void]
 const NoteDraft = createContext<NoteDraftState | null>(null)
@@ -52,7 +53,7 @@ export function useBotItemStatusNotes(
       // Waiting again on one Waiting item edits what it waits on.
       const [only] = items
       const text = items.length === 1 ? only?.wait?.text : undefined
-      setNoting({ items, ...(text ? { text } : {}) })
+      setNoting({ items, ...(text ? { text, startText: text } : {}) })
     },
     dialog: (
       <BotItemStatusNoteDialog
@@ -108,6 +109,9 @@ function BotItemStatusNoteDialog({
         size="confirm"
         scrollable
         className="max-w-[min(420px,calc(100%-2rem))] scroll-py-3"
+        onInteractOutside={preventOutsideDismissWhenDirty(
+          () => note.trim() !== (shown?.startText ?? '').trim()
+        )}
         {...(item ? {} : { 'aria-describedby': undefined })}
       >
         <DialogHeader>

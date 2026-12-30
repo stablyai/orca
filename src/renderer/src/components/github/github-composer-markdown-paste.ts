@@ -14,8 +14,8 @@ import { ORDERED_LIST_MARKER_PATTERN } from '@/components/editor/rich-markdown/l
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
-import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
-import { splitTableCells } from '#shared/markdown/markdown-plain-text'
+import { isClipboardTextTooLargeError } from '../../../../shared/clipboard/clipboard-text'
+import { splitTableCells } from '../../../../shared/markdown/markdown-plain-text'
 
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
 const MARKDOWN =
@@ -156,20 +156,16 @@ function cutsTaskText(list: string): boolean {
   })
 }
 
-/** Whether the reader drops text of a table (cells beyond the header's, or the line below it) or of
- *  a task, or moves a line of a numbered list. */
+/** Whether the reader drops text of a table (cells beyond the header's) or of a task, or moves a
+ *  line of a numbered list. */
 function misreadsBlock(token: unknown): boolean {
   if (typeof token !== 'object' || token === null) {
     return false
   }
   if ('type' in token && token.type === 'table' && 'raw' in token && 'header' in token) {
     const columns = Array.isArray(token.header) ? token.header.length : 0
-    // Mitigation: Tiptap's tokenizer swallows the line below a table with a pipe in a code span.
-    const keptRows = 'rows' in token && Array.isArray(token.rows) ? token.rows.length : 0
     const rows = String(token.raw).trimEnd().split('\n').slice(2)
-    return (
-      rows.length > keptRows || rows.some((row) => splitTableCells(row.trim()).length > columns)
-    )
+    return rows.some((row) => splitTableCells(row.trim()).length > columns)
   }
   if ('raw' in token) {
     const raw = String(token.raw)

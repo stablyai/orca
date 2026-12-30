@@ -18,6 +18,7 @@ import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/s
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { otherThreadOrdinals } from './other-thread-ordinals'
 import {
   askMainToStartWindowTab,
   createWindowTabInMain,
@@ -194,6 +195,7 @@ export function createInitialTerminalThroughLayoutOwner(
   if (startsInMain) {
     askMainToStartPane(paneKey)
   }
+  const usedOrdinals = otherThreadOrdinals(getState(), worktreeId)
   const errText = (error: unknown): unknown => (error instanceof Error ? error.message : error)
   void callRuntimeRpc<RpcResultByMethod['layout.apply']>({ kind: 'local' }, 'layout.apply', {
     command: {
@@ -201,7 +203,8 @@ export function createInitialTerminalThroughLayoutOwner(
       workspace: worktreeId,
       tabId,
       leafId,
-      initial: 'activation'
+      initial: 'activation',
+      ...(usedOrdinals.length > 0 ? { usedOrdinals } : {})
     }
   })
     .then(

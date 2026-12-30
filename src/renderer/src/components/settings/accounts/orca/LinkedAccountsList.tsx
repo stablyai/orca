@@ -21,7 +21,7 @@ import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
   type ConnectorLinkSource
-} from '#shared/connectors/connector-links-contract'
+} from '../../../../../../shared/connectors/connector-links-contract'
 
 /** One service's sign-in trip: `null` where this window can't start one; `canLink` false where the
  *  host's cloud has no sign-in for the service. */
@@ -66,7 +66,7 @@ function UnlinkButton({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <div className="space-y-3 p-3.5">
-          <div className="space-y-1">
+          <div className="space-y-1 wrap-anywhere">
             <p className="text-sm font-medium">
               {isNamelessTeams(link) && !link.workspaceName
                 ? t('settings.linkedAccounts.unlinkTitleService', 'Unlink {{service}}?', {

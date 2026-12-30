@@ -237,7 +237,9 @@ export function CreateHostedReviewBasePicker({
                   commitSearch(ref)
                 }}
               >
-                <span className="truncate">{branch}</span>
+                <span className="truncate" title={branch}>
+                  {branch}
+                </span>
                 {selected ? <Check className="size-3 shrink-0" aria-hidden="true" /> : null}
               </button>
             )

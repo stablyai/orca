@@ -8,8 +8,12 @@ import React, {
   useState
 } from 'react'
 import { useVirtualizer, type Range } from '@tanstack/react-virtual'
-import type { Repo } from '#shared/repository/repo-types'
-import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type {
+  WorkspaceStatus,
+  WorkspaceStatusDefinition,
+  Worktree
+} from '../../../../../../shared/worktree/types'
 import type { WorkspaceKanbanLaneView } from '../search/workspace-kanban-search'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import WorkspaceKanbanStatusLane from './WorkspaceKanbanStatusLane'

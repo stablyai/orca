@@ -4,7 +4,7 @@ import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runti
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
-import { inflightIssueRequests } from '../requests/request-coordination'
+import { confirmedIssueEdits, inflightIssueRequests } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-index'
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -36,17 +36,18 @@ export const createIssueActions = (
     }
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      issueCacheSuffix(number, options?.ownerRepo),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: issueCacheSuffix(number, options?.ownerRepo),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const cached = get().issueCache[cacheKey]
+    const shownBeforeRead = cached?.data
     if (isFresh(cached)) {
       return cached.data
     }
@@ -85,6 +86,11 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
+        // An edit confirmed while this read was out is newer than its answer.
+        const current = get().issueCache[cacheKey]?.data
+        if (current && current !== shownBeforeRead && confirmedIssueEdits.has(current)) {
+          return current
+        }
         if (issue === null && options?.background === true) {
           // Retain the last shown issue without refreshing fetchedAt so explicit reads still revalidate.
           const existing = get().issueCache[cacheKey]?.data ?? null
@@ -105,11 +111,13 @@ export const createIssueActions = (
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
-        if (options?.background === true) {
-          const existing = get().issueCache[cacheKey]?.data ?? null
-          if (existing !== null) {
-            return existing
-          }
+        const current = get().issueCache[cacheKey]?.data
+        if (
+          current &&
+          (options?.background === true ||
+            (current !== shownBeforeRead && confirmedIssueEdits.has(current)))
+        ) {
+          return current
         }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {

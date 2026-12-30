@@ -5,7 +5,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { SETUP_DECISION_REQUIRED } from '@/lib/workspace/creation/pending-worktree-creation'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { pickCheckedSetupApproval } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
@@ -129,7 +129,7 @@ async function createWhileStillInFolder(
       options: {
         executionHostId: hostId,
         branchIntent: 'create-exact',
-        ...pickApprovedSetupHashes(confirmedSetup)
+        ...pickCheckedSetupApproval(confirmedSetup)
       }
     })
     toast.success(

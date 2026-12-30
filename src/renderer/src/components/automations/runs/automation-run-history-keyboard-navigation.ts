@@ -57,6 +57,18 @@ export function shouldHandleAutomationRunHistoryKey(event: {
   return true
 }
 
+/** The run row holding focus; other run tables reuse the attribute, so only rows inside `container` count. */
+export function getFocusedAutomationRunId(
+  target: EventTarget | null,
+  container: HTMLElement | null
+): string | null {
+  if (!(target instanceof Element) || !container?.contains(target)) {
+    return null
+  }
+  const row = target.closest<HTMLElement>('[data-automation-run-id]')
+  return row?.dataset.automationRunId ?? null
+}
+
 export function getAutomationRunHistoryArrowTarget(args: {
   runs: readonly AutomationRun[]
   selectedRunId: string | null

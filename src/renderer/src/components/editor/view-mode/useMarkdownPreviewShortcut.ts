@@ -20,7 +20,12 @@ type UseMarkdownPreviewShortcutParams = {
       runtimeEnvironmentId?: string | null
       language: string
     },
-    options?: { sourceFileId?: string; placementWorkspaceId?: string; targetGroupId?: string }
+    options?: {
+      sourceFileId?: string
+      placementWorkspaceId?: string
+      targetGroupId?: string
+      focusEditor?: boolean
+    }
   ) => void
 }
 
@@ -79,6 +84,7 @@ export function useMarkdownPreviewShortcut({
         },
         {
           sourceFileId: activeFileId ?? undefined,
+          focusEditor: true,
           ...(activeFile
             ? editorViewPlacement(useAppStore.getState(), activeFile, activeViewStateId)
             : {})

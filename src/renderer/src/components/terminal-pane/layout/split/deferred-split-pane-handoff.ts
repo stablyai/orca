@@ -4,7 +4,10 @@ import {
 } from '../../pty-connection/startup/terminal-launch-input-attempt'
 import type { PtyConnectionDeps } from '../../pty-connection/pty-connection-deps'
 
-import { type PaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  type PaneKey,
+  parsePaneKey
+} from '../../../../../../shared/workspace-layout/stable-pane-id'
 import {
   PTY_PRECONNECT_INPUT_MAX_CODE_UNITS,
   PTY_PRECONNECT_INPUT_MAX_ENTRIES,

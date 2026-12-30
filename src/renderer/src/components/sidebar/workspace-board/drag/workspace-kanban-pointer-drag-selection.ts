@@ -38,7 +38,8 @@ export type UseWorkspaceKanbanCardPointerDragParams = {
     dropIndex: number
   }) => void
   onShouldShowDropIndicator: (worktreeKeys: readonly string[], status: WorkspaceStatus) => boolean
-  onPinWorktrees: (worktreeIds: readonly string[]) => void
+  /** Host identities of the dragged cards. */
+  onPinWorktrees: (worktreeKeys: readonly string[]) => void
   onDragTargetChange: (status: WorkspaceStatus | null) => void
   onPinDragTargetChange: (isOver: boolean) => void
 }

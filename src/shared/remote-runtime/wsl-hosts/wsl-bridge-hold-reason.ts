@@ -15,6 +15,14 @@ export const WSL_MOVE_STOPPED_REASON_VALUES = [
   'blocked_agent_not_resumable',
   'blocked_unverifiable',
   'blocked_scrollback_too_large',
+  /** Work still running: may never end by itself, and Orca never ends it. */
+  'blocked_process_running',
+  'blocked_agent_working',
+  'blocked_agent_waiting',
+  'blocked_automation_running',
+  'blocked_dispatch_running',
+  /** Orca's window didn't answer about its terminals, for hours. */
+  'window_unavailable',
   /** The user's Move to a replaced distro's host failed. */
   'replaced_distro_failed',
   /** The saved moves can't be read, or a newer build wrote them: automatic steps wait. */

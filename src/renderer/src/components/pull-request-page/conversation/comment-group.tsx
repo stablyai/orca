@@ -36,6 +36,7 @@ export function ConversationCommentGroup({
   mentionOptions,
   resolvedReplyingTo,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   group: PRCommentGroup
@@ -52,6 +53,7 @@ export function ConversationCommentGroup({
   mentionOptions: MentionOption[]
   resolvedReplyingTo: number | null
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -69,6 +71,7 @@ export function ConversationCommentGroup({
     mentionOptions,
     resolvedReplyingTo,
     onToggleReply,
+    onCancelReply,
     onSubmitReply
   }
   const cards =

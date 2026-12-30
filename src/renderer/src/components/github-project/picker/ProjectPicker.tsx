@@ -165,6 +165,7 @@ export default function ProjectPicker({
       setViewPickFor(selection)
       setViewList([])
       setViewLoading(true)
+      let viewsLoaded = false
       try {
         const result = await listProjectViewsForRuntime(
           sourceTarget,
@@ -183,8 +184,10 @@ export default function ProjectPicker({
           toast.error(
             projectViewErrorMessage(result.error, { host: githubProjectHost(choice.host) })
           )
+          setViewPickFor(null)
           return
         }
+        viewsLoaded = true
         setViewList(result.views)
         const requestedView = result.views.find((view) => view.number === choice.viewNumber)
         if (requestedView) {
@@ -199,6 +202,9 @@ export default function ProjectPicker({
               { value0: readIpcErrorDetail(error) ?? errorMessage(error) }
             )
           )
+          if (!viewsLoaded) {
+            setViewPickFor(null)
+          }
         }
       } finally {
         if (mountedRef.current && request === viewRequestRef.current) {

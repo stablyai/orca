@@ -72,7 +72,7 @@ export function useOnboardingSkillRuntime() {
     discoveryTarget,
     discoveryRuntimeTarget: runtimeTarget,
     agent,
-    enabled: !chat || target !== null,
-    setupKey: `${chat ? 'chat' : 'terminal'}:${target ? bundledSkillTargetKey(target) : JSON.stringify(discoveryTarget)}:${agent ?? ''}`
+    enabled: !waitingForChatCatalog,
+    setupKey: `${waitingForChatCatalog ? 'waiting' : chat ? 'chat' : 'terminal'}:${target ? bundledSkillTargetKey(target) : JSON.stringify(discoveryTarget)}:${agent ?? ''}`
   }
 }

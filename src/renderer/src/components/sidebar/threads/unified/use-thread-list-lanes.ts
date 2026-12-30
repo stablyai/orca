@@ -31,13 +31,13 @@ export function useThreadListLanes(
   groupBy: UnifiedSidebarView['threadGroupBy'],
   repoMap: Map<string, Repo>,
   active: readonly SidebarThread[],
-  currentWorkspace: Worktree | undefined
+  shownWorkspaces: ReadonlySet<Worktree>
 ): ThreadListLanes | null {
   const t = useTranslate()
   const byReview = groupBy === 'pr-status'
   const selectReviews = useMemo(
-    () => (byReview ? createThreadReviewSelector(repoMap, active, currentWorkspace) : () => null),
-    [byReview, repoMap, active, currentWorkspace]
+    () => (byReview ? createThreadReviewSelector(repoMap, active, shownWorkspaces) : () => null),
+    [byReview, repoMap, active, shownWorkspaces]
   )
   const reviews = useAppStoreKeyWhen(byReview, 'prCache', selectReviews, null)
   return useMemo<ThreadListLanes | null>(() => {
