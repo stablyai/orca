@@ -1,0 +1,319 @@
+name: Build macOS Daemon JIT Runtime
+
+# Builds, signs, notarizes and checks one version's daemon for one chip. The only signing recipe, called by
+# publish-mac-daemon-jit-runtime.yml and publish-hourly-mac-daemon-jit-runtime.yml.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      arch:
+        required: true
+        type: string
+      sha:
+        description: Source commit, for builds whose tag is not in this repository.
+        required: false
+        type: string
+    secrets:
+      MAC_CERTS:
+        required: true
+      MAC_CERTS_PASSWORD:
+        required: true
+      APPLE_ID:
+        required: true
+      APPLE_APP_SPECIFIC_PASSWORD:
+        required: true
+      HOURLY_RELEASE_APP_ID:
+        required: false
+      HOURLY_RELEASE_APP_PRIVATE_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  # The app is still in a draft, which only the hourly repository's own token can read. Kept away from the signing secrets.
+  hourly-app:
+    if: contains(inputs.tag, '-hourly.')
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    permissions:
+      contents: read
+    outputs:
+      found: ${{ steps.app.outputs.found }}
+    steps:
+      - name: Mint hourly repo token
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
+          owner: stablyai
+          repositories: orca-hourly
+          permission-contents: write
+      - name: Wait for this hourly's app
+        id: app
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ inputs.tag }}
+          SUFFIX: ${{ inputs.arch == 'arm64' && '-arm64-mac.zip' || '-mac.zip' }}
+        run: |
+          set -euo pipefail
+          ZIP="Orca-${TAG#v}$SUFFIX"
+          unread=0
+          # The token lasts an hour. A failed hourly deletes its draft, which ends the wait early.
+          while (( SECONDS < 50 * 60 && unread < 10 )); do
+            if assets="$(gh release view "$TAG" --repo stablyai/orca-hourly --json assets \
+              --jq '.assets[] | select(.state == "uploaded") | .name')"; then
+              unread=0
+              if grep -qxF "$ZIP" <<<"$assets"; then
+                gh release download "$TAG" --repo stablyai/orca-hourly --pattern "$ZIP"
+                echo "file=$ZIP" >>"$GITHUB_OUTPUT"
+                echo "found=true" >>"$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              unread=$((unread + 1))
+            fi
+            sleep 20
+          done
+          echo "::warning::$TAG has no $ZIP, so it gets no daemon runtime."
+      - if: steps.app.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-daemon-jit-app-${{ inputs.tag }}-${{ inputs.arch }}
+          path: ${{ steps.app.outputs.file }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  # Compiles the runtime. No secrets, no write access.
+  build:
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: false
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Build and check the runtime
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run build:packages
+          ORCAD_BUN_EXECUTABLE="$PWD/node_modules/.bin/bun" \
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+            config/scripts/desktop-build/build-daemon-jit-runtime.mjs \
+            --app-version "${TAG#v}" --out-dir .build/daemon-jit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-daemon-jit-unsigned-${{ inputs.tag }}-${{ inputs.arch }}
+          path: .build/daemon-jit/orca-daemon-runtime
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job with the signing secrets. It never runs the runtime, which tag code produced; it installs no
+  # dependencies and has no write access.
+  sign:
+    needs: [build, hourly-app]
+    # Repeats the environment's main-only rule in case that is ever loosened.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' &&
+      (!contains(inputs.tag, '-hourly.') || needs.hourly-app.outputs.found == 'true') }}
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 45
+    # Limits this job to main. It does not protect the secrets: they are repository secrets, readable by any branch's workflow.
+    environment: mac-signing
+    permissions:
+      contents: read
+    env:
+      TEAM_ID: 6CX3WHS9HZ
+      BUNDLE: ${{ github.workspace }}/.build/jit/Orca Agents.app
+      NODE_HELPER: ${{ github.workspace }}/.build/release/Orca.app/Contents/Helpers/Orca Agents.app
+    steps:
+      # The packaging scripts come from main, not from the tag, so an old tag cannot change what gets signed.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mac-daemon-jit-unsigned-${{ inputs.tag }}-${{ inputs.arch }}
+          path: .build/unsigned
+      - if: contains(inputs.tag, '-hourly.')
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mac-daemon-jit-app-${{ inputs.tag }}-${{ inputs.arch }}
+          path: .build
+      # Its signed Node helper supplies the native helpers and is what the new one must match.
+      - name: Fetch and verify this release's app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          APP_REPO: ${{ contains(inputs.tag, '-adhoc.') && 'stablyai/orca-adhoc' || github.repository }}
+          SUFFIX: ${{ inputs.arch == 'arm64' && '-arm64-mac.zip' || '-mac.zip' }}
+        run: |
+          set -euo pipefail
+          ZIP="Orca-${TAG#v}$SUFFIX"
+          mkdir -p .build/release
+          if [[ ! -f ".build/$ZIP" ]]; then
+            gh release download "$TAG" --repo "$APP_REPO" --pattern "$ZIP" --dir .build
+          fi
+          ditto -x -k ".build/$ZIP" .build/release
+          codesign --verify --deep --strict \
+            -R "=identifier \"com.stablyai.orca\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\" and notarized" \
+            .build/release/Orca.app
+      - name: Import the signing certificate
+        env:
+          CERTS: ${{ secrets.MAC_CERTS }}
+          CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printf %s "$CERTS" | base64 --decode >"$RUNNER_TEMP/certs.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certs.p12" -k "$keychain" -P "$CERTS_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certs.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+      - name: Sign the helper and compare it with the release's Node helper
+        run: |
+          set -euo pipefail
+          identity="$(security find-identity -v -p codesigning "$RUNNER_TEMP/signing.keychain-db" | awk '/Developer ID Application/ { print $2; exit }')"
+          node config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs bundle \
+            --node-helper "$NODE_HELPER" --runtime .build/unsigned/orca-daemon-runtime \
+            --bundle "$BUNDLE" --identity "$identity" --team-id "$TEAM_ID"
+      - name: Notarize and staple
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent "$BUNDLE" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --wait --timeout 30m \
+            --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$TEAM_ID"
+          xcrun stapler staple "$BUNDLE"
+      # Compares again, and refuses a bundle that is not notarized and stapled.
+      - name: Pack the release asset
+        run: |
+          node config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs pack \
+            --node-helper "$NODE_HELPER" --bundle "$BUNDLE" --team-id "$TEAM_ID" --out-dir .build/asset
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-daemon-jit-${{ inputs.tag }}-${{ inputs.arch }}
+          path: .build/asset/orca-daemon-runtime-darwin-${{ inputs.arch }}.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  # First run of the signed helper, on a fresh machine that never held the signing secrets.
+  check:
+    needs: sign
+    # Without this, the skipped `hourly-app` of a release would skip this job too.
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mac-daemon-jit-${{ inputs.tag }}-${{ inputs.arch }}
+          path: .build/asset
+      - name: Open a terminal through the packed helper
+        env:
+          ASSET: .build/asset/orca-daemon-runtime-darwin-${{ inputs.arch }}.zst
+        run: |
+          set -euo pipefail
+          mkdir .build/unpacked
+          node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[2],require("node:zlib").zstdDecompressSync(fs.readFileSync(process.argv[1])))' \
+            "$ASSET" .build/helper.tar
+          tar -xf .build/helper.tar -C .build/unpacked
+          codesign --verify --strict -R '=notarized' ".build/unpacked/Orca Agents.app"
+          node config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs check \
+            --bundle ".build/unpacked/Orca Agents.app"
+      # `publish` takes only what passed here, so one bad architecture cannot hold back the other.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-daemon-jit-checked-${{ inputs.tag }}-${{ inputs.arch }}
+          path: .build/asset/orca-daemon-runtime-darwin-${{ inputs.arch }}.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: ${{ contains(inputs.tag, '-adhoc.') && 7 || 1 }}
+
+  # Here and not in the caller, so one chip never waits for the other. Runs no repository code and holds no signing secrets.
+  publish-hourly:
+    needs: check
+    if: ${{ !cancelled() && contains(inputs.tag, '-hourly.') && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mac-daemon-jit-checked-${{ inputs.tag }}-${{ inputs.arch }}
+      - name: Mint hourly repo token
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
+          owner: stablyai
+          repositories: orca-hourly
+          permission-contents: write
+      - name: Add the runtime to the hourly
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_REPO: stablyai/orca-hourly
+          TAG: ${{ inputs.tag }}
+          ASSET: orca-daemon-runtime-darwin-${{ inputs.arch }}.zst
+        run: |
+          set -euo pipefail
+          # The second checksum is for the unpacked file, which only the app sees.
+          head -n 1 "$ASSET.sha256" | sha256sum --check --strict
+          remote() {
+            gh release view "$TAG" --json assets | jq -r --arg name "$1" '.assets[] | select(.name == $name) | .digest'
+          }
+          existing="$(remote "$ASSET.sha256")"
+          if [[ -n "$existing" ]]; then
+            echo "::error::$TAG already has $ASSET. Delete both files by hand to rebuild."
+            exit 1
+          fi
+          # The app reads the checksum first, so a file without one is never used and is safe to replace.
+          gh release upload "$TAG" "$ASSET" --clobber
+          uploaded="$(remote "$ASSET")"
+          if [[ "$uploaded" != "sha256:$(sha256sum "$ASSET" | cut -d ' ' -f 1)" ]]; then
+            echo "::error::GitHub holds a different $ASSET ($uploaded)."
+            exit 1
+          fi
+          gh release upload "$TAG" "$ASSET.sha256"

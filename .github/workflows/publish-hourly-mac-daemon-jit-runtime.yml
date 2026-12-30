@@ -1,0 +1,134 @@
+name: Publish Hourly macOS Daemon JIT Runtime
+
+# Starts with each hourly and works beside it in a run of its own, so nothing here can fail, delay or hold back an
+# hourly. Without this file Macs keep that hourly's terminal daemon on Node.
+on:
+  workflow_run:
+    workflows: [Hourly macOS Dev Build]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published hourly to add the missing runtime to (e.g. v1.4.328-hourly.202612300602).
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: publish-hourly-mac-daemon-jit-runtime
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      # An hourly can wait for the one before it. The token below must not expire meanwhile.
+      - name: Wait for the hourly to create its release
+        id: hourly
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          while (( SECONDS < 55 * 60 )); do
+            job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+              .jobs[] | select(.name == "prepare-hourly-mac-release" and .status == "completed")
+              | [.conclusion, .started_at, .completed_at] | @tsv' || true)"
+            if [[ -n "$job" ]]; then
+              IFS=$'\t' read -r conclusion started completed <<<"$job"
+              if [[ "$conclusion" == success ]]; then
+                started="${started//[!0-9]/}" completed="${completed//[!0-9]/}"
+                # An hourly's version ends in the UTC minute in which that job made it.
+                echo "from=${started:0:12}" >>"$GITHUB_OUTPUT"
+                echo "to=${completed:0:12}" >>"$GITHUB_OUTPUT"
+              fi
+              exit 0
+            fi
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status || true)"
+            [[ "$status" != completed ]] || exit 0
+            sleep 20
+          done
+      - name: Mint hourly repo token
+        id: token
+        if: github.event_name == 'workflow_dispatch' || steps.hourly.outputs.from != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
+          owner: stablyai
+          repositories: orca-hourly
+          # Drafts are hidden from a token that can only read.
+          permission-contents: write
+      - name: Find the hourly's source and missing files
+        id: plan
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          MAIN_REPO_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          FROM: ${{ steps.hourly.outputs.from }}
+          TO: ${{ steps.hourly.outputs.to }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "This run made no hourly."
+            echo "builds=[]" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          releases="$(gh api 'repos/stablyai/orca-hourly/releases?per_page=100')"
+          release="$(jq -c --arg tag "$TAG" --arg from "$FROM" --arg to "$TO" '
+            .[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-hourly\\.[0-9]{12}$"))
+            | (.tag_name | split(".") | last) as $minute
+            | select(if $tag == "" then $from <= $minute and $minute <= $to else .tag_name == $tag end)' <<<"$releases")"
+          if [[ "$(jq -s length <<<"$release")" != 1 ]]; then
+            echo "::error::Expected one hourly for '${TAG:-$FROM-$TO}', found: $(jq -r .tag_name <<<"$release" | xargs)"
+            exit 1
+          fi
+          TAG="$(jq -r .tag_name <<<"$release")"
+          notes="$(jq -r .body <<<"$release")"
+          if ! [[ "$notes" =~ https://github\.com/stablyai/orca/commit/([0-9a-f]{40})\) ]]; then
+            echo "::error::$TAG does not name its source commit."
+            exit 1
+          fi
+          sha="${BASH_REMATCH[1]}"
+          status="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo "::error::$TAG was built from $sha, which is not on main."
+            exit 1
+          fi
+          builds="$(jq -c --arg tag "$TAG" --arg sha "$sha" '
+            [.assets[].name] as $assets | ["arm64", "x64"]
+            | map(select("orca-daemon-runtime-darwin-\(.).zst.sha256" as $file | $assets | index($file) | not))
+            | map({ tag: $tag, arch: ., sha: $sha })' <<<"$release")"
+          echo "Building $builds"
+          echo "builds=$builds" >>"$GITHUB_OUTPUT"
+
+  runtime:
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-mac-daemon-jit-runtime.yml
+    with:
+      tag: ${{ matrix.tag }}
+      arch: ${{ matrix.arch }}
+      sha: ${{ matrix.sha }}
+    secrets:
+      MAC_CERTS: ${{ secrets.MAC_CERTS }}
+      MAC_CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      HOURLY_RELEASE_APP_ID: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+      HOURLY_RELEASE_APP_PRIVATE_KEY: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
