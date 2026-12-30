@@ -200,7 +200,9 @@ describe('host account pick provenance', () => {
     await expect(service.reauthenticateAccount('a')).rejects.toThrow(
       'could not resolve the account email'
     )
-    expect(readFileSync(path)).toEqual(original)
+    const actual = readFileSync(path)
+    expect(actual.length).toBe(original.length)
+    expect(actual.equals(original)).toBe(true)
   })
 
   it('reauthenticate sets person only when activating empty host, else preserves prior hostPick', async () => {
