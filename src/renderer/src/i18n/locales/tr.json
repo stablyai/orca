@@ -16847,7 +16847,8 @@
           "uncompared": "Orca bu sürümü onayladığınız sürümle karşılaştıramadı. Güncellemeden önce nelere erişebildiğini kontrol edin.",
           "newInVersion": "Bu sürümde yeni:",
           "titleMany": "{{value0}} güncellemeyi incele",
-          "history": "Değişiklikleri {{value0}}’da gör"
+          "history": "Değişiklikleri {{value0}}’da gör",
+          "chatApp": "Yeni bir şey istemiyor. Orca, sohbet uygulaması bağlayan bir eklentinin her güncellemesinden önce sorar."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "yayıncı",
@@ -17090,7 +17091,8 @@
           "failed": "{{value0}} güncellenemedi",
           "morePlugins": "ve {{value0}} eklenti daha",
           "uncompared": "Orca bunu onayladığınız sürümle karşılaştıramadı.",
-          "held": "{{value0}} incelemenizden sonra değişti, bu yüzden Ayarlar → Eklentiler bölümünde incelemenizi bekliyor."
+          "held": "{{value0}} incelemenizden sonra değişti, bu yüzden Ayarlar → Eklentiler bölümünde incelemenizi bekliyor.",
+          "chatAppTitle": "{{value0}} {{value1}} için onayın gerekiyor"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} açık temanız olarak ayarlandı",
@@ -22247,10 +22249,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Ajanları yönet",
           "986f946354": "Boş Terminal",
           "579c768bde": "Aramanızla eşleşen ajan yok.",
-          "48c6a5a9b4": "Ajanları ara...",
           "9c6b59fe58": "Varsayılan yap",
           "1b0d6965fa": "Mevcut varsayılan"
         },
@@ -26362,7 +26362,6 @@
       "handOffToAnotherAgent": "Ajana devret",
       "untitledSession": "Mevcut oturum",
       "agent": "Ajan",
-      "selectAgent": "Bir Ajan seçin",
       "detectingAgents": "Bu çalışma alanı ana makinesindeki Ajanlar tespit ediliyor…",
       "detectionFailed": "Bu çalışma alanı ana makinesinde Ajanlar tespit edilemedi.",
       "noAgents": "Bu çalışma alanı ana makinesinde etkinleştirilmiş ajan tespit edilmedi.",
@@ -27281,10 +27280,6 @@
       "chat": "Sohbet",
       "terminal": "Terminal",
       "runChatUnavailable": "Çalıştırma sohbeti kullanılamıyor. Çalışma alanı gösteriliyor; kaydedilen çıktılar Çalıştırma Ayrıntıları’nda kalır."
-    },
-    "agentCombobox": {
-      "clearSelection": "Ajan seçimini temizle",
-      "startInTerminal": "{{value0}} ajanını bir terminalde başlat"
     },
     "newWorkspace": {
       "agentOptional": "Ajan [İsteğe bağlı]",
@@ -34401,6 +34396,12 @@
       "sessionRefused": "\"{{automation}}\" başlatılamadı.",
       "askedYou": "{{bot}} size bir soru sordu",
       "accessAsked": "{{person}}, {{bot}} kullanmak istedi",
+      "answerNotSent": "{{bot}} yanıtı {{app}} uygulamasına ulaşmadı",
+      "answerRefused": "{{app}} yanıtı reddetti. Yanıt Orca’da.",
+      "answerLate": "{{app}} yanıtı henüz kabul etmiyor. Orca bir gün boyunca denemeye devam eder.",
+      "answerTooOld": "{{app}} yanıtı bir gün içinde kabul etmedi. Yanıt Orca’da.",
+      "answerMayMiss": "{{bot}} yanıtının bir bölümü {{app}} uygulamasında eksik olabilir",
+      "answerUnsure": "{{app}} şu bölümü onaylamadı:",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
       "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
@@ -35648,7 +35649,16 @@
       "removeConfirm": "Kaldır",
       "removeFailed": "{{app}} kaldırılamadı.",
       "through": "{{plugin}} eklentisi üzerinden",
-      "removeAction": "{{app}} uygulamasını kaldır…"
+      "removeAction": "{{app}} uygulamasını kaldır…",
+      "notRunning": "{{plugin}} eklentisi çalışmıyor.",
+      "loginRejected": "{{service}} bu oturum bilgilerini kabul etmedi.",
+      "otherAccount": "Bu oturum bilgileri başka bir hesaba ait.",
+      "signedOut": "{{app}}, {{name}} oturumunu kapattı. Devam etmek için yeniden bağlan.",
+      "blocked": "{{app}}, {{name}} erişimine izin vermiyor.",
+      "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
+      "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
+      "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
+      "says": "{{app}} diyor ki: {{text}}"
     },
     "lark": {
       "setup": {

@@ -64,7 +64,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     input.registration.rendererLaunchAuthority?.launchToken ??
       result.launchNote?.launchToken ??
       input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN,
-    settings?.automaticAccountSwitching
+    settings
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
