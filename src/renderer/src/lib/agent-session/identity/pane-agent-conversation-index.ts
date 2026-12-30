@@ -25,13 +25,13 @@ import {
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
-export type AgentPaneConversationIndexOptions = {
+type AgentPaneConversationIndexOptions = {
   runningAgentsOnly?: boolean
   includeLastReported?: boolean
   skipHostNamedTabs?: boolean
 }
 
-export type AgentPaneConversationSyncResult = {
+type AgentPaneConversationSyncResult = {
   changed: boolean
   /** Exact set of tab IDs whose resolved conversation changed, or null after a full resync. */
   changedTabIds: ReadonlySet<string> | null

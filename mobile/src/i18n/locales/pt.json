@@ -2026,7 +2026,11 @@
     "loadError": {
       "title": "Não foi possível carregar",
       "generic": "Algo deu errado. Tente novamente.",
-      "unreachable": "Não foi possível conectar ao computador. Tente novamente."
+      "unreachable": "Não foi possível conectar ao seu computador. Tente novamente.",
+      "denied": "Seu computador não deu permissão ao Orca para isso.",
+      "exists": "Já existe algo com este nome.",
+      "missing": "Isso não está mais no seu computador.",
+      "diskFull": "O disco do seu computador está cheio."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
@@ -2042,7 +2046,8 @@
     "loading": "Carregando…",
     "listSeparator": ", ",
     "listAnd": "{{head}} e {{last}}",
-    "listOr": "{{head}} ou {{last}}"
+    "listOr": "{{head}} ou {{last}}",
+    "slowWait": "Está demorando mais que o normal"
   },
   "components": {
     "accountsSnapshot": {
@@ -2505,6 +2510,10 @@
       "title": "Algo deu errado",
       "tryAgain": "Tentar novamente",
       "home": "Início"
+    },
+    "rowBoundary": {
+      "item": "Não é possível mostrar este item",
+      "message": "Não é possível mostrar esta mensagem"
     },
     "svgPreview": {
       "drawFailed": "Não foi possível desenhar este SVG",
@@ -5311,7 +5320,6 @@
     "contentState": {
       "connectingTo": "Conectando-se a {{host}}…",
       "connecting": "Conectando…",
-      "tabsStalled": "As guias estão demorando mais que o esperado",
       "tabsAsOf": "Abas de {{time}}"
     },
     "presentation": {
@@ -6519,7 +6527,6 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} comentários",
       "comments_one": "{{count}} comentário",
@@ -6553,13 +6560,11 @@
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "title": "Título"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Todos os repositórios",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8013,7 +8018,6 @@
       "replyToValue": "Responder a {{value0}}",
       "create": "Criar",
       "removingDefault": "Remover {{name}} muda Respostas para Somente quando mencionado.",
-      "loadEarlierMessages": "Carregar mensagens anteriores",
       "memberRemoved": "Membro removido",
       "composerPlaceholder": "Envie mensagem ao grupo; use @ para mencionar um bot",
       "repliesValue": "Respostas: {{value0}}",

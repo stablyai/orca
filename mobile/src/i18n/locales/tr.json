@@ -1900,7 +1900,11 @@
     "loadError": {
       "title": "Yüklenemedi",
       "generic": "Bir sorun oluştu. Tekrar deneyin.",
-      "unreachable": "Masaüstü uygulamasına ulaşılamadı. Yeniden deneyin."
+      "unreachable": "Bilgisayarınıza ulaşılamadı. Tekrar deneyin.",
+      "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
+      "exists": "Bu adda bir öğe zaten var.",
+      "missing": "Bu artık bilgisayarınızda değil.",
+      "diskFull": "Bilgisayarınızın diski dolu."
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
@@ -1914,7 +1918,8 @@
     "loading": "Yükleniyor…",
     "listSeparator": ", ",
     "listAnd": "{{head}} ve {{last}}",
-    "listOr": "{{head}} veya {{last}}"
+    "listOr": "{{head}} veya {{last}}",
+    "slowWait": "Her zamankinden uzun sürüyor"
   },
   "components": {
     "accountsSnapshot": {
@@ -2369,6 +2374,10 @@
       "title": "Bir sorun oluştu",
       "tryAgain": "Tekrar dene",
       "home": "Ana sayfa"
+    },
+    "rowBoundary": {
+      "item": "Bu öğe gösterilemiyor",
+      "message": "Bu mesaj gösterilemiyor"
     },
     "svgPreview": {
       "drawFailed": "Bu SVG çizilemiyor",
@@ -5153,7 +5162,6 @@
     "contentState": {
       "connectingTo": "{{host}} cihazına bağlanılıyor…",
       "connecting": "Bağlanılıyor…",
-      "tabsStalled": "Sekmelerin yüklenmesi beklenenden uzun sürüyor",
       "tabsAsOf": "{{time}} itibarıyla sekmeler"
     },
     "presentation": {
@@ -6297,7 +6305,6 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} yorum",
       "comments_other": "{{count}} yorum",
@@ -6330,13 +6337,11 @@
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Açıklama",
       "noDescription": "Açıklama yok.",
       "title": "Başlık"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8302,7 +8307,6 @@
       "replyToValue": "{{value0}} botuna yanıt ver",
       "create": "Oluştur",
       "removingDefault": "{{name}} kaldırılırsa “Yanıtlar” ayarı “Yalnızca bahsedildiğinde” olarak değişir.",
-      "loadEarlierMessages": "Önceki mesajları yükle",
       "memberRemoved": "Üye kaldırıldı",
       "composerPlaceholder": "Gruba mesaj yazın; bir bottan bahsetmek için @ kullanın",
       "repliesValue": "Yanıtlar: {{value0}}",

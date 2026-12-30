@@ -17,7 +17,7 @@ type XtermRendererInternals = {
 }
 
 // 'released': the hidden backing was collapsed and its reveal restore resizes at the current DPR, so callers treat it as current.
-export type PaneWebglCanvasDprRepairState = 'current' | 'deferred' | 'released' | 'repaired'
+type PaneWebglCanvasDprRepairState = 'current' | 'deferred' | 'released' | 'repaired'
 
 function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined {
   return (

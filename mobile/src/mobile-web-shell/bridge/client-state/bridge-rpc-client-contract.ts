@@ -68,7 +68,7 @@ export type BridgeRpcClient = RpcClient &
     notifyStorageWrite: (key: string, value: string | null) => boolean
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.
-    notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
+    notifyPageFault: (error: unknown, componentStack?: string | null, contained?: true) => boolean
     // After applying a one-shot param, ask its holder to clear that value. A failed clear is repaired when init delivers the still-held request again.
     clearRouteParam: (param: BridgeClearableRouteParam, value: string) => boolean
   }

@@ -2012,7 +2012,11 @@
     "loadError": {
       "title": "Не удалось загрузить",
       "generic": "Что-то пошло не так. Повторите попытку.",
-      "unreachable": "Не удалось связаться с компьютером. Повторите попытку."
+      "unreachable": "Не удалось связаться с компьютером. Повторите попытку.",
+      "denied": "Компьютер не дал Orca разрешения на это.",
+      "exists": "Объект с таким именем уже существует.",
+      "missing": "Этого больше нет на компьютере.",
+      "diskFull": "На диске компьютера нет места."
     },
     "offline": {
       "waitingFor": "Ожидание {{host}}",
@@ -2026,7 +2030,8 @@
     "loading": "Загрузка…",
     "listSeparator": ", ",
     "listAnd": "{{head}} и {{last}}",
-    "listOr": "{{head}} или {{last}}"
+    "listOr": "{{head}} или {{last}}",
+    "slowWait": "Это занимает больше времени, чем обычно"
   },
   "components": {
     "accountsSnapshot": {
@@ -2497,6 +2502,10 @@
       "title": "Что-то пошло не так",
       "tryAgain": "Повторить",
       "home": "Главная"
+    },
+    "rowBoundary": {
+      "item": "Не удаётся показать этот элемент",
+      "message": "Не удаётся показать это сообщение"
     },
     "svgPreview": {
       "drawFailed": "Не удалось отобразить этот SVG",
@@ -5407,7 +5416,6 @@
     "contentState": {
       "connectingTo": "Подключение к {{host}}…",
       "connecting": "Подключение…",
-      "tabsStalled": "Вкладки загружаются дольше обычного",
       "tabsAsOf": "Последние данные о вкладках: {{time}}"
     },
     "presentation": {
@@ -6621,7 +6629,6 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
@@ -6656,13 +6663,11 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Описание",
       "noDescription": "Описания нет.",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",
@@ -7994,7 +7999,6 @@
       "replyToValue": "Ответить {{value0}}",
       "create": "Создать",
       "removingDefault": "При удалении {{name}} режим «Ответы» меняется на «Только при упоминании».",
-      "loadEarlierMessages": "Загрузить более ранние сообщения",
       "memberRemoved": "Участник удалён",
       "composerPlaceholder": "Напишите группе, @ — упомянуть бота",
       "repliesValue": "Ответы: {{value0}}",
