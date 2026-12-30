@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { Collapse } from '../../ui/collapse'
@@ -29,6 +27,11 @@ export function UpdateAvailableContent({
   version,
   releaseUrl,
   changelog,
+  prefersReducedMotion,
+  mediaFailed,
+  mediaLoaded,
+  onMediaError,
+  onMediaLoad,
   onUpdate,
   onClose,
   externallyManaged = false
@@ -36,15 +39,17 @@ export function UpdateAvailableContent({
   version: string
   releaseUrl?: string
   changelog: ChangelogData | null
+  prefersReducedMotion: boolean
+  mediaFailed: boolean
+  mediaLoaded: boolean
+  onMediaError: () => void
+  onMediaLoad: () => void
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The one-time tip carries the continuity note until seen; don't repeat it here.
-  const prefersReducedMotion = usePrefersReducedMotion()
-  const [mediaFailed, setMediaFailed] = useState(false)
-  const [mediaLoaded, setMediaLoaded] = useState(false)
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const release = changelog?.release ?? null
   const releasesBehind = changelog?.releasesBehind ?? null
@@ -83,8 +88,8 @@ export function UpdateAvailableContent({
                 alt=""
                 className={`w-full rounded-md ${mediaLoaded ? '' : 'absolute inset-0'}`}
                 style={!mediaLoaded ? { visibility: 'hidden' } : undefined}
-                onError={() => setMediaFailed(true)}
-                onLoad={() => setMediaLoaded(true)}
+                onError={onMediaError}
+                onLoad={onMediaLoad}
               />
             </div>
           </div>

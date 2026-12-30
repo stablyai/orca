@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import type {
   ChangelogData,
   DelayedUpdate,
@@ -36,6 +37,28 @@ function DelayedUpdateFeedback({
       })
     : t('settings.about.status.available', '{{version}} available', { version })
   return <UpdateCheckFeedback icon="check" text={text} wrap />
+}
+
+function ManagedOffer(
+  props: Pick<
+    React.ComponentProps<typeof UpdateAvailableContent>,
+    'version' | 'releaseUrl' | 'changelog' | 'onUpdate' | 'onClose'
+  >
+): React.JSX.Element {
+  const prefersReducedMotion = usePrefersReducedMotion()
+  const [mediaFailed, setMediaFailed] = useState(false)
+  const [mediaLoaded, setMediaLoaded] = useState(false)
+  return (
+    <UpdateAvailableContent
+      {...props}
+      externallyManaged
+      prefersReducedMotion={prefersReducedMotion}
+      mediaFailed={mediaFailed}
+      mediaLoaded={mediaLoaded}
+      onMediaError={() => setMediaFailed(true)}
+      onMediaLoad={() => setMediaLoaded(true)}
+    />
+  )
 }
 
 export function UpdateCardStateContent({
@@ -157,14 +180,13 @@ export function UpdateCardStateContent({
   }
   if (status.externallyManaged) {
     return (
-      <UpdateAvailableContent
+      <ManagedOffer
         key={status.version}
         version={status.version}
         releaseUrl={releaseUrl}
         changelog={changelog}
         onUpdate={onUpdate}
         onClose={onClose}
-        externallyManaged
       />
     )
   }
