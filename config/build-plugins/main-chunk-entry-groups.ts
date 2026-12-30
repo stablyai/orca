@@ -168,6 +168,15 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-usage', priority: 24.6 },
   { name: 'packed-backend-startup', priority: 24.4 },
   { name: 'packed-backend-ready', priority: 24.2 },
+  { name: 'packed-backend-after-paint', priority: 24.1 },
+  { name: 'packed-backend-browser-shared', priority: 24.098 },
+  { name: 'packed-backend-browser', priority: 24.096 },
+  { name: 'packed-backend-action-shared', priority: 24.09 },
+  { name: 'packed-backend-tool-shared', priority: 24.085 },
+  { name: 'packed-backend-actions', priority: 24.08 },
+  { name: 'packed-backend-browser-commands', priority: 24.05 },
+  { name: 'packed-backend-browser-host', priority: 24.04 },
+  { name: 'packed-backend-tools', priority: 24.06 },
   { name: 'packed-backend', priority: 24 },
   { name: 'packed-backend-deferred', priority: 23.95 },
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
@@ -176,6 +185,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
   // Above every lazy domain: in the workspace domain the runner would load every other domain with it.
   { name: PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK, priority: 23.9025 },
+  { name: 'packed-backend-core-startup', priority: 23.901 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
@@ -183,6 +193,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
     // Keep every domain above misc as the list grows.
     priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
   })),
+  { name: 'packed-backend-first-chat', priority: 22.51 },
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
   // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },
@@ -190,6 +201,13 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'main-startup', priority: 20 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`, priority: 19.9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`, priority: 19.8 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`, priority: 19.6 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-browser-shared`, priority: 19.598 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-browser`, priority: 19.596 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-actions`, priority: 19.58 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-browser-commands`, priority: 19.55 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-browser-host`, priority: 19.54 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-tools`, priority: 19.56 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}boot`, priority: 19.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}deferred`, priority: 19.3 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`, priority: 19.2 },

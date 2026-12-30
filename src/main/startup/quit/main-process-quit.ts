@@ -218,6 +218,11 @@ function installWillQuitHandler(): void {
                     name: 'browser-client-hosts',
                     promise:
                       hub?.then(async () => {
+                        const { hasLoadedPairedRuntimeBrowserClientHosts } =
+                          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state')
+                        if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
+                          return
+                        }
                         const { shutdownPairedRuntimeBrowserClientHosts } =
                           await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
                         await shutdownPairedRuntimeBrowserClientHosts()

@@ -48,14 +48,23 @@ test(
     let activeApp: ElectronApplication | undefined
     try {
       const issues: string[] = []
+      const coreLoads = new Map<string, string>()
       let stderrBuffer = ''
       const inspectStderrLine = (line: string): void => {
+        const coreLoad = line.match(/\[startup\] core-load ([\w-]+)\.js from ([\w.-]+)/)
+        if (coreLoad && !coreLoads.has(coreLoad[1])) {
+          coreLoads.set(coreLoad[1], coreLoad[2])
+        }
         if (UNANSWERED_BACKEND_HANDLER_RE.test(line) || line.includes(DROPPED_HOST_PUSH_MARKER)) {
           issues.push(line.trim())
         }
       }
       const backendLaunch = await session.launch({
-        extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'backend' },
+        extraEnv: {
+          ORCA_DESKTOP_CORE_OWNER: 'backend',
+          ORCA_STARTUP_DIAGNOSTICS: '1',
+          ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: ''
+        },
         beforeFirstWindow: async (app) => {
           watchStartupHealth(app, issues)
         },
@@ -70,6 +79,53 @@ test(
       })
       activeApp = backendLaunch.app
       const { page } = backendLaunch
+      await waitForSessionReady(page)
+      const mainChunks = () =>
+        backendLaunch.app.evaluate(() => {
+          const { createRequire } = process.getBuiltinModule('node:module')
+          return Object.keys(createRequire(process.execPath).cache).map(
+            (file) => file.split(/[/\\]/).at(-1) ?? ''
+          )
+        })
+      await expect
+        .poll(async () =>
+          (await mainChunks()).some((name) => name.startsWith('main-lazy-backend-after-paint-'))
+        )
+        .toBe(true)
+      const browserHub = /^main-lazy-backend-browser-[\w-]{8}\.js$/
+      const idle = await mainChunks()
+      expect(idle.some((name) => browserHub.test(name))).toBe(false)
+      // Reading installed extensions opens the same hub as a restored profile.
+      await page.evaluate(() => window.api.browser.extensionsList({ profileId: 'default' }))
+      const loaded = await mainChunks()
+      expect(loaded.some((name) => browserHub.test(name))).toBe(true)
+      const forbidden = loaded.filter(
+        (name) =>
+          /^packed-backend-(?:lazy-.+|(?:deferred-)?[\w-]{8})\.js$/.test(name) ||
+          /^main-lazy-browser-[\w-]{8}\.js$/.test(name) ||
+          /^(?:packed|main-lazy)-backend-(?:actions|tools|action-shared|tool-shared|browser-commands)-/.test(
+            name
+          )
+      )
+      expect(
+        forbidden,
+        'Backend main loaded an on-demand file. Defer the startup import until first use or add the required helper to BACKEND_READY_BOOT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
+      ).toEqual([])
+      expect([...coreLoads.keys()]).toContainEqual(
+        expect.stringMatching(/^packed-backend-core-startup-/)
+      )
+      expect([...coreLoads.keys()]).toContainEqual(
+        expect.stringMatching(/^packed-backend-first-chat-/)
+      )
+      // E2E registers Windows host handlers on all platforms, so wsl-ipc and remote are live.
+      expect(
+        [...coreLoads]
+          .filter(([name]) =>
+            /^packed-backend-lazy-(misc|workspace|vault-usage)-[\w-]{8}$/.test(name)
+          )
+          .map(([name, caller]) => `${caller} imports ${name}.js`),
+        'Defer the core import until first use or add the required helper to BACKEND_CORE_STARTUP_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
+      ).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 
       const probe = await page.evaluate(async () => {

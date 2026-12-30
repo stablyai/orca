@@ -13,6 +13,15 @@ const isProductSource = (file) => E2E_SPEC_RE.test(file) || !isTestFile(file)
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
+    id: 'desktop.backend-mode-start',
+    specs: ['tests/e2e/desktop/backend-mode/backend-mode-start.spec.ts'],
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:config\/build-plugins\/main-chunk-|src\/main\/(?:backend|backend-desktop|browser|startup|updater|window)\/)/.test(
+        file
+      )
+  },
+  {
     id: 'native-chat.image-notes',
     specs: ['tests/e2e/golden-journeys/golden-chat-image-notes.spec.ts'],
     // Covers typed notes surviving every way out of a note, and reaching the message box.

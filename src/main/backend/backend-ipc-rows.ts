@@ -156,7 +156,16 @@ export async function registerBackendIpcRows(
   })
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
-  relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))
+  const startStarNag = registerBackendStarNag(options, relays.starNagWindows)
+  relays.afterFirstWindow(() => {
+    startStarNag()
+    // The first visible chat subscribes to the worker dock. Warm its chunk before the first switch.
+    if (process.versions.electron) {
+      void import('../runtime/rpc/methods/orchestration/orchestration').catch((error) =>
+        console.warn('[backend] Could not warm chat commands:', error)
+      )
+    }
+  })
   registerCleanup(
     registerBackendWindowGraphIpcHandlers({
       ...ipcOptions,
