@@ -12,7 +12,10 @@ import {
   AGENT_SESSION_TURN_NOTICE_PRESENTATION
 } from '../../../agent-session/journal/agent-session-turn-notice'
 import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
-import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
+import {
+  isAgentSessionReplyBoundaryBlock,
+  isAgentSessionWakeupBoundaryBlock
+} from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
@@ -178,7 +181,7 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
-    replyBoundary: message.blocks.some(isAgentSessionReplyBoundaryBlock),
+    replyBoundary: message.blocks.some(isAgentSessionWakeupBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
       (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
