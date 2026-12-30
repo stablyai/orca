@@ -19,7 +19,7 @@ import {
   type DeferredSplitPaneHandoffHandle
 } from '../layout/split/deferred-split-pane-handoff'
 import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
-import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
+import { isPaneParsingReplay } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { connectPanePty } from '../pty-connection/connect-pane-pty'
 import { completePaneSpawnPlacement } from '../layout/split/terminal-pane-spawn-placement'
 import { createQueuedStartupConsumer } from './queued-pane-startup'
@@ -74,7 +74,7 @@ export function createTerminalPaneCreatedHandler(
         'osc-52-clipboard',
         createOsc52OscHandler({
           getSettingEnabled: () => settingsRef.current?.terminalAllowOsc52Clipboard,
-          getReplaying: () => isPaneReplaying(replayingPanesRef, pane.id),
+          getReplaying: () => isPaneParsingReplay(replayingPanesRef, pane),
           writeClipboardText: (text) => window.api.ui.writeTerminalClipboardText(text),
           showBlockedWriteToast: showOsc52ClipboardBlockedToast,
           // Web clipboards need a recent gesture that a host round trip can outlive (#33937).
@@ -130,7 +130,7 @@ export function createTerminalPaneCreatedHandler(
       guardParserHandler('osc-7-cwd', (data) => {
         const parsedCwd = parseOsc7(data, { uncHost: osc7UncHost })
         if (parsedCwd) {
-          const confirmed = !isPaneReplaying(replayingPanesRef, pane.id)
+          const confirmed = !isPaneParsingReplay(replayingPanesRef, pane)
           paneCwdRef.current.set(
             pane.id,
             mergePaneCwdFromOsc7(paneCwdRef.current.get(pane.id), parsedCwd, confirmed)

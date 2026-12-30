@@ -72,6 +72,17 @@ export function isPaneReplaying(ref: ReplayingPanesRef, paneId: number): boolean
   return (ref.current.get(paneId) ?? 0) > 0
 }
 
+// Terminals whose parser is inside a replay, not in output written before it.
+const terminalsParsingReplay = new WeakSet<ReplayGuardWriteTarget>()
+
+/** For parser handlers: output from before a replay can still wait in xterm when the guard engages. */
+export function isPaneParsingReplay(
+  ref: ReplayingPanesRef,
+  pane: { id: number; terminal: ReplayGuardWriteTarget }
+): boolean {
+  return isPaneReplaying(ref, pane.id) && terminalsParsingReplay.has(pane.terminal)
+}
+
 type ReplayGuardWriteTarget = Pick<ManagedPane['terminal'], 'write'>
 type ReplayGuardWriteCallbacks = {
   onParsed: () => void
@@ -105,6 +116,12 @@ function engageReplayGuard(
 ): ReplayGuardWriteCallbacks {
   map.set(paneId, (map.get(paneId) ?? 0) + 1)
   let released = false
+  try {
+    writeXtermParseBarrier(terminal, () => terminalsParsingReplay.add(terminal))
+  } catch {
+    // The replay write reports it.
+    terminalsParsingReplay.add(terminal)
+  }
   let timer: ReturnType<typeof setTimeout> | null = null
   const release = (reason: ReplayGuardReleaseReason): void => {
     if (released) {
@@ -117,6 +134,9 @@ function engageReplayGuard(
     }
     pendingGuardReleasesByTerminal.get(terminal)?.delete(release)
     const remaining = (map.get(paneId) ?? 1) - 1
+    if (reason === 'parsed' || reason === 'lost-completion') {
+      terminalsParsingReplay.delete(terminal)
+    }
     if (remaining <= 0) {
       map.delete(paneId)
     } else {
