@@ -17,6 +17,7 @@ import {
   snoozeAfterMessage,
   snoozeOf
 } from './snooze/snooze-history'
+import { isUntouchedOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { threadTurn } from '#shared/threads/thread-record'
@@ -74,6 +75,8 @@ export type SavedThread = {
   title: string
   /** The title is only the sidebar's label for a chat without a name. */
   untitled?: boolean
+  /** Orca opened this chat by itself and nobody has used it; the closed list leaves it out. */
+  unused?: boolean
   at: number
   chat: string | null
   cwd?: string
@@ -168,6 +171,13 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     // A shell title can include the current command. The open tab supplies its label.
     title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
+    unused:
+      (thread.untitledChat &&
+        !tab.isPinned &&
+        !tab.color &&
+        !!chat &&
+        isUntouchedOrcaOpenedChat(chat)) ||
+      undefined,
     ...threadActivity(thread, entry),
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
@@ -314,6 +324,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     pendingClose: newerTurn ? newerTurn.pendingClose : (row.pendingClose ?? other.pendingClose),
     key: row.key,
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
+    unused: row.unused && other.unused,
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
     done: choice.done,
@@ -416,6 +427,7 @@ const MERGED_FIELDS = [
   'boundPane',
   'title',
   'untitled',
+  'unused',
   'pane',
   'provider',
   'cwd',
@@ -476,6 +488,8 @@ export function mergeThread(
     cwd,
     title,
     untitled,
+    // Once used, a chat stays used, even while its host has no status for it.
+    unused: prior ? prior.unused && row.unused : row.unused,
     at,
     archived: undefined,
     done,
