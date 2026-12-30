@@ -1,4 +1,5 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
@@ -60,7 +61,9 @@ export function parseTsconfigPathsJson(
   templateConfigDirRel = configDirRel
 ): ParsedTsconfig {
   const errors: ParseError[] = []
-  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  const raw: unknown = parseJsonc(withoutByteOrderMark(jsonText), errors, {
+    allowTrailingComma: true
+  })
   if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return { config: EMPTY_CONFIG, extendsPaths: [], referencePaths: [] }
   }
