@@ -8,6 +8,10 @@ import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 import { normalizeAgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { prepareLocalHookChoice } from './first-cli-launch-hook-notice'
+import {
+  resolveSetupAgentSequenceLaunchCommand,
+  SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { tokenizeCommandLine } from '#shared/agent-status/process/agent-command-line-entrypoint'
 import {
@@ -45,20 +49,19 @@ async function installForLaunch(
 // Only a terminal planned for this agent can authorize setup. Never infer it from a shell script.
 export function terminalHookAgent(
   agent: TuiAgent | undefined,
-  command: string | undefined,
-  settings: LaunchHookSettings | undefined
+  launchCommand: string | undefined,
+  env: NodeJS.ProcessEnv | undefined
 ): TuiAgent | undefined {
-  if (!agent || !command?.trim()) {
+  if (!agent || !launchCommand?.trim()) {
     return
   }
   const target = normalizeAgentHookWriteTarget(agent)
   if (!target) {
     return
   }
-  const override = settings?.agentCmdOverrides?.[agent]?.trim()
-  if (override && !/^(?:"[^"]+"|'[^']+'|[^\s;&|]+)$/.test(override)) {
-    return
-  }
+  const command = env?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
+    ? (resolveSetupAgentSequenceLaunchCommand(env, launchCommand) ?? launchCommand)
+    : launchCommand
   const args = tokenizeCommandLine(extractAgentLaunchCommand(command)).slice(1)
   const login = agentSessionSetupFor(target)?.loginCommand.slice(1)
   if (login?.length && login.every((word, i) => word === args[i])) {

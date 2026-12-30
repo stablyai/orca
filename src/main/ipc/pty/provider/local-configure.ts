@@ -72,7 +72,7 @@ export function configureLocalPtyProvider(args: {
       ctx?.isWsl === true
         ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
         : { runtime: 'host' }
-    const hookAgent = terminalHookAgent(ctx?.launchAgent, ctx?.command, getSettings?.())
+    const hookAgent = terminalHookAgent(ctx?.launchAgent, ctx?.command, baseEnv)
     if (hookAgent && !ctx?.isWsl && getSettings) {
       await reconcileManagedAgentHooksForLaunch(getSettings, hookAgent)
     }
@@ -103,7 +103,7 @@ export function configureLocalPtyProvider(args: {
       launchAgent: hookAgent
     })
     if (hooks.claudeEnabled && !isWsl && ptySettings) {
-      await getClaudeAgentViewService().reconcile(ptySettings, true)
+      void getClaudeAgentViewService().reconcile(ptySettings, true)
     }
     await getClaudeAgentViewService().readyForLaunch({
       settings: ptySettings,

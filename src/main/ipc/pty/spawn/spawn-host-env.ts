@@ -76,7 +76,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const skipLaunch = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
   const hookAgent = skipLaunch
     ? undefined
-    : terminalHookAgent(args.launchAgent, args.command, deps.getSettings?.())
+    : terminalHookAgent(args.launchAgent, args.command, args.env)
   if (hookAgent && !isWsl && deps.getSettings && (prepareDaemon || hookAgent === 'codex')) {
     await reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent)
   }
@@ -210,7 +210,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchAgent: hookAgent
     })
     if (hooks.claudeEnabled && !isWsl && ptySettings) {
-      await getClaudeAgentViewService().reconcile(ptySettings, true)
+      void getClaudeAgentViewService().reconcile(ptySettings, true)
     }
     await getClaudeAgentViewService().readyForLaunch({
       settings: ptySettings,
