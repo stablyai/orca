@@ -56,6 +56,11 @@ export function buildClosedMirrorSessionRecordsPatch(
 ): SessionRecords | null {
   const isHeld = (tabId: string): boolean =>
     Object.values(nextTabsByWorktree).some((tabs) => tabs?.some((tab) => tab.id === tabId))
+  const isHeldInWorktree = (tabId: string): boolean =>
+    Object.entries(nextTabsByWorktree).some(
+      ([worktreeId, tabs]) =>
+        worktreeIdsEqual(worktreeId, snapshot.worktree) && tabs?.some((tab) => tab.id === tabId)
+    )
   const { unverifiedPtyLossTabIds } = state
   const sleepingAgentSessionsByPaneKey =
     agentStatusPatch?.sleepingAgentSessionsByPaneKey ?? state.sleepingAgentSessionsByPaneKey
@@ -63,7 +68,7 @@ export function buildClosedMirrorSessionRecordsPatch(
   if (sleepingAgentSessionsByPaneKey) {
     const ended = endedMirrorSessions({ sleepingAgentSessionsByPaneKey }, snapshot).filter(
       ({ paneKey, tabId }) =>
-        !isHeld(tabId) && (scopedPaneKeysByTabId.get(tabId)?.has(paneKey) ?? true)
+        !isHeldInWorktree(tabId) && (scopedPaneKeysByTabId.get(tabId)?.has(paneKey) ?? true)
     )
     const next = removePaneKeys(
       sleepingAgentSessionsByPaneKey,
