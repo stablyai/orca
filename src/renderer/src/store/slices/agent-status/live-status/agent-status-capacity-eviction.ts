@@ -9,9 +9,9 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 // Why: missed pane teardown can leak heavy live rows in any state and amplify every status-map copy (#9872).
 export const MAX_LIVE_AGENT_STATUSES = 500
 
-export type PaneLiveness = 'live' | 'dead' | 'unprovable'
+type PaneLiveness = 'live' | 'dead' | 'unprovable'
 
-export type EvictionCandidateKind = 'dead' | 'unprovable' | 'live-done'
+type EvictionCandidateKind = 'dead' | 'unprovable' | 'live-done'
 
 export type EvictionCandidateSpec = {
   kind: EvictionCandidateKind
