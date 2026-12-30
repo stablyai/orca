@@ -9,6 +9,7 @@ import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { execTimeout } from '../../ssh/remote-exec/exec-timeout.test-support'
 import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
@@ -276,6 +277,7 @@ it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
   ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
   ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
+  ['a set-up the computer slept through', ['Ubuntu'], await execTimeout(DAY / 24), ADD, [REPO]],
   ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
 ])('stays offline after %s', async (_name, running, error, attempt, roots) => {
   projects = roots
@@ -912,7 +914,6 @@ it('stays online for a drive project refused for good, until it is converted or 
   projects = [drive]
   expect(await nextLaunch()).toBe('setup_hold')
 
-  projects = [drive]
   answer({ outcome: 'confirm-worktree-links', paths: [] })
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
   expect(await nextLaunch()).toBe('on')

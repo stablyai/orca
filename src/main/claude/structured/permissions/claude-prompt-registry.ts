@@ -6,13 +6,13 @@ import type {
 import type {
   AgentJournalApprovalMatchedAskRule,
   AgentJournalApprovalSubject
-} from '../../../../shared/agent-session/journal/agent-session-journal-approval-subject'
+} from '#shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** A tool permission or question answers `canUseTool`; an MCP server's form answers `onElicitation`. */
 export type ClaudePromptReply = PermissionResult | ElicitationResult

@@ -7,7 +7,7 @@ export type PendingVmCheckout = { repoId: string; path: string }
 
 export const PENDING_VM_CHECKOUTS_CHANGED_CHANNEL = 'ephemeralVm:pendingCheckoutsChanged'
 /** Bounds what one window may publish; a window runs only a handful of creates at once. */
-export const PENDING_VM_CHECKOUTS_LIMIT = 64
+const PENDING_VM_CHECKOUTS_LIMIT = 64
 
 /** What lists filter by; `repoIds` lets most rows skip building a path key. */
 export type PendingVmCheckoutIndex = {

@@ -145,7 +145,7 @@ function createOrchestrator(
     presence: () => phoneHold() ?? wslMoveUserPresence(),
     preview: notingUsersPreview((distro, userAsked, initiator, stillWanted) =>
       runTrackedWslMovePreview(distro, initiator, async () => {
-        const sleptPanes = await requestSleptPanes()
+        const sleptPanes = await requestSleptPanes(initiator)
         // The user's click connects the host as Move in the dialog does; the start finds it connected.
         const deps = driverDepsFor(userAsked ? 'user' : 'automatic')
         return previewWslMove(
@@ -168,7 +168,7 @@ function createOrchestrator(
       }).then((preview) => notingLeftBehind(distro, preview))
     ),
     start: notingUsersStart(async (distro, stillWanted, fromPreview, initiator, prepare) => {
-      const sleptPanes = await requestSleptPanes()
+      const sleptPanes = await requestSleptPanes(initiator)
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }

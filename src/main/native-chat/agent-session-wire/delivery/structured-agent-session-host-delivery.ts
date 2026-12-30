@@ -61,7 +61,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   runtimeState: {
     acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin' | 'has'>
     deliveryOrder: StructuredAgentSessionDeliveryOrder
-    startFlights?: StructuredAgentSessionDeliveryLoopDeps['startFlights']
+    startFlights: StructuredAgentSessionDeliveryLoopDeps['startFlights']
     reconcileLeases?: (sessionId?: string) => Promise<unknown>
   }
   sessions: Map<string, StructuredAgentSessionHostSession>
@@ -132,7 +132,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     serialize: input.serialize,
     delivering: (id) => loop.isRunning(id),
-    startingFlight: (id) => startFlights?.has(id) === true || acquireAborts.has(id),
+    startingFlight: (id) => startFlights.has(id) || acquireAborts.has(id),
     retire: retireOutgrownChild,
     isDisposed: () => loop.isDisposed,
     logger: deps.logger
@@ -214,7 +214,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null
     },
     retainedWork: owesWork,
-    ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
+    launchToolsRefreshDue: toolsRefreshDue,
     readiness: input.readiness,
     startFlights,
     deliveryOrder,

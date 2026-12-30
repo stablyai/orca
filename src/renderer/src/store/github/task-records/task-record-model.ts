@@ -1,14 +1,14 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
 import type { GitHubTaskObservation } from '@/lib/work-items/github/github-task-observation'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   extractGitHubLabelData,
   mergeGitHubLabelColors
-} from '../../../../../shared/github/work-items/label-colors'
+} from '#shared/github/work-items/label-colors'
 import { applyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 
 /** The shared task record's shape and the pure rules every layer of the record cache uses. */

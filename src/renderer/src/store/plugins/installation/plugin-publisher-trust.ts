@@ -1,9 +1,9 @@
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-types'
 import {
   derivePluginExecutionProfile,
   type PluginExecutionProfile
-} from '../../../../../shared/plugins/contributions/plugin-execution-profile'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/contributions/plugin-execution-profile'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 
 type PluginSafetySubject = {
   /** Orca's verified profile (installed list entry, catalog release or preview); null while unknown. */

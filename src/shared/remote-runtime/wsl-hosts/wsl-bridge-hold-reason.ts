@@ -2,7 +2,7 @@
 import { WSL_HOST_FAILURE_REASON_VALUES } from './wsl-host-failure-reason'
 
 /** Why Orca's own move of a distro doesn't get through, though its host may be up. */
-export const WSL_MOVE_STOPPED_REASON_VALUES = [
+const WSL_MOVE_STOPPED_REASON_VALUES = [
   'manifest_too_large',
   'host_update_required',
   'export_incomplete',

@@ -6450,7 +6450,7 @@
             "1611a1324b": "Cerrar",
             "5d6e89891f": "Duplicar",
             "911542656f": "Fijar",
-            "c5aaee8c39": "Desfijar"
+            "c5aaee8c39": "Desanclar"
           },
           "EditorFileTab": {
             "3da7445c84": "Cambiar el nombre del archivo {{value0}}"
@@ -26048,7 +26048,7 @@
           "keptWithFolder": "Se conserva con la carpeta",
           "pinned": "Fijado",
           "short": "Fijar y conservar",
-          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
+          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desancles.",
           "named": "Fijar y conservar {{name}}"
         },
         "chatHistory": {
@@ -27621,6 +27621,7 @@
         "needJson": "Las cookies de {{browser}} requieren un archivo JSON.",
         "another": "Elegir otro archivo",
         "add": "Añadir un archivo exportado",
+        "cookiesExpired": "Estas cookies han caducado. Exporta un archivo nuevo y vuelve a intentarlo.",
         "expired": "Elige de nuevo el archivo exportado para continuar."
       },
       "historyShared": "Compartido por todos tus perfiles del navegador de Orca",
@@ -28563,14 +28564,12 @@
       "codexSessions": "Solo las sesiones nuevas de Codex usan la cuenta seleccionada.",
       "details": "Detalles",
       "done": "Listo",
-      "include": "Incluir en el cambio automático",
       "keep": "Las sesiones en ejecución permanecen en la cuenta anterior.",
       "loadError": "No se pudieron cargar las cuentas",
       "loading": "Cargando cuentas…",
       "more": "Más proveedores",
       "multiple": "{{value0}} activas",
       "noWsl": "WSL no está disponible en este host.",
-      "order": "Arrastra para definir la prioridad cuando Claude, Codex o Antigravity tenga dos o más cuentas guardadas. Aún puedes cambiar a cuentas pausadas manualmente.",
       "pending": "Termina o cancela el inicio de sesión actual primero.",
       "refresh": "Actualizar uso de Claude y Codex",
       "restart": "Las sesiones elegibles se reinician con la nueva cuenta, interrumpiendo cualquier trabajo en curso.",
@@ -29173,7 +29172,7 @@
     "cancel": "Cancelar",
     "unassigned": "Sin asignar",
     "copy": "Copiar",
-    "delete": "Borrar",
+    "delete": "Eliminar",
     "close": "Cerrar",
     "save": "Guardar",
     "undo": "Deshacer",
@@ -32058,6 +32057,7 @@
       "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "mailSenderNotConfirmed": "Un correo nuevo coincidía con esta regla, pero Orca no pudo confirmar el remitente con las comprobaciones de Gmail, así que se omitió.",
+      "chatMoveInProgress": "Se está trasladando este chat. No se envió ningún mensaje.",
       "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
@@ -38268,6 +38268,11 @@
     "undo": "Deshacer"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "Este espacio de trabajo está sin conexión, así que ejecuta Git en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:",
+      "keepWorking": "Puedes seguir trabajando en él en el host {{distro}}: abre este espacio de trabajo y elige «{{button}}». Eso no elimina nada. Sus pestañas y chats se quedan en la entrada anterior.",
+      "removeToGoOn": "Elimina este espacio de trabajo para continuar."
+    },
     "filesAndMore": "{{names}} y {{more}} más",
     "card": {
       "text": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",
@@ -38339,15 +38344,15 @@
       "unsavedCommits": "Su último commit no está en ninguna rama. Crea primero una rama para él.",
       "noCommit": "Todavía no tiene ningún commit.",
       "locked": "Bloqueado con git worktree lock. Desbloquéalo primero.",
-      "worktreeInside": "Hay otro espacio de trabajo dentro de su carpeta: {{path}}.",
+      "worktreeInside": "Hay otro espacio de trabajo dentro de su carpeta: {{path}}. Sácalo primero con git worktree move.",
       "folderMissing": "Su carpeta ya no existe.",
       "folderUnreadable": "Orca no pudo leer su carpeta.",
       "otherRepo": "Su carpeta pertenece a otro repositorio.",
-      "submodules": "Usa submódulos, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
-      "lfs": "Usa Git LFS, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
-      "contentFilter": "Usa un filtro de contenido de Git, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
-      "sparseCheckout": "Usa sparse checkout, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
-      "worktreeConfig": "Tiene su propia configuración de Git, que Orca aún no puede mover. Elimina este espacio de trabajo para continuar.",
+      "submodules": "Usa submódulos, que Orca aún no puede mover. {{next}}",
+      "lfs": "Usa Git LFS, que Orca aún no puede mover. {{next}}",
+      "contentFilter": "Usa un filtro de contenido de Git, que Orca aún no puede mover. {{next}}",
+      "sparseCheckout": "Usa sparse checkout, que Orca aún no puede mover. {{next}}",
+      "worktreeConfig": "Tiene su propia configuración de Git, que Orca aún no puede mover. {{next}}",
       "nameNotAllowed": "Windows no permite este nombre de archivo: {{path}}.",
       "namesDifferByCase": "Windows no puede conservar ambos: {{first}} y {{second}} solo difieren en mayúsculas y minúsculas.",
       "symlinks": "Git para Windows no puede crear enlaces simbólicos en este equipo: {{path}}.",

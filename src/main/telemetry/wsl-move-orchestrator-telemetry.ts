@@ -146,7 +146,10 @@ export function wslMoveOrchestratorEventProps(
       ? {
           host_failure: event.reason,
           host_failed_again: (record.failing?.tries ?? 0) > 1,
-          ...(event.step ? { host_failed_step: event.step } : {})
+          ...(event.step ? { host_failed_step: event.step } : {}),
+          ...(event.hang
+            ? { host_hang_where: event.hang.where, host_hang_timer: event.hang.timer }
+            : {})
         }
       : {}),
     ...(cause && 'blockers' in cause ? wslMoveUnverifiableReasonProps(cause.blockers) : {}),

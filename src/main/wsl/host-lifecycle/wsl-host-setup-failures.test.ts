@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import { execTimeout } from '../../ssh/remote-exec/exec-timeout.test-support'
 import { WslOrcadConnectionManager } from '../orcad/connection/wsl-orcad-connection'
 import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
@@ -223,6 +224,11 @@ it('waits for the second try with the paired account before it saves a failed co
   noteWslHostAddResult('Debian', { ok: false, kind: 'ssh-managed', message: '' })
   await vi.waitFor(() => expect(saved()).toBe(true))
   expect(await holdsUbuntu()).toBe(false)
+})
+
+it('holds after a set-up command that got no answer while the computer was awake', async () => {
+  await noteWslHostSetupError('Ubuntu', await execTimeout(0), { adding: true })
+  expect(await holdsUbuntu()).toBe(true)
 })
 
 // A check proves nothing about a start that fails each time, after checks that pass.
