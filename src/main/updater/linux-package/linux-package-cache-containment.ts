@@ -261,14 +261,16 @@ async function lstatOrNull(targetPath: string): Promise<fs.Stats | null> {
 export async function resolveReadOnlyPendingDirectory(
   realCacheRoot: string,
   updaterDirName: string
-): Promise<string | null> {
+): Promise<{ pendingPath: string | null; isReadOnlyAlias: boolean } | null> {
   const configuredUpdaterPath = resolveDirectCacheChild(realCacheRoot, updaterDirName)
   const updaterStat = await lstatOrNull(configuredUpdaterPath)
   if (!updaterStat) {
     return null
   }
   let realUpdaterPath: string
+  let isReadOnlyAlias = false
   if (updaterStat.isSymbolicLink()) {
+    isReadOnlyAlias = true
     try {
       realUpdaterPath = path.resolve(await fsp.realpath(configuredUpdaterPath))
     } catch {
@@ -292,7 +294,7 @@ export async function resolveReadOnlyPendingDirectory(
   const pendingPath = path.join(realUpdaterPath, PENDING_DIRECTORY_NAME)
   const pendingStat = await lstatOrNull(pendingPath)
   if (!pendingStat) {
-    return null
+    return isReadOnlyAlias ? { pendingPath: null, isReadOnlyAlias: true } : null
   }
   if (
     !isNonSymlinkDirectory(pendingStat) ||
@@ -301,7 +303,7 @@ export async function resolveReadOnlyPendingDirectory(
   ) {
     throw codedError('Unsafe pending cache directory', 'ELOOP')
   }
-  return pendingPath
+  return { pendingPath, isReadOnlyAlias }
 }
 
 function procFdChildPath(fd: number, segment: string): string {

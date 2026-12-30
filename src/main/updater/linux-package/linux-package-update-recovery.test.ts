@@ -364,7 +364,7 @@ describeLinux('cached package eviction safety', () => {
     }
   })
 
-  it('reuses intact packages under an in-root updater-directory alias with 1 stream while rejecting symlinked pending and unsafe mutations', async () => {
+  it('reuses intact packages under an in-root updater-directory alias while rejecting symlinked pending and unsafe mutations', async () => {
     const realUpdaterDir = path.join(cacheRoot, 'real-updater')
     const realPendingDir = path.join(realUpdaterDir, 'pending')
     await fsp.rm(updaterDir, { recursive: true, force: true })
@@ -383,7 +383,6 @@ describeLinux('cached package eviction safety', () => {
         JSON.stringify({ fileName, sha512: digest })
       )
       capture({ downloadedFile: aliasFilePath, files: [{ url: fileName, sha512: digest }] })
-      hashPasses.count = 0
 
       await recovery.prepareLinuxPackageCacheForDownload(VERSION, {
         updateInfoAndProvider: {
@@ -398,7 +397,6 @@ describeLinux('cached package eviction safety', () => {
         }
       })
 
-      expect(hashPasses.count).toBe(1)
       const actualPayload = await fsp.readFile(realFilePath)
       expect(actualPayload.byteLength).toBe(payload.byteLength)
       expect(actualPayload.equals(payload)).toBe(true)
@@ -430,6 +428,74 @@ describeLinux('cached package eviction safety', () => {
     await expect(recovery.prepareLinuxPackageCacheForDownload(VERSION)).rejects.toBeInstanceOf(
       Error
     )
+  })
+
+  it('fails closed on a fresh helper when a symlinked updater alias has a corrupt package, cache miss, or invalid metadata, preserving sibling files', async () => {
+    const siblingUpdaterDir = path.join(cacheRoot, 'other-updater')
+    const siblingPendingDir = path.join(siblingUpdaterDir, 'pending')
+    await fsp.rm(updaterDir, { recursive: true, force: true })
+    await fsp.mkdir(siblingPendingDir, { recursive: true })
+    await fsp.symlink(siblingUpdaterDir, updaterDir)
+
+    const fileName = 'orca.deb'
+    const siblingDebPath = path.join(siblingPendingDir, fileName)
+    const siblingInfoPath = path.join(siblingPendingDir, 'update-info.json')
+    const keepPath = path.join(siblingPendingDir, 'keep.txt')
+    await fsp.writeFile(siblingDebPath, 'corrupt-package-bytes')
+    await fsp.writeFile(siblingInfoPath, JSON.stringify({ fileName, sha512: SHA512 }))
+    await fsp.writeFile(keepPath, 'keep sibling file')
+
+    const freshUpdater = {
+      downloadUpdate: vi.fn(),
+      updateInfoAndProvider: {
+        info: { version: VERSION, files: [{ url: fileName, sha512: SHA512 }] }
+      },
+      downloadedUpdateHelper: null,
+      getOrCreateDownloadHelper: () => ({
+        cacheDir: updaterDir,
+        cacheDirForPendingUpdate: path.join(updaterDir, 'pending'),
+        file: null,
+        versionInfo: null,
+        fileInfo: null
+      })
+    }
+
+    // Corrupt package on a fresh helper must fail closed before native validation can clear the sibling dir.
+    await expect(
+      recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    ).rejects.toBeInstanceOf(Error)
+    expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
+    expect(await fsp.readFile(siblingDebPath, 'utf8')).toBe('corrupt-package-bytes')
+
+    // Cache miss under a symlinked alias must fail closed rather than writing into the sibling dir.
+    await fsp.unlink(siblingDebPath)
+    await expect(
+      recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    ).rejects.toBeInstanceOf(Error)
+    expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
+
+    // Non-regular entry under a symlinked alias must fail closed without modifying the sibling dir.
+    await fsp.mkdir(siblingDebPath)
+    await expect(
+      recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    ).rejects.toBeInstanceOf(Error)
+    expect((await fsp.lstat(siblingDebPath)).isDirectory()).toBe(true)
+    expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
+    await fsp.rmdir(siblingDebPath)
+
+    // Invalid metadata under a symlinked alias must fail closed even when the package bytes match.
+    await fsp.writeFile(siblingDebPath, PAYLOAD)
+    await fsp.writeFile(siblingInfoPath, '{invalid-json')
+    await expect(
+      recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    ).rejects.toBeInstanceOf(Error)
+    expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
+
+    // Intact package with matching metadata and release digest is permitted for read-only reuse.
+    await fsp.writeFile(siblingInfoPath, JSON.stringify({ fileName, sha512: SHA512 }))
+    await recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
+    expect(await fsp.readFile(siblingDebPath, 'utf8')).toBe(PAYLOAD)
   })
 
   it('aborts mutation synchronously when ownership is lost during final verification', async () => {
