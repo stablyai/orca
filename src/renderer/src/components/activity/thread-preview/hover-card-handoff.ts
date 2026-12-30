@@ -19,7 +19,9 @@ let pendingCard: RowCard | null = null
 /** The pointer left an open card's row and may be heading for the card; `next` is the row it is over. */
 let crossing: {
   card: RowCard
+  row: HTMLElement
   stop: () => void
+  onEnd?: () => void
   next: { card: RowCard; open: () => void } | null
 } | null = null
 
@@ -60,10 +62,21 @@ export function leaveCrossing(card: RowCard): void {
   }
 }
 
+/** Keep a list's order stable until its own row-to-card crossing finishes. */
+export function afterRowCardCrossing(selector: string, release: () => void): void {
+  if (crossing?.row.closest(selector)) {
+    crossing.onEnd = release
+  } else {
+    release()
+  }
+}
+
 export function endCrossing(card: RowCard): void {
   if (crossing?.card === card) {
-    crossing.stop()
+    const { stop, onEnd } = crossing
     crossing = null
+    stop()
+    onEnd?.()
   }
 }
 
@@ -74,7 +87,7 @@ export function startCrossing(
   onMiss: () => void
 ): void {
   endCrossing(card)
-  const current: NonNullable<typeof crossing> = { card, stop: () => {}, next: null }
+  const current: NonNullable<typeof crossing> = { card, row: route.row, stop: () => {}, next: null }
   crossing = current
   const stop = followPointerToHoverCard({
     row: route.row,
