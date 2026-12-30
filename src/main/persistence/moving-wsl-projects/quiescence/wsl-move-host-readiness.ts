@@ -108,10 +108,12 @@ export async function prepareWslMoveHost(
       const added = await deps.add(distro)
       if (!added.ok) {
         const reason = wslHostAddFailureReason(added)
+        // Its steps ask the user to act, so they start with where the projects are.
+        const message = `${reason === 'leftover_server' ? 'Nothing was moved. ' : ''}${added.message}`
         // The other refusals stand until the user changes something.
         const tried = added.kind === 'failed' || added.kind === 'deferred'
         return stillWanted()
-          ? await failed(reason, tried ? added.message : undefined, added.failedStep)
+          ? await failed(reason, tried ? message : undefined, added.failedStep)
           : 'failed'
       }
     }
