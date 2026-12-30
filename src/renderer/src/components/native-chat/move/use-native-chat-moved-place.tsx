@@ -85,29 +85,12 @@ async function openCopy(
   }
 }
 
-/** For a chat that went to another computer: takes the person there, or says why it can't. The chat
- *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
-export function useNativeChatMovedPlace(
-  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
-  worktreeId: string | null
-): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
-  const t = useTranslate()
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  const read = () => {
-    const note = feed.getNamingSnapshot().get(sessionId)
-    return note?.movedTo || note?.movedFrom ? note : undefined
-  }
-  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
-  useEffect(() => {
-    if (isVisible && movedFrom && worktreeId) {
-      const executionHostId = executionHostIdForStructuredTarget(target)
-      void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
-    }
-  }, [isVisible, movedFrom, sessionId, target, worktreeId])
+/** The computer a chat went to, as this one knows it now, and whether it answers. */
+function useOtherComputer(installationId: string | undefined) {
   const environmentId = useAppStoreFieldsWhen(
-    movedTo !== undefined,
+    installationId !== undefined,
     COMPUTER_FIELDS,
-    (state) => movedTo && environmentOfComputer(state, movedTo.installationId),
+    (state) => installationId && environmentOfComputer(state, installationId),
     undefined
   )
   const pairedAs = useAppStoreFieldsWhen(
@@ -130,6 +113,32 @@ export function useNativeChatMovedPlace(
     () => (environmentId ? retainNativeChatHostOutage(environmentId) : undefined),
     [environmentId]
   )
+  const reachable = environmentId === '' || connected
+  return { environmentId, pairedAs, there, outage, reachable }
+}
+
+/** For a chat that went to another computer: takes the person there, or says why it can't. The chat
+ *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
+export function useNativeChatMovedPlace(
+  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
+  worktreeId: string | null
+): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
+  const t = useTranslate()
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const read = () => {
+    const note = feed.getNamingSnapshot().get(sessionId)
+    return note?.movedTo || note?.movedFrom ? note : undefined
+  }
+  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
+  useEffect(() => {
+    if (isVisible && movedFrom && worktreeId) {
+      const executionHostId = executionHostIdForStructuredTarget(target)
+      void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
+    }
+  }, [isVisible, movedFrom, sessionId, target, worktreeId])
+  const { environmentId, pairedAs, there, outage, reachable } = useOtherComputer(
+    movedTo?.installationId
+  )
   const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   const [copying, setCopying] = useState(false)
   useEffect(() => {
@@ -138,7 +147,6 @@ export function useNativeChatMovedPlace(
     }
     return () => void onScreen.delete(sessionId)
   }, [isVisible, sessionId])
-  const reachable = environmentId === '' || connected
 
   const ask = useCallback(
     async (action: 'resolve' | 'retry' | 'keep') => {
