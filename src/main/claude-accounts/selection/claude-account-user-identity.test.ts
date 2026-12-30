@@ -200,7 +200,14 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
     env: { CLAUDE_CONFIG_DIR: configDir }
   })
   const service = new ClaudeAccountService(
-    { getSettings, updateSettings },
+    {
+      getSettings,
+      updateSettings,
+      updateSettingsAndFlush: async (patch, options) => {
+        updateSettings({ ...patch, ...options?.deriveUpdates?.(settings) })
+        return settings
+      }
+    },
     {
       evictInactiveClaudeCache: vi.fn(),
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())

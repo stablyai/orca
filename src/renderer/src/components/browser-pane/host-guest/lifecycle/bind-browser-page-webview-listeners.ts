@@ -25,6 +25,7 @@ import {
 } from '@/lib/browser/guest/browser-page-deferred-attach'
 import { createBrowserPageWebviewLoadingHandlers } from './browser-page-webview-loading-handlers'
 import { createBrowserPageWebviewNavigationHandlers } from './browser-page-webview-navigation-handlers'
+import { createPendingHistoryVisit } from './browser-page-pending-history-visit'
 
 export function bindBrowserPageWebviewListeners({
   container,
@@ -183,8 +184,10 @@ export function bindBrowserPageWebviewListeners({
     useAppStore
       .getState()
       .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
+  const pendingVisit = createPendingHistoryVisit()
   const unsubscribeMetadata = subscribeBrowserGuestMetadata(browserTabId, webview, (metadata) => {
     if (!metadata || metadata.kind === 'retired') {
+      pendingVisit.forgetGuest()
       return
     }
     const page = currentPage()
@@ -201,6 +204,10 @@ export function bindBrowserPageWebviewListeners({
       !metadata.loadError &&
       !metadata.hasCertificateFailure &&
       !browserGuestPreservesRequestedDocument(webview, url, page.url)
+    pendingVisit.observe(metadata)
+    if (kind === 'failure' || !presentDocument) {
+      pendingVisit.clear()
+    }
     let inPageVisit = false
     if (kind === 'navigation') {
       handleFullDidNavigate({ url })
@@ -213,10 +220,13 @@ export function bindBrowserPageWebviewListeners({
     }
     // An in-page route change can keep the same title and never send a title event.
     if ((kind === 'title' || inPageVisit) && presentDocument && !activeLoadFailureRef.current) {
-      handleTitleUpdate({ title })
+      handleTitleUpdate({ title }, pendingVisit.take())
     }
     const settlement =
       kind === 'stop' || (kind === 'snapshot' && !loading) ? handleDidStopLoading() : null
+    if (!loading && settlement?.loadError === null && pendingVisit.take()) {
+      handleTitleUpdate({ title }, true)
+    }
     onUpdatePageStateRef.current(browserTabId, {
       ...settlement,
       ...(presentDocument && !activeLoadFailureRef.current

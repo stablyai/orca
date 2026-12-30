@@ -1,6 +1,6 @@
 import { app } from 'electron'
+import { readAsarPackageVersion } from '../../filesystem/asar-package-version'
 import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
-import { readAsarPackageVersion } from './asar-package-version'
 
 export type InstalledBundleChange = {
   changed: boolean

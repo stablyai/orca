@@ -1,6 +1,8 @@
 import React, { useCallback, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { UnrestoredPortForward } from '../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -41,6 +43,7 @@ export function SshUnrestoredPortRow({
     },
     [forward.localPort, forward.remoteHost, forward.remotePort, mountedRef, targetId]
   )
+  const removeLabel = t('auto.components.right.sidebar.PortsPanel.e740075063', 'Remove')
 
   return (
     <div
@@ -83,19 +86,25 @@ export function SshUnrestoredPortRow({
               )}
         </div>
       </div>
-      <button
-        type="button"
-        className={cn(
-          'p-1 rounded hover:bg-accent transition-colors text-muted-foreground hover:text-foreground',
-          removing && 'opacity-50'
-        )}
-        onClick={(event) => void handleRemove(event)}
-        disabled={removing}
-        aria-label={t('auto.components.right.sidebar.PortsPanel.e740075063', 'Remove')}
-        title={t('auto.components.right.sidebar.PortsPanel.e740075063', 'Remove')}
-      >
-        <Trash2 size={13} />
-      </button>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              onClick={(event) => void handleRemove(event)}
+              disabled={removing}
+              aria-label={removeLabel}
+            >
+              <Trash2 size={13} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {removeLabel}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   )
 }

@@ -8,6 +8,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { collectRendererDiagnostics } from './linux-wayland-renderer-diagnostics.mjs'
+import { detachedDesktopSession } from '../../test-runtime/environment/detached-desktop-session.mjs'
 import {
   assertKeyboardInputWorks,
   assertScrollbackBufferWorks,
@@ -213,6 +214,7 @@ async function runValidation(mode) {
           ],
           env: {
             ...env,
+            ...detachedDesktopSession(env),
             NODE_ENV: 'development',
             ORCA_BACKGROUND_LAUNCH: '1',
             ORCA_DEV_USER_DATA_PATH: userDataPath,

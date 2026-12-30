@@ -1,7 +1,5 @@
 import { translate } from '@/i18n/i18n'
 
-// Why: old runtime servers only have `worktree.list`; preserve the large-list UI hydration parity used before `worktree.detectedList` existed.
-export const REMOTE_WORKTREE_LIST_PARITY_LIMIT = 10_000
 export function getWorktreeRemovalAmbiguousError(): string {
   return translate(
     'auto.store.worktrees.removalErrors.ambiguous',

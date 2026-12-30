@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
 import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
-import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/check-run-details-log-normalization'
+import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
   isGitHubCheckDetailsTimeout
@@ -83,7 +83,7 @@ export function requestPullRequestCheckDetails(args: {
   )
   void detailsRequest
     .then((rawDetails) => {
-      const details = normalizeCheckRunDetailsLogTails(rawDetails)
+      const details = normalizeCheckRunDetails(rawDetails)
       commit({
         loading: false,
         details,

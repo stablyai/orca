@@ -160,6 +160,7 @@ export const ISSUE_QUERY = `
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
+      state @include(if: $includeDrawerFields) { position }
       children(first: ${LINEAR_ISSUE_API_PAGE_SIZE_MAX}) @include(if: $includeDrawerFields) {
         ${DRAWER_CHILDREN_FIELDS}
       }

@@ -8,12 +8,9 @@ import {
   type WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { closeWslMoveDialog } from './wsl-move-dialog-close'
-import {
-  PANE_BLOCKERS,
-  showBlockingChat,
-  showBlockingTerminal
-} from './WslMoveOrchestratorStatusLine'
+import { showBlockingChat, showBlockingTerminal } from './WslMoveOrchestratorStatusLine'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
+import { wslMoveBlockingPane } from './wsl-move-blocking-pane'
 
 /** One blocker kind, with the projects it names that the user can leave out of the move. */
 export type WslMoveBlockerView = {
@@ -23,17 +20,14 @@ export type WslMoveBlockerView = {
 }
 
 /** The terminal or chat the user can go to and end; null where there is none to show. */
-function blockingWork({
-  kind,
-  ids,
-  chats
-}: WslMoveBlocker): { shows: 'terminal' | 'chat'; show: () => void } | null {
-  if (!chats) {
-    return PANE_BLOCKERS.has(kind) && ids.length > 0
-      ? { shows: 'terminal', show: () => showBlockingTerminal(ids[0]) }
-      : null
+function blockingWork(
+  blocker: WslMoveBlocker
+): { shows: 'terminal' | 'chat'; show: () => void } | null {
+  const pane = wslMoveBlockingPane(blocker)
+  if (pane) {
+    return { shows: 'terminal', show: () => showBlockingTerminal(pane) }
   }
-  const chat = chats.find(({ sessionId }) => sessionId !== WSL_MOVE_UNREAD_CHATS_ID)
+  const chat = blocker.chats?.find(({ sessionId }) => sessionId !== WSL_MOVE_UNREAD_CHATS_ID)
   return chat ? { shows: 'chat', show: () => showBlockingChat(chat) } : null
 }
 
