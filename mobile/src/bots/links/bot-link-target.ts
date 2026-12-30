@@ -22,6 +22,7 @@ export type BotLinkTarget =
       botId: string
       conversation?: BotSessionLinkTarget['conversation']
       botItem?: number
+      newSideChat?: true
     }
   | { kind: 'access-request'; token: string }
 
@@ -29,6 +30,9 @@ export function parseBotLinkTarget(url: string): BotLinkTarget | null {
   const bot = parseBotDeepLink(url)
   if (bot?.botItem !== undefined) {
     return { kind: 'bot', botId: bot.botId, botItem: bot.botItem }
+  }
+  if (bot?.newSideChat) {
+    return { kind: 'bot', botId: bot.botId, newSideChat: true }
   }
   if (bot) {
     return bot.conversation
@@ -39,13 +43,16 @@ export function parseBotLinkTarget(url: string): BotLinkTarget | null {
   return request ? { kind: 'access-request', token: request.token } : null
 }
 
-/** What the router opens for a link, with the item a link to tracked work names kept on it, however
- *  its computer was chosen (alone, or from the picker). */
-export function withLinkedItem<O extends object>(
+/** Keeps the link's destination modifier (tracked item or new side chat) on the resolved/picked opening. */
+export function withBotLinkDestination<O extends object>(
   target: BotLinkTarget,
   opening: O
-): O & { botItem?: number } {
-  return target.kind === 'bot' && target.botItem !== undefined
-    ? { ...opening, botItem: target.botItem }
-    : opening
+): O & { botItem?: number; newSideChat?: true } {
+  if (target.kind === 'bot' && target.botItem !== undefined) {
+    return { ...opening, botItem: target.botItem }
+  }
+  if (target.kind === 'bot' && target.newSideChat) {
+    return { ...opening, newSideChat: true }
+  }
+  return opening
 }

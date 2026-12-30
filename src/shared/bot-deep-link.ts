@@ -6,7 +6,7 @@ import {
 } from './connectors/connector-return-link-url'
 import { CONNECTOR_SOURCES, type ConnectorSource } from './connectors/external-conversation-link'
 
-/** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; bare `orca://bot/<botId>` opens the bot's Home. `&botItem=<n>` opens that item instead. */
+/** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; bare `orca://bot/<botId>` opens the bot's Home. `&botItem=<n>` opens that item instead; `?new=side` starts a new side chat. */
 export type BotDeepLink = {
   botId: string
   conversation?: { source: ConnectorSource; externalId: string }
@@ -15,6 +15,8 @@ export type BotDeepLink = {
   itemId?: string
   /** A piece of the bot's tracked work, by its number on the owner's computer (`&botItem=<n>`). */
   botItem?: number
+  /** Start a new side chat with the bot (`?new=side`). */
+  newSideChat?: true
 }
 
 export { parseConnectorLinkUrl, type ConnectorLinkDeepLink, type ConnectorLinkSource }
@@ -36,6 +38,7 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'account-link' } & AccountLinkDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
+  | { kind: 'new-side-chat'; botId: string }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 
@@ -63,6 +66,20 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
     return null
   }
   const botItemParam = url.searchParams.get('botItem')
+  const newParams = url.searchParams.getAll('new')
+  if (newParams.length > 0) {
+    if (
+      newParams.length !== 1 ||
+      newParams[0] !== 'side' ||
+      botItemParam !== null ||
+      url.searchParams.get('conversation') !== null ||
+      url.searchParams.get('session') !== null ||
+      url.searchParams.get('item') !== null
+    ) {
+      return null
+    }
+    return { botId, newSideChat: true }
+  }
   if (botItemParam !== null && !BOT_ITEM_PATTERN.test(botItemParam)) {
     return null
   }
@@ -99,7 +116,8 @@ export function formatBotDeepLink({
   conversation,
   sessionId,
   itemId,
-  botItem
+  botItem,
+  newSideChat
 }: BotDeepLink): string {
   const url = new URL(`orca://bot/${botId}`)
   if (conversation) {
@@ -113,6 +131,9 @@ export function formatBotDeepLink({
   }
   if (botItem !== undefined) {
     url.searchParams.set('botItem', String(botItem))
+  }
+  if (newSideChat && !conversation && botItem === undefined) {
+    url.searchParams.set('new', 'side')
   }
   return url.toString()
 }

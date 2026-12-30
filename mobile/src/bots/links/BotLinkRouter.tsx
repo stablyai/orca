@@ -9,7 +9,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { Alert } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
@@ -33,8 +33,13 @@ import {
   type BotLinkMatch,
   type BotLinkResolution
 } from '../../../../src/shared/bots/links/bot-link-resolution'
-import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
+import { withBotLinkDestination, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
+import {
+  createMobileBotLinkNavigationTracker,
+  resolveMobileBotLinkSource
+} from '../chats/bot-side-chat-open'
+import { isAtHome } from '../../navigation/restore/launch-place'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -54,6 +59,7 @@ type BotLinkOpen = {
   computer: BotLinkComputerAnswer
   bot: BotLinkMatch['bot']
   botItem?: number
+  newSideChat?: true
   /** The bots that computer lists, for an item another of them owns. */
   hostBots?: readonly BotLinkMatch['bot'][]
 }
@@ -63,17 +69,48 @@ type BotLinkOpen = {
 export function BotLinkRouter() {
   const link = useSyncExternalStore(subscribeToPendingBotLink, readPendingBotLink)
   const openBotHome = useOpenBotHome()
+  const container = useNavigationContainerRef()
   const router = useRouter()
   const t = useMobileTranslation()
+  const [navigationTracker] = useState(createMobileBotLinkNavigationTracker)
+  const linkId = link?.id
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- addListener returns its own unsubscribe, which is this effect's cleanup.
+  useEffect(
+    () =>
+      container.addListener('state', () => {
+        navigationTracker.onNavigationState(
+          isAtHome(container.isReady() ? container.getRootState() : undefined)
+        )
+      }),
+    [container, navigationTracker]
+  )
+  useEffect(() => {
+    const syncPending = () => {
+      const next = readPendingBotLink()
+      if (next) {
+        navigationTracker.notePendingLink(next.id)
+      }
+    }
+    syncPending()
+    return subscribeToPendingBotLink(syncPending)
+  }, [navigationTracker])
   const open = useCallback(
-    ({ computer, bot, botItem, hostBots, runtimeId }: BotLinkOpen) => {
-      // A newer link supersedes this open from the moment it is published, not once it opens something.
-      const generation = botLinkPublishGeneration()
-      const current = (): boolean => botLinkPublishGeneration() === generation
-      const source = runtimeId ? { sourceId: computer.installationId, runtimeId } : undefined
-      openBotHome(computer, bot, { current, item: botItem, hostBots, source })
+    ({ computer, bot, botItem, newSideChat, hostBots, runtimeId }: BotLinkOpen) => {
+      // A newer link or intervening navigation since link arrival supersedes this open.
+      const current = navigationTracker.createGuard(linkId, botLinkPublishGeneration)
+      if (!current()) {
+        return
+      }
+      const source = resolveMobileBotLinkSource(computer, runtimeId, newSideChat)
+      openBotHome(computer, bot, {
+        current,
+        item: botItem,
+        ...(newSideChat ? { newSideChat: true } : {}),
+        hostBots,
+        source
+      })
     },
-    [openBotHome]
+    [linkId, navigationTracker, openBotHome]
   )
   const showUpdateNeeded = useCallback(
     (hosts: readonly HostProfile[], names: readonly string[]) => {
@@ -92,7 +129,6 @@ export function BotLinkRouter() {
     },
     [router, t]
   )
-  const linkId = link?.id
   const done = useCallback(() => {
     if (linkId !== undefined) {
       clearBotLink(linkId)
@@ -222,7 +258,7 @@ function BotLinkResolver({
         bot: match.bot,
         ...(listed?.kind === 'bots' ? { hostBots: listed.bots } : {})
       }
-      return opening ? withLinkedItem(target, opening) : null
+      return opening ? withBotLinkDestination(target, opening) : null
     },
     [computers, target]
   )
