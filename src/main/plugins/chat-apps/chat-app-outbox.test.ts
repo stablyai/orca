@@ -190,6 +190,29 @@ it('shows such a question also when Orca connected again meanwhile', async () =>
   expect(asked[1]!.id).toBe(asked[0]!.id)
 })
 
+// Orca tried it anew at each start, and hung again.
+it.each([
+  ['sends', 1, 'x'.repeat(60), []],
+  ['gives up', 25, '', ['answerTooOld']]
+])(
+  '%s an answer that is hard to cut after a restart %i hours later',
+  async (_does, hours, letters, said) => {
+    owe(`\`\`\`\n|${'x'.repeat(60)}\n\`\`\``)
+    app = () => ({ kind: 'later', afterMs: 60_000 })
+    const { state } = startOrca(3)
+    await expect.poll(() => asked.length).toBe(1)
+    await state.saved()
+    quit()
+    clock += hours * HOUR
+    app = () => ({ kind: 'done' })
+    startOrca(3)
+    await expect.poll(waiting).toBe(0)
+    const after = asked.slice(1).map(({ text }) => text)
+    expect(after.join('').replaceAll(/[^x]/g, '')).toBe(letters)
+    expect(codes()).toEqual(said)
+  }
+)
+
 // It ran without an end, and with it the whole of Orca.
 it('ends with a line of a table right after a code block that does not fit', async () => {
   owe('~~~aaaaa\n|123456789')
