@@ -307,6 +307,14 @@ function withOlderBackoffExhausted(
   if (wslMoveOnlyChanged(state) || (state.retries ?? state.waits) !== undefined) {
     return record
   }
+  return wslMoveGivenUp(record, now)
+}
+
+/** Given up without another try; the user is told unless they asked for the move. */
+export function wslMoveGivenUp(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
   const parked = withWslMoveOrchestratorState(
     record,
     { kind: 'parked', reason: 'attempts-exhausted' },
@@ -326,7 +334,12 @@ export function settleWslMoveOrchestratorRecord(
     record.state.kind === 'moving' ||
     (record.state.kind === 'parked' && record.state.reason === 'finish-pending')
   const settled = resumed
-    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+    ? withWslMoveOrchestratorState(
+        record,
+        { kind: 'pending' },
+        now,
+        record.state.kind === 'moving' && record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}
+      )
     : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)

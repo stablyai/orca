@@ -25,6 +25,7 @@ import {
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
+  wslMoveGivenUp,
   type WslMovedDistroVerdict
 } from './wsl-move-orchestrator-external-transitions'
 import type {
@@ -335,6 +336,11 @@ export async function runWslMoveOrchestratorStep(
     ports.preview(distro, trigger === 'user', initiator, () => !changedUnder(asked))
   )
   if (changedUnder(record)) {
+    return
+  }
+  // The preview settled what the cut-off try left; a new move could crash Orca at every start.
+  if (own && preview.outcome === 'ready' && record.oneMoreTryUsed === 'cut-off') {
+    commit(wslMoveGivenUp(record, now()))
     return
   }
   // The user came back during the preview: it changed nothing, so it is simply dropped.

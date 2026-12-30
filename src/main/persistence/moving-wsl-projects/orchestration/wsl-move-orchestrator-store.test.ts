@@ -147,15 +147,22 @@ describe('WSL move orchestrator sidecar', () => {
     expect(stateOf(start(), 'Ubuntu')).toEqual(state)
   })
 
-  it('keeps that a distro given up had its one more try, across a restart', async () => {
-    const givenUp = {
-      ...declined('Ubuntu'),
-      state: { kind: 'parked', reason: 'attempts-exhausted' },
-      attempts: 3
-    } as const
+  const saveGivenUp = (): void =>
     createWslMoveOrchestratorStore(userDataPath).save(
-      new Map([[wslMoveJournalKey('Ubuntu'), givenUp]])
+      new Map([
+        [
+          wslMoveJournalKey('Ubuntu'),
+          {
+            ...declined('Ubuntu'),
+            state: { kind: 'parked', reason: 'attempts-exhausted' },
+            attempts: 3
+          }
+        ]
+      ])
     )
+
+  it('keeps that a distro given up had its one more try, across a restart', async () => {
+    saveGivenUp()
     for (const starts of [1, 0]) {
       const run = start()
       vi.mocked(ports.start).mockResolvedValue({
@@ -167,6 +174,38 @@ describe('WSL move orchestrator sidecar', () => {
       expect(ports.start).toHaveBeenCalledTimes(starts)
       run.dispose()
     }
+  })
+
+  it('settles the one more try a crash cut off, and starts no other', async () => {
+    saveGivenUp()
+    const crashed = start()
+    const started = new Promise<void>((resolve) => {
+      vi.mocked(ports.start).mockImplementation(() => {
+        resolve()
+        return new Promise(() => {})
+      })
+    })
+    void crashed.trigger('Ubuntu', 'connect')
+    await started
+    crashed.dispose()
+
+    // The host is still out of reach at the first start after it, then settles what was left.
+    for (const hostAnswers of [false, true]) {
+      const run = start()
+      vi.mocked(ports.unsettledMove).mockReturnValueOnce('in-doubt')
+      vi.mocked(ports.prepareHost).mockResolvedValue(hostAnswers ? 'ready' : 'unverifiable')
+      await run.trigger('Ubuntu', 'connect')
+      expect(ports.settleMove).toHaveBeenCalledTimes(hostAnswers ? 1 : 0)
+      expect(ports.start).not.toHaveBeenCalled()
+      run.dispose()
+    }
+    const run = start()
+    await run.trigger('Ubuntu', 'connect')
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(run.list()[0]).toMatchObject({
+      state: { kind: 'parked', reason: 'attempts-exhausted' },
+      notice: { kind: 'needs-attention', reason: 'attempts-exhausted' }
+    })
   })
 
   it('keeps what the user has to save before a refused move can go, across a restart', async () => {

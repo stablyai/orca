@@ -80,7 +80,7 @@ export function mayStartWslMove(
         state,
         record.appVersion !== appVersion,
         record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
-        record.oneMoreTryUsed === true
+        record.oneMoreTryUsed !== undefined
       )
     case 'distro-gone':
     case 'distro-replaced':
