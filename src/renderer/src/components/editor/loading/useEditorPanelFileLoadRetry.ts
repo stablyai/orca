@@ -13,11 +13,11 @@ import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/w
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { isFileTooLargeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
-import { isUncHostAccessCancelledMessage } from '../../../../../shared/file-access/local-file-access'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { isFileTooLargeMessage } from '#shared/file-write/file-write-disk-precondition'
+import { isUncHostAccessCancelledMessage } from '#shared/file-access/local-file-access'
 import {
   WORKTREE_HOST_SELECTOR_NOT_FOUND_CODE,
   WORKTREE_HOST_UNRESOLVED_CODE,
