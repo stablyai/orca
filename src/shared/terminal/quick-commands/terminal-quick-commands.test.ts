@@ -208,8 +208,8 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   [
     'nested subshells that only start like arithmetic',
     'linux',
-    ['((', 'a', ')', 'b', ')', 'echo $((a', 'b', ')', 'c', ')'],
-    '(( a; ); b; ); echo $((a; b; ); c; )'
+    ['((', 'a', ')', 'b', ')', 'echo $((a', 'b', ')', 'c', ')', 'cat <((a', 'b))'],
+    '(( a; ); b; ); echo $((a; b; ); c; ); cat <((a; b))'
   ],
   [
     'PowerShell method call before an expression',

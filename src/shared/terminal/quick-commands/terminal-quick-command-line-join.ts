@@ -56,6 +56,7 @@ const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
 const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
+const NOT_ARITHMETIC = -2
 const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', 'case'])
 
 /**
@@ -160,7 +161,9 @@ function findOpenSyntax(
         // Inside `((`, `<<` shifts a number.
         hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
-        parenStarts[open.length] = lineStart + index
+        // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
+        const isProcess = line[index - 1] === '<' || line[index - 1] === '>'
+        parenStarts[open.length] = isProcess ? NOT_ARITHMETIC : lineStart + index
         const isArithmetic = inside === 'arithmetic' || arithmeticStarts.has(lineStart + index)
         open.push(
           isArithmetic ? 'arithmetic' : readOpenParenthesis(line, index, inside, arrayStarts)
