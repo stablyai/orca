@@ -22579,6 +22579,8 @@
         "claudeEffortInvalid": "El esfuerzo de Claude no es válido; elige low, medium, high, xhigh o max y vuelve a enviar.",
         "providerUnavailable": "{{agent}} no pudo responder porque el servicio está ocupado. Elige otro modelo o espera un poco y vuelve a enviar el mensaje.",
         "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Revisa tu solicitud y vuelve a enviarla.",
+        "providerSafetyStoppedInChat": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear para empezar de cero.",
+        "providerSafetyStoppedInGroup": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, inicia un hilo nuevo.",
         "providerResponseFailed": "{{agent}} no pudo terminar esta respuesta. Abre los detalles para obtener más información.",
         "providerResponseFailedQuoted": "{{agent}} no pudo terminar esta respuesta: {{detail}}.",
         "modelUnavailable": "{{agent}} no pudo usar {{detail}}. Elige otro modelo y vuelve a enviar el mensaje.",
@@ -22661,6 +22663,19 @@
         "modelUnavailableUpdate": "{{agent}} no pudo usar {{detail}}. Actualiza {{agent}} a {{minimumVersion}} o posterior para conservarlo tras un reinicio, o elige otro modelo y vuelve a enviar.",
         "modelNotSelected": "{{agent}} no tiene ningún modelo seleccionado. Comprueba la selección del modelo y el inicio de sesión de {{agent}}, y vuelve a enviar.",
         "claudeBackgroundSessionOwned": "Claude ya está ejecutando esta conversación en una sesión en segundo plano; para continuar aquí, búscala con `claude agents` y detenla, lo que interrumpirá su trabajo.",
+        "startProgramMissing": "No se encontró un programa necesario en el equipo que ejecuta este chat.",
+        "startProgramMissingStep": "Comprueba que {{agent}} se inicia allí en una terminal y vuelve a enviar tu mensaje.",
+        "startNotAllowed": "Orca no tuvo permiso para ejecutar un programa o usar una carpeta en el equipo que ejecuta este chat.",
+        "startNotAllowedStep": "Revisa los permisos allí y vuelve a enviar tu mensaje.",
+        "startStorageFull": "Orca no tiene espacio de almacenamiento en el equipo que ejecuta este chat.",
+        "startStorageFullStep": "Libera espacio y vuelve a enviar tu mensaje.",
+        "startFolderNotPrivate": "La carpeta {{folder}} de la carpeta de datos de Orca no es privada.",
+        "startFolderNotPrivateStep": "Haz que solo el usuario que ejecuta Orca sea su propietario y pueda abrirla, y vuelve a enviar tu mensaje.",
+        "startNoAnswer": "El equipo que ejecuta este chat tardó demasiado.",
+        "startNoAnswerStep": "Comprueba si está sobrecargado y vuelve a enviar tu mensaje.",
+        "startNoAnswerHint": "En Linux, puede que su servicio de usuario (systemd) no responda.",
+        "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
+        "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
         "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
@@ -23197,6 +23212,7 @@
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores.",
       "loadEarlierRetry": "Reintentar",
       "loadingEarlierMessages": "Cargando mensajes anteriores…",
+      "loadingLatestMessages": "Cargando los mensajes más recientes…",
       "prompt": {
         "collapse": "Contraer",
         "expand": "Expandir"
@@ -34450,6 +34466,7 @@
       "kindGithub": "Hilo de GitHub",
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat lateral",
+      "kindPlugin": "App de chat",
       "waiting": "Esperándote",
       "closedOn": "cerrado el {{date}}",
       "sayHi": "Saluda a {{name}}",
@@ -35000,6 +35017,7 @@
       "reachDiscord": "Publicar en Discord como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "reachChatApp": "Publicar en esta app de chat como {{name}}",
       "reachTeams": "Publicar en Microsoft Teams como {{name}}"
     },
     "accessRequest": {
@@ -36540,6 +36558,17 @@
       },
       "setupTitle": "Configurar Telegram"
     },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Podrás añadir personas aquí cuando hayan escrito a {{name}} en {{app}}."
+      },
+      "removeTitle": "¿Quitar {{app}}?",
+      "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
+      "removeConfirm": "Quitar",
+      "removeFailed": "No se pudo quitar {{app}}.",
+      "through": "Mediante el plugin {{plugin}}",
+      "removeAction": "Quitar {{app}}…"
+    },
     "lark": {
       "setup": {
         "isIn": "{{name}} está en {{service}}",
@@ -38033,6 +38062,14 @@
     "chatCopyNotOnHost": "Este chat no tiene ninguna conversación guardada disponible en este host.",
     "chatCopyAfterRewind": "Envía un mensaje después de rebobinar este chat y luego ábrelo en una terminal.",
     "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló.",
+    "branchNoLongerAvailable": "Esta rama ya no está disponible. Actualiza la lista de ramas y elige otra.",
+    "branchRemotesUnreadable": "Orca no pudo leer los remotos de este repositorio. Revisa su configuración de remotos en una terminal e inténtalo de nuevo.",
+    "branchRemoteNotConfigured": "Este remoto ya no está configurado. Haz fetch desde un remoto configurado e inténtalo de nuevo.",
+    "branchAlreadyExists": "Ya existe una rama local llamada {{branch}}. Cambia a esa rama.",
+    "branchCheckedOutElsewhere": "Está activa en {{path}}. Abre ese espacio de trabajo o cambia su rama en una terminal e inténtalo de nuevo.",
+    "branchTrackingNotFetched": "Orca no pudo configurar el seguimiento de {{branch}} porque esta rama remota no está incluida en la configuración de fetch del remoto. Actualiza esa configuración, haz fetch de la rama e inténtalo de nuevo.",
+    "branchTrackingBusy": "Orca no pudo configurar el seguimiento porque otra acción de Git está actualizando este repositorio. Espera a que termine e inténtalo de nuevo.",
+    "branchSwitchFailed": "Orca no pudo cambiar de rama. Revisa este repositorio en una terminal e inténtalo de nuevo.",
     "workspacePortInvalidTarget": "Proceso o puerto no válido.",
     "workspacePortCannotStopSelf": "Orca no puede detener su propio proceso.",
     "workspacePortOwnershipTimeout": "Se agotó el tiempo de verificación de la propiedad del puerto. Vuelve a analizar e inténtalo de nuevo.",

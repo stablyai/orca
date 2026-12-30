@@ -22,7 +22,7 @@ import { ExportedFileRow, useBrowserImportFiles } from './BrowserDataImportFiles
 import { BrowserDataImportSourceSelect, DetectedProfiles } from './BrowserDataImportSourceSelect'
 import { BrowserDataImportReview } from './BrowserDataImportReview'
 import { moveSourceFocus } from './BrowserImportLayout'
-import { useBrowserImportSources } from './use-browser-import-sources'
+import { browserImportTargetKey, useBrowserImportSources } from './use-browser-import-sources'
 import { useBrowserImportFolder } from './use-browser-import-folder'
 import { fileSource, useBrowserDataImport } from './use-browser-data-import'
 
@@ -48,7 +48,9 @@ export type BrowserDataImportDialogProps = {
 export function BrowserDataImportDialog(
   props: BrowserDataImportDialogProps
 ): React.JSX.Element | null {
-  return props.open ? <BrowserDataImportDialogOpen key={props.profileId} {...props} /> : null
+  return props.open ? (
+    <BrowserDataImportDialogOpen key={browserImportTargetKey(props)} {...props} />
+  ) : null
 }
 
 type Chooser =
