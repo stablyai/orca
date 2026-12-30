@@ -149,6 +149,7 @@ export function start(
             (filter ? runtimeState.hasDirectActivity(id) : db.isSessionActive(id))))
       )
     },
+    hasRunningCommands: (id) => context.childWorkOpen(id, 'commands'),
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     updateMailHold: createUsageLimitMailHold(context, host),
     unopenedRoots,

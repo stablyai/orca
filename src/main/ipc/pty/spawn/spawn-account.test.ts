@@ -118,6 +118,7 @@ it('reports only the account comparison for committed saved local Codex sessions
     ['record wins over path', 'same'],
     ['saved path', 'changed'],
     ['switching on', 'automatic'],
+    ['Codex switching off', 'changed'],
     ['system destination', 'changed'],
     ['no saved account', undefined],
     ['different agent', undefined],
@@ -151,7 +152,9 @@ it('reports only the account comparison for committed saved local Codex sessions
             accountId: name === 'system destination' ? null : route.accountId
           },
       undefined,
-      name === 'switching on'
+      name === 'Codex switching off'
+        ? { automaticAccountSwitching: true, automaticAccountSwitchingByProvider: { codex: false } }
+        : { automaticAccountSwitching: name === 'switching on' }
     )
     expect(outcome, name).toBe(expected)
   }

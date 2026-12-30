@@ -16050,7 +16050,8 @@
           "uncompared": "Orca no pudo comparar esta versión con la que aprobaste. Revisa a qué puede acceder antes de actualizar.",
           "newInVersion": "Novedades de esta versión:",
           "titleMany": "Revisar {{value0}} actualizaciones",
-          "history": "Ver sus cambios en {{value0}}"
+          "history": "Ver sus cambios en {{value0}}",
+          "chatApp": "No pide nada nuevo. Orca pregunta antes de cada actualización de un plugin que conecta una app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "su editor",
@@ -16086,7 +16087,8 @@
           "failed": "No se pudo actualizar {{value0}}",
           "morePlugins": "y {{value0}} plugins más",
           "uncompared": "Orca no pudo compararla con la versión que aprobaste.",
-          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins."
+          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} necesita tu aprobación"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Asegúrate de que confías en esta carpeta",
@@ -21241,10 +21243,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Administrar agentes",
           "986f946354": "Terminal en blanco",
           "579c768bde": "Ningún agente coincide con tu búsqueda.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Establecer como predeterminado",
           "1b0d6965fa": "Valor predeterminado actual"
         },
@@ -25345,7 +25345,6 @@
       "handOffToAnotherAgent": "Delegar a agente",
       "untitledSession": "Sesión actual",
       "agent": "Agente",
-      "selectAgent": "Selecciona un agente",
       "detectingAgents": "Detectando agentes en el host de este espacio de trabajo…",
       "detectionFailed": "No se pudieron detectar agentes en el host de este espacio de trabajo.",
       "noAgents": "No se detectaron agentes habilitados en este host del espacio de trabajo.",
@@ -26410,10 +26409,6 @@
       "hostUpdateRequired": "Generar títulos de Jira requiere un servidor de Orca más reciente. Actualiza el host de la conexión de Jira e inténtalo de nuevo.",
       "generating": "Generando título. Haz clic para detener.",
       "failed": "No se pudo generar un resumen a partir de la descripción."
-    },
-    "agentCombobox": {
-      "clearSelection": "Borrar selección de agente",
-      "startInTerminal": "Iniciar {{value0}} en una terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -36215,6 +36210,12 @@
       "sessionRefused": "«{{automation}}» no pudo empezar.",
       "askedYou": "{{bot}} te preguntó",
       "accessAsked": "{{person}} pidió usar {{bot}}",
+      "answerNotSent": "La respuesta de {{bot}} no llegó a {{app}}",
+      "answerRefused": "{{app}} la rechazó. La respuesta está en Orca.",
+      "answerLate": "{{app}} aún no la acepta. Orca seguirá intentándolo durante un día.",
+      "answerTooOld": "{{app}} no la aceptó en un día. La respuesta está en Orca.",
+      "answerMayMiss": "Puede faltar una parte de la respuesta de {{bot}} en {{app}}",
+      "answerUnsure": "{{app}} no confirmó esta parte:",
       "webhookNeedsLook": "El webhook de {{bot}} necesita revisión",
       "webhookRefusals": "«{{automation}}» rechazó {{refused}} llamadas en los últimos 10 minutos. Si no las esperas, ponla en pausa.",
       "webhookHourlyCap": "«{{automation}}» alcanzó su límite de {{limit}} ejecuciones por hora; las demás llamadas esperan. Para detenerlas, ponla en pausa.",
@@ -36539,7 +36540,16 @@
       "removeConfirm": "Quitar",
       "removeFailed": "No se pudo quitar {{app}}.",
       "through": "Mediante el plugin {{plugin}}",
-      "removeAction": "Quitar {{app}}…"
+      "removeAction": "Quitar {{app}}…",
+      "notRunning": "El plugin {{plugin}} no se está ejecutando.",
+      "loginRejected": "{{service}} no aceptó ese inicio de sesión.",
+      "otherAccount": "Ese inicio de sesión pertenece a otra cuenta.",
+      "signedOut": "{{app}} cerró la sesión de {{name}}. Vuelve a conectar para continuar.",
+      "blocked": "{{app}} no permite el acceso a {{name}}.",
+      "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
+      "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
+      "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
+      "says": "{{app}} dice: {{text}}"
     },
     "lark": {
       "setup": {

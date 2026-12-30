@@ -262,6 +262,8 @@ A daemon can outlive an update. The version that started it is then the one that
 - **Before a build with these names ships, both files need a 0% entry for both.** Without one, that build runs the daemon on Node even for people who opted in.
 - `helper_switch_name` on `bun_aot_runtime_health` says which name an install read. Rows without it come from 1.4.325 or earlier.
 
+- **A failed download is a `bun_aot_runtime_lifecycle` row** with `action = 'download_failed'` and `component = 'daemon_jit'`. `signature_invalid` and `self_check_failed` block the version on that Mac. `signature_timeout` and `self_check_timeout` keep the download and check it again at the next app start; the third one ends in `_gave_up` and blocks the version. Apps without these four values send the first two for a timeout as well.
+
 ### Fast terminal daemon on Linux
 
 `linux-daemon-v4` runs the terminal daemon on the `orca-runtime` that ships in the app, so there is nothing to download. Without an entry it stays off, even for people who opted in. The other helpers, the provider relay and `orca serve` ignore this switch.
