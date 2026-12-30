@@ -7,12 +7,13 @@ import {
   codexAccountProblem,
   readCodexAccountSignIn
 } from './codex-sign-in-again'
-import { systemDefaultLabel } from '../system-default-label'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import {
+  codexSystemDefaultHint,
+  codexSystemDefaultIsShown,
   codexSystemDefaultSignIn,
   renderCodexSystemDefaultButton
 } from './accounts-pane-codex-system-default'
-import { AccountCardPlaceholder } from '../account-card'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { AccountProvider, useAccountFilter } from '../account-provider'
@@ -63,17 +64,15 @@ function CodexAccounts({
   }
   const {
     accountRuntime,
-    accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,
     codexAction,
     codexConfigSync,
     codexConfigSyncWarning,
-    isRemoteAccountScope,
     accountOwner,
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
-  const systemLabel = systemDefaultLabel(t)
+  const systemLabel = cliLoginLabel('codex', t)
   const accountInUse = visibleCodexAccounts.find(({ id }) => id === summary.accountId)
   const signInAgain =
     accountInUse && readCodexAccountSignIn(accountInUse, model).needsSignIn ? (
@@ -86,19 +85,19 @@ function CodexAccounts({
     ) : (
       codexSystemDefaultSignIn(model, t)
     )
-  const showSystem = match(
-    systemLabel,
-    model.systemCodexIdentity?.email,
-    model.systemCodexIdentity?.workspaceLabel
-  )
+  const showSystem =
+    codexSystemDefaultIsShown(model) &&
+    match(systemLabel, model.systemCodexIdentity?.email, model.systemCodexIdentity?.workspaceLabel)
   return (
     <AccountProvider
       id="accounts-codex"
       name={name}
       count={summary.count}
       current={summary.current}
+      currentHint={summary.systemActive ? codexSystemDefaultHint(model, t) : undefined}
       limits={signInAgain ? null : summary.limits}
       signInAgain={signInAgain}
+      shortSignIn={model.systemCodexMissingSignIn}
       matches={showSystem}
       matchedCount={
         query
@@ -165,21 +164,6 @@ function CodexAccounts({
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={searchText}
-              emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                        '{{value0}} uses its default Codex login. Add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.b4c9450319',
-                        '{{value0}} uses its default Codex login until you add an account here.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
-              }
               renderAccount={(account, handle) =>
                 renderCodexAccountRow(account, model, t, intlLocale, handle)
               }
