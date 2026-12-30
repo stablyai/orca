@@ -7,7 +7,10 @@ import type {
   PhysicalModifierToken
 } from '#shared/keybindings/types'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import { selectGroupIdBehindStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  hasVisiblePendingCreation,
+  selectGroupIdBehindStartPage
+} from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
 import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { closeStartPage } from './start-page-focus'
@@ -33,6 +36,7 @@ export function handleStartPageTabKeyDown(
   event: KeyboardEvent,
   platform: KeybindingPlatform,
   keybindings: KeybindingOverrides,
+  reopenLastClosedTab: () => void,
   options?: {
     doubleTapModifier?: PhysicalModifierToken
     mobileEmulatorEnabled?: boolean
@@ -55,6 +59,20 @@ export function handleStartPageTabKeyDown(
       event.preventDefault()
       if (!event.repeat) {
         closeStartPage()
+      }
+    }
+    return false
+  }
+  if (
+    state.activeWorktreeId === null &&
+    !hasVisiblePendingCreation(state) &&
+    matches('tab.reopenClosed')
+  ) {
+    if (!isModalBackdropShown()) {
+      event.preventDefault()
+      if (!event.repeat) {
+        // The page stays up unless a tab comes back; opening its workspace leaves the page.
+        reopenLastClosedTab()
       }
     }
     return false

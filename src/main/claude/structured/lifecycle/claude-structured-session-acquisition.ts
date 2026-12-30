@@ -43,6 +43,7 @@ import { observeClaudeRootInit } from '../permissions/claude-permission-mode-lad
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
+  reportClaudeSystemDefaultSignIn,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-frames'
@@ -292,6 +293,7 @@ export async function acquireClaudeSession(
     })
     session.reportedOptions = observedOptions
     liveSession = session
+    reportClaudeSystemDefaultSignIn(input, session)
     reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode

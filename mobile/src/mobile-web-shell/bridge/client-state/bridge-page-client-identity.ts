@@ -21,7 +21,7 @@ function claimsPageIdentity(value: unknown): boolean {
   return isPlainRecord(value) && value.id === BRIDGE_PAGE_CLIENT_ID
 }
 
-// Preserve the original object/absent params when no placeholder is present for exact replay. Missing device identity throws on both request/subscription paths.
+// Return params untouched when no placeholder is present. Missing device identity throws on both request/subscription paths.
 export function substituteBridgePageClientIdentity(
   params: unknown,
   clientIdentity: string | null

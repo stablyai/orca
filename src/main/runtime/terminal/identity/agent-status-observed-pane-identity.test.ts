@@ -30,8 +30,8 @@ function makeEnrichedStatus(
 }
 
 const UNBOUND_RUNTIME: Parameters<AgentStatusObservedPaneIdentityCapture['attach']>[0] = {
-  getTerminalProcessIncarnation: () => null,
   parts: {
+    records: { getTerminalProcessIncarnation: () => null },
     agents: {
       getAgentStatusTerminalHandleForPaneKey: () => undefined,
       getAgentStatusOrchestrationContextForPaneKey: () => undefined

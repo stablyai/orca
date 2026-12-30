@@ -94,21 +94,20 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       )
     }
     this.acquiring.add(id)
+    let launch: ZcodeStructuredResolvedLaunch | undefined
     let session: ZcodeStructuredSession | undefined
     try {
-      const launch = await this.deps.resolveLaunch({
+      launch = await this.deps.resolveLaunch({
         identity: input.identity,
         spawnToken: input.spawnToken,
         accountFence: input.accountFence,
         targetAccount: input.targetAccount
       })
       if (input.signal?.aborted) {
-        await launch.release?.()
         throw new providerErrors.AgentSessionPreSpawnError(new Error('ZCode closed while starting'))
       }
       const sink = input.events && providerTimelineSink(input.events)
       if (!sink || !input.events) {
-        await launch.release?.()
         throw new providerErrors.AgentSessionPreSpawnError(
           new Error('ZCode structured chat requires the shared timeline sink')
         )
@@ -144,6 +143,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       }
     } catch (error) {
       if (!session) {
+        await launch?.release?.().catch(() => undefined)
         throw error instanceof providerErrors.AgentSessionPreSpawnError
           ? error
           : new providerErrors.AgentSessionPreSpawnError(error)
@@ -183,7 +183,11 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     if (!session || session.fence !== input.fence) {
       return { cancelled: false }
     }
-    return session.cancelTurn()
+    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.openTurnId
+    if (input.turnId !== undefined && input.turnId !== liveTurnId) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    return session.cancelTurn(liveTurnId ?? undefined)
   }
 
   stopBackgroundTasks: NonNullable<StructuredAgentSessionAdapter['stopBackgroundTasks']> = async (
@@ -225,6 +229,10 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     await session.answerPrompt(input)
   }
 
+  routePromptCancel: NonNullable<StructuredAgentSessionAdapter['routePromptCancel']> = () => ({
+    kind: 'dismiss'
+  })
+
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
     const session = this.sessions.get(input.sessionId)
     if (!session || session.fence !== input.fence) {
@@ -247,6 +255,14 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
   }) =>
     this.sessions.has(sessionId) &&
     (key === 'model' || key === 'effort' || key === 'interactionMode' || key === 'permissionMode')
+
+  readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) => {
+    const session = this.sessions.get(input.sessionId)
+    if (!session || session.fence !== input.fence || session.rootExited) {
+      throw new Error('ZCode session is not active')
+    }
+    return session.options.liveOptions(session.runningPermissionMode)
+  }
 
   applyPermissionMode: NonNullable<StructuredAgentSessionAdapter['applyPermissionMode']> = async (
     input

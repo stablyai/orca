@@ -33,12 +33,13 @@ import {
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 function isUnknownSessionSearchMethod(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  return error.code === -32601 || error.code === 'method_not_found'
+  return error.code === -32601 || isMethodMissing(error, HOSTS_BEFORE.v1_4_204)
 }
 
 function isNonNegativeInt(value: unknown): value is number {
