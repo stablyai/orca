@@ -85,6 +85,7 @@ export class AcpSessionLaneSlot {
     reopening?: boolean
     onReplayOverflow: () => void
     onChildNotification?: () => void
+    shown?: () => boolean
     now: () => number
   }): void {
     // Clear any visible retry hint before switching away from the previous lane.
@@ -112,6 +113,7 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
+        shown: input.shown,
         onBackgroundCommandsStopped: (stoppedAt) => {
           if (this.lane !== input.lane || this.reattaching) {
             return

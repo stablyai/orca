@@ -14,6 +14,8 @@ import { DshChildLog } from './dsh-child-log'
 import { DshSessionLogTail } from './dsh-session-log-tail'
 
 const POLL_MS = 1_000
+/** Between two looks at the logs while nobody looks at the chat. */
+const UNSEEN_READ_MS = 5_000
 const FIRST_POLL_MS = 250
 /** An open goal alone changes only when a reply works on it. */
 const GOAL_POLL_MS = 3_000
@@ -47,6 +49,7 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
   private paused = false
   private reading = false
   private lookUntil = 0
+  private readAt = 0
   private failures = 0
   private timer: ReturnType<typeof setTimeout> | undefined
 
@@ -137,7 +140,9 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
     if (this.closing.signal.aborted || idle) {
       return null
     }
-    const busy = this.work.running || this.children.size > 0 || this.input.now() < this.lookUntil
+    // Only a read begun after the window has seen all of it.
+    const looking = this.readAt < this.lookUntil
+    const busy = this.work.running || this.children.size > 0 || looking
     return busy ? POLL_MS : this.work.hasGoal ? GOAL_POLL_MS : null
   }
 
@@ -154,6 +159,12 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
 
   private async poll(): Promise<void> {
     this.timer = undefined
+    const now = this.input.now()
+    if (this.input.shown?.() === false && now - this.readAt < UNSEEN_READ_MS) {
+      this.schedule()
+      return
+    }
+    this.readAt = now
     this.reading = true
     try {
       await this.skipped
