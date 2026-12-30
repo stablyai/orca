@@ -114,6 +114,7 @@ export function useMobileNativeChatOfflineQueue(args: {
           ...(queued.goal ? { goal: true } : {}),
           ...(queued.targetSelection ? { targetSelection: queued.targetSelection } : {}),
           queued,
+          fromOfflineQueue: true,
           onHandBack: putBack
         })
       } finally {

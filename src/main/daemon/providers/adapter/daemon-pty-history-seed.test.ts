@@ -1,5 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import type * as WindowsRetryFileOperations from '#shared/file-write/windows-ret
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { encodeLogBatch } from '../../history/storage/terminal-history-log'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -67,6 +68,52 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  /** Every restart also ends the terminal host, as a crash or a computer restart does. */
+  function restartableHost() {
+    const root = mkdtempSync(join(tmpdir(), 'orca-history-restart-'))
+    dir = root
+    const historyPath = join(root, 'history')
+    let shell = controllableSubprocess()
+    let runs = 0
+    let openApp = (): DaemonPtyAdapter => adapter!
+    const restart = async (): Promise<DaemonPtyAdapter> => {
+      adapter?.dispose()
+      await server?.shutdown()
+      const runDir = join(root, String(++runs))
+      mkdirSync(runDir)
+      const socketPath = getDaemonSocketPath(runDir)
+      const tokenPath = join(runDir, 'daemon.token')
+      server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        spawnSubprocess: () => (shell = controllableSubprocess()).handle,
+        hostTerminalLedgerDir: join(runDir, 'terminals')
+      })
+      await server.start()
+      openApp = () => (adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath }))
+      return openApp()
+    }
+    const printAndSleep = async (text: string): Promise<void> => {
+      shell.emit(`${text}\r\n`)
+      await expect
+        .poll(async () => (await adapter!.getBufferSnapshot('pane'))?.data ?? '')
+        .toContain(text)
+      await adapter!.shutdown('pane', { keepHistory: true, immediate: true })
+    }
+    /** The app dies; the terminal host and its shells live on. */
+    const crashApp = (): DaemonPtyAdapter => {
+      adapter!.retireForRestart()
+      return openApp()
+    }
+    return {
+      restart,
+      crashApp,
+      print: (text: string) => shell.emit(text),
+      printAndSleep,
+      historyPath
+    }
+  }
 
   it('seeds a new session from an in-memory buffer snapshot and deletes the old session history', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sta-24948-seed-'))
@@ -189,7 +236,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     expect(existsSync(historyFolder)).toBe(false)
   })
 
-  it('saves old and new output after a slept pane with damaged files wakes, and keeps the old while it cannot', async () => {
+  it('saves old and new output after a slept pane with damaged files wakes, and keeps the shell while it cannot', async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-damaged-wake-'))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'daemon.token')
@@ -231,12 +278,55 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     appendFileSync(join(files, 'output.log'), Buffer.alloc(64, 7))
     failingRename.endsWith = 'checkpoint.json'
     await adapter.spawn(pane)
-    expect(await printAndSleep('LOST-OUTPUT')).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
+    // Sleeping now would end the shell with its newest output in no file.
+    await expect(printAndSleep('HELD-OUTPUT')).rejects.toThrow('could not be written')
+    expect(
+      JSON.stringify(await new HistoryReader(historyPath).detectColdRestoreState('pane'))
+    ).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
 
     failingRename.endsWith = null
-    await adapter.spawn(pane)
     expect(await printAndSleep('THIRD-OUTPUT')).toMatch(
-      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/
+      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*HELD-OUTPUT.*THIRD-OUTPUT/
     )
+  })
+
+  it.each([
+    [
+      'a cut-off last record',
+      encodeLogBatch(1, [{ kind: 'output', data: 'TORN' }]).subarray(0, -7),
+      false
+    ],
+    ['garbage in the log', Buffer.alloc(64, 7), false],
+    ['garbage in the log and the app dying before the first save', Buffer.alloc(64, 7), true],
+    ['the app dying before the first save', Buffer.alloc(0), true]
+  ])('keeps every readable old row over two restarts after %s', async (_, tail, appDies) => {
+    const { restart, crashApp, print, printAndSleep, historyPath } = restartableHost()
+    const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+    const first = await restart()
+    await first.spawn({ ...pane, isNewSession: true })
+    // More rows than the daemon keeps itself.
+    print(Array.from({ length: 3000 }, (_row, i) => `ROW-${i}-\r\n`).join(''))
+    await printAndSleep('FIRST-OUTPUT')
+    appendFileSync(join(historyPath, getHistorySessionDirName('pane'), 'output.log'), tail)
+
+    const second = await restart()
+    await second.spawn(pane)
+    print('SECOND-OUTPUT\r\n')
+    const unsaved = Array.from({ length: appDies ? 1500 : 0 }, (_row, i) => `NEW-${i}-`)
+    print(unsaved.map((row) => `${row}\r\n`).join(''))
+    if (appDies) {
+      // Attach-only reads no files first; the damaged case needs that read.
+      await crashApp().spawn({ ...pane, attachOnly: tail.length === 0 })
+    }
+    print('LATE-OUTPUT\r\n')
+    // No snapshot first: reading one would itself save.
+    await adapter!.shutdown('pane', { keepHistory: true, immediate: true })
+
+    const third = await restart()
+    const restored = (await third.spawn(pane)).coldRestore?.scrollback ?? ''
+    expect(restored).toMatch(/ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT\r\nSECOND-OUTPUT[^]*LATE-OUTPUT/)
+    // Each once and in order: the daemon alone keeps only about 1,000 rows.
+    expect(restored.match(/NEW-\d+-/g) ?? []).toEqual(unsaved)
+    expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
   })
 })
