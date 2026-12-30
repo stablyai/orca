@@ -153,7 +153,7 @@ export async function copyAgyLoginIntoAppDataDir(
     const needsFlag = resolved.needsFlag
     // A flag or another slot's login left from before may select a stale login.
     const own = needsFlag ? [name, ANTIGRAVITY_UNIFIED_SESSION_FILE] : [name]
-    staleCopyNeedsReplacement = (await readdir(folder).catch(() => []))
+    staleCopyNeedsReplacement ||= (await readdir(folder).catch(() => []))
       .filter(isAgyLoginArtifactFileName)
       .some((other) => !own.includes(other))
     const readTarget = () =>

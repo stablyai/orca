@@ -166,6 +166,19 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     }
   )
 
+  it('blocks a start when the host login folder is unreadable after moving the login aside', async () => {
+    await agyStrandsLoginIn('chat-c')
+    const hostFolder = join(home, '.gemini', 'antigravity-cli')
+    await rm(hostFolder, { recursive: true })
+    await writeFile(hostFolder, '')
+    denyKeychain()
+
+    const result = await copyAgyLoginIntoAppDataDir(slotDir('chat-c'), home, true)
+    expect(await present(slotLogin('chat-c'))).toBe(false)
+    expect(await readdir(slots)).toHaveLength(2)
+    expect(result).toBe('pending')
+  })
+
   it.each(['resume', 'API key', 'incomplete login'])(
     'allows %s without losing a pending login',
     async (scenario) => {
