@@ -184,11 +184,10 @@ export class TerminalHandleClose {
       ? { tabId: records.paneOfPty(pty).tabId ?? '', ptyId: pty.ptyId }
       : records.getLiveLeafForHandle(handle).leaf
     const running = ptyId && records.ptysById.get(ptyId)?.incarnationId
-    if (
-      !ptyId ||
-      (incarnationId && running && running !== incarnationId) ||
-      !records.terminalRunFacts.commitClose(ptyId, claim)
-    ) {
+    if (!ptyId || (incarnationId && running && running !== incarnationId)) {
+      throw new Error('terminal_handle_stale')
+    }
+    if (!records.terminalRunFacts.commitClose(ptyId, claim)) {
       return { handle, tabId, ptyKilled: false, refused: true }
     }
     return this.stops.describe(handle, tabId, ptyId, await this.stops.stop([ptyId], ptyId))
