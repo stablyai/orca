@@ -84,6 +84,7 @@ export function DeepSeekApiKeyField({
         <Input
           id="deepseek-api-key"
           type="password"
+          autoComplete="off"
           disabled={credentialBusy || !keyEditable}
           {...apiKeyField.props}
           value={apiKeyDraft}

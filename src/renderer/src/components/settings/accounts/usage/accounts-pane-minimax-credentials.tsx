@@ -222,6 +222,7 @@ export function MiniMaxCredentials({
           <Input
             id="minimax-cookie"
             type="password"
+            autoComplete="off"
             disabled={miniMaxCredentialBusy || !cookieEditable}
             {...miniMaxCookieField.props}
             value={miniMaxCookieDraft}
@@ -363,6 +364,7 @@ export function MiniMaxCredentials({
           <Input
             id="minimax-api-key"
             type="password"
+            autoComplete="off"
             disabled={apiKeyReplaceLocked}
             {...miniMaxApiKeyField.props}
             value={miniMaxApiKeyDraft}

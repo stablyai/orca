@@ -229,6 +229,7 @@ export function ZcodePlanAccountsSection({
           <Input
             id="zcode-plan-api-key"
             type="password"
+            autoComplete="off"
             disabled={credentialBusy || !keyEditable}
             {...apiKeyField.props}
             value={apiKeyDraft}
