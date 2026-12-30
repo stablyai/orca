@@ -58,6 +58,10 @@ export function clearsNormalScreen(
   return hasNormalClear(screenSwitches(records), startsInAlternate)
 }
 
+export function switchesScreen(records: readonly PendingOutputRecord[]): boolean {
+  return screenSwitches(records).some(({ kind }) => kind !== 'clear')
+}
+
 function hasNormalClear(
   switches: ReturnType<typeof screenSwitches>,
   startsInAlternate: boolean

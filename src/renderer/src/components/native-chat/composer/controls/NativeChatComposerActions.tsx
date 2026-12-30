@@ -2,7 +2,7 @@ import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { CircleStop, CornerDownRight, ListEnd, Save } from 'lucide-react'
+import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,6 @@ import type { NativeChatHarnessSwitchControl } from '../../session/options/struc
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
-import { NativeChatComposerSendStopButton } from './NativeChatComposerSendStopButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
@@ -56,8 +55,6 @@ export type NativeChatComposerActionsProps = {
   alternateSend?: NativeChatFollowUpBehavior
   /** This client's Stop request is in flight: the Stop control is disabled and says so. */
   isStopping?: boolean
-  /** Escape was pressed once: Stop shows its key, over a typed draft's Send too. */
-  escapeStopArmed?: boolean
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
@@ -101,7 +98,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   hasDraft = false,
   alternateSend,
   isStopping = false,
-  escapeStopArmed = false,
   isDictating,
   isDictationHoldMode,
   onAttach,
@@ -136,8 +132,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     snapshot: sessionOptionsSnapshot,
     focusComposer
   })
-  // Like Enter, a typed draft sends while the agent works; Esc twice still stops.
-  const stops = isWorking && (!hasDraft || escapeStopArmed)
+  // Like Enter, a typed draft sends while the agent works; Esc still stops.
+  const stops = isWorking && !hasDraft
   const handleCriticalAction = (event: React.MouseEvent<HTMLButtonElement>): void => {
     // Ignore a double-click’s second press after Send becomes Stop so it cannot cancel the newly started turn.
     if (event.detail > 1) {
@@ -205,11 +201,28 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       </span>
     </Button>
   ) : (
-    <NativeChatComposerSendStopButton
-      {...{ stops, isStopping, escapeStopArmed, sendPending, sendDisabled, sendReason }}
+    <NativeChatComposerPrimaryButton
+      data-native-chat-critical-action={stops ? 'stop' : undefined}
       focusComposer={focusComposer}
+      aria-label={
+        stops
+          ? isStopping
+            ? t('components.native-chat.status.stopping', 'Stopping…')
+            : t('components.native-chat.stop', 'Stop the agent')
+          : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
+      }
+      disabled={sendDisabled || (stops && isStopping)}
       onClick={handleCriticalAction}
-    />
+      variant={stops ? 'composer-secondary' : 'composer-primary'}
+    >
+      {stops ? (
+        <Square className="size-3.5 fill-current" />
+      ) : sendPending ? (
+        <Loader2 className="size-4 animate-spin" />
+      ) : (
+        <ArrowUp className="size-4" />
+      )}
+    </NativeChatComposerPrimaryButton>
   )
 
   const attach = <NativeChatAttachButton disabled={attachDisabled} onAttach={onAttach} />
