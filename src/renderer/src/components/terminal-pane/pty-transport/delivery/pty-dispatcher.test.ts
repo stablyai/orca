@@ -57,7 +57,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
       'wt-1': [
         tab('tab-failed', 'first', {
           recovery: {
-            attemptedAt: [now],
+            attemptedAt: [now - 3000, now - 2000, now],
             generation: 1,
             outcome: 'failed',
             startedAt: now,
@@ -181,9 +181,13 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     expect(acks).toEqual([100_000, 8_000])
     expect(probed).toEqual(['first', 'dead', 'alive'])
     expect(remounts).toEqual([
-      { tabId: 'tab-unbound-failed', trigger: 'host-evidence', reason: 'spawn-left-pane-unbound' },
-      { tabId: 'tab-failed', trigger: 'host-evidence', reason: 'input-undeliverable' },
-      { tabId: 'tab-split', trigger: 'host-evidence', reason: 'input-undeliverable' }
+      {
+        tabId: 'tab-unbound-failed',
+        trigger: 'backend-restarted',
+        reason: 'spawn-left-pane-unbound'
+      },
+      { tabId: 'tab-failed', trigger: 'backend-restarted', reason: 'input-undeliverable' },
+      { tabId: 'tab-split', trigger: 'backend-restarted', reason: 'input-undeliverable' }
     ])
     expect(getProcessedPtyCharTotals()).toEqual({})
   } finally {
@@ -202,10 +206,15 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
   const ports: EventTarget[] = []
   const frames: unknown[][] = []
   vi.doMock('electron', () => ({ ipcRenderer: { on() {} } }))
-  vi.doMock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
-    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
-  }))
-  vi.doMock('../../../../../../preload/backend/acquire-backend-port', () => ({
+  vi.doMock(
+    '../../../../../../shared/backend/desktop-core-owner-switch',
+    async (importOriginal) => ({
+      ...(await importOriginal<Record<string, unknown>>()),
+      ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+    })
+  )
+  vi.doMock('../../../../../../preload/backend/acquire-backend-port', async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
     acquireBackendPort: async () => {
       const sent: unknown[] = []
       const port = Object.assign(new EventTarget(), {
@@ -218,6 +227,9 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
       return { port, incarnation: 'same' }
     }
   }))
+  const { BACKEND_DOCUMENT_IPC_ARGUMENT } =
+    await import('#shared/backend/desktop-core-owner-switch')
+  process.argv.push(BACKEND_DOCUMENT_IPC_ARGUMENT)
   const { ptyApi } = await import('../../../../../../preload/api/terminal/pty-bridge')
   const dispatcher = await import('./pty-dispatcher')
   const models = await import('./pty-model-restore-channel')
@@ -257,7 +269,14 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
     handlers.ptyDataHandlers.delete('a')
     await vi.advanceTimersByTimeAsync(90_000)
     expect(frames[1]).toHaveLength(1)
+    ports[1].dispatchEvent(new MessageEvent('message', { data: { ping: '1' } }))
+    ports[1].dispatchEvent(new Event('close'))
+    await vi.advanceTimersByTimeAsync(0)
+    ports[2].dispatchEvent(new Event('close'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ports).toHaveLength(3)
   } finally {
+    process.argv.pop()
     unregisterDropped?.()
     unregister()
     watchdog.stopTerminalDeliveryWatchdog()

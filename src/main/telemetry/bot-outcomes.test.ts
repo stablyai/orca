@@ -127,6 +127,7 @@ const makeSlackFx = (status = 503, uid = 'u1') => {
     { existingStore: async () => all, get: async () => item, events: async () => [ev] },
     { viewRows: async () => ({ items: [item], questions: { [uid]: qRow } }) },
     { ownerCommentByRequest: async (): Promise<number | null> => null },
+    { titleWhen: async () => item.title },
     { ownerComment: async (): OwnRes => ({ uid, eventId: 2 }) }
   )
   return { intent, sync, all, answer: { ...ANS_BASE, itemUid: uid } }

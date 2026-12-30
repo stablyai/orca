@@ -14,6 +14,7 @@ export type EditorOpenCall =
   | { action: 'openDiff'; args: Parameters<AppState['openDiff']> }
   | { action: 'openBranchDiff'; args: Parameters<AppState['openBranchDiff']> }
   | { action: 'openCommitDiff'; args: Parameters<AppState['openCommitDiff']> }
+  | { action: 'openPullRequestFileDiff'; args: Parameters<AppState['openPullRequestFileDiff']> }
   | { action: 'openConflictFile'; args: Parameters<AppState['openConflictFile']> }
 
 type Message =
@@ -113,6 +114,13 @@ async function openHere(
     case 'openCommitDiff': {
       const [worktreeId, worktreePath, entry, compare, language, options] = args
       return state.openCommitDiff(worktreeId, worktreePath, entry, compare, language, {
+        ...options,
+        ...placement
+      })
+    }
+    case 'openPullRequestFileDiff': {
+      const [worktreeId, worktreePath, entry, pullRequest, language, options] = args
+      return state.openPullRequestFileDiff(worktreeId, worktreePath, entry, pullRequest, language, {
         ...options,
         ...placement
       })

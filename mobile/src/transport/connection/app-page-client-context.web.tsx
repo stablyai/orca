@@ -110,6 +110,7 @@ export function createAppPageConnections(computers: PageComputers): RpcClientCon
     disconnectHostClient: (hostId) => act({ action: 'disconnect', hostId }),
     getState: (hostId) => knownState(hostId) ?? 'connecting',
     getKnownState: knownState,
+    isUserDisconnected: disconnected,
     getExistingClient: clientOf,
     getClientId: () => BRIDGE_PAGE_CLIENT_ID,
     getReconnectAttempt: (hostId) => clientOf(hostId)?.getReconnectAttempt() ?? 0,
