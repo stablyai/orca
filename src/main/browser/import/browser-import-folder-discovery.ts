@@ -17,7 +17,7 @@ import { readProfileJson } from './browser-profile-json'
 
 const MAX_DIRECTORY_ENTRIES = 512
 const MAX_PROFILES = 64
-const MAX_HISTORY_BYTES = 1024 * 1024 * 1024
+const MAX_HISTORY_BYTES = 1024n * 1024n * 1024n
 const HISTORY_FILES = {
   chromium: 'History',
   firefox: 'places.sqlite',
@@ -26,8 +26,8 @@ const HISTORY_FILES = {
 
 export type FolderCandidate = Omit<BrowserImportFolderProfile, 'id' | 'directoryLabel'> & {
   directory: string
-  dev: number
-  ino: number
+  dev: bigint
+  ino: bigint
 }
 
 function displayName(value: string): string {
@@ -71,7 +71,7 @@ async function regularFile(path: string): Promise<boolean> {
 }
 
 async function candidate(directory: string): Promise<FolderCandidate | null> {
-  const info = await lstat(directory)
+  const info = await lstat(directory, { bigint: true })
   if (!info.isDirectory()) {
     return null
   }
@@ -161,7 +161,7 @@ export async function discoverImportFolder(
 
 export async function isCurrentFolderProfile(profile: FolderCandidate): Promise<boolean> {
   const { directory, dev, ino } = profile
-  const info = await lstat(directory)
+  const info = await lstat(directory, { bigint: true })
   return (
     info.isDirectory() &&
     info.dev === dev &&
@@ -173,14 +173,14 @@ export async function isCurrentFolderProfile(profile: FolderCandidate): Promise<
 export async function folderHistorySource(
   profile: FolderCandidate
 ): Promise<
-  { path: string; dev: number; ino: number } | { issue: 'history-too-large' | 'unreadable' } | null
+  { path: string; dev: bigint; ino: bigint } | { issue: 'history-too-large' | 'unreadable' } | null
 > {
   const file = join(profile.directory, HISTORY_FILES[profile.format])
   // Limit snapshot disk use and reject links on the database and its sidecars.
-  let bytes = 0
+  let bytes = 0n
   let database = null
   for (const suffix of ['', '-wal', '-journal', '-shm']) {
-    const info = await lstat(file + suffix).catch((error: unknown) => {
+    const info = await lstat(file + suffix, { bigint: true }).catch((error: unknown) => {
       if (!isFileMissing(error)) {
         throw error
       }

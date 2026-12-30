@@ -39,24 +39,24 @@ type FolderSelection = {
 }
 
 const MAX_FOLDER_EXTENSIONS = 100
-const latestSearch = new WeakMap<Electron.WebContents, symbol>()
 const selections = new WeakMap<Electron.WebContents, FolderSelection>()
 const expired: BrowserImportFolderPreview = { historyCount: 0, extensions: [], issue: 'expired' }
 
 export async function selectImportFolder(
   owner: Electron.WebContents,
   destination: string,
-  directory: string
+  directory: string,
+  signal: AbortSignal
 ): Promise<BrowserImportFolderChoice> {
-  // Reading a newly pasted path can finish before the previous search.
-  const search = Symbol()
-  latestSearch.set(owner, search)
+  if (signal.aborted || owner.isDestroyed()) {
+    return { status: 'canceled' }
+  }
   const found = await discoverImportFolder(directory)
+  if (signal.aborted || owner.isDestroyed()) {
+    return { status: 'canceled' }
+  }
   if (!Array.isArray(found)) {
     return found
-  }
-  if (owner.isDestroyed() || latestSearch.get(owner) !== search) {
-    return { status: 'canceled' }
   }
   selections.get(owner)?.release()
   const candidates = new Map<string, FolderCandidate>()
@@ -95,7 +95,11 @@ async function prepareHistory(
   if (!source || 'issue' in source) {
     return source ?? {}
   }
-  const history = await readForeignBrowserHistory(source.path, candidate.format)
+  const history = await readForeignBrowserHistory(
+    source.path,
+    candidate.format,
+    source.ino === 0n ? randomUUID() : `${source.dev}:${source.ino}`
+  )
   if (history.status !== 'ok') {
     return { issue: history.status === 'locked' ? 'locked' : 'unreadable' }
   }

@@ -315,9 +315,10 @@ export class ForeignSqliteReaderClient {
 
   readBrowserHistory(
     dbPath: string,
-    format: BrowserHistorySqliteFormat
+    format: BrowserHistorySqliteFormat,
+    fileIdentity?: string
   ): Promise<BrowserHistorySqliteReadResult> {
-    const key = JSON.stringify([format, dbPath])
+    const key = JSON.stringify([format, dbPath, fileIdentity])
     return this.browserHistory.read(
       key,
       (id) => ({ id, kind: 'browserHistory', dbPath, format }),

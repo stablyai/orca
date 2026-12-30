@@ -94,9 +94,10 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
 
 export function readForeignBrowserHistory(
   dbPath: string,
-  format: BrowserHistorySqliteFormat
+  format: BrowserHistorySqliteFormat,
+  fileIdentity?: string
 ): Promise<BrowserHistorySqliteReadResult> {
-  return sharedClient.readBrowserHistory(dbPath, format)
+  return sharedClient.readBrowserHistory(dbPath, format, fileIdentity)
 }
 
 /** Reads cookie hosts and times only, never values; Safari is never read. */
