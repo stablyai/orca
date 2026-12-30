@@ -7081,6 +7081,7 @@
       "agent": "Agente",
       "project": "Proyecto",
       "unavailable": "No disponible",
+      "updateNeeded": "Requiere actualización",
       "workspace": "Espacio de trabajo",
       "edit": "Editar",
       "deleteAutomation": "Eliminar automatización",
