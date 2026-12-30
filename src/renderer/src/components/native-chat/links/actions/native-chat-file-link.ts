@@ -101,7 +101,5 @@ function resolveInChatFolder(
       : null
   }
   const target = resolvePathText(route.pathText, route.line, route.column, base)
-  return target && route.anchor && !/^[\\/]{2}/.test(target.absolutePath)
-    ? { ...target, htmlHash: `#${route.anchor}` }
-    : target
+  return target && route.anchor ? { ...target, htmlHash: `#${route.anchor}` } : target
 }

@@ -2,10 +2,7 @@ import {
   buildHttpLinkActions,
   httpLinkDestinationLabel
 } from '@/lib/browser/navigation/http-link-destinations'
-import {
-  canShowWorkspaceFileBrowserAction,
-  localFilePreviewUrl
-} from '@/lib/browser/documents/file-preview'
+import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import {
   isLiveCwdLink,
@@ -316,13 +313,9 @@ export function buildFileLinkActions(
             },
             ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})
           }
-  const pageUrl =
-    !worktreeRoot && canOpenWithSystemDefault && deps.htmlHash
-      ? localFilePreviewUrl(mappedPath, deps.htmlHash)
-      : null
   return {
-    destination: pageUrl ?? mappedPath,
-    kind: worktreeRoot ? 'workspace' : pageUrl ? 'url' : 'file',
+    destination: mappedPath,
+    kind: worktreeRoot ? 'workspace' : 'file',
     ...rows,
     ...(secondaryActions.length > 0 ? { secondaryActions } : {})
   }

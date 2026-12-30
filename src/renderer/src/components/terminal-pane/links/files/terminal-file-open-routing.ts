@@ -26,7 +26,6 @@ import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
-import { localFilePreviewUrl } from '@/lib/browser/documents/file-preview'
 import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
@@ -43,28 +42,6 @@ import {
   type ResolvedTerminalOpenState,
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
-
-async function openSystemFile(
-  filePath: string,
-  line: number | null,
-  column: number | null,
-  htmlHash: string | undefined,
-  isCurrentRequest: () => boolean
-): Promise<boolean> {
-  if (htmlHash) {
-    const url = localFilePreviewUrl(filePath, htmlHash)
-    const result = await window.api.shell.openFileUri(url, LOCAL_EXECUTION_HOST_ID)
-    // Failed page launches fall back to Orca with the fragment. Text keeps the usual editor route.
-    if (!isCurrentRequest()) {
-      return true
-    }
-    if (result !== 'open-in-editor') {
-      return result !== 'failed'
-    }
-  }
-  const location = line === null ? undefined : { line, column: column ?? undefined }
-  return window.api.shell.openFilePath(filePath, LOCAL_EXECUTION_HOST_ID, location)
-}
 
 export function openDetectedFilePath(
   filePath: string,
@@ -210,11 +187,9 @@ export function openDetectedFilePath(
       : openWithSystemDefault
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
-      const hash = pageDestination === 'system' ? deps.htmlHash : undefined
-      if (
-        (await openSystemFile(mappedFilePath, line, column, hash, isCurrentRequest)) ||
-        !isCurrentRequest()
-      ) {
+      // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
+      const location = line === null ? undefined : { line, column: column ?? undefined }
+      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
         return
       }
     }
