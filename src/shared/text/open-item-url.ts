@@ -20,13 +20,19 @@ function githubOpenIssuePath(issue: string | null): string | null {
 
 /** `show` is base64 of `{"iid":"12","full_path":"group/project","id":5}`; the list is that project's or a group's above it. */
 function gitLabOpenItemPath(url: URL): string | null {
-  const list = url.pathname.slice(1, url.pathname.indexOf('/-/')).replace(/^groups\//i, '')
+  const owner = url.pathname.slice(1, url.pathname.indexOf('/-/'))
+  const list = owner.replace(/^groups\//i, '')
+  const isGroup = owner !== list
   try {
     const item: unknown = JSON.parse(atob(url.searchParams.get('show') ?? ''))
     if (!item || typeof item !== 'object' || !('iid' in item) || !('full_path' in item)) {
       return null
     }
     const project = String(item.full_path)
+    // An epic belongs to the group itself, so it has no project page.
+    if (isGroup && project.toLowerCase() === list.toLowerCase()) {
+      return null
+    }
     return `${project}/`.toLowerCase().startsWith(`${list}/`.toLowerCase())
       ? `/${project}/-/issues/${String(item.iid)}`
       : null
