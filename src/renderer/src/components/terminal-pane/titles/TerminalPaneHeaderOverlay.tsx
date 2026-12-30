@@ -25,10 +25,12 @@ import { PaneHandOffButton } from '../../pane-header/PaneHandOffButton'
 import {
   PaneHeaderButtons,
   isPaneHeaderButtonsTarget,
-  paneHeaderButtonShown,
-  type PaneHeaderButtonId,
   type PaneHeaderSurface
 } from '../../pane-header/PaneHeaderButtons'
+import {
+  hiddenPaneHeaderButtons,
+  type HideablePaneHeaderButton
+} from '#shared/workspace-layout/pane-header-buttons'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
 import { usePaneHeaderTabSources } from './use-pane-header-title'
 import {
@@ -45,6 +47,27 @@ function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: numbe
   return reason === 'resume-unavailable'
     ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
     : SESSION_RESTORED_BANNER_TEXT
+}
+
+/** The hideable buttons this pane can offer, and which UI it is showing. */
+function terminalPaneHeaderButtons(pane: {
+  isActivePane: boolean
+  canShowTerminal?: boolean
+  canHandOff?: boolean
+  canResumeInChat?: boolean
+  showSplitButton: boolean
+}): { surface: PaneHeaderSurface; available: HideablePaneHeaderButton[] } {
+  const available: HideablePaneHeaderButton[] = []
+  if (pane.isActivePane && pane.canHandOff) {
+    available.push('hand_off')
+  }
+  if (pane.isActivePane && pane.canResumeInChat && !pane.canShowTerminal) {
+    available.push('resume_in_chat')
+  }
+  if (pane.showSplitButton) {
+    available.push('split')
+  }
+  return { surface: pane.isActivePane && pane.canShowTerminal ? 'chat' : 'terminal', available }
 }
 
 type TerminalPaneHeaderOverlayProps = {
@@ -139,11 +162,7 @@ export default function TerminalPaneHeaderOverlay({
   const t = useTranslate()
   const recentImagesEnabled =
     useAppStoreKey('settings', (s) => s?.terminalDroppedImagesPreview) !== false
-  const handOffShown = useAppStoreKey('settings', (s) => paneHeaderButtonShown(s, 'hand_off'))
-  const resumeInChatShown = useAppStoreKey('settings', (s) =>
-    paneHeaderButtonShown(s, 'resume_in_chat')
-  )
-  const splitShown = useAppStoreKey('settings', (s) => paneHeaderButtonShown(s, 'split'))
+  const hiddenButtons = useAppStoreKey('settings', hiddenPaneHeaderButtons)
   const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
 
   const renderPaneHeader = (
@@ -166,14 +185,14 @@ export default function TerminalPaneHeaderOverlay({
     if (!showHeader || !overlayRect) {
       return null
     }
-    const headerSurface: PaneHeaderSurface = isActivePane && canShowTerminal ? 'chat' : 'terminal'
-    const availableButtons: PaneHeaderButtonId[] = [
-      ...(canContinueAgentSessionInNewSession && isActivePane ? (['hand_off'] as const) : []),
-      ...(canResumeInNewNativeChat && !canShowTerminal && isActivePane
-        ? (['resume_in_chat'] as const)
-        : []),
-      ...(showSplitButton ? (['split'] as const) : [])
-    ]
+    const { surface, available } = terminalPaneHeaderButtons({
+      isActivePane,
+      canShowTerminal,
+      canHandOff: canContinueAgentSessionInNewSession,
+      canResumeInChat: canResumeInNewNativeChat,
+      showSplitButton
+    })
+    const shownButtons = available.filter((button) => !hiddenButtons.includes(button))
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
     return (
       <TerminalPaneHeaderDropSurface
@@ -280,10 +299,10 @@ export default function TerminalPaneHeaderOverlay({
             </div>
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}
             {showAlwaysOnHeaders ? (
-              <PaneHeaderButtons surface={headerSurface} available={availableButtons}>
-                {handOffShown && canContinueAgentSessionInNewSession && isActivePane ? (
+              <PaneHeaderButtons surface={surface} available={available}>
+                {shownButtons.includes('hand_off') ? (
                   <PaneHandOffButton
-                    surface={headerSurface}
+                    surface={surface}
                     onHandOff={() => onContinueAgentSessionInNewSession?.(pane)}
                   />
                 ) : null}
@@ -310,14 +329,14 @@ export default function TerminalPaneHeaderOverlay({
                       {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
                     </TooltipContent>
                   </Tooltip>
-                ) : resumeInChatShown && canResumeInNewNativeChat && isActivePane ? (
+                ) : shownButtons.includes('resume_in_chat') ? (
                   <TerminalPaneResumeInChatButton
                     tabId={tabId}
                     worktreeId={worktreeId}
                     paneKey={makePaneKey(tabId, pane.leafId)}
                   />
                 ) : null}
-                {showSplitButton && splitShown ? (
+                {shownButtons.includes('split') ? (
                   <TerminalPaneSplitButton
                     isActivePane={isActivePane}
                     side={overlayRect.splitSide}
