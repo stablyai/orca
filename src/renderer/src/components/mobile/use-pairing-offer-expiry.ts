@@ -9,69 +9,48 @@ export const PAIRING_OFFER_WALL_CLOCK_RECHECK_MS = 15_000
 export function usePairingOfferExpiry(
   expiresAt: number | null,
   onDue: () => void,
-  leadMs = PAIRING_OFFER_REFRESH_LEAD_MS,
-  restoreOnReady = false
+  leadMs = PAIRING_OFFER_REFRESH_LEAD_MS
 ): void {
   const fire = useEffectEvent(onDue)
 
   useEffect(() => {
     // Hosts that send no expiry keep codes valid until scanned.
-    if (expiresAt === null && !restoreOnReady) {
+    if (typeof expiresAt !== 'number') {
       return
     }
-    const refreshAt = expiresAt === null ? null : expiresAt - leadMs
-    return watchPairingOffer(refreshAt, restoreOnReady, () => fire())
-  }, [expiresAt, leadMs, restoreOnReady])
-}
-
-function watchPairingOffer(
-  refreshAt: number | null,
-  restoreOnReady: boolean,
-  fire: () => void
-): () => void {
-  let dueAt = refreshAt
-  let timer: number | undefined
-  const arm = (): void => {
-    window.clearTimeout(timer)
-    // Hidden windows recheck on return instead of minting codes nobody can see.
-    if (dueAt === null || document.visibilityState === 'hidden') {
-      return
-    }
-    timer = window.setTimeout(
-      () => {
-        if (dueAt === null || document.visibilityState === 'hidden') {
-          return
-        }
-        // Not due yet (an interim recheck, or a timer firing a little early): keep waiting.
-        if (Date.now() < dueAt) {
-          arm()
-          return
-        }
-        dueAt = refreshAt
-        fire()
-      },
-      Math.min(Math.max(0, dueAt - Date.now()), PAIRING_OFFER_WALL_CLOCK_RECHECK_MS)
-    )
-  }
-  arm()
-  // The replacement listener starts on loopback. Refresh at once, before a click can leave this step,
-  // or when the window is visible again.
-  const unsubscribe = restoreOnReady
-    ? window.api.agentStatus?.onBackendReady?.(() => {
-        dueAt = 0
-        if (document.visibilityState !== 'hidden') {
-          dueAt = refreshAt
+    const dueAt = expiresAt - leadMs
+    let timer: number | null = null
+    const arm = (): void => {
+      if (timer !== null) {
+        window.clearTimeout(timer)
+        timer = null
+      }
+      // Hidden windows recheck on return instead of minting codes nobody can see.
+      if (document.visibilityState === 'hidden') {
+        return
+      }
+      timer = window.setTimeout(
+        () => {
+          timer = null
+          // Not due yet (an interim recheck, or a timer firing a little early): keep waiting.
+          if (Date.now() < dueAt) {
+            arm()
+            return
+          }
           fire()
-        }
-        arm()
-      })
-    : undefined
-  document.addEventListener('visibilitychange', arm)
-  window.addEventListener('focus', arm)
-  return () => {
-    unsubscribe?.()
-    document.removeEventListener('visibilitychange', arm)
-    window.removeEventListener('focus', arm)
-    window.clearTimeout(timer)
-  }
+        },
+        Math.min(Math.max(0, dueAt - Date.now()), PAIRING_OFFER_WALL_CLOCK_RECHECK_MS)
+      )
+    }
+    arm()
+    document.addEventListener('visibilitychange', arm)
+    window.addEventListener('focus', arm)
+    return () => {
+      document.removeEventListener('visibilitychange', arm)
+      window.removeEventListener('focus', arm)
+      if (timer !== null) {
+        window.clearTimeout(timer)
+      }
+    }
+  }, [expiresAt, leadMs])
 }

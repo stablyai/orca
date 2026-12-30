@@ -9,7 +9,6 @@ export function useUsedPairingCodeReplacement({
   devices,
   loading,
   loadDevices,
-  restoreOnReady = false,
   refresh
 }: {
   deviceId: string | null
@@ -17,7 +16,6 @@ export function useUsedPairingCodeReplacement({
   devices: readonly PairedMobileDevice[] | null
   loading: boolean
   loadDevices: () => Promise<void>
-  restoreOnReady?: boolean
   refresh: (fromExpiry: boolean) => Promise<void>
 }): boolean {
   const previous = useRef(devices)
@@ -38,14 +36,9 @@ export function useUsedPairingCodeReplacement({
   const used = scan !== null && scan.deviceId === deviceId
   useMobilePairingDevicePolling({ enabled: deviceId !== null && !used, loadDevices })
   const due = deviceId === null || loading ? null : used ? 0 : expiresAt
-  usePairingOfferExpiry(
-    due,
-    () => {
-      // A second phone can pair before the host returns the same offer.
-      void refresh(!used).finally(() => setScan((current) => (current === scan ? null : current)))
-    },
-    undefined,
-    restoreOnReady
-  )
+  usePairingOfferExpiry(due, () => {
+    // A second phone can pair before the host returns the same offer.
+    void refresh(!used).finally(() => setScan((current) => (current === scan ? null : current)))
+  })
   return used
 }

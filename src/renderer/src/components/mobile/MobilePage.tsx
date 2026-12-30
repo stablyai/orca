@@ -291,17 +291,13 @@ export default function MobilePage(): React.JSX.Element {
 
   // Refresh only a code on screen; the old one stays valid for a phone mid-scan.
   const pairingCodeShown = stage === 'flow' && stepIdx === 1 && pairingUrl != null
-  usePairingOfferExpiry(
-    pairingCodeShown ? pairExpiresAt : null,
-    () => void generatePairing(false),
-    undefined,
-    pairingCodeShown
-  )
+  usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
-  const clearPairingCode = useCallback((): void => {
+  const beginPairingVisit = useCallback((): void => {
     pairingRequestIdRef.current += 1
     setPairLoading(false)
+    setPairingFlowVisit((visit) => visit + 1)
     hasGeneratedRef.current = false
     setPairQrDataUrl(null)
     setPairQrSize(null)
@@ -310,17 +306,8 @@ export default function MobilePage(): React.JSX.Element {
     setRelayMintFailure(null)
   }, [])
 
-  useEffect(() => {
-    if (pairingUrl && !pairingCodeShown) {
-      return window.api.agentStatus?.onBackendReady?.(clearPairingCode)
-    }
-    return undefined
-  }, [pairingUrl, pairingCodeShown, clearPairingCode])
-
-  const beginPairingVisit = (): void => {
-    clearPairingCode()
-    setPairingFlowVisit((visit) => visit + 1)
-  }
+  // A restarted core no longer honors the old code, so mint again like a fresh visit.
+  useEffect(() => window.api.agentStatus?.onBackendReady?.(beginPairingVisit), [beginPairingVisit])
 
   const enterFlow = (): void => {
     beginPairingVisit()
