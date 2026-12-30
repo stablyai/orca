@@ -389,7 +389,7 @@ export type StructuredAgentSessionConversationNaming = {
   setUserName: SetAgentSessionUserName
   /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
    *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it.
-   *  An English-only title never replaces a CJK name, unless it `mayBeUserRename`. */
+   *  An English-only title never replaces a mainly CJK name, unless it `mayBeUserRename`. */
   setProviderName: (
     sessionId: string,
     name: string,
