@@ -603,6 +603,8 @@
       "clipboardRejected": "A área de transferência rejeitou o texto.",
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
+      "quoteMessage": "Citar mensagem inteira",
+      "selectTextToCopyOrQuote": "Selecionar trecho para citar",
       "selectText": "Selecionar texto",
       "rewind": "Voltar até aqui",
       "title": "Mensagem"

@@ -530,6 +530,8 @@
       "clipboardRejected": "無法將文字複製到剪貼簿。",
       "copyFailed": "複製失敗",
       "copyMessage": "複製訊息",
+      "quoteMessage": "引用整則訊息",
+      "selectTextToCopyOrQuote": "選取文字以複製或引用",
       "selectText": "選取文字",
       "rewind": "回溯到此處",
       "title": "訊息"

@@ -4357,6 +4357,8 @@
       "copyMessage": "Copy message",
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",
+      "quoteMessage": "Quote entire message",
+      "selectTextToCopyOrQuote": "Select text to copy or quote",
       "selectText": "Select text",
       "rewind": "Rewind to here",
       "copyAndStartNewChat": "Copy & start new chat"

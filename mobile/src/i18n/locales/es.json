@@ -611,6 +611,8 @@
       "clipboardRejected": "El portapapeles rechazó el texto.",
       "copyFailed": "No se pudo copiar",
       "copyMessage": "Copiar mensaje",
+      "quoteMessage": "Citar mensaje completo",
+      "selectTextToCopyOrQuote": "Elegir texto para citar",
       "selectText": "Seleccionar texto",
       "rewind": "Rebobinar hasta aquí",
       "title": "Mensaje"

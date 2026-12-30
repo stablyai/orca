@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -174,7 +175,10 @@ export function MobileNativeChatMessageActionsSheet({
   }
   const selectTextAction: ActionSheetAction = {
     id: 'selectText',
-    label: t('chat.messageActionsSheet.selectText', 'Select text'),
+    label:
+      Platform.OS === 'web' && quote && text.trim().length > 0
+        ? t('chat.messageActionsSheet.selectTextToCopyOrQuote', 'Select text to copy or quote')
+        : t('chat.messageActionsSheet.selectText', 'Select text'),
     icon: TextSelect,
     disabled: text.length === 0,
     onPress: () => {
@@ -246,7 +250,7 @@ export function MobileNativeChatMessageActionsSheet({
                     ? [
                         {
                           id: 'quote',
-                          label: t('chat.selectionQuote.action', 'Quote'),
+                          label: t('chat.messageActionsSheet.quoteMessage', 'Quote entire message'),
                           icon: Quote,
                           disabled: !quote || text.length === 0,
                           onPress: () => quote?.(text)

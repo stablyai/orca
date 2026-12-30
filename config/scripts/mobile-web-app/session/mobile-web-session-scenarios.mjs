@@ -36,14 +36,16 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
       throw new Error(`Draft holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`)
     }
   }
-  const openSheet = async (text) => {
+  const selectPassage = button('Select text to copy or quote')
+  const quoteMessage = button('Quote entire message')
+  const openSheet = async (text, select = selectPassage) => {
     await visible(page.getByText(text)).click({ delay: 800 })
-    await button('Select text').waitFor()
+    await select.waitFor()
     await settle()
   }
   const selectWords = async (words) => {
     await openSheet(reply)
-    await button('Select text').click()
+    await selectPassage.click()
     await button('Close').waitFor()
     await settle()
     // The Select text screen is the last drawn copy of the reply.
@@ -62,8 +64,8 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   await field.click()
   await field.pressSequentially('typed first')
   await openSheet(reply)
-  await button('Quote').click()
-  await button('Select text').waitFor({ state: 'detached' })
+  await quoteMessage.click()
+  await selectPassage.waitFor({ state: 'detached' })
   await draftHolds(`typed first\n\n> ${reply}\n\n`)
 
   await selectWords('请调高内存上限')
@@ -76,8 +78,8 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   await button('Close').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
-  await openSheet('why is my deploy failing?')
-  if (await button('Quote').count()) {
+  await openSheet('why is my deploy failing?', button('Select text'))
+  if ((await quoteMessage.count()) || (await button('Quote').count())) {
     throw new Error('Your own message offers Quote')
   }
   await post({ type: 'back' })
