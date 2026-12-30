@@ -152,6 +152,7 @@ export function MarkupPaletteTools({
             align="start"
             side={side}
             sideOffset={menuOffset}
+            onCloseAutoFocus={keepMarkupTextFocus}
             data-browser-annotate-page={ownerPageId}
           >
             {menuItems.map((item) => (
