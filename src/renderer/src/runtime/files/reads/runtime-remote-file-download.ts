@@ -1,5 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { base64DecodedByteLength } from '#shared/agent-session/agent-session-attachments'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
+import { isValidRuntimeFileBase64 } from '#shared/rpc-contract/filesystem/files-mutation-params'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult } from '../runtime-file-client-types'
@@ -140,6 +142,13 @@ export async function streamDownloadedFile(
     let previous: RemoteFileVersion | undefined
     for (;;) {
       const chunk = await readChunk(offset)
+      // Unpadded Base64 can end in a partial group. Check the byte count before advancing the offset.
+      if (
+        !isValidRuntimeFileBase64(chunk.contentBase64) ||
+        Math.floor(base64DecodedByteLength(chunk.contentBase64)) !== chunk.bytesRead
+      ) {
+        throw new Error('Remote file read returned an invalid chunk')
+      }
       // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
       const { size, mtime, ctime, fileIdentity } = chunk
       const current = { size, mtime, ctime, fileIdentity }
