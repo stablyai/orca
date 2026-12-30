@@ -66,7 +66,7 @@ export async function reuseAutomationChat(
       const selected = store.selectWritableRecord(id)
       const move = selected.kind === 'unreadable' ? store.chatMove(id) : undefined
       if (move?.state === 'locked') {
-        throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
+        throw new AutomationRunLaunchError('This chat is being moved. No message was sent.')
       }
       if ((selected.kind === 'missing' || move?.state === 'moved') && !store.readOnly) {
         continue
