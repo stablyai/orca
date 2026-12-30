@@ -164,8 +164,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted()),
-      runtime.parts.bots.getConnectorCloud()
+      started.then(() => abortSignal.throwIfAborted())
     )
   ])
 }

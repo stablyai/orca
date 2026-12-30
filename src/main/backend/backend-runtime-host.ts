@@ -3,6 +3,7 @@ import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
+import { registerBackendSharedBotHosts } from './backend-shared-bot-hosts-ipc-registration'
 import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import {
   BACKEND_DOCUMENT_OPEN,
