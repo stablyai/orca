@@ -147,22 +147,32 @@ const CLOSING_FENCE_ROOM = '\n```'
 
 /** The fence that closes the code block the text ends inside, or '' when it ends outside one. A
  *  block closes only on a fence of its own character, at least as long, with nothing after it. */
-export function openFence(text: string): string {
-  let open: string | null = null
-  for (const line of text.split(/\r?\n/)) {
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+export const openFence = (text: string): string => openBlock(text)?.fence ?? ''
+
+/** The same block, with where the line that opens it begins. */
+export function openBlock(text: string): { fence: string; start: number } | null {
+  let open: { fence: string; start: number } | null = null
+  let next = 0
+  for (const line of text.split(/(?<=\n)/)) {
+    const start = next
+    next += line.length
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$/, ''))
     if (!fence) {
       continue
     }
     const [, marks, rest] = fence
     if (open === null) {
       // Backticks after a backtick fence make the line inline code, which opens nothing.
-      open = marks![0] === '`' && rest!.includes('`') ? null : marks!
-    } else if (marks![0] === open[0] && marks!.length >= open.length && rest!.trim() === '') {
+      open = marks![0] === '`' && rest!.includes('`') ? null : { fence: marks!, start }
+    } else if (
+      marks![0] === open.fence[0] &&
+      marks!.length >= open.fence.length &&
+      rest!.trim() === ''
+    ) {
       open = null
     }
   }
-  return open ?? ''
+  return open
 }
 
 /**

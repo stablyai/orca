@@ -150,7 +150,6 @@ export async function prepareWslMoveHost(
 /** What a running distro or Orca itself answered: no stop looks like these. */
 const NO_STOP: ReadonlySet<WslHostFailureReason> = new Set([
   'disk',
-  'leftover_server',
   'update_waiting',
   'server_files_missing',
   'ssh_managed',

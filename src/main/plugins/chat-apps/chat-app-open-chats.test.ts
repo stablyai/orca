@@ -359,8 +359,10 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
     quit = () => state.close()
     const none = async () => null
     const nothing = () => undefined
-    const deps = { state, bot: nothing, journal: none, tellOwner: nothing, drained: nothing }
-    return { state, outbox: new ChatAppOutbox(deps) }
+    const told: (string | undefined)[] = []
+    const tellOwner = ({ about }: ChatAppOwnerNotice) => void told.push(about)
+    const deps = { state, bot: nothing, journal: none, tellOwner, drained: nothing }
+    return { state, told, outbox: new ChatAppOutbox(deps) }
   }
   const first = await start()
   for (const id of ['said', 'told', 'open']) {
@@ -372,6 +374,12 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
     expect(await first.outbox.closes(ID, { id, kind: 'group' }, true)).toBe(true)
   }
   expect(await first.outbox.closes(ID, { id: 'room', kind: 'group' }, true)).toBe(false)
+  // The owner hears it once the account is connected.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: nothing is sent here.
+  first.outbox.connected(ACCOUNT, {} as never)
+  const all = ['never seen', 'said', 'told'].map((id) => `chatClosed:${ID}:${id}`)
+  await expect.poll(() => first.told.toSorted()).toEqual(all)
+  first.outbox.connected(ACCOUNT, {} as never)
   // Without waiting for the disk: it is there already.
   const { state, outbox } = await start()
   for (const id of ['said', 'told', 'never seen']) {
@@ -379,6 +387,8 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
     expect(state.isWith(ID, id, 'noor')).toBe(false)
     expect(state.moved(ID, 'room', id)).toBe(false)
   }
+  // Once each, also over the second connection.
+  expect(first.told).toHaveLength(3)
   expect(state.moved(ID, 'room', 'room:2')).toBe(true)
   expect(await outbox.closes(ID, { id: 'open', kind: 'direct' })).toBe(false)
   // Also one that begins when Orca remembers no more groups.

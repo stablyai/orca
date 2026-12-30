@@ -96,7 +96,9 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
   if (!detectedHost && !isWslOrcadHostTarget(target)) {
     clearSshHostPlatformWindowsShellEvidence(target.id)
   }
-  const host = detectedHost ?? (await detectRemoteHostPlatform(connection, { signal }))
+  const neverWindows = isWslOrcadHostTarget(target)
+  const host =
+    detectedHost ?? (await detectRemoteHostPlatform(connection, { signal, neverWindows }))
   if (!host) {
     throw new OrcadHostUnsupportedError(
       isWslOrcadHostTarget(target)
