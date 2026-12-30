@@ -23,7 +23,7 @@ const permissionModeValue = singleLine(128)
   .transform((value) => value.trim())
   .refine((value) => value.length > 0, 'must not be empty')
 
-export const customAcpAgentPermissionModesSchema = lazyZodSchema(() =>
+const customAcpAgentPermissionModesSchema = lazyZodSchema(() =>
   z
     .object({
       ask: permissionModeValue,
@@ -41,7 +41,7 @@ const httpsUrl = () => z.string().refine(isValidCustomAcpHttpsUrl, 'must be an h
 const iconUrl = () =>
   z.string().refine(isValidCustomAcpIconUrl, 'must be an https URL or SVG data URL')
 
-export const customAcpAgentRegistrySchema = lazyZodSchema(() =>
+const customAcpAgentRegistrySchema = lazyZodSchema(() =>
   z
     .object({
       id: singleLine(128).refine((value) => value.trim().length > 0, 'Registry id is required'),

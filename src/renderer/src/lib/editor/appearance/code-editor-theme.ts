@@ -1,6 +1,6 @@
-import type { CodeEditorThemeChoice } from '../../../../../shared/plugins/appearance/plugin-appearance-settings-types'
-import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { pluginAppThemeCssFallback } from '../../../../../shared/plugins/artifacts/plugin-theme-css-fallbacks'
+import type { CodeEditorThemeChoice } from '#shared/plugins/appearance/plugin-appearance-settings-types'
+import type { PluginThemeRegistration } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import { pluginAppThemeCssFallback } from '#shared/plugins/artifacts/plugin-theme-css-fallbacks'
 import { derivePluginMonacoTheme, type PluginMonacoTheme } from './plugin-monaco-theme'
 import type { AppThemePaint } from '../../../app-shell/appearance/document-theme'
 import {

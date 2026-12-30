@@ -103,7 +103,7 @@ export function subagentGivenName(label: string): string {
 }
 
 /** `claude-opus-5-5` reads as `Opus 5.5`, `gpt-5.5` as `GPT-5.5`: the chat already names the provider. */
-export function subagentModelLabel(model: string): string {
+function subagentModelLabel(model: string): string {
   return claudeListedModelLabel(model.trim()).replace(/^GPT (\d)/, 'GPT-$1')
 }
 

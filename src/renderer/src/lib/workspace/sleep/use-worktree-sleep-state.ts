@@ -9,8 +9,8 @@ import {
   isInactiveWorkspace
 } from '@/lib/workspace/activity/worktree-activity-state'
 import { getWorktreeIdsWithStructuredChat } from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   hasUnknownStructuredChat,
   type StructuredChatSleptAtByPaneKey

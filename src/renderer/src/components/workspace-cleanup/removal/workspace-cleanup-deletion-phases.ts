@@ -1,10 +1,10 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import {
   getWorkspaceCleanupCandidateIdentity,
   resolveWorkspaceCleanupRemovalHostId
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { WorkspaceCleanupDeletionPhase } from '../candidate-list/workspace-cleanup-candidate-row'
 
 export function updateWorkspaceCleanupDeletionPhases(

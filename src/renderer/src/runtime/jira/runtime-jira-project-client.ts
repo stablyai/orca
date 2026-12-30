@@ -1,13 +1,9 @@
-import type {
-  JiraConnectionStatus,
-  JiraProject,
-  JiraSiteSelection
-} from '../../../../shared/jira/jira-types'
+import type { JiraConnectionStatus, JiraProject, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/concurrency/abort-signal-reason'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   captureRuntimeEnvironmentRequestRevision,
