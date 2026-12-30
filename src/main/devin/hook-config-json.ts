@@ -10,13 +10,6 @@ import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
-export function readDevinHooksConfig(
-  configPath: string,
-  errors?: ParseError[]
-): HooksConfig | null {
-  return readDevinHooksSource(configPath, errors)?.config ?? null
-}
-
 export function readDevinHooksSource(
   configPath: string,
   errors?: ParseError[]
