@@ -210,7 +210,6 @@ export async function detachBrowserExtensionsFromProfileSession(
       await unloadProfileSession(state)
     }
   } finally {
-    forgetBrowserExtensionLoadFailures({ profileId: profile.id })
     await forgetBrowserExtensionProfileData(profile.id)
   }
 }
