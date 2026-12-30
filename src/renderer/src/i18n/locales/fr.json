@@ -30151,6 +30151,11 @@
       "retry": "Réessayer",
       "batchRow": "<branch/> : <reason/>"
     },
+    "branchRestored": "Git a restauré la tête de « {{branch}} »",
+    "branchReflogWarning": "Des entrées reflog antérieures ont peut-être disparu.",
+    "branchMissing": "La branche locale « {{branch}} » est introuvable",
+    "branchRecoveryUnconfirmed": "Impossible de confirmer la récupération de « {{branch}} »",
+    "keepLastCommit": "Pour conserver son dernier commit connu, créez une nouvelle branche sur {{head}}.",
     "reviewKeptBranches": "Examiner les branches conservées",
     "reviewKeptBranchesWarning": "Supprimer une branche peut entraîner la perte de commits non fusionnés.",
     "protectedBranchLabel": "Protégée",
