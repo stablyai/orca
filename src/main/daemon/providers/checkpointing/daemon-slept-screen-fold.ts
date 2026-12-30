@@ -15,11 +15,11 @@ import type {
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
 import {
+  joinDrainedOnReplay,
   rebaseLiveOnReplay,
-  rebaseOnOlderRows,
-  replayPendingRecords,
-  restoreSegments
+  replayPendingRecords
 } from './daemon-durable-history-snapshot'
+import { restoreSegments } from './daemon-history-row-join'
 
 /** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
  *  and joining them to older ones must lose neither. `seq` is the last output take already in it. */
@@ -32,6 +32,8 @@ export type SleptScreen = {
   cwd: string | null
   seq: number
 }
+
+export type RefusedScreen = { snapshot: TerminalSnapshot; seq: number }
 
 export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
   return {
@@ -66,6 +68,26 @@ export function sleptScreenOfFiles(
     cwd: files?.cwd ?? null,
     seq: kept?.seq ?? savedSeq
   }
+}
+
+/** The files, then a refused save that did not include them. */
+export async function sleptScreenOfRefusedSave(
+  files: ColdRestoreInfo | null,
+  kept: KeptOutput | null,
+  refused: RefusedScreen,
+  sessionId: string,
+  resizeModel: string | null | undefined
+): Promise<SleptScreen> {
+  const older = sleptScreenOfFiles(files, kept, refused)
+  const joined =
+    older &&
+    (await foldOnSleptScreen(
+      older,
+      { records: [], overflowed: true, ...refused },
+      sessionId,
+      resizeModel
+    ))
+  return sleptScreenAfter(joined ?? refused.snapshot, refused.seq)
 }
 
 /** What an unwritten save held, for the next one: its output has already left the daemon. */
@@ -115,11 +137,13 @@ export async function foldOnSleptScreen(
       // It hands back the live snapshot itself when it fails.
       return folded === live ? null : folded
     }
-    // Output is missing in between, so rows both sides hold cannot be matched: repeat them, lose none.
-    return {
-      ...rebaseOnOlderRows(live, emulator.serializeNormalBufferHead(0)),
-      cwd: live.cwd ?? slept.cwd
-    }
+    return await joinDrainedOnReplay(emulator, replay, {
+      sessionId,
+      liveSnapshot: live,
+      pendingRecords: take.overflowed ? [] : (take.drainedRecords ?? []),
+      resizeModel,
+      baseCwd: slept.cwd
+    })
   } catch (error) {
     console.warn('[history] damaged history rebuild failed:', sessionId, error)
     return null

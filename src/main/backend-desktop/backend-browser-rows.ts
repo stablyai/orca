@@ -74,6 +74,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
   let hub: BrowserHub | undefined
   let connected = false
   let queued = false
+  let sending: Promise<unknown> | undefined
   let replay = true
   const dirty = new Set<string>()
   const notices = new Set<string | undefined>()
@@ -100,7 +101,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
     void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {})
   }
 
-  function flush() {
+  function flush(recovering: boolean) {
     queued = false
     if (!hub || !connected) {
       return
@@ -112,8 +113,8 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
       notifications: [...notices]
     }
     notices.clear()
-    if (replay || dirty.size) {
-      const rows = readRows(hub, replay ? null : dirty)
+    const rows = replay || dirty.size ? readRows(hub, replay ? null : dirty) : undefined
+    if (rows) {
       if (replay) {
         publishProfiles(hub)
         for (const id of rows.keys()) {
@@ -132,22 +133,50 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
         changes.pages.push(...pages)
         changes.tabs.push(...tabs)
         changes.worktrees.push(id)
-        if (next) {
+      }
+      dirty.clear()
+    }
+    if (!changes.worktrees.length && !changes.notifications.length) {
+      return
+    }
+    // Only one batch uses the reserved row channel. New edits coalesce until its reply.
+    const pending = backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes)
+    sending = pending
+    const settle = (accepted: boolean) => {
+      if (sending !== pending) {
+        return
+      }
+      sending = undefined
+      const changed = dirty.size || notices.size
+      for (const id of changes.worktrees) {
+        const next = rows?.get(id)
+        if (!accepted) {
+          dirty.add(id)
+        } else if (next) {
           sent.set(id, next)
         } else {
           sent.delete(id)
         }
       }
-      dirty.clear()
+      if (!accepted) {
+        for (const id of changes.notifications) {
+          notices.add(id)
+        }
+      }
+      // Reconcile a rejected batch once even if the last page closed silently.
+      if (changed || (!accepted && !recovering)) {
+        schedule(!changed)
+      }
     }
-    if (changes.worktrees.length || changes.notifications.length) {
-      void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {})
-    }
+    void pending.then(
+      () => settle(true),
+      () => settle(false)
+    )
   }
-  function schedule() {
-    if (connected && hub && !queued) {
+  function schedule(recovering = false) {
+    if (connected && hub && !queued && !sending) {
       queued = true
-      queueMicrotask(flush)
+      queueMicrotask(() => flush(recovering))
     }
   }
   const unsubscribe = whenBrowserHubLoaded((loaded) => {
@@ -171,6 +200,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
         return
       }
       connected = next
+      sending = undefined
       sent.clear()
       dirty.clear()
       notices.clear()
@@ -179,6 +209,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
     },
     dispose() {
       connected = false
+      sending = undefined
       unsubscribe()
       notify = undefined
       hub?.browserManager.setWindowPageRowChangedListener(null)

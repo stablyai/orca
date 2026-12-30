@@ -261,11 +261,21 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       const { relayId } = spawned
 
       // Buffer a line while detached so the next attach has a replay to perform.
-      stdout.write('replayed-line\n')
+      stdout.write(`replayed-line${'x'.repeat(64 * 1024)}\n`)
       await new Promise<void>((resolve) => setImmediate(resolve))
 
-      const slowSocket = new PassThrough()
       let needDrain = true
+      let releaseReplay = (): void => {}
+      const slowSocket = new PassThrough({
+        transform(chunk: Buffer, _encoding, done) {
+          this.push(chunk)
+          if (needDrain && chunk.includes('replayed-line')) {
+            releaseReplay = done
+          } else {
+            done()
+          }
+        }
+      })
       Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
       let rawFrames = ''
       slowSocket.on('data', (chunk: Buffer) => {
@@ -287,7 +297,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
 
       // Unblock replay drain: attach completes and delivers relayExit.
       needDrain = false
-      slowSocket.emit('drain')
+      releaseReplay()
       await attaching
       expect(rawFrames).toContain('"relayExit"')
     } finally {
