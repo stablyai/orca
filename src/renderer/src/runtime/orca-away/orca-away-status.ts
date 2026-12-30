@@ -65,7 +65,7 @@ export function showOrcaAwayNow(): boolean {
   if (away) {
     showNow()
   }
-  return away
+  return status.getState().away
 }
 export const useOrcaAway = (): boolean => useStore(status, (state) => state.away)
 
