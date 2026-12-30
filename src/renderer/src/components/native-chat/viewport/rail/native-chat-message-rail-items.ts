@@ -1,5 +1,8 @@
 // Index loaded prompts by virtualizer slots; older outline prompts have no slot until paging loads them.
 
+import type { AgentSessionHarnessSwitchRow } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { nativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
+import { shallow } from '@/store/shallow'
 import {
   isPersonWrittenNativeChatMessage,
   nativeChatTurnReplyPreviews,
@@ -32,6 +35,8 @@ export type NativeChatRailItem = {
   /** Preview prose, whitespace collapsed. Empty when the message is images only. */
   text: string
   hasImages: boolean
+  /** Recorded dividers since the previous visible prompt, in transcript order. */
+  switches?: readonly AgentSessionHarnessSwitchRow[]
   /** When it was sent; null when the source has no time. */
   timestamp: number | null
   /** The host's preview of the agent's reply, on an outline item only. */
@@ -99,6 +104,7 @@ export function buildNativeChatRailItems(
   previous: readonly NativeChatRailItem[] = []
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
+  let switches: AgentSessionHarnessSwitchRow[] | undefined
   for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
     const slot = slots[slotIndex]!
     if (slot.kind !== 'message') {
@@ -107,6 +113,18 @@ export function buildNativeChatRailItems(
     const updates = slot.updates
     for (let index = 0; index < (updates?.length ?? 1); index++) {
       const message = updates ? updates[index]! : slot.message
+      if (message.role === 'system') {
+        for (const block of message.blocks) {
+          if (
+            block.type === 'text' &&
+            block.harnessSwitch &&
+            nativeChatNoticeLook(block).kind === 'harness-switched'
+          ) {
+            switches ??= []
+            switches.push(block.harnessSwitch)
+          }
+        }
+      }
       // Exclude withdrawn sends.
       if (!isPersonWrittenNativeChatMessage(message) || message.stoppedBeforeStart === true) {
         continue
@@ -119,6 +137,7 @@ export function buildNativeChatRailItems(
           prior.slotIndex === slotIndex &&
           prior.text === preview.text &&
           prior.hasImages === hasImages &&
+          shallow(prior.switches, switches) &&
           prior.timestamp === message.timestamp
           ? prior
           : {
@@ -126,9 +145,11 @@ export function buildNativeChatRailItems(
               slotIndex,
               text: preview.text,
               hasImages,
+              ...(switches ? { switches } : {}),
               timestamp: message.timestamp
             }
       )
+      switches = undefined
     }
   }
   return items.length === previous.length && items.every((item, index) => item === previous[index])

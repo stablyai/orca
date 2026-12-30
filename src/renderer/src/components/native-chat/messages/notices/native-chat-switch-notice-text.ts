@@ -3,6 +3,11 @@
 
 import { i18n } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import {
+  harnessSwitchModelLabel,
+  type AgentSessionHarnessSwitchRow
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentPermissionSettingsSourceName } from '../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import * as Fallback from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
@@ -27,6 +32,22 @@ const UNKNOWN_ACCOUNT_KEYS: Record<AgentAccountUnknownCopy, string> = {
   accountSwitchToUnknown: 'components.native-chat.notices.accountSwitchToUnknown',
   accountSwitchBothUnknown: 'components.native-chat.notices.accountSwitchBothUnknown',
   accountNotMovedToUnknown: 'components.native-chat.notices.accountNotMovedToUnknown'
+}
+
+export function nativeChatHarnessSwitchLabels(row: AgentSessionHarnessSwitchRow, t: Translate) {
+  // Cross-agent dividers written before changes carried an origin keep naming agents only.
+  const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
+    row.changedBy || row.fromAgent === row.toAgent
+      ? harnessSwitchModelLabel(agent, model, modelLabel)
+      : structuredAgentLabel(agent)
+  const fromLabel = endpoint(row.fromAgent, row.fromModel, row.fromModelLabel)
+  const toLabel = endpoint(row.toAgent, row.toModel, row.toModelLabel)
+  const label = t(
+    'components.native-chat.notices.harnessSwitched',
+    'Switched from {{from}} to {{to}}',
+    { from: fromLabel, to: toLabel }
+  )
+  return { fromLabel, toLabel, label }
 }
 
 export function nativeChatSwitchNoticeText(
