@@ -14,6 +14,7 @@ import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/s
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
+import { NativeChatLoadedMessagesContext } from './tools/tasks/native-chat-launch-call-context'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
@@ -27,7 +28,10 @@ import {
   NativeChatWaitingTranscriptItems
 } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
-import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatLiveBarHoldsLine,
+  splitNativeChatSlotsWaitingBehindLiveTurn
+} from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
@@ -217,7 +221,6 @@ export function NativeChatMessageList({
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }
   })
-  const { barLine } = transcript
   useNativeChatSettledTurnFold(turnChange, transcript.quietTurnKeys)
   useNativeChatSideChatForkPointReport(transcript.forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
@@ -232,6 +235,8 @@ export function NativeChatMessageList({
       ),
     [transcript.slots, journalItems, stopping, journalSubmissions, latestTurn, hostWork]
   )
+  const barLine =
+    tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? transcript.liveLine : null
   const navigationRequest = useNativeChatNavigationRequest(slots, transcriptKey, isVisible)
   const newRows = useNativeChatNewRowsMarker(
     slots,
@@ -458,5 +463,9 @@ export function NativeChatMessageList({
       </NativeChatPullRequestChangeContext.Provider>
     </NativeChatBotHomeScope>
   )
-  return <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+  return (
+    <NativeChatLoadedMessagesContext value={saved}>
+      <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+    </NativeChatLoadedMessagesContext>
+  )
 }

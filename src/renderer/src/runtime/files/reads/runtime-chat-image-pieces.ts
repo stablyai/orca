@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
@@ -130,6 +131,6 @@ function connectionOf(environmentId: string): string {
 
 function asksForOneReply(error: unknown): boolean {
   return error instanceof RuntimeRpcCallError
-    ? error.code === 'method_not_found' || error.code === 'runtime_error'
+    ? isMethodMissing(error, HOSTS_BEFORE.v1_4_248) || error.code === 'runtime_error'
     : error instanceof Error && error.message === REMOTE_FILE_CHANGED_DURING_READ_MESSAGE
 }

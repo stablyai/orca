@@ -1,4 +1,4 @@
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   currentWindowKey,

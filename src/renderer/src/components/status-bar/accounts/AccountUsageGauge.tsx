@@ -10,13 +10,12 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   formatHeadlineWindowLabel,
-  getTightestUsageResetAt,
-  getTightestUsageSection,
+  getAccountUsageWindow,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
-import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { formatResetsInCaption, validResetAt } from '../usage/usage-reset-caption'
 import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -30,7 +29,7 @@ import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
-import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
+import { accountDistroKey as claudeAccountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 /** Muted state for an account whose usage read is in flight. */
@@ -39,7 +38,7 @@ export function AccountUsageReading(): React.JSX.Element {
   return (
     <span
       data-usage-reading
-      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
     >
       {t('accounts.usageRead.reading', 'Reading usage…')}
     </span>
@@ -53,7 +52,7 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
     <span
       data-usage-unavailable
       title={reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
-      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
     </span>
@@ -78,7 +77,7 @@ export function AccountUsageNotChecked({
     <span
       data-usage-not-checked
       title={description}
-      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
     </span>
@@ -116,8 +115,8 @@ export function AccountUsageGauge({
   const showInlineBars =
     isSpendWithoutLimit(limits.extraUsage) ||
     (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
-  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
-  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const headline = showInlineBars ? null : getAccountUsageWindow(limits, t)
+  const resetAt = validResetAt(headline?.resetsAt)
   const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
@@ -142,27 +141,27 @@ export function AccountUsageGauge({
     }
     const state = getUsageRosterRowState(limits, false, t)
     return (
-      <span className="flex min-h-8 items-center justify-end text-3xs text-muted-foreground">
+      <span className="flex min-h-7 items-center justify-end text-3xs text-muted-foreground">
         {state.kind === 'sign-in'
           ? t('auto.components.status.bar.StatusBar.f19a63e7cd', 'Sign in to see usage')
           : state.statusLabel}
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
-  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline)
+  const usageLabel = formatUsagePercentageLabel(headline.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
-      ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+      ? getUsageHealthTone(headline.usedPercent) === 'urgent'
         ? getTopScopedSection(limits, t)
         : getUrgentScopedSection(limits, t)
       : null
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const windowLabel = formatHeadlineWindowLabel(limits, headline, t)
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
@@ -195,14 +194,14 @@ export function AccountUsageGauge({
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
         <UsageBar
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
           trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           className="w-9 shrink-0 text-right text-xs font-medium"
         />

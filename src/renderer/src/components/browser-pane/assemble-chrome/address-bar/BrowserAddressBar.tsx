@@ -443,7 +443,7 @@ export default function BrowserAddressBar({
                 <span
                   aria-hidden
                   data-orca-browser-address-display="true"
-                  className="pointer-events-none absolute inset-0 flex items-center text-sm"
+                  className="pointer-events-none absolute inset-0 flex items-center text-sm select-none"
                 >
                   <span className="truncate">
                     <span className="text-foreground">{unfocusedAddress.host}</span>

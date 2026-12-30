@@ -18,7 +18,7 @@ export async function confirmIdleStructuredAgentSessionOption(
     notePickedSessionLaunchOption(session, input.key)
   }
   const child = session?.child
-  const eligible = async (value: string): Promise<boolean> => {
+  const sessionEligible = async (): Promise<boolean> => {
     const record = store.getRecord(sessionId)
     const work = await contextStructuredAgentSessionCurrentWork(ctx)
     const reopen = await ctx.journal.reads.queue({
@@ -33,9 +33,7 @@ export async function confirmIdleStructuredAgentSessionOption(
       child.fence === fence &&
       record?.lease.claimStatus === 'live' &&
       record.lease.runtimeFence === fence &&
-      record.options?.[input.key] === value &&
       !structuredAgentSessionSendBlock(record) &&
-      adapter.canSetOptionWhileIdle?.({ sessionId, fence, key: input.key, value }) === true &&
       !work.working() &&
       !work.hasActionablePrompt() &&
       !context.childWorkOpen(sessionId) &&
@@ -43,10 +41,21 @@ export async function confirmIdleStructuredAgentSessionOption(
       !reopen.awaits
     )
   }
+  const idleValue = (key: string): string | undefined => {
+    const value = store.getRecord(sessionId)?.options?.[key]
+    return value !== undefined &&
+      adapter.canSetOptionWhileIdle?.({ sessionId, fence, key, value }) === true
+      ? value
+      : undefined
+  }
+  // Join before yielding so the pick stays atomic with the running cycle's completion.
   if (
-    !(await eligible(input.value)) ||
     !child ||
-    context.deliveryOrder.joinOptions(sessionId, child)
+    idleValue(input.key) !== input.value ||
+    context.deliveryOrder.joinOptions(sessionId, child, input.key) ||
+    !(await sessionEligible()) ||
+    idleValue(input.key) !== input.value ||
+    context.deliveryOrder.joinOptions(sessionId, child, input.key)
   ) {
     return
   }
@@ -56,7 +65,7 @@ export async function confirmIdleStructuredAgentSessionOption(
     false,
     () => context.sessions.get(sessionId)?.child === child
   )
-  const cycle = context.deliveryOrder.reserveOptions(sessionId, child, operation.signal)
+  const cycle = context.deliveryOrder.reserveOptions(sessionId, child, operation.signal, input.key)
   let finished = false
   const finish = (): void => {
     if (!finished) {
@@ -69,47 +78,32 @@ export async function confirmIdleStructuredAgentSessionOption(
   const run = async (): Promise<void> => {
     try {
       await waitForPromiseWithSignal(cycle.before, operation.signal)
-      let confirmed: string | undefined
+      let anyConfirmed = false
       for (;;) {
         const pending = await context.serialize(sessionId, async () => {
-          if (
-            !operation.signal.aborted &&
-            confirmed !== undefined &&
-            (await eligible(confirmed)) &&
-            cycle.demand !== 'refresh'
-          ) {
+          const canRun = !operation.signal.aborted && (await sessionEligible())
+          for (const key of canRun && !cycle.sealed ? cycle.pendingKeys : []) {
+            // A re-pick while this write runs queues the key again with its newest value.
+            cycle.pendingKeys.delete(key)
+            const value = idleValue(key)
+            if (value !== undefined) {
+              const signal = operation.signal
+              return { written: adapter.setOption({ sessionId, fence, key, value, signal }) }
+            }
+          }
+          if (canRun && anyConfirmed) {
             ctx.publish()
           }
-          const value = store.getRecord(sessionId)?.options?.[input.key]
-          if (
-            operation.signal.aborted ||
-            cycle.demand !== 'refresh' ||
-            value === undefined ||
-            !(await eligible(value))
-          ) {
-            // Completion and the last claim are atomic with subsequent picks.
-            finish()
-            return null
-          }
-          cycle.demand = 'idle'
-          return {
-            value,
-            written: adapter.setOption({
-              sessionId,
-              fence,
-              key: input.key,
-              value,
-              signal: operation.signal
-            })
-          }
+          // Completion and the last claim are atomic with subsequent picks.
+          finish()
+          return null
         })
         if (!pending) {
           return
         }
-        confirmed = undefined
         try {
           await pending.written
-          confirmed = pending.value
+          anyConfirmed = true
         } catch (error) {
           if (!operation.signal.aborted) {
             ctx.logger.warn('confirming idle session metadata failed', {
