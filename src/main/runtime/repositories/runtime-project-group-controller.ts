@@ -242,7 +242,8 @@ export class RuntimeProjectGroupController {
           pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
-          creatorProvenance: input.creatorProvenance
+          creatorProvenance: input.creatorProvenance,
+          onWorkspaceCreated: input.onWorkspaceCreated
         })
       )
     }
