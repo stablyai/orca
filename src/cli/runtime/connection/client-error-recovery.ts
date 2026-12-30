@@ -1,3 +1,4 @@
+import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import type { RuntimeRpcFailure } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
 
@@ -30,7 +31,7 @@ export function rewordClientError(
 /** A local app older than this CLI, often one still running after an update, knows fewer methods. */
 export function localRefusal(response: RuntimeRpcFailure): RuntimeRpcFailureError {
   return new RuntimeRpcFailureError(
-    response.error.code === 'method_not_found'
+    isMethodUnknown(response.error)
       ? {
           ...response,
           error: {

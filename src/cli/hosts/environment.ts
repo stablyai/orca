@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
 import { formatHostList, formatHostName, type HostNameResult } from './host-format'
@@ -10,7 +11,6 @@ import {
 } from './host-selector-alternatives'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
-import { getClientErrorCode } from '../runtime/connection/client-error-code'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { countServerUnsavedFiles, formatRemovedEnvironment } from './server-unsaved-file-count'
@@ -104,7 +104,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     )
     const { targets } = await fetchSshTargetSummaries(client).catch((error: unknown) => {
       // An older running Orca must say so instead of seeming to have no SSH hosts.
-      if (getClientErrorCode(error) === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
         throw error
       }
       return { targets: [] }

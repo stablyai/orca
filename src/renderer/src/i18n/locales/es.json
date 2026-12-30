@@ -4040,8 +4040,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución.",
-        "managementUnsupported": "El entorno de ejecución conectado aún no admite la gestión de puertos del espacio de trabajo."
+        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
       }
     },
     "hooks": {
@@ -11192,12 +11191,6 @@
           "ed3e3f069d": "Esto elimina el servidor guardado de Orca. No cambia el host predeterminado para proyectos nuevos.",
           "d25f0688b1": "Eliminar",
           "4b5c6d7e8f": "No se informaron capacidades",
-          "hostModelCapabilityUnknown": "Soporte de modelo de host: comprobando capacidades del servidor",
-          "hostModelCapabilitySupported": "Soporte de modelo de host: listo",
-          "hostModelCapabilityMissing": "Soporte de modelo de host: actualiza el servidor para {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuración del proyecto",
-          "hostModelCapabilityTaskSourceContext": "contexto de la fuente de tareas",
-          "hostModelCapabilityWorkspaceRunContext": "contexto de ejecución del espacio de trabajo",
           "serverConnected": "Conectado",
           "serverChecking": "Comprobando…",
           "serverDisconnected": "Desconectado",
@@ -21599,7 +21592,6 @@
         "selectedProjectCount_many": "{{count}} proyectos seleccionados",
         "currentAccount": "Cuenta actual",
         "statusCheckingCapabilities": "comprobando capacidades del servidor",
-        "statusServerUpdateForTaskSources": "requiere actualizar el servidor para las fuentes de tareas",
         "statusProviderAuthNeeded": "requiere autenticación del proveedor",
         "statusSourceToolUnavailable": "herramienta de la fuente no disponible",
         "statusProviderUnsupported": "proveedor no compatible con este host",
@@ -22389,8 +22381,7 @@
       },
       "errors": {
         "hostChangedInFlight": "El host cambió mientras {{method}} estaba en curso; actualiza para ver si se ejecutó.",
-        "linearFilterUpdateRequired": "Este entorno de ejecución remoto debe actualizarse para filtrar issues de Linear.",
-        "remoteDownloadUpdateRequired": "La descarga de archivos remotos requiere un servidor de Orca más reciente. Actualiza el servidor headless e inténtalo de nuevo."
+        "linearFilterUpdateRequired": "Este entorno de ejecución remoto debe actualizarse para filtrar issues de Linear."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} y {{count}} más",
@@ -32284,8 +32275,7 @@
         "jobProjectNotFound": "No se pudo encontrar el proyecto de GitLab de este job.",
         "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}",
         "issueSearchUpdateRequired": "Buscar issues requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
-        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
-        "readyForReviewUpdateRequired": "Marcar un merge request como listo requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
+        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
       }
     },
     "startPoint": {
