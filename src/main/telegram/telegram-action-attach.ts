@@ -38,9 +38,18 @@ export async function sendTelegramActionAttach(
   if (!prepared.ok) {
     return { ...prepared, message: `${prepared.message} Nothing sent.` }
   }
-  const aborted = abortedLocalAction(context.signal)
-  if (aborted) {
-    return aborted
+  const stopped = (nothing: string): Extract<ConnectorActionResponse, { ok: false }> | null =>
+    abortedLocalAction(context.signal, nothing) ??
+    (entry.connected()
+      ? null
+      : {
+          ok: false,
+          refusal: 'not_connected',
+          message: `This bot's Telegram connection changed. ${nothing}`
+        })
+  const before = stopped('Nothing sent.')
+  if (before) {
+    return before
   }
   const { item } = prepared
   const comment = Boolean(args.text?.trim())
@@ -51,15 +60,6 @@ export async function sendTelegramActionAttach(
         ? { ...posted, message: `${posted.message} ${item.name} was not sent.` }
         : posted
     }
-    const half = `The text was posted; ${item.name} was not.`
-    const stopped = abortedLocalAction(context.signal, half)
-    if (stopped) {
-      return stopped
-    }
-    if (!entry.connected()) {
-      const message = `This bot's Telegram connection changed. ${half}`
-      return { ok: false, refusal: 'not_connected', message }
-    }
   }
   const sent = await sendTelegramFile(
     entry.client,
@@ -69,9 +69,15 @@ export async function sendTelegramActionAttach(
         ? { messageThreadId: dest.threadId, replyToMessageId: dest.messageId, explicitReply: true }
         : {})
     },
-    item
+    item,
+    () => stopped('') !== null
   )
   if ('failed' in sent) {
+    const nothing = comment ? `The text was posted; ${item.name} was not.` : 'Nothing sent.'
+    const halted = sent.failed === 'unreachable' ? stopped(nothing) : null
+    if (halted) {
+      return halted
+    }
     const text = comment ? 'posted' : 'none'
     throw outboundFileRefusal('Telegram', item.name, sent.failed, text, [], sent.failedDetail)
   }

@@ -239,11 +239,25 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     const attach = async (
       ref: string,
       args: { filePath: string; text?: string },
-      wakingChat?: string
+      wakingChat?: string,
+      stopWith?: 'cancel' | 'disconnect'
     ) => {
       const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: server.baseUrl })
+      const cancel = new AbortController()
+      let connected = true
+      if (stopWith) {
+        // Telegram answers the first upload, then the run stops before Orca reads on.
+        const sendPhoto = client.sendPhoto.bind(client)
+        client.sendPhoto = (params) =>
+          sendPhoto(params).finally(() => {
+            connected = stopWith !== 'disconnect'
+            if (stopWith === 'cancel') {
+              cancel.abort()
+            }
+          })
+      }
       const telegramHost = {
-        getClient: () => client,
+        getClient: () => (connected ? client : null),
         getCredential: () => ({ botId: BOT.id, ownerUserId: OWNER, ownerName: 'Maya' }),
         toStatus: () => null,
         stateStore,
@@ -256,6 +270,7 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
           members: [{ id: SAM, name: 'Sam', source: 'telegram', workspaceId: TG_BOT_ID }]
         },
         runtime: { parts: { bots: { telegramHost } } },
+        signal: cancel.signal,
         wakingTarget: wakingChat ? { key: { source: 'telegram', externalId: wakingChat } } : null
       }
       try {
@@ -318,5 +333,23 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
         expect(sends().map(({ method }) => method)).toEqual(['sendMessage', 'sendPhoto'])
       }
     )
+
+    it.each([
+      ['cancel', 'a refused photo', undefined, 'Request cancelled.'],
+      ['disconnect', 'a moved group', -1009002, "This bot's Telegram connection changed."]
+    ] as const)('starts no second send after a %s, for %s', async (stopWith, _case, to, said) => {
+      server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
+        status: 400,
+        errorCode: 400,
+        description: 'Bad Request',
+        migrateToChatId: to
+      })
+      const args = { filePath: png(), text: 'This week' }
+      expect(await attach('@sam', args, undefined, stopWith)).toMatchObject({
+        ok: false,
+        message: `${said} The text was posted; chart.png was not.`
+      })
+      expect(sends().map(({ method }) => method)).toEqual(['sendMessage', 'sendPhoto'])
+    })
   })
 })

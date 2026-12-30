@@ -55,7 +55,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       notes: [
         AS_BOT,
         PLACE,
-        'Files up to 50 MB (images sent inline up to 10 MB). A comment goes first, as its own message. To attach in the chat that woke you, use `orca bot reply --file`; an attach there is refused.'
+        'Files up to 50 MB. PNG, JPEG and WebP pictures up to 10 MB show inline; a GIF, or a picture Telegram refuses, goes as a file. A comment goes first, as its own message. To attach in the chat that woke you, use `orca bot reply --file`; an attach there is refused.'
       ]
     }
   }

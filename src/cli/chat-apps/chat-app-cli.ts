@@ -192,6 +192,13 @@ function localFileAttach<ExtraVerb extends string>(
     const sessionId = botSessionIdFor(reg.command)
     const ref = getRequiredStringFlag(flags, 'ref')
     refuseWrongSource(reg.source, ref)
+    // The host opens the path itself, so another computer's file would go in its place.
+    if (client.isRemote) {
+      throw new RuntimeClientError(
+        'invalid_environment',
+        `Attaching ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host. Run the command there, with a file on that machine. Nothing sent.`
+      )
+    }
     const file = await localFile(cwd, getRequiredStringFlag(flags, 'file'))
     const text = await readMessageText(flags, cwd, false)
     const posted = await callChatAct(

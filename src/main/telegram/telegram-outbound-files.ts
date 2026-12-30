@@ -25,6 +25,7 @@ type TelegramFileFailure = {
 }
 
 class UnreadableFileError extends Error {}
+class SendStoppedError extends Error {}
 
 async function openFile(path: string, mime: string | undefined): Promise<Blob> {
   try {
@@ -39,6 +40,9 @@ async function openFile(path: string, mime: string | undefined): Promise<Blob> {
 function classify(err: unknown): OutboundFileRefusalReason {
   if (err instanceof UnreadableFileError) {
     return 'unreadable'
+  }
+  if (err instanceof SendStoppedError) {
+    return 'unreachable'
   }
   if (isTelegramFileRefusedError(err)) {
     return 'chat_blocks_files'
@@ -77,16 +81,21 @@ type TelegramFilePlace = Pick<
   'messageThreadId' | 'replyToMessageId' | 'explicitReply'
 > & { chatId: number }
 
-/** Sends one file, an image as a photo unless Telegram refuses that. Never repeats one that may have arrived. */
+/** Sends one file, an image as a photo unless Telegram refuses that. Never repeats one that may have
+ *  arrived. `stopped` is asked right before every send, a second try too. */
 export async function sendTelegramFile(
   client: TelegramBotApiClient,
   place: TelegramFilePlace,
-  file: OutboundFileItem
+  file: OutboundFileItem,
+  stopped: () => boolean
 ): Promise<{ message: TelegramMessage; place: TelegramFilePlace } | TelegramFileFailure> {
   let at = place
   const sendAs = async (photo: boolean): Promise<TelegramMessage | TelegramFileFailure> => {
     const mime = photo ? file.imageMimeType : undefined
-    const post = (data: Blob) => {
+    const post = async (data: Blob) => {
+      if (stopped()) {
+        throw new SendStoppedError()
+      }
       const opts = { ...at, filename: file.name, timeoutMs: TELEGRAM_UPLOAD_TIMEOUT_MS }
       return photo
         ? client.sendPhoto({ ...opts, photo: data })
@@ -131,11 +140,9 @@ export async function sendTelegramFiles(
     replyToMessageId: target.kind === 'chain' ? target.rootMessageId : undefined
   }
 
+  const disconnected = () => deps.getClient(target.telegramBotId) !== client
   for (const [index, file] of files.entries()) {
-    if (deps.getClient(target.telegramBotId) !== client) {
-      return { sent: index, failed: 'unreachable' }
-    }
-    const sent = await sendTelegramFile(client, place, file)
+    const sent = await sendTelegramFile(client, place, file, disconnected)
     if ('failed' in sent) {
       return { sent: index, ...sent }
     }
