@@ -7,7 +7,7 @@ import type {
 } from '../../../../../../shared/git/status/git-status-types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
-import { historyHoldsSentCommit, sentCommitIsDone } from '../commit/sent-commit'
+import { historyHoldsSentCommit, sentCommitIsDone, type SentCommit } from '../commit/sent-commit'
 import {
   findWorktreeOperationStore,
   writeSentCommit,
@@ -18,6 +18,8 @@ import type { SourceControlActionError } from './action-error'
 import { remoteActionErrorSettledByUpstream } from './remote-refresh'
 
 // The store's status slots are shared by same-id copies, so notices settle from the answer itself.
+
+const historyReads = new WeakSet<SentCommit>()
 
 /** Settle a failed commit, or one an earlier run sent, once this copy's status shows it was made. */
 export function settleCommitNotice(
@@ -43,18 +45,26 @@ export function settleCommitNotice(
     return
   }
   store.setState({ commitError: null })
-  writeSentCommit(store, null)
+  if (historyReads.has(sentCommit)) {
+    return
+  }
+  historyReads.add(sentCommit)
   // The next commit must not reuse the message, but one that no commit holds is still unsent.
   getRuntimeGitHistory(context).then(
     ({ items }) => {
       // A commit sent during this read owns the draft now.
-      if (!store.getState().sentCommit && historyHoldsSentCommit(items, sentCommit)) {
+      if (store.getState().sentCommit !== sentCommit) {
+        return
+      }
+      writeSentCommit(store, null)
+      if (historyHoldsSentCommit(items, sentCommit)) {
         writeWorktreeCommitDraft(store, (draft) =>
           draft.trim() === sentCommit.message ? '' : draft
         )
       }
     },
-    () => {}
+    // The next status reads again.
+    () => historyReads.delete(sentCommit)
   )
 }
 

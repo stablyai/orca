@@ -20,17 +20,27 @@ const SavedSentCommit = lazyZodSchema(() =>
   })
 )
 
+// Every keystroke in the message compares the saved form, which can list thousands of files.
+const savedForms = new WeakMap<SentCommit, string>()
+
 export function formatSentCommit(sent: SentCommit | null): string {
   if (!sent) {
     return ''
   }
-  const files = [...sent.files].map(([path, oid]) => [path, oid ?? ''])
-  return JSON.stringify({ ...sent, files })
+  let saved = savedForms.get(sent)
+  if (saved === undefined) {
+    const files = [...sent.files].map(([path, oid]) => [path, oid ?? ''])
+    saved = JSON.stringify({ ...sent, files })
+    savedForms.set(sent, saved)
+  }
+  return saved
 }
 
 export function parseSentCommit(saved: string): SentCommit | null {
   try {
-    return SavedSentCommit.parse(JSON.parse(saved))
+    const sent: SentCommit = SavedSentCommit.parse(JSON.parse(saved))
+    savedForms.set(sent, saved)
+    return sent
   } catch {
     return null
   }
