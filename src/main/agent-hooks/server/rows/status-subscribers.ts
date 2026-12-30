@@ -17,6 +17,8 @@ export type AgentHookStatusFreshnessObservation = {
   state: AgentStatusState
   receivedAt: number
   observedInCurrentRuntime: boolean
+  /** A hook row's evidence was renewed on its own lease: paired clients must hear of each renewal. */
+  evidenceRenewed?: true
   worktreeId?: string
   terminalHandle?: string
 }

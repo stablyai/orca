@@ -73,6 +73,20 @@ export function isLeadDoneUnderMonitoring(row: {
   )
 }
 
+/** A Claude hold whose host watches the background shell end, on that host or mirrored from it. */
+export function isWatchedClaudeHold(row: {
+  state?: AgentStatusState
+  agentType?: AgentType | null
+  workingMode?: AgentWorkingMode
+  mainAgent?: Pick<AgentMainAgentStatus, 'state' | 'shellEndWatched'>
+}): boolean {
+  return (
+    row.agentType === 'claude' &&
+    row.mainAgent?.shellEndWatched === true &&
+    isLeadDoneUnderMonitoring(row)
+  )
+}
+
 /** Silence is expected, not staleness: Claude sends no hook while it waits, and its host watches for that shell's end. A mirrored row still ages, since its host can go away. */
 export function isClaudeLeadAwaitingWatchedShell(row: {
   state?: AgentStatusState
@@ -83,11 +97,9 @@ export function isClaudeLeadAwaitingWatchedShell(row: {
   mirroredEvidenceReceivedAt?: number
 }): boolean {
   return (
-    row.agentType === 'claude' &&
     row.restoredUnconfirmed !== true &&
     row.mirroredEvidenceReceivedAt === undefined &&
-    row.mainAgent?.shellEndWatched === true &&
-    isLeadDoneUnderMonitoring(row)
+    isWatchedClaudeHold(row)
   )
 }
 

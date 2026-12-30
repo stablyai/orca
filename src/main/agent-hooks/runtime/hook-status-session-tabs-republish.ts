@@ -65,7 +65,13 @@ export function installHookStatusSessionTabsRepublish(
   const unsubscribeFreshness = statusStore.subscribeStatusFreshness((status) => {
     const tabs = getTabs()
     const list = tabs?.getStatusTabList(status)
-    if (tabs && list) {
+    if (!tabs || !list) {
+      return
+    }
+    if (status.evidenceRenewed) {
+      // The heartbeat skips a workspace another pane just refreshed, which would lose this renewal.
+      tabs.touchSessionTabList(list, { statusPaneKeys: [status.paneKey] })
+    } else {
       tabs.scheduleSessionTabListAgentStatusHeartbeat(list, status.paneKey)
     }
   })

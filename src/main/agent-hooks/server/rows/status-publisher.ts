@@ -24,6 +24,11 @@ export class StatusPublisher {
     this.subscribers.emitStatusToWindow({ ...row, isReplay: true })
   }
 
+  /** A hook row whose clocks alone moved: window readers age it by them; no enriched subscriber runs. */
+  republishRenewal(row: EnrichedAgentHookEventPayload): void {
+    this.republishAsReplay(this.facets.stitch(row))
+  }
+
   /** Facet-only ticks reach row/window readers, without triggering enriched transition subscribers. */
   republishFacet(paneKey: string): void {
     const row = this.rows.get(paneKey)

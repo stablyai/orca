@@ -112,7 +112,11 @@ export function applyWebSessionTabsStorePatch(
           )
           if (
             !clientOwnedNotification &&
-            (!accepted || accepted === priorRow || !agentStatusEntryEqual(accepted, remapped))
+            (!accepted ||
+              accepted === priorRow ||
+              // Renewed evidence alone is no news to announce.
+              agentStatusEntryEqual(priorRow, accepted) ||
+              !agentStatusEntryEqual(accepted, remapped))
           ) {
             continue
           }

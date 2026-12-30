@@ -57,6 +57,8 @@ type Host = {
   listening: () => boolean
   /** The answer of `watchesShellEnd` may have changed for this pane. */
   readabilityChanged?: (paneKey: string) => void
+  /** A caught-up read found the lead still waiting on its shells: current evidence, not a new hook. */
+  stillAwaitingShells?: (row: HookRow) => void
 }
 
 /** Cursor/evidence lifetime belongs to the execution host; status remains in its existing store. */
@@ -319,6 +321,9 @@ export class ClaudeHelperKillPoller {
     entry.stoppedAt.clear()
     const shellsEnded = retireEndedClaudeShells(this.state, paneKey, entry.endedTasks)
     if (!stopped.length && !ended.length && !shellsEnded) {
+      if (claudeIdlePaneAwaitsShellEnd(this.state, paneKey)) {
+        this.host.stillAwaitingShells?.(anchor)
+      }
       return
     }
     // A newer hook can replace the row while I/O waits; retire only its still-present generation.

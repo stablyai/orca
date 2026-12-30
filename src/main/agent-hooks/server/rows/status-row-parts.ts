@@ -42,6 +42,7 @@ import { StatusReads } from './status-reads'
 import { StatusRowCommits } from './status-row-commits'
 import { StatusRowIdentities } from './status-row-identities'
 import { StatusRowTiming } from './status-row-timing'
+import type { EnrichedAgentHookEventPayload } from './status-row-types'
 import { StatusRowWriter } from './status-row-writer'
 import { StatusSubscribers } from './status-subscribers'
 import { TerminalHandlePanes } from './terminal-handle-panes'
@@ -52,6 +53,8 @@ export type StatusRowParts = ReturnType<typeof createStatusRowParts>
 type LaterParts = {
   apply: AgentStatusApplier['apply']
   restate: AgentStatusApplier['restate']
+  /** Renews a hook row's evidence clock for paired clients; its receivedAt stays the last hook's. */
+  renewEvidence: (row: EnrichedAgentHookEventPayload) => void
   normalize: LocalHookNormalizer['normalize']
   ownerLoaded: () => boolean
   followOpenDialog: OpenDialogRenewals['followRow']
@@ -62,6 +65,7 @@ type LaterParts = {
 export function createStatusRowParts({
   apply,
   restate,
+  renewEvidence,
   normalize,
   ownerLoaded,
   followOpenDialog
@@ -139,7 +143,8 @@ export function createStatusRowParts({
     localHooks,
     run,
     ownerLoaded,
-    restate
+    restate,
+    renewEvidence
   })
   const childWorkExpiry = new ChildWorkExpiry(state, run, restate)
   const modelWaits = new TerminalModelWaits(state.lastStatusByPaneKey, {

@@ -1,7 +1,7 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentStatusEvidenceObservedAt } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { agentStatusLastActivityAt } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -86,7 +86,11 @@ export function collectLiveMetadata(
     addText(textParts, historyEntry.prompt)
     addText(snippetCandidates, historyEntry.prompt)
   }
-  return { textParts, snippetCandidates, lastActivityAt: agentStatusEvidenceObservedAt(entry) }
+  return {
+    textParts,
+    snippetCandidates,
+    lastActivityAt: agentStatusLastActivityAt(entry, entry.updatedAt)
+  }
 }
 
 export function collectSleepingMetadata(

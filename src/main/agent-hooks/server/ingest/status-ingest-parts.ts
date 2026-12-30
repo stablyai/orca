@@ -249,6 +249,7 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     structuredStatus,
     structuredChildWork,
     relayedHooks,
-    claudeStatusLine
+    claudeStatusLine,
+    evidenceRefresh: refresh
   }
 }

@@ -264,6 +264,7 @@ export function buildMirroredAgentStatusPatch(
     if (
       agentStatusEntryEqual(existing, entry) &&
       existing?.firstStateStartedAt === entry.firstStateStartedAt &&
+      existing?.mirroredEvidenceReceivedAt === entry.mirroredEvidenceReceivedAt &&
       existing?.mirroredFromHostId === mirroredFromHostId
     ) {
       continue

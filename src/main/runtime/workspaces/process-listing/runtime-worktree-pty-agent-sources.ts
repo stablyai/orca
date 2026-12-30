@@ -1,3 +1,4 @@
+import { agentStatusLastActivityAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   pickParsedAgentStatusPayload,
@@ -128,7 +129,10 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         ? { isSleeping: true as const }
         : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
-      updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
+      updatedAt: agentStatusLastActivityAt(entry, entry.receivedAt),
+      ...(entry.evidenceObservedAt !== undefined
+        ? { evidenceObservedAt: entry.evidenceObservedAt }
+        : {}),
       ...(children !== undefined ? { children } : {}),
       ...(published?.botLatestRequest !== undefined
         ? { botLatestRequest: published.botLatestRequest }

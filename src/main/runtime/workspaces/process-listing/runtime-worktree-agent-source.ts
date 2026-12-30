@@ -39,7 +39,9 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   restoredUnconfirmed?: true
   /** True when backed by a sleeping pane (live paneSleep hook row or saved worktree-sleep record). */
   isSleeping?: true
+  /** The agent's last activity (`agentStatusLastActivityAt`); `evidenceObservedAt` is its freshness. */
   updatedAt: number
+  evidenceObservedAt?: number
   /** Projected by the structured session host; `owned` rows stay fresh past the staleness window. */
   structuredHost?: StructuredHostStatus
   programStatus?: ProgramStatusFacet

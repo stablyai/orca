@@ -1,5 +1,8 @@
 import type { AgentStatusEntry, AgentType } from './agent-status-types'
-import { isClaudeLeadAwaitingWatchedShell } from '../lifecycle/agent-lead-status-fold'
+import {
+  isClaudeLeadAwaitingWatchedShell,
+  isWatchedClaudeHold
+} from '../lifecycle/agent-lead-status-fold'
 
 /** Retain explicit status past this threshold so silent hook streams decay working dots back to active. */
 export const AGENT_STATUS_STALE_AFTER_MS = 30 * 60 * 1000
@@ -19,6 +22,18 @@ export function agentStatusEvidenceObservedAt(
   entry: Pick<AgentStatusEntry, 'updatedAt' | 'evidenceObservedAt' | 'mirroredEvidenceReceivedAt'>
 ): number {
   return entry.mirroredEvidenceReceivedAt ?? agentStatusAuthorityObservedAt(entry)
+}
+
+/** When the agent was last active. Its host renews a watched hold's evidence while the shell runs, so only the last hook dates it: by its own time where the row carries one, since a replayed hook arrives late. */
+export function agentStatusLastActivityAt(
+  entry: Parameters<typeof isWatchedClaudeHold>[0] &
+    Pick<AgentStatusEntry, 'evidenceObservedAt' | 'observation'> &
+    Partial<Pick<AgentStatusEntry, 'mirroredEvidenceReceivedAt'>>,
+  lastHookAt: number
+): number {
+  return isWatchedClaudeHold(entry)
+    ? (entry.observation?.observedAt ?? lastHookAt)
+    : (entry.mirroredEvidenceReceivedAt ?? entry.evidenceObservedAt ?? lastHookAt)
 }
 
 type MirroredEvidenceClocks = Pick<
