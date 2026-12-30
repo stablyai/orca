@@ -248,6 +248,27 @@ function trimmedWordEdits(
   return changes ? changesToStringEdits(changes, prefix) : null
 }
 
+/** The same edits, with each insertion behind the text it could also stand in front of. */
+function placeInsertionsLast(base: string, edits: BaseEdit<string>[]): BaseEdit<string>[] {
+  return edits.map((edit, index) => {
+    const { start, end, replacement } = edit
+    if (start !== end || !replacement) {
+      return edit
+    }
+    const limit = (edits[index + 1]?.start ?? base.length) - start
+    let shift = 0
+    while (shift < limit && base[start + shift] === replacement[shift % replacement.length]) {
+      shift += 1
+    }
+    const turn = shift % replacement.length
+    return {
+      start: start + shift,
+      end: start + shift,
+      replacement: replacement.slice(turn) + replacement.slice(0, turn)
+    }
+  })
+}
+
 function mergeChars3Way(
   base: string,
   ours: string,
@@ -272,7 +293,8 @@ function mergeWords3WayDirect(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number
+  timeLeft: () => number,
+  theirsFirst: boolean
 ): string | null {
   if (ours === base) {
     return theirs
@@ -285,16 +307,23 @@ function mergeWords3WayDirect(
   if (!oursEdits || !theirsEdits) {
     return null
   }
+  if (theirsFirst) {
+    return mergeStringEdits(base, placeInsertionsLast(base, oursEdits), theirsEdits, (b, o, t) =>
+      b === '' ? t + o : mergeChars3Way(b, o, t, timeLeft)
+    )
+  }
   return mergeStringEdits(base, oursEdits, theirsEdits, (b, o, t) =>
     mergeChars3Way(b, o, t, timeLeft)
   )
 }
 
+/** `theirsFirst` puts text that ours inserts behind text that theirs inserts at the same place. */
 export function mergeWords3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number
+  timeLeft: () => number,
+  theirsFirst = false
 ): string | null {
   if (ours === base) {
     return theirs
@@ -312,11 +341,11 @@ export function mergeWords3Way(
       ours,
       theirsEdits,
       applyStringEdits,
-      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft)
+      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft, theirsFirst)
     )
     if (anchored !== null) {
       return anchored
     }
   }
-  return mergeWords3WayDirect(base, ours, theirs, timeLeft)
+  return mergeWords3WayDirect(base, ours, theirs, timeLeft, theirsFirst)
 }

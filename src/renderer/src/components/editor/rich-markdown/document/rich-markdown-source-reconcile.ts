@@ -79,8 +79,8 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const merge = (base: string, edit: string): string | null =>
-    mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft)
+  const merge = (base: string, edit: string, editFirst = false): string | null =>
+    mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft, editFirst)
   const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
   const mergedLf = merge(tightBase, tightEdit)
   if (mergedLf === null) {
@@ -128,6 +128,8 @@ export function reconcileSerializedMarkdown({
   const provedLf =
     provedIndentedMerge(false) ??
     provedMerge(mergedLf) ??
+    // Typed right where the source goes on unseen: a blank line, spaces, a cell too many.
+    provedMerge(merge(tightBase, tightEdit, true)) ??
     // Without the blank line, some edits would turn the list below into text.
     (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
     // Last: an item that moves keeps its own padding, which can differ from its new level's.
@@ -333,7 +335,8 @@ function mergeLines3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number
+  timeLeft: () => number,
+  theirsFirst: boolean
 ): string | null {
   const baseLines = splitLinesKeepNewline(base)
   const oursLines = splitLinesKeepNewline(ours)
@@ -374,6 +377,6 @@ function mergeLines3Way(
     resolveConflict: (b, o, t) =>
       t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
         ? ''
-        : mergeWords3Way(b, o, t, timeLeft)
+        : mergeWords3Way(b, o, t, timeLeft, theirsFirst)
   })
 }
