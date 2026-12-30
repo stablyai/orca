@@ -112,12 +112,20 @@ export function noticeLineText(
         'sessionRestoredWithHistory',
         'sessionReplacedForMcpServers'
       ].includes(failure.kind))
-      ? (['row', 'rejection'] as const).find(
-          (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
+      ? (['row', 'rejection'] as const).find((candidate) =>
+          // Some hosts record these words without the agent's name.
+          [context, {}].some(
+            (named) => notice.text === agentSessionFailureSentence(failure, candidate, named)
+          )
         )
       : undefined
   return failure && surface
-    ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
+    ? agentSessionFailureSentence(
+        failure,
+        surface,
+        { ...context, view: names.view },
+        mobileAgentSessionFailureSay(t)
+      )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
 

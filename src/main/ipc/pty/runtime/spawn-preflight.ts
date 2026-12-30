@@ -156,6 +156,7 @@ export async function prepareRuntimePtySpawn(
   const hostEnv = await resolvePtySpawnHostEnv({
     signal: args.signal,
     connectionId: args.connectionId,
+    savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,

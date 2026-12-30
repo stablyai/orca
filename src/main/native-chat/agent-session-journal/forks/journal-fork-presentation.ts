@@ -2,7 +2,10 @@ import { remapVibeTurnBody } from './vibe-fork-mapping'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -43,7 +46,17 @@ export class JournalForkPresentation {
   constructor(
     private readonly db: Database.Database,
     private readonly input: JournalForkPreparationInput
-  ) {}
+  ) {
+    if (input.source.capability === 'move') {
+      this.phase = 'output'
+    }
+  }
+  private movedSubmission(itemId: string): AgentJournalSubmission | undefined {
+    const failed = this.db
+      .prepare('SELECT payload FROM temp.move_failed WHERE item_id=?')
+      .get(itemId)
+    return failed ? JSON.parse(String(failed.payload)) : undefined
+  }
   next(): JournalForkPreparationResult {
     const start = performance.now()
     let units = 0
@@ -194,16 +207,19 @@ export class JournalForkPresentation {
                 rewritten ||= mapped !== id
                 return mapped
               }
-              let body = mapBodyLinks(item.body, rewrite)
-              const mapped =
-                this.input.vibeMapping && remapVibeTurnBody(this.input.vibeMapping, body)
-              if (mapped) {
-                body = mapped
-                rewritten = true
+              let body = item.body
+              if (this.input.source.capability !== 'move') {
+                body = mapBodyLinks(body, rewrite)
+                const mapped =
+                  this.input.vibeMapping && remapVibeTurnBody(this.input.vibeMapping, body)
+                if (mapped) {
+                  body = mapped
+                  rewritten = true
+                }
               }
               const bodyUnchanged = !rewritten
               const identity = parseAgentJournalItemKey(source.mapped)!
-              const output: JournalReplacementItem = {
+              const output: JournalReplacementItem & { submission?: AgentJournalSubmission } = {
                 identity,
                 body,
                 observedAt: item.observedAt,
@@ -217,6 +233,13 @@ export class JournalForkPresentation {
                           : { ...item.turnScope }
                     }
                   : {})
+              }
+              if (
+                this.input.source.capability === 'move' &&
+                body.kind === 'message' &&
+                body.role === 'user'
+              ) {
+                output.submission = this.movedSubmission(item.itemId)
               }
               const formed = {
                 rank: source.rank,
@@ -273,9 +296,11 @@ export class JournalForkPresentation {
         bodyBytes: Number(row.body_bytes),
         item
       })
-      for (const [parent, child] of forkDependencies(item)) {
-        if (child === item.itemId) {
-          links.add(parent)
+      if (this.input.source.capability !== 'move') {
+        for (const [parent, child] of forkDependencies(item)) {
+          if (child === item.itemId) {
+            links.add(parent)
+          }
         }
       }
       bytes += size

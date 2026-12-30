@@ -86,6 +86,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
+        savedCodexAccountId: args.savedCodexAccountId,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv,
