@@ -245,13 +245,6 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       }
     }
     refuseFinished(completionReportDispatchId(db, original), formatFinishedReportReplyRefusal)
-    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
-      resolveCheckedReplyRecipient(runtime, db, original, {
-        from: params.from,
-        caller: sessionCallerOf(orchestrationCaller),
-        terminalRecipient
-      })
-    )
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
@@ -264,6 +257,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       ? (messageId: string) =>
           runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
+      resolveCheckedReplyRecipient(runtime, db, original, {
+        from: params.from,
+        caller: sessionCallerOf(orchestrationCaller),
+        terminalRecipient
+      })
+    )
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
