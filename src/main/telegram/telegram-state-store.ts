@@ -264,7 +264,12 @@ export class TelegramStateStore {
   forgetPostsBefore(botId: string, chatId: number, messageId: number): void {
     const byChat = this.state.bots[botId]?.ownPosts
     if (byChat?.[chatId]) {
-      byChat[chatId] = byChat[chatId].filter((post) => post.messageId > messageId)
+      const later = byChat[chatId].filter((post) => post.messageId > messageId)
+      if (later.length > 0) {
+        byChat[chatId] = later
+      } else {
+        delete byChat[chatId]
+      }
       this.schedulePersist()
     }
   }
