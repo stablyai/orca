@@ -209,7 +209,9 @@
         "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Orca’yı kapsayıcıda kapatıp yeniden deneyin.",
         "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Orca’yı {{distro}} dağıtımına bağlı olduğu diğer her yerde kapatıp yeniden deneyin. Sorun sürerse Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
         "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Diskin dolu veya salt okunur olmadığından emin olup yeniden deneyin.",
-        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin."
+        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
+        "unrecordedServer": "{{distro}} dağıtımında başka bir Orca sunucusu çalışıyor ve Orca bu sunucunun güvenle kullanılabileceğini doğrulayamıyor. Orca başka bir yerden {{distro}} dağıtımına bağlıysa Orca’yı orada kapatıp yeniden deneyin. Bu işe yaramazsa {{distro}} dağıtımındaki çalışmanızı kaydedin, PowerShell’de `{{command}}` komutunu çalıştırın ve yeniden deneyin. Bu, {{distro}} dağıtımında çalışan her şeyi sonlandırır.",
+        "unrecordedServerBusy": "Orca bağlanmaya çalışırken {{distro}} dağıtımındaki Orca sunucusu değişiyordu. Biraz bekleyip yeniden deneyin."
       },
       "setAside": {
         "button": "Eski sunucu dosyalarını kenara al…",
@@ -20967,6 +20969,7 @@
           "stagedDiff": "{{name}} (stage edilen değişikliklerin diff'i)",
           "branchDiff": "{{name}} (branch diff'i)",
           "commitDiff": "{{name}} (commit diff'i)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (önizleme)",
           "allChanges": "Tüm Değişiklikler",
