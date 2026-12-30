@@ -115,16 +115,24 @@ describe('worker keep-open federation provenance and terminal reuse', () => {
         (handle) =>
           handle === helperHandle
             ? {
+                runtimeId: runtime.parts.host.getRuntimeId(),
                 terminalHandle: handle,
+                ptyId: 'pty-helper',
+                worktreeId: 'repo::worktree',
                 paneKey: helperPaneKey,
                 processIncarnation: helperIncarnation,
+                launchTokenHash: null,
                 hostScope: { kind: 'local', hostId: 'local' }
               }
             : handle === 'term_worker'
               ? {
+                  runtimeId: runtime.parts.host.getRuntimeId(),
                   terminalHandle: handle,
+                  ptyId: 'pty-worker',
+                  worktreeId: 'repo::worktree',
                   paneKey: workerPaneKey,
                   processIncarnation: workerIncarnation,
+                  launchTokenHash: null,
                   hostScope: { kind: 'local', hostId: 'local' }
                 }
               : null
@@ -133,9 +141,11 @@ describe('worker keep-open federation provenance and terminal reuse', () => {
       const peerCaller = peerCoordinatorCaller({
         conversation_id: 'conv-peer-1',
         run_id: activeRunId,
-        home_fingerprint: 'home-fp',
+        peer_fingerprint: 'home-fp',
+        home_run_id: 'home-run-1',
         home_label: 'Home Orca',
-        created_at: new Date().toISOString()
+        state: 'open',
+        created_at: '2026-01-01T00:00:00.000Z'
       })
       const fromAutomation = await startWorker(
         {
@@ -269,7 +279,7 @@ describe('worker keep-open federation provenance and terminal reuse', () => {
           environmentId: 'env-remote',
           name: 'Remote Box',
           peerFingerprint: 'peer-fp',
-          homeFingerprint: 'home-fp',
+          homePeerFingerprint: 'home-fp',
           pairingRevision: 1
         },
         () => {}
@@ -521,16 +531,24 @@ describe('worker keep-open federation provenance and terminal reuse', () => {
         (handle) =>
           handle === externalHandle
             ? {
+                runtimeId: runtime.parts.host.getRuntimeId(),
                 terminalHandle: handle,
+                ptyId: 'pty-ext',
+                worktreeId: 'repo::worktree',
                 paneKey: externalPaneKey,
                 processIncarnation: externalIncarnation,
+                launchTokenHash: null,
                 hostScope: { kind: 'local', hostId: 'local' }
               }
             : handle === 'term_worker'
               ? {
+                  runtimeId: runtime.parts.host.getRuntimeId(),
                   terminalHandle: handle,
+                  ptyId: 'pty-worker',
+                  worktreeId: 'repo::worktree',
                   paneKey: workerPaneKey,
                   processIncarnation: workerIncarnation,
+                  launchTokenHash: null,
                   hostScope: { kind: 'local', hostId: 'local' }
                 }
               : null

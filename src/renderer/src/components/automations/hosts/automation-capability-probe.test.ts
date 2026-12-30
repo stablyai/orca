@@ -62,6 +62,12 @@ afterEach(() => {
 describe('keepWorkersOpen runtime capability negotiation', () => {
   it('refuses creating or moving an automation with keepWorkersOpen: true onto an older host before calling automation.create', async () => {
     getRuntimeEnvironmentStatusMock.mockResolvedValue({
+      runtimeId: 'rt-old',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
       capabilities: [
         AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
         AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,

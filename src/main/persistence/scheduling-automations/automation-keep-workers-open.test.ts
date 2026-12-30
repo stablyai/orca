@@ -13,10 +13,9 @@ function createTestOperations(): AutomationDefinitionOperations {
   state.repos = [
     {
       id: 'repo-1',
-      name: 'orca',
+      displayName: 'orca',
       path: '/tmp/orca-test/orca',
-      defaultBranch: 'main',
-      isGitRepo: true,
+      badgeColor: '#3b82f6',
       addedAt: 1_000
     }
   ]

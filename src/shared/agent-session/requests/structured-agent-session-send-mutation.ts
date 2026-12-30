@@ -82,6 +82,7 @@ export function agentSessionMessagePayload(body: AgentJournalMessageItem): Agent
     triggeredBy: _triggeredBy,
     automationRun: _automationRun,
     turnAutomationIds: _turnAutomationIds,
+    turnAutomationKeepWorkersOpenIds: _turnAutomationKeepWorkersOpenIds,
     itemOwner: _itemOwner,
     ...payload
   } = body

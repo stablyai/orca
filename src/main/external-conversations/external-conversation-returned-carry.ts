@@ -49,6 +49,8 @@ export type CarriedMessages = {
   askedBy: (ConnectorMessageAsker | null)[]
   /** Automations folded into carried connector messages, kept until their turn runs. */
   turnAutomationIds?: string[]
+  /** Subset of carried connector automations with `keepWorkersOpen: true` when taken. */
+  turnAutomationKeepWorkersOpenIds?: string[]
 }
 
 export const NOTHING_CARRIED: CarriedMessages = {
@@ -113,6 +115,9 @@ export function carriedMessages(
   const turnAutomationIds = [
     ...new Set(carried.flatMap(({ card: { body } }) => body.turnAutomationIds ?? []))
   ]
+  const turnAutomationKeepWorkersOpenIds = [
+    ...new Set(carried.flatMap(({ card: { body } }) => body.turnAutomationKeepWorkersOpenIds ?? []))
+  ]
   return {
     blocks: carried.flatMap(({ card, submittedAt }) => {
       const sent =
@@ -152,7 +157,8 @@ export function carriedMessages(
         ...(body.carriedAskers ?? [])
       ])
     ),
-    ...(turnAutomationIds.length ? { turnAutomationIds } : {})
+    ...(turnAutomationIds.length ? { turnAutomationIds } : {}),
+    ...(turnAutomationKeepWorkersOpenIds.length ? { turnAutomationKeepWorkersOpenIds } : {})
   }
 }
 

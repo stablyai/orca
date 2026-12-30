@@ -77,8 +77,10 @@ export type JournalObserverResult = {
     planWrite?: JournalStatusState['planWrite']
     /** The item events (`e41`) whose mail the running turn has: opened it, or the agent took it in midway. */
     activeTurnItemEvents?: string[]
-    /** Automation ids executing in the running turn (its automation-run opener or handled-in-turn connector automations). */
+    /** Automation ids executing in the running turn (its automation-run opener, handled-in-turn connector automations, or resumed continuation). */
     activeTurnAutomationIds?: string[]
+    /** Subset of executing-turn automations with `keepWorkersOpen: true` when delivered, preserved if a one-shot definition is deleted mid-turn. */
+    activeTurnAutomationKeepWorkersOpenIds?: string[]
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
     restatedSubmissions: AgentJournalSubmission[]

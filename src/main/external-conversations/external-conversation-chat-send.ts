@@ -149,6 +149,12 @@ async function sendConnectorTurn(
   const turnAutomationIds = [
     ...new Set([...(carried.turnAutomationIds ?? []), ...(delivery.turnAutomationIds ?? [])])
   ]
+  const turnAutomationKeepWorkersOpenIds = [
+    ...new Set([
+      ...(carried.turnAutomationKeepWorkersOpenIds ?? []),
+      ...(delivery.turnAutomationKeepWorkersOpenIds ?? [])
+    ])
+  ]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
   const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
@@ -199,7 +205,8 @@ async function sendConnectorTurn(
             }
           : {}),
         ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {}),
-        ...(turnAutomationIds.length ? { turnAutomationIds } : {})
+        ...(turnAutomationIds.length ? { turnAutomationIds } : {}),
+        ...(turnAutomationKeepWorkersOpenIds.length ? { turnAutomationKeepWorkersOpenIds } : {})
       },
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,

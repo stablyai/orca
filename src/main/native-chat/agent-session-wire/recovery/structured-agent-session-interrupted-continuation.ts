@@ -53,7 +53,7 @@ export async function continueInterruptedStructuredAgentSessionTurn(
       // A paired client may time out before provider startup completes.
       { ...continuationDeps(host, stillCut), answerAtAcceptance: true },
       sessionId,
-      input.offer ?? {},
+      { ...input.offer, work: { id: turnItemId } },
       continuationId
     )
     if ('verdict' in started) {

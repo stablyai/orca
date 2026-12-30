@@ -31,7 +31,7 @@ function retainOwnedTerminalResource(
   database: OrchestrationDb,
   dispatchId: string,
   assertRetainable: () => void,
-  reason?: WorkerKeepOpenReason
+  reason?: WorkerKeepOpenReason | 'clear_automation'
 ): WorkerTerminalRetainResult {
   database.db.exec('BEGIN IMMEDIATE')
   try {
@@ -45,11 +45,15 @@ function retainOwnedTerminalResource(
       database.db.exec('COMMIT')
       return { disposition: 'already_released', resource }
     }
+    const retainableSql =
+      reason === 'clear_automation'
+        ? "ownership_state = 'owned' AND release_state = 'retained' AND retained_reason = 'automation_keep_open'"
+        : undefined
     const retained = retainTerminalResourceInTransaction(
       database,
       resource.id,
       dispatchId,
-      undefined,
+      retainableSql,
       reason
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was read under this transaction's write lock, so it still exists.
@@ -244,7 +248,7 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
 
   retainWorkerTerminalResource(
     dispatchId: string,
-    reason?: WorkerKeepOpenReason
+    reason?: WorkerKeepOpenReason | 'clear_automation'
   ): WorkerTerminalRetainResult {
     return retainOwnedTerminalResource(
       this.orchestration,
@@ -267,21 +271,6 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
       },
       reason
     )
-  }
-
-  /** Clears inherited automation keep-open retention when a reused owned worker opts out (`keepOpen: false`), preserving independent user retention. */
-  clearAutomationKeepOpenRetention(dispatchId: string): boolean {
-    const { changes } = this.db
-      .prepare(
-        `UPDATE worker_terminal_resources
-         SET release_state = 'not_requested', retained_reason = NULL, updated_at = datetime('now')
-         WHERE owner_dispatch_id = ?
-           AND ownership_state = 'owned'
-           AND release_state = 'retained'
-           AND retained_reason = 'automation_keep_open'`
-      )
-      .run(dispatchId)
-    return changes > 0
   }
 
   /** The execution host's half of a forwarded worker-keep-open. */

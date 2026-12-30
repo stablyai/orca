@@ -183,6 +183,7 @@ export const storedMessageBody = lazyZodSchema(() =>
       .optional(),
     automationRun: botSchema.storedAutomationRun.optional(),
     turnAutomationIds: z.array(z.string()).optional(),
+    turnAutomationKeepWorkersOpenIds: z.array(z.string()).optional(),
     itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
   })
 )

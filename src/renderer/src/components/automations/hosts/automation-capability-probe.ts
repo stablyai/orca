@@ -12,7 +12,7 @@ import {
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY,
-  AUTOMATION_KEEP_WORKERS_OPEN_UPDATE_REQUIRED_MESSAGE
+  automationKeepWorkersOpenUpdateRequiredMessage
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -190,10 +190,7 @@ async function assertExtraAgentArgsSupported(
 }
 
 function keepWorkersOpenHostUpdateRequired(): string {
-  return translate(
-    'automations.keepWorkersOpen.hostUpdateRequired',
-    AUTOMATION_KEEP_WORKERS_OPEN_UPDATE_REQUIRED_MESSAGE
-  )
+  return automationKeepWorkersOpenUpdateRequiredMessage(translate)
 }
 
 /** Older hosts strip keepWorkersOpen, so moves/saves enabling it must refuse before mutating anything. */

@@ -86,7 +86,7 @@ async function withStubRuntimeClient(
         runtimeId: 'test-rt',
         pid: process.pid,
         authToken: 'fixture',
-        startedAt: Date.now(),
+        startedAt: 1_700_000_000_000,
         transports: [{ kind: windows ? 'named-pipe' : 'unix', endpoint }]
       }),
       { mode: 0o600 }

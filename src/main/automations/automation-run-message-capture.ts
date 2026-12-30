@@ -65,7 +65,7 @@ function answersOnlyInItsChat(bot: Automation['bot']): boolean {
 /** Undefined when the sent text doesn't start with the saved prompt, so the chat can't show the
  *  instructions apart from the event; it then draws the message as it always has. */
 export function captureAutomationRunMessage(
-  automation: BotAutomationFactsSource & Pick<Automation, 'prompt'>,
+  automation: BotAutomationFactsSource & Pick<Automation, 'prompt' | 'keepWorkersOpen'>,
   run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event' | 'rerun'>,
   text: string,
   asker: AutomationEventAsker | null
@@ -80,6 +80,7 @@ export function captureAutomationRunMessage(
     trigger: run.trigger,
     ...(automation.bot?.home ? { home: automation.bot.home } : {}),
     ...(automation.bot?.isFor ? { isFor: automation.bot.isFor } : {}),
+    ...(automation.keepWorkersOpen === true ? { keepWorkersOpen: true as const } : {}),
     ...(run.trigger === 'scheduled' || run.rerun ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),

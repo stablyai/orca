@@ -11,22 +11,25 @@ export function retainTerminalResourceInTransaction(
   resourceId: string,
   dispatchId: string,
   retainableSql = "release_state IN ('not_requested', 'retained', 'requested')",
-  reason: WorkerKeepOpenReason = 'user_requested'
+  reason: WorkerKeepOpenReason | 'clear_automation' = 'user_requested'
 ): boolean {
   const { changes } = database.db
     .prepare(
       `UPDATE worker_terminal_resources
        SET retained_reason = CASE
+             WHEN ?1 = 'clear_automation' THEN NULL
              WHEN ${USER_KEPT_WORKER_TERMINAL_SQL} THEN retained_reason
              WHEN ?1 = 'automation_keep_open' AND release_state = 'retained' AND retained_reason = 'user_requested'
                THEN retained_reason
              ELSE ?1
            END,
-           release_state = 'retained', auto_release_at = NULL, updated_at = datetime('now')
+           release_state = CASE WHEN ?1 = 'clear_automation' THEN 'not_requested' ELSE 'retained' END,
+           auto_release_at = NULL,
+           updated_at = datetime('now')
        WHERE id = ?2 AND ${retainableSql}`
     )
     .run(reason, resourceId)
-  if (changes > 0) {
+  if (changes > 0 && reason !== 'clear_automation') {
     // A release whose exit proof was awaiting sees this keep-open even when it rewrote the same state.
     bumpWorkerTerminalReleaseAttempt(database, resourceId)
     // A stopped worker's terminal is closed; the reference taken before stop is its only pointer to output.

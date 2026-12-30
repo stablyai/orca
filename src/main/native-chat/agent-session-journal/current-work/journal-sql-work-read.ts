@@ -32,47 +32,8 @@ import type {
 import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
+import { collectTurnAutomationProvenance } from '../chat-reads/journal-turn-automation-provenance'
 import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
-import { readAutomationRunMessage } from '../../../../shared/automations/automation-run-message'
-
-function messageTurnAutomationIds(body: AgentJournalRenderItem['body']): string[] {
-  if (body.kind !== 'message') {
-    return []
-  }
-  const ids: string[] = []
-  if (body.origin === 'automation-run') {
-    const automationId = readAutomationRunMessage(body.automationRun)?.automation.id
-    if (automationId) {
-      ids.push(automationId)
-    }
-  }
-  if (body.turnAutomationIds) {
-    for (const id of body.turnAutomationIds) {
-      if (id) {
-        ids.push(id)
-      }
-    }
-  }
-  return ids
-}
-
-function collectActiveTurnAutomationIds(
-  messages: readonly AgentJournalRenderItem[],
-  opener: AgentJournalRenderItem | null
-): string[] {
-  const ids = new Set<string>()
-  for (const message of messages) {
-    for (const id of messageTurnAutomationIds(message.body)) {
-      ids.add(id)
-    }
-  }
-  if (opener) {
-    for (const id of messageTurnAutomationIds(opener.body)) {
-      ids.add(id)
-    }
-  }
-  return [...ids]
-}
 
 /** The same finished work state serves observers and action readers. */
 export function readJournalSqlWorkState(
@@ -120,6 +81,9 @@ export function readJournalSqlWorkState(
   const activeTurnMessages = activeTurn
     ? readJournalDomainTurnMessages(context.scope, activeTurn.turnId)
     : []
+  const activeTurnAutomation = activeTurn
+    ? collectTurnAutomationProvenance(context.scope, activeTurnMessages, activeTurnOpener)
+    : { automationIds: [], keepWorkersOpenIds: [] }
   const asyncQuestionOpener = openAsyncQuestionItemId
     ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
     : undefined
@@ -138,9 +102,8 @@ export function readJournalSqlWorkState(
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
     activeTurn,
     activeTurnItemEvents: activeTurnMessages.flatMap(({ body }) => botItemMailEvents(body)),
-    activeTurnAutomationIds: activeTurn
-      ? collectActiveTurnAutomationIds(activeTurnMessages, activeTurnOpener)
-      : [],
+    activeTurnAutomationIds: activeTurnAutomation.automationIds,
+    activeTurnAutomationKeepWorkersOpenIds: activeTurnAutomation.keepWorkersOpenIds,
     activeTurnOpener,
     ...(asyncQuestionOpener !== undefined ? { asyncQuestionOpener } : {}),
     latestTurn: work.publishedLatestTurn(

@@ -128,6 +128,8 @@ export type ConnectorMessage = {
   note?: string
   /** Automations folded into this connector turn (`handledInTurn`), kept while the turn runs. */
   turnAutomationIds?: readonly string[]
+  /** Subset of `turnAutomationIds` with `keepWorkersOpen: true` when taken. */
+  turnAutomationKeepWorkersOpenIds?: readonly string[]
   memorySource?: string
   /** When it was sent and how long it waited for this machine, from a cloud that says. */
   sent?: ConnectorMessageTiming
@@ -160,6 +162,7 @@ export type ConnectorStartInput = Pick<
   | 'asker'
   | 'note'
   | 'turnAutomationIds'
+  | 'turnAutomationKeepWorkersOpenIds'
   | 'sent'
   | 'later'
   | 'reply'

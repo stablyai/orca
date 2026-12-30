@@ -1614,9 +1614,6 @@
       },
       "hostUpdateRequired": "Update Orca on this host to use extra arguments."
     },
-    "keepWorkersOpen": {
-      "hostUpdateRequired": "Update Orca on this host to keep automation workers open by default."
-    },
     "runFailures": {
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentCouldNotConfirmPromptOpenChat": "{{agent}} could not confirm this run's prompt. Open the chat before running again.",
@@ -3128,6 +3125,7 @@
       "visualImageNotAnImage": "Not an image file",
       "visualImageNotFound": "Image not found",
       "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",

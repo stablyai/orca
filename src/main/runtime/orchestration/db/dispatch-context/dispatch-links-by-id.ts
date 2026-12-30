@@ -30,6 +30,8 @@ export type DispatchCreatorLink = CreatedDispatch & {
   workerHostEnvironmentId: string | null
   /** The agent the server named for it; null for this Orca's, whose worker record names it. */
   serverAgent: string | null
+  /** Recorded on home-side remote dispatches that inherited automation keep-open. */
+  automationKeepWorkersOpen?: true
 }
 
 export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_orca_session_id, d.creator_pane_key,
@@ -41,7 +43,8 @@ export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_
   d.assignee_orca_session_id, d.assignee_pane_key, COALESCE(w.worktree_id, r.worktree_id, f.remote_worktree_id) AS worktree_id,
   COALESCE(d.completed_at, d.created_at) AS at, d.created_at, d.completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
-  NULL AS server_environment_id, f.environment_id AS worker_host_environment_id, NULL AS server_agent`
+  NULL AS server_environment_id, f.environment_id AS worker_host_environment_id, NULL AS server_agent,
+  0 AS automation_keep_workers_open`
 export const DISPATCH_LINK_JOINS = `LEFT JOIN worker_dispatches w INDEXED BY idx_worker_dispatches_dispatch_worktree ON w.dispatch_id = d.id
   LEFT JOIN worker_terminal_resources r INDEXED BY idx_worker_terminal_resources_owner_worktree ON r.owner_dispatch_id = d.id
   LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
@@ -67,7 +70,8 @@ export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
   CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at, rd.created_at,
   CASE WHEN ${REMOTE_LIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
-  rd.environment_id AS server_environment_id, NULL AS worker_host_environment_id, rd.agent AS server_agent`
+  rd.environment_id AS server_environment_id, NULL AS worker_host_environment_id, rd.agent AS server_agent,
+  rd.automation_keep_workers_open`
 export const REMOTE_DISPATCH_LINK_JOINS = `LEFT JOIN tasks t INDEXED BY idx_tasks_id_title ON t.id = rd.task_id
   LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id`
 
@@ -108,7 +112,10 @@ export function dispatchLinkRows(rows: unknown[]): DispatchCreatorLink[] {
             workerHostEnvironmentId: textOrNull(
               'worker_host_environment_id' in row ? row.worker_host_environment_id : null
             ),
-            serverAgent: textOrNull('server_agent' in row ? row.server_agent : null)
+            serverAgent: textOrNull('server_agent' in row ? row.server_agent : null),
+            ...('automation_keep_workers_open' in row && row.automation_keep_workers_open === 1
+              ? { automationKeepWorkersOpen: true as const }
+              : {})
           }
         ]
       : []

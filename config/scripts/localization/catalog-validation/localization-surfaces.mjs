@@ -108,6 +108,7 @@ export const LOCALIZATION_SURFACES = {
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
+      path.join('src', 'shared', 'automations', 'automation-runtime-capabilities.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
       path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
       path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')

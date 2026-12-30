@@ -47,6 +47,7 @@ type JournalSendParams = Pick<
   JournalSendAdmission,
   | 'steerIntoTurnItemId'
   | 'steerWithRunningTurnOptions'
+  | 'provenanceOfTurnItemId'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
 >
@@ -250,6 +251,9 @@ export async function admitStructuredAgentSessionSend(
                 continuationMode: 'failed-turn' as const
               }
             : {}),
+        ...(params.provenanceOfTurnItemId !== undefined
+          ? { provenanceOfTurnItemId: params.provenanceOfTurnItemId }
+          : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),

@@ -88,6 +88,21 @@ export async function forwardedChatLineage(
     : {}
 }
 
+/** Pure forwarding decision once the server capability and effective reservation provenance are known. */
+function resolveRemoteForwardedKeepOpen(
+  serverSupportsAutomationKeepOpen: boolean,
+  keepOpen: boolean | undefined,
+  keepOpenByAutomation: boolean
+): { automationKeepWorkersOpen?: true; keepOpen?: true } {
+  if (!keepOpenByAutomation) {
+    return {}
+  }
+  if (serverSupportsAutomationKeepOpen) {
+    return { automationKeepWorkersOpen: true }
+  }
+  return keepOpen === undefined ? { keepOpen: true } : {}
+}
+
 /** Automation keep-open provenance forwarded to the server: dedicated provenance on capable servers
  *  so helpers inherit it without conflating explicit keepOpen, else keepOpen: true for older servers. */
 export async function forwardedAutomationKeepWorkersOpen(
@@ -99,16 +114,15 @@ export async function forwardedAutomationKeepWorkersOpen(
   if (!keepOpenByAutomation) {
     return {}
   }
-  if (
+  return resolveRemoteForwardedKeepOpen(
     await serverSupports(
       runtime,
       server,
       ORCHESTRATION_AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY
-    )
-  ) {
-    return { automationKeepWorkersOpen: true }
-  }
-  return keepOpen === undefined ? { keepOpen: true } : {}
+    ),
+    keepOpen,
+    keepOpenByAutomation
+  )
 }
 
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
@@ -195,26 +209,17 @@ export async function startRemoteOwnedWorker(
     isBotChat,
     automationKeepWorkersOpen
   )
-  const keepOpenByDefault = coordinatorKeepOpenByDefault(
-    db,
-    params.worktree,
-    keepOpenCaller,
-    isBotChat,
-    {
-      keepOpen: params.keepOpen,
-      automationKeepWorkersOpen
-    }
-  )
-  const forwardedKeepOpen = await forwardedAutomationKeepWorkersOpen(
+  // Probe before reserving so nothing awaits between reserveRemotePlacement and trackRemoteStartSend,
+  // including when a same-key resend replays a reservation that originally inherited automation keep-open.
+  const serverSupportsAutomationKeepOpen = await serverSupports(
     runtime,
     server,
-    params.keepOpen,
-    keepOpenByAutomation
+    ORCHESTRATION_AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY
   )
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.parts.mail.notifyMessageArrived(handle, type)
   )
-  const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
+  const { placement, task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
     taskId,
     requestKey: forward.key,
@@ -235,6 +240,22 @@ export async function startRemoteOwnedWorker(
           createdByRunGeneration: run.consumer_generation
         }
   })
+  // Same-key resends reuse the reservation's saved automation provenance so the server sees the exact original params.
+  const effectiveKeepOpenByAutomation = placement.automation_keep_workers_open === 1
+  const keepOpenByDefault =
+    params.keepOpen === false
+      ? false
+      : params.keepOpen === true || effectiveKeepOpenByAutomation
+        ? true
+        : coordinatorKeepOpenByDefault(db, params.worktree, keepOpenCaller, isBotChat, {
+            keepOpen: params.keepOpen,
+            automationKeepWorkersOpen
+          })
+  const forwardedKeepOpen = resolveRemoteForwardedKeepOpen(
+    serverSupportsAutomationKeepOpen,
+    params.keepOpen,
+    effectiveKeepOpenByAutomation
+  )
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)

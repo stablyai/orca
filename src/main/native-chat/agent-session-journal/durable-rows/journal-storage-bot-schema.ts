@@ -231,7 +231,8 @@ export const storedAutomationRun = lazyZodSchema(() =>
     home: text,
     isFor: createStoredAsker()
       .extend({ notOwner: z.literal(true).optional() })
-      .optional()
+      .optional(),
+    keepWorkersOpen: z.literal(true).optional()
   })
 )
 

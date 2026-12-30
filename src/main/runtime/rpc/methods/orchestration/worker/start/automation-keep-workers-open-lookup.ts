@@ -21,6 +21,12 @@ export type AutomationKeepWorkersOpenLookup = {
     paneKey: string | null
     isBotChat: boolean
   }) => readonly string[]
+  /** Whether the creator chat or pane belongs to or is actively executing a `keepWorkersOpen` automation, including deleted one-shot definitions while their turn runs. */
+  keepWorkersOpenForCreator?: (creator: {
+    orcaSessionId: string | null
+    paneKey: string | null
+    isBotChat: boolean
+  }) => boolean
 }
 
 function canonicalSession(sessionId: string): string {
@@ -83,29 +89,50 @@ function safeListAutomationRuns(
   }
 }
 
-function messageAutomationIds(body: AgentJournalRenderItem['body'] | undefined): string[] {
+type ExecutingTurnAutomationProvenance = {
+  automationIds: string[]
+  keepWorkersOpenIds: Set<string>
+}
+
+function collectMessageAutomationProvenance(
+  body: AgentJournalRenderItem['body'] | undefined,
+  automationIds: Set<string>,
+  keepWorkersOpenIds: Set<string>
+): void {
   if (body?.kind !== 'message') {
-    return []
+    return
   }
-  const ids: string[] = []
   if (body.origin === 'automation-run') {
-    const automationId = readAutomationRunMessage(body.automationRun)?.automation.id
-    if (automationId) {
-      ids.push(automationId)
+    const run = readAutomationRunMessage(body.automationRun)
+    if (run?.automation.id) {
+      automationIds.add(run.automation.id)
+      if (run.keepWorkersOpen === true) {
+        keepWorkersOpenIds.add(run.automation.id)
+      }
     }
   }
   if (body.turnAutomationIds) {
     for (const id of body.turnAutomationIds) {
       if (id) {
-        ids.push(id)
+        automationIds.add(id)
       }
     }
   }
-  return ids
+  if (body.turnAutomationKeepWorkersOpenIds) {
+    for (const id of body.turnAutomationKeepWorkersOpenIds) {
+      if (id) {
+        automationIds.add(id)
+        keepWorkersOpenIds.add(id)
+      }
+    }
+  }
 }
 
 /** Reads executing-turn automation provenance from the live structured chat host; null when no host work is published for this session. */
-function executingChatTurnAutomationIds(sessionId: string, root: string): string[] | null {
+function executingChatTurnAutomationProvenance(
+  sessionId: string,
+  root: string
+): ExecutingTurnAutomationProvenance | null {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return null
@@ -115,19 +142,33 @@ function executingChatTurnAutomationIds(sessionId: string, root: string): string
   if (!work) {
     return null
   }
+  const automationIds = new Set<string>()
+  const keepWorkersOpenIds = new Set<string>()
   if (!work.working && !work.activeTurn && !work.activeTurnOpener) {
-    return []
+    return { automationIds: [], keepWorkersOpenIds }
   }
-  const ids = new Set<string>()
   for (const id of work.activeTurnAutomationIds ?? []) {
     if (id) {
-      ids.add(id)
+      automationIds.add(id)
     }
   }
-  for (const id of messageAutomationIds(work.activeTurnOpener?.body)) {
-    ids.add(id)
+  for (const id of work.activeTurnAutomationKeepWorkersOpenIds ?? []) {
+    if (id) {
+      automationIds.add(id)
+      keepWorkersOpenIds.add(id)
+    }
   }
-  return [...ids]
+  collectMessageAutomationProvenance(work.activeTurnOpener?.body, automationIds, keepWorkersOpenIds)
+  return { automationIds: [...automationIds], keepWorkersOpenIds }
+}
+
+function executingTurnHasKeepWorkersOpen(
+  executing: ExecutingTurnAutomationProvenance,
+  keepOpenById: ReadonlyMap<string, boolean>
+): boolean {
+  return executing.automationIds.some((id) =>
+    keepOpenById.has(id) ? keepOpenById.get(id) === true : executing.keepWorkersOpenIds.has(id)
+  )
 }
 
 function sessionCreatorAutomationIds(
@@ -142,9 +183,11 @@ function sessionCreatorAutomationIds(
     (root !== orcaSessionId
       ? db.botConversationActsFor.getBotConversationActsFor(orcaSessionId)?.automationId
       : undefined)
-  const executing = executingChatTurnAutomationIds(orcaSessionId, root)
+  const executing = executingChatTurnAutomationProvenance(orcaSessionId, root)
   if (executing !== null) {
-    const combined = recorded ? [recorded, ...executing] : executing
+    const combined = recorded
+      ? [recorded, ...executing.automationIds]
+      : [...executing.automationIds]
     // Shared bot chats resolve strictly from the currently executing turn, never from queued or completed runs.
     if (isBotChat || combined.length > 0) {
       return combined
@@ -170,6 +213,53 @@ function sessionCreatorAutomationIds(
     return latest ? [latest.automationId] : []
   }
   return []
+}
+
+function sessionCreatorHasKeepWorkersOpen(
+  db: OrchestrationDb,
+  keepOpenById: ReadonlyMap<string, boolean>,
+  hasAnyKeepOpen: boolean,
+  getRuns: () => readonly ReadonlyAutomationRun[],
+  orcaSessionId: string,
+  isBotChat: boolean
+): boolean {
+  const root = canonicalSession(orcaSessionId)
+  const recorded =
+    db.botConversationActsFor.getBotConversationActsFor(root)?.automationId ??
+    (root !== orcaSessionId
+      ? db.botConversationActsFor.getBotConversationActsFor(orcaSessionId)?.automationId
+      : undefined)
+  if (recorded && keepOpenById.get(recorded) === true) {
+    return true
+  }
+  const executing = executingChatTurnAutomationProvenance(orcaSessionId, root)
+  if (executing !== null) {
+    if (executingTurnHasKeepWorkersOpen(executing, keepOpenById)) {
+      return true
+    }
+    if (isBotChat || recorded || executing.automationIds.length > 0) {
+      return false
+    }
+  }
+  if (recorded || !hasAnyKeepOpen) {
+    return false
+  }
+  const chatRuns = getRuns().filter(
+    (run) => run.chatSessionId !== null && sameSessionId(run.chatSessionId, orcaSessionId)
+  )
+  if (chatRuns.length === 0) {
+    return false
+  }
+  const activeRuns = chatRuns.filter((run) => !isFinalAutomationRunStatus(run.status))
+  if (activeRuns.length > 0) {
+    const active = isBotChat ? oldestRun(activeRuns) : newestRun(activeRuns)
+    return active ? keepOpenById.get(active.automationId) === true : false
+  }
+  if (!isBotChat) {
+    const latest = newestRun(chatRuns)
+    return latest ? keepOpenById.get(latest.automationId) === true : false
+  }
+  return false
 }
 
 function paneCreatorAutomationIds(
@@ -202,12 +292,6 @@ export function createAutomationKeepWorkersOpenLookup(
       hasAnyKeepOpen = true
     }
   }
-  if (!hasAnyKeepOpen) {
-    return {
-      keepWorkersOpenForAutomation: () => false,
-      automationIdsForCreator: () => []
-    }
-  }
   let cachedRuns: readonly ReadonlyAutomationRun[] | undefined
   const getRuns = (): readonly ReadonlyAutomationRun[] => {
     cachedRuns ??= safeListAutomationRuns(automations)
@@ -222,7 +306,32 @@ export function createAutomationKeepWorkersOpenLookup(
           return ids
         }
       }
-      return paneKey ? paneCreatorAutomationIds(getRuns, paneKey) : []
+      return paneKey && hasAnyKeepOpen ? paneCreatorAutomationIds(getRuns, paneKey) : []
+    },
+    keepWorkersOpenForCreator: ({ orcaSessionId, paneKey, isBotChat }) => {
+      if (orcaSessionId) {
+        if (
+          sessionCreatorHasKeepWorkersOpen(
+            db,
+            keepOpenById,
+            hasAnyKeepOpen,
+            getRuns,
+            orcaSessionId,
+            isBotChat
+          )
+        ) {
+          return true
+        }
+        if (isBotChat) {
+          return false
+        }
+      }
+      if (!paneKey || !hasAnyKeepOpen) {
+        return false
+      }
+      return paneCreatorAutomationIds(getRuns, paneKey).some(
+        (automationId) => keepOpenById.get(automationId) === true
+      )
     }
   }
 }
@@ -233,6 +342,9 @@ export function creatorHasKeepWorkersOpenAutomation(
 ): boolean {
   if (!lookup || (!creator.orcaSessionId && !creator.paneKey)) {
     return false
+  }
+  if (lookup.keepWorkersOpenForCreator) {
+    return lookup.keepWorkersOpenForCreator(creator)
   }
   return lookup
     .automationIdsForCreator(creator)

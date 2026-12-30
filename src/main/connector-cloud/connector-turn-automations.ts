@@ -11,6 +11,8 @@ export type TurnAutomations = {
   note: string
   /** Automations matched by this turn, carried on the turn message while it executes. */
   automationIds?: readonly string[]
+  /** Subset of matched automations with `keepWorkersOpen: true` when taken, so deleted one-shot definitions keep it mid-turn. */
+  keepWorkersOpenAutomationIds?: readonly string[]
   /** Once the turn took the message: a run in each automation's history, handled in this chat. */
   record: (chat: EventInTurn['inTurn']) => Promise<void>
 }
@@ -21,7 +23,10 @@ export type TurnAutomations = {
  * rule, and hasn't run the event.
  */
 export function turnAutomations(
-  automations: readonly Pick<Automation, 'id' | 'name' | 'prompt' | 'bot' | 'on'>[],
+  automations: readonly Pick<
+    Automation,
+    'id' | 'name' | 'prompt' | 'bot' | 'on' | 'keepWorkersOpen'
+  >[],
   bots: readonly Pick<Bot, 'id'>[],
   entries: readonly ConnectorTurnAutomation[],
   deps: {
@@ -38,9 +43,13 @@ export function turnAutomations(
     return null
   }
   const named = [...new Map(taken.map(({ automation }) => [automation.id, automation])).values()]
+  const keepWorkersOpenAutomationIds = named
+    .filter((automation) => automation.keepWorkersOpen === true)
+    .map(({ id }) => id)
   return {
     note: turnAutomationsNote(named),
     automationIds: named.map(({ id }) => id),
+    ...(keepWorkersOpenAutomationIds.length ? { keepWorkersOpenAutomationIds } : {}),
     record: async (chat) => {
       for (const { automation, event } of taken) {
         await deps.run(automation.id, event, { inTurn: chat })

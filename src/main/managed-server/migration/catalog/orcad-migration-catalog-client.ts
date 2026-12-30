@@ -2,7 +2,7 @@ import { hasModernAutomationLaunchSetup } from '#shared/automations/launch/autom
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import {
   AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY,
-  AUTOMATION_KEEP_WORKERS_OPEN_UPDATE_REQUIRED_MESSAGE,
+  automationKeepWorkersOpenUpdateRequiredMessage,
   AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY
 } from '#shared/automations/automation-runtime-capabilities'
 import {
@@ -144,7 +144,7 @@ async function request(
         ) &&
         !capabilities.includes(AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY)
       ) {
-        throw new Error(AUTOMATION_KEEP_WORKERS_OPEN_UPDATE_REQUIRED_MESSAGE)
+        throw new Error(automationKeepWorkersOpenUpdateRequiredMessage())
       }
       const unsupported = findUnsupportedMigrationBlobKind(requiredBlobs, capabilities)
       if (unsupported) {

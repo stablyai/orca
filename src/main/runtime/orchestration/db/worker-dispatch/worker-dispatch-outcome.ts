@@ -321,14 +321,9 @@ export class WorkerDispatchStore extends OrchestrationStore {
         // Ignore malformed start_options and fall through to remote provenance.
       }
     }
-    const row = this.db
-      .prepare('SELECT automation_keep_workers_open FROM remote_dispatches WHERE dispatch_id = ?')
-      .get(dispatchId)
-    return Boolean(
-      row &&
-      typeof row === 'object' &&
-      'automation_keep_workers_open' in row &&
-      row.automation_keep_workers_open === 1
+    return (
+      this.orchestration.dispatchLinks.listDispatchLinksByIds([dispatchId])[0]
+        ?.automationKeepWorkersOpen === true
     )
   }
 }

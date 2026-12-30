@@ -314,11 +314,7 @@ export function createWorkerTerminalBinder(args: {
     if (args.keepOpenRetention) {
       const boundResource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
       if (boundResource?.ownership_state === 'owned') {
-        if (args.keepOpenRetention === 'clear_automation') {
-          db.terminalArchives.clearAutomationKeepOpenRetention(dispatchId)
-        } else {
-          db.terminalArchives.retainWorkerTerminalResource(dispatchId, args.keepOpenRetention)
-        }
+        db.terminalArchives.retainWorkerTerminalResource(dispatchId, args.keepOpenRetention)
       }
     }
     bound = true
