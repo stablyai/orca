@@ -80,7 +80,8 @@ export function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
   if (
     host.retired ||
     host.idleTimer ||
-    [...host.workers.values(), ...host.remote.values()].some((w) => !w.terminating)
+    host.workers.values().some((w) => !w.terminating) ||
+    host.remote.values().some((w) => !w.terminating)
   ) {
     return
   }
