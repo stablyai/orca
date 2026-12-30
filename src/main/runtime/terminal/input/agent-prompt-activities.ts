@@ -21,6 +21,8 @@ export type AgentPromptActivitiesHost = {
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
   readInputs(handle: string, ptyId: string, waitText?: string): TerminalWaitPermissionInputs
   readWaitText(handle: string, ptyId: string): string
+  /** True when the pane's only permission wait is an Antigravity OSC report over a non-dialog composer. */
+  suppressesAntigravityOscPermission?(handle: string, ptyId: string): boolean
 }
 
 /** What an agent is doing now, in the terms a prompt write compares before and after its Enter. */
@@ -49,24 +51,38 @@ export class AgentPromptActivities {
       lifecycle || explicitFloor === undefined
         ? (this.host.getPty(ptyId)?.lastAgentStatus ?? null)
         : null
+    const suppressOscPermission =
+      this.host.suppressesAntigravityOscPermission?.(handle, ptyId) === true
+    const effectiveExplicit =
+      suppressOscPermission && explicit?.status === 'permission' ? null : explicit
+    const effectiveLifecycle =
+      suppressOscPermission && lifecycle?.status === 'permission' ? null : lifecycle
+    const effectivePtyStatus =
+      suppressOscPermission && ptyStatus === 'permission' ? null : ptyStatus
     const lifecycleIsNewer =
-      lifecycle &&
-      (!explicit ||
-        lifecycle.updatedAt > explicit.updatedAt ||
-        (lifecycle.updatedAt === explicit.updatedAt && lifecycle.status === 'permission'))
+      effectiveLifecycle &&
+      (!effectiveExplicit ||
+        effectiveLifecycle.updatedAt > effectiveExplicit.updatedAt ||
+        (effectiveLifecycle.updatedAt === effectiveExplicit.updatedAt &&
+          effectiveLifecycle.status === 'permission'))
     const waitText = waitTextCache
       ? readAgentPromptWaitText(waitTextCache, outputSequence, () =>
           this.host.readWaitText(handle, ptyId)
         )
       : undefined
     const waitInputs = this.host.readInputs(handle, ptyId, waitText)
-    const status = lifecycleIsNewer ? lifecycle.status : (explicit?.status ?? ptyStatus ?? null)
+    const status = lifecycleIsNewer
+      ? effectiveLifecycle.status
+      : (effectiveExplicit?.status ?? effectivePtyStatus ?? null)
     const screenPermission =
-      resolveAuthoritativeWaitPermission(waitInputs.terminal, explicit, waitInputs.lifecycle) !==
-      null
+      resolveAuthoritativeWaitPermission(
+        waitInputs.terminal,
+        effectiveExplicit,
+        waitInputs.lifecycle
+      ) !== null
     const permissionSource =
       status === 'permission'
-        ? lifecycleIsNewer || !explicit
+        ? lifecycleIsNewer || !effectiveExplicit
           ? 'title'
           : 'hook'
         : screenPermission
@@ -78,8 +94,10 @@ export class AgentPromptActivities {
       workingSequence: nativeLifecycle?.workingSequence ?? 0,
       // A prompt starts the main agent's turn; child work can hold the row working across it.
       explicitWorkingStartedAt:
-        explicit?.status === 'working' ? explicit.mainAgentWorkingStartedAt : null,
-      explicitRestedAt: explicit?.mainAgentRestedAt ?? null,
+        effectiveExplicit?.status === 'working'
+          ? effectiveExplicit.mainAgentWorkingStartedAt
+          : null,
+      explicitRestedAt: effectiveExplicit?.mainAgentRestedAt ?? null,
       outputSequence,
       permissionSource,
       status: screenPermission ? 'permission' : status

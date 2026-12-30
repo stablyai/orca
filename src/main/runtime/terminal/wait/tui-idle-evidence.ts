@@ -144,6 +144,8 @@ export type TuiIdleEvaluationInput = {
   readAgentRuleVerdict: () => AgentStateVerdict | null
   /** Whether an overlay on the agent's screen refuses input; null with no rule or no screen. */
   readScreenInputVeto: () => boolean | null
+  /** Antigravity only: whether the trusted screen matches an idle-composer rule with no interactive dialog. */
+  readAntigravityIdleComposer?: () => boolean
   /** Whether a caught-up cursor shows a typed draft in the composer, holding ready verdicts. */
   readComposerHoldsDraft?: () => boolean
   /** Reused-pane waits only: Claude's or Antigravity's caught-up empty composer, painted by the running command. */
@@ -224,8 +226,33 @@ export function evaluateTuiIdle(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   return ready && input.readComposerHoldsDraft?.() === true ? PENDING_CLOSED : verdict
 }
 
+function antigravityIdleComposerReader(
+  input: Pick<TuiIdleEvaluationInput, 'agent' | 'readAntigravityIdleComposer'>
+): (() => boolean) | undefined {
+  if (input.agent !== 'antigravity' || !input.readAntigravityIdleComposer) {
+    return undefined
+  }
+  const read = input.readAntigravityIdleComposer
+  let cached: boolean | undefined
+  return () => (cached ??= read())
+}
+
+function isAntigravityNonModalFirstPartyWait(
+  input: Pick<TuiIdleEvaluationInput, 'agent' | 'firstPartyStatus'>,
+  isAntigravityIdleComposer: (() => boolean) | undefined
+): boolean {
+  return (
+    input.agent === 'antigravity' &&
+    input.firstPartyStatus?.state === 'waiting' &&
+    isAntigravityIdleComposer?.() === true
+  )
+}
+
 function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
-  const hookVerdict = input.readHookTurn ? evaluateHookTurn(input.agent, input.readHookTurn) : null
+  const isAntigravityIdleComposer = antigravityIdleComposerReader(input)
+  const hookVerdict = input.readHookTurn
+    ? evaluateHookTurn(input.agent, input.readHookTurn, isAntigravityIdleComposer)
+    : null
   if (hookVerdict) {
     return hookVerdict
   }
@@ -296,7 +323,10 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
     const quiet = hasQuietOutput(input.record, input.quiescenceMs)
     return input.agent === 'kimi' && input.launchReadiness && !quiet ? PENDING_CLOSED : READY_STRONG
   }
-  if (hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) {
+  if (
+    hasFreshWorkingFirstPartyStatus(input.firstPartyStatus) &&
+    !isAntigravityNonModalFirstPartyWait(input, isAntigravityIdleComposer)
+  ) {
     // Why blocked/waiting stays pending: the agent says it is waiting on the user, which is
     // when a dialog is on screen, so the screen read must still run.
     return input.firstPartyStatus?.state === 'working' ? WORKING : PENDING_CLOSED

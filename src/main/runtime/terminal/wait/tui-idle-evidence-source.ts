@@ -30,7 +30,7 @@ import {
   readsTrustedScreen,
   type AgentStateVerdict
 } from '../../agent-state-rules/agent-state-rules-engine'
-import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
+import { isAntigravityIdleComposerTrustedScreen, type TuiIdleHookTurn } from './tui-idle-hook-lane'
 import {
   hasTerminalAgentPainted,
   hasTerminalCommandPainted,
@@ -300,6 +300,10 @@ export function ptyTuiIdleEvidence(
       isQuietReadyScreenBody(askText, agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, askText),
     readScreenInputVeto: screenInputVetoReader(agent, readRuled, readCaughtUp),
+    readAntigravityIdleComposer:
+      agent === 'antigravity'
+        ? () => isAntigravityIdleComposerTrustedScreen(readScreen())
+        : undefined,
     readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
       acceptsMidTurnInput && agent === 'claude'

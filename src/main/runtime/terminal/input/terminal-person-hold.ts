@@ -6,6 +6,7 @@ import {
   getDisplayPromptLifecycle,
   mapExplicitAgentStateToRuntimeTerminalStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { isAntigravityOscWaitClearedByScreen } from '../wait/antigravity-mail-screen-guard'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import { isCodexInputElsewhere } from '../wait/codex-input-focus'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
@@ -68,28 +69,42 @@ export async function readTerminalPersonHold(
   const agent = agents.getPaneAgentForTuiIdle(ptyId)
   const readHook = () =>
     agents.getFreshExplicitAgentStatusForPty(handle, ptyId, { ignoreStaleness: true })
+  const pty = records.ptysById.get(ptyId)
   // Why a provider's screen only then: each read is a round trip, and only the menu check, which fetches its own, needs it too.
   if (
     !screens.prefersProviderSnapshot(ptyId) ||
-    (agent === 'claude' && readHook()?.status === 'permission')
+    (agent === 'claude' && readHook()?.status === 'permission') ||
+    (agent === 'antigravity' &&
+      (readHook()?.status === 'permission' || pty?.lastExplicitAgentStatus?.state === 'waiting'))
   ) {
     await screens.trustedScreens.catchUp(ptyId)
   }
   // Read before the checks below: a permission request can arrive while it fetches the screen.
   const menuOpen = await inputHolds.readMenuOpen(ptyId)
   const hook = readHook()
+  const antigravityOscCleared =
+    agent === 'antigravity' &&
+    isAntigravityOscWaitClearedByScreen({
+      pty,
+      hookJoin: agents.ptyHookRows.read(ptyId, handle),
+      respawnedAt: lifecycles.explicitStatusFloor(ptyId),
+      screenLines: screens.trustedScreens.read(ptyId)?.lines,
+      ignoreStaleness: true
+    })
   const unanswered =
     agent === 'claude'
       ? hook?.status === 'permission' && !isClaudeQuestionGone(screens, ptyId)
-      : isAgentQuestionUnanswered({
-          agent,
-          hook,
-          pty: records.ptysById.get(ptyId),
-          title: getDisplayPromptLifecycle(
-            lifecycles.get(ptyId),
-            records.terminalTitles.displayClear(ptyId)
-          )
-        })
+      : antigravityOscCleared
+        ? false
+        : isAgentQuestionUnanswered({
+            agent,
+            hook,
+            pty,
+            title: getDisplayPromptLifecycle(
+              lifecycles.get(ptyId),
+              records.terminalTitles.displayClear(ptyId)
+            )
+          })
   if (
     unanswered ||
     inputHolds.isAwaitingUserInput(ptyId) ||

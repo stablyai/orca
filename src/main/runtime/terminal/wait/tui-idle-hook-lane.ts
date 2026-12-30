@@ -3,7 +3,10 @@ import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/termin
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { tuiAgentArgsBypassPermissions } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { hookAuthority } from '../../agent-state-rules/agent-state-rules-engine'
+import {
+  evaluateAgentStateRules,
+  hookAuthority
+} from '../../agent-state-rules/agent-state-rules-engine'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { terminalHostConnectionMatches } from '../../orchestration/workers/transcripts/worker-provider-session'
 import {
@@ -12,6 +15,13 @@ import {
 } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import { tailLineAt, type TerminalTailLineSource } from '../output/tail/terminal-tail-state'
 import { isLeadDoneUnderMonitoring } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
+import {
+  hasAntigravityAnnouncementBanner,
+  hasAntigravityComposerBox,
+  hasAntigravityFeedbackSurvey,
+  hasAntigravityWorkingComposerBox
+} from './antigravity-readiness-screen'
 
 /** The main agent's hook turn plus permission-arbiter blocked verdict, with a generic prompt for hook waits lacking recognized text. */
 export type TuiIdleHookTurn = {
@@ -23,6 +33,8 @@ export type TuiIdleHookTurn = {
   backgroundHold?: true
   /** When a fresh `done`'s turn has had time to paint its last frame. */
   finalFrameAt?: number
+  /** Antigravity OSC 7501 blocked:permission/question with no open feedback hook; non-modal over an idle composer. */
+  antigravityOscTurnWait?: true
 }
 
 // Why: Codex runs its Stop hook before it paints the turn's last frame, which can be its plan menu.
@@ -113,14 +125,70 @@ function selectCurrentHookRow(
   return row
 }
 
-/** Hook-only check (no tail-text scan) for an open permission/interactive-prompt wait on this incarnation. */
-export function hasFreshHookPermissionState(read: HookTurnRowRead): boolean {
-  const row = selectCurrentHookRow(read)
+/** True when a trusted Antigravity screen matches an idle-composer rule and shows no interactive dialog. */
+export function isAntigravityIdleComposerTrustedScreen(
+  lines: readonly string[] | null | undefined
+): boolean {
+  if (!lines || hasAntigravityInteractiveDialog(lines)) {
+    return false
+  }
+  const verdict = evaluateAgentStateRules('antigravity', { readScreenLines: () => lines })
+  return verdict !== null && verdict.state === 'idle' && verdict.strength === 'strong'
+}
+
+/** True when a trusted Antigravity screen shows an idle or post-paste composer box with no dialog, banner, survey, or active turn. */
+export function isAntigravityComposerAcceptingInputScreen(
+  lines: readonly string[] | null | undefined
+): boolean {
+  if (isAntigravityIdleComposerTrustedScreen(lines)) {
+    return true
+  }
   return (
-    row !== null &&
-    !isAutoApprovedAntigravityPermissionRow(read.agent, row, read.launchArgs) &&
-    hookLeadTurnState(row) === 'permission'
+    !!lines &&
+    !hasAntigravityInteractiveDialog(lines) &&
+    !hasAntigravityFeedbackSurvey(lines) &&
+    !hasAntigravityAnnouncementBanner(lines) &&
+    !hasAntigravityWorkingComposerBox(lines) &&
+    hasAntigravityComposerBox(lines)
   )
+}
+
+/** True for an Antigravity OSC 7501 blocked:permission/question row with no open ask_question/ask_permission hook. */
+function isAntigravityOscTurnWaitRow(
+  row: Pick<
+    AgentStatusIpcPayload,
+    'agentType' | 'state' | 'observation' | 'toolName' | 'programStatus' | 'mainAgent'
+  >
+): boolean {
+  return (
+    row.agentType === 'antigravity' &&
+    row.state === 'waiting' &&
+    row.observation?.origin === 'osc' &&
+    row.toolName !== 'ask_question' &&
+    row.toolName !== 'ask_permission' &&
+    (row.mainAgent === undefined || row.mainAgent.state === 'waiting') &&
+    (row.programStatus === undefined ||
+      (row.programStatus.state === 'blocked' &&
+        (row.programStatus.kind === 'permission' || row.programStatus.kind === 'question')))
+  )
+}
+
+type AntigravityHookPermissionState = 'none' | 'osc-turn-wait' | 'hook'
+
+/** Classifies the pane's current Antigravity permission wait: absent, OSC turn-wait only, or hook/other block. */
+export function classifyAntigravityHookPermissionState(
+  read: HookTurnRowRead,
+  options: { ignoreStaleness?: boolean } = {}
+): AntigravityHookPermissionState {
+  const row = selectCurrentHookRow(read, options)
+  if (
+    row === null ||
+    isAutoApprovedAntigravityPermissionRow(read.agent, row, read.launchArgs) ||
+    hookLeadTurnState(row) !== 'permission'
+  ) {
+    return 'none'
+  }
+  return isAntigravityOscTurnWaitRow(row) ? 'osc-turn-wait' : 'hook'
 }
 
 /** Read the freshest pane/handle-joined hook row for this agent and process; unjoinable, stale or foreign rows leave other lanes to decide. */
@@ -161,11 +229,13 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     read.agent === 'claude' &&
     isLeadDoneUnderMonitoring(row) &&
     (row.evidenceObservedAt ?? row.receivedAt) >= (read.lastInputAt ?? -1)
+  const antigravityOscTurnWait = read.agent === 'antigravity' && isAntigravityOscTurnWaitRow(row)
   return {
     state,
     ...(taskWakeupPending ? { taskWakeupPending: true as const } : {}),
     ...(backgroundHold ? { backgroundHold: true as const } : {}),
     ...(finalFramePending ? { finalFrameAt } : {}),
+    ...(antigravityOscTurnWait ? { antigravityOscTurnWait: true as const } : {}),
     readBlockedReason: () =>
       read.resolveBlockedText(state, row) ??
       (state === 'permission' && !predatesInput ? 'agent-interactive-prompt' : null)
@@ -198,7 +268,8 @@ export type TuiIdleHookVerdict =
 /** Authoritative hooks work headless without window-ready titles (#16095). Arbitrate lingering denied-dialog text against the fresh turn; absent rows leave other tiers. */
 export function evaluateHookTurn(
   agent: TuiAgent | null | undefined,
-  readHookTurn: () => TuiIdleHookTurn | null
+  readHookTurn: () => TuiIdleHookTurn | null,
+  isAntigravityIdleComposer?: () => boolean
 ): TuiIdleHookVerdict | null {
   // A ready composer can still owe a task wake-up; only that owner-produced fact vetoes Claude rest.
   if (agent === 'claude') {
@@ -226,6 +297,15 @@ export function evaluateHookTurn(
     authority === 'turn-end' &&
     turn?.state !== 'done' &&
     !(preserveTurnEndPermission && turn?.state === 'permission')
+  ) {
+    return null
+  }
+  // agy's artifact review emits OSC 7501 blocked:permission while its composer still accepts a typed reply.
+  if (
+    agent === 'antigravity' &&
+    turn?.state === 'permission' &&
+    turn.antigravityOscTurnWait &&
+    isAntigravityIdleComposer?.() === true
   ) {
     return null
   }

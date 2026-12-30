@@ -1,5 +1,6 @@
 import type { ReadTerminalWaitPermissionInputs } from '../wait/terminal-wait-permission-inputs'
 import type { TerminalInputHolds } from '../wait/terminal-input-holds'
+import { isAntigravityOscWaitClearedByScreen } from '../wait/antigravity-mail-screen-guard'
 import { AgentPromptActivities } from './agent-prompt-activities'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
@@ -39,7 +40,17 @@ export function createAgentPromptControls(
       getFreshStatus: (handle, ptyId) => agents.getFreshExplicitAgentStatusForPty(handle, ptyId),
       getTitleDisplayClear: (ptyId) => records.terminalTitles.displayClear(ptyId),
       readInputs,
-      readWaitText: (handle, ptyId) => agents.getTerminalAgentStatusSnapshot(handle, ptyId).waitText
+      readWaitText: (handle, ptyId) =>
+        agents.getTerminalAgentStatusSnapshot(handle, ptyId).waitText,
+      suppressesAntigravityOscPermission: (handle, ptyId) =>
+        agents.getPaneAgentForTuiIdle(ptyId) === 'antigravity' &&
+        isAntigravityOscWaitClearedByScreen({
+          pty: getPty(ptyId),
+          hookJoin: agents.ptyHookRows.read(ptyId, handle),
+          respawnedAt: lifecycles.explicitStatusFloor(ptyId),
+          screenLines: screens.trustedScreens.read(ptyId)?.lines,
+          allowOccupiedComposer: true
+        })
     },
     lifecycles
   )
