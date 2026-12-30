@@ -62,13 +62,8 @@ function failedMove(run: ChatMoveRun | undefined, agent: string, t: Translate) {
     }),
     action: {
       label: t('components.native-chat.move.tryAgain', 'Try again'),
-      onClick: () =>
-        void runChatMove({
-          ...params,
-          action: 'start',
-          // Seen once, going on is the person's own decision.
-          ...(reason === 'commands' ? { confirmCommands: true } : {})
-        })
+      // A warned command's turn has stopped, so this move passes; the host warns again of a new one.
+      onClick: () => void runChatMove({ ...params, action: 'start' })
     },
     onDismiss: () => clearChatMoveRun(params.sessionId)
   }
@@ -199,6 +194,16 @@ function sayMoved(
   )
 }
 
+/** Where its host says a chat went or came from. */
+export function useNativeChatMoveNote(sessionId: string, target: RuntimeClientTarget) {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const read = () => {
+    const note = feed.getNamingSnapshot().get(sessionId)
+    return note?.movedTo || note?.movedFrom ? note : undefined
+  }
+  return useSyncExternalStore(subscribe, read, read)
+}
+
 /** For a chat that went to another computer: takes the person there, or says why it can't. The chat
  *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
 export function useNativeChatMovedPlace(
@@ -209,19 +214,15 @@ export function useNativeChatMovedPlace(
     isVisible,
     agentLabel
   }: Omit<NativeChatStructuredViewProps, 'mode'> & { agentLabel: string },
-  worktreeId: string | null
+  worktreeId: string | null,
+  note: ReturnType<typeof useNativeChatMoveNote>
 ): {
   notices: NativeChatComposerNotice[]
   /** Absent while the chat is still this one's: after a failed move it goes on as before. */
   sendBlockedReason?: string
 } | null {
   const t = useTranslate()
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  const read = () => {
-    const note = feed.getNamingSnapshot().get(sessionId)
-    return note?.movedTo || note?.movedFrom ? note : undefined
-  }
-  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
+  const { movedTo, movedFrom } = note ?? {}
   useEffect(() => {
     if (isVisible && movedFrom && worktreeId) {
       const executionHostId = executionHostIdForStructuredTarget(target)
@@ -260,6 +261,13 @@ export function useNativeChatMovedPlace(
   const shown = isVisible && state !== undefined
   // Opening it again asks again.
   useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
+  const over = run?.result?.state === 'moved' || run?.result?.state === 'released'
+  // Until the chat's own state says so too, the answer keeps it from being asked again.
+  useEffect(() => {
+    if (over && state !== 'locked') {
+      clearChatMoveRun(sessionId)
+    }
+  }, [over, sessionId, state])
   useEffect(() => {
     if (!copying && shown && state === 'locked' && !run && reachable) {
       void ask('resolve')
