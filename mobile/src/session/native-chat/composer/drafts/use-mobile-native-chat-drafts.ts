@@ -74,6 +74,7 @@ export function useMobileNativeChatDrafts(args: {
   appendComposerText: (text: string) => boolean
   getComposerEditGeneration: () => number
   pending: MobileNativeChatPendingMessage[]
+  landedEchoes?: ReadonlyMap<string, string>
   imagePreviewsByMessageId: Record<string, string[]>
   captureSendOrigin: (text: string, sentAt?: number) => MobileNativeChatSendOrigin | null
   // Retain parked TUI text for sizing pre-clear: one Ctrl+U removes only one logical line.
@@ -273,10 +274,20 @@ export function useMobileNativeChatDrafts(args: {
     () => (hasPending ? normalizeImageTranscriptMessages(messages) : messages),
     [hasPending, messages]
   )
-  const { visiblePending, matches } = useMemo(
-    () => matchMobileNativeChatPending(echoRows, pending),
-    [echoRows, pending]
-  )
+  const { visiblePending, matches, landedEchoes, previews } = useMemo(() => {
+    const result = matchMobileNativeChatPending(echoRows, pending)
+    const previews =
+      pendingKey && transcriptSettled && hasPending
+        ? findLandedImagePreviewEchoes({ messages, echoRows, pending, matches: result.matches })
+        : []
+    // An image can arrive before its preview leaves the pending list. Link the rows
+    // without giving two simultaneously visible messages the same React key.
+    for (const { pendingId, messageId } of previews) {
+      result.landedEchoes ??= new Map()
+      result.landedEchoes.set(pendingId, messageId)
+    }
+    return { ...result, previews }
+  }, [echoRows, hasPending, messages, pending, pendingKey, transcriptSettled])
   useEffect(() => {
     // Hydrating rows may belong to another tab. Bind previews and prune their echoes on the same read.
     if (!pendingKey || pendingCounterRef.current === 0 || !transcriptSettled) {
@@ -289,7 +300,6 @@ export function useMobileNativeChatDrafts(args: {
       return
     }
     rememberMobileSkillEchoes(settled.current, pending, matches)
-    const previews = findLandedImagePreviewEchoes({ messages, echoRows, pending, matches })
     const landedImagePendingIds = new Set(previews.map((preview) => preview.pendingId))
     if (previews.length > 0) {
       setImagePreviewsBySession((previous) =>
@@ -299,7 +309,7 @@ export function useMobileNativeChatDrafts(args: {
     setPendingBySession((previous) =>
       retireLandedMobileNativeChatPending(echoRows, previous, pendingKey, landedImagePendingIds)
     )
-  }, [echoRows, matches, messages, pending, pendingKey, transcriptSettled])
+  }, [echoRows, matches, messages, pending, pendingKey, previews, transcriptSettled])
 
   return {
     draftKey,
@@ -307,6 +317,7 @@ export function useMobileNativeChatDrafts(args: {
     appendComposerText,
     getComposerEditGeneration,
     pending: visiblePending,
+    landedEchoes,
     imagePreviewsByMessageId: pendingKey
       ? (imagePreviewsBySession[pendingKey] ?? NO_IMAGE_PREVIEWS)
       : NO_IMAGE_PREVIEWS,

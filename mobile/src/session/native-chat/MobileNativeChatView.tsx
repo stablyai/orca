@@ -30,6 +30,7 @@ import { mobileNativeChatEmptyState } from './transcript/projection/mobile-nativ
 import { useMobileNativeChatTransientData } from './transcript/projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatRowKeys } from './transcript/projection/mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './transcript/viewport/mobile-native-chat-pinch-zoom'
+import { useKeepPlaceOnSend } from './preferences/keep-place-on-send'
 import { useNativeChatTextSettings } from './preferences/native-chat-text-settings'
 import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
@@ -102,6 +103,7 @@ export function MobileNativeChatView({
   getSendCompletionGeneration,
   getComposerEditGeneration,
   pending,
+  landedEchoes,
   imagePreviewsByMessageId,
   draftKey,
   composerScopeKey,
@@ -170,9 +172,11 @@ export function MobileNativeChatView({
     { folded, streaming, pending, imagePreviewsByMessageId },
     sendSurfaceId
   )
+  const keepPlaceOnSend = useKeepPlaceOnSend()
   const tail = useMobileNativeChatTailFollow({
     hasItems: data.length > 0,
     scopeKey: sendSurfaceId,
+    keepPlaceOnSend,
     turnLive: agentWorking === true
   })
   const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
@@ -282,7 +286,13 @@ export function MobileNativeChatView({
   })
 
   const workerReceipts = useMobileWorkerApprovalReceiptPlacement(turns, workerApprovals?.receipts)
-  const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, turns.presentation)
+  const rowKeys = useMobileNativeChatRowKeys(
+    folded,
+    messages,
+    sendSurfaceId,
+    turns.presentation,
+    keepPlaceOnSend ? landedEchoes : undefined
+  )
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const renderItem = useMobileNativeChatRowRenderer({

@@ -24,6 +24,7 @@ export function useMobileNativeChatPageListHandle<
     scroller: () => S | null
     write: (s: S, to: number) => void
     sendPin: MobileNativeChatSendPin<S>
+    onEndDistance: (fromEnd: number, byReader: boolean) => void
     latest: RefObject<MobileNativeChatCommittedWindow>
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
     touching: RefObject<boolean>
@@ -35,8 +36,20 @@ export function useMobileNativeChatPageListHandle<
     cancelTopTrip: () => void
   }
 ): void {
-  const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold, redraw } = args
-  const { cancelTopTrip, notePlace } = args
+  const {
+    scroller,
+    write,
+    sendPin,
+    notePlace,
+    onEndDistance,
+    latest,
+    setDrawn,
+    touching,
+    isFollowing,
+    unhold,
+    redraw,
+    cancelTopTrip
+  } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
@@ -61,7 +74,17 @@ export function useMobileNativeChatPageListHandle<
       scrollToEnd: () => toEnd(false),
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
-      forgetSentRow: () => sendPin.forget(),
+      forgetSentRow: () => sendPin.forget('failed'),
+      keepPlaceOnSend: () => {
+        sendPin.forget('keep-place')
+        if (sendPin.interrupt()) {
+          const s = scroller()
+          if (s) {
+            onEndDistance(Math.max(0, -s.scrollTop), false)
+            notePlace(s)
+          }
+        }
+      },
       sentRowAnswered: (messageId) => {
         // If its row already left, there may be no other change to lay out.
         if (
@@ -93,6 +116,7 @@ export function useMobileNativeChatPageListHandle<
     isFollowing,
     latest,
     notePlace,
+    onEndDistance,
     redraw,
     scroller,
     sendPin,
