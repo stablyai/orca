@@ -293,7 +293,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
     reason === 'usage-limit' &&
     continuation !== undefined &&
     hostUsageLimitContinueTag(next) === usageLimitContinueTag(continuation)
-  if (canReuseLimitAgent(deps, child, limitContinue, switchedSpentAccount)) {
+  if (
+    canReuseLimitAgent(deps, child, limitContinue, switchedSpentAccount) &&
+    !(await launchedWithOtherTools(child, deps.launchToolsChanged))
+  ) {
     return 'current'
   }
   const unchanged = unchangedStructuredAgentSessionChild(session, child)

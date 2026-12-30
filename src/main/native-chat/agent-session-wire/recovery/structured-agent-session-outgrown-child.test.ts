@@ -67,6 +67,7 @@ async function retire(
   session: Session,
   race: {
     scheduled?: boolean
+    toolsChanged?: boolean
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
     nonAgentChildWorkOpensBeforeStop?: boolean
@@ -121,6 +122,7 @@ async function retire(
   } as unknown as Parameters<typeof retainedStructuredAgentSessionWork>[0]
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
     provider: 'antigravity',
+    launchToolsChanged: async () => race.toolsChanged === true,
     work: {
       ...(race.scheduled
         ? retainedStructuredAgentSessionWork(source, 's1')
@@ -243,6 +245,7 @@ it('keeps the current Antigravity login for its reset continue but replaces a sw
   const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'a' })
   expect(await retire(healthy.session, { ...scheduled, next: person })).toBe(true)
   expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(false)
+  expect(await retire(session, { next, launchAccountKey: 'a', toolsChanged: true })).toBe(true)
   expect(await retire(session, { next, launchAccountKey: 'b' })).toBe(true)
   expect(await retire(session, { next, launchAccountKey: 'a', launchAuthSwitched: true })).toBe(
     true

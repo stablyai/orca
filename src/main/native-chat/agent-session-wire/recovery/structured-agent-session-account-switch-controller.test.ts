@@ -122,12 +122,12 @@ it.each([
     }
     await sweep.apply()
   }
+  const waiting = waits()
   if (scheduled) {
     await run()
     expect(moved).toEqual([])
     scheduled = false
   }
-  const waiting = waits()
   await run()
   if (scenario === 'successive') {
     expect(released).toEqual([])

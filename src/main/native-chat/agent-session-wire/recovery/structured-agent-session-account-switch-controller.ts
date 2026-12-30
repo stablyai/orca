@@ -98,10 +98,8 @@ export function createAccountSwitchController(
       | undefined
     const check = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
-      return (
+      const current =
         record !== undefined &&
-        (record.provider !== 'antigravity' ||
-          !context.deps.adapter?.usageLimitWork?.(id)?.schedule) &&
         active() &&
         !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
@@ -136,7 +134,11 @@ export function createAccountSwitchController(
           live.sleptAt === undefined
         ) &&
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
-      )
+      return current === true &&
+        record.provider === 'antigravity' &&
+        context.deps.adapter?.usageLimitWork?.(id)?.schedule
+        ? 'defer'
+        : current
     }
     const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
@@ -149,7 +151,7 @@ export function createAccountSwitchController(
           verdicts.cancelling,
           after
         )
-        if (entry?.record && isCurrent(entry)) {
+        if (entry?.record && check(entry) !== false) {
           const list = cuts.get(entry.record.provider) ?? []
           // The old agent may be gone by the time the continuation starts.
           if (entry.record.provider === 'antigravity') {
