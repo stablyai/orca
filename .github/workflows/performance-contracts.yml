@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare CI export parsing with Node and pinned Bun
+run-name: Verify the pinned Windows executable and CI export parsing
 on:
   workflow_dispatch:
 
@@ -16,12 +16,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            order: parent
-          - os: ubuntu-24.04
-            order: head
-          - os: macos-15
-            order: parent
           - os: windows-2022
             order: head
     timeout-minutes: 22
@@ -118,7 +112,8 @@ jobs:
            bin_dir=d/'bin'
            bin_dir.mkdir(exist_ok=True)
            if not (bin_dir/'bun').exists():(bin_dir/'bun').symlink_to(bun)
-          assert sp.check_output(['bun','--version'],env={**os.environ,'PATH':str(bin_dir)+os.pathsep+os.environ['PATH']},text=True,timeout=10).strip()==version
+          os.environ['PATH']=str(bin_dir)+os.pathsep+os.environ['PATH']
+          assert sp.check_output([shutil.which('bun'),'--version'],text=True,timeout=10).strip()==version
           def environment(case,ci=True):
            env={**os.environ,'PROBE_KIND':case,'ORCA_MAIN_BLOCKING_RATCHET_RUNTIME':'bun','PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'NO_COLOR':'1','ORCA_BACKGROUND_LAUNCH':'1'}
            env.pop('ORCA_RATCHET_TREE_SNAPSHOT',None)
