@@ -15,7 +15,7 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import {
   MAX_AVATAR_DESCRIPTION_CHARS,
   type AvatarImageAgent
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
+} from '#shared/avatar-generation/avatar-generation-contract'
 import {
   AvatarGenerateAgentMenu,
   FieldNoteLine,
