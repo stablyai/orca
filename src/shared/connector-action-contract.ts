@@ -93,6 +93,8 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       before: z.string().min(1).max(2048).optional(),
       text: z.string().min(1).max(40_000).optional(),
       join: z.literal(true).optional(),
+      // post (Feishu / Lark): notify the whole group, with a tag Orca puts in front of the text.
+      everyone: z.literal(true).optional(),
       // Minted once by the CLI, so the host's retries post at most once.
       postId: z.string().min(1).max(128).optional(),
       // post: when to post it (epoch seconds); sent only to a cloud listing `post.schedule`.
