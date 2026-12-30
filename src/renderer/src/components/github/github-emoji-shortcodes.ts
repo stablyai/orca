@@ -1,30 +1,18 @@
 import type { Element, Root } from 'hast'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import emojiNameData from './github-emoji-names.json'
+import { EMOJI_SHORTCODE_SOURCE, getGitHubEmojiNames } from '#shared/markdown/chat-emoji-shortcodes'
 
-const SHORTCODE = /:([a-z0-9_+-]+)(?=:)/g
+const SHORTCODE = new RegExp(EMOJI_SHORTCODE_SOURCE, 'g')
 // GitHub draws a text's emoji only if its first `:word:`, known or not, starts it or follows a space.
 const FIRST_SHORTCODE = /:[A-Za-z0-9_+-]+:/
 const SPACE_OR_NEWLINE = /[ \n]/
-
-let emojiNames: ReadonlyMap<string, string> | undefined
-
-function readEmojiNames(): ReadonlyMap<string, string> {
-  const names = new Map<string, string>()
-  for (const [emoji, list] of Object.entries(emojiNameData)) {
-    for (const name of list.split(' ')) {
-      names.set(name, emoji)
-    }
-  }
-  return names
-}
 
 function replaceShortcodes(value: string): string {
   const first = FIRST_SHORTCODE.exec(value)
   if (!first || (first.index > 0 && !SPACE_OR_NEWLINE.test(value[first.index - 1]))) {
     return value
   }
-  emojiNames ??= readEmojiNames()
+  const emojiNames = getGitHubEmojiNames()
   let out = ''
   let cursor = 0
   for (const match of value.matchAll(SHORTCODE)) {

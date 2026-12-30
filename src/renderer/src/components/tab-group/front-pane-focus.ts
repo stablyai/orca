@@ -45,10 +45,13 @@ export function focusFrontPane(worktreeId: string, opener?: HTMLElement | null):
   if (pageId) {
     requestBrowserFocus({ pageId, target: 'webview' })
   } else {
-    document
-      .querySelector<HTMLElement>(
-        `[${EDITOR_PARK_SCOPE_ATTR}="${CSS.escape(tab.id)}"] ${EDITOR_SURFACE}`
+    const scope = `[${EDITOR_PARK_SCOPE_ATTR}="${CSS.escape(tab.id)}"]`
+    // A notebook cell being edited takes precedence over its scroll container.
+    const surface =
+      document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??
+      document.querySelector<HTMLElement>(
+        `${scope} :is([data-csv-owner], [data-pdf-viewport], [data-ipynb-viewport])`
       )
-      ?.focus({ preventScroll: true })
+    surface?.focus({ preventScroll: true })
   }
 }

@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
-import { toHostFsPath } from './git-checkpoint-path-containment'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { toHostFsPath } from './git/git-checkpoint-path-containment'
 import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
-} from './git-checkpoint-repo-probe'
-import { readWslRepositoryPaths } from './git-checkpoint-wsl-paths'
+} from './git/git-checkpoint-repo-probe'
+import { readWslRepositoryPaths } from './git/git-checkpoint-wsl-paths'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
 
 type CheckpointWorkspace = Pick<RewindCheckpointRow, 'cwd' | 'wslDistro' | 'gitCommonDir'>
