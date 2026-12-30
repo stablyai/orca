@@ -23678,6 +23678,8 @@
         "modelNotSelected": "{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.",
         "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
         "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
+        "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
+        "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
         "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
         "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
         "selectedModel": "the selected model",
@@ -26113,7 +26115,8 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
-      }
+      },
+      "loadingLatestMessages": "Loading latest messages…"
     },
     "tab": {
       "bar": {
@@ -37365,6 +37368,14 @@
     "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
     "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
+    "branchNoLongerAvailable": "This branch is no longer available. Refresh the branch list and choose another branch.",
+    "branchRemotesUnreadable": "Orca couldn't read this repository's remotes. Check its remote settings in a terminal, then try again.",
+    "branchRemoteNotConfigured": "This remote is no longer configured. Fetch from a configured remote, then try again.",
+    "branchAlreadyExists": "A local branch named {{branch}} already exists. Switch to that branch instead.",
+    "branchCheckedOutElsewhere": "Checked out in {{path}}. Open that workspace or switch its branch in a terminal, then try again.",
+    "branchTrackingNotFetched": "Orca couldn't set up tracking for {{branch}} because this remote branch isn't included in the remote's fetch settings. Update that remote's fetch settings, fetch the branch, then try again.",
+    "branchTrackingBusy": "Orca couldn't set up tracking because another Git action is updating this repository. Wait for it to finish, then try again.",
+    "branchSwitchFailed": "Orca couldn't switch branches. Check this repository in a terminal, then try again.",
     "workspacePortInvalidTarget": "Invalid process or port.",
     "workspacePortCannotStopSelf": "Orca cannot stop its own process.",
     "workspacePortOwnershipTimeout": "Port ownership verification timed out. Rescan and try again.",
