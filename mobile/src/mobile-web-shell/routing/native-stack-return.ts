@@ -1,4 +1,3 @@
-import { STANDALONE_SESSION_PARAM } from '../../navigation/host-stack-navigation'
 import { stringifyRouteHref } from '../../navigation/route-href'
 import {
   parseMobileSessionAccessTarget,
@@ -7,7 +6,8 @@ import {
 import {
   nextPaneIntent,
   replaceBotRequest,
-  SESSION_PANE_INTENT_PARAM
+  SESSION_PANE_INTENT_PARAM,
+  STANDALONE_SESSION_PARAM
 } from '../../session/session-pane-intent'
 import { decodeURIComponentOrOriginal } from '../../../../src/shared/text/lenient-uri-decoding'
 

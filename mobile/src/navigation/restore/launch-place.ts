@@ -5,12 +5,11 @@ import {
 } from '../../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../../mobile-web-shell/routing/native-stack-return'
-import { SESSION_REQUEST_PARAMS } from '../../session/session-pane-intent'
+import { SESSION_REQUEST_PARAMS, STANDALONE_SESSION_PARAM } from '../../session/session-pane-intent'
 import {
   HOST_SESSION_ROUTE,
   isStandaloneSessionHref,
   ITEM_ONLY_PARAM,
-  STANDALONE_SESSION_PARAM,
   type HostStackRouteTarget
 } from '../host-stack-navigation'
 import { hostParamMatches, isSameScreen } from '../host-stack-route-match'

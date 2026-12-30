@@ -1,6 +1,7 @@
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
+import { STANDALONE_SESSION_PARAM } from '../session/session-pane-intent'
 import { hostParamMatches, inPlaceParams, isSameScreen } from './host-stack-route-match'
 
 export type HostStackNavigationState = Readonly<{
@@ -91,8 +92,6 @@ export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 export const HOST_GROUP_ROUTE = '[hostId]/group/[groupId]'
 const HOST_INDEX_ROUTE = '[hostId]/index'
 
-// A session opened in its host list's place, so Back returns to what it was opened from, not a list nobody visited.
-export const STANDALONE_SESSION_PARAM = 'standalone'
 // A bot session opened only to show one of its items (Activity's rows), and that item's page: the page shows at
 // once over the session, and its Back leaves the bot too.
 export const ITEM_ONLY_PARAM = 'itemOnly'

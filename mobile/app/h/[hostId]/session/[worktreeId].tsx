@@ -5,17 +5,15 @@ import {
   firstParam,
   readWorkspaceRouteExecutionHost
 } from '../../../../src/navigation/route-param-reader'
-import {
-  ITEM_ONLY_PARAM,
-  STANDALONE_SESSION_PARAM
-} from '../../../../src/navigation/host-stack-navigation'
+import { ITEM_ONLY_PARAM } from '../../../../src/navigation/host-stack-navigation'
 import {
   CREATED_HOST_WARNING_PARAM,
   CREATED_SETUP_UPDATE_PARAM
 } from '../../../../src/host-new-worktree-session-route'
 import {
   SESSION_REQUEST_PARAMS,
-  sessionScreenIdentity
+  sessionScreenIdentity,
+  STANDALONE_SESSION_PARAM
 } from '../../../../src/session/session-pane-intent'
 import { mobileSessionPathname } from '../../../../src/session/mobile-session-route'
 import {
