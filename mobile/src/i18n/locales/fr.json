@@ -377,9 +377,6 @@
       "offlineNamed": "{{device}} est hors ligne",
       "offline": "L'ordinateur qui affiche cette page est hors ligne"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Saisir sur la page",
       "more": "Plus",

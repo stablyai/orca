@@ -377,9 +377,6 @@
       "offlineNamed": "{{device}} está offline",
       "offline": "O computador que exibe esta página está offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Digitar na página",
       "more": "Mais",

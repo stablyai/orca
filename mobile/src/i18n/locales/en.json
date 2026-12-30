@@ -2713,9 +2713,6 @@
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Type on page",
       "more": "More",
