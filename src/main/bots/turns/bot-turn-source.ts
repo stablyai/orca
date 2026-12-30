@@ -115,7 +115,8 @@ export function turnMayTouchHomeFile(
 ): boolean {
   const target = homeTarget(folder, name)
   return turn.some(({ body }) => {
-    if (body.kind === 'tool-call' && body.state === 'completed') {
+    // A command can expose a temporary edit before exiting with an error.
+    if (body.kind === 'tool-call' && body.state !== 'running') {
       const command = stringField(body.input, 'command') ?? stringField(body.input, 'cmd')
       if (command && HOME_NAME_PATTERN[name].test(command)) {
         const windows = WINDOWS_PATH.test(target)
