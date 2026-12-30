@@ -139,8 +139,8 @@ function createSnapshotRequests() {
         answers.push(resolve)
       })
   )
-  const answer = (request: number, { data = 'frame', seq = 100 } = {}): void => {
-    answers[request]?.({ data, cols: 80, rows: 24, seq })
+  const answer = (request: number, frame: object = {}): void => {
+    answers[request]?.({ data: 'frame', seq: 100, ...frame, cols: 80, rows: 24 })
   }
   return { getMainBufferSnapshot, answer }
 }
@@ -691,6 +691,89 @@ it('discloses the loss once after 35 seconds over all requests, and still repain
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.at(-1)).toBe('newest screen')
   expect(lines()).toBe(1)
+})
+
+it('discloses every loss it gives up on, and repairs them once the terminal is quiet', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+  const loseWhilePrinting = async (): Promise<void> => {
+    session.markHiddenOutputRestoreNeeded()
+    for (let printed = 0; printed < 200; printed++) {
+      session.dataCallback('live', { seq: 104, rawLength: 4 })
+      await vi.advanceTimersByTimeAsync(100)
+      if (session.hiddenRestore.inFlight === null) {
+        answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+      }
+    }
+  }
+  // Every answer comes too late while the program prints, and nothing asks until it stops.
+  await loseWhilePrinting()
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(6)
+  expect(lines()).toBe(1)
+  await loseWhilePrinting()
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(12)
+  expect(lines()).toBe(2)
+
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS + 1_000)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(13)
+  answer(12, { data: 'whole screen', seq: 200 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).not.toContain('too late')
+  expect(lines()).toBe(2)
+  expect(writes.at(-1)).toBe('whole screen')
+})
+
+it.each(['a restore marker', 'a drop marker'])(
+  'discloses and repairs output lost during the last ask for an earlier loss, seen by %s',
+  async (marker) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+    const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+    const printFor = async (seconds: number): Promise<void> => {
+      for (let printed = 0; printed < seconds * 10; printed++) {
+        session.dataCallback('live', { seq: 104, rawLength: 4 })
+        await vi.advanceTimersByTimeAsync(100)
+        if (session.hiddenRestore.inFlight === null) {
+          answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+        }
+      }
+    }
+    session.markHiddenOutputRestoreNeeded()
+    await printFor(20)
+    expect(lines()).toBe(1)
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(7)
+    await printFor(5)
+    if (marker === 'a drop marker') {
+      session.dataCallback('', { droppedOutput: true })
+    } else {
+      session.markHiddenOutputRestoreNeeded()
+    }
+    await printFor(20)
+    expect(lines()).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'whole screen', seq: 200 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes.at(-1)).toBe('whole screen')
+  }
+)
+
+it("never takes the pane's own screen for a repair of what it lost", async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  const own = { data: 'own screen', seq: 104, source: 'renderer', hostCopyLate: true }
+  answer(0, own)
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  answer(1, { data: 'whole screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).not.toContain('own screen')
+  expect(writes.at(-1)).toBe('whole screen')
 })
 
 it('still discloses a loss whose 35 seconds ran out while the tab was hidden', async () => {

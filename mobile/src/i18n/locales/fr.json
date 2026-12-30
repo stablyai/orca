@@ -10986,5 +10986,18 @@
       "spam": "Commentaire de {{author}} marqué comme spam",
       "hidden": "Commentaire masqué de {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connexion",
+      "disconnected": "Déconnecté",
+      "error": "Demande votre attention",
+      "provisioning": "Provisionnement",
+      "resumeFailed": "Échec de la reprise",
+      "setupFailed": "Échec de la configuration",
+      "suspended": "Suspendu",
+      "update": "Mise à jour requise",
+      "waking": "Réveil"
+    }
   }
 }

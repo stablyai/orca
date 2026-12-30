@@ -13,6 +13,7 @@ export class HiddenOutputRestoreBudget {
   private localRefusals = 0
   private quietRearms = 0
   private busySince: number | null = null
+  private lastAskSent = false
 
   spendDeferredRetry(): boolean {
     if (this.deferredRetries >= HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX) {
@@ -54,11 +55,23 @@ export class HiddenOutputRestoreBudget {
     return this.quietRearms
   }
 
+  noteLastAskSent(): void {
+    this.lastAskSent = true
+  }
+
+  /** Each loss gets one ask after it was given up; returns whether this one had it. */
+  endLastAsk(): boolean {
+    const sent = this.lastAskSent
+    this.lastAskSent = false
+    return sent
+  }
+
   reset(): void {
     this.deferredRetries = 0
     this.hostRefusals = 0
     this.localRefusals = 0
     this.quietRearms = 0
     this.busySince = null
+    this.lastAskSent = false
   }
 }
