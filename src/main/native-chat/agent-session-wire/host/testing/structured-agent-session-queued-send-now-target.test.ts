@@ -7,9 +7,13 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
+import { publishedQueue } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
-import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  eventually,
+  type RigSendOptions
+} from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -87,18 +91,26 @@ it("sends limit-held mail once on the staged agent, never past an open task or t
     fence: current.store.getRecord(SESSION)!.lease.runtimeFence,
     resetsAt: NOW + 3_600_000
   })
-  const queued = await current.send('Please recover', 'queue-if-active', {
+  const mail: RigSendOptions = {
     internal: true,
     from: {
       kind: 'agent',
       senders: [],
       orchestration: { message: 'mail-notice', mailbox: 'fixture', dispatchId: null, messages: [] }
     }
-  }).result
+  }
+  const queued = await current.send('Please recover', 'queue-if-active', mail).result
   if (!queued.ok || !('queued' in queued.value)) {
     throw new Error('expected the mail to queue behind the limit')
   }
   const { messageId } = queued.value.queued
+  await current.send('Keep this model', 'queue-if-active', {
+    ...mail,
+    carried: { model: 'claude-opus-4-8' }
+  }).result
+  const { messages } = await publishedQueue(current.host)
+  expect(messages.map((message) => message.unpickedAgentMail)).toEqual([true, undefined])
+  await current.deleteQueued(messages[1]!.messageId)
   const before = current.dispatch.mock.calls.length
 
   expect(await current.sendNow(messageId)).toMatchObject({

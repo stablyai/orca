@@ -71,6 +71,29 @@ describe('tsconfig-paths-resolver & path security', () => {
       indexFiles.map((name) => `src/foo/${name}`)
     )
     expect(buildRelativeImportCandidates('test/a.ts', '../..', 'ecmascript')).toEqual([])
+
+    const { config } = parseTsconfigPathsJson(
+      JSON.stringify({
+        compilerOptions: {
+          paths: {
+            '@root': ['./'],
+            '@pages/*': ['.\\src\\*\\'],
+            '@both': ['./src/', './src'],
+            '@via/*': ['${configDir}/src/*/']
+          }
+        }
+      })
+    )
+    expect(buildTsconfigAliasCandidates('@root', config)).toEqual(indexFiles)
+    expect(buildTsconfigAliasCandidates('@via/cart', config)[0]).toBe('src/cart.ts')
+    expect(buildTsconfigAliasCandidates('@via/cart/', config)[0]).toBe('src/cart/index.ts')
+    expect(buildTsconfigAliasCandidates('@pages/cart', config)).toEqual(
+      indexFiles.map((name) => `src/cart/${name}`)
+    )
+    expect(buildTsconfigAliasCandidates('@both', config).slice(0, 6)).toEqual([
+      ...indexFiles.map((name) => `src/${name}`),
+      'src.ts'
+    ])
   })
 })
 
