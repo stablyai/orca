@@ -12,19 +12,19 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { WorkspaceActivityStampSlots } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   isLineageRange,
   lineageIdentities,
   type WorktreeLineageSource
-} from '../../../../../../shared/sidebar-list/worktree-lineage-range'
+} from '#shared/sidebar-list/worktree-lineage-range'
 import {
   EMPTY_AGENT_ROWS,
   getSharedWorktreeAgentRowsSelector,
