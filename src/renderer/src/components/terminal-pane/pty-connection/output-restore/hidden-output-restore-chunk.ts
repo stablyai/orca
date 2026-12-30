@@ -24,6 +24,9 @@ import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
 
+// eslint-disable-next-line no-control-regex -- terminal control sequences
+const STATUS_REPORT = /^\x1b\]0*9999;/
+
 export type HiddenOutputRestoreChunk = {
   answerSnapshotCoveredQueries: (
     chunk: PendingHiddenOutputRestoreChunk,
@@ -105,6 +108,38 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
   let coveredQuerySnapshotSeq = 0
   const writeSignalsBehindImage = createImageSignalWriter(session)
 
+  /** An image tells only the last escape, which can be the first half of a string's end. Older hosts can tell none. */
+  function finishEscapeOfImage(
+    chunk: PendingHiddenOutputRestoreChunk,
+    sent: string | null,
+    restLength: number,
+    imageSeq: number,
+    openEscape: string
+  ): void {
+    const { isPushed, tail } = session.shownImageEscape
+    if (!isPushed) {
+      if (sent !== null && session.shownImageEscape.endsAt(imageSeq, '\x1b')) {
+        const rest = sliceFromCharacter(sent, sent.length - restLength)
+        const string = escapeTailBeforeCut(rest, { data: sent, midEscape: chunk.midEscape })
+        // The app may keep back that ESC with all that follows it, so the string ends here.
+        if (string.length > 1 && !STATUS_REPORT.test(string)) {
+          session.writePtyOutputToXterm(`${string}\\`, true)
+        }
+      }
+      return
+    }
+    if (!session.restoredSnapshot.takeOmittedEscapeTailAt(imageSeq) && tail !== '\x1b') {
+      return
+    }
+    const cut = sent === null ? null : cutSentOutput(chunk, sent, restLength)
+    // The app takes the rest of a status report out of the output, unless this block still has the start in it.
+    const statusTail = sent === chunk.data ? cut?.statusTail : ''
+    const escapeTail = cut?.escapeTail || (cut?.statusTail ? statusTail : openEscape)
+    if (escapeTail && escapeTail !== tail) {
+      session.writePtyOutputToXterm(`${tail && '\x18'}${escapeTail}`, true)
+    }
+  }
+
   session.answerSnapshotCoveredQueries = function (
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | null | undefined
@@ -119,28 +154,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       return
     }
     const openEscape = writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
-    const { isPushed, tail } = session.shownImageEscape
-    // An image tells only the last escape, which can be the first half of a string's end.
-    const endsInEsc = session.shownImageEscape.endsAt(snapshotSeq, '\x1b')
-    if (
-      startSeq + coveredLength === snapshotSeq &&
-      (isPushed
-        ? session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq) || tail === '\x1b'
-        : endsInEsc)
-    ) {
+    if (startSeq + coveredLength === snapshotSeq) {
       const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
-      const cut = sent === null ? null : cutSentOutput(chunk, sent, rawLength - coveredLength)
-      // The app takes the rest of a status report out of the output, unless this block still has the start in it.
-      const statusTail = sent === chunk.data ? cut?.statusTail : ''
-      const escapeTail = cut?.escapeTail || (cut?.statusTail ? statusTail : openEscape)
-      if (!isPushed) {
-        // The app may keep back that ESC and all that follows it, so the string is ended here.
-        if (cut && cut.escapeTail.length > 1) {
-          session.writePtyOutputToXterm(`${cut.escapeTail}\\`, true)
-        }
-      } else if (escapeTail && escapeTail !== tail) {
-        session.writePtyOutputToXterm(`${tail && '\x18'}${escapeTail}`, true)
-      }
+      finishEscapeOfImage(chunk, sent, rawLength - coveredLength, snapshotSeq, openEscape)
     }
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
     const mapsToSeq = rawLength === text.length
