@@ -1,3 +1,13 @@
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { MAX_PROMPT_BYTES } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { botRequestRefusal } from '../../../../../bots/requests/bot-request-policy'
+import { botChatTakingMail } from '../../bots/chats/chat-reach'
+import { readGroupImages } from '../../../../../bots/groups/bot-group-attachments'
+import { hasAttachmentStoreReference } from '../../../../../bots/chats/bot-attachment-images'
+import {
+  getAgentSessionAttachmentClaimer,
+  getAgentSessionAttachmentStore
+} from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { z } from 'zod'
 import type { PeerMailDeliverParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -25,7 +35,8 @@ export async function deliverPeerMailToBot(
   teammate: Pick<BotShareCallerScope, 'botId' | 'accountId'> | null,
   /** Mail a server this Orca dials queued for it: its conversation names that server, and
    *  `alsoOnAdmitted` commits with the request's admission. */
-  pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void }
+  pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void },
+  uploadCaller?: string
 ): Promise<'delivered' | { to: string; body?: string }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   // The label is no party here, so the request reads as the owner's own.
@@ -34,6 +45,24 @@ export async function deliverPeerMailToBot(
     terminalHandle: null,
     paneKey: null,
     orcaSessionId: null
+  }
+  const images =
+    params.item === undefined && params.attachments?.length ? params.attachments : undefined
+  if (
+    images &&
+    (teammate ||
+      pulled ||
+      !uploadCaller ||
+      params.type !== 'question' ||
+      !params.chat ||
+      !isOrcaSessionId(params.chat) ||
+      params.homeOnceClosed ||
+      params.replyTo !== undefined)
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Images require a paired question to one existing bot chat.'
+    )
   }
   const named = params.chat !== undefined || params.item !== undefined
   // A reply carries no type and is stored as a local reply is, never as a new request.
@@ -74,6 +103,9 @@ export async function deliverPeerMailToBot(
   db.botRequests.releaseBotRequest(params.messageId)
   admitting.add(params.messageId)
   try {
+    if (images) {
+      await claimPeerImages(runtime, params, images, uploadCaller!)
+    }
     const routed = await routeBotMail(
       { runtime, orchestrationCaller: undefined, recordMutationReceipt: undefined },
       {
@@ -87,7 +119,7 @@ export async function deliverPeerMailToBot(
           item: params.item
         },
         homeOnceClosed: params.homeOnceClosed,
-        attachments: params.attachments,
+        ...(images ? { images } : { attachments: params.attachments }),
         from: params.senderLabel,
         to: params.to,
         sender,
@@ -114,12 +146,69 @@ export async function deliverPeerMailToBot(
       }
     )
     if (!('receipt' in routed)) {
+      if (images) {
+        throw new OrchestrationError('invalid_argument', 'Only a bot chat can take group images.')
+      }
       return routed
     }
     link()
     return 'delivered'
   } finally {
     admitting.delete(params.messageId)
+  }
+}
+
+async function claimPeerImages(
+  runtime: OrcaRuntimeService,
+  params: z.infer<typeof PeerMailDeliverParams>,
+  paths: readonly string[],
+  callerKey: string
+): Promise<void> {
+  const chat = params.chat!
+  const bot = runtime.parts.bots.records.list().find((entry) => params.to === `bot:${entry.id}`)
+  if (!bot || (await botChatTakingMail(runtime, bot, chat))?.sessionId !== chat) {
+    throw new OrchestrationError(
+      'bot_chat_not_found',
+      'The original bot chat is not available. Re-add the bot or attach images in its own chat.'
+    )
+  }
+  const refusal = botRequestRefusal({
+    enabled: runtime.parts.bots.records.enabled(),
+    target: bot,
+    senderBotId: null,
+    toOtherChat: true,
+    type: params.type
+  })
+  if (refusal) {
+    throw new OrchestrationError(refusal.code, refusal.message)
+  }
+  const store = getAgentSessionAttachmentStore()
+  const claim = getAgentSessionAttachmentClaimer()
+  // Leave room for the formatted request, provenance and the image blocks, never just a pointer.
+  if (
+    !store ||
+    !claim ||
+    hasAttachmentStoreReference(params.body ?? '') ||
+    Buffer.byteLength(JSON.stringify(params)) > MAX_PROMPT_BYTES / 2 ||
+    paths.some((path) => !store.uploadedBy(path, chat, callerKey))
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Expected this device’s uploads for the named chat and a message that fits.'
+    )
+  }
+  try {
+    await readGroupImages(store, paths)
+    await claim(chat, {
+      kind: 'message',
+      role: 'user',
+      blocks: paths.map((path) => ({ type: 'image-ref', path }))
+    })
+  } catch {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'The receiving chat could not validate or claim all images.'
+    )
   }
 }
 

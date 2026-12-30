@@ -14,12 +14,11 @@ import {
 import { BOT_ITEM_COMMENT_FILE_MAX_COUNT } from '#shared/bots/items/bot-items'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { parseBotAddress } from '#shared/bot-roster'
-import { uploadBufferWith } from '../../../../../ipc/agent-attachments/agent-session-attachment-upload'
+import { peerMailAttachments } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import type { OrchestrationWorkerServer } from '../../../../orchestration/federation/environment-transport'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 
-const CALL_TIMEOUT_MS = 30_000
 const MB = 1024 * 1024
 const ShownItem = lazyZodSchema(() =>
   z.object({ item: z.object({ chat: z.object({ id: z.string().min(1) }) }) })
@@ -78,17 +77,7 @@ export async function uploadPeerMailFiles(
       `These images add up to ${Math.ceil(imageBytes / MB)} MB. A message takes up to ${AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES / MB} MB.`
     )
   }
-  const call = (method: string, params: unknown) =>
-    runtime.parts.orchestration.callOrchestrationWorkerServer(
-      server.environmentId,
-      method,
-      params,
-      CALL_TIMEOUT_MS,
-      undefined,
-      {
-        expectedEnvironmentPairingRevision: server.pairingRevision
-      }
-    )
+  const { call, upload } = peerMailAttachments(runtime.parts.orchestration, server)
   // Uploads belong to the item's chat there, which the item names.
   const shown = ShownItem.safeParse(
     await call('bots.items.owner.show', { item: params.item, newest: true })
@@ -102,12 +91,7 @@ export async function uploadPeerMailFiles(
     if (buffer.byteLength !== sizes[index]) {
       throw refused(`${basename(path)} changed while it was sent.`)
     }
-    const { path: storedPath } = await uploadBufferWith(
-      call,
-      shown.data.item.chat.id,
-      basename(path),
-      buffer
-    )
+    const { path: storedPath } = await upload(shown.data.item.chat.id, basename(path), buffer)
     stored.push(storedPath)
   }
   return stored

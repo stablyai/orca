@@ -7198,6 +7198,8 @@
       "remoteStopped": "Stopped here",
       "remoteSending": "Asking on {{computer}}…",
       "remoteAsked": "Asked on {{computer}}",
+      "remoteImagesOmitted": "Images not sent. This connection does not support group images. Update Orca or attach them in the bot’s own chat.",
+      "remoteImagesUnknown": "Image delivery unconfirmed.",
       "remoteMayAnswer": "May still answer on {{computer}}.",
       "remoteShortened": "Shortened. Full answer is on {{computer}}.",
       "needsLocalBot": "This group needs at least one bot on this computer.",

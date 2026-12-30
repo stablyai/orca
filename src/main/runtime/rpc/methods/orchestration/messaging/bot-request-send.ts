@@ -146,6 +146,20 @@ async function admitBotRequestMail(
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }
+    if (args.pairedSender && args.images?.length && params.item === undefined) {
+      const reach = receiving.chat && botChatMailReachNow(runtime, bot, receiving.chat)
+      if (
+        !reach ||
+        reach.kind !== 'reachable' ||
+        reach.sessionId !== receiving.chat ||
+        args.to !== sessionAddress(reach.sessionId)
+      ) {
+        throw new OrchestrationError(
+          'bot_chat_not_found',
+          'The chat changed before it could take these images.'
+        )
+      }
+    }
     return { bot, purpose: params.type }
   }
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)

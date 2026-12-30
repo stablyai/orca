@@ -46,7 +46,7 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     homeOnceClosed: z.literal(true).optional(),
     /** With a `bot:` address: an item number of that bot's. */
     item: OptionalString,
-    /** With `item`: files the sender uploaded to this Orca's attachment store for the item's chat. */
+    /** With `item`: item files. With a named bot question: images uploaded for that exact chat. */
     attachments: z.array(z.string().min(1).max(4096)).max(30).optional(),
     sender: PeerMailSender.optional(),
     /** Whom the sending turn acts for, read by the receiver one by one so it drops a kind it doesn't
