@@ -89,7 +89,7 @@ export function useRepositoryHookSettingsDraft({
     void Promise.resolve(saving)
       .catch(() => false)
       .then((saved) => {
-        // A newer save carries whatever this one didn't confirm, so it also stands for this one.
+        // A newer save carries whatever was still unsaved, so it also stands for this one.
         if (lastPersistRef.current !== saving) {
           return
         }
