@@ -1,5 +1,6 @@
 import { useCallback, useContext, useMemo } from 'react'
 import { useCanGoBack, useNavigation, useRouter } from 'expo-router'
+import { holdSessionLeave } from '../session/session-leave-guard'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_MAX_ROUTE_PARAM_CHARS,
@@ -267,7 +268,7 @@ export function useBackPastBeneath(): () => void {
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
-    } else if (!client.notifyNavigateBack()) {
+    } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
   }, [client, navigation, router])
