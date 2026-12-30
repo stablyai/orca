@@ -1896,7 +1896,11 @@
     "loadError": {
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
-      "unreachable": "無法連線至電腦。請重試。"
+      "unreachable": "無法連線至你的電腦。請重試。",
+      "denied": "你的電腦未授予 Orca 此權限。",
+      "exists": "已有同名項目。",
+      "missing": "此內容已不在你的電腦上。",
+      "diskFull": "你的電腦磁碟已滿。"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
@@ -1910,7 +1914,8 @@
     "loading": "載入中…",
     "listSeparator": "、",
     "listAnd": "{{head}}和{{last}}",
-    "listOr": "{{head}}或{{last}}"
+    "listOr": "{{head}}或{{last}}",
+    "slowWait": "所需時間比平常更長"
   },
   "components": {
     "accountsSnapshot": {
@@ -5109,7 +5114,6 @@
     "contentState": {
       "connectingTo": "正在連線至 {{host}}…",
       "connecting": "正在連線…",
-      "tabsStalled": "載入分頁的時間比預期久",
       "tabsAsOf": "分頁狀態截至 {{time}}"
     },
     "presentation": {

@@ -97,9 +97,9 @@ const baseStylesSheet = themedStyleSheet((colors) => ({
   feedbackError: {
     color: colors.statusRed
   },
-  // About six lines; a long hook log scrolls here instead of pushing the files away.
+  // A plain line and about six of Git's; a long hook log scrolls here instead of pushing the files away.
   feedbackScroll: {
-    maxHeight: 116,
+    maxHeight: 142,
     flexGrow: 0
   }
 }))

@@ -2007,7 +2007,11 @@
     "loadError": {
       "title": "Chargement impossible",
       "generic": "Une erreur s’est produite. Réessayez.",
-      "unreachable": "Impossible de joindre l'ordinateur. Réessayez."
+      "unreachable": "Impossible de joindre votre ordinateur. Réessayez.",
+      "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
+      "exists": "Un élément portant ce nom existe déjà.",
+      "missing": "Cet élément n’est plus sur votre ordinateur.",
+      "diskFull": "Le disque de votre ordinateur est plein."
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",
@@ -2042,7 +2046,8 @@
     "loading": "Chargement…",
     "listSeparator": ", ",
     "listAnd": "{{head}} et {{last}}",
-    "listOr": "{{head}} ou {{last}}"
+    "listOr": "{{head}} ou {{last}}",
+    "slowWait": "Cela prend plus de temps que d’habitude"
   },
   "components": {
     "accountsSnapshot": {
@@ -5311,7 +5316,6 @@
     "contentState": {
       "connectingTo": "Connexion à {{host}}…",
       "connecting": "Connexion…",
-      "tabsStalled": "Le chargement des onglets prend plus de temps que prévu",
       "tabsAsOf": "Dernier état des onglets : {{time}}"
     },
     "presentation": {

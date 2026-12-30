@@ -1945,7 +1945,11 @@
     "loadError": {
       "title": "読み込めません",
       "generic": "問題が発生しました。再試行してください。",
-      "unreachable": "デスクトップに接続できませんでした。もう一度お試しください。"
+      "unreachable": "コンピュータに接続できませんでした。もう一度お試しください。",
+      "denied": "コンピュータが Orca にこの操作を許可していません。",
+      "exists": "同じ名前の項目がすでにあります。",
+      "missing": "これはコンピュータにもうありません。",
+      "diskFull": "コンピュータのディスクがいっぱいです。"
     },
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
@@ -1980,7 +1984,8 @@
     "loading": "読み込み中…",
     "listSeparator": "、",
     "listAnd": "{{head}}と{{last}}",
-    "listOr": "{{head}}または{{last}}"
+    "listOr": "{{head}}または{{last}}",
+    "slowWait": "通常より時間がかかっています"
   },
   "components": {
     "accountsSnapshot": {
@@ -5178,7 +5183,6 @@
     "contentState": {
       "connectingTo": "{{host}} に接続中…",
       "connecting": "接続中…",
-      "tabsStalled": "タブの読み込みに想定より時間がかかっています",
       "tabsAsOf": "{{time}} 時点のタブ"
     },
     "presentation": {
