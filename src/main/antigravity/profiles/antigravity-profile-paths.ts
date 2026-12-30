@@ -3,7 +3,7 @@ import { constants, type BigIntStats } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { openDirectory, type DirectoryHandle } from '../../../shared/open-directory'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import {
   isDescendantOrEqualExact as within,
@@ -255,41 +255,29 @@ export async function profileDirectoryIdentity(dir: string) {
   return [entry.dev, entry.ino, entry.birthtimeNs].join('-')
 }
 
-export async function hasPendingCommit(dir: string, id: string) {
-  const path = join(dir, '.orca-pending-commit.json')
-  const entry = await lstatIfPresent(path)
-  return entry && JSON.parse(await readPointer(path, entry))?.accountId === id
-}
-
-let cursor: DirectoryHandle | undefined
-const reclaimRetired = (root: string) =>
-  runKeyedSerializedOperation(queues, 'reclaim', async () => {
-    const scan = cursor?.path === root ? cursor : await openDirectory(root)
-    await (cursor !== scan ? cursor?.close() : undefined)
-    cursor = undefined
-    try {
-      for (let i = 0; i < 16; i++) {
-        const entry = await scan.read()
-        if (!entry) {
-          return
-        }
-        const match = /^\.login-[a-z0-9]{6}\.discard-(\d+-\d+-\d+)$/i.exec(entry.name)
-        const path = match && join(root, entry.name)
-        const stale = path && (await profileDirectoryIdentity(path).catch(() => null)) === match[1]
-        await (stale ? fs.rm(path, { recursive: true, force: true }).catch(() => {}) : undefined)
-      }
-      cursor = scan
-    } finally {
-      await (!cursor ? scan.close() : undefined)
+async function reclaimRetired(root: string) {
+  for (const name of await fs.readdir(root)) {
+    const match = /^\.login-[a-z0-9]{6}\.(?:discard|pid-(\d+))-(\d+-\d+-\d+)$/i.exec(name)
+    if (!match || (match[1] && isProcessAlive(Number(match[1])))) {
+      continue
     }
-  })
+    const path = join(root, name)
+    if ((await profileDirectoryIdentity(path).catch(() => null)) === match[2]) {
+      await fs.rm(path, { recursive: true, force: true }).catch(() => {})
+    }
+  }
+}
 
 export async function reserveAntigravityProfile(userDataDir: string, userHome: string) {
   const { root } = await profileContext(userDataDir, userHome)
   await privateDirectory(root, true)
   await reclaimRetired(root)
   const id = profileDirectoryIdentity
-  const [parent, dir] = [await id(root), await fs.mkdtemp(join(root, '.login-'))]
+  const parent = await id(root)
+  const temp = await fs.mkdtemp(join(root, '.login-'))
+  const created = await id(temp)
+  const dir = `${temp}.pid-${process.pid}-${created}`
+  await fs.rename(temp, dir)
   const appDir = antigravityProfileAppDataDir(dir)
   const seen: { dir?: string; cli?: string; cliCreated?: boolean } = {}
   const same = async (path: string, expect?: string) => (await id(path)) === expect || !expect
@@ -300,12 +288,12 @@ export async function reserveAntigravityProfile(userDataDir: string, userHome: s
     return void (valid || fail('Sign-in directory was replaced'))
   }
   try {
-    const created = (seen.dir = await id(dir))
+    seen.dir = created
     seen.cliCreated = await fs.mkdir(appDir, { mode: 0o700 }).then(() => true)
     seen.cli = await id(appDir)
     const assertReserved = (path = dir) => check(path, true)
     await assertReserved()
-    return { dir, assertReserved, retired: `${dir}.discard-${created}` }
+    return { dir, assertReserved, retired: `${temp}.discard-${created}` }
   } catch (error) {
     const drop = (path: string, app = false) => check(dir, app).then(() => fs.rmdir(path))
     await (seen.cliCreated ? drop(appDir, true).catch(() => {}) : undefined)

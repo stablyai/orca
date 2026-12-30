@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   resolveCredentialEmail,
+  resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from '../credentials/native-credential-codec'
-import type { AntigravityLoginResolver } from './native-account-state'
+import { resolveAntigravityLogin, type AntigravityLoginResolver } from './native-account-match'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 
 /** Saving agy's current login. `keepUnidentified`: saves one without an id_token or stored email.
@@ -115,4 +116,49 @@ export async function saveAntigravityLogin(
     applied.finish()
     return { vault: latest, current, savedId: keptId ?? null }
   })
+}
+
+type SavedRow = AntigravityAccountVault['accounts'][number]
+
+export function privateLoginRow(
+  vault: AntigravityAccountVault,
+  login: AntigravityNativeCredential,
+  requested?: SavedRow
+): SavedRow | null {
+  const { authMethod, contents: credentials } = login
+  const subject = login.identity?.subject ?? null
+  const email = login.identity ? login.identity.email : resolveCredentialEmail(login)
+  const candidates = requested
+    ? vault.accounts.filter((row) => row.id === requested.id)
+    : vault.accounts
+  if (requested && !candidates.length) {
+    throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+  }
+  const unnamed =
+    requested && !candidates[0].subject && !resolveStoredAntigravityEmail(candidates[0])
+  const resolved = resolveAntigravityLogin(unnamed ? [] : candidates, login)
+  if (requested && !unnamed && resolved.status !== 'match') {
+    return null
+  }
+  let row = resolved.status === 'match' ? resolved.account : undefined
+  const now = Date.now()
+  if (!row) {
+    row = {
+      id: randomUUID(),
+      email,
+      subject,
+      authMethod,
+      credentials,
+      createdAt: now,
+      updatedAt: now
+    }
+    vault.accounts.push(row)
+  } else {
+    row.credentials = credentials
+    row.email = email ?? row.email
+    row.subject = subject ?? row.subject
+    row.updatedAt = Math.max(now, row.updatedAt + 1)
+    delete row.signedOutAt
+  }
+  return row
 }
