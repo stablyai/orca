@@ -7,8 +7,8 @@ import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation,
   ManagedRuntimeProgram
-} from '../../shared/agent-launch/installation/managed-runtime-install'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {

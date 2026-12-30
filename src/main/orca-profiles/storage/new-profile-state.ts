@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { createInitialHomeWorkspaceState } from '../../persistence/loading-store/profile-loading/initial-home-workspace-state'
 import {
   createInitialHomeProject,

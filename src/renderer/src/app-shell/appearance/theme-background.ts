@@ -1,4 +1,4 @@
-import type { PluginThemeBackground } from '../../../../shared/plugins/artifacts/plugin-theme-background'
+import type { PluginThemeBackground } from '#shared/plugins/artifacts/plugin-theme-background'
 import { useThemeBackgroundStore } from '@/store/appearance/theme-background'
 import { syncWindowMaterialWithThemeBackground } from './window-material-runtime'
 

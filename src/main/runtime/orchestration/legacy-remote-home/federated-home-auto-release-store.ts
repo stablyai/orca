@@ -1,6 +1,6 @@
 import { OrchestrationStore } from '../db/orchestration-store'
 import { toSqliteUtcTimestamp } from '../db/utc-timestamp'
-import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../shared/orchestration/workers/worker-auto-close'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 
 export class FederatedAutoReleaseStore extends OrchestrationStore {
   /** Only for a host that cannot release on its own; arms once, so a retain or release before settlement still wins. */

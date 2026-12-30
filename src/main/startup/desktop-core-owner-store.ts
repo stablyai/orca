@@ -4,15 +4,15 @@ import { join } from 'node:path'
 import type {
   DesktopCoreOwnerDisabledAfterFailure,
   DesktopCoreOwnerStatus
-} from '../../shared/backend/desktop-core-owner-contract'
+} from '#shared/backend/desktop-core-owner-contract'
 import {
   getDesktopCoreOwner,
   readDesktopCoreOwnerEnvOverride,
   setDesktopCoreOwnerForProcess,
   type DesktopCoreOwner
-} from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/desktop-core-owner-switch'
 import { durableWriteTempPath, writeFileDurableSync } from '../filesystem/durable-file-write'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const DESKTOP_CORE_OWNER_FILE = 'desktop-core-owner.json'
 export const DESKTOP_CORE_OWNER_VERSION = 1
