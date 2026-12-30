@@ -184,6 +184,7 @@ export class CodexAppliedSettings {
     }
     void changed.promise.catch(() => {})
     this.listeners.add(check)
+    const earlier = [...this.pending]
     const discard = this.attempt(choices)
     const expired = Promise.withResolvers<never>()
     const timer = setTimeout(
@@ -220,6 +221,15 @@ export class CodexAppliedSettings {
           throw error
         }
         onApplied?.()
+        // Codex takes a thread's requests in order and echoes only a change, so this reply settles
+        // every earlier write of the same fields.
+        for (const write of earlier) {
+          for (const key of SETTING_KEYS) {
+            if (choices[key] !== undefined) {
+              delete write[key]
+            }
+          }
+        }
         if (!awaitEcho) {
           return
         }
