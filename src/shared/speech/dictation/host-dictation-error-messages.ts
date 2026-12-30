@@ -17,7 +17,7 @@ const HOST_DICTATION_ERROR_MESSAGES: ReadonlyMap<string, string> = new Map([
   ],
   [
     CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR,
-    'Cloud speech models are turned off by your team. Choose a model that runs on the computer in Settings > Chat & voice > Voice.'
+    'Cloud speech models are turned off by your team. Choose a model that runs on the computer in Settings > Voice.'
   ],
   ['dictation_requires_mobile_client', 'Re-pair this phone with the computer to use dictation.'],
   ['dictation_owner_mismatch', DICTATION_SESSION_LOST_MESSAGE],
