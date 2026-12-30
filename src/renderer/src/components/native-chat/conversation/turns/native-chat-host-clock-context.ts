@@ -11,7 +11,7 @@ export function useNativeChatHostClockOffset(
   const [held, setHeld] = useState(0)
   const offset = hostClock ? hostClock.receivedAt - hostClock.hostNow : 0
   // Delivery jitter must not move running clocks.
-  if (Math.abs(offset - held) < 1000) {
+  if (!Number.isFinite(offset) || Math.abs(offset - held) < 1000) {
     return held
   }
   setHeld(offset)

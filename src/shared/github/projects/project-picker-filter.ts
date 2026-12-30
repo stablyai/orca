@@ -1,4 +1,5 @@
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
+import { foldSearchText } from '../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -34,7 +35,7 @@ export function filterGitHubProjectPickerProjects<
 
   const pinnedKeys = new Set(pinned.map(githubProjectIdentityKey))
   const recentKeys = new Set(recent.map(githubProjectIdentityKey))
-  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
 
   return projects.filter((project) => {
     const key = githubProjectIdentityKey(project)
@@ -45,8 +46,8 @@ export function filterGitHubProjectPickerProjects<
       return true
     }
     return (
-      includesComposedSearchText(project.title.toLowerCase(), composedQuery) ||
-      includesComposedSearchText(project.owner.toLowerCase(), composedQuery) ||
+      includesComposedSearchText(foldSearchText(project.title), composedQuery) ||
+      includesComposedSearchText(foldSearchText(project.owner), composedQuery) ||
       String(project.number).includes(composedQuery.lower)
     )
   })

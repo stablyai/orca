@@ -26,6 +26,9 @@ const GITHUB_PAGE_URL =
 const GITLAB_PAGE_URL =
   /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+(?:\/(?!-\/)[^/?#\s]+){2,})\/-\/[^/?#\s]/i
 
+const GITLAB_PROJECT_ROOT_URL =
+  /^(https?:\/\/gitlab\.com(?:\/(?!(?:\.{1,2}|-)[/?#])[^\\/?#\s]+){2,})\/*[?#]/i
+
 // An Azure DevOps repository is the one name after `/_git/`, except in its `_git/_full/<name>` clone addresses.
 const AZURE_DEVOPS_PAGE_URL =
   /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+\/(?:[^/?#\s]+\/)*?_git\/(?!_(?:full|optimized)\/)[^/?#\s]+)(?:\/+[^/?#\s]|\/*[?#])/i
@@ -39,6 +42,7 @@ export function cloneUrlFromForgePage(url: string): string {
   const page =
     GITHUB_PAGE_URL.exec(url) ??
     GITLAB_PAGE_URL.exec(url) ??
+    GITLAB_PROJECT_ROOT_URL.exec(url) ??
     AZURE_DEVOPS_PAGE_URL.exec(url) ??
     BITBUCKET_OR_CODEBERG_PAGE_URL.exec(url)
   return page?.[1] ?? url

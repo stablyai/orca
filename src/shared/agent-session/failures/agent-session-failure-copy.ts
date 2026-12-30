@@ -138,6 +138,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
   providerSafetyStopped:
     '{{agent}} stopped this response after a safety check. Review your request and send again.',
+  // Only a view says these: the host records the sentence above, which is true wherever it is passed on.
+  providerSafetyStoppedInChat:
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.',
+  providerSafetyStoppedInGroup:
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.',
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
