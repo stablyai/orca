@@ -416,8 +416,8 @@ it.each(['same', 'earlier'])(
   }
 )
 
-it.each(['20s cron', '5m timer', '40m timer'] as const)(
-  'bounds the account hold from the first quota failure for a %s',
+it.each(['one-shot cron', '20s cron', '5m timer', '40m timer'] as const)(
+  'keeps a %s through its wake and bounds the hold after a quota failure',
   (kind) => {
     const h = createHarness()
     const start = kind === '20s cron' ? 90 * 60_000 : 60_000
@@ -439,20 +439,33 @@ it.each(['20s cron', '5m timer', '40m timer'] as const)(
         title: 'schedule',
         kind: 'other',
         status: 'in_progress',
-        rawInput: {
-          IsDaemon: true,
-          DurationSeconds: kind === '20s cron' ? 20 : kind === '5m timer' ? 300 : 2400
-        }
+        rawInput:
+          kind === 'one-shot cron'
+            ? { IsDaemon: true, CronExpression: '@every 60s', MaxIterations: 1 }
+            : kind === '20s cron'
+              ? { IsDaemon: true, CronExpression: '@every 20s' }
+              : { DurationSeconds: kind === '5m timer' ? 300 : 2400 }
       },
       100
     )
     h.apply(h.translator.promptResult('schedule', { stopReason: 'end_turn' }, 200), 200)
     expect(work(start - 200)).toEqual({ command: false, schedule: true })
+    const update = (status: string, at: number) =>
+      h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status }, at)
+    if (kind === 'one-shot cron') {
+      update('completed', start)
+      expect(work(start + 1)?.schedule).toBe(true)
+      h.update(
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+        start + 500
+      )
+      h.apply(h.translator.endAgentTurn(start + 600), start + 600)
+      expect(work(start + 601)).toBeUndefined()
+      return
+    }
     h.translator.openPrompt('limited', start - 100)
     quota(start - 1)
     h.apply(h.translator.promptResult('limited', { stopReason: 'end_turn' }, start), start)
-    const update = (status: string, at: number) =>
-      h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status }, at)
     if (kind === '5m timer') {
       expect(work(300_000 - 1)).toEqual({ command: false, schedule: true })
       update('completed', 300_000)

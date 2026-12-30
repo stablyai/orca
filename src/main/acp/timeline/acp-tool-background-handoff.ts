@@ -40,6 +40,7 @@ export class AcpToolBackgroundHandoff {
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
+  private awaitingScheduleWake = false
 
   /** Close a running call as launched and record its matching background task. */
   handoff(
@@ -145,9 +146,13 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn']) {
+  usageLimitWork(
+    now: number,
+    hold: AcpDialect['canOutliveFailedTurn'],
+    scheduleHoldUntil?: number
+  ) {
     let command = false
-    let schedule = false
+    let schedule = this.awaitingScheduleWake && scheduleHoldUntil === undefined
     for (const entry of this.active.values()) {
       if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
         continue
@@ -160,7 +165,7 @@ export class AcpToolBackgroundHandoff {
         continue
       }
       const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
-      if (name && hold?.({ name })) {
+      if (name && now < (scheduleHoldUntil ?? Infinity) && hold?.({ name })) {
         schedule = true
       }
     }
@@ -211,7 +216,10 @@ export class AcpToolBackgroundHandoff {
 
   noteAgentKill = (): void => this.agentKills.note()
 
-  endTurn = (): void => this.agentKills.reset()
+  endTurn(): void {
+    this.agentKills.reset()
+    this.awaitingScheduleWake = false
+  }
 
   /** A backgrounded call's later updates report its task instead of the closed call. */
   update(
@@ -279,6 +287,10 @@ export class AcpToolBackgroundHandoff {
     const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) =>
       this.agentKills.take(dialect.agentTaskKill?.isTermination(normalized, exitCode, output))
     )
+    // agy reports a schedule's last tick before it starts the turn that delivers the notification.
+    if (held?.state === 'running' && held.name === 'schedule' && settled.state === 'done') {
+      this.awaitingScheduleWake = true
+    }
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
     return settled
@@ -349,6 +361,6 @@ export class AcpToolBackgroundHandoff {
     this.active.clear()
     this.settled.clear()
     this.aliases.clear()
-    this.agentKills.reset()
+    this.endTurn()
   }
 }

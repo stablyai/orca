@@ -137,9 +137,11 @@ export class AcpTimelineTranslator {
   }
 
   usageLimitWork(now: number) {
-    const hold =
-      now < (this.scheduleHoldUntil ?? Infinity) ? this.dialect.canOutliveFailedTurn : undefined
-    return this.ownership.tools.backgrounded.usageLimitWork(now, hold)
+    return this.ownership.tools.backgrounded.usageLimitWork(
+      now,
+      this.dialect.canOutliveFailedTurn,
+      this.scheduleHoldUntil
+    )
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
