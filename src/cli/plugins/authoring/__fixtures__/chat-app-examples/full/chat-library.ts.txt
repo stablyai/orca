@@ -45,11 +45,9 @@ type Click = {
 }
 type Reaction = Confirmed & { id?: string; at: MessageAt; emoji: string; user: User }
 type RoomChange = Confirmed & {
-  what: 'joined' | 'left' | 'moved'
   room: Room
-  oldId?: string
   by?: User
-}
+} & ({ what: 'joined' | 'left' } | { what: 'moved'; oldId: string })
 export type App = {
   botId: string
   botName: string

@@ -5276,8 +5276,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此執行主機無法使用工作區連接埠。",
-        "managementUnsupported": "目前連線的執行環境尚不支援管理工作區的連接埠。"
+        "targetUnavailable": "此執行主機無法使用工作區連接埠。"
       }
     },
     "hooks": {
@@ -27566,6 +27565,7 @@
       "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。"
     },
     "agentNotes": {
+      "customCliUnavailable": "備註仍可編輯。如可用，請選擇內建代理程式。",
       "targetSelected": "所選的",
       "targetActive": "作用中的",
       "empty": "沒有要傳送的備註。",

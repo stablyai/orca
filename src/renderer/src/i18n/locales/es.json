@@ -4040,8 +4040,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución.",
-        "managementUnsupported": "El entorno de ejecución conectado aún no admite la gestión de puertos del espacio de trabajo."
+        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
       }
     },
     "hooks": {
@@ -26615,6 +26614,7 @@
       "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer."
     },
     "agentNotes": {
+      "customCliUnavailable": "Tus notas siguen siendo editables. Elige un agente integrado si hay uno disponible.",
       "targetSelected": "seleccionado",
       "targetActive": "activo",
       "empty": "No hay notas que enviar.",
@@ -37678,6 +37678,8 @@
     "usage": {
       "blockedUntilReset": "Bloqueado hasta que el límite ({{window}}) se restablezca en {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado hasta que el límite ({{window}}) se restablezca",
+      "limitReached": "Límite ({{limit}}) alcanzado · {{usage}}",
+      "modelWeekly": "{{model}} semanal",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },
