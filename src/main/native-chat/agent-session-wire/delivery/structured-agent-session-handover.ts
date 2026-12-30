@@ -37,6 +37,7 @@ import {
   buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
+import { runBeforeStructuredAgentSessionDispatch } from './structured-agent-session-before-dispatch'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -199,6 +200,7 @@ export async function beginSubmissionHandover(
               )
               if (attempt?.signal.aborted !== true && ownsChild()) {
                 await rideAlong.prepareCatchUp(attempt?.signal)
+                await runBeforeStructuredAgentSessionDispatch(clientMessageId)
                 await ensurePreDispatchBaseline(turnScope.kind === 'thread')
                 if (
                   !isSignalAborted(attempt?.signal) &&

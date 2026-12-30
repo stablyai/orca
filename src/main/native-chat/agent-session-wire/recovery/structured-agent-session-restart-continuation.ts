@@ -1,5 +1,7 @@
 // Continue interrupted work only after opt-in; verify prior actions and attribute the instruction to Orca.
 
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { beforeStructuredAgentSessionDispatch } from '../delivery/structured-agent-session-before-dispatch'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionRefusalReference,
@@ -9,6 +11,7 @@ import {
 import {
   noteContinuationOutcome,
   refusedBy,
+  reportNoteFailed,
   RESTART_CONTINUATION_UNANSWERED,
   restartNoteWriter,
   settledVerdict,
@@ -177,7 +180,12 @@ export type StructuredAgentSessionContinuationDeps = {
     clientMessageId: string
   ) => Promise<ContinuationSubmission | undefined>
   /** Attribute host continuation/failure; older clients render tone as plain text. */
-  note: (sessionId: string, text: string, tone?: 'error' | 'warning') => Promise<void>
+  note: (
+    sessionId: string,
+    text: string,
+    tone?: 'error' | 'warning',
+    continuationId?: string
+  ) => Promise<void>
   /** Release cards held only by the restart once the person's continuation is accepted. */
   liftRestartHold: (sessionId: string) => Promise<void>
   /** Required to report best-effort note failures. */
@@ -204,15 +212,19 @@ type PendingStructuredAgentSessionContinuation =
 
 /** Return at handover/start failure, or optional acceptance; await provider verdict separately from batch slots. */
 export async function startStructuredAgentSessionContinuation(
-  deps: StructuredAgentSessionContinuationDeps,
+  host: StructuredAgentSessionContinuationDeps,
   sessionId: string,
   marker: Pick<AgentSessionResumeMarker, 'activity'> & { accountMove?: true },
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
+  // An account move's note states a result, so it waits for one.
+  const asking = marker.accountMove ? undefined : noteAsked(host, sessionId, continuationId)
+  const deps = asking?.deps ?? host
   let started: PendingStructuredAgentSessionContinuation
   try {
     started = await sendContinuation(deps, sessionId, marker, continuationId)
   } catch (error) {
+    asking?.drop()
     // Supersession is not failure and needs no chat note.
     if (!(error instanceof RestartContinuationSupersededError) && !deps.answerAtAcceptance) {
       await noteContinuationOutcome(deps, sessionId, { sessionId, outcome: 'refused' })
@@ -220,6 +232,7 @@ export async function startStructuredAgentSessionContinuation(
     throw error
   }
   if ('done' in started) {
+    asking?.drop()
     if (!(deps.answerAtAcceptance && started.done.outcome === 'refused')) {
       await noteContinuationOutcome(deps, sessionId, started.done)
     }
@@ -260,6 +273,33 @@ export async function startStructuredAgentSessionContinuation(
       return finish({ sessionId, outcome: 'unknown' })
     }
   }
+}
+
+/** One row per continuation. It is saved before the agent gets the message, so it stands above the
+ *  turn; a continuation that then fails rewrites it. */
+function noteAsked(
+  host: StructuredAgentSessionContinuationDeps,
+  sessionId: string,
+  continuationId: string
+) {
+  let asked = false
+  const drop = beforeStructuredAgentSessionDispatch(continuationId, async () => {
+    try {
+      await host.note(sessionId, AGENT_SESSION_RESTART_CONTINUATION_NOTE, undefined, continuationId)
+      asked = true
+    } catch {
+      reportNoteFailed(host, sessionId)
+    }
+  })
+  const deps: StructuredAgentSessionContinuationDeps = {
+    ...host,
+    note: async (id, text, tone) => {
+      if (!asked || text !== AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
+        await host.note(id, text, tone, continuationId)
+      }
+    }
+  }
+  return { deps, drop }
 }
 
 async function sendContinuation(

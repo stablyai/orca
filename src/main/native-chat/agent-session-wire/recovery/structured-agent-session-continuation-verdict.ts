@@ -229,7 +229,7 @@ export async function settledVerdict(
 export function restartNoteWriter(
   host: Pick<StructuredAgentSessionContinuationHost, 'sessions' | 'conversationFence' | 'now'>
 ): StructuredAgentSessionContinuationDeps['note'] {
-  return async (sessionId, text, tone) => {
+  return async (sessionId, text, tone, continuationId) => {
     const session = host.sessions.get(sessionId)
     const fence = host.conversationFence(sessionId)
     if (!session || fence === null) {
@@ -238,7 +238,7 @@ export function restartNoteWriter(
     await session.journal.appendItem(
       {
         provider: 'orca',
-        clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${host.now()}`
+        clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${continuationId ?? host.now()}`
       },
       { kind: 'status', text, ...(tone ? { tone } : {}) },
       { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
@@ -320,7 +320,10 @@ async function noteContinuationNotContinued(
 }
 
 /** Omit errors that may contain private recovery payloads. */
-function reportNoteFailed(deps: { logger: StructuredAgentSessionLogger }, sessionId: string): void {
+export function reportNoteFailed(
+  deps: { logger: StructuredAgentSessionLogger },
+  sessionId: string
+): void {
   deps.logger.warn('writing a restart continuation note failed', {
     scope: 'restart-continuation-note',
     sessionId
