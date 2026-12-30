@@ -204,11 +204,13 @@ export function HostOrcaUpdateSheet(props: {
           <>
             {steps}
             {props.waiting ? (
-              <SheetSecondaryButton
-                label={t('host.updates.restartNow', 'Restart now')}
-                disabled={!props.online}
-                onPress={props.onRestartNow}
-              />
+              <View style={styles.waitingFooter}>
+                <SheetSecondaryButton
+                  label={t('host.updates.restartNow', 'Restart now')}
+                  disabled={!props.online}
+                  onPress={props.onRestartNow}
+                />
+              </View>
             ) : null}
           </>
         )}
@@ -433,6 +435,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill
   },
   footer: { marginTop: spacing.xl, gap: spacing.xs },
+  waitingFooter: { marginTop: spacing.md },
   impactLoading: { paddingVertical: spacing.lg, alignItems: 'center' },
   note: {
     marginTop: spacing.md,
