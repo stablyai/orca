@@ -1,4 +1,6 @@
 import * as z from 'zod'
+import { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from '../app-page/bridge-app-page-names'
+import { BRIDGE_ALERT_VERB } from '../native-capabilities/bridge-alert-verb'
 import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from '../page-lifecycle/workspace-peer-route-support'
 import {
   BRIDGE_LEGACY_EXTERNAL_LINK_CHARS,
@@ -62,6 +64,9 @@ export const BRIDGE_CHAT_DISMISS_ZONE_GRANT = 'chatDismissZone'
 // This shell's app has its own launcher; a page asks for it by its Create Workspace route.
 export const BRIDGE_NATIVE_LAUNCHER_GRANT = 'nativeLauncher'
 
+// This shell goes Home when a page asks for Back with nothing beneath it; older shells ignore that Back.
+export const BRIDGE_BACK_OR_HOME_GRANT = 'backOrHome'
+
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
@@ -73,13 +78,17 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
-  BRIDGE_NATIVE_LAUNCHER_GRANT
+  BRIDGE_ALERT_VERB,
+  BRIDGE_NATIVE_LAUNCHER_GRANT,
+  BRIDGE_BACK_OR_HOME_GRANT
 ]
 
-// The dismiss zone is granted only by a shell that consumes it (iOS).
+// The dismiss zone is granted only by a shell that consumes it (iOS); the app's own verb only to an app page.
 export const bridgeShellGrants = (host: {
   readonly onChatDismissZone?: unknown
-}): readonly string[] =>
-  host.onChatDismissZone
-    ? [...BRIDGE_SHELL_GRANTS, BRIDGE_CHAT_DISMISS_ZONE_GRANT]
-    : BRIDGE_SHELL_GRANTS
+  readonly readAppFacts?: unknown
+}): readonly string[] => [
+  ...BRIDGE_SHELL_GRANTS,
+  ...(host.onChatDismissZone ? [BRIDGE_CHAT_DISMISS_ZONE_GRANT] : []),
+  ...(host.readAppFacts ? [BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB] : [])
+]

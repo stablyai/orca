@@ -18,6 +18,7 @@ import {
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
+import { resolveTaskMemberWatchRows, taskWorkspaceIdOfMember } from './task-folder-member-watch'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   selectFolderWorkspaces,
@@ -200,9 +201,11 @@ export function selectEditorExternalWatchTargets(
       continue
     }
     // Why: background workspaces drop their native watch; switching back re-verifies their tabs against disk.
-    const consumers = watchEligibleIds.has(file.worktreeId)
-      ? consumersByWorktreeId
-      : unwatchedConsumersByWorktreeId
+    const taskId = taskWorkspaceIdOfMember(selectWorktreesByRepo(state), file.worktreeId)
+    const consumers =
+      watchEligibleIds.has(file.worktreeId) || (taskId && watchEligibleIds.has(taskId))
+        ? consumersByWorktreeId
+        : unwatchedConsumersByWorktreeId
     addWatchConsumer(consumers, file.worktreeId, getOpenFileWatchConsumer(file))
   }
   const activeWorktreeId = state.activeWorktreeId
@@ -312,7 +315,9 @@ function resolveWatchTargets(
   const targetsByKey = new Map<string, EditorExternalWatchTarget>()
   for (const [id, consumers] of consumersByWorktreeId) {
     for (const { owner, hostId } of consumers.values()) {
-      const rows = resolveEditorExternalWatchTargetRows(state, id, hostId)
+      const rows =
+        resolveEditorExternalWatchTargetRows(state, id, hostId) ??
+        resolveTaskMemberWatchRows(state, id, hostId)
       if (!rows || (rows.connectionId === undefined && rows.folderWorkspace)) {
         continue
       }

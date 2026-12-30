@@ -3,11 +3,18 @@
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import type { EventSkip } from '../automations/automation-trigger-runs'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import type { UpcomingEvent } from './google-calendar-changes'
-import { GoogleCalendarSchedules } from './google-calendar-schedules'
-import { runCurrentCalendarTimer, timerTarget } from './google-calendar-timers'
-import { gmailChangesSince, gmailHistoryNow, gmailLabelIds } from './google-gmail-changes'
+import type { UpcomingEvent } from './calendar/google-calendar-changes'
+import { GoogleCalendarSchedules } from './calendar/google-calendar-schedules'
+import { runCurrentCalendarTimer, timerTarget } from './calendar/google-calendar-timers'
+import {
+  gmailChangesSince,
+  gmailHistoryNow,
+  gmailLabelIds,
+  type NewMail
+} from './google-gmail-changes'
 import {
   accountlessRulesPausedBy,
   calendarDueAt,
@@ -33,7 +40,7 @@ type Timer = ReturnType<typeof setTimeout>
 
 export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
   api(account: string): GoogleApi | Promise<GoogleApi>
-  runForEvent(automationId: string, event: AutomationRunEvent): Promise<unknown>
+  runForEvent(automationId: string, event: AutomationRunEvent, skip?: EventSkip): Promise<unknown>
   readState(): GoogleTriggerState
   writeState(state: GoogleTriggerState): void
   now(): number
@@ -213,10 +220,19 @@ export class GoogleTriggerChecker {
     const labels = targets.some((target) => target.rule.label) ? await gmailLabelIds(api) : null
     let started = true
     for (const mail of changes.mail) {
-      for (const target of targets) {
-        const since = state.listeners[listenerKey(target.botId, account)] ?? now
-        if (mail.at >= since && gmailRuleMatches(target.rule, mail, labels)) {
-          started = (await this.fire(target, gmailRunEvent(target, mail))) && started
+      const listening = targets.filter(
+        (target) => mail.at >= (state.listeners[listenerKey(target.botId, account)] ?? now)
+      )
+      const matching = listening.filter((target) => gmailRuleMatches(target.rule, mail, labels))
+      for (const target of matching) {
+        started = (await this.fire(target, gmailRunEvent(target, mail))) && started
+      }
+      for (const target of listening) {
+        if (
+          !matching.some(({ automationId }) => automationId === target.automationId) &&
+          gmailRuleMatches(target.rule, { ...mail, senderVerified: true }, labels)
+        ) {
+          started = (await this.noteUnconfirmedSender(target, mail)) && started
         }
       }
     }
@@ -224,6 +240,16 @@ export class GoogleTriggerChecker {
     if (started) {
       saved.historyId = changes.historyId
     }
+  }
+
+  /** Only the missing sender check kept the mail out: its automation shows that and no more of it. */
+  private noteUnconfirmedSender(
+    target: Parameters<typeof gmailRunEvent>[0],
+    mail: NewMail
+  ): Promise<boolean> {
+    const { triggerId, source, event, key, occurredAt, place } = gmailRunEvent(target, mail)
+    const row = { triggerId, source, event, key, occurredAt, place }
+    return this.fire(target, row, { skip: automationRunFailure('mailSenderNotConfirmed') })
   }
 
   private async checkCalendar(
@@ -310,7 +336,11 @@ export class GoogleTriggerChecker {
   }
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */
-  private async fire(target: GoogleRuleTarget, event: AutomationRunEvent): Promise<boolean> {
+  private async fire(
+    target: GoogleRuleTarget,
+    event: AutomationRunEvent,
+    skip?: EventSkip
+  ): Promise<boolean> {
     const id = `${target.automationId} ${event.key}`
     if (this.fired.has(id) || !googleTargetStillAllowed(this.deps.bots(), target)) {
       return true
@@ -320,7 +350,10 @@ export class GoogleTriggerChecker {
       this.fired.delete(this.fired.values().next().value ?? '')
     }
     try {
-      await this.deps.runForEvent(target.automationId, event)
+      if (skip) {
+        console.warn(`[google] automation ${target.automationId}: ${skip.skip.error}`)
+      }
+      await this.deps.runForEvent(target.automationId, event, skip)
       return true
     } catch (error) {
       // The run path drops repeats by key, so the next check can safely try again.

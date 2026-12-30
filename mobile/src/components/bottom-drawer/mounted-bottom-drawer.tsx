@@ -5,7 +5,6 @@ import {
   useWindowDimensions,
   ScrollView,
   Keyboard,
-  Modal,
   Platform,
   type ScrollViewInstance
 } from 'react-native'
@@ -15,6 +14,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
+import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
 import { AutoHeight } from '../motion/AutoHeight'
 import {
   bottomDrawerOffset,
@@ -22,12 +22,14 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useSheetContentPullDown } from './sheet-content-pull-down'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   currentSoftKeyboardHeight,
@@ -42,6 +44,7 @@ import {
   useDrawerPosition,
   type DrawerPosition
 } from './use-bottom-drawer-drag'
+import { useDrawerPageLayers } from './drawer-progress-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -116,6 +119,13 @@ export function MountedBottomDrawer({
   const insideModalHost = useBottomDrawerModalHost() !== null
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
+  // Registered before the open effect below runs, so the page's first open is on the compositor.
+  const pageLayers = useDrawerPageLayers({
+    progress,
+    fade,
+    sheetHeight,
+    screenHeight: stageHeight
+  })
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
         screenHeight: stageHeight,
@@ -163,7 +173,13 @@ export function MountedBottomDrawer({
       return
     }
 
-    function applyKeyboardHeight(keyboardHeight: number, duration = 0): void {
+    function follow(inset: number, duration: number | null): void {
+      const timing = duration === null ? null : bottomDrawerKeyboardFollow(duration)
+      keyboardOffset.value = timing === null ? inset : withTiming(inset, timing)
+    }
+
+    // Null duration: a seed for a keyboard already up, which lands at once.
+    function applyKeyboardHeight(keyboardHeight: number, duration: number | null): void {
       const inset = resolveBottomDrawerKeyboardInset({
         keyboardHeight,
         bottomInset: insets.bottom,
@@ -171,28 +187,22 @@ export function MountedBottomDrawer({
         platform: hostOs()
       })
       setKeyboardInset(inset)
-      if (duration > 0) {
-        keyboardOffset.value = withTiming(inset, { duration })
-      } else {
-        keyboardOffset.value = inset
-      }
+      follow(inset, duration)
     }
 
     // Seed fill sheets (autoFocus may precede listeners) and page sheets (focus moving under an open IME sends no event); native content sheets own a Modal window, where stale metrics would stick.
     if (fillAvailable || Platform.OS === 'web') {
       const existing = currentSoftKeyboardHeight()
       if (existing > 0) {
-        applyKeyboardHeight(existing)
+        applyKeyboardHeight(existing, null)
       }
     }
 
     const unsubscribe = subscribeSoftKeyboard(
-      (height, duration) => {
-        applyKeyboardHeight(height, duration || 250)
-      },
+      (height, duration) => applyKeyboardHeight(height, duration),
       (duration) => {
         setKeyboardInset(0)
-        keyboardOffset.value = withTiming(0, { duration: duration || 250 })
+        follow(0, duration)
       }
     )
 
@@ -236,6 +246,11 @@ export function MountedBottomDrawer({
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible
     }
+  )
+
+  useSheetContentPullDown(
+    scrollRef,
+    contentScrollable && dragContentToDismiss && interactive && dismissible
   )
 
   const drawerStyle = useAnimatedStyle(() => {
@@ -326,6 +341,7 @@ export function MountedBottomDrawer({
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
+          ref={pageLayers.backdropRef}
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
           {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
@@ -347,43 +363,46 @@ export function MountedBottomDrawer({
           pointerEvents="box-none"
         >
           <View
-            style={[
-              styles.anchor,
-              isWideLayout && styles.anchorWide,
-              footer ? styles.anchorClipped : null
-            ]}
+            style={[styles.anchor, footer ? styles.anchorClipped : null]}
             pointerEvents="box-none"
           >
-            <Animated.View
-              // Why: remount per window hand-back — see the windowEpoch effect.
-              key={windowEpoch}
-              // The sheet names itself so a check can find it without reading its styling.
-              testID="bottom-drawer-sheet"
-              style={[
-                styles.drawer,
-                fillAvailable ? styles.drawerFill : null,
-                {
-                  width: '100%',
-                  maxWidth: isWideLayout ? modalMaxWidth : undefined,
-                  maxHeight: sheetMaxHeight,
-                  // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
-                  height: fillHeight,
-                  marginBottom: fillAvailable ? keyboardInset : 0,
-                  paddingBottom: footer
-                    ? 0
-                    : fillAvailable && keyboardInset > 0
-                      ? spacing.sm
-                      : insets.bottom + spacing.lg
-                },
-                drawerStyle
-              ]}
-              onLayout={(event) => {
-                sheetHeight.value = event.nativeEvent.layout.height
-              }}
+            {/* The page moves this view, inside the clip, so the sheet still slides behind its footer. */}
+            <View
+              ref={pageLayers.sheetRef}
+              style={[styles.anchor, isWideLayout && styles.anchorWide]}
+              pointerEvents="box-none"
             >
-              {body}
-              <View style={styles.bottomExtension} />
-            </Animated.View>
+              <Animated.View
+                // Why: remount per window hand-back — see the windowEpoch effect.
+                key={windowEpoch}
+                // The sheet names itself so a check can find it without reading its styling.
+                testID="bottom-drawer-sheet"
+                style={[
+                  styles.drawer,
+                  fillAvailable ? styles.drawerFill : null,
+                  {
+                    width: '100%',
+                    maxWidth: isWideLayout ? modalMaxWidth : undefined,
+                    maxHeight: sheetMaxHeight,
+                    // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
+                    height: fillHeight,
+                    marginBottom: fillAvailable ? keyboardInset : 0,
+                    paddingBottom: footer
+                      ? 0
+                      : fillAvailable && keyboardInset > 0
+                        ? spacing.sm
+                        : insets.bottom + spacing.lg
+                  },
+                  drawerStyle
+                ]}
+                onLayout={(event) => {
+                  sheetHeight.value = event.nativeEvent.layout.height
+                }}
+              >
+                {body}
+                <View style={styles.bottomExtension} />
+              </Animated.View>
+            </View>
           </View>
           {footer ? (
             <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
@@ -401,8 +420,14 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <RouteModal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={dismiss}
+    >
       {overlay}
-    </Modal>
+    </RouteModal>
   )
 }

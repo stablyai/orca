@@ -30,6 +30,8 @@ export type ReconcileSerializedMarkdownParams = {
   roundTrip: ((markdown: string) => string | null) | null
   /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
   timeLeft?: () => number
+  /** Longer noncanonical text (UTF-16 length) keeps the canonical edit. */
+  maxLength?: number
 }
 
 export function restoreMarkdownSourceEol(markdown: string, source: string): string {
@@ -42,7 +44,8 @@ export function reconcileSerializedMarkdown({
   baseCanonical,
   edited,
   roundTrip,
-  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS
+  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS,
+  maxLength = RECONCILE_SIZE_CAP_CODE_UNITS
 }: ReconcileSerializedMarkdownParams): string {
   if (edited === baseCanonical) {
     return originalSource
@@ -70,10 +73,7 @@ export function reconcileSerializedMarkdown({
     return restoreEol(unprovedEdit + originalTrailingNewlines, eol)
   }
 
-  if (
-    Math.max(originalSource.length, baseCanonical.length, edited.length) >
-    RECONCILE_SIZE_CAP_CODE_UNITS
-  ) {
+  if (Math.max(originalSource.length, baseCanonical.length, edited.length) > maxLength) {
     return restoreEol(editedLf, eol)
   }
 
@@ -124,15 +124,18 @@ export function reconcileSerializedMarkdown({
         provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
         provedSource(merged))
   // Matched indents are a guess, so they need a proof of their own.
-  const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit])
-  const indentedMerge = indented && merge(indented[0], indented[1])
+  const provedIndentedMerge = (matchPadding: boolean): string | null => {
+    const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit], matchPadding)
+    const merged = indented && merge(indented[0], indented[1])
+    return merged && nestsListsLikeEdit(merged, tightEdit) ? provedMerge(merged) : null
+  }
   const provedLf =
-    (indentedMerge && nestsListsLikeEdit(indentedMerge, tightEdit)
-      ? provedMerge(indentedMerge)
-      : null) ??
+    provedIndentedMerge(false) ??
     provedMerge(mergedLf) ??
     // Without the blank line, some edits would turn the list below into text.
-    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null)
+    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
+    // Last: an item that moves keeps its own padding, which can differ from its new level's.
+    provedIndentedMerge(true)
   return restoreEol(provedLf ?? editedLf, eol)
 }
 

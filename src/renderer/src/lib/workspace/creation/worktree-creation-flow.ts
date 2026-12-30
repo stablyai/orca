@@ -231,7 +231,12 @@ export function retryWithoutSetup(creationId: string): void {
   if (!entry || !needsSetupDecision(entry)) {
     return
   }
-  const { approvedSetupHash: _hash, approvedSetupHashes: _hashes, ...request } = entry.request
+  const {
+    approvedSetupHash: _hash,
+    approvedSetupHashes: _hashes,
+    setupNotChecked: _mark,
+    ...request
+  } = entry.request
   appStoreActions.updatePendingWorktreeCreation(creationId, {
     request: { ...request, setupDecision: 'skip' }
   })

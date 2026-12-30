@@ -87,6 +87,7 @@ function GitHubRichMarkdownComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut,
   layout = 'stacked',
   previewGithubRepo = null,
@@ -299,6 +300,8 @@ function GitHubRichMarkdownComposer({
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
+  useImperativeHandle(focusRef, () => () => editorRef.current?.commands.focus('end'), [])
+
   useEffect(() => {
     if (editor) {
       sourceSync.showSource(editor, value)
@@ -314,6 +317,7 @@ function GitHubRichMarkdownComposer({
   const toolbar = (
     <RichMarkdownToolbar
       editor={editor}
+      disabled={disabled}
       onToggleLink={openLinkEditor}
       onImagePick={openImagePicker}
     />
