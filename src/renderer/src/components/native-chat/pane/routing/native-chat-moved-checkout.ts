@@ -30,11 +30,12 @@ export function findNativeChatMovedCheckout(
   }
   const worktreesByRepo = selectWorktreesByRepo(state)
   const folderWorkspaces = selectFolderWorkspaces(state)
+  const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(state) ?? {}
   const catalog = {
     projectGroups: state.projectGroups,
     repos: state.repos,
     worktreesByRepo,
-    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state) ?? {},
+    detectedWorktreesByRepo,
     folderWorkspaces,
     floatingWorkspacePath: state.floatingWorkspacePath
   }
@@ -55,7 +56,7 @@ export function findNativeChatMovedCheckout(
   const candidates = [
     ...Object.values(worktreesByRepo).flat(),
     // A chat keeps working in its checkout after that is hidden from the sidebar.
-    ...Object.values(catalog.detectedWorktreesByRepo).flatMap(({ worktrees }) =>
+    ...Object.values(detectedWorktreesByRepo).flatMap(({ worktrees }) =>
       worktrees.filter((row) => !row.visible)
     ),
     // A folder workspace nested in the chat's own workspace shows the same tree, not another checkout.
