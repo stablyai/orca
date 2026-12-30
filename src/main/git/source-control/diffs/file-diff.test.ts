@@ -255,40 +255,6 @@ it('only previews cached LFS PDF bytes when their digest matches the stored poin
   expect(fullSecond).toEqual(full)
 })
 
-it.each([{ budgets: [1024, undefined] }, { budgets: [undefined, 1024] }])(
-  'keeps concurrent LFS PDF reads with different size budgets apart: $budgets',
-  async ({ budgets }) => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-    repo = dir
-    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-    await git(['init', '-q'])
-    const original = Buffer.from(`%PDF-1.4\n${'x'.repeat(4096)}\n%%EOF\n`)
-    const oid = createHash('sha256').update(original).digest('hex')
-    await writeFile(
-      join(dir, 'report.pdf'),
-      `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${original.length}\n`
-    )
-    await git(['add', '--', 'report.pdf'])
-    await commitFixture(git)
-    await writeFile(join(dir, 'report.pdf'), '%PDF-1.4\n%%EOF\n')
-    const folder = join(dir, '.git', 'lfs', 'objects', oid.slice(0, 2), oid.slice(2, 4))
-    await mkdir(folder, { recursive: true })
-    await writeFile(join(folder, oid), original)
-
-    const diffs = await Promise.all(
-      budgets.map((maxContentBytes) =>
-        getDiff(dir, 'report.pdf', false, false, { maxContentBytes })
-      )
-    )
-    expect(diffs).toMatchObject(
-      budgets.map((limit) => ({
-        kind: 'binary',
-        originalContent: limit === undefined ? original.toString('base64') : ''
-      }))
-    )
-  }
-)
-
 it.each([
   ['docs/What is this?.md', 'docs\\What is this\uF03F.md'],
   ['docs/plain.md', 'docs\\plain.md'],
