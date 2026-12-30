@@ -34,7 +34,8 @@ export function LauncherSheets(props: {
   projectSearch: NewWorkspaceProjectSearch
   selectedRepoIsGit: boolean
   addProject: Pick<ReturnType<typeof useNewWorkspaceAddProject>, 'available' | 'open' | 'groupPick'>
-  onPickRepo: (repo: MobileWorkspaceRepo) => void
+  /** `hostChosen`: the row named its host, which then becomes the Run on choice. */
+  onPickRepo: (repo: MobileWorkspaceRepo, hostChosen: boolean) => void
   launcher: Pick<ReturnType<typeof useLauncher>, 'models' | 'placement' | 'bots' | 'agentBack'>
   agentSelection: ReturnType<typeof useNewWorkspaceAgentSelection>
   agentNotice: string | undefined

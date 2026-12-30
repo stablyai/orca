@@ -13,6 +13,7 @@ import type { WorkspaceAgentPicker } from '../creation/runtime/use-new-workspace
 import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
 import type { NewWorkspaceProjectSearch } from '../creation/modal/use-new-workspace-project-choices'
 import { filterPickerOptions } from '../../components/sheets/picker-option-search'
+import { isNewWorkspaceProjectHostRowId } from '../source-selection/presentation/new-workspace-project-search'
 import { LauncherListPicker } from './LauncherListPicker'
 import { LauncherModelPicker } from './LauncherModelPicker'
 import type { LauncherPickerBack } from './launcher-navigation'
@@ -31,7 +32,8 @@ export function LauncherPickers(props: {
   groupPick: ReturnType<typeof useNewWorkspaceAddProject>['groupPick']
   /** Set when this computer takes new projects from the phone. */
   onAddProject: (() => void) | undefined
-  onPickRepo: (repo: MobileWorkspaceRepo) => void
+  /** `hostChosen`: the row named its host, which then becomes the Run on choice. */
+  onPickRepo: (repo: MobileWorkspaceRepo, hostChosen: boolean) => void
   onPickGroup: (group: NewWorkspaceGroupOption['group']) => void
   placement: ReturnType<typeof useLauncherPlace>
   selectedRepoIsGit: boolean
@@ -94,7 +96,7 @@ export function LauncherPickers(props: {
           if ('group' in item) {
             props.onPickGroup(item.group)
           } else if (item.id !== selectedProjectId || groupPick.pickedName != null) {
-            props.onPickRepo(item.repo)
+            props.onPickRepo(item.repo, isNewWorkspaceProjectHostRowId(item.id))
           }
         }}
         action={

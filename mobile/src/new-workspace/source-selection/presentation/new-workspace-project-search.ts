@@ -18,6 +18,11 @@ export function newWorkspaceProjectHostRowId(projectId: string, hostId: string):
   return `${projectId}\u0000${hostId}`
 }
 
+/** Whether a picked row named its host, as a host search lists it. */
+export function isNewWorkspaceProjectHostRowId(id: string): boolean {
+  return id.includes('\u0000')
+}
+
 type SearchRepo = Pick<Repo, 'id' | 'displayName' | 'path'> &
   Partial<Pick<Repo, 'connectionId' | 'executionHostId' | 'upstream' | 'gitRemoteIdentity'>>
 
