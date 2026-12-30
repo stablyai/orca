@@ -248,7 +248,6 @@ async function findSymbolsInFiles(
               `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
             )
           : null,
-        family === 'go' ? buildGoGroupEntryPattern(name) : null,
         buildIndentedVariablePattern(name, family),
         buildDeclarationPattern(name, family)
       ]
@@ -258,6 +257,7 @@ async function findSymbolsInFiles(
     return pattern
   }
 
+  let goGroupEntry: RegExp | undefined
   const rankedFiles = files
     .filter((file) => !parsedFiles.has(file.filePath))
     .map((file) => {
@@ -267,17 +267,21 @@ async function findSymbolsInFiles(
       if (!grammar) {
         return null
       }
+      const groupPattern =
+        grammar.family === 'go'
+          ? (goGroupEntry ??= new RegExp(buildGoGroupEntryPattern(name), 'i'))
+          : null
       let fileScore = 0
       for (const m of file.matches) {
-        const declaration = getPattern(grammar.family).exec(m.lineContent)
+        const primary = getPattern(grammar.family).exec(m.lineContent)
+        const declaration = primary ?? groupPattern?.exec(m.lineContent)
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
           const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
           const isPythonAssignment =
             grammar.family === 'python' && canMatchPythonAssignment && declaration[1] !== undefined
-          const isGoEntry = grammar.family === 'go' && declaration[1] !== undefined
           // An indented Go assignment can be an ordinary write. Prefer keyword declarations and Python module bindings.
-          const score = isGoEntry
+          const score = !primary
             ? matchScore / 20
             : isPythonAssignment
               ? matchScore / 10
