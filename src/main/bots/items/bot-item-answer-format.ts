@@ -34,7 +34,6 @@ export function botItemOriginMatches(
 ): origin is BotItemSlackOrigin {
   return Boolean(
     origin &&
-    origin.source === 'slack' &&
     origin.accountId === expected.accountId &&
     origin.hostId === expected.hostId &&
     origin.botId === expected.botId &&

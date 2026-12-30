@@ -35,7 +35,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     const url = getRequiredStringFlag(flags, 'url')
     let result: RuntimeRpcSuccess<RpcResultByMethod['browser.openUrl']>
     try {
-      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+        withoutPage: true
+      })
       const fromTabId = process.env.ORCA_TAB_ID
       result = await client.call<RpcResultByMethod['browser.openUrl']>(
         'browser.openUrl',
@@ -75,7 +77,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, formatTabAnnotations)
   },
   'tab current': async ({ flags, client, cwd, json }) => {
-    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+      withoutPage: true
+    })
     const result = await client.call('browser.tabCurrent', { worktree })
     printBrowserResult(result, json, formatTabShow)
   },
@@ -119,7 +123,8 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
-      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse'
+      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse',
+      withoutPage: true
     })
     // A moved project's workspace is on its WSL host, which only the window lists. As for any folder,
     // the workspace around it goes before the caller's own, which `worktree` then names.

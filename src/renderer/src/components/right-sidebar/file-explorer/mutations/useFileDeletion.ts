@@ -4,8 +4,11 @@ import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
-import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-deletion'
+import {
+  remainingDeletionSelection,
+  runBatchDeletion,
+  selectDeletionRoots
+} from './file-explorer-batch-deletion'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
@@ -67,8 +70,9 @@ type RunDeleteOptions = {
 
 type UseFileDeletionResult = {
   deleteShortcutLabel: string
-  requestDelete: (node: TreeNode) => void
-  requestDeleteAll: (nodes: TreeNode[]) => void
+  requestDelete: (node: TreeNode) => Promise<void>
+  /** Settles once the delete finished, failed or was cancelled. */
+  requestDeleteAll: (nodes: TreeNode[]) => Promise<void>
 }
 
 export function useFileDeletion({
@@ -232,11 +236,11 @@ export function useFileDeletion({
   )
 
   const requestDelete = useCallback(
-    (node: TreeNode) => {
+    (node: TreeNode): Promise<void> => {
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node, { started, onRecorded: started.end })
+      return runDelete(node, { started, onRecorded: started.end })
         .then((deleted) => {
           if (deleted) {
             setSelectedPaths(new Set())
@@ -248,13 +252,12 @@ export function useFileDeletion({
   )
 
   const requestDeleteAll = useCallback(
-    (nodes: TreeNode[]) => {
+    async (nodes: TreeNode[]): Promise<void> => {
       if (nodes.length === 0) {
         return
       }
       if (nodes.length === 1) {
-        requestDelete(nodes[0])
-        return
+        return requestDelete(nodes[0])
       }
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
@@ -266,7 +269,7 @@ export function useFileDeletion({
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
-      void (async () => {
+      await (async () => {
         const deletedRoots = await runBatchDeletion({
           roots,
           // Local Trash remains prompt-free; only permanent deletes need confirmation.
@@ -310,16 +313,7 @@ export function useFileDeletion({
         if (deletedRoots === null || deletedRoots.length === 0) {
           return
         }
-        setSelectedPaths(
-          new Set(
-            nodes
-              .filter(
-                (node) =>
-                  !deletedRoots.some((deleted) => isPathEqualOrDescendant(node.path, deleted.path))
-              )
-              .map((node) => node.path)
-          )
-        )
+        setSelectedPaths(remainingDeletionSelection(nodes, deletedRoots))
       })().finally(started.end)
     },
     [confirm, isWindows, runDelete, requestDelete, setSelectedPaths]

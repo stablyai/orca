@@ -20,7 +20,7 @@ import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
-import { FakeWakeSockets } from '../connector-cloud/fake-wake-socket.test-fixture'
+import { FakeWakeSockets } from '../connector-cloud/polling/fake-wake-socket.test-fixture'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession

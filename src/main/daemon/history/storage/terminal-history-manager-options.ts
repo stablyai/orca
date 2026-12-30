@@ -22,6 +22,8 @@ export type HistoryCheckpointOptions = {
   pendingOutputSeq?: number
   /** For a caller that tries again itself. */
   tryOnce?: boolean
+  /** The saved files stayed missing or unreadable, so this save starts them over. */
+  startsOver?: boolean
 }
 
 export type HistoryAppendResult = 'ok' | 'checkpoint-due' | 'needs-checkpoint' | 'not-written'

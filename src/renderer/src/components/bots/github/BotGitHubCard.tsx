@@ -7,7 +7,7 @@ import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
-import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
+import { botMemberKey, botMembersFrom, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -48,7 +48,7 @@ export function useGitHubCard(
     installation && login
       ? gitHubInstallationFace(installation, login)
       : gitHubCardFace(view, hostName)
-  const people = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
+  const people = useGitHubWhoCanAsk(bot, face.ready, installation?.installationId)
   const ghHost = useGhSignedOutHost(bot.hostId, view)
   return { view, face, people, ghHost }
 }
@@ -138,20 +138,24 @@ export function BotGitHubCard({
       }
       return
     }
+    // Only who leaves: the whole list would let back in people taken off elsewhere meanwhile.
+    const gitHubPeople = botMembersFrom(members, 'github')
     await updateBot(
       bot,
       partial
         ? {
             github: { removedInstallationIds: removed },
-            members: members.filter(
-              (member) =>
-                botMemberSource(member) !== 'github' ||
-                member.workspaceId !== installation?.installationId
-            )
+            removeMembers: gitHubPeople
+              .filter((member) => member.workspaceId === installation?.installationId)
+              .map(botMemberKey)
           }
         : {
             github: null,
-            members: members.filter((member) => botMemberSource(member) !== 'github')
+            // Each person once, for every org: a row per org can pass the host's limit on keys.
+            removeMembers: [...new Set(gitHubPeople.map((member) => member.id))].map((id) => ({
+              id,
+              source: 'github'
+            }))
           }
     ).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }

@@ -32,6 +32,9 @@ function pairedServerWorkspaceError(): string {
 
 export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void {
   try {
+    if (data.closeDeadline !== undefined && Date.now() >= data.closeDeadline) {
+      return
+    }
     const store = useAppStore.getState()
     const explicitTargetId = data.tabId ?? null
     const replyBrowserTabNotFound = (tabId: string): void => {
@@ -49,9 +52,8 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
         worktreeId,
         workspaceId,
         pageId,
-        ...(data.closeBatchId
-          ? { closeBatchId: data.closeBatchId, closeDeadline: data.closeDeadline }
-          : {})
+        closeBatchId: data.closeBatchId,
+        closeDeadline: data.closeDeadline
       })
     const tabToClose =
       explicitTargetId ??

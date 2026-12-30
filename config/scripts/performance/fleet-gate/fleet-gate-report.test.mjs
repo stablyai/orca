@@ -14,12 +14,14 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
         arm,
         census,
         machine: {},
+        startBlock: 75,
         mode: arm === 'old' ? 'main' : mode,
         windows: {
+          start: { metrics: { startMs: 100 } },
           typing: {
             undriven: options.undriven && arm === 'new',
             metrics: {
-              stallMaxMs: 10,
+              stallMaxMs: arm === 'new' && mode === 'backend' ? (options.interval ?? 60.01) : 10,
               longTaskMsPerSec: 100 + i * 20 + (arm === 'old' ? 0 : delta)
             }
           }
@@ -48,6 +50,9 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
     expect(judge([-0.5, 0.5, 0.2, -0.1])).toBe('PASS')
     expect(judge([1.39, 1.39, 1.39, 1.39])).toBe('PASS')
     expect(judge([1, 1, 1, Number.NaN])).toBe('INCOMPLETE')
+    expect(judge([0, 0, 0, 0], { interval: 60 }, 'backend')).toBe('INCOMPLETE')
+    expect(judge([0, 0, 0, 0], {}, 'backend')).toBe('FAIL')
+    expect(judge([0, 0, 0, Number.NaN], {}, 'backend')).toBe('INCOMPLETE')
     expect(() => judge([1, 1, 1, 1], { floors, windowMs: 1 })).toThrow('Incompatible calibration')
     census.workspaces++
     expect(() => judge([0, 0, 0, 0])).toThrow(/calibration/)
