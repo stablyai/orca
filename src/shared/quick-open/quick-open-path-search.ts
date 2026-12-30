@@ -285,19 +285,24 @@ function scoreQuickOpenFile(
   return score
 }
 
-/**
- * Scores a `folder/file` term where the path really holds it, nearest the filename, instead of on
- * letters scattered over the parent folders. Null for a term without `/` or a path without the term.
- */
+// Why: the greedy scan spends a `folder/file` term's letters on parent folders, so score it where the path really holds it.
 function nestedTermScore(term: string, file: QuickOpenIndexedFile): number | null {
   const { lowerPath, lowerFilename } = file
-  const nestedAt = term.includes('/') ? lowerPath.lastIndexOf(term) : -1
-  const score = nestedAt === -1 ? null : fuzzyMatchIndexedFile(term, file, undefined, nestedAt)
+  let nestedAt = term.includes('/') ? lowerPath.lastIndexOf(term) : -1
+  if (nestedAt === -1) {
+    return null
+  }
+  if (term.endsWith('/') && nestedAt > 0 && lowerPath[nestedAt - 1] !== '/') {
+    // `test/` names a whole folder before the end of `latest/`.
+    const wholeAt = `/${lowerPath}`.lastIndexOf(`/${term}`)
+    nestedAt = wholeAt === -1 ? nestedAt : wholeAt
+  }
+  const score = fuzzyMatchIndexedFile(term, file, undefined, nestedAt)
   if (score === null) {
     return null
   }
-  // The last `/` typed starts a filename when no other follows, except the one ending a folder path.
   const name = term.slice(term.lastIndexOf('/') + 1)
+  // Only a term that reaches the last segment names the file; a folder path ends in `/`.
   const nextSlash = lowerPath.indexOf('/', nestedAt + term.length)
   const inFilename = name !== '' && (nextSlash === -1 || nextSlash === lowerPath.length - 1)
   return (
