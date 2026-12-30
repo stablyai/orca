@@ -57,6 +57,7 @@ export const hosts = { h1: '172.30.0.11', h2: '172.30.0.12', hmusl: '172.30.0.21
 export const hx = (h, cmd, { user = 'tester', ok = true } = {}) => {
   const r = spawnSync('docker', ['exec', '-u', user, h, 'bash', '-c', cmd], {
     encoding: 'utf8',
+    maxBuffer: 1 << 28,
     timeout: 60000
   })
   if (ok && r.status !== 0) {

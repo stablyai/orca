@@ -26,3 +26,6 @@ together, once. Nothing else changes.
 
 NOTE, while arm B runs and before anything of it is read: #89021 has one more commit, b1a730c978d, for the same fault in the phone's own stream. Arm B was built one commit earlier. No phone takes part in these rounds and the window's stream is
 the same in both, so arm B is not built again.
+
+TRAFFIC, arm C (run 52635496590): all ten rounds were read, but the traffic step ended with an error after its 5 minutes: the list of commands was larger than my reader takes. The bytes were kept (10.15 MB on main, 60 tries, nothing installed). The step has no limit and says nothing about lines, so the rounds stand.
+The step alone runs again for A and C with a larger reader (parts 8 and 9).

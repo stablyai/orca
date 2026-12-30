@@ -411,7 +411,7 @@ async function cardCases() {
   })
 }
 /** rule-lines.txt: does a line come twice after a second loss and a manual reconnect? */
-async function lineRounds(withLoss) {
+async function lineRounds(withLoss, rounds = 10) {
   const known = new Set()
   const judge = async (n, key) => {
     const f = (n[key] = await r.tickFaults())
@@ -427,7 +427,7 @@ async function lineRounds(withLoss) {
     must(!n.byHand, 'no server after the connect')
     must(logins() > was, 'VOID: no new login')
   }
-  for (let i = 1; i <= 10; i++)
+  for (let i = 1; i <= rounds; i++)
     await step(`line round ${i}`, async (n) => {
       const { daemonPid } = r.facts()
       if (withLoss) {
@@ -577,6 +577,7 @@ const unreadable = () =>
   }
   if (!bunMode && part === '5') await cardCases()
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
+  if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode) return
   if (part === '4') await secondLoss('bun')
   for (const how of part === '1' ? ['idle', 'busy'] : [])
