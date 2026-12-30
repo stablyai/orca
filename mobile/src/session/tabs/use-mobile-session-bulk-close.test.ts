@@ -4,17 +4,19 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mountFixture } from '../../test-support/mount-fixture'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { useMobileSessionBulkClose } from './use-mobile-session-bulk-close'
 
 type Scope = Parameters<typeof useMobileSessionBulkClose>[0]
-type Reply = { ok: boolean; error?: { code: string; message: string }; result?: object }
 
 const UNREADABLE = "Couldn't read the OpenCode account"
 const REMOVED = "OpenCode account removed\nThis terminal's conversation was deleted with it."
-const refused = (message: string): Reply => ({
+const refused = (message: string): RpcResponse => ({
+  id: 'activate',
   ok: false,
-  error: { code: 'runtime_error', message }
+  error: { code: 'runtime_error', message },
+  _meta: { runtimeId: 'host' }
 })
 const pending: MobileSessionTab = {
   type: 'terminal',
@@ -29,9 +31,9 @@ let renderer: ReactTestRenderer | undefined
 afterEach(() => act(() => renderer?.unmount()))
 
 it('starts a refused terminal once per tap, whatever a reconnect or a late answer does', async () => {
-  const answers: ((reply: Reply) => void)[] = []
+  const answers: ((reply: RpcResponse) => void)[] = []
   const client = {
-    sendRequest: vi.fn(() => new Promise<Reply>((resolve) => answers.push(resolve)))
+    sendRequest: vi.fn(() => new Promise<RpcResponse>((resolve) => answers.push(resolve)))
   }
   const attempt: Scope['selection']['pendingTerminalActivationAttemptRef'] = { current: null }
   const applySessionTabs = vi.fn()
@@ -75,7 +77,7 @@ it('starts a refused terminal once per tap, whatever a reconnect or a late answe
         renderer = create(element)
       }
     })
-  const answer = (index: number, reply: Reply): Promise<void> =>
+  const answer = (index: number, reply: RpcResponse): Promise<void> =>
     act(async () => answers[index]?.(reply))
   const reason = () => screen?.pendingTerminalAccountRefusal?.reason ?? null
 
