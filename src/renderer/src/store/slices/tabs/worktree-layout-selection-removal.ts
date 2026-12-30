@@ -2,10 +2,7 @@
 
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import type { GroupLayoutDrafts } from './collapse-emptied-kept-groups'
-import type {
-  Tab,
-  WorkspaceVisibleTabType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 
 function finishSelectionRecord<T>(draft: ReturnType<typeof recordDraft<T>>): Record<string, T> {
   return draft.finish()

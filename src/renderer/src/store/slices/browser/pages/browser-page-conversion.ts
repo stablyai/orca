@@ -1,11 +1,11 @@
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type {
   BrowserPage,
   BrowserPageConversionOrigin,
   BrowserPageDocLocation,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { browserPageDocLocationsEqual } from '#shared/browser/workspaces/browser-page-doc-location'
 import {
   buildBrowserPage,
   findPage,
