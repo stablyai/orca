@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { ExportedFileRow, ExportNote, useBrowserImportFiles } from './BrowserDataImportFiles'
+import { fileSource, useBrowserDataImport } from './use-browser-data-import'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import type {
@@ -9,6 +12,9 @@ import { useBrowserImportSources } from './use-browser-import-sources'
 import { BrowserDataImportPicker, DetectedProfiles } from './BrowserDataImportPicker'
 import { ImportHeader, moveSourceFocus } from './BrowserImportLayout'
 import { SEEDED_BROWSERS, chrome, setupImportExample } from './browser-import-fixtures'
+
+import { BrowserDataImportFolder } from './BrowserDataImportFolder'
+import { useBrowserImportFolder } from './use-browser-import-folder'
 
 function Picker({ many = false }: { many?: boolean }) {
   const [open, setOpen] = useState(true)
@@ -25,15 +31,43 @@ function Picker({ many = false }: { many?: boolean }) {
     onFetchDetectedBrowsers: () => {}
   }
   const sources = useBrowserImportSources(props)
+  const folder = useBrowserImportFolder(sources.api, props.profileId)
+  const [locating, setLocating] = useState(false)
+  const files = useBrowserImportFiles(props, sources)
+  const importer = useBrowserDataImport(props, sources, () => setSource(null))
+  const selectedFile = files.files.passwords ?? files.files.cookies
+  const file =
+    files.kinds.length > 0 ? (
+      <ExportedFileRow
+        files={files}
+        initial={initial === 'file'}
+        disabled={files.busy || Boolean(folder.pending)}
+        onChoose={() =>
+          void files.choose(files.kinds, (selected) => {
+            setInitial('file')
+            setSource(fileSource(selected))
+          })
+        }
+      />
+    ) : null
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const target = dialog.current?.querySelector<HTMLElement>('[data-import-focus]:enabled')
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'nearest' })
-  }, [source, group])
+  }, [source, group, locating])
   function back() {
+    if (importer.progress?.active || files.busy) {
+      return
+    }
+    files.reset()
+    importer.reset()
     if (source) {
       setSource(null)
+    } else if (locating) {
+      setInitial('folder')
+      setLocating(false)
+      folder.edit('')
     } else {
       setInitial(group?.family)
       setGroup(null)
@@ -50,14 +84,55 @@ function Picker({ many = false }: { many?: boolean }) {
         showCloseButton={false}
         onKeyDown={moveSourceFocus}
         onEscapeKeyDown={(event) => {
-          if (source || group) {
+          if (source || group || locating) {
             event.preventDefault()
             back()
           }
         }}
       >
         {source ? (
-          <ImportHeader title={source.browserLabel} description={source.profileName} back={back} />
+          <>
+            <ImportHeader
+              title={source.browserLabel}
+              description={source.profileName}
+              back={back}
+            />
+            {selectedFile && (
+              <div className="px-5 pb-4">
+                <ExportNote
+                  file={selectedFile}
+                  done={Boolean(importer.progress && !importer.progress.active)}
+                />
+                <Button
+                  disabled={Boolean(importer.progress)}
+                  onClick={() =>
+                    void importer.start({
+                      categories: source.available,
+                      source,
+                      files: files.files,
+                      sites: undefined,
+                      extensionIds: []
+                    })
+                  }
+                >
+                  Import
+                </Button>
+              </div>
+            )}
+          </>
+        ) : locating ? (
+          <BrowserDataImportFolder
+            folder={folder}
+            first={false}
+            disabled={files.busy}
+            initial={initial}
+            select={(profile) => {
+              setInitial(profile.key)
+              setSource(profile)
+            }}
+            file={file}
+            back={back}
+          />
         ) : group ? (
           <DetectedProfiles
             group={group}
@@ -72,9 +147,9 @@ function Picker({ many = false }: { many?: boolean }) {
           />
         ) : (
           <BrowserDataImportPicker
-            sources={{ ...sources, api: undefined }}
+            sources={sources}
             initial={initial}
-            disabled={false}
+            disabled={files.busy}
             choose={(choice) => {
               setScrollTop(0)
               setInitial(choice.profiles.length > 1 ? undefined : choice.family)
@@ -84,10 +159,13 @@ function Picker({ many = false }: { many?: boolean }) {
                 setSource(choice.profiles[0])
               }
             }}
-            error={null}
+            error={files.error}
             destination="Into your Default profile in Orca"
-            locate={() => {}}
-            file={null}
+            locate={() => {
+              setInitial(undefined)
+              setLocating(true)
+            }}
+            file={file}
           />
         )}
       </DialogContent>
