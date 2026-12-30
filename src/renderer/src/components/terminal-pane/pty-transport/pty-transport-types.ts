@@ -254,6 +254,8 @@ export type PtyTransport = {
     inputKind: TerminalInputKind,
     options?: AcceptedInputOptions
   ) => Promise<boolean>
+  /** Drop held keys while the pane continues waiting for its connection. */
+  discardPreconnectInput?: () => void
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
@@ -359,6 +361,7 @@ export type IpcPtyTransportOptions = {
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Records newly retained input against a remount-safe deferred split handoff. */
   onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
+  onDiscardPreconnectInput?: () => void
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string
