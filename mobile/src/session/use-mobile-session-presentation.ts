@@ -105,10 +105,8 @@ export function useMobileSessionPresentation(
   )
   const terminalSummary =
     statusLine === null
-      ? showLoadingState && visibleTabs.length === 0
-        ? t('session.presentation.loadingTabs', 'Loading tabs')
-        : // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
-          (place ?? mobileSessionStatusLabel('connected', t))
+      ? // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
+        (place ?? (showLoadingState ? '' : mobileSessionStatusLabel('connected', t)))
       : statusLine.withRetrySuffix
         ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
             status: statusLine.label
