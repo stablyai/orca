@@ -15,7 +15,7 @@ export type WslDriveUncConversionProblem = Exclude<
 >
 
 /** `offline`: the project is offline, so only Remove (and a retry) can follow; never "keep using WSL". */
-export type WslDriveUncCopyContext = {
+type WslDriveUncCopyContext = {
   distro: string
   offline: boolean
   /** This computer's path of a repo; the id when it's gone. */

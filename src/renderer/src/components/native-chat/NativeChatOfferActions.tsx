@@ -81,7 +81,7 @@ export async function callOfferAnswer<Method extends 'bots.offer.answer' | 'goog
   }
 }
 
-export type NativeChatOffer = {
+type NativeChatOffer = {
   dismissed: boolean
   /** What the card's action was taken on, once it was: workspace ids, or import item indices. */
   sent: readonly string[] | null
