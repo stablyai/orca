@@ -3,15 +3,15 @@ import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/pr
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
 import type {
   JiraIssue,
   JiraIssueUpdate,
   JiraProjectStatusOrder,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/jira/jira-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { TaskPageJiraBoard, jiraBoardIssueRefKey } from './task-page-jira-board'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import { JiraBoardMoveDialog, type JiraBoardMovePrompt } from './task-page-jira-board-move-dialog'

@@ -25,7 +25,7 @@ export type DirectorAsk = {
   switchable?: boolean
 }
 
-export type DirectorAssignPlan =
+type DirectorAssignPlan =
   // Moving away right now (an export froze it): ask again shortly.
   | { outcome: 'frozen' }
   // The legacy director placed the host on another cell: not this endpoint's to take.

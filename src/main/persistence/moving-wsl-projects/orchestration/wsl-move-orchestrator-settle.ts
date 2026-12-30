@@ -210,7 +210,7 @@ async function settleInDoubtMove(
   }
   const waitedForThis = waitedForSettling(record)
   if (!refused) {
-    const met = withoutWslMoveFailedTries(record, ports.now())
+    const met = withoutWslMoveFailedTries(record, ports.now(), 'answer')
     const lost = settledLostMove(step, met, distro)
     if (lost) {
       return lost

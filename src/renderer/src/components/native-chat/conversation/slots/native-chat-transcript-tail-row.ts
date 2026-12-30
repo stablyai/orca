@@ -1,11 +1,11 @@
-import type { NativeChatAwaitingInput } from '../../../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { NativeChatAwaitingInput } from '#shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { useEffect, useMemo, useState } from 'react'
 import { isShellActivityToolCall } from '#shared/native-chat/tools/native-chat-tool-icon'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
@@ -14,7 +14,7 @@ import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeC
 import {
   nativeChatLiveTurnAnswered,
   nativeChatUnansweredPrompt
-} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
+} from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import {

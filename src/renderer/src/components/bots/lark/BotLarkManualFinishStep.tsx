@@ -8,13 +8,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LARK_CALLBACKS,
   LARK_TENANT_EVENTS,
   type ConnectorLarkAppStatus,
   type LarkRegion
-} from '../../../../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
 import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'

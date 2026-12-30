@@ -1,8 +1,5 @@
 import { createContext } from 'react'
-import type {
-  WorkerDockEntry,
-  WorkerDockSnapshot
-} from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockEntry, WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 
 /** Whether a dock row's Stop can run, from the row as it reads now. Rendering and sending share
  *  this rule, so an enabled Stop always sends. Activity the host can't verify does not block it:

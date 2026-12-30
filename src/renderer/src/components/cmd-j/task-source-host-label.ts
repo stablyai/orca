@@ -1,6 +1,6 @@
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 /** The WSL distro a local repo's CLIs run in on Windows; null for any other source. */
 function taskSourceWslDistro(hostId: string, repoPath: string | null | undefined): string | null {
