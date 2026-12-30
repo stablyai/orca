@@ -13,13 +13,13 @@ jobs:
         include:
           - { runner: ubuntu-24.04, n: 1, rt: node }
           - { runner: ubuntu-24.04, n: 2, rt: node }
-          - { runner: macos-15, n: 1, rt: node }
           - { runner: windows-2025, n: 1, rt: node }
+          - { runner: windows-2025, n: 2, rt: node }
           - { runner: ubuntu-24.04, n: 3, rt: bun }
           - { runner: ubuntu-24.04-arm, n: 1, rt: bun }
     name: ${{ matrix.rt }} ${{ matrix.runner }} ${{ matrix.n }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
+    timeout-minutes: 240
     defaults: { run: { shell: bash } }
     steps:
       - run: git config --global core.autocrlf false
@@ -32,9 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           PY=$(command -v python3 || command -v python); mkdir -p ~/w; pnpm build:packages
-          git fetch -q --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b 028ed5d535217ecd02554746c7445efb9042270c
-          for K in base fix cell; do
-            $PY lab/nodecost/parts.py ${K/cell/fix}; [ $K != cell ] || cp lab/nodecost/BufferLine.cell.txt src/packages/xterm/src/common/buffer/BufferLine.ts; pnpm xterm build > /dev/null
+          git fetch -q --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b 61ceda4c1afbf41001120d027559442c312a0c70
+          for K in base lines options lazy parser small; do
+            $PY lab/nodecost/parts.py "${K/small/parser+options}"; pnpm xterm build > /dev/null
             cp lab/nodecost/bench.ts.txt bench.ts; cp lab/nodecost/work.ts.txt work.ts
             pnpm exec esbuild bench.ts --bundle --platform=node --format=cjs --outfile="$HOME/w/node-$K.cjs" --log-level=error
             [ ${{ matrix.rt }} != bun ] || pnpm exec bun build bench.ts --compile --minify --trim --aot --conditions=orca-source --define __ORCA_BUN_AOT__=true --no-compile-autoload-dotenv --no-compile-autoload-bunfig --no-compile-function-source --outfile "$HOME/w/aot-$K"
@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           PY=$(command -v python3 || command -v python); cd ~/w; N='${{ matrix.runner }}-${{ matrix.n }}'
-          if [ ${{ matrix.rt }} = bun ]; then RT=bun PASSES=18 MINUTES=60 $PY run.py 1 0 "bun-$N.json" base,same,fix,cell
-          else CLEAN=1 GCT=1 PASSES=16 MINUTES=60 $PY run.py 1 0 "clean-$N.json" base,same,fix,cell; fi
+          if [ ${{ matrix.rt }} = bun ]; then RT=bun PASSES=18 MINUTES=150 $PY run.py 1 0 "bun-$N.json" base,same,lines,options,lazy,parser,small
+          else CLEAN=1 GCT=1 PASSES=16 MINUTES=150 $PY run.py 1 0 "clean-$N.json" base,same,lines,options,lazy,parser,small; fi
       - if: always()
         uses: actions/upload-artifact@v7
         with:
