@@ -66,7 +66,7 @@ export async function closeCliChatResumeTerminal(
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
   const leafId = source.paneKey.slice(source.tabId.length + 1)
   const state = useAppStore.getState()
-  const split = isCliChatResumeSplit(state, source)
+  const sourcePtyIds = collectLeafPtyIds(state, source.tabId, leafId)
   const ptyIds = closingPtyIds(state, source)
   const bindings = state.terminalLayoutsByTabId[source.tabId]?.ptyIdsByLeafId ?? {}
   const leaves = closingLeaves(state, source)
@@ -114,18 +114,24 @@ export async function closeCliChatResumeTerminal(
       resolve(false)
     }
     signal.addEventListener('abort', cancel, { once: true })
-    const beforeClose = (): boolean => {
-      const current = useAppStore.getState()
+    const validateScope = (current: AppState): { ok: boolean; split: boolean } => {
+      const splitNow = isCliChatResumeSplit(current, source)
+      const expectedPtyIds = splitNow ? sourcePtyIds : ptyIds
+      const expectedLeaves = splitNow ? [leafId] : leaves
       const currentPtyIds = closingPtyIds(current, source)
-      if (
-        started ||
-        signal.aborted ||
-        !isCurrent() ||
-        currentPtyIds.length !== ptyIds.length ||
-        currentPtyIds.some((id) => !ptyIds.includes(id)) ||
-        originals.some((original) => {
+      const currentLeaves = closingLeaves(current, source)
+      const ok =
+        !started &&
+        !signal.aborted &&
+        isCurrent() &&
+        currentPtyIds.length === expectedPtyIds.length &&
+        currentPtyIds.every((id) => expectedPtyIds.includes(id)) &&
+        currentLeaves.length === expectedLeaves.length &&
+        currentLeaves.every((leaf) => expectedLeaves.includes(leaf)) &&
+        expectedLeaves.every((leaf) => {
+          const original = originals.find((entry) => entry?.leafId === leaf)
           if (!original) {
-            return true
+            return false
           }
           const next = captureTerminalSurfaceIdentity(
             current,
@@ -133,20 +139,20 @@ export async function closeCliChatResumeTerminal(
             source.tabId,
             original.leafId
           )
-          return !next || !isRetainedTerminalSurfaceIdentity(original, next)
+          return !!next && isRetainedTerminalSurfaceIdentity(original, next)
         })
-      ) {
-        if (!started) {
-          hooks.refused()
-        }
-        return false
-      }
+      return { ok, split: splitNow }
+    }
+    const startClose = (splitNow: boolean): void => {
       started = true
       signal.removeEventListener('abort', cancel)
+      const closingTerminals = splitNow
+        ? terminals.filter((_, index) => leaves[index] === leafId)
+        : terminals
       // Skip the already-checked compatibility await so every handle's wait is sent before close.
       // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
       const exited = Promise.allSettled(
-        terminals.map((terminal) =>
+        closingTerminals.map((terminal) =>
           callRuntimeRpc(
             target,
             'terminal.wait',
@@ -162,9 +168,36 @@ export async function closeCliChatResumeTerminal(
       )
       hooks.closing()
       void exited.then(() => resolve(!signal.aborted))
+    }
+    const { paneKey, workspaceId: worktreeId, tabId } = source
+    const beforeClose = (): boolean => {
+      const { ok, split: splitNow } = validateScope(useAppStore.getState())
+      if (!ok) {
+        if (!started) {
+          hooks.refused()
+        }
+        return false
+      }
+      startClose(splitNow)
+      if (splitNow) {
+        closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
+        return false
+      }
       return true
     }
-    if (!split) {
+    const closePane = (): void => {
+      const { ok, split: splitNow } = validateScope(useAppStore.getState())
+      if (!ok) {
+        if (!started) {
+          hooks.refused()
+        }
+        cancel()
+        return
+      }
+      startClose(splitNow)
+      closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
+    }
+    if (!isCliChatResumeSplit(useAppStore.getState(), source)) {
       closeTerminalTab(source.tabId, {
         reason: 'user',
         // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
@@ -175,14 +208,6 @@ export async function closeCliChatResumeTerminal(
         beforeClose
       })
       return
-    }
-    const { paneKey, workspaceId: worktreeId, tabId } = source
-    const closePane = (): void => {
-      if (beforeClose()) {
-        closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
-      } else {
-        cancel()
-      }
     }
     if (consents) {
       closePane()
