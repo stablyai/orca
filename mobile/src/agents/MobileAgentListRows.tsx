@@ -121,7 +121,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
   staleStateEmpty?: boolean
-  /** Matches the enclosing FlatList keyExtractor so off-screen working rings pause. */
+  /** Matches the enclosing FlatList keyExtractor so off-screen working indicators pause. */
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
@@ -214,7 +214,6 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                   row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
                 }
                 visibilityKey={props.visibilityKey}
-                inStep={props.feedLead !== undefined}
                 largeQuestion
               />
             </View>
