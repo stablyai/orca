@@ -22,10 +22,11 @@ import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
 import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { useRemovedWslDistro } from '@/components/wsl-move/use-removed-wsl-distro'
 import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/wsl-move-left-out-project'
 import {
   selectDetectedWorktreesByRepo,
@@ -60,6 +61,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
 
   /** Set by the WSL move dialog when the distro's host has a project at the same folder. */
   const alsoOnWslHost = typeof modalData.alsoOnWslHost === 'string' ? modalData.alsoOnWslHost : null
+
+  const filesGone = useRemovedWslDistro(repoId, folderWorkspaceId, hostId)
 
   // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
   const sshConnectionId = useAppStoreKey(
@@ -163,29 +166,35 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   )
 
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
-  const description = folderWorkspaceId
+  const description = filesGone
     ? t(
-        'wslMove.leftOut.removeFolderConfirm',
-        'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
-        { name: NAME_TOKEN }
+        'wslMove.offline.removeNotInstalled',
+        'This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed.',
+        { name: NAME_TOKEN, distro: filesGone }
       )
-    : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
+    : folderWorkspaceId
       ? t(
-          'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
-          'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
+          'wslMove.leftOut.removeFolderConfirm',
+          'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
           { name: NAME_TOKEN }
         )
-      : sshHostLabel
+      : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
         ? t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
-            'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
-            { name: NAME_TOKEN, host: sshHostLabel }
-          )
-        : t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-            'This only removes {{name}} from Orca. It is still on your disk.',
+            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',
+            'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
             { name: NAME_TOKEN }
           )
+        : sshHostLabel
+          ? t(
+              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
+              'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
+              { name: NAME_TOKEN, host: sshHostLabel }
+            )
+          : t(
+              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+              'This only removes {{name}} from Orca. It is still on your disk.',
+              { name: NAME_TOKEN }
+            )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
   const handleConfirm = useCallback(() => {

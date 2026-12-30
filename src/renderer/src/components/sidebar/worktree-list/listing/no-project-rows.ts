@@ -1,18 +1,22 @@
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { groupedBy } from '#shared/collections/grouped-by'
 import {
+  getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktree,
   getFolderWorkspaceWorktreeHostId
 } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
-  isThreadHomeRequestOrGroup,
-  THREAD_HOME_REQUEST
-} from '#shared/folder-workspaces/thread-home'
+  isThreadHomeWorktree,
+  isThreadWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
@@ -22,19 +26,17 @@ import {
   withoutHiddenFilterRepoIds
 } from '#shared/project/catalog/hidden-projects'
 import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
-import type {
-  HostHeaderRow,
-  HostSectionOption,
-  HostSectionRow
+import {
+  getFallbackHost,
+  type HostHeaderRow,
+  type HostSectionOption,
+  type HostSectionRow
 } from '#shared/sidebar-list/hosts/host-section-rows'
 import {
   scopeFolderWorkspacesForProjectWindow,
   type ProjectWindowScope
 } from '#shared/sidebar-list/project-window-scope'
-import {
-  getProjectGroupHeaderKey,
-  OTHER_WINDOWS_GROUP_KEY
-} from '#shared/sidebar-list/sections/group-keys'
+import { OTHER_WINDOWS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { buildFolderWorkspaceRow } from '#shared/sidebar-list/sections/row-builders'
 import { withoutPoppedOutFolderWorkspaces } from '#shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
@@ -43,9 +45,10 @@ import {
   isFolderWorkspaceFromOtherDevice
 } from '#shared/workspace-view/workspace-creator-visibility'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 
-/** Named like a project group's heading, so collapse all and reveal treat it as one. */
-export const NO_PROJECT_GROUP_KEY = getProjectGroupHeaderKey(THREAD_HOME_REQUEST)
+/** What main calls the folder older versions shared, until the user renames it. */
+export const SHARED_THREAD_HOME_NAME = 'Home'
 
 export type ListedThreadHomesOptions = {
   readonly hideWorkspacesFromOtherDevices?: boolean
@@ -70,6 +73,19 @@ export function listsThreadHomes(
   )
 }
 
+/** The folder older versions shared, still under the name the list gives it. It never gets a "No project" row. */
+export function isSharedThreadHome(
+  worktree: Worktree,
+  listedName: string = SHARED_THREAD_HOME_NAME
+): boolean {
+  return (
+    isThreadHomeWorktree(worktree) &&
+    worktree.displayName === listedName &&
+    worktree.pendingFirstAgentMessageRename !== false &&
+    !isThreadWorktree(worktree)
+  )
+}
+
 export function isThreadHomeOpen(
   state: Pick<AppState, 'unifiedTabsByWorktree' | 'activeWorkspaceKey'>,
   key: string
@@ -78,7 +94,7 @@ export function isThreadHomeOpen(
 }
 
 /** Each computer's folder for threads without a project, while something is open in it. Main sends
- *  these without their project group, so no other heading lists them. Unified sidebar only. */
+ *  these without their project group, so no heading lists them. Unified sidebar only. */
 export function selectListedThreadHomes(
   state: Pick<
     AppState,
@@ -93,9 +109,16 @@ export function selectListedThreadHomes(
     Partial<Pick<AppState, 'hideWorkspacesFromOtherDevices' | 'hidePoppedOutWorkspaces'>>,
   options?: ListedThreadHomesOptions
 ): FolderWorkspace[] {
-  const threadHomes = selectFolderWorkspaces(state).filter(({ projectGroupId }) =>
-    isThreadHomeRequestOrGroup(projectGroupId)
+  const threadHomes = selectFolderWorkspaces(state).filter(
+    (folder) =>
+      isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+      // Its tabs stand for it, so without one there is nothing to list.
+      ((state.unifiedTabsByWorktree[folderWorkspaceKey(folder.id)]?.length ?? 0) > 0 ||
+        !isSharedThreadHome(getFolderWorkspaceWorktree(folder)))
   )
+  if (threadHomes.length === 0) {
+    return threadHomes
+  }
   if (options?.projectWindowScope) {
     return scopeFolderWorkspacesForProjectWindow({
       scope: options.projectWindowScope,
@@ -105,13 +128,14 @@ export function selectListedThreadHomes(
     }).scopedFolderWorkspaces
   }
   // A saved filter may name only projects that are gone or hidden.
-  const filterRepoIds = options?.ignoreProjectFilter
-    ? []
-    : withoutHiddenFilterRepoIds(
-        state.filterRepoIds,
-        indexHiddenProjects(state.repos, LOCAL_EXECUTION_HOST_ID)
-      )
-  if (state.repos.some(({ id }) => filterRepoIds.includes(id))) {
+  const filterRepoIds =
+    options?.ignoreProjectFilter || state.filterRepoIds.length === 0
+      ? []
+      : withoutHiddenFilterRepoIds(
+          state.filterRepoIds,
+          indexHiddenProjects(state.repos, LOCAL_EXECUTION_HOST_ID)
+        )
+  if (filterRepoIds.length > 0 && state.repos.some(({ id }) => filterRepoIds.includes(id))) {
     return []
   }
   const hostIds = getVisibleSidebarHostIdSet(
@@ -131,215 +155,151 @@ export function selectListedThreadHomes(
       (!pairedDevices || !isFolderWorkspaceFromOtherDevice(folder, pairedDevices)) &&
       isThreadHomeOpen(state, folderWorkspaceKey(folder.id))
   )
+  const inThisWindow = new Set(
+    withoutPoppedOutFolderWorkspaces(homes, true, options?.windowOwnership, options?.thisWindowKey)
+  )
+  const kept = homes.filter(
+    (folder) =>
+      inThisWindow.has(folder) ||
+      // The marker of the shared folder would be one more "No project" card.
+      (!hidePoppedOut && !isSharedThreadHome(getFolderWorkspaceWorktree(folder)))
+  )
   return [
-    ...withoutRelayedWslCopies(
-      withoutPoppedOutFolderWorkspaces(
-        homes,
-        hidePoppedOut,
-        options?.windowOwnership,
-        options?.thisWindowKey
-      ),
-      getFolderWorkspaceHostIdentity,
-      options?.relayedWslCopies
-    )
+    ...withoutRelayedWslCopies(kept, getFolderWorkspaceHostIdentity, options?.relayedWslCopies)
   ]
 }
 
-/** The heading that ends the card list, with a card for each folder of such threads. */
-export function buildNoProjectRows(args: {
+/** A card for each folder of such threads. They have no heading, so they lead their list. */
+function buildNoProjectRows(args: {
   homes: readonly FolderWorkspace[]
-  label: string
   collapsedGroups: ReadonlySet<string>
   hostOptions: readonly Pick<HostSectionOption, 'id' | 'label'>[]
   omitHostLabel?: boolean
-  headerHostId?: ExecutionHostId
-  repeatedHeader?: boolean
 }): HostSectionRow[] {
-  const {
-    homes,
-    label,
-    collapsedGroups,
-    hostOptions,
-    omitHostLabel = false,
-    headerHostId,
-    repeatedHeader = false
-  } = args
+  const { homes, collapsedGroups, hostOptions, omitHostLabel = false } = args
   const spansHosts = new Set(homes.map(getFolderWorkspaceWorktreeHostId)).size > 1
-  return [
-    {
-      type: 'header',
-      key: NO_PROJECT_GROUP_KEY,
-      label,
-      count: homes.length,
-      icon: { kind: 'project' },
-      ...(headerHostId ? { hostId: headerHostId } : {}),
-      ...(repeatedHeader ? { repeated: true } : {})
-    },
-    ...(collapsedGroups.has(NO_PROJECT_GROUP_KEY) ? [] : homes).map((folder) => {
-      const hostId = getFolderWorkspaceWorktreeHostId(folder)
-      const showHostLabel =
-        !omitHostLabel &&
-        (spansHosts || (hostOptions.length > 1 && hostId !== LOCAL_EXECUTION_HOST_ID))
-      return buildFolderWorkspaceRow(
-        {
-          folderWorkspace: folder,
-          projectGroup: {
-            id: folder.projectGroupId,
-            name: label,
-            parentPath: null,
-            parentGroupId: null,
-            createdFrom: 'manual',
-            tabOrder: 0,
-            isCollapsed: false,
-            color: null,
-            createdAt: 0,
-            updatedAt: 0
-          }
-        },
-        0,
-        undefined,
-        {
-          collapsedGroups,
-          hostContextLabel: showHostLabel
-            ? hostOptions.find(({ id }) => id === hostId)?.label
-            : undefined
+  return homes.map((folder) => {
+    const hostId = getFolderWorkspaceWorktreeHostId(folder)
+    const showHostLabel =
+      !omitHostLabel &&
+      (spansHosts || (hostOptions.length > 1 && hostId !== LOCAL_EXECUTION_HOST_ID))
+    return buildFolderWorkspaceRow(
+      {
+        folderWorkspace: folder,
+        projectGroup: {
+          id: folder.projectGroupId,
+          name: folder.name,
+          parentPath: null,
+          parentGroupId: null,
+          createdFrom: 'manual',
+          tabOrder: 0,
+          isCollapsed: false,
+          color: null,
+          createdAt: 0,
+          updatedAt: 0
         }
-      )
-    })
-  ]
+      },
+      0,
+      undefined,
+      {
+        collapsedGroups,
+        hostContextLabel: showHostLabel
+          ? hostOptions.find(({ id }) => id === hostId)?.label
+          : undefined
+      }
+    )
+  })
 }
 
-/** Places "No project" rows inside their own host section when host headers split the list. */
+/** Puts threads without a project above every heading, or first in their own host's section. */
 export function mergeNoProjectRows(args: {
-  rows: readonly HostSectionRow[]
+  rows: HostSectionRow[]
   homes: readonly FolderWorkspace[]
-  label: string
   collapsedGroups: ReadonlySet<string>
   hostOptions: readonly HostSectionOption[]
+  forceCollapseHosts?: boolean
+  workspaceHostOrder?: readonly ExecutionHostId[]
 }): HostSectionRow[] {
-  const { rows, homes, label, collapsedGroups, hostOptions } = args
+  const { rows, homes, collapsedGroups, hostOptions } = args
   if (homes.length === 0) {
-    return [...rows]
+    return rows
   }
   const otherWindowsIndex = rows.findIndex(
     (row) => row.type === 'header' && row.key === OTHER_WINDOWS_GROUP_KEY
   )
-  const mainRows = otherWindowsIndex === -1 ? rows : rows.slice(0, otherWindowsIndex)
-  const otherWindowsTail = otherWindowsIndex === -1 ? [] : rows.slice(otherWindowsIndex)
-  if (!mainRows.some((row) => row.type === 'host-header')) {
-    return [
-      ...mainRows,
-      ...buildNoProjectRows({ homes, label, collapsedGroups, hostOptions }),
-      ...otherWindowsTail
-    ]
-  }
-  const homesByHost = new Map<ExecutionHostId, FolderWorkspace[]>()
-  for (const folder of homes) {
-    const hostId = getFolderWorkspaceWorktreeHostId(folder)
-    const list = homesByHost.get(hostId)
-    if (list) {
-      list.push(folder)
-    } else {
-      homesByHost.set(hostId, [folder])
-    }
-  }
-  const merged: HostSectionRow[] = []
-  let emittedHeader = false
-  let currentHostHeaderIndex = -1
-  let currentHostHeader: HostHeaderRow | null = null
-  const flushCurrentHost = (): void => {
-    if (!currentHostHeader) {
-      return
-    }
-    const hostHomes = homesByHost.get(currentHostHeader.hostId)
-    if (!hostHomes) {
-      return
-    }
-    homesByHost.delete(currentHostHeader.hostId)
-    if (currentHostHeader.collapsed) {
-      merged[currentHostHeaderIndex] = {
-        ...currentHostHeader,
-        count: currentHostHeader.count + hostHomes.length,
-        ...(currentHostHeader.collapsedHeaderKeys
-          ? {
-              collapsedHeaderKeys: [...currentHostHeader.collapsedHeaderKeys, NO_PROJECT_GROUP_KEY]
-            }
-          : {})
-      }
-      return
-    }
-    merged.push(
-      ...buildNoProjectRows({
-        homes: hostHomes,
-        label,
-        collapsedGroups,
-        hostOptions,
-        omitHostLabel: true,
-        headerHostId: currentHostHeader.hostId,
-        repeatedHeader: emittedHeader
-      })
-    )
-    emittedHeader = true
-  }
-  for (const row of mainRows) {
+  const end = otherWindowsIndex === -1 ? rows.length : otherWindowsIndex
+  const existing = new Set<ExecutionHostId>()
+  for (let i = 0; i < end; i++) {
+    const row = rows[i]
     if (row.type === 'host-header') {
-      flushCurrentHost()
-      currentHostHeaderIndex = merged.length
-      currentHostHeader = row
+      existing.add(row.hostId)
     }
-    merged.push(row)
   }
-  flushCurrentHost()
-  for (const [hostId, hostHomes] of homesByHost) {
-    const host = hostOptions.find(({ id }) => id === hostId)
-    if (host) {
-      const collapsed = collapsedGroups.has(`host:${host.id}`)
-      merged.push({
-        type: 'host-header',
-        key: `host:${host.id}`,
-        hostId: host.id,
-        kind: host.kind,
-        label: host.label,
-        isDefaultLocalLabel: host.isDefaultLocalLabel,
-        detail: host.detail,
-        health: host.health,
-        compatibility: host.compatibility,
-        ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
-        ...(host.vmState ? { vmState: host.vmState } : {}),
-        connectionStatus: host.connectionStatus,
-        collapsed,
-        count: hostHomes.length,
-        ...(collapsed ? { collapsedHeaderKeys: [NO_PROJECT_GROUP_KEY] } : {})
-      })
-      if (!collapsed) {
-        merged.push(
-          ...buildNoProjectRows({
-            homes: hostHomes,
-            label,
-            collapsedGroups,
-            hostOptions,
-            omitHostLabel: true,
-            headerHostId: host.id,
-            repeatedHeader: emittedHeader
-          })
-        )
-        emittedHeader = true
-      }
-    } else {
+  if (!existing.size) {
+    return [...buildNoProjectRows({ homes, collapsedGroups, hostOptions }), ...rows]
+  }
+  const homesByHost = groupedBy(homes, getFolderWorkspaceWorktreeHostId)
+  const options = new Map(hostOptions.map((host) => [host.id, host]))
+  const ids = new Set([
+    ...(args.workspaceHostOrder ?? []),
+    ...options.keys(),
+    ...existing,
+    ...homesByHost.keys()
+  ])
+  const order = new Map([...ids].map((id, index) => [id, index]))
+  const rank = (id: ExecutionHostId) => order.get(id) ?? ids.size
+  const missing = [...ids].filter((id) => homesByHost.has(id) && !existing.has(id))
+  const merged: HostSectionRow[] = []
+  const appendHost = (row: HostHeaderRow): void => {
+    const hostHomes = homesByHost.get(row.hostId)
+    if (!hostHomes) {
+      merged.push(row)
+      return
+    }
+    merged.push({ ...row, count: row.count + hostHomes.length })
+    if (!row.collapsed) {
       merged.push(
         ...buildNoProjectRows({
           homes: hostHomes,
-          label,
           collapsedGroups,
           hostOptions,
-          repeatedHeader: emittedHeader
+          omitHostLabel: true
         })
       )
-      emittedHeader = true
     }
   }
-  if (otherWindowsTail.length > 0) {
-    merged.push(...otherWindowsTail)
+  const appendMissing = (hostId: ExecutionHostId): void => {
+    const { id, ...host } =
+      options.get(hostId) ?? getFallbackHost(hostId, getLocalExecutionHostLabel())
+    const key = `host:${id}`
+    const collapsed = args.forceCollapseHosts || collapsedGroups.has(key)
+    appendHost({
+      ...host,
+      type: 'host-header',
+      key,
+      hostId: id,
+      collapsed,
+      count: 0,
+      ...(collapsed && !args.forceCollapseHosts ? { collapsedHeaderKeys: [] } : {})
+    })
+  }
+  let next = 0
+  for (let i = 0; i < end; i++) {
+    const row = rows[i]
+    if (row.type !== 'host-header') {
+      merged.push(row)
+      continue
+    }
+    while (next < missing.length && rank(missing[next]) < rank(row.hostId)) {
+      appendMissing(missing[next++])
+    }
+    appendHost(row)
+  }
+  while (next < missing.length) {
+    appendMissing(missing[next++])
+  }
+  for (let i = end; i < rows.length; i++) {
+    merged.push(rows[i])
   }
   return merged
 }

@@ -59,6 +59,9 @@ it('draws a failed turn’s line above the card that asks for a CLI update', () 
   expect(failedTurnLine({ tone: 'warning', presentation: 'antigravity-outdated' })).toEqual([
     'below ask'
   ])
+  // Orca's own copy, or one whose owner isn't known, draws no update card.
+  const unowned = { kind: 'modelUnavailable', cliTooOld: { model: 'Opus 5.6' } } as const
+  expect(failedTurnLine({ tone: 'error', failure: unowned })).toEqual(['below notice'])
   // Any other failure keeps its line underneath.
   expect(failedTurnLine({ tone: 'error', failure: { kind: 'providerUnavailable' } })).toEqual([
     'below notice'

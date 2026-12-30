@@ -8,9 +8,13 @@ import type {
   CodexJournalTranslator,
   CodexKeptTurnState
 } from '../journal/codex-structured-journal-contracts'
+import { codexRefusedPromptIdentity } from '../journal/codex-frame-row-write'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   codexNonMessageIdentity,
@@ -24,22 +28,38 @@ import { appResourceUri } from '../mcp-apps/codex-mcp-apps'
 
 /** The chat's saved row for one of its turns: its start and opener, as the live run wrote them. */
 export type SavedTurnTiming = (
-  turnId: string
-) => Promise<Omit<CodexKeptTurnState, 'id' | 'running'>>
+  turnId: string,
+  empty: boolean
+) => Promise<
+  Omit<CodexKeptTurnState, 'id' | 'running'> & {
+    savedOutcome?: ReturnType<typeof readAgentJournalTurnOutcome>
+  }
+>
 
 /** A saved turn row's start and opener; none when unread (its end then writes Codex's facts). */
 export function savedTurnTiming(
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'>,
-  sessionId: string
+  sessionId: string,
+  threadId: string
 ): SavedTurnTiming {
-  return async (turnId) => {
+  return async (turnId, empty) => {
     const key = agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
     const turn = readAgentJournalTurn((await reads.itemBody(key).catch(() => null)) ?? undefined)
     if (!turn) {
       return {}
     }
     const { startedAt, requestedAt, userItemId } = turn
+    // The rebuild may already have imported the failure before its completion replays.
+    const refusal =
+      empty && (turn.state === 'running' || readAgentJournalTurnOutcome(turn) === 'failure')
+        ? await reads
+            .itemBody(agentJournalItemKey(codexRefusedPromptIdentity(threadId, turnId)))
+            .catch(() => null)
+        : null
     return {
+      savedOutcome:
+        turn.state === 'running' || turn.endInferred ? null : readAgentJournalTurnOutcome(turn),
+      ...(refusal?.kind === 'status' ? { refusedPrompt: true as const } : {}),
       ...(startedAt !== undefined ? { startedAt } : {}),
       // Earliest: no opener read in this run can predate the one the live run saw.
       ...(requestedAt !== undefined && userItemId

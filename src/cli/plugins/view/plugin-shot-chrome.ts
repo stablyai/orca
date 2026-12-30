@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { PluginChromeShotResult } from '#shared/plugins/view/plugin-view-replies'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { printPluginResult } from '../plugin-cli-output'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -8,20 +9,7 @@ import { editorShotPluginKey } from './plugin-shot-editor'
 
 type ChromeRegion = 'status-bar' | 'window'
 
-/** What `plugins.shotChrome` answers; `png` is base64. */
-type PluginChromeShotReply = {
-  pluginKey: string
-  region: ChromeRegion
-  png: string
-  width: number
-  height: number
-  colorScheme: 'light' | 'dark'
-  themeApplied: boolean
-  themeReason?: string
-  errors: string[]
-}
-
-export type PluginChromeShotSaved = Omit<PluginChromeShotReply, 'png' | 'colorScheme'> & {
+export type PluginChromeShotSaved = Omit<PluginChromeShotResult, 'png' | 'colorScheme'> & {
   path: string
   theme: 'light' | 'dark'
 }
@@ -72,7 +60,7 @@ export async function runPluginChromeShot(
   }
 ): Promise<void> {
   const pluginKey = await editorShotPluginKey(ctx)
-  const reply = await callPlugins<PluginChromeShotReply>(
+  const reply = await callPlugins(
     ctx,
     'plugins.shotChrome',
     {

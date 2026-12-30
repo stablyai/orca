@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
 import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -125,6 +126,8 @@ export type PtyConnectResult = TerminalLaunchResult & {
   snapshotKittyKeyboardFlags?: number
   snapshotTerminalOwner?: 'shell'
   snapshotSeq?: number
+  /** Replaces `snapshotSeq` when output beat the reply; absent when main could not place that output. */
+  earlyOutput?: EarlyAttachOutput
   isAlternateScreen?: boolean
   sessionExpired?: boolean
   coldRestore?: TerminalColdRestore
@@ -281,8 +284,9 @@ export type PtyTransport = {
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
+   * With `refusal`, only a pane that showed exactly that error.
    */
-  reopenAfterHostReturned?: () => boolean
+  reopenAfterHostReturned?: (refusal?: string) => boolean
   /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
   wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
@@ -291,9 +295,13 @@ export type PtyTransport = {
   hasUndeliveredInput?: () => boolean
   /** Input sent now is held and delivered to this pane's terminal once it connects. */
   isHoldingInput?: () => boolean
-  /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
-  notifyErrorSurfaceDismissed?: () => void
+  /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
+  takesInput?: () => boolean
+  /** The error surface (or only `message`) is gone; the next occurrence of the same message must surface again. */
+  notifyErrorSurfaceDismissed?: (message?: string) => void
   getPtyId: () => string | null
+  /** The process behind the PTY id, once its host named it; a reattach can change either one. */
+  getPtyIncarnationId?: () => string | null
   /** A connect (spawn or reattach) is still awaiting its PTY id. */
   isConnectPending?: () => boolean
   getConnectionId?: () => string | null | undefined

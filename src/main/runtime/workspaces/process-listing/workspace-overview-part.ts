@@ -99,17 +99,21 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     }
     const terminalTitleEvidenceByRow = this.countTerminals(draft, freshPtyLiveness)
     const rowSources = this.collectAgentSources(draft)
+    const orchestration = bots.agentOrchestrationByPaneKey()
     ps.attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
       chatHost: includeEmptyChats && viewer === 'owner' ? getStructuredAgentSessionHost() : null,
-      orchestrationByPaneKey: bots.agentOrchestrationByPaneKey(),
+      orchestrationByPaneKey: orchestration,
       getSummary: draft.getSummary,
       conversationName: mail.orchestrationSenderNames.agentRowNamer(),
       agentList: events.agentList.read(),
       agentListFallbacks: events.agentList.readFallbacks(),
-      hostMarks: hostReadMarks ? events.readWindowlessMarks() : null
+      hostMarks: hostReadMarks ? events.readWindowlessMarks() : null,
+      threadOf: hostReadMarks
+        ? this.deps.threads.openStates(rowSources, orchestration, resolvedWorktrees)
+        : null
     })
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)

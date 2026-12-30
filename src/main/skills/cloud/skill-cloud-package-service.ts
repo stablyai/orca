@@ -195,7 +195,11 @@ export class SkillCloudService {
 
   createDownloadGrant(
     shareId: string,
-    options: SkillCloudOptions & { versionId?: string; installTarget?: SkillCloudInstallTarget }
+    options: SkillCloudOptions & {
+      versionId?: string
+      installTarget?: SkillCloudInstallTarget
+      signal?: AbortSignal
+    }
   ): Promise<SkillCloudOperation<SkillCloudDownloadGrant>> {
     return this.withoutAuth(options, (apiUrl) =>
       skillCloudRequest<SkillCloudDownloadGrant>({
@@ -205,7 +209,8 @@ export class SkillCloudService {
         body: {
           ...(options.versionId ? { versionId: options.versionId } : {}),
           ...(options.installTarget ? { installTarget: options.installTarget } : {})
-        }
+        },
+        signal: options.signal
       })
     )
   }
@@ -213,7 +218,7 @@ export class SkillCloudService {
   createPackageVersionDownloadGrant(
     packageId: string,
     versionId: string,
-    options: SkillCloudOptions & { installTarget?: SkillCloudInstallTarget }
+    options: SkillCloudOptions & { installTarget?: SkillCloudInstallTarget; signal?: AbortSignal }
   ): Promise<SkillCloudOperation<SkillCloudDownloadGrant>> {
     return this.withAuth(options, (token, apiUrl) =>
       skillCloudRequest<SkillCloudDownloadGrant>({
@@ -221,7 +226,8 @@ export class SkillCloudService {
         authToken: token,
         path: `/v1/skill-packages/${id(packageId)}/versions/${id(versionId)}/download-grants`,
         method: 'POST',
-        body: options.installTarget ? { installTarget: options.installTarget } : {}
+        body: options.installTarget ? { installTarget: options.installTarget } : {},
+        signal: options.signal
       })
     )
   }

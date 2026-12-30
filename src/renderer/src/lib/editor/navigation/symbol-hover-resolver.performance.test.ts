@@ -153,6 +153,27 @@ it('checks only the Python parent for declarations on hover', async () => {
   expect(result).toEqual({ label: undefined, batches: [4], reads: ['app/__init__.py'] })
 })
 
+it('does not fall back to a bare named import after a namespace barrel misses', async () => {
+  const result = await hover(
+    {
+      '/repo/src/store.ts': "export * from './sub'\n",
+      '/repo/src/sub.ts': 'export function other() {}\n',
+      '/repo/src/other.ts': "export { open } from './other-impl'\n",
+      '/repo/src/other-impl.ts': 'export function open() {}\n',
+      '/repo/src/app.ts':
+        "import * as store from './store'\nimport { open } from './other'\nstore.open()\n"
+    },
+    'src/app.ts',
+    3,
+    'open'
+  )
+  expect(result).toEqual({
+    label: undefined,
+    batches: [14, 14],
+    reads: ['src/store.ts', 'src/sub.ts']
+  })
+})
+
 // #79709 materialized the entire prefix on every uncached hover.
 it.each([
   ['const y = 2', null],

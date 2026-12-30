@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeCapability } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { RuntimeRpcCallError } from '../../../rpc/calls/runtime-rpc-result'
@@ -34,8 +35,8 @@ export async function runRemoteAgentSessionLaunch<TResult>(args: {
     return await args.hostAuthority()
   } catch (error) {
     if (
-      error instanceof RuntimeRpcCallError &&
-      (error.code === 'agent_session_legacy_required' || error.code === 'method_not_found')
+      isMethodMissing(error, HOSTS_BEFORE.v1_4_151) ||
+      (error instanceof RuntimeRpcCallError && error.code === 'agent_session_legacy_required')
     ) {
       // Both refusals prove no dispatch: new host rejected old ownership or old host did not recognize the method.
       return await args.legacy({ skipCompatibilityCheck: true })

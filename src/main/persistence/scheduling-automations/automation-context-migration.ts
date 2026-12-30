@@ -3,7 +3,8 @@ import type { AutomationDefinitionOperations } from './automation-definition-ope
 import type {
   Automation,
   AutomationSchedulerOwner,
-  AutomationUpdateInput
+  AutomationUpdateInput,
+  SentAutomation
 } from '../../../shared/automations/automation-definition'
 import type {
   AutomationPrecheckResult,
@@ -113,7 +114,7 @@ export function normalizeAutomationSessionReuse(automation: Automation): Automat
     setupDecision,
     ...automationSetupTrustHash(setupDecision, setupTrustHash),
     reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession === true
-  }
+  } satisfies SentAutomation
 }
 
 /** The approved setup hash only means something beside a saved `run`. */

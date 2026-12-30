@@ -57,15 +57,13 @@ type SenderHost = {
 
 const MB = 1024 * 1024
 const REFUSAL_DETAIL_MAX_CHARS = 200
-const LOCAL_FILE_OUT_LIMITS: Record<
-  LocalConnectorSource,
-  { maxBytes: number; maxImageBytes: number }
-> = {
+type FileSource = Exclude<LocalConnectorSource, 'plugin'>
+const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageBytes: number }> = {
   lark: { maxBytes: 30 * MB, maxImageBytes: 10 * MB },
   telegram: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
   imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB }
 }
-const isLocal = (s: ConnectorSource): s is LocalConnectorSource =>
+const isLocal = (s: ConnectorSource): s is FileSource =>
   s === 'lark' || s === 'telegram' || s === 'imessage'
 
 async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mimeType'] | null> {
@@ -89,7 +87,7 @@ function refusalEnding(detail = ''): string {
 }
 
 function refusalFor(
-  source: LocalConnectorSource,
+  source: FileSource,
   name: string,
   reason: OutboundFileRefusalReason,
   textState: 'none' | 'queued' | 'posted',
@@ -136,7 +134,7 @@ function refusalFor(
 
 /** Validates one local file against the connector's size limits and sniffs image headers. */
 export async function prepareLocalOutboundFile(
-  source: LocalConnectorSource,
+  source: FileSource,
   file: { path: string; name: string }
 ): Promise<
   | { ok: true; item: OutboundFileItem }
@@ -177,11 +175,15 @@ export async function prepareLocalOutboundFile(
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
 export async function sendLocalFiles(input: {
   runtime: ReplyDrainers & {
-    larkHost?: SenderHost | null
-    larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
-    telegramHost?: SenderHost | null
-    telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
-    imessageHost?: SenderHost | null
+    parts: {
+      bots: {
+        larkHost?: SenderHost | null
+        larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        telegramHost?: SenderHost | null
+        telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        imessageHost?: SenderHost | null
+      }
+    }
   }
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
@@ -209,12 +211,13 @@ export async function sendLocalFiles(input: {
     }
     prepared.push(check.item)
   }
+  const { bots } = runtime.parts
   const [liveHost, lifecycle] =
     source === 'lark'
-      ? [runtime.larkHost, runtime.larkHostLifecycle]
+      ? [bots.larkHost, bots.larkHostLifecycle]
       : source === 'telegram'
-        ? [runtime.telegramHost, runtime.telegramHostLifecycle]
-        : [runtime.imessageHost, null]
+        ? [bots.telegramHost, bots.telegramHostLifecycle]
+        : [bots.imessageHost, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   if (!host) {
     throw refusalFor(source, prepared[0]!.name, 'unreachable', 'none', [])

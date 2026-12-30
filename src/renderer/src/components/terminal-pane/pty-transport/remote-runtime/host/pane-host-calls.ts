@@ -1,3 +1,11 @@
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type {
+  ParamsThen,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
@@ -7,10 +15,23 @@ import {
   RuntimeRpcCallError,
   unwrapRuntimeRpcResult
 } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { callAcceptedServer } from '@/runtime/rpc/compatibility/too-old-servers'
 import { refreshRuntimeEnvironmentsAfterPairingChange } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import type { RemoteRuntimePtyRecoveryState } from '../recovery/remote-runtime-pty-recovery-state'
 import type { captureRemotePanePairing } from '../remote-runtime-pane-pairing'
 import type { RelayedCallTags, UserWake } from './user-wake'
+
+type PaneHostCall = {
+  <Method extends TypedReplyMethod>(
+    method: Method,
+    ...rest: ParamsThen<RpcSendParams<Method>, [timeoutMs?: number]>
+  ): Promise<RpcResultByMethod[Method]>
+  <TResult, Method extends RpcMethodName = RpcMethodName>(
+    method: UntypedReplyMethod<Method, RpcMethodName>,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<NoInfer<TResult>>
+}
 
 /** The pane's calls to its host: each one checks the pairing on both sides of the wait and says who asked. */
 export class PaneHostCalls {
@@ -44,25 +65,43 @@ export class PaneHostCalls {
   }
 
   // Why fields, not methods: lookups are handed one of these two.
-  readonly call = async <TResult>(
+  readonly call: PaneHostCall = async <TResult>(
     method: string,
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> => this.send(method, params, timeoutMs)
 
   /** Recovery on its own must not start a WSL host Orca stopped idle; only the user's gesture may. */
-  readonly callForRecovery = async <TResult>(
+  readonly callForRecovery: PaneHostCall = async <TResult>(
     method: string,
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> => this.send(method, params, timeoutMs, this.tags(true))
 
   /** Like `call`, but without its own `async`, so a create sees the answer a few promise steps sooner. */
+  callForCreate<Method extends TypedReplyMethod>(
+    method: Method,
+    params: RpcSendParams<Method>,
+    timeoutMs: number
+  ): Promise<RpcResultByMethod[Method]>
+  callForCreate<TResult, Method extends RpcMethodName = RpcMethodName>(
+    method: UntypedReplyMethod<Method, RpcMethodName>,
+    params: unknown,
+    timeoutMs: number
+  ): Promise<NoInfer<TResult>>
   callForCreate<TResult>(method: string, params: unknown, timeoutMs: number): Promise<TResult> {
     return this.send(method, params, timeoutMs)
   }
 
   /** For a read the pane can do without: its refusal must not end an attempt the host's other answers let go on. */
+  callOptional<Method extends TypedReplyMethod>(
+    method: Method,
+    params: RpcSendParams<Method>
+  ): Promise<RpcResultByMethod[Method]>
+  callOptional<TResult, Method extends RpcMethodName = RpcMethodName>(
+    method: UntypedReplyMethod<Method, RpcMethodName>,
+    params: unknown
+  ): Promise<NoInfer<TResult>>
   callOptional<TResult>(method: string, params: unknown): Promise<TResult> {
     return this.send(method, params, undefined, undefined, true)
   }
@@ -84,7 +123,7 @@ export class PaneHostCalls {
     optionalRead = false
   ): Promise<TResult> {
     const recoveryEpoch = this.recovery.currentEpoch
-    const response = await window.api.runtimeEnvironments.call({
+    const response = await callAcceptedServer({
       selector: this.environmentId,
       method,
       params,

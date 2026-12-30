@@ -27,7 +27,7 @@ import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed
 import { useAppStore } from '@/store'
 import { previewNestedWorktreeRemoval } from '@/store/slices/worktrees/teardown/preview-nested-worktree-removal'
 import { useTranslate } from '@/i18n/use-translate'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { GitWorktreeInfo, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import { appStoreActions } from '@/store/actions'
@@ -133,7 +133,7 @@ export function DeleteNestedWorktreesDialog({
       getSshTargetIdForExecutionHost(owner.hostId) ??
       (serverRepo?.kind === 'resolved' ? getRepoSshConnectionId(serverRepo.owner) : null)
     const nestedRows = plan.slice(0, -1).flatMap((item) => {
-      const row = getWorktreeOnHostFromState(state, `${repoId}::${item.path}`, hostId)
+      const row = getWorktreeOnHostFromState(state, composeWorktreeId(repoId, item.path), hostId)
       return row ? [row] : []
     })
     appStoreActions.markWorktreesDeleting(nestedRows)

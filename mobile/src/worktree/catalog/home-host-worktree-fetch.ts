@@ -70,7 +70,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
     if (epoch !== hostConnectionEpoch(client)) {
       throw new ReadCrossedReconnectError()
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows.
     const worktrees = catalog.worktrees as HomeWorktreeSummary[]
     const agents: HomeAgentEntry[] = []
     const unreadWorktreeIds: string[] = []

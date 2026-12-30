@@ -1,10 +1,11 @@
 import { useEffect, useMemo } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { createBotReadRetry } from '@/lib/bot-read-retry'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotChatTreeRead } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { OLDER_BOT_CHATS_MIN } from '../../../../../shared/bots/sidebar/bot-sidebar-older-chats'
 import type { BotHostRead } from '../hosts/bot-host-read-store'
-import { onBotDocumentVisibilityChange } from '../core/bot-visibility-listener'
+import { onBotDocumentVisibilityChange } from '@/lib/bot-visibility-listener'
 
 export type BotChatChanges = {
   subscribe: (listener: () => void) => () => void
@@ -17,6 +18,8 @@ type ChangeNotices = {
   latest: number
   readers: number
   listeners: Set<() => void>
+  retry: ReturnType<typeof createBotReadRetry>
+  retryFailed: () => Promise<void> | undefined
   stop: () => void
 }
 
@@ -25,14 +28,27 @@ type ChangeNotices = {
 const changeNoticesByBot = new Map<string, ChangeNotices>()
 
 // One completion per actual chat-tree read, even when many notices share it.
-export function watchChatTreeRead(key: string): ((ok: boolean) => void) | undefined {
+export function watchChatTreeRead(
+  key: string,
+  automatic: boolean
+): ((ok: boolean, error?: unknown) => void) | undefined {
   const notices = changeNoticesByBot.get(key)
-  if (!notices?.unread) {
+  if (!notices) {
     return
   }
+  // Activity polls supersede a pending retry without restarting the series.
+  notices.retry.reset(!automatic)
   const notice = notices.latest
-  return (ok) => {
+  return (ok, error) => {
+    if (notice !== notices.latest || changeNoticesByBot.get(key) !== notices) {
+      return
+    }
     if (!ok) {
+      notices.retry.schedule(error, notices.retryFailed)
+      return
+    }
+    notices.retry.reset()
+    if (!notices.unread) {
       return
     }
     // Let the read store finish settling its waiters before notifying React.
@@ -50,22 +66,25 @@ function watchChangeNotices(
   key: string,
   chatTreeRead: BotHostRead<BotChatTreeRead>
 ): ChangeNotices {
+  const retry = createBotReadRetry(bot.hostId, 'tree')
   const notices: ChangeNotices = {
     unread: false,
     latest: 0,
     readers: 0,
     listeners: new Set(),
+    retry,
+    retryFailed: () => chatTreeRead.retryFailed(key),
     stop: () => {}
   }
   // useBotHostRead requests the tree on attach and each notice, deferring hidden notices until visible.
   const onChanged = (): void => {
+    retry.reset()
     notices.latest += 1
     if (!notices.unread) {
       notices.unread = true
       notices.listeners.forEach((listener) => listener())
     }
   }
-  // A failed read may have left a notice outstanding without a deferred request.
   const onVisible = (): void => {
     if (
       notices.unread &&
@@ -73,6 +92,7 @@ function watchChangeNotices(
       !chatTreeRead.reading(key) &&
       (chatTreeRead.refreshFailed(key) || chatTreeRead.state(key) === 'failed')
     ) {
+      retry.reset()
       chatTreeRead.request(bot)
     }
   }
@@ -82,6 +102,7 @@ function watchChangeNotices(
   })
   const stopVisibility = onBotDocumentVisibilityChange(onVisible)
   notices.stop = () => {
+    retry.reset()
     stopListening()
     stopVisibility()
   }

@@ -43,11 +43,17 @@ function open() {
     ]
   }
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
-    bots,
-    notifyBotGroupsChanged: () => {}
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: bots
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      commands: { automations: { listRuns: () => [] } }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads only the runtime ports above.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)

@@ -291,7 +291,11 @@ export function createOpenUnreadThreadHomeReader(): (state: AppState) => string 
     }
     return unreadKeys.length === 0
       ? ''
-      : unreadKeys.filter((key) => isThreadHomeOpen(state, key)).join()
+      : unreadKeys
+          .filter((key) => isThreadHomeOpen(state, key))
+          // The shared folder counts only while it has a tab.
+          .map((key) => (state.unifiedTabsByWorktree[key]?.length ? key : `${key}:empty`))
+          .join()
   }
 }
 

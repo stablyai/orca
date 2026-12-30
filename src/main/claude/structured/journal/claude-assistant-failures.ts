@@ -14,6 +14,7 @@ import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
+  CLAUDE_NO_SUBSCRIPTION_ERROR,
   GENERIC_ASSISTANT_AUTH_TEXT,
   claudeAssistantText,
   claudeAuthFailureKind,
@@ -81,6 +82,7 @@ export class ClaudeAssistantFailures {
     identity: AgentJournalItemIdentity
     kind: 'notSignedIn' | 'providerResponseFailed'
     text: string
+    noSubscription: boolean
   } | null = null
   private readonly confirmedSignInRows = new WeakSet<object>()
   private initExternalAuth = false
@@ -143,7 +145,10 @@ export class ClaudeAssistantFailures {
   noteRootWritten(
     turnId: string | null,
     identity: AgentJournalItemIdentity,
-    row: { kind: string; failure?: { kind?: string; detail?: { text?: string } } }
+    row: {
+      kind: string
+      failure?: { kind?: string; detail?: { text?: string }; noSubscription?: boolean }
+    }
   ): void {
     const kind = row.kind === 'status' ? row.failure?.kind : undefined
     if (
@@ -151,7 +156,13 @@ export class ClaudeAssistantFailures {
       (kind === 'notSignedIn' || kind === 'providerResponseFailed') &&
       !this.confirmedSignInRows.has(row)
     ) {
-      this.rootAuthFailure = { turnId, identity, kind, text: row.failure?.detail?.text ?? '' }
+      this.rootAuthFailure = {
+        turnId,
+        identity,
+        kind,
+        text: row.failure?.detail?.text ?? '',
+        noSubscription: row.failure?.noSubscription === true
+      }
     } else if (this.rootAuthFailure?.turnId === turnId) {
       this.rootAuthFailure = null
     }
@@ -196,7 +207,9 @@ export class ClaudeAssistantFailures {
     ) {
       return {
         identity: written.identity,
-        row: this.failureRow(nextKind, providerDiagnostic(resultText, 'person'))
+        row: this.failureRow(nextKind, providerDiagnostic(resultText, 'person'), {
+          noSubscription: written.noSubscription
+        })
       }
     }
     return null
@@ -254,8 +267,12 @@ export class ClaudeAssistantFailures {
           : undefined
       const tooOld = minVersion ? this.cliTooOld(minVersion) : null
       if (tooOld) {
-        return this.failureRow('modelUnavailable', undefined, tooOld)
+        return this.failureRow('modelUnavailable', undefined, { cliTooOld: tooOld })
       }
+    }
+    if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
+      const detail = providerDiagnostic(claudeAssistantText(message), 'person')
+      return this.failureRow('providerResponseFailed', detail, { noSubscription: true })
     }
     if (message.error !== 'authentication_failed') {
       return null
@@ -362,7 +379,10 @@ export class ClaudeAssistantFailures {
   private failureRow(
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
     detail: ReturnType<typeof providerDiagnostic>,
-    cliTooOld?: AgentSessionCliTooOld
+    {
+      cliTooOld,
+      noSubscription
+    }: { cliTooOld?: AgentSessionCliTooOld; noSubscription?: boolean } = {}
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
@@ -372,7 +392,8 @@ export class ClaudeAssistantFailures {
         ? { cliTooOld }
         : kind === 'modelUnavailable'
           ? { modelConfirmedGone: true as const }
-          : {})
+          : {}),
+      ...(noSubscription ? { noSubscription: true as const } : {})
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }

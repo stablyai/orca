@@ -28,7 +28,7 @@ import { updateProjectHostSetupWithProvenKind } from '../../workspaces/catalog/f
 import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   ProjectHostSetupCreateIpcArgs,
   ProjectHostSetupDeleteIpcArgs,

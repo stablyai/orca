@@ -1,9 +1,6 @@
-import type {
-  RuntimeCreateAgentSessionResult,
-  RuntimeEnsureAgentSessionResult
-} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   hostedAgentPromptHostFacts,
   hostedAgentPromptRequest,
@@ -43,6 +40,7 @@ export class PaneLaunch {
   private readonly terminalRequest: ReturnType<typeof terminalCreateRequest>
   private readonly freshLaunch: FreshWorkspaceAgentLaunch | undefined
   private promptPlan: LaunchAgentStartupPromptPlan | undefined
+  private freshInputs: Awaited<ReturnType<typeof pairedAgentLaunchInputs>> | undefined
 
   constructor(
     private readonly inputs: LaunchInputs,
@@ -73,7 +71,9 @@ export class PaneLaunch {
     const result = await this.tools.replay.run<CreatedSession>(
       'terminal',
       (timeoutMs, reconcileExisting) =>
-        this.tools.hostCalls.callForCreate<{ terminal: RuntimeTerminalCreate }>(
+        this.tools.hostCalls.callForCreate<
+          Extract<RpcResultByMethod['terminal.create'], { terminal: unknown }>
+        >(
           'terminal.create',
           {
             ...this.terminalRequest,
@@ -96,14 +96,17 @@ export class PaneLaunch {
     const { freshLaunch } = this
     const agent = asked.launchAgent!
     const terminalOptions = await this.tools.agentTerminalOptions(environmentId)
-    const freshInputs = freshLaunch
-      ? await pairedAgentLaunchInputs({
-          ...freshLaunch,
-          ...(await agentSessionCreateCapabilities(environmentId)),
-          environmentId,
-          agent
-        })
-      : undefined
+    if (freshLaunch && !this.freshInputs) {
+      const inputs = await pairedAgentLaunchInputs({
+        ...freshLaunch,
+        ...(await agentSessionCreateCapabilities(environmentId)),
+        environmentId,
+        agent
+      })
+      // The first answer stays: another one could ask the host for a second agent.
+      this.freshInputs ??= inputs
+    }
+    const { freshInputs } = this
     const prepared = freshInputs && 'preparedAgentCommand' in freshInputs
     if (prepared && freshLaunch?.recovery) {
       return this.inShell(isCurrent)
@@ -129,7 +132,7 @@ export class PaneLaunch {
       'agent-session',
       (timeoutMs) =>
         providerSession
-          ? hostCalls.callForCreate<RuntimeEnsureAgentSessionResult>(
+          ? hostCalls.callForCreate<RpcResultByMethod['terminal.ensureAgentSession']>(
               'terminal.ensureAgentSession',
               ensureAgentSessionRequest(
                 this.inputs,
@@ -137,10 +140,13 @@ export class PaneLaunch {
                 providerSession,
                 terminalOptions,
                 sourcePaneOptions
-              ),
+              ) satisfies Omit<
+                Extract<RpcSendParams<'terminal.ensureAgentSession'>, { kind: 'explicit' }>,
+                'agent'
+              >,
               timeoutMs
             )
-          : hostCalls.callForCreate<RuntimeCreateAgentSessionResult>(
+          : hostCalls.callForCreate(
               'terminal.createAgentSession',
               createAgentSessionRequest(
                 this.inputs,

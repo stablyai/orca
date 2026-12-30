@@ -6,6 +6,7 @@ import {
   clearQuickOpenRecentCache,
   useQuickOpenRecentCache
 } from './quick-open-recent-validation'
+import { useStaleFileListReload } from './use-stale-file-list-reload'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -47,7 +48,7 @@ export type RuntimeFileListState = {
   operationOwner?: FileExplorerOperationOwner
   /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
   querySkipped?: boolean
-  /** The host's own search, for a capped listing requested with `whenCapped: 'search-host'`. */
+  /** The host's own search, for a capped listing requested with a `whenCapped` search. */
   hostSearch?: CappedListingHostSearch
 }
 
@@ -79,20 +80,24 @@ export function useRuntimeFileListForWorktree({
   recentPaths,
   refreshNonce = 0,
   scopePath,
-  hideDotfiles
+  hideDotfiles,
+  reloadWhenStale
 }: {
   enabled: boolean
   worktreeId: string | null
   query?: string
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host,
-   *  or keep the listing and also return the host's best-ranked matches for `query`. */
-  whenCapped?: 'filter-on-host' | 'search-host'
+   *  or keep the listing and also return the host's best-ranked matches for `query`.
+   *  `search-host` lists remote hosts in full too; `search-local-host` leaves them answering each query. */
+  whenCapped?: 'filter-on-host' | 'search-host' | 'search-local-host'
   /** Bump to force a fresh directory listing even when query and scope stay unchanged. */
   refreshNonce?: number
   /** Root-relative folder a paired host's path search is limited to. */
   scopePath?: string
   hideDotfiles?: boolean
+  /** Reload a reused local listing behind its current rows once typing pauses after its files changed. */
+  reloadWhenStale?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -153,7 +158,7 @@ export function useRuntimeFileListForWorktree({
   const hostNameFilter =
     capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
   const cappedHostSearch = resolveCappedHostSearch(
-    enabled && capped === 'search-host',
+    enabled && (capped === 'search-host' || capped === 'search-local-host'),
     isRemoteHost,
     query
   )
@@ -181,7 +186,18 @@ export function useRuntimeFileListForWorktree({
   // In the same render/effect gap, report upcoming-request loading instead of a false no-results state.
   const loading = loadingRequest.requestKey === requestKey ? loadingRequest.loading : startsRequest
 
+  const { reloads, staleRef } = useStaleFileListReload({
+    enabled: reloadWhenStale && enabled && !usesRuntimePathSearch && !capped,
+    rootPath: worktreePath,
+    files: currentListing.files,
+    listed: currentListing !== NO_LISTING && !loading,
+    query
+  })
+  const startedReloadsRef = useRef(0)
   useEffect(() => {
+    // The request key stays the same, so the current rows stay until the new ones replace them.
+    const inBackground = startedReloadsRef.current !== reloads
+    startedReloadsRef.current = reloads
     if (!enabled) {
       setCappedListing(null)
       setLoadingRequest({ requestKey, loading: false })
@@ -208,7 +224,10 @@ export function useRuntimeFileListForWorktree({
       return
     }
 
-    setLoadingRequest({ requestKey, loading: true })
+    staleRef.current = false
+    if (!inBackground) {
+      setLoadingRequest({ requestKey, loading: true })
+    }
 
     const excludePaths = excludeRequest.paths.length > 0 ? excludeRequest.paths : undefined
     const requestToken = createBrowserUuid()
@@ -311,7 +330,9 @@ export function useRuntimeFileListForWorktree({
         if (!cancelled) {
           setLoadingRequest({ requestKey, loading: false })
         }
-        if (!cancelled && hostNameFilter) {
+        if (!cancelled && inBackground) {
+          staleRef.current = true
+        } else if (!cancelled && hostNameFilter) {
           // Why: a failed host scan falls back to filtering the capped listing, not an error.
           setCappedListing((current) => current && { ...current, failedListingKey: listingKey })
         } else if (!cancelled) {
@@ -357,6 +378,8 @@ export function useRuntimeFileListForWorktree({
     usesRuntimePathSearch,
     whenCapped,
     refreshNonce,
+    reloads,
+    staleRef,
     hostScopePath,
     hostHideDotfiles
   ])

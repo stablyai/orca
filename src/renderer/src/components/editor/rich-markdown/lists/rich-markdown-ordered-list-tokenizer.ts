@@ -3,7 +3,6 @@ import {
   closesFence,
   cutColumns,
   dedentOrderedItemBlock,
-  FENCE_OPENER,
   LIST_ITEM_MARKERS
 } from './rich-markdown-ordered-item-dedent'
 import {
@@ -57,7 +56,7 @@ function appendLine(item: OrderedItem, line: string, lineIndex: number): void {
 
 /** Record the text after a line's marker as an open fence or as text that may continue. */
 function openText(item: OrderedItem, text: string, column: number, containerColumn: number): void {
-  const marker = column - containerColumn < 4 ? FENCE_OPENER.exec(text)?.[1] : undefined
+  const marker = column - containerColumn < 4 ? listCodeFence.exec(text)?.[1] : undefined
   item.fence = marker ? { marker, indent: column } : null
   item.lastText = marker ? '' : text
 }
@@ -126,7 +125,11 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       const { number, prefix, content } = match
       // Shallower items stay siblings, as in right-aligned numbers (ueberdosis/tiptap#8445).
       let frame = open.at(-1)
-      while (frame && match.indent <= frame.siblings[0].indent) {
+      while (
+        frame &&
+        indent < frame.item.markerContentColumn &&
+        (indent <= frame.siblings[0].indent || indent < frame.item.indent + 2)
+      ) {
         open.pop()
         frame = open.at(-1)
       }
@@ -139,7 +142,7 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       const markerContentColumn = getItemContentIndent(marker, prefix.slice(marker.length))
       const shortfall = Math.max((parent?.markerContentColumn ?? 0) - indent, 0)
       const item: OrderedItem = {
-        indent: match.indent,
+        indent,
         number,
         markerContentColumn,
         contentColumn: Math.max(markerContentColumn - shortfall, indent + 1),

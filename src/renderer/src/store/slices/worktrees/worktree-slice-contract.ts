@@ -56,7 +56,7 @@ import type { WorktreeRefreshAllOptions } from './listing/worktree-refresh-optio
 import type { WorktreeRefreshResult } from './listing/worktree-refresh-result'
 import type { WorktreeCatalogAuthority } from './listing/worktree-slice-types'
 
-import type { WorktreePurgeTargets } from './teardown/worktree-purge-target'
+import type { WorktreePurgeTargets } from './teardown/purge/worktree-purge-target'
 
 import type {
   WorktreeDeleteState,
@@ -265,6 +265,8 @@ export type WorktreeSlice = {
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      /** Deselecting an emptied workspace must not dismiss the creation covering it. */
+      keepPendingCreation?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */

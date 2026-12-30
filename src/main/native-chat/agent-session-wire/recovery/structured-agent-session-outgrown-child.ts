@@ -21,6 +21,10 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  hostUsageLimitContinueTag,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-chain'
 import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
@@ -243,7 +247,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
       ? 'cli-upgrade'
       : running && facts.signedOut
         ? 'signed-out'
-        : running && facts.usageLimited
+        : running && facts.limitedTurn
           ? 'usage-limit'
           : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
             ? 'model'
@@ -282,13 +286,19 @@ export async function retireOutgrownStructuredAgentSessionChild(
       deps.launchAccountKey,
       deps.launchAuthSwitched
     ))
-  const canDropNonAgentChildWork = switchedSpentAccount && isPersonSend(deps.next)
+  const next = deps.next
+  const continuation = next?.usageLimitContinuation ?? facts.limitedTurn
+  const limitContinue =
+    reason === 'usage-limit' &&
+    continuation !== undefined &&
+    hostUsageLimitContinueTag(next) === usageLimitContinueTag(continuation)
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
   const childWorkBlocks = () =>
     !switchedSpentAccount
       ? deps.work.childWorkOpen()
-      : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
+      : !isPersonSend(next) &&
+        (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)(limitContinue)
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(
       { ...deps.work, childWorkOpen: childWorkBlocks },
