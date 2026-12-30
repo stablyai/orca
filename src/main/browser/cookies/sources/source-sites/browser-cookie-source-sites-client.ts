@@ -1,6 +1,10 @@
 import type { FirefoxScan } from '../browser-cookie-detection'
 import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
 import type { Worker } from 'node:worker_threads'
+import {
+  PromiseSettlementWaiters,
+  sharedPromiseSettlementWaiters
+} from '#shared/concurrency/promise-settlement-waiters'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
@@ -84,44 +88,68 @@ export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): P
 }
 
 export async function countProfilePasswordsInWorker(
-  directory: string
+  directory: string,
+  signal?: AbortSignal
 ): Promise<number | undefined> {
   const result = await queue.dispatch(
     (id) => ({ id, kind: 'profile-count', directory }),
-    WORKER_TIMEOUT_MS
+    WORKER_TIMEOUT_MS,
+    signal,
+    undefined,
+    true
   )
   return result.kind === 'profile-count' ? result.count : undefined
 }
 
 const pendingLists = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
-const pendingCounts = new Map<string, Promise<number | undefined>>()
+const pendingCounts = new Map<
+  string,
+  { controller: AbortController; waiters: PromiseSettlementWaiters<number | undefined> }
+>()
 
 function siteListKey(family: string, profile?: string): string {
   return JSON.stringify([family, profile ?? ''])
 }
 
-export function countCookieImportSourceSitesInWorker({
-  family,
-  selectedProfile,
-  cookiesPath
-}: CookieSiteSource & { selectedProfile: string }): Promise<number | undefined> {
+export function countCookieImportSourceSitesInWorker(
+  { family, selectedProfile, cookiesPath }: CookieSiteSource & { selectedProfile: string },
+  signal?: AbortSignal
+): Promise<number | undefined> {
+  if (signal?.aborted) {
+    return Promise.resolve(undefined)
+  }
   const list = pendingLists.get(siteListKey(family, selectedProfile))
   if (list) {
-    return list.then((result) => (result.ok ? result.sites.length : undefined))
+    return sharedPromiseSettlementWaiters(list)
+      .wait({ signal })
+      .then((result) => (result.ok ? result.sites.length : undefined))
   }
   const key = JSON.stringify([family, cookiesPath])
-  const pending = pendingCounts.get(key)
-  if (pending) {
-    return pending
-  }
-  const run = queue
-    .dispatch((id) => ({ id, kind: 'site-count', family, cookiesPath }), WORKER_TIMEOUT_MS)
-    .then((response) => (response.kind === 'site-count' ? response.count : undefined))
-    .finally(() => {
-      pendingCounts.delete(key)
+  let pending = pendingCounts.get(key)
+  if (!pending) {
+    const controller = new AbortController()
+    const request = (id: number) => ({ id, kind: 'site-count' as const, family, cookiesPath })
+    const run = queue
+      .dispatch(request, WORKER_TIMEOUT_MS, controller.signal, undefined, true)
+      .then((response) => (response.kind === 'site-count' ? response.count : undefined))
+    const waiters = new PromiseSettlementWaiters(run, () => {
+      if (pendingCounts.get(key)?.controller === controller) {
+        pendingCounts.delete(key)
+      }
     })
-  pendingCounts.set(key, run)
-  return run
+    pending = { controller, waiters }
+    pendingCounts.set(key, pending)
+  }
+  const { controller, waiters } = pending
+  return waiters.wait({
+    signal,
+    onAbandon: () => {
+      if (waiters.waiterCount === 0 && !queue.isActive(controller.signal)) {
+        pendingCounts.delete(key)
+        controller.abort()
+      }
+    }
+  })
 }
 
 /** A source profile's sites for the chosen-sites import, read by a worker thread. */

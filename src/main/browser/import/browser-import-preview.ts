@@ -184,10 +184,10 @@ export async function previewImportBrowser(
       ? extensionChoices(path, mode, signal, pending).catch(() => undefined)
       : undefined,
     available.passwords && path && !isTeamBrowserPasswordImportBlocked()
-      ? countProfilePasswordsInWorker(path).catch(() => undefined)
+      ? countProfilePasswordsInWorker(path, signal).catch(() => undefined)
       : undefined,
     available.cookies && !isTeamBrowserCookieImportBlocked()
-      ? countCookieImportSourceSitesInWorker(selected).catch(() => undefined)
+      ? countCookieImportSourceSitesInWorker(selected, signal).catch(() => undefined)
       : undefined
   ])
   if (signal?.aborted) {
