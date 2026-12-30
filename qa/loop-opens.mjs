@@ -45,8 +45,29 @@ chmod +x /tmp/qa-load; setsid nohup /tmp/qa-load >/dev/null 2>&1 & sleep 8; upti
 async function phase(name, script, count, wide, ms) {
   const t0 = Date.now(), all = []; let next = 0, running = 0; log(`##### ${name}: up to ${count} opens, ${wide} at a time`)
   await Promise.all(Array.from({ length: wide }, async () => { while (next < count && Date.now() - t0 < ms) { const n = ++next; running++; const r = await open(script, n).catch((e) => ({ n, answers: [], err: String(e) })); running--; all.push(r); if (all.length % 50 === 0) log(`${name}: ${all.length} done after ${Math.round((Date.now() - t0) / 1000)} s`) } }))
+  return summary(name, all, count)
+}
+function summary(name, all, count) {
   const ready = all.filter((r) => r.ready !== null && r.ready !== undefined), first = ready.filter((r) => r.answers.length).map((r) => r.answers[0]), later = ready.flatMap((r) => r.answers.slice(1)), silent = all.filter((r) => r.silent), s = { opens: all.length, ready: ready.length, notReadyIn15s: all.filter((r) => !(r.ready <= 15000) || r.ready === null).length, readyMs: [0.5, 0.95, 1].map((p) => pc(ready.map((r) => r.ready), p)), firstAnswerMs: [0.5, 0.95, 1].map((p) => pc(first, p)), laterAnswerMs: [0.5, 0.95, 1].map((p) => pc(later, p)), silentFor30s: silent.map((r) => [r.n, 'command ' + r.silent, r.answers[r.silent - 1] ?? 'never']), endedEarly: all.filter((r) => r.answers.length < 3 && r.code !== undefined && !r.silent).map((r) => [r.n, r.code, r.err]).slice(0, 8), didNotEnd: all.filter((r) => r.stuck).length }
   log(`SUMMARY ${name} ${J(s, 3000)}`); verdict(`${name}: every shell that said ready answered its first command within 30 s`, ready.length >= Math.min(100, count) ? !silent.some((r) => r.silent === 1) : null, { opens: all.length, silent: silent.length }); return s
+}
+/** right after the distro's own start: every round stops it, then twelve shells come at once and start it */
+async function starts(script, rounds) {
+  const all = []; for (let i = 1; i <= rounds; i++) { await sleep(4000); q.wsl('--terminate', D); await sleep(4000); if (q.running().split(',').includes(D)) log(`round ${i}: the distro still runs`); all.push(...await Promise.all(Array.from({ length: 12 }, (_, k) => open(script, `${i}.${k + 1}`)))) }
+  return summary('right after the start of the distro, twelve at once', all, rounds * 12)
+}
+const memory = (on) => on ? root(`cat > /tmp/qa-mem <<'X'
+#!/bin/bash
+mb=$(awk '/MemAvailable/{a=$2} /SwapFree/{s=$2} END{print int((a+s/2)/1024)}' /proc/meminfo)
+while [ $mb -gt 0 ]; do n=$(( mb > 512 ? 512 : mb )); ( (head -c $(( n * 1048576 )) /dev/zero; sleep 3600) | tail > /dev/null ) & mb=$(( mb - n )); done; wait
+X
+chmod +x /tmp/qa-mem; free -m; setsid nohup /tmp/qa-mem >/dev/null 2>&1 & sleep 40; free -m; pgrep -c tail`) : root(`free -m; dmesg | grep -ci 'out of memory'; pkill -f /tmp/qa-mem; pkill tail; sleep 3; free -m`)
+export async function run26() {
+  app(); q.hold(D); log('before ' + q.wsl('--version').slice(0, 60)); log(q.sh('pwsh', ['-NoProfile', '-File', join(q.here, 'wsl-version.ps1'), '2.6.3.0', '562c79aba6ce9b6e9170f069d31e3717f10d76dd8bfbee39b07eae0ca4a02ca0'], 900000)); const v = q.wsl('--version').slice(0, 120); log('after ' + v)
+  if (!/2\.6\.3/.test(v)) { verdict('WSL 2.6.3 could be installed', null, v); return } q.hold(D); log(root('uname -r; nproc; free -m')); const script = loopScript()
+  await phase('2.6.3 idle, one at a time', script, 100, 1, 300000); log('LOAD ' + load(true)); await sleep(3000)
+  await phase('2.6.3 load, one at a time', script, 300, 1, 600000); await phase('2.6.3 load, four at a time', script, 600, 4, 600000); await phase('2.6.3 load, eight at a time', script, 600, 8, 600000); log('LOAD off ' + load(false))
+  log('MEMORY ' + memory(true)); await phase('2.6.3 memory pressure, four at a time', script, 400, 4, 900000); log('MEMORY off ' + memory(false)); await starts(script, 30)
 }
 export async function run() {
   app(); q.hold(D); log(root('uname -r; nproc; free -m | sed -n 2p; ls -l /bin/sh')); log(q.wsl('--version').slice(0, 300)); const script = loopScript(); log('script ' + script.length + ' characters')
