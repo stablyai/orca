@@ -1,7 +1,14 @@
 import { AppState, Platform } from 'react-native'
 import * as z from 'zod'
 import { AGENT_SESSION_HISTORY_DEFAULT_LIMIT } from '../../../../src/shared/agent-session/agent-session-history-limits'
-import { replacePage } from '../../../../src/shared/agent-session/view/structured-agent-session-history-state'
+import type { AgentSessionHistoryPage } from '../../../../src/shared/agent-session/agent-session-wire'
+import { agentSessionHasOlderTranscript } from '../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalCursor } from '../../../../src/shared/agent-session/journal/agent-session-journal-identity'
+import { mergeSubmissions } from '../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
+import {
+  mergeItems,
+  replacePage
+} from '../../../../src/shared/agent-session/view/structured-agent-session-history-state'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group-member-session'
 import { throwIfSignalAborted } from '../../../../src/shared/concurrency/abort-signal-reason'
@@ -36,7 +43,10 @@ import { withRememberedNativeChatIdentity } from '../../session/native-chat/conv
 import { encodeStoredChatTranscript } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-encode'
 import {
   chatTranscriptStoreKey,
-  structuredChatTranscriptIdentity
+  storedChatTranscriptFromValue,
+  structuredChatTranscriptIdentity,
+  type StoredStructuredChatTranscript,
+  type StoredStructuredJournal
 } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { storedStructuredCopy } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-writer'
 import { sessionTabsFamily, sessionTabsKey } from '../../session/tabs/mobile-session-last-tabs'
@@ -79,6 +89,65 @@ function recordSyncAttempt(fingerprint: string, now: number): void {
   lastSyncByFingerprint.set(fingerprint, now)
 }
 
+function oldestSequence(items: readonly { sequence: number }[]): number | null {
+  let oldest: number | null = null
+  for (const item of items) {
+    if (oldest === null || item.sequence < oldest) {
+      oldest = item.sequence
+    }
+  }
+  return oldest
+}
+
+function cursorAfterPrefetch(
+  saved: AgentJournalCursor | null,
+  page: AgentSessionHistoryPage
+): AgentJournalCursor {
+  const incoming = page.liveCursor ?? page.window.nextCursor
+  if (saved && saved.epoch === incoming.epoch && incoming.sequence < saved.sequence) {
+    return saved
+  }
+  return incoming
+}
+
+function journalAfterPrefetch(
+  saved: StoredStructuredChatTranscript | null,
+  page: AgentSessionHistoryPage
+): StoredStructuredJournal {
+  const fresh = storedStructuredCopy(replacePage(page, page.fence ?? null), 0).journal
+  // A different epoch is another journal. An empty tail must not wipe the rows already saved.
+  if (!saved || saved.journal.epoch !== page.epoch || saved.journal.items.length === 0) {
+    return fresh
+  }
+  if (page.items.length === 0 && page.removedItemIds.length === 0) {
+    return {
+      ...saved.journal,
+      cursor: cursorAfterPrefetch(saved.journal.cursor, page),
+      fence: page.fence ?? saved.journal.fence,
+      submissions: mergeSubmissions(
+        saved.journal.submissions,
+        page.submissions,
+        saved.journal.items
+      )
+    }
+  }
+  const items = mergeItems(saved.journal.items, page.items, page.removedItemIds)
+  const oldestIncoming = oldestSequence(page.items)
+  const keptEarlier =
+    oldestIncoming !== null && items.some((item) => item.sequence < oldestIncoming)
+  return {
+    epoch: page.epoch,
+    cursor: cursorAfterPrefetch(saved.journal.cursor, page),
+    fence: page.fence ?? saved.journal.fence,
+    items,
+    submissions: mergeSubmissions(saved.journal.submissions, page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(
+      items,
+      keptEarlier ? saved.journal.hasOlder : page.hasOlder
+    )
+  }
+}
+
 async function prefetchTranscript(
   client: RpcClient,
   hostId: string,
@@ -97,14 +166,26 @@ async function prefetchTranscript(
     return
   }
   const { page } = result
-  const stored = storedStructuredCopy(replacePage(page, page.fence ?? null), Date.now())
+  const source = encodeNativeChatTranscriptIdentity([hostId, worktreeId])
+  const key = chatTranscriptStoreKey(structuredChatTranscriptIdentity(source, sessionId))
+  // A missed read must not replace a copy this wake could not see.
+  const read = await processDeviceStore().read(hostId, 'cache', [key])
+  if (signal.aborted || read.status !== 'ok') {
+    return
+  }
+  const parsed = storedChatTranscriptFromValue(read.values[0] ?? null)
+  const saved = parsed?.kind === 'structured' ? parsed : null
+  // Join the tail onto the saved journal of this epoch. Encoding still keeps at most 500 rows.
+  const stored: StoredStructuredChatTranscript = {
+    kind: 'structured',
+    savedAt: Date.now(),
+    journal: journalAfterPrefetch(saved, page)
+  }
   const value = await encodeStoredChatTranscript(stored, async () => {
     await yieldToEventLoop()
     throwIfSignalAborted(signal)
   })
   if (value && !signal.aborted) {
-    const source = encodeNativeChatTranscriptIdentity([hostId, worktreeId])
-    const key = chatTranscriptStoreKey(structuredChatTranscriptIdentity(source, sessionId))
     await processDeviceStore().write(hostId, 'cache', [{ key, value }])
   }
 }

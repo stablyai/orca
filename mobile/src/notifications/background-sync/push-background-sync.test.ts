@@ -1,7 +1,8 @@
 import { hashKey } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { AgentSessionHistoryPage } from '../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { DeviceStore } from '../../device-store/device-store-contract'
 import { decodeDeviceStoreValue } from '../../device-store/device-store-value-codec'
@@ -9,9 +10,12 @@ import { orcaQueryStoreKey } from '../../device-store/query-storage'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { homeWorktreeCountsKey } from '../../host-screen/catalog/host-list-queries'
 import { publishPageDeviceStore } from '../../mobile-web-shell/bridge/page-storage/page-device-store'
+import { encodeStoredChatTranscript } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-encode'
 import {
+  chatTranscriptStoreKey,
   readStoredChatTranscript,
-  storedTabChatTranscriptIdentity
+  storedTabChatTranscriptIdentity,
+  type StoredStructuredChatTranscript
 } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { sessionTabsKey } from '../../session/tabs/mobile-session-last-tabs'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
@@ -97,6 +101,7 @@ vi.mock('../../worktree/catalog/home-host-worktree-fetch', async (importOriginal
 })
 
 let hostCounter = 0
+let historyItemsOverride: AgentJournalRenderItem[] | null = null
 
 const tab: MobileSessionTab = {
   type: 'agent-session',
@@ -152,7 +157,43 @@ function readPersistedQuery(hostId: string, family: string, queryKey: readonly u
   return raw ? decodeDeviceStoreValue(raw) : null
 }
 
+function messageItem(sequence: number): AgentJournalRenderItem {
+  return {
+    itemId: `row-${sequence}`,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `m${sequence}` }] }
+  }
+}
+
 function historyReply(): RpcResponse {
+  if (historyItemsOverride) {
+    const items = historyItemsOverride
+    const oldest = items.reduce(
+      (min, item) => Math.min(min, item.sequence),
+      Number.POSITIVE_INFINITY
+    )
+    const newest = items.reduce((max, item) => Math.max(max, item.sequence), 0)
+    const page: AgentSessionHistoryPage = {
+      sessionId: 'sess-1',
+      epoch: 'ep-1',
+      fence: 7,
+      direction: 'tail',
+      items,
+      removedItemIds: [],
+      submissions: [],
+      window: {
+        oldest: { epoch: 'ep-1', sequence: oldest },
+        newest: { epoch: 'ep-1', sequence: newest },
+        nextCursor: { epoch: 'ep-1', sequence: oldest }
+      },
+      liveCursor: { epoch: 'ep-1', sequence: newest },
+      hasOlder: true,
+      hasNewer: false
+    }
+    return { id: 'hist', ok: true, result: { ok: true, page } }
+  }
   const page: AgentSessionHistoryPage = {
     sessionId: 'sess-1',
     epoch: 'ep-1',
@@ -216,6 +257,7 @@ function expectTabsPersisted(hostId: string, exec: ExecutionHostId): void {
 }
 
 afterEach(() => {
+  historyItemsOverride = null
   mocks.rows.clear()
   mocks.state = 'background'
   vi.clearAllMocks()
@@ -246,6 +288,58 @@ describe('syncPushNotificationInBackground', () => {
     })
     expectHomeCountsPersisted(hostId)
     expectTabsPersisted(hostId, 'local')
+  })
+
+  it('keeps older saved rows when a tail overlaps them and stays within 500', async () => {
+    const savedCount = 520
+    const { hostId, payload, identity } = registerHost()
+    const saved: StoredStructuredChatTranscript = {
+      kind: 'structured',
+      savedAt: 1,
+      journal: {
+        epoch: 'ep-1',
+        cursor: { epoch: 'ep-1', sequence: savedCount },
+        fence: 7,
+        items: Array.from({ length: savedCount }, (_, index) => messageItem(index + 1)),
+        submissions: [
+          {
+            clientMessageId: 'kept-send',
+            fence: 7,
+            payloadFingerprint: 'fp-old',
+            dispatchState: 'accepted',
+            providerItemId: 'row-10',
+            reason: null,
+            submittedAt: 10,
+            resolvedAt: 11
+          }
+        ],
+        hasOlder: false
+      }
+    }
+    const value = await encodeStoredChatTranscript(saved)
+    expect(value).toEqual(expect.any(String))
+    await mocks.store.write(hostId, 'cache', [{ key: chatTranscriptStoreKey(identity), value }])
+    historyItemsOverride = Array.from({ length: 40 }, (_, index) => messageItem(481 + index))
+
+    await syncPushNotificationInBackground(payload)
+
+    const stored = await readStoredChatTranscript(identity)
+    expect(stored?.kind).toBe('structured')
+    if (stored?.kind !== 'structured') {
+      return
+    }
+    const ids = stored.journal.items.map((item) => item.itemId)
+    expect(ids).toContain('row-100')
+    expect(ids).toContain('row-481')
+    expect(ids).toContain('row-520')
+    expect(ids).not.toContain('row-1')
+    expect(ids).toHaveLength(500)
+    expect(stored.journal.submissions).toEqual([
+      expect.objectContaining({ clientMessageId: 'kept-send' })
+    ])
+    expect(
+      mocks.sendRequest.mock.calls.find(([method]) => method === 'agentSession.history')
+    ).toBeTruthy()
   })
 
   it('routes both workspace reads to the notified runtime and never falls back to local', async () => {
