@@ -404,8 +404,10 @@ export class ExternalConversationSeam {
     }
     this.linkChat(key, { ...chat, startsOver: true }, '', message.asker)
     await this.deps.flush()
+    // Words it quotes or came with are the old chat's.
+    const asker = { ...message.asker!, context: [], earlierOwn: undefined }
     const note = [message.note, STARTED_OVER_NOTE].filter(Boolean).join('\n\n')
-    return this.deliverToChat(host, key, chat, { ...message, note }, signal)
+    return this.deliverToChat(host, key, chat, { ...message, asker, note }, signal)
   }
 
   private async deliver(
