@@ -21,6 +21,7 @@ import { registerMarkdownLanguage } from '../../monaco-languages/register-markdo
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
+import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
 import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
@@ -121,6 +122,7 @@ runMonacoSetupSteps([
   ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Julia language registration', () => registerJuliaLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
+  ['PHP language registration', () => registerPhpLanguage(monaco)],
   ['Shell language registration', () => registerShellLanguage(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
