@@ -251,9 +251,12 @@ export async function runNativeChatWorktreeFork(input: {
     }
   )
   const { setup } = created
+  // The same worktree ID can exist on another host, so the fork's own host is always named.
+  const destinationHostId = createdWorktree.hostId ?? worktree.hostId
   if (!subagent) {
     activateAndRevealWorktree(createdWorktree.id, {
       sidebarRevealBehavior: 'auto',
+      ...(destinationHostId ? { executionHostId: destinationHostId } : {}),
       ...(setup ? { setup } : {})
     })
   } else if (setup) {
@@ -268,7 +271,7 @@ export async function runNativeChatWorktreeFork(input: {
       {
         activateCreatedTabs: false,
         callerProvidesSurface: true,
-        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+        ...(destinationHostId ? { executionHostId: destinationHostId } : {})
       }
     )
     mountCreatedWorktreeStartupTabsInBackground(createdWorktree.id)
