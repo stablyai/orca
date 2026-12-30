@@ -1,5 +1,5 @@
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
-import type { GitHistoryResult } from '../../../../../../shared/git/history/git-history-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { GitHistoryResult } from '#shared/git/history/git-history-types'
 
 export type GitHistoryPanelState =
   | { status: 'idle' | 'loading'; result?: GitHistoryResult; error?: string }

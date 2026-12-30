@@ -1,10 +1,10 @@
 import {
   agentSessionAttentionNews,
   type AgentSessionAttentionEdge
-} from '../../../../../shared/agent-session/view/agent-session-attention'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/agent-session/view/agent-session-attention'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /**
  * A bot's tabless thread or run (a Slack reply, an automation, Look around) that settled with
