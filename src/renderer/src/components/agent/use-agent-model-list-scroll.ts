@@ -13,6 +13,7 @@ export function useAgentModelListScroll(
 ) {
   const browsed = useRef(false)
   const pointer = useRef<{ x: number; y: number } | null>(null)
+  const settling = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // Opens on the picked row and follows it only until the user looks around.
   useLayoutEffect(() => {
@@ -41,7 +42,6 @@ export function useAgentModelListScroll(
     if (!scroller) {
       return
     }
-    let settling: ReturnType<typeof setTimeout> | undefined
     const lightRow = (): void => {
       if (!pointer.current) {
         return
@@ -54,9 +54,9 @@ export function useAgentModelListScroll(
       }
     }
     const onScroll = (): void => {
-      clearTimeout(settling)
+      clearTimeout(settling.current)
       if (pointer.current) {
-        settling = setTimeout(lightRow, SETTLE_MS)
+        settling.current = setTimeout(lightRow, SETTLE_MS)
       }
     }
     const onWheel = (): void => {
@@ -65,7 +65,7 @@ export function useAgentModelListScroll(
     scroller.addEventListener('scroll', onScroll, { passive: true })
     scroller.addEventListener('wheel', onWheel, { passive: true })
     return () => {
-      clearTimeout(settling)
+      clearTimeout(settling.current)
       scroller.removeEventListener('scroll', onScroll)
       scroller.removeEventListener('wheel', onWheel)
     }
@@ -93,6 +93,8 @@ export function useAgentModelListScroll(
     },
     /** Where the pointer rests; `null` once it left or keys took over. */
     rest: (at: { clientX: number; clientY: number } | null): void => {
+      // Moving lights rows by itself, and may be crossing one on its way to the card.
+      clearTimeout(settling.current)
       pointer.current = at && { x: at.clientX, y: at.clientY }
     }
   }

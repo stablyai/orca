@@ -315,6 +315,10 @@ export function AgentModelPicker({
     scroll.rest(null)
     if (movesHighlight(event)) {
       clearTimeout(leaving.current)
+      // From "Show fewer", so the next Enter picks the lit row rather than folding.
+      if (event.target instanceof HTMLButtonElement && list.current?.contains(event.target)) {
+        focusSearch()
+      }
     }
     if (event.key !== 'Tab' || isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return

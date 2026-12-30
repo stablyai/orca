@@ -25,7 +25,7 @@ export function agentModelCardRow(
   const lit = rows.find((row) => row.key === highlight.lit)
   // A row that only shows more rows sets nothing, so the card stays on the one before it.
   return lit?.toggles && !lit.setup
-    ? (rows.find((row) => row.key === highlight.before && !row.toggles) ?? picked)
+    ? (rows.find((row) => row.key === highlight.before && (!row.toggles || row.setup)) ?? picked)
     : lit
 }
 
@@ -104,7 +104,15 @@ export function agentModelCard({
     return null
   }
   return (
-    <>
+    <div
+      ref={panelRef}
+      onPointerEnter={onEnter}
+      onPointerLeave={(event) => {
+        if (!event.buttons && !event.currentTarget.contains(document.activeElement)) {
+          onLeave()
+        }
+      }}
+    >
       {/* Its row can be scrolled away, or give way to a row that sets nothing. */}
       {titled ? (
         <div className="flex h-9 items-center gap-2 border-b border-border px-3 text-[13px] font-medium">
@@ -114,17 +122,7 @@ export function agentModelCard({
           </span>
         </div>
       ) : null}
-      <div
-        ref={panelRef}
-        onPointerEnter={onEnter}
-        onPointerLeave={(event) => {
-          if (!event.buttons && !event.currentTarget.contains(document.activeElement)) {
-            onLeave()
-          }
-        }}
-      >
-        {controls}
-      </div>
-    </>
+      {controls}
+    </div>
   )
 }

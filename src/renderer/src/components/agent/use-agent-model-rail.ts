@@ -65,15 +65,16 @@ export function useAgentModelRail({
   const [used, setUsed] = useState(false)
   const [active, setActive] = useState<string>()
   const starts = useRef<readonly number[]>([])
-  const fits = useRef({ left: false, right: false })
   const held = useRef(false)
   const jumpedTo = useRef<string>(undefined)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
 
-  // Runs on every scroll frame, so it only reads what `measure` kept.
+  // Runs on every scroll frame, so the places come from what `measure` kept.
   const sync = useLatestHandler(() => {
     const scrollTop = list.current?.scrollTop ?? 0
-    const next = fits.current[side] && (held.current || scrollTop > (out ? IN_PX : OUT_PX))
+    const box = root.current?.getBoundingClientRect()
+    const room = box ? (side === 'left' ? box.left : window.innerWidth - box.right) : 0
+    const next = room >= RAIL_ROOM_PX && (held.current || scrollTop > (out ? IN_PX : OUT_PX))
     const inView = starts.current.findLastIndex((start) => scrollTop >= start - 6)
     setOut(next)
     if (next) {
@@ -82,13 +83,8 @@ export function useAgentModelRail({
     }
   })
   const measure = useLatestHandler(() => {
-    const box = root.current?.getBoundingClientRect()
-    if (list.current && box) {
+    if (list.current) {
       starts.current = jumpStarts(list.current, jumps)
-      fits.current = {
-        left: box.left >= RAIL_ROOM_PX,
-        right: window.innerWidth - box.right >= RAIL_ROOM_PX
-      }
       sync()
     }
   })
@@ -111,6 +107,12 @@ export function useAgentModelRail({
         jumpedTo.current = undefined
       }
     }
+    let resizing = 0
+    const onResize = (): void => {
+      cancelAnimationFrame(resizing)
+      // The menu follows its button only after the window's own event.
+      resizing = requestAnimationFrame(sync)
+    }
     // Groups that load, open or fold move the places without a scroll.
     const resized = new ResizeObserver(measure)
     resized.observe(scroller)
@@ -118,7 +120,7 @@ export function useAgentModelRail({
       resized.observe(scroller.firstElementChild)
     }
     scroller.addEventListener('scroll', sync, { passive: true })
-    window.addEventListener('resize', measure)
+    window.addEventListener('resize', onResize)
     picker.addEventListener('keydown', onKeyDown, true)
     scroller.addEventListener('wheel', release, { passive: true })
     scroller.addEventListener('touchmove', release, { passive: true })
@@ -126,7 +128,8 @@ export function useAgentModelRail({
     return () => {
       resized.disconnect()
       scroller.removeEventListener('scroll', sync)
-      window.removeEventListener('resize', measure)
+      window.removeEventListener('resize', onResize)
+      cancelAnimationFrame(resizing)
       picker.removeEventListener('keydown', onKeyDown, true)
       scroller.removeEventListener('wheel', release)
       scroller.removeEventListener('touchmove', release)
