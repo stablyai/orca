@@ -31,6 +31,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { normalizeExternalUsageSources } from '#shared/agent-usage/rate-limits/external-usage-source-types'
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
@@ -116,6 +117,9 @@ export async function handleSettingsSet(
   sanitizeNetworkSettings(args, sanitizedArgs)
   if ('appIcon' in args) {
     sanitizedArgs.appIcon = normalizeAppIconId(args.appIcon)
+  }
+  if ('externalUsageSources' in args) {
+    sanitizedArgs.externalUsageSources = normalizeExternalUsageSources(args.externalUsageSources)
   }
   if ('aiVaultSearch' in args) {
     sanitizedArgs.aiVaultSearch = resolveAiVaultSearchSettings(args)

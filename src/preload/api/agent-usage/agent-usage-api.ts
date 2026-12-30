@@ -1,4 +1,10 @@
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type {
+  ExternalUsageAccountLookupHint,
+  ExternalUsageCommandConfig,
+  ExternalUsageProvider,
+  ExternalUsageTestResult
+} from '#shared/agent-usage/rate-limits/external-usage-source-types'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
   BackendConnectionListener,
@@ -104,6 +110,11 @@ export type RateLimitsApi = {
     target: RateLimitRuntimeTarget,
     explicit?: boolean
   ) => Promise<AntigravityTargetUsageRead | null>
+  testExternalUsageSource?: (
+    provider: ExternalUsageProvider,
+    commandConfig: ExternalUsageCommandConfig,
+    hint?: ExternalUsageAccountLookupHint
+  ) => Promise<ExternalUsageTestResult>
   onUpdate: (callback: (state: RateLimitState) => void) => () => void
   onUsageUpdate?: (callback: (updates: AccountUsageUpdate[]) => void) => () => void
 }

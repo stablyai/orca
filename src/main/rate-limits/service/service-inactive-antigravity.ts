@@ -49,6 +49,8 @@ export type InactiveAntigravityQueueHost = {
   networkProxySettings: () => AntigravityUsageProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
   publishReadStatus: () => void
+  /** True when the account's usage comes from an external command instead of a native probe. */
+  skipsNativeProbe: (accountId: string) => boolean
 }
 
 export const canRunPass = (
@@ -204,7 +206,11 @@ async function runInactiveAntigravityPass(
       snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
     const unsupportedSignIns: string[] = []
     const eligible = snapshot.accounts.filter((account) => {
-      if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (
+        account.id === skipActiveId ||
+        AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
+        host.skipsNativeProbe(account.id)
+      ) {
         return false
       }
       if (!isEligibleInactiveAntigravityCredential(account.credentials)) {

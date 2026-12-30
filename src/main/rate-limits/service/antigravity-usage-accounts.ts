@@ -15,6 +15,7 @@ import type { AntigravityFetchLane } from './antigravity-fetch-lane'
 import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { FailureBackoff } from './failure-backoff'
+import type { ExternalUsageService } from './external-usage-service'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import { withFetchingStatus } from './service-result-policy'
 import type { UsageReadingHistory } from './usage-reading-history'
@@ -39,6 +40,7 @@ export class AntigravityUsageAccounts {
       gate: ProviderUsageGate
       readings: ActiveReadings
       backoff: FailureBackoff
+      externalUsage?: ExternalUsageService
       history: UsageReadingHistory
       lane: AntigravityFetchLane
       abortFetch: () => void
@@ -103,7 +105,8 @@ export class AntigravityUsageAccounts {
       return
     }
     const push = readGeneration === undefined
-    const next = this.displayNames.reconcile(accounts, targetKey, nameGeneration)
+    const merged = this.deps.externalUsage?.antigravity.mergeAccounts(accounts) ?? accounts
+    const next = this.displayNames.reconcile(merged, targetKey, nameGeneration)
     if (push && readingFetch.sameAntigravityAccountList(this.list, next)) {
       return
     }

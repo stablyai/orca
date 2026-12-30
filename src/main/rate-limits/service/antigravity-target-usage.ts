@@ -12,6 +12,7 @@ import {
   resolveNormalizedAntigravityTargetKey
 } from './antigravity-target-usage-read'
 import type { AntigravityUsageAccounts } from './antigravity-usage-accounts'
+import type { ExternalUsageService } from './external-usage-service'
 import { shouldSkipAutomatedFetch } from './failure-backoff'
 import type { ProviderUsageGate } from './provider-usage-gate'
 
@@ -27,6 +28,7 @@ export class AntigravityTargetUsage {
       readings: ActiveReadings
       lane: AntigravityFetchLane
       accounts: AntigravityUsageAccounts
+      externalUsage?: ExternalUsageService
       isStopped: () => boolean
       isDue: (now: number) => boolean
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
@@ -42,7 +44,7 @@ export class AntigravityTargetUsage {
     target: RateLimitRuntimeTarget,
     explicit = false
   ): Promise<AntigravityTargetUsageRead> {
-    const { gate, isStopped, lane, readings, isDue } = this.deps
+    const { gate, isStopped } = this.deps
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       return {
         reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
@@ -63,6 +65,25 @@ export class AntigravityTargetUsage {
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
+    const readNative = (): Promise<AntigravityTargetUsageRead> =>
+      this.readNative(target, targetKey, explicit, providerSignal, isStoppedOrDisabled)
+    const external = this.deps.externalUsage
+    return external?.hasAnyExternal('antigravity')
+      ? external.antigravity.readTargetUsage(readNative, {
+          force: explicit,
+          signal: providerSignal
+        })
+      : readNative()
+  }
+
+  private readNative(
+    target: RateLimitRuntimeTarget,
+    targetKey: string,
+    explicit: boolean,
+    providerSignal: AbortSignal,
+    isStoppedOrDisabled: () => boolean
+  ): Promise<AntigravityTargetUsageRead> {
+    const { lane, readings, isDue } = this.deps
     return this.reads.run(targetKey, explicit, (flightSignal) =>
       executeAntigravityTargetUsageRead(
         {

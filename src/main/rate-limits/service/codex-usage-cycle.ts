@@ -1,4 +1,8 @@
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget,
+  UsageReadingAccount
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import {
@@ -8,6 +12,7 @@ import {
   type CodexUsageAccount
 } from './codex-usage-account'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { ExternalUsageReadOutcome, ExternalUsageService } from './external-usage-service'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { FailureBackoff } from './failure-backoff'
 import type { ProviderUsageGate } from './provider-usage-gate'
@@ -21,12 +26,16 @@ export class CodexUsageCycle {
       readings: ActiveReadings
       backoff: FailureBackoff
       credentialWatcher: CredentialChangeWatcher
+      externalUsage?: ExternalUsageService
       codex: CodexUsageAccount
       networkProxySettings: () => ClaudeUsageProxySettings | undefined
     }
   ) {}
 
-  async run(signal: AbortSignal, options?: { allowDisabled?: boolean }): Promise<void> {
+  async run(
+    signal: AbortSignal,
+    options?: { allowDisabled?: boolean; force?: boolean }
+  ): Promise<void> {
     const { gate, readings, backoff, credentialWatcher } = this.deps
     if (signal.aborted) {
       return
@@ -74,27 +83,36 @@ export class CodexUsageCycle {
       return
     }
     const missingWslCodexHome = codexHomePath ? null : missingWslCodexHomeReading(codexTarget)
-    const fresh = await (
-      missingWslCodexHome
-        ? Promise.resolve(missingWslCodexHome)
-        : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
-            codexSignal.aborted
-              ? providerDisabledUsageSnapshot('codex')
-              : fetchCodexRateLimits({
-                  codexHomePath,
-                  readingAccount: codexHome.readingAccount,
-                  networkProxySettings: this.deps.networkProxySettings(),
-                  signal: codexSignal
-                })
-          )
-    ).catch((err): ProviderRateLimits => ({
-      provider: 'codex',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unknown error',
-      status: 'error'
-    }))
+    const externalOutcome = await this.readExternal(
+      codexTarget,
+      codexHome.readingAccount,
+      codexProvenance,
+      codexSignal,
+      options?.force === true
+    )
+    const fresh = externalOutcome.handled
+      ? externalOutcome.reading
+      : await (
+          missingWslCodexHome
+            ? Promise.resolve(missingWslCodexHome)
+            : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
+                codexSignal.aborted
+                  ? providerDisabledUsageSnapshot('codex')
+                  : fetchCodexRateLimits({
+                      codexHomePath,
+                      readingAccount: codexHome.readingAccount,
+                      networkProxySettings: this.deps.networkProxySettings(),
+                      signal: codexSignal
+                    })
+              )
+        ).catch((err): ProviderRateLimits => ({
+          provider: 'codex',
+          session: null,
+          weekly: null,
+          updatedAt: Date.now(),
+          error: err instanceof Error ? err.message : 'Unknown error',
+          status: 'error'
+        }))
 
     if (
       signal.aborted ||
@@ -127,5 +145,26 @@ export class CodexUsageCycle {
       'codex',
       shouldApplyCodex ? applyStalePolicy(fresh, previousState.codex) : readings.current.codex
     )
+  }
+
+  private async readExternal(
+    target: RateLimitRuntimeTarget,
+    readingAccount: UsageReadingAccount | undefined,
+    provenance: string,
+    signal: AbortSignal,
+    force: boolean
+  ): Promise<ExternalUsageReadOutcome> {
+    const external = this.deps.externalUsage
+    const source = external?.resolveFor('codex', readingAccount?.accountId ?? null)
+    if (!external || source?.mode !== 'external') {
+      return { handled: false }
+    }
+    return external.readCodex(source.external, {
+      target,
+      readingAccount,
+      provenance,
+      signal,
+      force
+    })
   }
 }

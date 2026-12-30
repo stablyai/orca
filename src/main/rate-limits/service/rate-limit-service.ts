@@ -1,4 +1,13 @@
 import type { BrowserWindow } from 'electron'
+import type {
+  ExternalUsageAccountLookupHint,
+  ExternalUsageCommandConfig,
+  ExternalUsageProvider,
+  ExternalUsageSourcesSettings,
+  ExternalUsageTestResult
+} from '#shared/agent-usage/rate-limits/external-usage-source-types'
+import { applyExternalUsageConfigChange } from './external-usage-config-change'
+import type { ExternalUsageAccountMetadata, ExternalUsageRunner } from './external-usage-service'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
   AntigravityAccountUsage,
@@ -163,6 +172,35 @@ export class RateLimitService {
 
   setClaudeOAuthUsageEnabledResolver(resolver: config.ClaudeOAuthUsageEnabledResolver): void {
     this.parts.claude.oauthEnabledResolver = resolver
+  }
+
+  setExternalUsageConfigResolver(resolver: () => ExternalUsageSourcesSettings | undefined): void {
+    this.parts.externalUsage.setConfigResolver(resolver)
+  }
+
+  setExternalAccountMetadataResolver(
+    resolver: (
+      provider: ExternalUsageProvider,
+      accountId: string | null
+    ) => ExternalUsageAccountMetadata
+  ): void {
+    this.parts.externalUsage.setMetadataResolver(resolver)
+  }
+
+  setExternalUsageRunnerForTests(runner: Partial<ExternalUsageRunner> | null): void {
+    this.parts.externalUsage.setRunnerForTests(runner)
+  }
+
+  testExternalUsageSource(
+    provider: ExternalUsageProvider,
+    commandConfig: ExternalUsageCommandConfig,
+    hint?: ExternalUsageAccountLookupHint
+  ): Promise<ExternalUsageTestResult> {
+    return this.parts.externalUsage.testCommand(provider, commandConfig, hint)
+  }
+
+  onExternalUsageConfigChanged(): void {
+    applyExternalUsageConfigChange(this.parts)
   }
 
   discardClaudeOAuthUsage(): void {

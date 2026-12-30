@@ -10,6 +10,7 @@ import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
+import { UsageSourcesSetting } from './usage-sources/UsageSourcesDialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -166,6 +167,7 @@ export function AccountDirectory({
       </div>
       {location}
       <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
+      <UsageSourcesSetting model={model} />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
       {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}

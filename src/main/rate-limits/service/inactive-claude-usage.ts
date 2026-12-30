@@ -6,6 +6,7 @@ import type { ActiveReadings } from './active-readings'
 import { allowsClaudeUsagePanelSupplement, type ClaudeUsageAccount } from './claude-usage-account'
 import { isRetryAfterActive } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
+import type { ExternalUsageService } from './external-usage-service'
 import { pruneInactiveUsage } from './inactive-account-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-coordination'
@@ -31,6 +32,7 @@ export class InactiveClaudeUsage {
       readings: ActiveReadings
       claude: ClaudeUsageAccount
       cycles: FetchCycles
+      externalUsage?: ExternalUsageService
       history: UsageReadingHistory
       coord: InactiveClaudeCoordinatorState
       isSharedLaneFetching: () => boolean
@@ -52,6 +54,11 @@ export class InactiveClaudeUsage {
 
   async fetch(nativeChatPreview = false, force = false, only?: ReadonlySet<string>): Promise<void> {
     const { claude, gate, cycles, history, push } = this.deps
+    const externalIds = await this.fetchExternalAccounts(nativeChatPreview, force, only)
+    // Why: a switch read naming only external accounts has nothing left for the native coordinator.
+    if (only && only.size > 0 && [...only].every((id) => externalIds.has(id))) {
+      return
+    }
     await runInactiveClaudeAccountsCoordinator(
       {
         coord: this.deps.coord,
@@ -65,7 +72,10 @@ export class InactiveClaudeUsage {
           this.lastFetchAt = at
           this.deps.coord.lastFetchGen = this.generation
         },
-        resolveAccounts: () => this.accountsResolver?.() ?? [],
+        resolveAccounts: () =>
+          (this.accountsResolver?.() ?? []).filter(
+            (account) => !this.deps.externalUsage?.isExternal('claude', account.id)
+          ),
         isRetryAfterActive,
         getGeneration: () => this.generation,
         beginCycle: () => {
@@ -87,6 +97,51 @@ export class InactiveClaudeUsage {
       force,
       only
     )
+  }
+
+  /** Reads every externally sourced account at once; returns their ids so native reads skip them. */
+  private async fetchExternalAccounts(
+    nativeChatPreview: boolean,
+    force: boolean,
+    only: ReadonlySet<string> | undefined
+  ): Promise<Set<string>> {
+    const { gate, history, push, externalUsage, isStopped } = this.deps
+    const reads = (this.accountsResolver?.() ?? []).flatMap((account) => {
+      const source = externalUsage?.resolveFor('claude', account.id)
+      return source?.mode === 'external' ? [{ account, config: source.external }] : []
+    })
+    const externalIds = new Set(reads.map(({ account }) => account.id))
+    const enabled = nativeChatPreview
+      ? gate.isEnabledForPreview('claude')
+      : gate.isEnabled('claude')
+    const wanted = reads.filter(({ account }) => !only || only.has(account.id))
+    if (!externalUsage || !enabled || isStopped() || wanted.length === 0) {
+      return externalIds
+    }
+    this.prune()
+    const generation = this.generation
+    // Force reaches every read: accounts may use different commands, and the runner joins shared ones.
+    const settled = await Promise.all(
+      wanted.map(async ({ account, config }) => ({
+        accountId: account.id,
+        reading: await externalUsage.readAccount(
+          'claude',
+          config,
+          account.id,
+          claudeAccountRuntime(account),
+          { force }
+        )
+      }))
+    )
+    if (isStopped() || generation !== this.generation) {
+      return externalIds
+    }
+    for (const { accountId, reading } of settled) {
+      this.cache.set(accountId, reading)
+      history.record(reading, accountId)
+    }
+    push()
+    return externalIds
   }
 
   evict(accountId: string): void {
@@ -166,4 +221,12 @@ export class InactiveClaudeUsage {
       live
     )
   }
+}
+
+function claudeAccountRuntime(account: InactiveClaudeAccount): {
+  runtime: 'host' | 'wsl'
+  wslDistro: string | null
+} {
+  const runtime = account.managedAuthRuntime ?? 'host'
+  return { runtime, wslDistro: runtime === 'wsl' ? (account.wslDistro ?? null) : null }
 }
