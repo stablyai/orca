@@ -18,7 +18,10 @@ import {
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  codexPickedSkillText,
+  pickedSkillsInText
+} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedEditKeptImages,
   queuedEditTextForKeptImages,
@@ -105,7 +108,11 @@ export function closeMobileQueuedEditDraft(
   edit.lease.end()
   if (handBack && (edit.destination?.active ?? true)) {
     const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
-    const dirty = edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey
+    // An emptied edit has nothing to hand back.
+    const attached = inputs.images.length + inputs.files.length + (inputs.pending ?? 0)
+    const emptied = !edit.text.trim() && attached === 0
+    const dirty =
+      !emptied && (edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey)
     const kept = edit.kept.filter((entry) =>
       inputs.images.some((image) => sameMobileQueuedEditImage(entry.image, image))
     )
@@ -142,12 +149,15 @@ export function closeMobileQueuedEditDraft(
 export function serializeMobileQueuedEdit(
   edit: MobileQueuedEditDraft,
   imagesCapable = false,
-  skillsCapable = false
+  skillsCapable = false,
+  chatAgent?: string
 ) {
   const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
   return {
     text: nativeChatTextWithFileReferences(
-      edit.text,
+      chatAgent === 'codex' && !skillsCapable
+        ? codexPickedSkillText(edit.text, inputs.skills)
+        : edit.text,
       inputs.files.flatMap(({ path }) => (path ? [{ path }] : []))
     ),
     ...(imagesCapable
@@ -236,11 +246,14 @@ export type MobileStructuredQueuedEditArgs = {
   enabled: boolean
   imagesCapable?: boolean
   skillsCapable?: boolean
+  chatAgent?: string
   composerScopeKey?: string | null
   messages: readonly AgentSessionQueuedMessage[] | null
   submissions?: readonly AgentJournalSubmission[]
   cards: readonly MobileQueuedMessageCard[]
   mutate: MobileStructuredAgentMutate
+  /** The card's own Delete, which saving an emptied message runs. */
+  remove: (messageId: string) => Promise<boolean>
   appendComposerText: MobileComposerWriter | undefined
   onQueuedEditNotice?: (text: string) => void
   onSendError: (text: string) => void

@@ -53,6 +53,7 @@ async function tryMobileStructuredHostGoal(args: {
   text: string
   sendAttachments: readonly StructuredMobileSendAttachment[]
   hasAttachments: boolean
+  pickedSkill: boolean
   intent: MobileNativeChatSendIntent | undefined
   willSwitchAgent: boolean
   currentFence: number | null
@@ -73,6 +74,7 @@ async function tryMobileStructuredHostGoal(args: {
   // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
   const typedGoal =
     hasAttachments &&
+    !args.pickedSkill &&
     Boolean(setGoalObjective) &&
     !intent?.message &&
     !willSwitchAgent &&
@@ -205,7 +207,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const sendAttachments = attachments ?? []
       const hasAttachments = Boolean(sendAttachments.length || images?.length)
+      const skills = hostSupport?.sendSkills ? (pickedSkills ?? []) : []
       const goal = await tryMobileStructuredHostGoal({
+        pickedSkill: agent === 'codex' && hasLeadingSkill(text, pickedSkills ?? []),
         text,
         sendAttachments,
         hasAttachments,
@@ -218,7 +222,6 @@ export function useMobileStructuredSendWithOutcome(args: {
         return goal.outcome
       }
       const { objective } = goal
-      const skills = hostSupport?.sendSkills ? (pickedSkills ?? []) : []
       const fallback = skills.length ? [] : pickedSkills
       const messageText = mobileStructuredMessageText(agent, text, objective, fallback)
       const parsedInteraction =

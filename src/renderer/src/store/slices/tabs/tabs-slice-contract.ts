@@ -120,6 +120,8 @@ export type TabsSlice = {
       recordClose?: 'user' | 'cleanup'
       /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
       discardUnsavedDraft?: boolean
+      /** The close passed the pin guard, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (

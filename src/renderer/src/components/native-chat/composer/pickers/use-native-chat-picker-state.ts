@@ -121,7 +121,8 @@ export function useNativeChatPickerState(args: {
   const discovery = useNativeChatSkills(
     agent,
     terminalTabId,
-    skillPickerTriggered,
+    skillPickerTriggered ||
+      (!disabled && profile?.slashSkillPicker === true && /^\/[^\s/]+\s/u.test(draft)),
     launchWorktreeId
   )
   const pickerCommands = useMemo(
