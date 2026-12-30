@@ -224,6 +224,7 @@ it('native Windows removal keeps unpushed submodule work and removes the checkou
   expect(existsSync(adminDir())).toBe(false)
 }, 60_000)
 
+// Real Git starts many processes here, which is slow on Windows runners.
 it('native Windows removal keeps an edit made while the submodules were scanned', async () => {
   const file = join(worktree, '.gitmodules')
   scan.onFinish = () => writeFile(file, 'edited during the scan\n')
