@@ -302,7 +302,7 @@ export function MobileHomeScreen() {
     // Agent rows swipe; no gesture root sits above Home.
     <AnnouncingHome data={data} focused={focused} onOpenTab={selectTab}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        <AboveTabBar height={tabBarHeight}>
+        <AboveTabBar height={tabBarHeight} focused={focused}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
               <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
