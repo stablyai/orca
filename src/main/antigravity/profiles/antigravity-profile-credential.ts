@@ -254,21 +254,33 @@ export function matchesProfileOwner(
 export async function syncProfileCredential(
   dir: string,
   row: StoredAntigravityAccount,
-  firstUse: () => Promise<ReturnType<typeof parse> | null>
+  importLogin: (hasFolderLogin: boolean) => Promise<ReturnType<typeof parse> | null>,
+  selecting = false
 ) {
   return withProfileCredentialFile(dir, async (file, check) => {
     const live = await file.read()
-    if (live?.contents === row.credentials) {
+    if (!selecting && live?.contents === row.credentials) {
       return null
     }
     const saved = parse(row.credentials)
-    if (live && !matchesProfileOwner(row, saved, live)) {
-      return 'mismatch'
+    if (live && live.contents !== row.credentials && !matchesProfileOwner(row, saved, live)) {
+      if (!selecting || !row.profileOwnerMismatch) {
+        return 'mismatch'
+      }
+      await check()
+      await file.write(saved.contents, live.contents)
+      return saved
     }
-    const other = live ?? (await firstUse())
+    const imported = !live || selecting ? await importLogin(!!live) : null
+    const newer =
+      imported?.refreshToken &&
+      imported.accessTokenExpiresAt &&
+      (!live ||
+        (live.accessTokenExpiresAt && imported.accessTokenExpiresAt > live.accessTokenExpiresAt))
+    const other = newer ? imported : live
     const expiry = saved.refreshToken && saved.accessTokenExpiresAt
     const nextExpiry = other?.refreshToken && other.accessTokenExpiresAt
-    if (live && (!expiry || !nextExpiry || expiry === nextExpiry)) {
+    if (live && (!expiry || !nextExpiry || (expiry === nextExpiry && other === live))) {
       return null
     }
     const next = other && expiry && nextExpiry && nextExpiry > expiry ? other : saved

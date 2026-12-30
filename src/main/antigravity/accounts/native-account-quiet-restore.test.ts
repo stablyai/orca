@@ -12,10 +12,7 @@ import {
   ANTIGRAVITY_LEGACY_TOKEN_FILE,
   ANTIGRAVITY_UNIFIED_TOKEN_FILE
 } from '../credentials/native-credential-slot'
-import {
-  AntigravityKeychainAccessError,
-  keychainAccessIsBrief
-} from '../credentials/native-macos-credentials'
+import { AntigravityKeychainAccessError } from '../credentials/native-macos-credentials'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
@@ -63,7 +60,7 @@ async function privateAccounts(initial = credential('a')) {
   const reopen = (readForImport = h.backend.read) =>
     new AntigravityAccountService(
       h.store,
-      { ...h.backend, readForImport },
+      { ...h.backend, readForImport, read: readForImport },
       Date.now,
       undefined,
       () => true,
@@ -131,8 +128,8 @@ privateTest(
       refreshedWithoutIdToken(11).replace('consumer', 'gcp')
     ]) {
       await writeFile(file(a), other)
-      await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
-      expect(row().signedOutAt).toBeGreaterThanOrEqual(row().updatedAt)
+      await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/select it again/i)
+      expect(row().profileOwnerMismatch).toBe(true)
       expect(row().credentials).toBe(credential('a'))
       expect(await readFile(file(a), 'utf8')).toBe(other)
     }
@@ -153,22 +150,94 @@ privateTest('a vault edit queued during first use sees the committed folder rene
   expect(row().displayName).toBe('Work')
 })
 
-privateTest.each(['chat', 'terminal'] as const)(
-  'a first %s gives the keychain brief access without blocking another account',
-  async (purpose) => {
-    const { a, b, reopen, file } = await privateAccounts()
-    await reopen().prepareProfile(b)
-    const service = reopen(async () => {
-      expect(keychainAccessIsBrief()).toBe(true)
-      await service.selectAccount(null)
-      await service.prepareProfile(b, 'chat')
-      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered', true)
-    })
-    await expect(service.prepareProfile(a, purpose)).rejects.toThrow(/locked/)
-    expect((await service.readSelection()).selectedAccountId).toBeNull()
-    await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+privateTest('a computer login is current without a selection and Save persists a row', async () => {
+  const { dir } = await privateAccounts()
+  const h = harness()
+  const service = new AntigravityAccountService(
+    h.store,
+    { ...h.backend, readForImport: h.backend.read },
+    Date.now,
+    undefined,
+    () => true,
+    dir
+  )
+  expect((await service.listAccounts()).currentAccount?.email).toBe('a@example.invalid')
+  expect((await service.addCurrentAccount()).accounts).toHaveLength(1)
+  expect(h.getVault().accounts[0].credentials).toBe(credential('a'))
+  expect(h.getVault().selectedAccountId).toBeNull()
+  h.setNative(null)
+  await expect(service.addCurrentAccount()).rejects.toThrow()
+})
+
+privateTest('unattended starts defer a changed Keychain login until a single click', async () => {
+  const { a, h, reopen, file, dir } = await privateAccounts()
+  vi.stubEnv('HOME', dir)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  h.setNative(credential('a', 8))
+  h.backend.readWithoutPrompt = async () => ({
+    fingerprint: 'changed',
+    stableFrom: 0,
+    settled: true
+  })
+  let questions = 0
+  const read = async () => {
+    questions++
+    return h.backend.read()
   }
-)
+  const service = reopen(read)
+  await service.prepareProfile(a, 'chat')
+  await service.prepareProfile(a, 'terminal')
+  expect(questions).toBe(0)
+  expect(await readFile(file(a), 'utf8')).toBe(credential('a'))
+  await reopen(read).prepareProfile(a)
+  expect(await readFile(file(a), 'utf8')).toBe(credential('a', 8))
+  await reopen(read).prepareProfile(a)
+  expect(questions).toBe(1)
+  h.backend.readWithoutPrompt = async () => ({
+    fingerprint: 'refused',
+    stableFrom: 0,
+    settled: true
+  })
+  const denied = reopen(async () => {
+    throw new AntigravityKeychainAccessError('antigravityKeychainDenied')
+  })
+  await expect(denied.prepareProfile(a)).rejects.toBeInstanceOf(AntigravityKeychainAccessError)
+  await denied.prepareProfile(a, 'chat')
+  await denied.prepareProfile(a)
+  expect(await readFile(file(a), 'utf8')).toBe(credential('a', 8))
+})
+
+privateTest('only an explicit reselect restores a saved login replaced in a terminal', async () => {
+  const { a, reopen, file, row } = await privateAccounts()
+  const service = reopen()
+  await service.selectAccount(a)
+  await service.prepareProfile(a, 'chat')
+  const other = credential('other', 7)
+  await writeFile(file(a), other)
+  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/select it again in AI Accounts/i)
+  expect(await readFile(file(a), 'utf8')).toBe(other)
+  expect(row().credentials).toBe(credential('a'))
+  expect((await service.listAccounts()).signedOutAccountIds).toContain(a)
+  await service.prepareProfile(a)
+  await service.selectAccount(a)
+  await service.prepareProfile(a, 'chat')
+  expect((await service.listAccounts()).signedOutAccountIds).not.toContain(a)
+  expect(await readFile(file(a), 'utf8')).toBe(credential('a'))
+})
+
+privateTest('an interrupted shared switch does not hide private backups', async () => {
+  const { a, b, h, reopen } = await privateAccounts()
+  await h.store.write({ ...h.getVault(), selectedAccountId: a, pendingAutomaticSelection: b })
+  const selection = await import('./agy-account-selection')
+  using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+  const { readAgySwitchBackups } = await import('./agy-quota-group')
+  const candidates = await reopen().runPromptFreeUsageOp(async ({ store, parseCredential }) =>
+    readAgySwitchBackups(await store.read(), parseCredential, new Set(), Date.now())
+  )
+  expect(candidates?.backups.map(({ account }) => account.id)).toEqual([b])
+})
 
 privateTest('leaves first use pending until the computer login is readable', async () => {
   const { a, h, reopen, row, file } = await privateAccounts()

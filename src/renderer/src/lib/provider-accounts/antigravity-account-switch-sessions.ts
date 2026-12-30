@@ -55,6 +55,9 @@ export function antigravityAccountLabel(
   accountId: string | null,
   emails: Readonly<Record<string, string>>
 ): string {
+  if (accountId === '') {
+    return translate('accounts.claude.systemDefault', 'System default')
+  }
   if (accountId === null) {
     return translate('accounts.antigravity.switchSessions.unsavedLogin', "agy's earlier login")
   }
@@ -223,7 +226,7 @@ async function answerHostAsk(
   const reply = await callRuntimeRpc(
     owner,
     'accounts.antigravitySelect',
-    { target, accountId, answersAsk: true },
+    { target, accountId: accountId || null, answersAsk: true },
     { timeoutMs: 30_000 }
   )
   return reply.runningSessions

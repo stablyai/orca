@@ -65,6 +65,10 @@ export class AntigravityLoginReader {
     private readonly signInHoldsLogin = () => false
   ) {}
 
+  refusedRead(fingerprint: string): boolean {
+    return this.refused?.fingerprint === fingerprint
+  }
+
   /** `quiet`: what the caller already read without a prompt. `fingerprint`: the keychain item's,
    *  when it held still across the read, so the login read is the one it names. */
   async read(quiet?: AntigravityQuietRead): Promise<{

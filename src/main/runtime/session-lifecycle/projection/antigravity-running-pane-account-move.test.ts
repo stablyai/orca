@@ -253,3 +253,17 @@ it('rechecks Antigravity after an inconclusive read even when the cached name ha
   expect(await moves.isInFront(AGY, 'initial')).toBe('unchecked')
   expect(await moves.isInFront(AGY, 'retry')).toBe(true)
 })
+
+it('restarts a saved terminal on the computer login after Ask', async () => {
+  const { runtime, events } = await runtimeWithAgyTerminal()
+  runtime.parts.usageLimits.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+  selectHostAccount('')
+  const move = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: null,
+    runningSessions: 'ask'
+  })
+  expect(move.runningSessions?.canRestart).toBe(1)
+  expect((await runtime.parts.usageLimits.answerAntigravityAsk(''))?.restarting).toBe(1)
+  await vi.waitFor(() => expect(events).toContain(`stop ${AGY}`))
+})

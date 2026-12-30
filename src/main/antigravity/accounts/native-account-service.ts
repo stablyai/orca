@@ -79,7 +79,8 @@ export class AntigravityAccountService {
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
   async listAccounts(): Promise<AntigravityAccountState> {
     if (this.privateUserData) {
-      return this.summary(await this.store.read())
+      const state = this.summary(await this.store.read())
+      return state.selectedAccountId === null ? this.withSystemDefault(state) : state
     }
     const listKeychain = async (fingerprint: string, persist: boolean, createdAt?: string) => {
       const vault = await this.store.read()
@@ -182,18 +183,34 @@ export class AntigravityAccountService {
     const read = () =>
       profiles.systemLogin(this.store, this.backend, this.logins, this.now, explicit)
     const systemDefault = explicit ? await read() : await read().catch(() => undefined)
-    return { ...state, systemDefault }
+    return {
+      ...state,
+      systemDefault,
+      currentAccount:
+        state.selectedAccountId === null ? (systemDefault ?? null) : state.currentAccount
+    }
   }
 
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
   readonly readCurrentAccount = (): Promise<AntigravityAccountState> =>
     this.privateUserData
-      ? this.listAccounts().then((state) => this.withSystemDefault(state, true))
+      ? this.store.read().then((vault) => this.withSystemDefault(this.summary(vault), true))
       : this.serialize(async () => this.state(await this.reconcile()))
 
   addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
     if (this.privateUserData) {
-      return this.listAccounts()
+      return this.serialize(async () => {
+        const { current, fingerprint, createdAt } = await this.logins.read()
+        if (!current) {
+          throw new Error('Sign in with agy on this execution host, then save the current account.')
+        }
+        this.logins.note(fingerprint, current, createdAt)
+        const result = await this.saveCurrentLogin(await this.store.read(), current, options)
+        if (!result.savedId) {
+          throw new Error('The Antigravity login changed. Try saving it again.')
+        }
+        return this.withSystemDefault(this.summary(result.vault))
+      })
     }
     const add = async () => {
       const { vault, current } = await this.reconcile()
@@ -358,7 +375,7 @@ export class AntigravityAccountService {
     vault: AntigravityAccountVault,
     current: AntigravityNativeCredential
   ) =>
-    vault.pendingAutomaticSelection
+    !this.privateUserData && vault.pendingAutomaticSelection
       ? commit.reconcilePendingAntigravitySelection(vault, current, this.usageReadDeps())
       : stateHelpers.refreshSavedAntigravityLogin(vault, current, this.resolveLogin, this.now())
 
@@ -378,7 +395,7 @@ export class AntigravityAccountService {
     )
     if (this.privateUserData) {
       state.signedOutAccountIds = vault.accounts
-        .filter((row) => (row.signedOutAt ?? -1) >= row.updatedAt)
+        .filter((row) => row.profileOwnerMismatch || (row.signedOutAt ?? -1) >= row.updatedAt)
         .map((row) => row.id)
     }
     return state

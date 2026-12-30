@@ -42,12 +42,11 @@ export async function selectAntigravityAccount(
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
   const service = await getAntigravityAccountService(target)
-  if (accountId === null) {
-    if (answersAsk || !service.usesPrivateAccounts) {
-      throw new Error('Antigravity account was not found.')
-    }
-  } else if (answersAsk) {
-    return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
+  if (accountId === null && !service.usesPrivateAccounts) {
+    throw new Error('Antigravity account was not found.')
+  }
+  if (answersAsk) {
+    return answerAntigravityTerminalsAsk(runtime, target, accountId ?? '', service)
   }
   // The sign-in writes agy's login itself; a switch now would race it.
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {

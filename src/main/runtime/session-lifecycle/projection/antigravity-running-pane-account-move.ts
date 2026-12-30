@@ -139,24 +139,28 @@ export class AntigravityRunningPaneMoves {
   }
 
   private async planMove(change: AntigravityHostSwitch) {
-    this.askedMove = change.to !== null ? undefined : this.askedMove
+    // Only an unverified native write keeps the old terminal ownership.
+    const to = change.to ?? (change.keepRunning ? null : NO_ACCOUNT)
+    if (to !== null) {
+      this.askedMove = undefined
+    }
     const from = change.from ?? NO_ACCOUNT
-    const unnoted = change.repair && change.from !== null && change.to !== null ? change.to : from
+    const unnoted = change.repair && change.from !== null && to !== null ? to : from
     const terminals = await this.listTerminals(unnoted, change.keepRunning)
-    if (change.to === null) {
+    if (to === null) {
       return {}
     }
     // An automatic switch leaves what a person's earlier Restart still owes.
     const carried = change.keepRunning ? undefined : this.limitedMove.supersede()
-    const off = terminals.filter(({ account }) => account !== change.to)
+    const off = terminals.filter(({ account }) => account !== to)
     const runningTerminals: AntigravityAccountSelectionChange = {
       previousAccountId: change.from,
-      accountId: change.to,
+      accountId: to,
       terminals: off.map(({ pty, account }) => ({
         ptyId: pty.ptyId,
         accountId: AGY_HOST_SELECTION.terminalAccountIdForMove(account, change.from)
       })),
-      accountEmails: AGY_HOST_SELECTION.labelsFor([from, change.to, ...off.map((t) => t.account)]),
+      accountEmails: AGY_HOST_SELECTION.labelsFor([from, to, ...off.map((t) => t.account)]),
       ...(change.keepRunning ? { keepRunning: true } : {})
     }
     if (change.movesRunningSessions) {
@@ -171,9 +175,9 @@ export class AntigravityRunningPaneMoves {
       this.host.getSettings()?.antigravityAccountSwitchRunningSessions ??
       'ask'
     const recovery = policy === 'restart' ? change.recoverLimited : undefined
-    const limited = recovery && (await limitedAgyTerminals(recovery, off, change.to))
+    const limited = recovery && (await limitedAgyTerminals(recovery, off, to))
     const ordinary = limited ? off.filter((terminal) => !limited.has(terminal)) : off
-    const moved = this.moveTerminals(ordinary, { from, to: change.to, policy }, carried)
+    const moved = this.moveTerminals(ordinary, { from, to, policy }, carried)
     const owed = [...(limited ?? [])].filter(
       (t) => AGY_HOST_SELECTION.matchesMoveFrom(t.account, from) || carried?.has(t.pty.ptyId)
     )
@@ -274,7 +278,7 @@ export class AntigravityRunningPaneMoves {
     return Boolean(
       terminal &&
       (terminal.session?.id ?? null) === (session?.id ?? null) &&
-      selected &&
+      selected !== null &&
       noted &&
       noted.account !== selected &&
       !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
