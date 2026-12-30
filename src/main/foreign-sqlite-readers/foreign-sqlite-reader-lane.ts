@@ -121,6 +121,10 @@ export class ForeignSqliteReaderLane<T> {
     })
   }
 
+  pendingRead(key: string): Promise<T> | undefined {
+    return this.inFlight.get(key)?.then((result) => result.value)
+  }
+
   /** Concurrent reads share a key, so it must encode every input that can change the result. */
   read(
     key: string,

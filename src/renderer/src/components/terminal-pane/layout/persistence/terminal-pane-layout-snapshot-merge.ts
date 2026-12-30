@@ -1,4 +1,4 @@
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
 
 /** Carries the saved scrollback of `leafIds` into a freshly serialized layout. */

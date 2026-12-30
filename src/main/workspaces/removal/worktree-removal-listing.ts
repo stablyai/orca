@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   canonicalWorktreePath

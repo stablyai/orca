@@ -14,7 +14,7 @@ const MAX_PANE_KEY_LENGTH = 512
 
 export type AgentStatusExecutionScope = AgentSessionExecutionLocation
 
-export type AgentStatusPtyRunSubject = AgentStatusExecutionScope & {
+type AgentStatusPtyRunSubject = AgentStatusExecutionScope & {
   kind: 'pty-run'
   runId: AgentStatusRunId
 }

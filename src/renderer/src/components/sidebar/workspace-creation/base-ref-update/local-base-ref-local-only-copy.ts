@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { LocalBaseBranchSyncFailure } from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type { LocalBaseBranchSyncFailure } from '#shared/worktree/base-refs/local-base-branch-sync'
 
 export function notUpdatedTitle(branch: string): string {
   return translate('auto.store.slices.worktrees.localBaseRefNotUpdated', '{{value0}} not updated', {

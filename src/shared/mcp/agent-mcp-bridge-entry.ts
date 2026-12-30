@@ -6,7 +6,7 @@ import {
   type AgentMcpConfigDialect
 } from './agent-mcp-config-entry'
 
-export type RawOrcaBridgeEntry = {
+type RawOrcaBridgeEntry = {
   env?: Record<string, string>
   disabled: boolean
   restricted: boolean

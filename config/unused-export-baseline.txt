@@ -212,7 +212,6 @@ worktree-identity-metadata.ts WorktreeMetaHostEntry
 wsl-move-dialog-store.ts WslMoveReloadState
 wsl-move-dispositions.ts PERSISTED_STATE_DISPOSITIONS
 wsl-move-main-startup.ts ensureWslMoveStartupRegisteredInMain
-wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
 wsl-move-orchestrator-types.ts WslMoveOrchestratorStateKind
 wsl-move-preflight.ts preflightWslMovePaths
