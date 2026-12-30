@@ -76,11 +76,12 @@ export function collectTrackedAdvertisedUrlWorktreeIds(
   return ids
 }
 
-function shouldEvictAdvertisedUrlAfterScan(args: {
+export function shouldEvictAdvertisedUrl(args: {
   entry: CachedAdvertisedUrl
   current: ListenerScanState
   source: AdvertisedUrlScanSnapshot['source']
-  listeners: readonly AdvertisedUrlListenerObservation[] | undefined
+  listeners?: readonly AdvertisedUrlListenerObservation[]
+  listener?: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'>
 }): boolean {
   const { entry } = args
   if (args.current.kind === 'absent') {
@@ -118,9 +119,9 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
     entry.allowStartupAbsence = false
     return false
   }
-  const owner = args.listeners?.find(
-    (listener) => listener.port === entry.port && listener.pid === pid
-  )
+  const owner =
+    args.listener ??
+    args.listeners?.find((listener) => listener.port === entry.port && listener.pid === pid)
   if (checkReprint) {
     return !mayHavePrintedPendingReprint(entry, owner)
   }
@@ -165,7 +166,7 @@ export function evictAdvertisedUrlsAfterScan(args: {
     }
     const current = listenerScanState(observedByPort, entry.port)
     if (
-      shouldEvictAdvertisedUrlAfterScan({
+      shouldEvictAdvertisedUrl({
         entry,
         current,
         source: args.source,

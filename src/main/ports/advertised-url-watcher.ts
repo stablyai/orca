@@ -13,8 +13,7 @@ import { WorkspacePortScanOrder } from './workspace-port-scan-order'
 import {
   AdvertisedUrlCache,
   AnnouncedExternalOrigins,
-  considerAdvertisedUrl,
-  mayHavePrintedPendingReprint
+  considerAdvertisedUrl
 } from './advertised-url-cache-update'
 import {
   collectTrackedAdvertisedUrlWorktreeIds,
@@ -22,6 +21,7 @@ import {
   listenerScanState,
   lookupBestAdvertisedUrl,
   pruneOrphanedLocalSnapshots,
+  shouldEvictAdvertisedUrl,
   updateAdvertisedUrlScanSnapshots,
   type AdvertisedUrlScanSnapshot
 } from './advertised-url-reconciliation'
@@ -212,25 +212,21 @@ export class AdvertisedUrlWatcher {
     const key = cacheKey(worktreeId, port)
     const entry = this.cache.forListener(key, currentListenerPid, listener)
     if (entry && currentListenerPid !== undefined) {
-      if (entry.pendingReprintAt !== undefined) {
-        if (
-          entry.validatedListenerPid === undefined &&
-          !mayHavePrintedPendingReprint(entry, listener)
-        ) {
-          this.cache.delete(key, entry)
-          this.emitChange({ worktreeId, port })
-          return undefined
-        }
-        entry.validatedListenerPid = currentListenerPid
-        entry.pendingReprintAt = undefined
-      } else if (entry.validatedListenerPid === undefined) {
-        entry.validatedListenerPid = currentListenerPid
-      } else if (entry.validatedListenerPid !== currentListenerPid) {
-        // A changed listener PID invalidates the old banner.
+      // Partial scans skip workspace reconciliation, but still validate the observed listener.
+      if (
+        shouldEvictAdvertisedUrl({
+          entry,
+          current: { kind: 'present', pid: currentListenerPid },
+          source: 'local',
+          listener
+        })
+      ) {
         this.cache.delete(key, entry)
         this.emitChange({ worktreeId, port })
         return undefined
       }
+      entry.validatedListenerPid = currentListenerPid
+      entry.pendingReprintAt = undefined
     }
     return entry
   }
