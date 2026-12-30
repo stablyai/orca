@@ -64,7 +64,7 @@ function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): St
   return plan
 }
 
-type ImportProgress = RunBrowserDataImportResult & {
+export type ImportProgress = RunBrowserDataImportResult & {
   run: BrowserImportRun
   active: BrowserDataImportSelection | null
   preparing: boolean
