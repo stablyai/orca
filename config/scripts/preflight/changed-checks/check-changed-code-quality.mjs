@@ -18,6 +18,7 @@ import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
 import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanClassChainGrowth } from './class-chain-growth.mjs'
+import { isCodeQualityInput, LINTABLE, MODEL_LIST } from './code-quality-inputs.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
 import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
 import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
@@ -27,8 +28,6 @@ import {
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
-const MODEL_LIST = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
-const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 // Windows caps a command line near 32K characters.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
 // oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
@@ -78,8 +77,9 @@ export const OXLINT_SCANS = [
     ]
   },
   {
-    // Gate added lines against existing renderer design debt (~4.7k findings).
+    // The design-system config enables rules only in TSX overrides.
     label: 'design system',
+    matches: (files) => files.some((file) => file.endsWith('.tsx')),
     args: ['--config', 'config/oxlint-design-system.json']
   }
 ]
@@ -167,7 +167,7 @@ export function isRootCodeQualityPath(file) {
 export function collectAddedLineRanges(
   root,
   requestedBase,
-  { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
+  { includePath = (file) => isRootCodeQualityPath(file) && LINTABLE.test(file) } = {}
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
   const changedFiles = listChangedFiles(root, comparisonBase)
@@ -509,12 +509,7 @@ export function main(
 ) {
   const { comparisonBase, rangesByFile, changedFiles } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
-  const listOrSource = readChangedSources(
-    root,
-    comparisonBase,
-    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file),
-    changedFiles
-  )
+  const listOrSource = readChangedSources(root, comparisonBase, isCodeQualityInput, changedFiles)
   const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
   let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
@@ -535,6 +530,9 @@ export function main(
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
   for (const scan of OXLINT_SCANS) {
+    if (scan.matches && !scan.matches(files)) {
+      continue
+    }
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)
       : [{ files, env: process.env }]

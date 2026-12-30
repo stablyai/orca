@@ -248,7 +248,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         if (own.isFrozenForQuit()) {
           return false
         }
-        await own.finishRestore(new Set(req.args.registeredWindowKeys))
+        if (!(await own.finishRestore(new Set(req.args.registeredWindowKeys)))) {
+          return false
+        }
         for (const key of req.args.registeredWindowKeys) {
           if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
             own.syncWindowPtyHolders(key)

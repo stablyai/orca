@@ -500,7 +500,7 @@
       "completeTitle": "Importation terminée",
       "retry": "Réessayer",
       "done": "Terminé",
-      "title": "Importer depuis votre navigateur",
+      "title": "Importer les données de navigation",
       "subtitle": "Choisissez les données à importer dans le navigateur intégré",
       "fromLabel": "Source",
       "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
@@ -606,7 +606,37 @@
       "passwordsUndecryptableCsvHint_one": "{{count}} mot de passe enregistré n'a pas pu être déchiffré. Exportez un fichier CSV depuis {{browser}} pour l'importer.",
       "passwordsUndecryptableCsvHint_many": "{{count}} mots de passe enregistrés n'ont pas pu être déchiffrés. Exportez un fichier CSV depuis {{browser}} pour les importer.",
       "passwordsUndecryptableCsvHint_other": "{{count}} mots de passe enregistrés n'ont pas pu être déchiffrés. Exportez un fichier CSV depuis {{browser}} pour les importer.",
-      "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}."
+      "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}.",
+      "unavailable": "Aucune donnée à importer pour ce profil.",
+      "folder": {
+        "copyAddress": "Copier {{address}}",
+        "expired": "Sélectionnez à nouveau le dossier du profil pour continuer.",
+        "profileFolder": "Dossier de profil",
+        "profilePath": "Chemin d’accès au profil"
+      },
+      "files": {
+        "expired": "Choisissez à nouveau le fichier exporté pour continuer."
+      },
+      "another": "Autre navigateur",
+      "kinds": {
+        "passwords": "mots de passe",
+        "cookies": "cookies",
+        "history": "historique",
+        "extensions": "extensions"
+      },
+      "onComputer": "Sur cet ordinateur",
+      "moreProfiles": "{{count}} autres",
+      "notListed": "Absent de la liste ?",
+      "anotherDetail": "Zen, Thorium, LibreWolf et d’autres, depuis un dossier de profil",
+      "chooseProfile": "Choisissez l’un des {{count}} profils.",
+      "profiles": "Profils",
+      "profileFolderHidden": "Dossier non affiché",
+      "whichProfile": "Quel profil « {{name}} » ? Ouvrez",
+      "profileMatch": "dans le profil souhaité. Le champ « {{field}} » se termine par {{folders}}.",
+      "back": "Retour",
+      "profilesCount_other": "{{count}} profils",
+      "profilesCount_one": "{{count}} profil",
+      "profilesCount_many": "{{count}} profils"
     },
     "passkey": {
       "notice": {
@@ -3291,17 +3321,6 @@
           "memory": "mémoire",
           "performance": "performance",
           "startup": "démarrage"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Cartes de questions Slack pour Bots",
-        "description": "Lorsqu’un élément nécessite une réponse de votre part, les bots vous posent la question dans une carte Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "question",
-          "cards": "cartes",
-          "bots": "bots",
-          "items": "éléments"
         }
       },
       "shallowCloneRepack": {
@@ -9878,6 +9897,9 @@
               "legacy": {
                 "unverified": "L'ancien runtime d'hôte n'a pas pu confirmer l'arrêt des terminaux. L'espace de travail est resté ouvert ; mettez à jour l'hôte et réessayez."
               },
+              "output": {
+                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez l'espace disque disponible et réessayez."
+              },
               "twin": {
                 "unattributed": "Orca n'a pas pu déterminer quel hôte exécute les terminaux de cet espace de travail. L'espace de travail est donc resté ouvert. Reconnectez ses hôtes et réessayez."
               },
@@ -12705,7 +12727,7 @@
               "description": "Choisissez Z.AI ou Zhipu (BigModel) et saisissez votre clé API GLM Coding Plan.",
               "kw": {
                 "glm": "GLM",
-                "zai": "zaï",
+                "zai": "Z.AI",
                 "zhipu": "zhipu",
                 "bigmodel": "BigModel",
                 "codingPlan": "plan de codage",
@@ -12984,7 +13006,7 @@
             },
             "zcodeUsageDescription": "Afficher l'utilisation du quota du plan de codage ZCode dans la barre d'état.",
             "zcode": "ZCode",
-            "zai": "zaï",
+            "zai": "Z.AI",
             "glm": "GLM",
             "matchTerminal": "Comme le terminal",
             "museUsageDescription": "Afficher le quota d'abonnement Muse dans la barre d'état.",
@@ -13337,7 +13359,7 @@
               "agent": "agent",
               "kanban": "Kanban",
               "popout": "pop-out",
-              "board": "conseil",
+              "board": "tableau",
               "inWindow": "dans la fenêtre",
               "worktrees": "arbres de travail",
               "eaf17a7214": "Tableau de bord des agents"
@@ -14047,7 +14069,7 @@
             "upstream": "upstream",
             "syncFork": "synchronisation du fork",
             "fastForward": "avance rapide",
-            "behindUpstream": "derrière en amont",
+            "behindUpstream": "en retard sur l’amont",
             "origin": "origin",
             "defaultBranch": "branche par défaut",
             "runtime": "environnement d’exécution",
@@ -14962,7 +14984,7 @@
                 "title": "Linear",
                 "description": "Statut de la skill Linear, exemples d'utilisation et liens vers la configuration de Sources de tâches.",
                 "linear": "linear",
-                "tickets": "billets",
+                "tickets": "tickets",
                 "issues": "issues",
                 "skill": "compétence",
                 "orcaLinear": "orca-linear"
@@ -20287,8 +20309,6 @@
           "d34a2021c8": "Titre 2",
           "abb5100a3d": "Titre 1",
           "b462641ed2": "Texte courant",
-          "91a843fb43": "Plus de blocs",
-          "2cd9e0bbb3": "Titres",
           "b05e14620d": "Titre 4",
           "6bbf827ef5": "Titre 5",
           "d1bbf9a835": "Section repliable"
@@ -21212,13 +21232,7 @@
             "4d2f9f13a7": "Échec de la création du profil.",
             "3ccd29d771": "Profil {{value0}} activé",
             "569bce8eb1": "Créer",
-            "bf648471c5": "Création…",
-            "c5f0e4d3b2a1_one": "{{value0}} cookie importé depuis {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "{{value0}} cookie importé depuis {{value1}}.",
-            "d6a1f5e4c3b2_many": "{{value0}} cookies importés depuis {{value1}}.",
-            "d6a1f5e4c3b2_other": "{{value0}} cookies importés depuis {{value1}}."
+            "bf648471c5": "Création…"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Joindre à l'IA",
@@ -26235,7 +26249,7 @@
             "gutter": "gouttière",
             "indent": "retrait",
             "margin": "marge",
-            "leading": "menant",
+            "leading": "initiaux",
             "whitespace": "espace",
             "spaces": "espaces",
             "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans un terminal ou un chat.",
@@ -29075,6 +29089,7 @@
       "removeTitle": "Supprimer le compte géré ?",
       "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
       "removeOpenCode": "Les discussions OpenCode en cours sur ce compte s’arrêtent. Elles sont conservées et se poursuivent avec un autre compte.",
+      "removeOpenCodeTerminalHistory": "Les conversations des terminaux OpenCode de ce compte seront supprimées.",
       "systemHistory": "OpenCode les enregistre alors dans l’historique propre à cet ordinateur.",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
       "cancel": "Annuler"
@@ -29495,6 +29510,7 @@
       "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
       "keepOld": "Garder l’ancien",
+      "unavailable": "Le redémarrage n’est pas disponible ici. Pour utiliser le nouveau compte, ouvrez un nouveau terminal et démarrez-y Codex. Choisissez « {{keepOld}} » pour continuer dans celui-ci.",
       "heldProgram": "{{program}} est en cours d'exécution dans son terminal dans {{workspace}}. Rien n'a été arrêté.",
       "heldShell": "Un autre programme ou shell est encore en cours d'exécution dans son terminal dans {{workspace}}. Rien n'a été arrêté.",
       "heldTitleMany": "{{count}} terminaux n'ont pas été redémarrés",
@@ -30160,6 +30176,11 @@
       "retry": "Réessayer",
       "batchRow": "<branch/> : <reason/>"
     },
+    "branchRestored": "Git a restauré la tête de « {{branch}} »",
+    "branchReflogWarning": "Des entrées reflog antérieures ont peut-être disparu.",
+    "branchMissing": "La branche locale « {{branch}} » est introuvable",
+    "branchRecoveryUnconfirmed": "Impossible de confirmer la récupération de « {{branch}} »",
+    "keepLastCommit": "Pour conserver son dernier commit connu, créez une nouvelle branche sur {{head}}.",
     "reviewKeptBranches": "Examiner les branches conservées",
     "reviewKeptBranchesWarning": "Supprimer une branche peut entraîner la perte de commits non fusionnés.",
     "protectedBranchLabel": "Protégée",
@@ -31190,7 +31211,8 @@
       "importGhosttyConfig": "Importer la configuration Ghostty",
       "importKittyConfig": "Importer la configuration Kitty",
       "pickAppIcon": "Choisir l'icône de l'application",
-      "appIconImage": "Image de l'icône de l'application"
+      "appIconImage": "Image de l'icône de l'application",
+      "browserProfileFolder": "Choisir un dossier de profil de navigateur"
     },
     "pet": {
       "openOrca": "Ouvrir Orca",
@@ -36847,7 +36869,8 @@
       },
       "published": {
         "add": "{{name}} est publié. Ajoutez-le à une équipe ou écrivez-lui directement.",
-        "cantAdd": "Introuvable, ou impossible à ajouter ? Votre administrateur Teams doit rendre {{name}} disponible et, dans certaines entreprises, seul le propriétaire d’une équipe peut ajouter des applications."
+        "cantAdd": "Introuvable, ou impossible à ajouter ? Votre administrateur Teams doit rendre {{name}} disponible et, dans certaines entreprises, seul le propriétaire d’une équipe peut ajouter des applications.",
+        "wait": "{{name}} peut ne pas répondre tout de suite. Teams peut mettre jusqu’à une journée à rendre une nouvelle application utilisable par tout le monde."
       },
       "openInTeams": "Ouvrir dans Teams",
       "unknown": "Orca ne peut pas vérifier {{name}} dans Teams.",

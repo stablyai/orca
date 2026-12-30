@@ -509,6 +509,7 @@ describe('whom a turn is for, in its reads and its posts', () => {
           source: 'lark',
           places: async () => [],
           capabilities: async () => null,
+          resultPlaces: async () => ({ places: [], state: 'complete' as const }),
           resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
           act: async (_input, { readIsFor }) => {
             whom = (await readIsFor()).kind
@@ -541,6 +542,7 @@ describe('whom a turn is for, in its reads and its posts', () => {
         source: 'lark',
         places: async () => [],
         capabilities: async () => null,
+        resultPlaces: async () => ({ places: [], state: 'complete' as const }),
         resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
         act: async (_input, { readIsFor }) => {
           whom.push(await readIsFor())

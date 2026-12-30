@@ -159,6 +159,7 @@ export type WindowOwnershipPersistencePort = {
 
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
 export type WindowMembershipInput = ProjectMembershipInput & {
+  readonly initialRowsAvailable?: boolean
   readonly isListed?: (workspace: WorkspaceIdentity) => boolean
   readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
   /** Workspaces a paired server's layouts name; main may have no rows for them. */

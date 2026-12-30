@@ -10731,7 +10731,8 @@
       "tryAgain": "再試一次",
       "companyRule": "無法開啟 {{name}}",
       "companyRuleDetail": "你的公司不允許從手機開啟它。",
-      "online": "線上"
+      "online": "線上",
+      "updateNeeded": "部分電腦需要更新 Orca 才會顯示在這裡。"
     }
   },
   "github": {

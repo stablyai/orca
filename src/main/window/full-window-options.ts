@@ -73,6 +73,6 @@ export function fullWindowPreloadArguments(
     ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
     ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
     ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-    ...sharedPreloadWindowArguments()
+    ...sharedPreloadWindowArguments(true)
   ]
 }
