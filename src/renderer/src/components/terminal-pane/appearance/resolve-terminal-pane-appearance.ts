@@ -6,7 +6,7 @@ import {
 import {
   isTerminalBackgroundLight,
   resolveOpaqueTerminalBackground
-} from '../../../../../shared/terminal-themes/terminal-title-contrast'
+} from '#shared/terminal-themes/terminal-title-contrast'
 import type { CSSProperties } from 'react'
 import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'

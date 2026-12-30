@@ -1,11 +1,8 @@
-import type {
-  BranchCompareSnapshot,
-  DiffSource
-} from '../../../../../../shared/editor/views/editor-tab-view-types'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { BranchCompareSnapshot, DiffSource } from '#shared/editor/views/editor-tab-view-types'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
 import { getCompareVersion } from '@/store/slices/editor/git/git-status-reconciliation'
-import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
-import { SOURCE_CONTROL_AREAS } from '../../../../../../shared/source-control/listing/source-control-section-order'
+import { listedPathSpelling } from '#shared/git/status/git-path-decoration'
+import { SOURCE_CONTROL_AREAS } from '#shared/source-control/listing/source-control-section-order'
 
 const EMPTY_OPEN_ROW_KEYS: ReadonlySet<string> = new Set()
 

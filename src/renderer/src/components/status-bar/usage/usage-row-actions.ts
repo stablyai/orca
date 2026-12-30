@@ -1,15 +1,15 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExplicitUsageRefreshProvider } from '#shared/rpc-contract/accounts/accounts-params'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { getUsageWindowSections } from '#shared/agent-usage/display/usage-provider-windows'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
-} from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isCodexUsageWaitingForCodex,
   isUsageRateLimitError
-} from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+} from '#shared/agent-usage/status-copy/usage-error-copy'
 import { isUsageSpent } from './usage-health-tone'
 import { validResetAt } from './usage-reset-caption'
 import { isConfirmedSignedOut } from './usage-roster-row-state'

@@ -6,11 +6,11 @@ import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abor
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
-import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
+import { fromRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
-import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import {
   requireActiveEnvironment,
   updateEnvironmentFromResponse

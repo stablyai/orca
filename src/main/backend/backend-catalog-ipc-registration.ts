@@ -92,7 +92,12 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
     }
   }
-  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar)
+  const rewatchMountedPaths = (paths: ReadonlySet<string>): void => {
+    void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription')
+      .then(({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot)))
+      .catch((error) => console.warn('[worktrees] Remount rewatch failed', error))
+  }
+  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar, rewatchMountedPaths)
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)

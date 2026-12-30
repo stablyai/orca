@@ -21,7 +21,7 @@ export const mobileGroupOwnerBadge = (bot: PhoneBot | undefined, source?: string
     ? { name: bot.name, avatar: mobileBotAvatarSource(bot), ...(source ? { source } : {}) }
     : undefined
 
-export const phoneAskToNeed = ({ open: t }: PhoneAsk): BotScopeNeed | null =>
+const phoneAskToNeed = ({ open: t }: PhoneAsk): BotScopeNeed | null =>
   !t
     ? null
     : 'chat' in t
