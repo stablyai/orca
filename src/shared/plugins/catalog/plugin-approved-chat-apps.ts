@@ -3,8 +3,6 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 import { pluginAdvisoryUrlSchema } from './plugin-kill-list'
 
-const ENTRY_LIMIT = 4_096
-
 const entrySchema = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
@@ -31,7 +29,6 @@ export const approvedChatAppsSchema = lazyZodSchema(() =>
     // Why per entry: one entry this Orca cannot read must not discard the others.
     plugins: z
       .array(entrySchema.optional().catch(undefined))
-      .max(ENTRY_LIMIT)
       .transform((entries) => entries.filter((entry) => entry !== undefined))
   })
 )
@@ -59,5 +56,5 @@ export function mergeApprovedChatApps(
   const missing = current.plugins.filter(
     ({ pluginKey, contentHash }) => !findApprovedChatApp(fetched, pluginKey, contentHash)
   )
-  return { ...fetched, plugins: [...fetched.plugins, ...missing].slice(0, ENTRY_LIMIT) }
+  return { ...fetched, plugins: [...fetched.plugins, ...missing] }
 }

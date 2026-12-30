@@ -226,8 +226,8 @@ export function PluginDetailPage({
             <p className="mt-1 text-xs text-muted-foreground">
               {t(
                 'plugins.newerVersionWaits',
-                'Version {{value0}} is out. Orca has not checked it yet.',
-                { value0: listing.uncheckedVersion }
+                'Version {{version}} is out. Orca has not checked it yet.',
+                { version: listing.uncheckedVersion }
               )}
             </p>
           ) : null}
