@@ -573,6 +573,8 @@
         "unavailable": "브라우저 ID를 사용할 수 없습니다."
       },
       "sitePermissions": {
+        "unsaved": "이 변경 사항은 지금 적용되지만 저장하지 못했습니다. Orca를 종료하면 사라질 수 있습니다.",
+        "changeFailed": "이 권한을 변경하지 못했습니다. 다시 시도하세요.",
         "allow": "허용",
         "block": "차단",
         "search": {

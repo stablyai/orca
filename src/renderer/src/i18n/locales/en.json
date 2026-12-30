@@ -1889,6 +1889,8 @@
         "unavailable": "Browser identity is unavailable."
       },
       "sitePermissions": {
+        "unsaved": "This change applies now but couldn't be saved. It may be lost when you quit Orca.",
+        "changeFailed": "Couldn't change this permission. Try again.",
         "allow": "Allow",
         "block": "Block",
         "ask": "Ask again",

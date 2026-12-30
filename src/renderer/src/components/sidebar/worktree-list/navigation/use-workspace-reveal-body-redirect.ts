@@ -11,8 +11,8 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   isProjectOrPinnedSectionGroupKey,
   PROJECTS_SECTION_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { sidebarRevealTargetKey } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+} from '#shared/sidebar-list/sections/group-keys'
+import { sidebarRevealTargetKey } from '#shared/sidebar-list/sidebar-reveal-target'
 import { watchHeldRename } from './watch-pending-sidebar-rename'
 
 const requestKeys = [
