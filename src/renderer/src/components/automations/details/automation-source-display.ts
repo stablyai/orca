@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getExecutionHostLabel } from '#shared/execution-host/execution-host'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export type AutomationSourceDisplay = {
+type AutomationSourceDisplay = {
   label: string
   title: string
 }

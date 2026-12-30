@@ -25,7 +25,7 @@ function probeImage(src: string): Promise<boolean> {
   })
 }
 
-export type WebsiteFaviconFetchResult = 'applied' | 'invalid' | 'notFound' | 'superseded'
+type WebsiteFaviconFetchResult = 'applied' | 'invalid' | 'notFound' | 'superseded'
 
 /** Image-sourced repo icons (uploaded PNG, website favicon), shared by Settings and the project card. */
 export function useRepositoryIconImagePicks(

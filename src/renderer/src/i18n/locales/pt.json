@@ -28773,6 +28773,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Não foi possível alterar o fechamento automático. Tente novamente.",
         "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",
@@ -36997,8 +36998,8 @@
       "itsMe": {
         "title": "Conecte sua conta da Microsoft",
         "why": "para que seus bots reconheçam você no Teams",
-        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
-        "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
+        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “Link Orca account”. Ela será vinculada à sua conta do Orca.",
+        "again": "Cada botão “Link Orca account” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
         "goBack": "Volte ao Teams e pergunte de novo.",
         "done": "Sua conta da Microsoft está conectada"
       },

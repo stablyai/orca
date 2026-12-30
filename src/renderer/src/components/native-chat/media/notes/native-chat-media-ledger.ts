@@ -11,7 +11,7 @@ export const NATIVE_CHAT_MEDIA_FRAMES_MAX_BYTES = 48 * 1024 * 1024
 /** One message's marked images, drawn ahead of the first attach. */
 export const NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES =
   NATIVE_CHAT_NOTE_MAX_FRAMES * GENERATED_NOTE_IMAGE_MAX_BYTES
-export type NativeChatMediaLedgerKind = 'frames' | 'prepared'
+type NativeChatMediaLedgerKind = 'frames' | 'prepared'
 
 const limits: Record<NativeChatMediaLedgerKind, number> = {
   frames: NATIVE_CHAT_MEDIA_FRAMES_MAX_BYTES,
