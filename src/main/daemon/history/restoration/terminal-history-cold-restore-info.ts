@@ -155,13 +155,14 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     if (!(await replayIncrementalLogBatches(replay, log.batches))) {
       return { restoreInfo: null, readFailed: true }
     }
-    const lastBatch = log.batches.at(-1)!
+    // A cut log lacks output, so no number may prove it complete.
+    const lastBatchSeq = log.truncatedTail ? -1 : log.batches.at(-1)!.seq
     if (continueLogReplay) {
       continuing = true
       const continued = await continueLogReplay({
         emulator,
         replay,
-        lastBatchSeq: lastBatch.seq,
+        lastBatchSeq,
         cwd: restoredFolder(
           emulator.getCwd() ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? meta.cwd,
           meta
@@ -177,7 +178,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
     return {
       restoreInfo: coldRestoreInfoFromSnapshot(
-        { ...snapshot, pendingOutputSeq: lastBatch.seq },
+        { ...snapshot, pendingOutputSeq: lastBatchSeq },
         cwd,
         meta
       ),
