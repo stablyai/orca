@@ -29,7 +29,8 @@ import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
+import { botChatWorking, closeEndedHandoffs, settleChainChildren } from './bot-handoff-end'
+import { chainChildWaitsForParent, skippedOpenHandoffIds } from './bot-handoff-settle-rules'
 
 export {
   botAnswerOf,
@@ -194,6 +195,7 @@ async function settleBotRequests(
       inheritsRuns
     })
   }
+  const handles = why === 'ended' ? chatHandles(sessionId) : []
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.flatMap((id) => {
     const request = db.botRequests.getBotRequest(id)
@@ -201,19 +203,31 @@ async function settleBotRequests(
       ? [{ id, request }]
       : []
   })
+  // A previous turn may have skipped a read handoff because another worker was still running. This
+  // turn carries none of those requests, so look them up again once the chat is no longer working.
+  if (why === 'ended') {
+    const seen = new Set(open.map(({ id }) => id))
+    for (const id of skippedOpenHandoffIds(db.botRequestOutcomes, bot.id, handles)) {
+      const request = db.botRequests.getBotRequest(id)
+      if (request && !seen.has(id)) {
+        open.push({ id, request })
+        seen.add(id)
+      }
+    }
+  }
   if (open.length === 0) {
     return
   }
   if (botChatWorking(db, sessionId, inheritsRuns)) {
     return
   }
-  const handles = why === 'ended' ? chatHandles(sessionId) : []
   const toSettle =
     why === 'ended'
       ? open.filter(({ id }) => {
           const record = botRequestRecord(db, id)
-          // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
-          if (record?.answersRequest !== undefined && !record.group) {
+          // A chain child stays open on soft end so its sender keeps waiting instead of redoing it,
+          // until the parent request has an outcome and the child's recipient has ended its turn.
+          if (chainChildWaitsForParent(db.botRequestOutcomes, record)) {
             return false
           }
           // A parent yields while a linked child request is still open; child settlement wakes it.
@@ -237,6 +251,9 @@ async function settleBotRequests(
   for (const message of messages) {
     if (message && (!deferActing || wokenParentIds.has(message.id))) {
       tellSender(runtime, db, message, 'unanswered', why, reason)
+      void settleChainChildren(runtime, message.id).catch((error: unknown) =>
+        console.warn('[bots] could not settle chain child handoffs', error)
+      )
     }
   }
 }

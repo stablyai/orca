@@ -24,6 +24,7 @@ import {
   replayMutationNudge
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import { settleChainChildren } from './bot-handoff-end'
 import { botRequestRecord } from './bot-request-record'
 import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
@@ -295,6 +296,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
+    // The parent request is answered: a chain child whose recipient already ended its turn can now
+    // settle as unanswered instead of keeping its sender waiting forever.
+    void settleChainChildren(runtime, original.id).catch((error: unknown) =>
+      console.warn('[bots] could not settle chain child handoffs', error)
+    )
     // Written only now, so a reply refused above (the room's second answer) never shows in it.
     if (answerTurn) {
       runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)

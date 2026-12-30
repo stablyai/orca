@@ -15,6 +15,7 @@ import {
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { botAnswerOf } from './bot-request-outcome'
+import { settleChainChildren } from './bot-handoff-end'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { clientEnvironmentParts } from '../../../../orchestration/federation/client-asks/client-ask-environment'
 import { clientReplyConversation } from '../../../../orchestration/federation/client-asks/client-reply-conversation'
@@ -76,6 +77,9 @@ export async function replyOverPeerMail(args: {
       })
       db.inbox.markAsRead([original.id], { kind: 'reply' })
     })
+    void settleChainChildren(runtime, original.id).catch((error: unknown) =>
+      console.warn('[bots] could not settle chain child handoffs', error)
+    )
     return recordReceiptBeforeNudge(
       args.recordMutationReceipt,
       { message: { id, subject }, to: original.from_handle },

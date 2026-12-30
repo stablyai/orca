@@ -15,6 +15,7 @@ import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
+import { settleChainChildren } from './bot-handoff-end'
 
 export const BOT_ANSWER_CORRECTION = 'This answer supersedes the earlier notice about this request.'
 
@@ -127,6 +128,9 @@ export async function noteBotRequestPost(
     // A message ref in the thread starts with the thread's ref.
     if (answerRef && ref && `${ref}:`.startsWith(`${answerRef}:`)) {
       db.botRequestOutcomes.recordBotRequestOutcome(requestId, 'posted')
+      await settleChainChildren(runtime, requestId).catch((error: unknown) =>
+        console.warn('[bots] could not settle chain child handoffs', error)
+      )
     }
   }
 }

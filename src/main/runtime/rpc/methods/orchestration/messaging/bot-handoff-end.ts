@@ -7,6 +7,12 @@ import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questi
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { ensureSenderRecords, tellSender } from './bot-request-sender-notice'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { handoffCanSettle } from './bot-handoff-settle-rules'
 
 // The partial idx_dispatch_active_creator_orca_session holds only running dispatches, keyed by
 // creator: the check seeks this chat's own, reading neither its finished ones nor other chats'.
@@ -103,5 +109,69 @@ export async function closeEndedHandoffs(
     ) {
       db.botRequestOutcomes.recordBotHandoffEnded(id)
     }
+  }
+}
+
+/** After a request gets an outcome: settle open chain-child handoffs whose recipient already ended
+ *  its turn without answering and is idle, with no open children or follow-up mail holding it.
+ *  Every guard is re-read after the awaited sender-record setup, before the sender is told. */
+export async function settleChainChildren(
+  runtime: OrcaRuntimeService,
+  parentId: string
+): Promise<void> {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  if (db.botRequestOutcomes.getBotRequestOutcome(parentId) === null) {
+    return
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT returns these two TEXT columns.
+  const children = db.db
+    .prepare(
+      `SELECT r.message_id, r.to_bot_id FROM open_bot_requests obr
+       CROSS JOIN bot_requests r ON r.message_id = obr.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.purpose = 'handoff' AND o.message_id IS NULL
+         AND json_extract(r.record, '$.answersRequest') = ?`
+    )
+    .all(parentId) as { message_id: string; to_bot_id: string }[]
+  for (const child of children) {
+    const initial = db.inbox.getMessageById(child.message_id)
+    if (!initial) {
+      continue
+    }
+    await ensureSenderRecords(runtime, [initial])
+    // Re-read after the await: the child may have been answered or its recipient may have started.
+    const message = db.inbox.getMessageById(child.message_id)
+    const request = db.botRequests.getBotRequest(child.message_id)
+    if (!message || !request || db.botRequestOutcomes.getBotRequestOutcome(child.message_id) !== null) {
+      continue
+    }
+    const target = message.to_handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+      ? message.to_handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length)
+      : message.to_handle
+    const handles = chatHandles(target)
+    const recipientTurnOpen =
+      readAgentSessionRecordStore()?.getRecord(target)?.lastTurn?.state === 'open'
+    const hasOpenChild = db.botRequestOutcomes.hasOpenChildBotRequest({
+      fromBotId: child.to_bot_id,
+      fromHandles: handles,
+      parentId: child.message_id
+    })
+    const hasDeliverableFollowUp = hasDeliverableFollowUpMail(
+      db,
+      sessionMailboxes(db, handles),
+      [child.message_id]
+    )
+    if (
+      !handoffCanSettle({
+        read: message.read === 1,
+        recipientTurnOpen,
+        hasActiveWorker: botChatWorking(db, target),
+        hasOpenChild,
+        hasDeliverableFollowUp
+      })
+    ) {
+      continue
+    }
+    tellSender(runtime, db, message, 'unanswered', 'ended')
   }
 }
