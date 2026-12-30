@@ -1,7 +1,8 @@
 import type { Terminal } from '@xterm/xterm'
 import {
   HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MS,
-  HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS
+  HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS,
+  HIDDEN_OUTPUT_RESTORE_OVERDUE_MS
 } from './hidden-output-restore-limits'
 import {
   cancelScheduledHiddenOutputRestore,
@@ -19,6 +20,12 @@ export class HiddenOutputRestoreProgress {
   private readonly terminal: Terminal
   private owed = false
   private task: Promise<void> | null = null
+  // Unlike `task`, this survives abandonment: the snapshot is still being fetched or drawn.
+  private running: {
+    task: Promise<void>
+    ptyId: string | null
+    fetchingSince: number | null
+  } | null = null
   // The bookkeeping belongs to one PTY even when reattach reuses the pane object.
   private owner: string | null = null
   private legacyHostPtyId: string | null = null
@@ -99,15 +106,41 @@ export class HiddenOutputRestoreProgress {
 
   track(task: Promise<void>): void {
     this.task = task
+    this.running = { task, ptyId: this.owner, fetchingSince: Date.now() }
+  }
+
+  noteSnapshotAnswered(): void {
+    if (this.running) {
+      this.running.fetchingSince = null
+    }
+  }
+
+  /** Whether an abandoned restore of this PTY still runs; `overdue`, once per limit, if its host stays silent. */
+  waitForAbandoned(ptyId: string): 'running' | 'overdue' | null {
+    if (this.task !== null || this.running?.ptyId !== ptyId) {
+      return null
+    }
+    const { fetchingSince } = this.running
+    if (fetchingSince === null || Date.now() - fetchingSince < HIDDEN_OUTPUT_RESTORE_OVERDUE_MS) {
+      return 'running'
+    }
+    this.running.fetchingSince = Date.now()
+    return 'overdue'
   }
 
   settle(task: Promise<void>): void {
     if (this.task === task) {
       this.task = null
     }
+    if (this.running?.task === task) {
+      this.running = null
+    }
   }
 
   beginSnapshot(): void {
+    if (this.task !== null && this.running) {
+      this.running.fetchingSince = Date.now()
+    }
     this.owed = false
     this.request += 1
     this.paintedImageSeq = null

@@ -263,3 +263,22 @@ it.each([
   expect(writes).toEqual(shown)
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
 })
+
+it('asks for no second repaint while an abandoned one is on its way, and still ends on the newest screen', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  session.dataCallback('live', { seq: 104, rawLength: 4 })
+  // The deadline shows the waiting output and leaves the repaint for later.
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(writes).toContain('live')
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
+
+  answer(0)
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  answer(1)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('frame')
+  expect(session.hiddenRestore.needed).toBe(false)
+})
