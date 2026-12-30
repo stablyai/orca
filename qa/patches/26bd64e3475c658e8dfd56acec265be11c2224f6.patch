@@ -1,0 +1,525 @@
+diff --git a/src/main/ipc/pty/delivery/exit.ts b/src/main/ipc/pty/delivery/exit.ts
+index e979611bf24..5b172e71054 100644
+--- a/src/main/ipc/pty/delivery/exit.ts
++++ b/src/main/ipc/pty/delivery/exit.ts
+@@ -170,17 +170,18 @@ function finalizePtyExitForRenderer(
+       session.schedulePendingDataAfterCreditReport(true)
+     }
+   }
+-  const intentionalStops =
+-    session.runtime?.parts.records.intentionalPtyStops.claimExit(
+-      payload.id,
+-      payload.incarnationId
+-    ) ?? []
++  const stops = session.runtime?.parts.records.intentionalPtyStops
++  const intentionalStops = stops?.claimExit(payload.id, payload.incarnationId) ?? []
++  const sleptLate = stops?.endedLateBySleep(payload.id, payload.incarnationId) === true
+   try {
+     if (slot) {
+       slot.webContents.send('pty:exit', {
+         ...payload,
+         hostId: resolvePtyExecutionHost(payload.id),
+-        ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
++        ...(intentionalStops.includes('reversible') && !sleptLate
++          ? { preserveRendererBinding: true }
++          : {}),
++        ...(sleptLate ? { sleptLate: true } : {}),
+         ...(isReplacedIntentionalStop(intentionalStops) ? { replacedByRestart: true } : {})
+       })
+     }
+diff --git a/src/main/runtime/terminal/lifecycle/pty-ending-part.ts b/src/main/runtime/terminal/lifecycle/pty-ending-part.ts
+index e54f25cdb22..51c1ac3105b 100644
+--- a/src/main/runtime/terminal/lifecycle/pty-ending-part.ts
++++ b/src/main/runtime/terminal/lifecycle/pty-ending-part.ts
+@@ -100,6 +100,7 @@ export class PtyEndingPart implements PtyEnding {
+   private claimIntentionalStops(exit: PtyExit): ClaimedPtyExit {
+     const { intentionalPtyStops } = this.deps.records
+     const endedIncarnationId = exit.incarnationId ?? exit.pty?.incarnationId
++    intentionalPtyStops.noteExit(exit.ptyId, endedIncarnationId, exit.reportedCause)
+     const intentionalStops = intentionalPtyStops.claimExit(exit.ptyId, endedIncarnationId)
+     return {
+       ...exit,
+diff --git a/src/main/runtime/terminal/lifecycle/pty-exit-admission.ts b/src/main/runtime/terminal/lifecycle/pty-exit-admission.ts
+index 8566ea718fd..f181a239011 100644
+--- a/src/main/runtime/terminal/lifecycle/pty-exit-admission.ts
++++ b/src/main/runtime/terminal/lifecycle/pty-exit-admission.ts
+@@ -34,6 +34,8 @@ export type PtyExit = Omit<PtyExitReport, 'cause'> & {
+   pty: RuntimePtyWorktreeRecord | undefined
+   /** The process as main last recorded it, or as the spawn still being registered names it. */
+   candidateIncarnationId: PtyIncarnationId | null | undefined
++  /** As the host reported it; absent from hosts that give none. */
++  reportedCause: TerminalExitCause | undefined
+   /** What the host saw. */
+   observedCause: TerminalExitCause
+   /** What the exit means: a stop Orca was asked for is a close, whatever the process returned. */
+@@ -102,6 +104,7 @@ export function admitPtyExit(
+     ...report,
+     pty,
+     candidateIncarnationId,
++    reportedCause: report.cause,
+     observedCause,
+     cause,
+     stopRequested,
+diff --git a/src/main/runtime/terminal/stop/agent-terminal-sleep.ts b/src/main/runtime/terminal/stop/agent-terminal-sleep.ts
+index 1338e111b8f..66079c50087 100644
+--- a/src/main/runtime/terminal/stop/agent-terminal-sleep.ts
++++ b/src/main/runtime/terminal/stop/agent-terminal-sleep.ts
+@@ -42,7 +42,8 @@ export class AgentTerminalSleep {
+           }
+           resume.sleptAgents.noteWorkspaceSleepStops([ptyId])
+           return true
+-        }
++        },
++        onLateSleep: () => void resume.sleepResumeRecords.persist(id, resumeCapture, [ptyId])
+       })
+       if (stop.remainingLivePtyIds?.includes(ptyId)) {
+         return false
+diff --git a/src/main/runtime/terminal/stop/exact-terminal-stop.ts b/src/main/runtime/terminal/stop/exact-terminal-stop.ts
+index 87a7bbc8531..9cf0d322f38 100644
+--- a/src/main/runtime/terminal/stop/exact-terminal-stop.ts
++++ b/src/main/runtime/terminal/stop/exact-terminal-stop.ts
+@@ -20,6 +20,8 @@ export type ExactTerminalStopHost = {
+   getPtyController(): RuntimePtyController | null
+   /** Throws when the agent in the terminal must not be put to sleep. */
+   assertAgentSleepAdmitted(ptyId: string): void
++  /** Puts the pane to sleep when its process ends only after the stop was given up. */
++  commitLateSleep(worktreeId: string, ptyId: string): void
+ }
+ /** Stops one named terminal of a worktree and checks that nothing else was running or is left. */
+ export class ExactTerminalStop {
+@@ -42,6 +44,7 @@ export class ExactTerminalStop {
+       targetOnly?: boolean
+       /** Asked after the last wait before the stop; false leaves the terminal running. */
+       confirmStop?: () => boolean
++      onLateSleep?: () => void
+     } = {}
+   ): Promise<{
+     stopped: number
+@@ -106,7 +109,11 @@ export class ExactTerminalStop {
+         ? this.intentionalPtyStops.mark(
+             ptyId,
+             'reversible',
+-            this.host.getPtys().get(ptyId)?.incarnationId ?? null
++            this.host.getPtys().get(ptyId)?.incarnationId ?? null,
++            () => {
++              this.host.commitLateSleep(worktree.id, ptyId)
++              opts.onLateSleep?.()
++            }
+           )
+         : null
+       let stopped = false
+diff --git a/src/main/runtime/terminal/stop/terminal-intentional-stops.ts b/src/main/runtime/terminal/stop/terminal-intentional-stops.ts
+index ac383c46e14..3622570324d 100644
+--- a/src/main/runtime/terminal/stop/terminal-intentional-stops.ts
++++ b/src/main/runtime/terminal/stop/terminal-intentional-stops.ts
+@@ -1,3 +1,5 @@
++import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
++
+ export const SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS = 30_000
+ 
+ /** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement; replaced-resume also holds an active worker Dispatch for its resumed agent. */
+@@ -9,7 +11,14 @@ export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalSto
+ 
+ // Missing worktrees share delayed-exit tracking but their panes must still be retired.
+ type TrackedStopKind = TerminalIntentionalStopKind | 'missing-worktree'
+-type IntentionalStopOwners = { inFlight: number; stopped: boolean; explicitClose?: true }
++type IntentionalStopOwners = {
++  inFlight: number
++  stopped: boolean
++  explicitClose?: true
++  /** The wait for a sleep ended first; its host may still end the process. */
++  givenUp?: { at: number; onLateExit?: () => void }
++  endedLate?: true
++}
+ 
+ type IntentionalStop = {
+   /** Null until known; the first exit that claims the stop pins it to that process. */
+@@ -35,7 +44,9 @@ export class TerminalIntentionalStops {
+   mark(
+     ptyId: string,
+     kind: TrackedStopKind,
+-    incarnationId: string | null
++    incarnationId: string | null,
++    /** Runs if this sleep ends the process only after its caller was told it had not. */
++    onLateExit?: () => void
+   ): (stopped: boolean) => void {
+     let stop = this.stopsByPtyId.get(ptyId)
+     if (stop && this.joins(stop, incarnationId)) {
+@@ -49,6 +60,7 @@ export class TerminalIntentionalStops {
+     }
+     const owners = stop.ownersByKind.get(kind) ?? { inFlight: 0, stopped: false }
+     owners.inFlight += 1
++    owners.givenUp = undefined
+     stop.ownersByKind.set(kind, owners)
+     const owned = stop
+     let settled = false
+@@ -61,7 +73,11 @@ export class TerminalIntentionalStops {
+       owners.inFlight -= 1
+       // A lost cleanup reply can still be followed by the daemon or relay's exit.
+       if (owners.inFlight === 0 && !owners.stopped && kind !== 'missing-worktree') {
+-        owned.ownersByKind.delete(kind)
++        if (kind === 'reversible') {
++          owners.givenUp = { at: Date.now(), onLateExit }
++        } else {
++          owned.ownersByKind.delete(kind)
++        }
+       }
+       this.settleIfIdle(ptyId, owned)
+       if (kind !== 'missing-worktree') {
+@@ -72,12 +88,50 @@ export class TerminalIntentionalStops {
+ 
+   /** A separate close can arrive before the cleanup reports whether it landed. */
+   noteStopRequest(ptyId: string, source?: 'operator'): void {
+-    const cleanup = this.stopsByPtyId.get(ptyId)?.ownersByKind.get('missing-worktree')
++    const stop = this.stopsByPtyId.get(ptyId)
++    if (stop?.ownersByKind.get('reversible')?.givenUp) {
++      stop.ownersByKind.delete('reversible')
++      this.settleIfIdle(ptyId, stop)
++    }
++    const cleanup = stop?.ownersByKind.get('missing-worktree')
+     if (cleanup && (source === 'operator' || cleanup.inFlight === 0)) {
+       cleanup.explicitClose = true
+     }
+   }
+ 
++  /** Decides whether an exit is the late end of a sleep that was given up, or the shell's own. */
++  noteExit(
++    ptyId: string,
++    exitIncarnationId: string | null | undefined,
++    reportedCause: TerminalExitCause | undefined
++  ): void {
++    const stop = this.claim(ptyId, exitIncarnationId)
++    const sleep = stop?.ownersByKind.get('reversible')
++    if (!stop || !sleep?.givenUp) {
++      return
++    }
++    const { at, onLateExit } = sleep.givenUp
++    sleep.givenUp = undefined
++    // Older hosts give no cause, so there only a prompt exit counts as the sleep's.
++    const endedBySleep = reportedCause
++      ? reportedCause.kind === 'operator_close'
++      : Date.now() - at <= SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
++    if (endedBySleep) {
++      sleep.stopped = true
++      sleep.endedLate = true
++    } else {
++      stop.ownersByKind.delete('reversible')
++    }
++    this.settleIfIdle(ptyId, stop)
++    if (endedBySleep) {
++      onLateExit?.()
++    }
++  }
++
++  endedLateBySleep(ptyId: string, exitIncarnationId: string | null | undefined): boolean {
++    return this.claim(ptyId, exitIncarnationId)?.ownersByKind.get('reversible')?.endedLate === true
++  }
++
+   /** Only stops that preserve the pane can change how its exit is handled. */
+   claimExit(
+     ptyId: string,
+@@ -88,8 +142,8 @@ export class TerminalIntentionalStops {
+       return NO_INTENTIONAL_STOP
+     }
+     const kinds: TerminalIntentionalStopKind[] = []
+-    for (const kind of stop.ownersByKind.keys()) {
+-      if (kind !== 'missing-worktree') {
++    for (const [kind, { givenUp }] of stop.ownersByKind) {
++      if (kind !== 'missing-worktree' && !givenUp) {
+         kinds.push(kind)
+       }
+     }
+@@ -151,6 +205,11 @@ export class TerminalIntentionalStops {
+       this.stopsByPtyId.delete(ptyId)
+       return
+     }
++    clearTimeout(stop.expiryTimer)
++    // Kept until that process ends, however late.
++    if (stop.ownersByKind.get('reversible')?.givenUp) {
++      return
++    }
+     // Keep a window for delayed SSH exits and duplicate synthetic/provider exits from the same process.
+     stop.expiryTimer = setTimeout(() => {
+       if (this.stopsByPtyId.get(ptyId) === stop) {
+diff --git a/src/main/runtime/terminal/stop/terminal-stop-controls.ts b/src/main/runtime/terminal/stop/terminal-stop-controls.ts
+index 36c12babe3f..ef59982aa4c 100644
+--- a/src/main/runtime/terminal/stop/terminal-stop-controls.ts
++++ b/src/main/runtime/terminal/stop/terminal-stop-controls.ts
+@@ -58,7 +58,8 @@ export function createTerminalStopControls(
+     {
+       getPtys: () => records.ptysById,
+       getPtyController: () => ptyHost.ptyController,
+-      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId)
++      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId),
++      commitLateSleep: (worktreeId, ptyId) => worktreeTerminalSleep.commitLate(worktreeId, ptyId)
+     },
+     readyGraphWorkspaces,
+     terminalInventory,
+diff --git a/src/main/runtime/terminal/stop/worktree-terminal-sleep.test.ts b/src/main/runtime/terminal/stop/worktree-terminal-sleep.test.ts
+index c100e3cc3f6..953de819cb2 100644
+--- a/src/main/runtime/terminal/stop/worktree-terminal-sleep.test.ts
++++ b/src/main/runtime/terminal/stop/worktree-terminal-sleep.test.ts
+@@ -277,3 +277,44 @@ it('reopens a pane of a workspace the lookup misses on a click, unless an SSH ho
+   expect(startedIn).toEqual([path])
+   rmdirSync(path)
+ })
++
++const HOST_STOP = { kind: 'operator_close' as const }
++const OWN_EXIT = { kind: 'exited' as const, exitCode: 0 }
++
++it.each([
++  { ending: 'the given-up sleep, late', cause: HOST_STOP, kept: true },
++  { ending: 'its own exit', cause: OWN_EXIT, kept: false },
++  { ending: 'a close after the given-up sleep', cause: HOST_STOP, closed: true, kept: false },
++  { ending: 'its own exit as a later process', cause: OWN_EXIT, later: true, kept: false }
++])('keeps a tab asleep ($kept) whose shell ends by $ending', async (end) => {
++  const { runtime, store, terminals } = await setupTerminals(1)
++  const { ptyId, tabId, paneKey } = terminals[0]!
++  const { exits, ptyHost, records, stops } = runtime.parts
++  const runs = (incarnationId: string) =>
++    Object.assign(records.ptysById.get(ptyId!)!, { incarnationId })
++  runs('first')
++  ptyHost.setPtyController({
++    write: () => true,
++    kill: () => true,
++    getForegroundProcess: async () => null,
++    listProcesses: async () => [{ id: ptyId!, worktreeId: WORKTREE_ID, cwd: '', title: '' }],
++    stopAndWait: async () => false
++  })
++  await expect(stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)).rejects.toThrow(
++    'terminal_worktree_sleep_failed'
++  )
++  if (end.closed) {
++    ptyHost.markPtyStopRequested(ptyId!)
++  }
++  const { incarnationId } = runs(end.later ? 'second' : 'first')
++  await exits.onPtyExit(ptyId!, 0, incarnationId, {
++    providerExitObserved: true,
++    cause: end.cause
++  })
++
++  const tabIds = (store.getWorkspaceSession().tabsByWorktree[WORKTREE_ID] ?? []).map(({ id }) => id)
++  expect(tabIds).toEqual(end.kept ? [tabId] : [])
++  expect(records.paneStarts.startStatuses.peek(paneKey!)?.status).toBe(
++    end.kept ? 'sleeping' : undefined
++  )
++})
+diff --git a/src/main/runtime/terminal/stop/worktree-terminal-sleep.ts b/src/main/runtime/terminal/stop/worktree-terminal-sleep.ts
+index 5afbf2e32ff..a49db01fd03 100644
+--- a/src/main/runtime/terminal/stop/worktree-terminal-sleep.ts
++++ b/src/main/runtime/terminal/stop/worktree-terminal-sleep.ts
+@@ -40,6 +40,18 @@ export class WorktreeTerminalSleep {
+     private readonly sleepResumeRecords: WorktreeSleepResumeRecorder
+   ) {}
+ 
++  /** The process ended after its sleep was called off: it sleeps now, under a generation of its own. */
++  commitLate(worktreeId: string, ptyId: string): void {
++    commitSleptPtys(this.host, {
++      worktreeId,
++      generation: ++this.generation,
++      ptyIds: [ptyId],
++      pendingPtyIds: new Set(),
++      committedPtyIds: new Set(),
++      terminalHandlesByPtyId: { [ptyId]: this.host.getTerminalHandlesForPtyId(ptyId) }
++    })
++  }
++
+   async sleep(
+     worktree: ResolvedWorktree,
+     scope: WorktreeSleepScope,
+@@ -186,7 +198,11 @@ export class WorktreeTerminalSleep {
+           this.intentionalPtyStops.mark(
+             ptyId,
+             'reversible',
+-            this.host.getPtys().get(ptyId)?.incarnationId ?? null
++            this.host.getPtys().get(ptyId)?.incarnationId ?? null,
++            () => {
++              this.commitLate(listWorkspaceId, ptyId)
++              void this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, [ptyId])
++            }
+           )
+         )
+       }
+diff --git a/src/preload/api/terminal/pty-bridge-stream-and-serialization.ts b/src/preload/api/terminal/pty-bridge-stream-and-serialization.ts
+index c2774b8fb29..5ae2a7535c7 100644
+--- a/src/preload/api/terminal/pty-bridge-stream-and-serialization.ts
++++ b/src/preload/api/terminal/pty-bridge-stream-and-serialization.ts
+@@ -90,6 +90,7 @@ export const ptyStreamAndSerializationApi = {
+       hostId?: string
+       ptySourceDisowned?: true
+       replacedByRestart?: true
++      sleptLate?: true
+       hostLost?: true
+       hostStopping?: true
+     }) => void
+diff --git a/src/preload/api/terminal/pty-stream-events-api.ts b/src/preload/api/terminal/pty-stream-events-api.ts
+index 68bf7b288a7..0f46312c206 100644
+--- a/src/preload/api/terminal/pty-stream-events-api.ts
++++ b/src/preload/api/terminal/pty-stream-events-api.ts
+@@ -36,6 +36,8 @@ export type PtyStreamEventsApi = {
+       ptySourceDisowned?: true
+       /** Main stopped this PTY so a new process could take its pane; the pane is not dying. */
+       replacedByRestart?: true
++      /** A sleep given up earlier ended it after all: keep the pane asleep. */
++      sleptLate?: true
+       /** Its terminal host went away unexpectedly; keep the pane and cold-restore on reveal. */
+       hostLost?: true
+       /** The computer was shutting down: keep the pane and start nothing in it by itself. */
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/pane-pty-exit.ts b/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/pane-pty-exit.ts
+index 4fe3dc47dbc..57212c0faeb 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/pane-pty-exit.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/pane-pty-exit.ts
+@@ -18,10 +18,11 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+ import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
+ import {
+   isPtyExitHostLost,
++  isPtyExitSleptLate,
+   isPtyExitHostStopping,
+   isPtyExitReplacedByRestart
+ } from '../../pty-transport/delivery/pty-exit-delivery'
+-import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
++import { armRestartReplacement, armSleptReplacement } from '../spawn/restart-replacement-on-show'
+ import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
+ import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
+ import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
+@@ -207,7 +208,8 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
+       session.manager.setPaneGpuRendering(session.pane.id, true)
+       if (replacedByRestart) {
+         // Nothing else will replace this process; the pane takes it back when shown.
+-        armRestartReplacement(session, ptyId)
++        const arm = isPtyExitSleptLate(ptyId) ? armSleptReplacement : armRestartReplacement
++        arm(session, ptyId)
+         return
+       }
+       const sleepingRecordEntry = session.getSleepingRecordForPane(useAppStore.getState())
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/restart-replacement-on-show.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/restart-replacement-on-show.ts
+index b18b0e9de9e..a20729100cf 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/restart-replacement-on-show.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/restart-replacement-on-show.ts
+@@ -1,4 +1,8 @@
+ import { useAppStore } from '@/store/index'
++import {
++  clearPaneSpawnDeferral,
++  setPaneSpawnDeferral
++} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
+ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+ import type { PaneSessionBase } from '../pane-session-field-groups'
+ 
+@@ -8,7 +12,7 @@ export type RestartReplacementOnShow = {
+ 
+ type RestartReplacementOnShowSession = PaneSessionBase &
+   RestartReplacementOnShow &
+-  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume'>
++  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume' | 'wokenFromSleep'>
+ 
+ /** After confirmed service-restart death, replace on reveal with saved output and optional agent resume; never resume every hidden agent at once. */
+ export function armRestartReplacement(
+@@ -22,6 +26,22 @@ export function armRestartReplacement(
+   }
+ }
+ 
++/** As above, but a pane in view offers its wake: nothing the user did asks for a new shell here. */
++export function armSleptReplacement(session: RestartReplacementOnShowSession, ptyId: string): void {
++  session.restartReplacementPtyId = ptyId
++  // The pane still shows the rows its wake repaints.
++  session.wokenFromSleep = true
++  if (session.deps.isVisibleRef.current) {
++    setPaneSpawnDeferral(session.cacheKey, {
++      reason: 'workspace_slept',
++      resume: () => {
++        consumeRestartReplacement(session)
++        session.pane.terminal.focus()
++      }
++    })
++  }
++}
++
+ /** Spawns the armed replacement, unless the pane closed or another flow already rebound it. */
+ export function consumeRestartReplacement(session: RestartReplacementOnShowSession): void {
+   const ptyId: string | null = session.restartReplacementPtyId ?? null
+@@ -29,6 +49,7 @@ export function consumeRestartReplacement(session: RestartReplacementOnShowSessi
+     return
+   }
+   session.restartReplacementPtyId = null
++  clearPaneSpawnDeferral(session.cacheKey)
+   const currentPtyId = session.transport.getPtyId()
+   const storedPtyId =
+     useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts b/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts
+index 4d1e7cef599..a488bac953c 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher.ts
+@@ -169,6 +169,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
+         // Buffered exits carry their PTY lifetime because reused IDs can name a new shell (#16970).
+         ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
+         ...(payload.replacedByRestart === true ? { replacedByRestart: true } : {}),
++        ...(payload.sleptLate === true ? { sleptLate: true } : {}),
+         ...(payload.hostLost === true ? { hostLost: true } : {}),
+         ...(payload.hostStopping === true ? { hostStopping: true } : {}),
+         ...(primary ? { primary } : {}),
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-exit-delivery.ts b/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-exit-delivery.ts
+index 2bcbadccf65..78a15170369 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-exit-delivery.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-exit-delivery.ts
+@@ -15,6 +15,8 @@ type PtyExitDelivery = {
+   incarnationId?: string
+   /** Main stopped this PTY so a new process could take its pane. */
+   replacedByRestart?: boolean
++  /** A sleep given up earlier ended it after all; the pane is kept as for a restart, but asleep. */
++  sleptLate?: boolean
+   /** Its terminal host went away unexpectedly; the pane stays open to cold-restore on reveal. */
+   hostLost?: boolean
+   /** The computer was shutting down: nothing starts in the pane by itself. */
+@@ -25,12 +27,18 @@ type PtyExitDelivery = {
+ 
+ // Scope labels to synchronous delivery so no stale record can misclassify a later same-ID exit.
+ const replacedExitsInDelivery = new Set<string>()
++const sleptLateExitsInDelivery = new Set<string>()
+ const hostLostExitsInDelivery = new Set<string>()
+ const hostStoppingExitsInDelivery = new Set<string>()
+ 
+-/** Whether the exit being delivered hands the pane to a replacement rather than ending it. */
++/** Whether the exit being delivered leaves the pane for a later process rather than ending it. */
+ export function isPtyExitReplacedByRestart(ptyId: string): boolean {
+-  return replacedExitsInDelivery.has(ptyId)
++  return replacedExitsInDelivery.has(ptyId) || sleptLateExitsInDelivery.has(ptyId)
++}
++
++/** Whether that later process waits until the user wakes the pane. */
++export function isPtyExitSleptLate(ptyId: string): boolean {
++  return sleptLateExitsInDelivery.has(ptyId)
+ }
+ 
+ /** Whether the exit being delivered came from unexpected terminal host loss. */
+@@ -54,6 +62,9 @@ export function deliverPtyExitToHandlers(delivery: PtyExitDelivery): void {
+     if (delivery.replacedByRestart) {
+       replacedExitsInDelivery.add(delivery.ptyId)
+     }
++    if (delivery.sleptLate) {
++      sleptLateExitsInDelivery.add(delivery.ptyId)
++    }
+     if (delivery.hostLost) {
+       hostLostExitsInDelivery.add(delivery.ptyId)
+     }
+@@ -64,6 +75,7 @@ export function deliverPtyExitToHandlers(delivery: PtyExitDelivery): void {
+       deliverClassifiedPtyExit(delivery)
+     } finally {
+       replacedExitsInDelivery.delete(delivery.ptyId)
++      sleptLateExitsInDelivery.delete(delivery.ptyId)
+       hostLostExitsInDelivery.delete(delivery.ptyId)
+       hostStoppingExitsInDelivery.delete(delivery.ptyId)
+     }
+@@ -85,7 +97,12 @@ function deliverClassifiedPtyExit(delivery: PtyExitDelivery): void {
+         // Exit ownership is final despite cleanup throws; duplicates cannot become pre-handler state for a later mount.
+         consumePreHandlerPtyState(delivery.ptyId)
+       }
+-    } else if (delivery.replacedByRestart || delivery.hostLost || delivery.hostStopping) {
++    } else if (
++      delivery.replacedByRestart ||
++      delivery.sleptLate ||
++      delivery.hostLost ||
++      delivery.hostStopping
++    ) {
+       // Discard restart/host-loss exits and old bindings so later mounts cold-restore instead of replaying a dead PTY.
+       discardPreHandlerPtyState(delivery.ptyId)
+     } else {
