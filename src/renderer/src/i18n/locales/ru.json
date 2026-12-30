@@ -39211,7 +39211,7 @@
     "description": "Выберите рабочее пространство на том же хосте."
   },
   "pullRequestSidebar": {
-    "checksPassed": "{{count}} пройдено",
+    "checksPassed": "Успешно: {{count}}",
     "couldNotLoadChecks": "Не удалось загрузить проверки",
     "loadingChecks": "Загрузка проверок",
     "noChecksYet": "Проверок пока нет",
