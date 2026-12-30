@@ -26,6 +26,7 @@ function LoginField(p: {
         autoComplete="off"
         spellCheck={false}
         disabled={p.busy}
+        aria-required
         {...missing.props}
         value={p.value}
         onChange={(event) => p.onChange(event.target.value)}
@@ -57,9 +58,11 @@ export function PluginFieldsForm({
 }): React.JSX.Element {
   const [typed, setTyped] = useState<Record<string, string>>(initial ?? {})
   const [attempted, setAttempted] = useSubmitAttempt()
+  // A plugin may name a field "toString".
+  const typedIn = (key: string): string => (Object.hasOwn(typed, key) ? typed[key]! : '')
   // A secret goes as it was typed, as spaces can belong to it.
   const values = Object.fromEntries(
-    fields.map(({ key, secret }) => [key, secret ? (typed[key] ?? '') : (typed[key] ?? '').trim()])
+    fields.map(({ key, secret }) => [key, secret ? typedIn(key) : typedIn(key).trim()])
   )
   return (
     <form
@@ -77,7 +80,7 @@ export function PluginFieldsForm({
         <LoginField
           key={field.key}
           field={field}
-          value={typed[field.key] ?? ''}
+          value={typedIn(field.key)}
           busy={busy}
           first={index === 0}
           missing={attempted && !values[field.key]}

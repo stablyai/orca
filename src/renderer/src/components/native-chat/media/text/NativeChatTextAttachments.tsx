@@ -19,9 +19,9 @@ import {
   isAttachmentCardPath,
   isChatAttachmentStorePath,
   nativeChatFileType
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isDropStagingPath } from '#shared/file-import/drop-staging-ignore'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   useNativeChatFileOpen,
   useNativeChatLinkClick

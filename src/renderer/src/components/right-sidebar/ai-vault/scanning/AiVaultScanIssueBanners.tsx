@@ -1,16 +1,13 @@
 import type React from 'react'
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import type {
-  AiVaultListResult,
-  AiVaultScanIssue
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListResult, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultScanNoticeIssues,
   aiVaultScanNoticeKey,
   blockingAiVaultScanIssue,
   skippedAiVaultTranscriptIssues
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-state'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { aiVaultScanIssueDisplayText } from './ai-vault-scan-issue-copy'

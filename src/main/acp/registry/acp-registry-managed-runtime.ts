@@ -10,10 +10,7 @@ import {
   agentCliMinimumVersion,
   type AgentCliMinimumVersionPolicy
 } from '../../agent-launch/preflight/agent-cli-minimum-version'
-import {
-  compareAppVersions,
-  parseCliVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   acpRegistryArchiveFormat,
   acpRegistryArchiveSha256,

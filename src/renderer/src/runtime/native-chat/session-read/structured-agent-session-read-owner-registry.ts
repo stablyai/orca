@@ -1,5 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadSnapshot,

@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   botNeedChat,
   botScopedOwnWork,
   botWorkerChatMap,
   type BotGroupItemsScope
-} from '../../../../../shared/bots/groups/bot-group-items-scope'
+} from '#shared/bots/groups/bot-group-items-scope'
 import {
   botItemsByDispatch,
   botItemsNeedingOwner,
   type BotItemFilter
-} from '../../../../../shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
+} from '#shared/bots/bot-item-groups'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { botAutomationCardRows, botNextRun } from '../automations/bot-automation-card'
 import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/bot-item-owner-check'
 import type {

@@ -2,15 +2,12 @@
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { describeAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedules'
-import { automationEventKind } from '../../../../../shared/automation-event-triggers'
+import { describeAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { automationEventKind } from '#shared/automation-event-triggers'
 import { formatUiAutomationScheduleDescriptor } from '../../automations/details/automation-schedule-label'
 import { eventLabel } from '../automations/bot-automation-when'
-import {
-  toggledOutside,
-  unpackableSkills
-} from '../../../../../shared/bots/sharing/bot-share-skill-picks'
-import { pickedOf, toggled } from '../../../../../shared/bots/sharing/bot-share-pick-lists'
+import { toggledOutside, unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
+import { pickedOf, toggled } from '#shared/bots/sharing/bot-share-pick-lists'
 import { pickedSkills, type BotShareContext, type BotShareList } from './bot-share-pages'
 import { MemoryList, SafetyCheckList } from './BotShareFlagPages'
 import { Tick } from './BotShareTick'

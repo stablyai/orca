@@ -6,13 +6,13 @@ import { useAppStore } from '@/store/index'
 import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
-} from '../../../../shared/onboarding/onboarding-defaults'
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/onboarding/onboarding-defaults'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AgentSurface, StepId, StepNumber } from './use-onboarding-flow-types'
 import { agentSurfaceSettingsUpdate } from './onboarding-flow-state'
 
