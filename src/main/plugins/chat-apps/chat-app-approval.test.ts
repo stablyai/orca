@@ -66,7 +66,7 @@ async function startOrca(contentHash: string, consentFingerprint: string) {
         requestFromPanel: async () => null,
         runHook: async () => null,
         notifyDataChanged: () => undefined,
-        lastActivityAt: () => Date.now(),
+        lastActivityAt: () => 0,
         inFlightCount: () => 0,
         dispose: async () => {
           running -= 1
@@ -86,6 +86,7 @@ async function startOrca(contentHash: string, consentFingerprint: string) {
   const load = async () => {
     await list.refresh().catch(() => undefined)
     await service.reconcileActivationState()
+    // ast-grep-ignore: test-no-real-time-wait -- a process that is not started tells nobody.
     await new Promise((resolve) => setTimeout(resolve, 50))
     return running
   }
@@ -119,7 +120,10 @@ it('keeps a running plugin whatever is wrong with the list, also after a restart
   const wrong: (() => void)[] = [
     () => (answer = () => new Response('gone', { status: 503 })),
     () => (answer = () => new Response('<html>Please sign in</html>')),
-    () => (answer = () => Promise.reject(new Error('offline')) as never),
+    () =>
+      (answer = () => {
+        throw new Error('offline')
+      }),
     () => publish('2026-01-04T00:00:00Z'), // older
     () => publish('2999-01-01T00:00:00Z'), // from the future
     () => publish('2026-01-06T00:00:00Z'), // the entry is missing

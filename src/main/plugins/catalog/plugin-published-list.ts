@@ -9,7 +9,7 @@ import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
 const DOWNLOAD_LIMIT = 4 * 1024 * 1024
 // Why: revocations must reach sessions that stay open for days, not only fresh launches.
-export const PLUGIN_PUBLISHED_LIST_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000
+const PLUGIN_PUBLISHED_LIST_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000
 // Why: a failed refresh must not leave revocations hours stale until the next interval.
 const RETRY_MS = 15 * 60 * 1000
 const RETRY_CAP_MS = 2 * 60 * 60 * 1000

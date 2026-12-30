@@ -17,7 +17,7 @@ import {
 import {
   PLUGIN_CHAT_APPS_ENABLED,
   PLUGIN_CHAT_APPS_UNCHECKED
-} from '../../../shared/plugins/contributions/plugin-chat-app-contribution'
+} from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
