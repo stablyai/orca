@@ -107,11 +107,18 @@ export class HostPairingIdentity {
       const device = registry.getDevice(deviceId)
       return Boolean(device && device.grants?.includes('outbound-webhooks'))
     }
+    // Always install fail-closed runtime authorization, but persist revocation reconciliation
+    // only when the pairing registry loaded authoritatively (never on transient init failures).
     this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(isWebhookDeviceAuthorized)
+    if (this.registry) {
+      void this.deps.runtime.parts.events.outboundWebhooks.reconcileDeviceAccess(
+        isWebhookDeviceAuthorized
+      )
+    }
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
-        this.deps.runtime.parts.events.outboundWebhooks.reconcileDeviceAccess(
+        void this.deps.runtime.parts.events.outboundWebhooks.reconcileDeviceAccess(
           isWebhookDeviceAuthorized
         )
       }

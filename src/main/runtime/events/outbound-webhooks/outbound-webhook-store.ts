@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   OutboundAgentEventType,
   OutboundWebhookDiagnostics,
@@ -9,6 +10,10 @@ import type {
   OutboundWebhookView
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
+import {
+  getOrcaProfileDirectory,
+  getOrcaProfileIndexPath
+} from '../../../orca-profiles/profile-storage-paths'
 import { maskWebhookUrl } from './outbound-webhook-url-guard'
 
 const STORE_FILENAME = 'outbound-webhooks.json'
@@ -62,6 +67,19 @@ export type LiveOutboundWebhookRecord = {
 export type OutboundWebhookStoreOptions = {
   userDataPath: string
   allowPlaintext?: boolean
+}
+
+export function cloneOutboundWebhookRecord(
+  record: LiveOutboundWebhookRecord
+): LiveOutboundWebhookRecord {
+  return {
+    ...record,
+    rawUrlField: { ...record.rawUrlField },
+    rawSecretField: { ...record.rawSecretField },
+    events: [...record.events],
+    filters: { ...record.filters },
+    diagnostics: { ...record.diagnostics }
+  }
 }
 
 function plaintextAllowed(options: OutboundWebhookStoreOptions): boolean {
@@ -131,6 +149,36 @@ function isPersistedStoreFile(value: unknown): value is PersistedStoreFile {
   )
 }
 
+/** Resolves the active profile directory from orca-profile-index.json so profiles never share webhook subscriptions. */
+async function resolveProfileScopedStorePath(userDataPath: string): Promise<string> {
+  const indexPath = getOrcaProfileIndexPath(userDataPath)
+  try {
+    const raw = await readFile(indexPath, 'utf-8')
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'activeProfileId' in parsed &&
+      typeof parsed.activeProfileId === 'string' &&
+      parsed.activeProfileId.trim().length > 0 &&
+      !/[/\\]/.test(parsed.activeProfileId) &&
+      parsed.activeProfileId !== '.' &&
+      parsed.activeProfileId !== '..'
+    ) {
+      return join(getOrcaProfileDirectory(parsed.activeProfileId, userDataPath), STORE_FILENAME)
+    }
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+    if (code !== 'ENOENT') {
+      throw new Error(
+        `profile_index_unreadable: Could not resolve active profile directory (${errorMessage(error)})`
+      )
+    }
+  }
+  return join(userDataPath, STORE_FILENAME)
+}
+
 async function writeOwnerOnlyAtomic(filePath: string, contents: string): Promise<void> {
   const dir = dirname(filePath)
   await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -151,9 +199,11 @@ async function writeOwnerOnlyAtomic(filePath: string, contents: string): Promise
 }
 
 export class OutboundWebhookStore {
-  private readonly filePath: string
+  private filePath: string
   private readonly records = new Map<string, LiveOutboundWebhookRecord>()
   private persistChain: Promise<void> = Promise.resolve()
+  /** Set when an existing store file failed to read/parse; blocks mutations so we never overwrite unrecovered state. */
+  private loadFailureReason: string | null = null
 
   constructor(private readonly options: OutboundWebhookStoreOptions) {
     this.filePath = join(options.userDataPath, STORE_FILENAME)
@@ -161,6 +211,14 @@ export class OutboundWebhookStore {
 
   async load(): Promise<void> {
     this.records.clear()
+    this.loadFailureReason = null
+    try {
+      this.filePath = await resolveProfileScopedStorePath(this.options.userDataPath)
+    } catch (error) {
+      this.loadFailureReason = errorMessage(error)
+      console.warn('[outbound-webhooks] Failed to resolve active profile store path:', error)
+      return
+    }
     let raw: string
     try {
       raw = await readFile(this.filePath, 'utf-8')
@@ -170,6 +228,7 @@ export class OutboundWebhookStore {
       if (code === 'ENOENT') {
         return
       }
+      this.loadFailureReason = `store_unreadable: ${errorMessage(error)}`
       console.warn('[outbound-webhooks] Failed to read outbound-webhooks.json:', error)
       return
     }
@@ -177,10 +236,13 @@ export class OutboundWebhookStore {
     try {
       parsed = JSON.parse(raw)
     } catch (error) {
+      this.loadFailureReason = `store_corrupt: ${errorMessage(error)}`
       console.warn('[outbound-webhooks] Failed to parse outbound-webhooks.json:', error)
       return
     }
     if (!isPersistedStoreFile(parsed)) {
+      this.loadFailureReason = 'store_invalid_schema: Unsupported outbound-webhooks.json format'
+      console.warn('[outbound-webhooks] Unsupported outbound-webhooks.json schema')
       return
     }
     for (const item of parsed.subscriptions) {
@@ -215,18 +277,32 @@ export class OutboundWebhookStore {
     }
   }
 
+  private assertWritable(): void {
+    if (this.loadFailureReason !== null) {
+      throw new Error(
+        `Outbound webhook store is read-only after load failure (${this.loadFailureReason}); fix or remove ${this.filePath} before modifying subscriptions`
+      )
+    }
+  }
+
   list(): LiveOutboundWebhookRecord[] {
-    return [...this.records.values()]
+    return [...this.records.values()].map(cloneOutboundWebhookRecord)
   }
 
   get(id: string): LiveOutboundWebhookRecord | undefined {
+    const record = this.records.get(id)
+    return record ? cloneOutboundWebhookRecord(record) : undefined
+  }
+
+  /** Internal live accessor for delivery diagnostics updates that do not alter subscription config. */
+  getLive(id: string): LiveOutboundWebhookRecord | undefined {
     return this.records.get(id)
   }
 
   findByOperationId(operationId: string): LiveOutboundWebhookRecord | undefined {
     for (const record of this.records.values()) {
       if (record.operationId === operationId) {
-        return record
+        return cloneOutboundWebhookRecord(record)
       }
     }
     return undefined
@@ -252,8 +328,9 @@ export class OutboundWebhookStore {
   }
 
   async set(record: LiveOutboundWebhookRecord): Promise<void> {
+    this.assertWritable()
     const previous = this.records.get(record.id)
-    this.records.set(record.id, record)
+    this.records.set(record.id, cloneOutboundWebhookRecord(record))
     try {
       await this.persist()
     } catch (error) {
@@ -267,6 +344,7 @@ export class OutboundWebhookStore {
   }
 
   async delete(id: string): Promise<boolean> {
+    this.assertWritable()
     const previous = this.records.get(id)
     if (!previous) {
       return false
@@ -282,6 +360,7 @@ export class OutboundWebhookStore {
   }
 
   persist(): Promise<void> {
+    this.assertWritable()
     const run = async (): Promise<void> => {
       const payload: PersistedStoreFile = {
         schemaVersion: SCHEMA_VERSION,

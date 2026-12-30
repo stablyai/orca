@@ -103,8 +103,9 @@ export const defaultPinnedWebhookPost: WebhookPostFn = ({
       },
       (response) => {
         const status = response.statusCode ?? 0
-        // Discard response body; never follow redirects or store remote body strings.
-        response.resume()
+        const retryAfterMs = parseRetryAfterMs(response.headers['retry-after'])
+        // Destroy immediately after reading headers so slow or stalled remote bodies never leak sockets.
+        response.destroy()
         if (status >= 200 && status < 300) {
           finish({ ok: true, status, error: null, retryable: false })
           return
@@ -118,7 +119,7 @@ export const defaultPinnedWebhookPost: WebhookPostFn = ({
           status,
           error: `http_${status}`,
           retryable: isRetryableStatus(status),
-          retryAfterMs: parseRetryAfterMs(response.headers['retry-after'])
+          retryAfterMs
         })
       }
     )

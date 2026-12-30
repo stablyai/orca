@@ -34,36 +34,53 @@ export type StructuredTurnLifecycleInput = {
   orchestration?: AgentStatusOrchestrationContext
 }
 
+function classifyTerminalAttention(row: AgentStatusIpcPayload): OutboundAgentEventType {
+  // Real producer signals: AskUserQuestion marks a question; interactivePrompt marks a permission/approval prompt.
+  // Do not classify every `blocked` row as approval because authentication blocks also use `blocked`.
+  if (row.toolName === 'AskUserQuestion') {
+    return 'agent.question'
+  }
+  if (row.interactivePrompt) {
+    return 'agent.approval_required'
+  }
+  return 'agent.attention_required'
+}
+
 function mapTerminalEventType(row: AgentStatusIpcPayload): {
   type: OutboundAgentEventType
   state: string
   outcome?: string
+  isAttention: boolean
 } | null {
+  // Check aggregate waiting/blocked state first: a child agent requesting input can coexist with a working or done lead.
+  if (row.state === 'waiting' || row.state === 'blocked') {
+    return {
+      type: classifyTerminalAttention(row),
+      state: row.state,
+      isAttention: true
+    }
+  }
   const mainState = row.mainAgent?.state ?? row.state
+  if (mainState === 'waiting' || mainState === 'blocked') {
+    return {
+      type: classifyTerminalAttention(row),
+      state: mainState,
+      isAttention: true
+    }
+  }
   if (mainState === 'done') {
     const outcome = row.mainAgent?.outcome
     if (outcome === 'success') {
-      return { type: 'agent.completed', state: 'done', outcome }
+      return { type: 'agent.completed', state: 'done', outcome, isAttention: false }
     }
     if (outcome === 'failure' || outcome === 'interruption') {
-      return { type: 'agent.failed', state: 'done', outcome }
+      return { type: 'agent.failed', state: 'done', outcome, isAttention: false }
     }
     if (outcome === 'cancellation') {
-      return { type: 'agent.cancelled', state: 'done', outcome }
+      return { type: 'agent.cancelled', state: 'done', outcome, isAttention: false }
     }
     // Suppress superseded, unconfirmed, or unknown terminal rests.
     return null
-  }
-  if (mainState === 'blocked' || mainState === 'waiting') {
-    const detail =
-      'waitReason' in row && typeof row.waitReason === 'string' ? row.waitReason : undefined
-    if (detail === 'question') {
-      return { type: 'agent.question', state: mainState }
-    }
-    if (detail === 'permission' || detail === 'approval' || mainState === 'blocked') {
-      return { type: 'agent.approval_required', state: mainState }
-    }
-    return { type: 'agent.attention_required', state: mainState }
   }
   return null
 }
@@ -83,9 +100,11 @@ function mapStructuredEvent(
   }
   if (event.type === 'prompt') {
     const { prompt } = event
+    // Orca's turn completion feed sets asksOnlyQuestions when every pending prompt is a question;
+    // a sole/live non-question prompt edge represents an approval request.
     const type: OutboundAgentEventType = prompt.asksOnlyQuestions
       ? 'agent.question'
-      : 'agent.attention_required'
+      : 'agent.approval_required'
     return {
       type,
       state: summary?.status ?? 'attention',
@@ -97,10 +116,10 @@ function mapStructuredEvent(
   if (completion.awaitingUser) {
     const type: OutboundAgentEventType = completion.asksOnlyQuestions
       ? 'agent.question'
-      : 'agent.attention_required'
+      : 'agent.approval_required'
     return {
       type,
-      state: 'waiting',
+      state: summary?.status ?? 'attention',
       dedupKey: `chat:await:${completion.scope.executionHostId}:${completion.sessionId}:${completion.turnId}`,
       sessionId: completion.sessionId
     }
@@ -158,7 +177,13 @@ export class AgentLifecyclePublisher {
     if (!mapped) {
       return null
     }
-    const boundary = input.row.mainAgent?.stateStartedAt ?? input.row.turnCompletedAt ?? 0
+    // Attention rows (e.g. Kimi) stamp `row.stateStartedAt` without `mainAgent` or `turnCompletedAt`.
+    const boundary = mapped.isAttention
+      ? (input.row.stateStartedAt ?? input.row.mainAgent?.stateStartedAt ?? 0)
+      : (input.row.mainAgent?.stateStartedAt ??
+        input.row.turnCompletedAt ??
+        input.row.stateStartedAt ??
+        0)
     const dedupKey = `terminal:${input.hostId}:${input.paneKey}:${mapped.type}:${boundary}`
     if (!this.claimDedupKey(dedupKey)) {
       return null

@@ -95,7 +95,7 @@ export class OutboundWebhookService {
           }
         },
         onAttemptComplete: (id, generation, result) => {
-          const record = this.store.get(id)
+          const record = this.store.getLive(id)
           if (!record || record.generation !== generation) {
             return
           }
@@ -110,7 +110,7 @@ export class OutboundWebhookService {
           })
         },
         onQueueDropped: (id, generation) => {
-          const record = this.store.get(id)
+          const record = this.store.getLive(id)
           if (!record || record.generation !== generation) {
             return
           }
@@ -153,9 +153,9 @@ export class OutboundWebhookService {
     }
   }
 
+  /** Sets the runtime fail-closed device gate without mutating persisted subscriptions. */
   setDeviceAuthorizer(authorizer: (deviceId: string) => boolean): void {
     this.isDeviceAuthorized = authorizer
-    void this.reconcileDeviceAccess(authorizer)
   }
 
   async register(
@@ -361,19 +361,23 @@ export class OutboundWebhookService {
   async reconcileDeviceAccess(isDeviceAuthorized: (deviceId: string) => boolean): Promise<void> {
     await this.start()
     let changed = false
-    for (const record of this.store.list()) {
-      if (!record.createdByDeviceId) {
+    for (const snapshot of this.store.list()) {
+      if (!snapshot.createdByDeviceId) {
         continue
       }
       if (
-        !isDeviceAuthorized(record.createdByDeviceId) &&
-        (record.enabled || record.pausedReason !== 'device_revoked')
+        !isDeviceAuthorized(snapshot.createdByDeviceId) &&
+        (snapshot.enabled || snapshot.pausedReason !== 'device_revoked')
       ) {
-        record.enabled = false
-        record.pausedReason = 'device_revoked'
-        record.updatedAt = this.now()
-        record.generation += 1
-        this.delivery.cancelSubscription(record.id)
+        const live = this.store.getLive(snapshot.id)
+        if (!live) {
+          continue
+        }
+        live.enabled = false
+        live.pausedReason = 'device_revoked'
+        live.updatedAt = this.now()
+        live.generation += 1
+        this.delivery.cancelSubscription(live.id)
         changed = true
       }
     }
