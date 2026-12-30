@@ -6,10 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { CHAT_CLIPBOARD_HTML_ATTRIBUTE } from '#shared/clipboard/clipboard-paste-content'
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import {
-  NATIVE_FILE_DROP_MAX_PATHS,
-  validateNativeFileDropPaths
-} from '#shared/file-import/native-file-drop'
+import { validateNativeFileDropPaths } from '#shared/file-import/native-file-drop'
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS } from './clipboard-file-copy'
@@ -82,6 +79,44 @@ async function resolveChatClipboardUriList(paths: string[], getStore?: GetAttach
   return { files, uriList }
 }
 
+type WaylandWrite = (input: string, args?: string[]) => Promise<void>
+
+/** Publishes the caption, HTML, file list and a fresh token as one clipboard item; returns the token. */
+async function publishChatMessage(
+  text: string,
+  uriList: string,
+  writeWayland: WaylandWrite | undefined
+): Promise<string> {
+  const token = randomUUID()
+  const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const html = `<pre ${CHAT_CLIPBOARD_HTML_ATTRIBUTE}="">${escaped}</pre>`
+  if (writeWayland) {
+    const parts = [text, html, uriList, token]
+    await writeWayland(parts.join(''), [
+      '--chat-message',
+      ...parts.map((part) => String(Buffer.byteLength(part)))
+    ])
+    return token
+  }
+  await clipboard.write([
+    new ClipboardItem({
+      'text/plain': text,
+      'text/html': html,
+      'text/uri-list': uriList,
+      [nativeClipboardFormat(format)]: token
+    })
+  ])
+  return token
+}
+
+async function writePlainCaption(text: string, writeWayland: WaylandWrite | undefined) {
+  if (writeWayland) {
+    await writeWayland(text)
+    return
+  }
+  await clipboard.writeText(text)
+}
+
 /** Publishes the caption with its stored files; without them, the caption alone as plain text. */
 export async function writeChatMessageToClipboard(
   text: string,
@@ -92,52 +127,27 @@ export async function writeChatMessageToClipboard(
     typeof text !== 'string' ||
     !Array.isArray(paths) ||
     !paths.length ||
-    paths.length > NATIVE_FILE_DROP_MAX_PATHS ||
     !paths.every((path): path is string => typeof path === 'string')
   ) {
     throw new Error('Invalid chat clipboard data')
   }
   const admission = validateNativeFileDropPaths(paths)
-  if (admission.status !== 'accepted') {
-    throw new Error('Too many attachment paths to copy')
-  }
-  await publishClipboardOperation(text.length * 2 + admission.byteLength, async (writeWayland) => {
+  const pathBytes = admission.status === 'accepted' ? admission.byteLength : 0
+  await publishClipboardOperation(text.length * 2 + pathBytes, async (writeWayland) => {
     await assertClipboardTextWriteWithinLimitWithYield(text)
-    const resolved = await resolveChatClipboardUriList(paths, getStore).catch((error: unknown) => {
+    try {
+      if (admission.status !== 'accepted') {
+        throw new Error('Too many attachment paths to copy')
+      }
+      const { files, uriList } = await resolveChatClipboardUriList(paths, getStore)
+      const token = await publishChatMessage(text, uriList, writeWayland)
+      lastCopy = { token, paths: files, text }
+    } catch (error) {
+      // Files can be too many, gone or out of this process's reach; the words still copy as before.
       if (!text) {
         throw error
       }
-      return null
-    })
-    // Files can be gone or out of this process's reach; the words still copy as they did before.
-    if (!resolved) {
-      if (writeWayland) {
-        await writeWayland(text)
-      } else {
-        clipboard.writeText(text)
-      }
-      return
+      await writePlainCaption(text, writeWayland)
     }
-    const { files, uriList } = resolved
-    const token = randomUUID()
-    const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    const html = `<pre ${CHAT_CLIPBOARD_HTML_ATTRIBUTE}="">${escaped}</pre>`
-    if (writeWayland) {
-      const parts = [text, html, uriList, token]
-      await writeWayland(parts.join(''), [
-        '--chat-message',
-        ...parts.map((part) => String(Buffer.byteLength(part)))
-      ])
-    } else {
-      await clipboard.write([
-        new ClipboardItem({
-          'text/plain': text,
-          'text/html': html,
-          'text/uri-list': uriList,
-          [nativeClipboardFormat(format)]: token
-        })
-      ])
-    }
-    lastCopy = { token, paths: files, text }
   })
 }
