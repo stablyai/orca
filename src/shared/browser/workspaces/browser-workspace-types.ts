@@ -140,6 +140,11 @@ export type BrowserWorkspace = {
   docLocation?: BrowserPageDocLocation | null
 }
 
+export type BrowserSessionProfileChange = {
+  defaultProfileSet?: true
+  deletedProfileId?: string
+}
+
 export type BrowserSessionProfileScope = 'default' | 'isolated' | 'imported'
 
 export type BrowserSessionProfileSource = {

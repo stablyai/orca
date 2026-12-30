@@ -129,8 +129,8 @@ const MAX_CHUNK_READ_VERDICTS = 64
 const chunkReadVerdicts = new Set<string>()
 
 /**
- * Hosts from v1.4.5 answer files.stat but only v1.4.111 and later answer files.readChunk, and no
- * capability names it, so one byte proves it; cached per pairing, since a re-pair can change hosts.
+ * A host can lack chunk reads of granted files, and no capability names them, so one byte proves it;
+ * cached per pairing, since a re-pair can change hosts.
  */
 export async function assertRemoteChunkReadsSupported(
   address: RemoteFilePreviewAddress,

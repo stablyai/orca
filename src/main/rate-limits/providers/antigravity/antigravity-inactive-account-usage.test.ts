@@ -55,6 +55,7 @@ function makeRunner(
       PATH: '/usr/bin',
       HOME: realHome,
       AGY_ADC_AUTH: '1',
+      AGY_UNIFIED_LOGIN: '0',
       AGY_ACP_FORCE_FILE_STORAGE: '1',
       GEMINI_API_KEY: 'secret-key',
       GOOGLE_APPLICATION_CREDENTIALS: '/tmp/adc.json',
@@ -132,6 +133,7 @@ describe('antigravity-inactive-account-usage', () => {
       expect(observedEnv[key]).toBeUndefined()
     }
     expect(observedEnv.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
+    expect(observedEnv.AGY_UNIFIED_LOGIN).toBe('1')
     expect(observedEnv.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
     if (process.platform !== 'win32') {
       expect(observedTokenMode).toBe(0o600)
@@ -142,7 +144,7 @@ describe('antigravity-inactive-account-usage', () => {
     await expect(lstat(observedPrivateHome)).rejects.toThrow()
   })
 
-  it('returns refreshed token when agy updates the private token file and deletes private home', async () => {
+  it('hands off the renewed login before deleting the private home', async () => {
     const oldCred = makeCredential()
     const newCred = makeCredential({
       token: {
@@ -161,16 +163,21 @@ describe('antigravity-inactive-account-usage', () => {
       return probeResult(VALID_USAGE_STDOUT)
     })
 
+    let saved = false
     const result = await fetchInactiveAntigravityAccountUsage(
       { id: 'acct-b', credentials: oldCred },
       runner,
-      { usageRootDir: usageRoot, now: () => 1_700_000_000_000 }
+      {
+        usageRootDir: usageRoot,
+        saveRenewal: async (input) => {
+          await stat(privateHome)
+          saved = input.refreshedCredentials === newCred
+        }
+      }
     )
 
     expect(result.kind).toBe('ok')
-    if (result.kind === 'ok') {
-      expect(result.refreshedCredentials).toBe(newCred)
-    }
+    expect(saved).toBe(true)
     await expect(lstat(privateHome)).rejects.toThrow()
   })
 

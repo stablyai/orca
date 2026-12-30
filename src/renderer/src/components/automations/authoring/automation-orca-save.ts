@@ -93,7 +93,7 @@ export async function saveOrcaAutomation(
   const targetEdited = !currentAutomation || local.targetEdited
   const timezone = currentAutomation?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const { rrule, missedRunGraceMinutes } = buildDraftSchedule(draft, time)
-  const precheck = buildDraftPrecheck(draft)
+  const precheck = buildDraftPrecheck(draft, draftAtOpen, currentAutomation)
   const recordedContext =
     currentAutomation && editingDestination && isSameAutomationWorkspace(currentAutomation, draft)
       ? recordedAutomationRunContext(
@@ -119,7 +119,10 @@ export async function saveOrcaAutomation(
       )
     : projectHostSetups
   let setupDecision =
-    !currentAutomation || edited('setupDecision')
+    !currentAutomation ||
+    edited('setupDecision') ||
+    // The checkbox shows the setup default, which the unedited draft leaves undefined.
+    (edited('workspaceMode') && draft.workspaceMode === 'new_per_run')
       ? resolveAutomationSetupDecisionForSave({
           workspaceMode: draft.workspaceMode,
           repoId: draft.projectId,

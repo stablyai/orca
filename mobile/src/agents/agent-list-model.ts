@@ -4,10 +4,10 @@ import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open
 import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
-  agentRowPlaceAt,
   agentStatusGroup,
   asTopLevel,
-  byNeedThenPlace,
+  byLaneThenLastMessage,
+  byLastMessage,
   byStatusThenRecent,
   compareText,
   everyRow,
@@ -112,13 +112,13 @@ function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
   return `${hostId}:${repoId ?? `${entry.executionHost?.id ?? ''}:${entry.repo}`}`
 }
 
-// Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
+// Groups with something that needs the user lead, then the last one written to; ties by computer, then key.
 function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
   return drafts
     .map((group) => ({
       group,
       urgent: group.rows.some(rowNeedsYou) ? 0 : 1,
-      latest: group.rows.reduce((latest, row) => Math.max(latest, agentRowPlaceAt(row)), -Infinity)
+      latest: group.rows.reduce((latest, row) => Math.max(latest, row.placedAt), -Infinity)
     }))
     .sort(
       (a, b) =>
@@ -270,7 +270,11 @@ export function buildAgentList(
     ...draft,
     kind,
     rows: [...draft.rows].sort(
-      kind === 'search' || view.groupBy === 'status' ? byStatusThenRecent : byNeedThenPlace
+      kind === 'search'
+        ? byStatusThenRecent
+        : view.groupBy === 'status'
+          ? byLaneThenLastMessage
+          : byLastMessage
     ),
     footer,
     nameDesktop: names

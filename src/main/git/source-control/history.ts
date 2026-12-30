@@ -9,6 +9,7 @@ import {
   gitOptionsForWorktree
 } from '../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { offlineGitEnv } from '../command-runner/git-environment/git-process-env'
 import { resolveLocalCompareBase } from './comparisons/local-compare-base'
 
 export async function getHistory(
@@ -16,10 +17,11 @@ export async function getHistory(
   options: GitHistoryOptions & GitRuntimeOptions = {}
 ): Promise<GitHistoryResult> {
   return loadGitHistoryFromExecutor(
-    (args, cwd, stdin) =>
+    (args, cwd, stdin, optionalRead) =>
       gitExecFileAsync(args, {
         ...gitOptionsForWorktree(cwd, options),
-        ...(stdin !== undefined ? { stdin } : {})
+        ...(stdin !== undefined ? { stdin } : {}),
+        ...(optionalRead ? { signal: optionalRead.signal, env: offlineGitEnv() } : {})
       }),
     worktreePath,
     options,

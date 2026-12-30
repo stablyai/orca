@@ -1,6 +1,6 @@
-import { rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 
 import type {
   AgentHookInstallState,
@@ -241,13 +241,13 @@ export class HermesHookService {
     }
     const pluginDir = getPluginDir()
     if (getPluginFilesState(pluginDir).managed) {
-      rmSync(pluginDir, { recursive: true, force: true })
+      removeTreeKeepingLinkTargetsSync(pluginDir)
     }
     updateManagedProfiles(
       hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome()),
       removeOrcaStatusContent,
       {
-        afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
+        afterConfig: (dir) => removeTreeKeepingLinkTargetsSync(dir)
       }
     )
     return this.getStatus()
