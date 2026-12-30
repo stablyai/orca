@@ -4,8 +4,8 @@ import { findLinkInText, soleLinkField } from '../../text/link-in-text'
 import { openItemUrl } from '../../text/open-item-url'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
-// Why: a bare `github.com/...` link has no scheme, so the generic scanner skips it and a later https link wins.
-const SCHEMELESS_GITHUB_IN_TEXT_RE = /(^|[\s([<*_~|"'`])((?:www\.)?github\.com\/)/gi
+// The generic scanner needs a scheme; without one, a later https link wins over a bare one.
+const SCHEMELESS_GITHUB_IN_TEXT_RE = /(^|[\s([<|"'`])([*_~]*)((?:www\.)?github\.com\/)/gi
 
 export type RepoSlug = {
   owner: string
@@ -118,6 +118,6 @@ function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
 
 /** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
 export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
-  const normalized = input.replace(SCHEMELESS_GITHUB_IN_TEXT_RE, '$1https://$2')
+  const normalized = input.replace(SCHEMELESS_GITHUB_IN_TEXT_RE, '$1$2https://$3')
   return findLinkInText(normalized, parseGitHubIssueOrPRLink)
 }
