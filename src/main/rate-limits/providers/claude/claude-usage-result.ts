@@ -1,4 +1,4 @@
-import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
