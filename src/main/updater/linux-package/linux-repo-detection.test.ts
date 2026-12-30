@@ -44,7 +44,15 @@ describe('linux-repo-detection', () => {
       [d({ Components: 'contrib' }), false],
       [d({ Architectures: 'amd64' }), true, 'x64'],
       [d({ Architectures: 'amd64' }), false, 'arm64'],
-      [d({ Architectures: 'amd64 arm64' }), true, 'arm64']
+      [d({ Architectures: 'amd64 arm64' }), true, 'arm64'],
+      [d({ 'Architectures-Remove': 'amd64' }), false, 'x64'],
+      [d({ 'Architectures-Remove': 'arm64' }), true, 'x64'],
+      [d({ 'Architectures-Remove': 'arm64' }), false, 'arm64'],
+      [d({ 'Architectures-Remove': 'amd64', 'Architectures-Add': 'amd64' }), true, 'x64'],
+      [d({ 'Architectures-Add': 'amd64', 'Architectures-Remove': 'amd64' }), false, 'x64'],
+      [d({ Architectures: 'arm64', 'Architectures-Add': 'amd64' }), true, 'x64'],
+      [d({ Architectures: 'amd64 arm64', 'Architectures-Remove': 'amd64' }), false, 'x64'],
+      [d({ 'Architectures-Add': 'arm64' }), true, 'x64']
     ]
     deb.forEach(([raw, exp, arch = 'x64']) => expect(hasActiveDeb822OrcaRepo(raw, arch)).toBe(exp))
 
@@ -98,6 +106,12 @@ describe('linux-repo-detection', () => {
       [debOk, join(aptD, 'orca-ide.sources.distUpgrade'), valid, false],
       [debOk, join(aptD, 'custom.list'), `# deb ${APT} stable main\n`, false],
       [debOk, join(aptD, 'orca-ide.sources'), valid, true],
+      [
+        debOk,
+        join(aptD, 'orca-ide.sources'),
+        `${deb822({ 'Architectures-Remove': 'amd64 arm64' })}\n`,
+        false
+      ],
       [debOk, join(aptD, 'orca-ide.sources'), `${valid}Enabled: no\n`, false],
       [debOk, join(aptD, 'orca-ide.sources'), `${valid}${pad}Enabled: no\n`, false],
       [debOk, aptL, `deb ${APT} stable main\n`, true],

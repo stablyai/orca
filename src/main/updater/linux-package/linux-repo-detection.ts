@@ -18,22 +18,16 @@ const toDebianArch = (arch: string = process.arch): string => DEBIAN_ARCH[arch] 
 const splitTokens = (value: string | undefined, sep = /\s+/): string[] =>
   (value ?? '').split(sep).filter(Boolean)
 
-function matchesAptListArch(options: string | undefined, targetArch: string): boolean {
-  if (!options) {
-    return true
-  }
+type ArchOp = readonly [op: '' | '+' | '-', values: string[]]
+
+function matchesArchOps(ops: readonly ArchOp[], targetArch: string): boolean {
   let allowed: Set<string> | null = null
   let excluded: Set<string> | null = null
-  for (const token of splitTokens(options)) {
-    const opt = /^arch([+-]?)=([^\s]*)$/i.exec(token)
-    if (!opt) {
-      continue
-    }
-    const values = splitTokens(opt[2].toLowerCase(), /,/)
-    if (opt[1] === '') {
+  for (const [op, values] of ops) {
+    if (op === '') {
       allowed = new Set(values)
       excluded = null
-    } else if (opt[1] === '+') {
+    } else if (op === '+') {
       values.forEach((v) => {
         allowed?.add(v)
         excluded?.delete(v)
@@ -46,6 +40,39 @@ function matchesAptListArch(options: string | undefined, targetArch: string): bo
     }
   }
   return allowed ? allowed.has(targetArch) : !excluded?.has(targetArch)
+}
+
+function matchesAptListArch(options: string | undefined, targetArch: string): boolean {
+  if (!options) {
+    return true
+  }
+  const ops: ArchOp[] = []
+  for (const token of splitTokens(options)) {
+    const opt = /^arch([+-]?)=([^\s]*)$/i.exec(token)
+    if (!opt) {
+      continue
+    }
+    const op = opt[1] === '+' ? '+' : opt[1] === '-' ? '-' : ''
+    ops.push([op, splitTokens(opt[2].toLowerCase(), /,/)])
+  }
+  return matchesArchOps(ops, targetArch)
+}
+
+function matchesDeb822Arch(fields: Map<string, string>, targetArch: string): boolean {
+  const ops: ArchOp[] = []
+  const base = splitTokens(fields.get('architectures')?.toLowerCase(), /[\s,]+/)
+  if (base.length > 0) {
+    ops.push(['', base])
+  }
+  for (const [key, value] of fields) {
+    if (key === 'architectures-add' || key === 'architectures-remove') {
+      ops.push([
+        key === 'architectures-add' ? '+' : '-',
+        splitTokens(value.toLowerCase(), /[\s,]+/)
+      ])
+    }
+  }
+  return matchesArchOps(ops, targetArch)
 }
 
 function matchesOrcaRepoUri(uri: string, expectedPath: '/apt' | '/rpm/stable'): boolean {
@@ -152,14 +179,13 @@ export function hasActiveDeb822OrcaRepo(raw: string, arch?: string): boolean {
     }
     const enabled = fields.get('enabled')
     const active = enabled === undefined || /^(?:yes|true|1|on)$/i.test(enabled.trim())
-    const archs = splitTokens(fields.get('architectures')?.toLowerCase(), /[\s,]+/)
     const matched =
       active &&
       splitTokens(fields.get('types')?.toLowerCase()).includes('deb') &&
       splitTokens(fields.get('uris')).some((uri) => matchesOrcaRepoUri(uri, '/apt')) &&
       splitTokens(fields.get('suites')).includes('stable') &&
       splitTokens(fields.get('components')).includes('main') &&
-      (archs.length === 0 || archs.includes(targetArch))
+      matchesDeb822Arch(fields, targetArch)
     fields = null
     lastKey = null
     return matched
