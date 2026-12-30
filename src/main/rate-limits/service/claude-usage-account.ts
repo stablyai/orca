@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -174,6 +175,7 @@ export class ClaudeUsageAccount {
       fresh.status !== 'ok' &&
       fresh.status !== 'unavailable' &&
       fresh.usageMetadata?.failureKind !== 'missing-credentials' &&
+      !hasNoClaudePlan(fresh) &&
       !isClaudeNonSubscriptionUsage(fresh) &&
       current &&
       !hasKnownProvenanceChange(current, fresh) &&

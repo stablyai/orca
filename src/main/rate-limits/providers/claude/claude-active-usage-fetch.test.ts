@@ -102,6 +102,54 @@ it('fails closed without calling the app-wide route when the settings proxy is d
   }
 })
 
+it('reads a refused subscription as one, and asks again once the person refreshes', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] })
+  let paid = false
+  let sent = 0
+  setMainHttpClient({
+    fetch: async () => {
+      sent += 1
+      return paid
+        ? Response.json({ seven_day: { utilization: 4, resets_at: '2099-01-01T00:00:00Z' } })
+        : Response.json(
+            {
+              type: 'error',
+              error: {
+                type: 'permission_error',
+                message: 'OAuth authentication is currently not allowed for this organization.',
+                details: {
+                  error_visibility: 'user_facing',
+                  error_code: 'oauth_not_allowed_for_organization'
+                }
+              }
+            },
+            { status: 403 }
+          )
+    },
+    proxySession: () => null
+  })
+  const authPreparation = {
+    configDir,
+    envPatch: { CLAUDE_CONFIG_DIR: configDir },
+    provenance: 'profile:a'
+  }
+  const read = async (explicit: boolean) => {
+    vi.setSystemTime(Date.now() + 11_000)
+    const limits = await fetchActiveClaudeRateLimits({ authPreparation, explicit })
+    return [limits.usageMetadata?.failureKind ?? limits.weekly?.usedPercent, sent]
+  }
+  try {
+    expect(await read(false)).toEqual(['no-subscription', 1])
+    paid = true
+    expect(await read(false)).toEqual(['no-subscription', 1])
+    expect(await read(true)).toEqual([4, 2])
+    expect(await read(false)).toEqual([4, 3])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it.each([12, 90, 100])('sends only the plain usage read on a refresh at %i%%', async (percent) => {
   writeSettings(join(configDir, 'settings.json'), {})
   const sent: { url: string; method?: string; userAgent: string | null }[] = []

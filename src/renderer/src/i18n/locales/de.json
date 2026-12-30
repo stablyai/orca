@@ -4983,6 +4983,7 @@
         "errors": {
           "chatgptAuthRequired": "Zum Lesen der Ratenlimits ist eine ChatGPT-Authentifizierung erforderlich",
           "claudeKeychainUnavailable": "Claude-Zugangsdaten im Schlüsselbund nicht verfügbar",
+          "claudeNoSubscription": "Claude kann das Abonnement dieses Kontos nicht nutzen. Der Tarif ist möglicherweise beendet, oder eine Zahlung steht aus.",
           "claudeOauthTokenUnavailable": "Claude-OAuth-Zugriffstoken nicht verfügbar",
           "claudePlanUsageUnavailable": "Die Claude-Tarifnutzung ist für diese Claude-CLI-Sitzung nicht verfügbar.",
           "claudeRateLimited": "Die Claude-Nutzung ist gerade durch ein Ratenlimit eingeschränkt.",

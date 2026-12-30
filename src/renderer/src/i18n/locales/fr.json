@@ -4515,6 +4515,7 @@
         "errors": {
           "chatgptAuthRequired": "Authentification ChatGPT requise pour lire les limites d'utilisation",
           "claudeKeychainUnavailable": "Identifiants Claude du trousseau indisponibles",
+          "claudeNoSubscription": "Claude ne peut pas utiliser l’abonnement de ce compte. Le forfait a peut-être pris fin, ou un paiement est en attente.",
           "claudeOauthTokenUnavailable": "Jeton d'accès OAuth Claude indisponible",
           "claudePlanUsageUnavailable": "L'utilisation du forfait Claude n'est pas disponible pour cette session Claude CLI.",
           "claudeRateLimited": "L'utilisation de Claude est limitée pour le moment.",

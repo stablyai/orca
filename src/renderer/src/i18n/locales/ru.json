@@ -5249,6 +5249,7 @@
         "errors": {
           "chatgptAuthRequired": "Для чтения лимитов запросов требуется аутентификация ChatGPT",
           "claudeKeychainUnavailable": "Учётные данные Claude в Связке ключей недоступны",
+          "claudeNoSubscription": "Claude не может использовать подписку этой учётной записи. Возможно, срок действия плана закончился или не внесена оплата.",
           "claudeOauthTokenUnavailable": "Токен доступа OAuth для Claude недоступен",
           "claudePlanUsageUnavailable": "Данные об использовании тарифа Claude недоступны для этой сессии Claude CLI.",
           "claudeRateLimited": "Сейчас не удаётся получить данные об использовании Claude из-за ограничения частоты запросов.",

@@ -6267,6 +6267,7 @@
         "errors": {
           "chatgptAuthRequired": "Autenticação do ChatGPT necessária para ler os limites de taxa",
           "claudeKeychainUnavailable": "Credenciais do Claude no Keychain indisponíveis",
+          "claudeNoSubscription": "O Claude não consegue usar a assinatura desta conta. O plano pode ter terminado ou pode haver um pagamento pendente.",
           "claudeOauthTokenUnavailable": "Token de acesso OAuth do Claude indisponível",
           "claudePlanUsageUnavailable": "O uso do plano Claude não está disponível para esta sessão da Claude CLI.",
           "claudeRateLimited": "O uso do Claude está com limite de taxa no momento.",

@@ -5011,6 +5011,7 @@
         "errors": {
           "chatgptAuthRequired": "Kullanım sınırlarını okumak için ChatGPT’de oturum açmanız gerekiyor",
           "claudeKeychainUnavailable": "Anahtar Zinciri’ndeki Claude kimlik bilgilerine erişilemiyor",
+          "claudeNoSubscription": "Claude bu hesabın aboneliğini kullanamıyor. Plan sona ermiş veya bekleyen bir ödeme olabilir.",
           "claudeOauthTokenUnavailable": "Claude OAuth erişim belirteci kullanılamıyor",
           "claudePlanUsageUnavailable": "Bu Claude CLI oturumunda abonelik kullanım bilgisi alınamıyor.",
           "claudeRateLimited": "Claude kullanımı şu anda sınırlandırılıyor.",

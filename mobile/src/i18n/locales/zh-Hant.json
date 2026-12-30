@@ -7296,6 +7296,7 @@
           "chatgptAuthRequired": "需要 ChatGPT 驗證才能讀取速率限制",
           "claudeRateLimited": "目前查詢 Claude 用量的頻率受到限制。",
           "claudeUsageUnavailable": "目前無法取得 Claude 用量。",
+          "claudeNoSubscription": "Claude 無法使用這個帳戶的訂閱。方案可能已到期，或有款項尚未支付。",
           "claudeOauthTokenUnavailable": "無法取得 Claude OAuth 存取權杖",
           "claudeKeychainUnavailable": "無法取得 Claude 鑰匙圈憑證",
           "claudePlanUsageUnavailable": "這個 Claude CLI 工作階段無法取得 Claude 方案用量。",

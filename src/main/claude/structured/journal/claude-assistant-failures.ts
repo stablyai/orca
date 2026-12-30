@@ -13,6 +13,7 @@ import { claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
+  CLAUDE_NO_SUBSCRIPTION_ERROR,
   GENERIC_ASSISTANT_AUTH_TEXT,
   claudeAssistantText,
   claudeAuthFailureKind,
@@ -233,6 +234,10 @@ export class ClaudeAssistantFailures {
         return providerFrame ? { ...row, providerFrame } : row
       }
     }
+    if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
+      const detail = providerDiagnostic(claudeAssistantText(message), 'person')
+      return this.failureRow('providerResponseFailed', detail, true)
+    }
     if (message.error !== 'authentication_failed') {
       return null
     }
@@ -313,13 +318,15 @@ export class ClaudeAssistantFailures {
 
   private failureRow(
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
-    detail: ReturnType<typeof providerDiagnostic>
+    detail: ReturnType<typeof providerDiagnostic>,
+    noSubscription = false
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
       detail,
       // Claude's model_not_found, or the gateway's own refusal, gives this kind.
-      ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {})
+      ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {}),
+      ...(noSubscription ? { noSubscription: true as const } : {})
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }

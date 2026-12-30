@@ -232,7 +232,13 @@ function usageErrorResult(
       ? // Idle login's access token lapsed, not the login; Claude refreshes it when it next runs.
         'Claude usage updates the next time Claude runs.'
       : H.CLAUDE_USAGE_MSG[
-          failureKind === 'rate-limited' ? 'r' : failureKind === 'missing-scope' ? 's' : 'u'
+          failureKind === 'rate-limited'
+            ? 'r'
+            : failureKind === 'missing-scope'
+              ? 's'
+              : failureKind === 'no-subscription'
+                ? 'n'
+                : 'u'
         ],
     {
       ...metadata,

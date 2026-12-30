@@ -102,6 +102,40 @@ export function resolveManagedCutSourceKey(
     : undefined
 }
 
+/** Paying again doesn't tell Orca, so an account without a plan gets another try a day later. */
+const NO_SUBSCRIPTION_COOLDOWN_MS = 24 * 60 * 60 * 1000
+
+/** Skips an account without a plan until a reading shows room, a person picks it, or a day passes. */
+export function recordNoSubscriptionCooldown(
+  provider: OrderedAccountProvider,
+  accountId: string,
+  refusedAt: number,
+  now: number,
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+  }
+): void {
+  const payer = codec.hostCooldownPayer(provider, accountId)
+  const key = payer && codec.encodeAccountCooldownKey(provider, payer)
+  if (!key) {
+    return
+  }
+  const patch = applyManagedCooldownUpdates(
+    deps.settings(),
+    provider,
+    {
+      explicit: { [key]: refusedAt + NO_SUBSCRIPTION_COOLDOWN_MS },
+      guessed: {},
+      refusedAt: { [key]: refusedAt }
+    },
+    now
+  )
+  if (patch) {
+    deps.saveState(patch)
+  }
+}
+
 /** Records valid source cooldowns idempotently without consuming handled IDs; returns updated settings. */
 export async function recordManagedSourceCooldowns<T extends RecS>(
   provider: OrderedAccountProvider,

@@ -7304,6 +7304,7 @@
           "chatgptAuthRequired": "Kullanım sınırlarını okumak için ChatGPT’de oturum açmanız gerekiyor",
           "claudeRateLimited": "Claude kullanımı şu anda sınırlandırılıyor.",
           "claudeUsageUnavailable": "Claude kullanımı şu anda kullanılamıyor.",
+          "claudeNoSubscription": "Claude bu hesabın aboneliğini kullanamıyor. Plan sona ermiş veya bekleyen bir ödeme olabilir.",
           "claudeOauthTokenUnavailable": "Claude OAuth erişim belirteci kullanılamıyor",
           "claudeKeychainUnavailable": "Anahtar Zinciri’ndeki Claude kimlik bilgilerine erişilemiyor",
           "claudePlanUsageUnavailable": "Bu Claude CLI oturumunda abonelik kullanım bilgisi alınamıyor.",

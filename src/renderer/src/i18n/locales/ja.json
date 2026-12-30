@@ -3804,6 +3804,7 @@
         "errors": {
           "chatgptAuthRequired": "レート制限を読み取るには ChatGPT の認証が必要です",
           "claudeKeychainUnavailable": "Claude のキーチェーン認証情報を利用できません",
+          "claudeNoSubscription": "Claude はこのアカウントのサブスクリプションを使用できません。プランが終了しているか、支払いが済んでいない可能性があります。",
           "claudeOauthTokenUnavailable": "Claude の OAuth アクセストークンを利用できません",
           "claudePlanUsageUnavailable": "この Claude CLI セッションでは Claude プランの使用量を利用できません。",
           "claudeRateLimited": "現在、Claude の使用量の取得がレート制限されています。",

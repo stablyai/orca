@@ -2,6 +2,10 @@ import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { errorMessage } from '#shared/errors/error-message'
 
+/** Claude refuses this login's subscription, usually because the plan ended. The login itself works. */
+export const CLAUDE_NO_SUBSCRIPTION_MESSAGE =
+  "Claude can't use this account's subscription. The plan may have ended, or a payment may be due."
+
 export class OAuthUsageError extends Error {
   constructor(
     message: string,
@@ -46,6 +50,15 @@ async function describeOAuthUsageError(res: Response): Promise<string> {
         : null
     const rawMessage = errorObj && 'message' in errorObj ? errorObj.message : null
     const message = typeof rawMessage === 'string' ? rawMessage.trim() : ''
+    const details = errorObj && 'details' in errorObj ? errorObj.details : null
+    if (
+      details &&
+      typeof details === 'object' &&
+      'error_code' in details &&
+      details.error_code === 'oauth_not_allowed_for_organization'
+    ) {
+      return CLAUDE_NO_SUBSCRIPTION_MESSAGE
+    }
     if (res.status === 429) {
       // Keep specific account hold/suspension messages while using the localized fallback for generic throttles.
       if (message && !/\brate[- ]?limit|too many requests/i.test(message)) {

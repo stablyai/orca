@@ -171,7 +171,7 @@ export async function admitClaudeRead(a: ReadArgs): Promise<Res> {
           return res
         }
         if (res.cacheable && !sig.aborted && live.get(fk) === f) {
-          H.clearClaudeBadRequestHold(k, d)
+          H.clearClaudeRetriedHold(k, d)
           const [t, s] = [Date.now(), getSlot(k, Date.now())]
           const okS = (!s.last || s.last === d) && (s.b?.id ?? 0) <= f.id
           void (okS && (s.b = { d, id: f.id, at: t, value: res.value }))
