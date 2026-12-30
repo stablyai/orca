@@ -18,6 +18,7 @@ import { RowPullRequest } from '../worktree/row-presentation/RowPullRequest'
 import type { AgentListSection } from './agent-list-model'
 import { agentRowShownAt, rowNeedsYou, type AgentListRow } from './agent-list-rows'
 import { useSnoozeTime } from './threads/use-snooze-time'
+import { agentRowGlyph } from './agent-row-glyph'
 import { agentRowSlotWord, type AgentRowSlot } from './agent-row-slot'
 import { useAgentAge } from './presentation/AgentRelativeTime'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
@@ -82,15 +83,13 @@ export function MobileAgentSimpleRowContent(props: {
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
   const pullRequest = props.slot && row.depth === 0 ? row.entry.pullRequest : undefined
+  const tone = titleTone(row, props.slot)
   const name = (
     <Text
-      // Unread and needs-you rows stand a little heavier than settled ones.
       style={[
         styles.title,
         pullRequest ? styles.titleBeforePr : styles.titleAlone,
-        row.place !== 'open'
-          ? styles.titleAside
-          : (row.unread === true || rowNeedsYou(row) || props.slot === 'woke') && styles.titleUnread
+        tone && styles[tone]
       ]}
       numberOfLines={1}
     >
@@ -187,6 +186,21 @@ function rowLines(props: Parameters<typeof MobileAgentSimpleRowContent>[0]): Sim
         detail: origin || null,
         place: null
       }
+}
+
+/** News and what waits on the user stand out; what still runs or failed is plain; on Threads one already read,
+ *  or put aside, steps back. */
+function titleTone(
+  row: AgentListRow,
+  slot: AgentRowSlot | undefined
+): 'titleUnread' | 'titleAside' | null {
+  if (row.place !== 'open') {
+    return 'titleAside'
+  }
+  if (row.unread === true || rowNeedsYou(row) || slot === 'woke') {
+    return 'titleUnread'
+  }
+  return slot && agentRowGlyph(row, true, slot) === 'inactive' ? 'titleAside' : null
 }
 
 /** What ends each line. On Threads the first says what is up, so its time or word stands there, over the
