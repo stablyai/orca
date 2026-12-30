@@ -1,3 +1,6 @@
+import { resolveOrchestrationParty } from '../../orchestration/addressing/orchestration-party'
+import { roleMailboxesOf } from '../../orchestration/addressing/role-mailbox-reader'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { orchestrationDbClassLoading } from '../../orchestration/db/orchestration-db-class'
 import { randomUUID } from 'node:crypto'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -55,6 +58,12 @@ async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   }
 }
 
+export function chatMoveMailCheck(db: OrchestrationDb, root: string) {
+  const party = resolveOrchestrationParty(`orca_session_id:${root}`, db)
+  return () =>
+    [party.address, ...roleMailboxesOf(db, party)].some((box) => db.inbox.hasUnreadMessages(box))
+}
+
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   const loading = orchestrationDbClassLoading()
@@ -64,17 +73,19 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   const { location } = host.deps.store.requireWritableRecord(sessionId)
   const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const root = createChatOrcaSessionIdResolver()(sessionId)
+  const hasUnreadMail = chatMoveMailCheck(db, root)
   if (
     location.wslDistro ||
     (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) ||
     isBotGroupMemberSession(sessionId) ||
     botOfSession(ctx.runtime.parts.bots.records, sessionId, host) ||
-    db.inbox.hasUnreadMessages(`orca_session_id:${root}`) ||
+    hasUnreadMail() ||
     chatWorkerDispatches(sessionId, db).length ||
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
   ) {
     throw new Error('chat_move_busy')
   }
+  return hasUnreadMail
 }
 
 async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'source' | 'target') {
@@ -111,13 +122,22 @@ export const CHAT_MOVE_METHODS = [
         const host = await moveHost(ctx, identity, 'source')
         const { sessionId } = identity
         return host.serialize(sessionId, async () => {
-          if (!host.deps.store.chatMove(sessionId)) {
-            if (!(await host.closeForMove(sessionId))) {
-              throw new Error('chat_move_busy')
-            }
-            await checkSource(ctx, host, sessionId)
-          }
-          const state = await host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+          const lock = () => host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+          const state = host.deps.store.chatMove(sessionId)
+            ? await lock()
+            : await host.withClosedMoveJournal(sessionId, async () => {
+                const hasUnreadMail = await checkSource(ctx, host, sessionId)
+                const saved = await lock()
+                // Mail can land while the journal worker saves the lock.
+                if (saved === 'locked' && hasUnreadMail()) {
+                  const released = await host.deps.store.moveChat({ action: 'release', identity })
+                  if (released !== 'released') {
+                    throw new Error('chat_move_changed')
+                  }
+                  throw new Error('chat_move_busy')
+                }
+                return saved
+              })
           if (state !== 'locked' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }
@@ -136,10 +156,18 @@ export const CHAT_MOVE_METHODS = [
         const { answer, ...identity } = params
         const host = await moveHost(ctx, identity, 'source')
         return host.serialize(identity.sessionId, async () => {
-          const state = await host.deps.store.moveChat({
-            action: answer === 'cancelled' ? 'release' : 'finish',
-            identity
-          })
+          const { sessionId } = identity
+          const finish = () =>
+            host.deps.store.moveChat({
+              action: answer === 'cancelled' ? 'release' : 'finish',
+              identity
+            })
+          const state =
+            answer === 'cancelled' &&
+            host.hasSession(sessionId) &&
+            host.deps.store.chatMove(sessionId)?.state === 'locked'
+              ? await host.withClosedMoveJournal(sessionId, finish)
+              : await finish()
           if (state !== 'released' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }
