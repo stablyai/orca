@@ -21,6 +21,8 @@ import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { track } from '../../telemetry/client'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { sealOrcadSecret, openOrcadSecret } from '../../orcad/credentials/orcad-secret-sealing'
+import { isWslGuestProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import * as selection from '../../antigravity/accounts/agy-account-selection'
 import * as host from '../../antigravity/accounts/native-account-host'
 import * as probe from '../../antigravity/accounts/native-account-vault-probe'
 import {
@@ -419,7 +421,24 @@ describe.skipIf(skipInactiveAccountPass)(
   }
 )
 
-describe('Antigravity usage when saved accounts cannot be opened', () => {
+it.skipIf(process.platform === 'win32' || isWslGuestProcess())(
+  'keeps system usage out of a locked private account on a native host',
+  async () => {
+    const active = makeAccount('active')
+    const harness = createHarness([active], active.credentials, new Error('locked'))
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42))
+    const state = await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(state.antigravity?.status).toBe('unavailable')
+    expect(state.antigravity?.weekly).toBeNull()
+    expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+  }
+)
+
+describe('Shared login usage when saved Antigravity accounts cannot be opened', () => {
+  beforeEach(() => {
+    vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(false)
+  })
+
   const tempDirs: string[] = []
 
   async function makeTempDir(): Promise<string> {
