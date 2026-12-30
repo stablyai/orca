@@ -3,16 +3,16 @@ import { chatMoveInstallHeld } from '../../updater/lifecycle/chat-move-install-h
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
 import process from 'node:process'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   assertExpectedRemoteUpdateVersion,
   type RemoteServerUpdaterSnapshot,
   type RemoteServerUpdateSupport
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { orcadUpdateNoticePath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { runOrcadBackgroundChecks } from './orcad-background-release-checks'

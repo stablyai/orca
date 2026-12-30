@@ -1,7 +1,7 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerListFleet } from './worker/fleet/worker-list-projection'

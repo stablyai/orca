@@ -1,16 +1,16 @@
 import type { CliErrorContext } from './cli-error-context'
-import { computerUseErrorRecoveryData } from '../../shared/computer/computer-use-error-recovery'
+import { computerUseErrorRecoveryData } from '#shared/computer/computer-use-error-recovery'
 import {
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode
-} from '../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-owner-conflict'
 import { automationOwnerConflictRecovery } from '../automations/automation-owner-conflict-recovery'
 import { worktreeSelectorRecovery } from '../workspaces/worktree-selector-recovery'
 import {
   ambiguousWorkspaceChoices,
   selectorAmbiguityRecovery
 } from '../workspace-selection/selector-ambiguity-recovery'
-import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { browserTextForTerminal, escapeJsonControls } from '../browser/browser-text-for-terminal'
 import { readableCliErrorMessage } from './cli-error-explanations'
@@ -21,8 +21,8 @@ import {
 } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
-import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
-import { errorMessage } from '../../shared/errors/error-message'
+import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-file-access'
+import { errorMessage } from '#shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'

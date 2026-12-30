@@ -17,7 +17,7 @@ import type {
   SelectOrcaProfileOrgResult,
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import {
   createLocalOrcaProfile,
   getOrcaProfileListState,
@@ -32,12 +32,12 @@ import {
   flushActiveProfileBeforeFileMutation,
   flushActiveProfileBeforeRelaunch
 } from '../../orca-profiles/storage/profile-persistence-deadline'
-import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import {
   isOrcaCloudConsoleSection,
   type OrcaCloudConsoleOpenResult
-} from '../../../shared/orca-cloud-console'
+} from '#shared/orca-cloud-console'
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'

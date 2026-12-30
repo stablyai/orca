@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
 import { isAntigravityScreenInputVeto } from './antigravity-readiness-screen'
 import { isOmpOverlayScreen } from './omp-terminal-readiness'

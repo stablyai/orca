@@ -3,16 +3,16 @@ import type {
   NativeChatBlock,
   NativeChatRole,
   NativeChatTextBlock
-} from '../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   AGENT_SESSION_REPLY_BOUNDARY_FRAME,
   AGENT_SESSION_REPLY_BOUNDARY_TEXT
-} from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
+} from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { boundSubagentEntryId } from '../../subagent-entry-id-bounds'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 const MAX_LEGACY_IMPORT_SUBAGENTS = 64
 
