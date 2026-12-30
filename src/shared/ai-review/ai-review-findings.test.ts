@@ -112,6 +112,11 @@ describe('user edits to a finding', () => {
     const [written] = mergeDiffCommentMutation([claude], [edited], joined)
     expect(written.body).toBe('my words')
     expect(written.aiReview?.also?.map((entry) => entry.reviewerId)).toEqual(['codex'])
+
+    // A codex rerun with nothing to say leaves the edited note with its own words and severity.
+    const [left] = applyReviewerFindings([written], 'codex', [], 'uncommitted')
+    expect(left).toMatchObject({ body: 'my words', updatedAt: 2 })
+    expect(left.aiReview).toMatchObject({ severity: 'should-fix', also: undefined })
   })
 
   it('stay on the finding the user opened when a rerun hands that note to another reviewer', () => {

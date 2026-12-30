@@ -148,12 +148,13 @@ function withoutReviewer(
   kind: AiReviewNoteKind,
   takenIds: Set<string>
 ): DiffComment | null {
-  if (!isOpenReviewNote(note) || aiReviewNoteKind(note) !== kind) {
+  if (!hasAiReviewTag(note) || note.sentAt !== undefined || aiReviewNoteKind(note) !== kind) {
     return note
   }
   const tag = note.aiReview
   const also = (tag.also ?? []).filter((entry) => entry.reviewerId !== reviewerId)
-  if (tag.reviewerId !== reviewerId) {
+  // A person's edit was of the primary finding; the joined findings stay the reviewers' own.
+  if (tag.reviewerId !== reviewerId || note.updatedAt !== undefined) {
     return also.length === (tag.also ?? []).length
       ? note
       : { ...note, aiReview: withAlso(tag, also) }
