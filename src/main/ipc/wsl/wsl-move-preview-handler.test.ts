@@ -1,14 +1,20 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, type Mock, vi } from 'vitest'
 import type { WslMovePreview } from '#shared/wsl-move/wsl-move-driver-types'
 import type * as PreviewDriver from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type * as OrchestratorStart from './wsl-move-orchestrator-start'
 
-const state = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+type State = {
+  handlers: Map<string, (...args: unknown[]) => unknown>
+  track: Mock
+  preview: WslMovePreview | null
+  orchestrator: WslMoveOrchestrator | null
+}
+const state = vi.hoisted((): State => ({
+  handlers: new Map(),
   track: vi.fn(),
-  preview: null as WslMovePreview | null,
-  orchestrator: null as WslMoveOrchestrator | null
+  preview: null,
+  orchestrator: null
 }))
 
 vi.mock('electron', () => ({
