@@ -54,6 +54,31 @@ function reconnectStillFailing(
     : null
 }
 
+/** A sign-in on a server that is already connected isn't over once the server connects. `before`
+ *  is the list when the sign-in began: the agent's reply may already read the server as signed out. */
+function withAgain(
+  signIn: AgentSessionMcpSignIn,
+  before: readonly AgentSessionMcpServer[]
+): AgentSessionMcpSignIn {
+  return before.some((entry) => entry.name === signIn.server && entry.status === 'connected')
+    ? { ...signIn, again: true }
+    : signIn
+}
+
+/** Whether a reply leaves the sign-in in progress: until its server connects, or for a sign-in
+ *  that began connected, until the user's Done or Finish reconnects it, whatever the server then reads. */
+function signInStands(
+  signIn: AgentSessionMcpSignIn,
+  servers: readonly AgentSessionMcpServer[],
+  operation: AgentSessionMcpOperation
+): boolean {
+  const entry = servers.find((server) => server.name === signIn.server)
+  const finished =
+    (operation.action === 'reconnect' || operation.action === 'finishSignIn') &&
+    operation.server === signIn.server
+  return entry !== undefined && (signIn.again === true ? !finished : entry.status !== 'connected')
+}
+
 const POLL_MS = 2_000
 const MAX_POLL_MS = 15_000
 // Agents close their sign-in callback after five minutes.
@@ -88,6 +113,11 @@ export function createAgentSessionMcpPanelHook({
     // Bumped as each action starts and ends, so a read that overlapped one can't show older state.
     const actions = useRef(0)
     const mounted = useRef(true)
+    // What an action started from, since a read may land before its reply does.
+    const listed = useRef<readonly AgentSessionMcpServer[]>([])
+    useEffect(() => {
+      listed.current = state.servers
+    }, [state.servers])
     const feedback = useRef(reconnectFeedback)
     feedback.current = reconnectFeedback
     const stillFailing = (operation: AgentSessionMcpOperation, reply: AgentSessionMcpResult) =>
@@ -100,7 +130,11 @@ export function createAgentSessionMcpPanelHook({
     }, [])
 
     const apply = useCallback(
-      (reply: AgentSessionMcpResult, operation: AgentSessionMcpOperation) => {
+      (
+        reply: AgentSessionMcpResult,
+        operation: AgentSessionMcpOperation,
+        before?: readonly AgentSessionMcpServer[]
+      ) => {
         if (!mounted.current) {
           return
         }
@@ -136,14 +170,11 @@ export function createAgentSessionMcpPanelHook({
                   signIn: null
                 }
           }
-          const signIn =
-            reply.signIn ??
-            (current.signIn &&
-            reply.servers.some(
-              (entry) => entry.name === current.signIn?.server && entry.status !== 'connected'
-            )
+          const signIn = reply.signIn
+            ? withAgain(reply.signIn, before ?? current.servers)
+            : current.signIn && signInStands(current.signIn, reply.servers, operation)
               ? current.signIn
-              : null)
+              : null
           return {
             result: { status: 'ok' },
             servers: reply.servers,
@@ -187,6 +218,7 @@ export function createAgentSessionMcpPanelHook({
         }
         busy.current = true
         actions.current += 1
+        const before = listed.current
         setState((current) => ({ ...current, pending: operation, failure: null }))
         const reply = await request(operation).catch((): AgentSessionMcpResult => ({
           status: 'failed',
@@ -198,7 +230,7 @@ export function createAgentSessionMcpPanelHook({
         if (reply.status === 'ok' && reply.signIn && mounted.current) {
           openUrl(reply.signIn.url, reply.signIn)
         }
-        apply(reply, operation)
+        apply(reply, operation, before)
         // Agents refuse an action that half-happened (a server enabled but needing sign-in); show
         // where it ended up.
         if (reply.status === 'failed') {
