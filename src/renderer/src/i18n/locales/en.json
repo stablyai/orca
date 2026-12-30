@@ -983,7 +983,7 @@
         "history": "History",
         "extensions": "Extensions"
       },
-      "completeTitle": "Import complete",
+      "completeTitle": "Import finished",
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
@@ -996,14 +996,26 @@
       "importing": "Importing…",
       "submit": "Import",
       "result": {
-        "passwordsCount_one": "{{count}} password added",
-        "passwordsCount_other": "{{count}} passwords added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
         "historyCount_one": "{{count}} page imported",
         "historyCount_other": "{{count}} pages imported",
         "extensionsCount": "{{count}} installed",
-        "extensionsAlready": "{{count}} already installed"
+        "extensionsAlready": "{{count}} already installed",
+        "sitesAdded_one": "{{count, number}} site added",
+        "sitesAdded_other": "{{count, number}} sites added",
+        "pagesAdded_one": "{{count, number}} page added",
+        "pagesAdded_other": "{{count, number}} pages added",
+        "cookiesFailed": "Cookies weren’t imported",
+        "passwordsFailed": "Passwords weren’t imported",
+        "historyFailed": "History wasn’t imported",
+        "extensionsFailed": "Extensions weren’t installed",
+        "partial": "Some items weren’t imported",
+        "notImported": "Not imported",
+        "retryLabel": "Try again · {{category}}",
+        "again": "Try again",
+        "added_one": "{{count, number}} added",
+        "added_other": "{{count, number}} added"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
@@ -1139,6 +1151,8 @@
       "historyShared": "Shared by all your Orca browser profiles",
       "cookieDescription": "Site sign-ins and preferences",
       "another": "Another browser",
+      "running": "Importing from {{browser}}",
+      "stopped": "Import stopped",
       "kinds": {
         "passwords": "passwords",
         "cookies": "cookies",
@@ -10315,7 +10329,7 @@
                 "unverified": "The older host runtime could not confirm terminal shutdown. The workspace was kept open; update the host and try again."
               },
               "output": {
-                "unsaved": "Some terminal output couldn't be saved to disk, so the workspace was kept open. Check the free disk space and try again."
+                "unsaved": "Some terminal output couldn't be saved to disk, so the workspace was kept open. Make sure the disk has free space and Orca can access its data folder, then try again."
               },
               "twin": {
                 "unattributed": "Orca couldn't tell which host runs this workspace's terminals, so the workspace was kept open. Reconnect its hosts and try again."
@@ -26020,7 +26034,6 @@
         "speed": "Playback speed {{speed}}×",
         "noLength": "Notes need a video with a known length.",
         "videoControls": "Video controls",
-        "videoNotLocal": "Notes on video frames work for videos in workspaces on this computer, not on SSH hosts or paired servers.",
         "zoomWhileAnnotating": "Notes go on the whole frame",
         "seekValue": "{{time}} of {{duration}}",
         "movedToFrame": "Showing the frame at {{time}}.",
@@ -26033,8 +26046,6 @@
         "captureCovered": "Something is covering the frame. Move it away, then pin again.",
         "capturing": "Capturing this frame…",
         "notSeekable": "Notes need a seekable video.",
-        "videoNeedsDesktop": "Notes on video frames work in the desktop app.",
-        "videoAttached": "Notes on frames aren’t available for attached videos.",
         "openInEditorAddsNotes": "Open in editor and add notes to message",
         "copyNotes": "Copy notes",
         "notesCopied": "Notes copied. Discard closes without adding them to the message.",
@@ -29873,7 +29884,6 @@
       "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
     },
     "automatic": {
-      "downloading": "Downloading Orca {{version}}…",
       "installing": "Installing Orca {{version}}…",
       "restarting": "Orca will restart automatically."
     },
