@@ -244,7 +244,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
     }
   }
   const file =
-    files.kinds.length > 0 ? (
+    files.kinds.length > 0 || files.error ? (
       <ExportedFileRow
         files={files}
         initial={chooser.initial === 'file'}
