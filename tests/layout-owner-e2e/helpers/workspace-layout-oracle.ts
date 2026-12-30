@@ -31,7 +31,7 @@ import {
   expectedDifferences,
   type ExpectedLayout
 } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-expected'
-import { checkLayoutRoundTrip } from '../../../src/shared/workspace-layout/persistence/workspace-layout-round-trip-check'
+import { checkLayoutRoundTrip } from '../../e2e/layout/workspace-oracle/workspace-layout-round-trip-check'
 import { checkPaneMarkers } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-markers'
 import {
   installRemountCounter,

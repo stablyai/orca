@@ -8983,7 +8983,7 @@
                 "unverified": "旧版主机运行时无法确认终端已关闭，工作区已保持打开，请更新主机后重试"
               },
               "output": {
-                "unsaved": "部分终端输出无法保存到磁盘，因此工作区保持打开状态。请检查可用磁盘空间后重试"
+                "unsaved": "部分终端输出无法保存到磁盘，因此工作区保持打开状态。请确认磁盘有可用空间，且 Orca 可以访问其数据文件夹，然后重试"
               },
               "twin": {
                 "unattributed": "Orca 无法判断此工作区的终端在哪台主机上运行，因此工作区保持打开状态。请重新连接其主机并重试"
@@ -15799,7 +15799,8 @@
           "uncompared": "Orca 无法将此版本与你批准的版本进行比较。更新前请检查它可以访问的内容",
           "newInVersion": "此版本新增：",
           "titleMany": "审核 {{value0}} 个更新",
-          "history": "在 {{value0}} 上查看更改"
+          "history": "在 {{value0}} 上查看更改",
+          "chatApp": "未请求任何新权限。对于连接聊天应用的插件，Orca 在每次更新前都会询问。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其发布者",
@@ -15835,7 +15836,8 @@
           "failed": "无法更新 {{value0}}",
           "morePlugins": "以及另外 {{value0}} 个插件",
           "uncompared": "Orca 无法将其与你批准的版本进行比较",
-          "held": "{{value0}} 在你审核后发生了变化，因此正在 设置 → 插件 中等待你审核"
+          "held": "{{value0}} 在你审核后发生了变化，因此正在 设置 → 插件 中等待你审核",
+          "chatAppTitle": "{{value0}} {{value1}} 需要你的批准"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "请确认你信任此文件夹",
@@ -20931,10 +20933,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "管理智能体",
           "986f946354": "空白终端",
           "579c768bde": "没有智能体符合你的搜索",
-          "48c6a5a9b4": "搜索智能体...",
           "9c6b59fe58": "设置为默认值",
           "1b0d6965fa": "当前默认值"
         },
@@ -24930,7 +24930,6 @@
       "handOffToAnotherAgent": "交接给智能体",
       "untitledSession": "当前会话",
       "agent": "智能体",
-      "selectAgent": "选择智能体",
       "detectingAgents": "正在此工作区主机上检测智能体…",
       "detectionFailed": "无法检测此工作区主机上的智能体。",
       "noAgents": "未在此工作区主机上检测到已启用的智能体。",
@@ -25989,10 +25988,6 @@
       "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Orca 服务器，请更新 Jira 连接的主机并重试",
       "generating": "正在生成标题，点击停止",
       "failed": "无法根据描述生成摘要"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除智能体选择",
-      "startInTerminal": "在终端中启动 {{value0}}"
     },
     "newWorkspace": {
       "agentOptional": "智能体 [可选]",
@@ -30595,7 +30590,8 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
+      "serverTooOld": "此应用需要 {{host}} 上有 Orca {{version}} 或更新版本。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本，然后重新启动 Orca。在此之前，该电脑上正在运行的内容会继续运行。",
+      "serverTooOldOpenUpdates": "此应用需要 {{host}} 上有 Orca {{version}} 或更新版本。打开状态栏的“更新”即可更新或查看更新方法。在此之前，该电脑上正在运行的内容会继续运行。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",
@@ -35828,6 +35824,7 @@
       "removeNote": "其登录信息将被删除，之后任何人都无法在那里向 {{name}} 提问。插件仍保持安装。",
       "removeConfirm": "移除",
       "removeFailed": "无法移除 {{app}}。",
+      "unreachable": "目前无法连接 {{app}}。Orca 会继续尝试。",
       "through": "通过插件 {{plugin}}",
       "removeAction": "移除 {{app}}…",
       "notRunning": "插件 {{plugin}} 未在运行。",
