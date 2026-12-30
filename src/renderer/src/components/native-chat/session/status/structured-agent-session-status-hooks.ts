@@ -114,6 +114,19 @@ export function useStructuredAgentSessionOwnLogin(
   )
 }
 
+/** The agent's own id for the conversation this chat now continues; null while it has none. */
+export function useStructuredAgentSessionProviderSessionId(
+  sessionId: string,
+  target: RuntimeClientTarget
+): string | null {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  return useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.providerSession?.id ?? null,
+    () => null
+  )
+}
+
 function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): string {
   if (!summary) {
     return ''

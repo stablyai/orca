@@ -142,6 +142,7 @@ export function mobileNativeChatPartsEdges(
 
 export type MobileNativeChatRowShape = {
   message: Chat.NativeChatMessage
+  turnKey?: string
   /** Folded, joined into a run, quiet, or drawn as nothing. */
   hidden: boolean
   bar: MobileNativeChatTurnLineSide | undefined
@@ -268,6 +269,9 @@ export function mobileNativeChatRowGaps(
   const turnLine = new Map<number, number>()
   const bottoms = new Map<number, MobileNativeChatEdge>()
   let last: MobileNativeChatEdge | null = null
+  let lastDrawn = -1
+  let lastTurn: string | undefined
+  let replyEnded = false
   for (let index = 0; index < count; index++) {
     const shape = shapeAt(index)
     const edges =
@@ -277,6 +281,13 @@ export function mobileNativeChatRowGaps(
           ? null
           : mobileNativeChatRowEdges(shape)
     if (!edges) {
+      if (shape.turnKey === lastTurn && (last === 'prose' || last === 'actions')) {
+        replyEnded ||= isAgentSessionReplyBoundary(shape.message)
+        // The footer can own a live thought until it settles into a row.
+        if (replyEnded && index === count - 1) {
+          bottoms.set(lastDrawn, 'boundary')
+        }
+      }
       continue
     }
     const content = shape.bar && !shape.hidden ? mobileNativeChatContentEdges(shape) : null
@@ -288,12 +299,16 @@ export function mobileNativeChatRowGaps(
           : mobileNativeChatGap(shape.bar === 'within' ? content.top : content.bottom, 'line')
       )
     }
-    const gap = mobileNativeChatGap(last, edges.top, opensTurn(index))
+    const previous = replyEnded && shape.turnKey === lastTurn ? 'boundary' : last
+    const gap = mobileNativeChatGap(previous, edges.top, opensTurn(index))
     if (gap > 0) {
       above.set(index, gap)
     }
     bottoms.set(index, edges.bottom)
     last = edges.bottom
+    lastDrawn = index
+    lastTurn = shape.turnKey
+    replyEnded = false
   }
   return { above, turnLine, bottoms }
 }

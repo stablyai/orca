@@ -191,9 +191,17 @@ export class HookTranscriptPolls {
   ): void {
     const { source, body, original } = poll
     const logOffset = source === 'muse' ? museLogOffset(this.state, paneKey) : undefined
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
     const normalized = codexReads
       ? pollCodexTranscriptStatus(this.state, original, body, this.host.env(), codexReads)
-      : normalizeHookPayload(this.state, source, body, this.host.env())
+      : normalizeHookPayload(
+          this.state,
+          source,
+          body,
+          this.host.env(),
+          agentTypeOverride ? { agentTypeOverride } : undefined
+        )
     if (!normalized) {
       return
     }

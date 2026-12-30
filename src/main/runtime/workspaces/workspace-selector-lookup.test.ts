@@ -40,7 +40,11 @@ function repo(path: string, extra: Partial<Repo> = {}): Repo {
   return { id: path, path, displayName: path, badgeColor: '', addedAt: 0, ...extra }
 }
 
-function worktreeRow(path: string, hostId?: ExecutionHostId): ResolvedWorktree {
+function worktreeRow(
+  path: string,
+  hostId?: ExecutionHostId,
+  extra: Partial<ResolvedWorktree> = {}
+): ResolvedWorktree {
   return {
     id: `repo::${path}`,
     repoId: 'repo',
@@ -65,7 +69,8 @@ function worktreeRow(path: string, hostId?: ExecutionHostId): ResolvedWorktree {
     childWorktreeIds: [],
     lineage: null,
     git: { path, head: '', branch: 'main', isBare: false, isMainWorktree: true },
-    ...(hostId ? { hostId } : {})
+    ...(hostId ? { hostId } : {}),
+    ...extra
   }
 }
 
@@ -167,5 +172,31 @@ describe('a path selector naming a symlink alias', () => {
       lookup.resolveWorkspace(`path:${alias}`, { matchFolders: true })
     ).resolves.toMatchObject({ kind: 'folder', folder: { folderPath: alias } })
     await expect(lookup.resolveGitWorktree(`path:${alias}`)).rejects.toThrow('selector_not_found')
+  })
+})
+
+describe('path selectors for git-anchored Task Folder roots', () => {
+  it('refuses as ambiguous when a Task Folder root collides with another worktree checkout path', async () => {
+    const taskRoot = join(directory, 'shared-root')
+    const anchorCheckout = join(taskRoot, 'web')
+    const mainRepo = repo(taskRoot, { id: 'repo-main' })
+    const webRepo = repo(join(directory, 'web-origin'), { id: 'repo-web' })
+    const mainWorktree = worktreeRow(taskRoot, 'local', {
+      id: `repo-main::${taskRoot}`,
+      repoId: 'repo-main'
+    })
+    const taskFolderWorktree = worktreeRow(anchorCheckout, 'local', {
+      id: `repo-web::${anchorCheckout}`,
+      repoId: 'repo-web',
+      taskFolderRoot: taskRoot
+    })
+    const lookup = lookupFor({
+      repos: [mainRepo, webRepo],
+      worktrees: [mainWorktree, taskFolderWorktree]
+    })
+
+    await expect(lookup.resolveGitWorktree(`path:${taskRoot}`)).rejects.toThrow(
+      'selector_ambiguous'
+    )
   })
 })

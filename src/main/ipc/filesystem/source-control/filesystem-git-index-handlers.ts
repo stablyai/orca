@@ -12,7 +12,10 @@ import {
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
 import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
-import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import {
+  keepDiscardDirectoryMarker,
+  type BulkDiscardReply
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
@@ -107,7 +110,10 @@ export function registerFilesystemGitIndexHandlers(
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
+      const filePath = keepDiscardDirectoryMarker(
+        args.filePath,
+        validateGitRelativeFilePath(worktreePath, args.filePath)
+      )
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
@@ -137,7 +143,9 @@ export function registerFilesystemGitIndexHandlers(
       )
       const { stagedPaths } = args
       const requestedPaths = stagedPaths ?? args.filePaths
-      const validatedPaths = requestedPaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
+      const validatedPaths = requestedPaths.map((p) =>
+        keepDiscardDirectoryMarker(p, validateGitRelativeFilePath(worktreePath, p))
+      )
       if (stagedPaths) {
         const { keptWorktreePaths } = await discardStagedChanges(worktreePath, validatedPaths, {
           ...gitOptions,

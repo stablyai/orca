@@ -33,6 +33,7 @@ Fixtures are dev-only. They load through `import.meta.glob` in the fixture explo
 
 ```bash
 pnpm fixtures:shot bots/items/list/BotItemsList:waiting   # one fixture
+pnpm fixtures:shot --once bots/items/list/BotItemsList:waiting --theme both   # one batch
 pnpm fixtures:shot bots/items/list/BotItemsList --theme both   # every fixture in a file, both themes
 pnpm fixtures:shot 'ui/*' --scale 2   # glob, at 2x
 pnpm fixtures:shot --list
@@ -41,7 +42,9 @@ pnpm fixtures:shot --stop
 
 PNGs go to `.cache/fixtures/` (override with `--out`), and the command prints their paths. Read them with your image viewer tool. Render errors and page console errors are printed for each fixture, and any failure makes the command exit non-zero.
 
-The first call starts a detached server: Vite (`config/vite.fixtures.config.ts`, which extends `config/vite.web.config.ts`) plus one headless Chromium. The first call takes 10–20 seconds. After that, each shot takes about 100 ms. The first shot after a source edit takes 1–2 seconds because the page reloads. The server restarts itself when the fixture scripts change and exits after 5 idle minutes. It holds about 1 GB with its browser, so run `--stop` when you are done. `--list` reads the source files and starts nothing.
+Use `--once` for a single batch. Pass several ids or globs together to share startup. If a compatible fixture server is running, the command uses it and leaves it running. Otherwise it starts a foreground browser and a bundled Vite server without file watching, then closes both before returning. Other callers in that checkout wait for the batch to finish. Cancel the foreground command to interrupt its batch. `--stop` applies to the shared server.
+
+For repeated captures while editing, the default command keeps Vite (`config/vite.fixtures.config.ts`, which extends `config/vite.web.config.ts`) and a headless Chromium running between calls. The first call takes 10–20 seconds. After that, each shot takes about 100 ms. The first shot after a source edit takes 1–2 seconds because the page reloads. The server restarts itself when the fixture scripts change and exits after 5 idle minutes. It holds about 1 GB with its browser, so run `--stop` when you are done. `--list` reads the source files and starts nothing.
 
 Chromium resolution order: `ORCA_FIXTURES_BROWSER` (an executable path), then the Playwright-managed `chromium-headless-shell`, then an installed Chrome or Edge. Every option runs headless, so screenshots never open a window or take focus.
 

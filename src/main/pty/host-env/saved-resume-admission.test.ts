@@ -46,11 +46,15 @@ function restore(
     false
   )
   const runtime = {
-    openAgentSessionRecordStore: async () => ({
-      listConversations: () => listAgentSessionConversations(state),
-      getVisibleSessionTabIndex: () => agentSessionVisibleTabIndex(state)
-    }),
-    parts: { chats: { mayRunInAnotherTerminal: async () => false } }
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          listConversations: () => listAgentSessionConversations(state),
+          getVisibleSessionTabIndex: () => agentSessionVisibleTabIndex(state)
+        })
+      },
+      chats: { mayRunInAnotherTerminal: async () => false }
+    }
   }
   return {
     runtime,

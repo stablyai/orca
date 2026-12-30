@@ -30,16 +30,16 @@ export const createConversationCommentActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
       const requestContext = getGitHubWorkItemRequestContext(
         get(),
         getGitHubSourceTarget(get(), repo, options?.sourceContext),
@@ -49,7 +49,7 @@ export const createConversationCommentActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRememberedRuntimeWrite<GitHubCommentResult>(
+          ? await callRememberedRuntimeWrite(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addIssueComment',
               {

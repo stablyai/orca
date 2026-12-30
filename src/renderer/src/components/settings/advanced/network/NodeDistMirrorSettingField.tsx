@@ -2,6 +2,7 @@ import type React from 'react'
 import { useState } from 'react'
 import { normalizeNodeDistMirrorUrl } from '../../../../../../shared/node-runtime/node-dist-mirror'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -41,11 +42,9 @@ export function NodeDistMirrorSettingField({
     }
   }
 
-  useSaveBeforeWindowClose(current.text, async () => {
-    if (current.text !== source) {
-      await commit()
-    }
-  })
+  const save = current.text === source ? null : commit
+  useSaveOnClose(save)
+  useSaveBeforeWindowClose(current.text, async () => save?.())
 
   return (
     <div className="space-y-2">

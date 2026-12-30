@@ -30,11 +30,19 @@ let directory = ''
 let db: OrchestrationDb
 let store: BotItemsStore
 const sources = {
-  getOrchestrationDb: () => db,
-  getExistingOrchestrationDb: () => db,
-  listAutomationRuns: () => [],
-  showAutomation: () => {
-    throw new Error('none')
+  parts: {
+    orchestration: {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db
+    },
+    commands: {
+      automations: {
+        listRuns: () => [],
+        show: () => {
+          throw new Error('none')
+        }
+      }
+    }
   }
 }
 
@@ -132,7 +140,9 @@ it("reads an item from before teammates as the owner's: listed for him, still re
     // A teammate's chat doesn't list it by default, yet lists it with --everyone and names it freely.
     expect(list(theirs)).toEqual([])
     expect(list(theirs, true)).toEqual(['u1'])
-    expect((await resolveItem(remote, '7')).uid).toBe('u1')
+    for (const ref of ['7', '#7', 'item:7', 'u1']) {
+      expect((await resolveItem(remote, ref)).uid).toBe('u1')
+    }
   } finally {
     upgraded.dispose()
   }

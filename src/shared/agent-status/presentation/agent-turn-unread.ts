@@ -2,18 +2,26 @@ import type { ActivityMarks } from '../activity-marks/activity-mark-patch'
 
 export type AgentAttentionTurn = {
   stateStartedAt: number
+  attentionTurnAt?: number
   state?: string
   sessionBoundary?: boolean
   restoredUnconfirmed?: boolean
-  stateHistory?: readonly { startedAt: number }[]
+  stateHistory?: readonly { startedAt: number; attentionTurnAt?: number }[]
 }
 
-/** A session-boundary idle restates the turn it displaced, so it keeps that turn's identity instead of its arrival time. */
+/** A session-boundary idle restates the turn it displaced, and a quiet answer the reply it still shows, so each keeps that turn's identity instead of its own time. */
 export function agentAttentionTurnAt(entry: AgentAttentionTurn): number {
-  if (entry.state !== 'done' || entry.sessionBoundary !== true) {
+  if (entry.state !== 'done') {
     return entry.stateStartedAt
   }
-  return entry.stateHistory?.at(-1)?.startedAt ?? 0
+  if (entry.attentionTurnAt !== undefined) {
+    return Math.min(entry.attentionTurnAt, entry.stateStartedAt)
+  }
+  if (entry.sessionBoundary !== true) {
+    return entry.stateStartedAt
+  }
+  const displaced = entry.stateHistory?.at(-1)
+  return displaced?.attentionTurnAt ?? displaced?.startedAt ?? 0
 }
 
 /** Whether a pane's settled turn has been explicitly cleared by the host's Clear cutoff. */

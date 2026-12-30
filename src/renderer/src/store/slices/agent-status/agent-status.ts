@@ -70,6 +70,7 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
     sleepingAgentSessionsByPaneKey: {},
     agentLaunchConfigByPaneKey: {},
     recentlyClosedAgentStatusTabIds: {},
-    recentlyRetiredAgentStatusPaneKeys: {}
+    recentlyRetiredAgentStatusPaneKeys: {},
+    dismissedThreadByPaneKey: {}
   }
 }

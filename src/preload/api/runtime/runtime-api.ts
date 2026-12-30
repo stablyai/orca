@@ -176,6 +176,8 @@ export type RuntimeApi = {
       timeoutMs?: number
       /** Reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
       responseTimeoutMs?: number
+      /** A chat picture: it waits in places of its own. */
+      chatImage?: boolean
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
       /** A poll: no use of an idle WSL host, and never wakes one Orca stopped idle. */

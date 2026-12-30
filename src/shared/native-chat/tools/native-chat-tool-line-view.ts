@@ -38,7 +38,7 @@ export function nativeChatToolLineView(
   const body = call ? result : block.type === 'tool-result' ? block : undefined
   // A call the reader stopped was cut short, not failed.
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : null
-  const failed = lifecycle === 'failed' || (lifecycle !== 'interrupted' && result?.isError === true)
+  const failed = lifecycle === 'failed' || (lifecycle !== 'interrupted' && body?.isError === true)
   const results = call ? toolWebSearchResults(call.webSearchResults) : NO_SEARCH_RESULTS
   // An edit that has not landed has no output yet, but the change it proposes is worth opening.
   const hasDetail =

@@ -1,7 +1,7 @@
 // Drives a sign-in the host runs (`orca auth login`, `orca google connect`): waits for its prompt, shows
 // it, waits for the end, and on Ctrl+C stops it on the host and says whether it had already finished.
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { AuthInterruptSource } from './auth-interrupts'
@@ -23,7 +23,7 @@ export async function assertHostCapability(
   capability: string,
   message: string
 ): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(capability)) {
     throw new RuntimeClientError('incompatible_runtime', message)
   }
@@ -31,9 +31,13 @@ export async function assertHostCapability(
 
 class Interrupted extends Error {}
 
-type DriveHostSignIn<T extends HostSignInFlow> = {
+type SignInDomain = 'bots.tools' | 'google' | 'orcaAccount'
+type SignInAnswer<Domain extends SignInDomain> =
+  RpcResultByMethod[`${Domain}.signIn.${'cancel' | 'wait'}`]
+
+type DriveHostSignIn<T extends HostSignInFlow, Domain extends SignInDomain> = {
   flow: T
-  methods: { wait: string; cancel: string }
+  methods: { wait: `${Domain}.signIn.wait`; cancel: `${Domain}.signIn.cancel` }
   interrupts: AuthInterruptSource
   /** False: a prompt this command can't show; the flow is returned as it is, not cancelled. */
   accepts?: (waiting: T) => boolean
@@ -43,17 +47,17 @@ type DriveHostSignIn<T extends HostSignInFlow> = {
   interrupted: { finished: string; unconfirmed: string }
 }
 
-export function driveHostSignIn<T extends HostSignInFlow>(
+export function driveHostSignIn<Domain extends 'google' | 'orcaAccount'>(
   ctx: HandlerContext,
-  args: DriveHostSignIn<T>
-): Promise<T> {
-  return driveHostSignInAs<T, T>(ctx, { ...args, read: (answer) => answer })
+  args: DriveHostSignIn<SignInAnswer<Domain>, Domain>
+): Promise<SignInAnswer<Domain>> {
+  return driveHostSignInAs<SignInAnswer<Domain>, Domain>(ctx, { ...args, read: (answer) => answer })
 }
 
 /** The same, for a sign-in whose methods answer in their own shape: `read` makes each a flow. */
-export async function driveHostSignInAs<T extends HostSignInFlow, A>(
+export async function driveHostSignInAs<T extends HostSignInFlow, Domain extends SignInDomain>(
   ctx: HandlerContext,
-  args: DriveHostSignIn<T> & { read: (answer: A) => T }
+  args: DriveHostSignIn<T, Domain> & { read: (answer: SignInAnswer<Domain>) => T }
 ): Promise<T> {
   const { flow, methods, read } = args
   const waitFor = async (from: T, done: (status: T) => boolean): Promise<T> => {
@@ -61,7 +65,7 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     while (!done(status)) {
       status = read(
         (
-          await ctx.client.call<A>(
+          await ctx.client.call<SignInAnswer<Domain>>(
             methods.wait,
             { flowId: flow.flowId, afterRevision: status.revision },
             { timeoutMs: 60_000 }
@@ -105,22 +109,22 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     stopListening()
     if (!finished) {
       // A sign-in left waiting would hold this host's one pending slot until it times out.
-      await ctx.client.call(methods.cancel, { flowId: flow.flowId }).catch(() => undefined)
+      await ctx.client.call<unknown>(methods.cancel, { flowId: flow.flowId }).catch(() => undefined)
     }
   }
 }
 
 /** Stops the host's sign-in and says plainly whether it had already finished. */
-async function cancelAfterInterrupt<A>(
+async function cancelAfterInterrupt<Domain extends SignInDomain>(
   ctx: HandlerContext,
-  method: string,
+  method: `${Domain}.signIn.cancel`,
   flowId: string,
   copy: { finished: string; unconfirmed: string },
-  read: (answer: A) => HostSignInFlow
+  read: (answer: SignInAnswer<Domain>) => HostSignInFlow
 ): Promise<RuntimeClientError> {
   process.stderr.write('\nStopping the sign-in on the host…\n')
   const outcome = await ctx.client
-    .call<A>(method, { flowId }, { timeoutMs: CANCEL_TIMEOUT_MS })
+    .call<SignInAnswer<Domain>>(method, { flowId }, { timeoutMs: CANCEL_TIMEOUT_MS })
     .then((response) => read(response.result).phase)
     .catch(() => null)
   if (outcome === 'signedIn') {

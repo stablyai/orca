@@ -5,9 +5,10 @@ import {
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { withoutSleepingSessionsOfTab } from './sleeping-session-tab-retirement'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
-import { getRecentlyClosedTabPosition } from '../../slices/tabs/recently-closed-tab-position'
-import { pushClosedTerminalTabSnapshot } from '../tabs/recently-closed-terminal-tabs'
-import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tabs'
+import {
+  closedTerminalTabSnapshot,
+  recordClosedTerminalTabPatch
+} from '../tabs/recently-closed-terminal-tabs'
 // Use store-free registry to avoid reentering slice creation through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { buildTerminalTabRetirementPlan } from './terminal-tab-retirement'
@@ -126,22 +127,12 @@ export function createTerminalTabCloseActions(
                 }
               : s.closedTerminalTabTombstonesByTabId
           // Why: only explicit user closes feed the Cmd+Shift+T reopen stack; cleanup/PTY-exit closes must not pollute undo history.
-          const closedPosition =
-            closedWorktreeId && closedTab
-              ? getRecentlyClosedTabPosition(s, closedWorktreeId, closedTab.id)
-              : undefined
           const capturedSnapshot =
             closeReason === 'user' &&
             opts?.captureRecentlyClosed !== false &&
             closedTab &&
             closedWorktreeId
-              ? {
-                  ...(closedTab.startupCwd ? { startupCwd: closedTab.startupCwd } : {}),
-                  ...(closedTab.shellOverride ? { shellOverride: closedTab.shellOverride } : {}),
-                  ...(closedTab.customTitle ? { customTitle: closedTab.customTitle } : {}),
-                  ...(closedTab.color ? { color: closedTab.color } : {}),
-                  ...(closedPosition ? { position: closedPosition } : {})
-                }
+              ? closedTerminalTabSnapshot(s, closedWorktreeId, closedTab)
               : null
           const nextExpanded = omitByTabId(s.expandedPaneByTabId)
           const nextCanExpand = omitByTabId(s.canExpandPaneByTabId)
@@ -253,18 +244,7 @@ export function createTerminalTabCloseActions(
             codexRestartNoticeByPtyId: omitRecordKeys(s.codexRestartNoticeByPtyId, closingPtyIds),
             pendingPaneAccountRestarts: omitRecordKeys(s.pendingPaneAccountRestarts, closingPtyIds),
             ...(capturedSnapshot && closedWorktreeId
-              ? {
-                  recentlyClosedTerminalTabsByWorktree: pushClosedTerminalTabSnapshot(
-                    s.recentlyClosedTerminalTabsByWorktree,
-                    closedWorktreeId,
-                    capturedSnapshot
-                  ),
-                  recentlyClosedTabKindsByWorktree: pushRecentlyClosedTabKind(
-                    s.recentlyClosedTabKindsByWorktree,
-                    closedWorktreeId,
-                    'terminal'
-                  )
-                }
+              ? recordClosedTerminalTabPatch(s, closedWorktreeId, capturedSnapshot)
               : {})
           }
         })
