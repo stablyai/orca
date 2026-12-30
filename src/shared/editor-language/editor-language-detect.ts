@@ -25,6 +25,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.code-workspace': 'json',
   '.geojson': 'json',
   '.webmanifest': 'json',
+  '.tfstate': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
@@ -89,6 +90,11 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cc': 'cpp',
   '.cxx': 'cpp',
   '.hpp': 'cpp',
+  '.inl': 'cpp',
+  '.ipp': 'cpp',
+  '.tpp': 'cpp',
+  // Arduino sketches are C++.
+  '.ino': 'cpp',
   '.cu': 'cuda-cpp',
   '.cuh': 'cuda-cpp',
   '.cs': 'csharp',
@@ -192,6 +198,7 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Pipfile: 'ini',
   'Pipfile.lock': 'json',
   'composer.lock': 'json',
+  'deno.lock': 'json',
   'flake.lock': 'json',
   '.gitignore': 'ini',
   '.gitattributes': 'ini',
