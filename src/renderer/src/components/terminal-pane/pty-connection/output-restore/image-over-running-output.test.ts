@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/xterm'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
+import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import { openEscapeOf } from '#shared/terminal/output/unread-terminal-output'
 import { createDiscardedPixelSizeQueryResponder } from '../../emulation/terminal-capability-replies'
 import { TerminalIdleCursorReset } from '../../emulation/terminal-idle-cursor-reset'
@@ -10,6 +11,7 @@ import { RendererOrderedSequence } from '../output/renderer-ordered-sequence'
 import { bindHiddenStartupRendererQueryWrite } from '../output/hidden-startup-renderer-query-write'
 import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
 import { createRemotePane } from './hidden-output-restore-pane-fixture'
+import { PaneUnwrittenOutput } from './pane-unwritten-output'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -106,6 +108,9 @@ async function play(output: string, steps: string) {
       const data = `\x18\x1b^\x1b\\${kept.join('')}`
       processor.processData(data, callbacks, {}, { rawLength: data.length, coveredOutput: 'text' })
       from = seq
+    } else if (action === 'dropped') {
+      // The local host drops output, and sends the queries in it.
+      processor.processData('\x1b[>c', callbacks, {}, { droppedOutput: true, rawLength: 4 })
     } else if (action === 'query') {
       processor.processData('\x1b[c', callbacks, {}, {})
     } else if (action === 'image' || action === 'oldimage') {
@@ -220,6 +225,18 @@ it.each([
     ['one']
   ],
   [
+    'writes no clipboard that a query of dropped output cuts',
+    'o|ne\x1b]52;c;aGk=|aGk=\x07two|',
+    'print 1, print 2, dropped, wait, answer 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'goes on inside a color when the output behind the image came first',
+    'o|ne\x1b[3|1mtwo',
+    'print 1, ask, lose 2, print 3, answer 2',
+    ['onetwo']
+  ],
+  [
     'writes the clipboard once when one image ends inside the write and the next behind it',
     'o|ne\x1b]52;c;|aGk=\x07|two',
     'print 1, image 1, print 2, image 2, wait, ask, print 3, answer 3, wait, print 4',
@@ -305,4 +322,15 @@ it.each([
   ]
 ])('%s', async (_what, output, steps, expected) => {
   expect(await play(output, steps)).toEqual(expected)
+})
+
+it('leaves an unfinished clipboard write whose end was lost', () => {
+  const output = new PaneUnwrittenOutput()
+  const data = '\x1b]52;c;aGk='
+  output.noteArrival('pty', 1, data, { seq: 11 })
+  output.continueWith(data, { data, seq: 11 })
+  output.noteArrival('pty', 1, 'text', { seq: 24 })
+  output.settle(24)
+
+  expect(output.leaveEscape()).toBe(LEAVE_SEQUENCE)
 })

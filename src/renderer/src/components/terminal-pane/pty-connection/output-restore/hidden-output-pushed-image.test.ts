@@ -270,7 +270,8 @@ it('does not write into the escape of an image when the output that ends it was 
   const { session, writes } = createRemotePane(async () => null)
   const ptyId = session.transport.getPtyId()
   session.replayDataCallback('one', { snapshotSeq: 100, pendingEscapeTailAnsi: '\x1b]0;ti' })
-  for (let block = 1; block <= 1100; block += 1) {
+  session.dataCallback('tle\x07,', { seq: 105, rawLength: 5 })
+  for (let block = 2; block <= 1100; block += 1) {
     session.dataCallback('text,', { seq: 100 + block * 5, rawLength: 5 })
   }
   session.transport.getPtyId = () => null

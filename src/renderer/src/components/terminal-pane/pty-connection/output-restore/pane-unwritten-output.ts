@@ -132,6 +132,10 @@ export class PaneUnwrittenOutput {
     }
     const image = this.nextImageEnd
     if (startSeq !== this.arrivedSeq) {
+      if (this.writtenSeq === this.arrivedSeq) {
+        // The log forgets the escape that the terminal is in once it starts anew.
+        this.noteUnwritten(startSeq)
+      }
       const { standInEscape } = this
       const isStandIn = meta.escapeBefore === advanceWholeEscapeTail('', standInEscape)
       const escape = isStandIn ? standInEscape : (meta.escapeBefore ?? '')
@@ -153,6 +157,7 @@ export class PaneUnwrittenOutput {
 
   /** The terminal got the output up to `seq`, or never will. */
   settle(seq: number | undefined): void {
+    this.noteUnwritten(seq ?? 0)
     this.output.settle(this.reader, Math.min(seq ?? 0, this.arrivedSeq))
     this.takeQueries(this.reader.settledSeq)
   }
@@ -252,6 +257,13 @@ export class PaneUnwrittenOutput {
     this.terminalEscape = ''
   }
 
+  /** What text that the program did not send needs before it, or it would end an unfinished string. */
+  leaveEscape(): string {
+    const escape = this.terminalEscape ?? this.escapeAt(Math.min(this.writtenSeq, this.arrivedSeq))
+    this.noteLeftEscape()
+    return escape && LEAVE_SEQUENCE
+  }
+
   /** What `data` needs before it in the terminal, which gets it now. */
   continueWith(
     data: string,
@@ -269,10 +281,7 @@ export class PaneUnwrittenOutput {
       this.settle(seq)
       return ''
     }
-    if (this.terminalEscape === null && startSeq > this.writtenSeq) {
-      // The pane dropped what is between the two.
-      this.terminalEscape = this.escapeAt(this.writtenSeq) && UNKNOWN_ESCAPE
-    }
+    this.noteUnwritten(startSeq)
     this.writtenSeq = seq
     const { terminalEscape } = this
     let escape = ''
@@ -288,6 +297,13 @@ export class PaneUnwrittenOutput {
     }
     this.settle(seq)
     return escape === (terminalEscape ?? '') ? '' : (terminalEscape && LEAVE_SEQUENCE) + escape
+  }
+
+  /** The pane dropped what is between what it wrote last and `seq`. */
+  private noteUnwritten(seq: number): void {
+    if (this.terminalEscape === null && seq > this.writtenSeq) {
+      this.terminalEscape = this.escapeAt(this.writtenSeq) && UNKNOWN_ESCAPE
+    }
   }
 
   private escapeAt(seq: number): string {

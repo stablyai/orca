@@ -229,12 +229,9 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
 
   session.admitStreamBytes = (data, delivered, options) => {
     const ptyId = session.transport.getPtyId()
-    const { seq, rawLength = delivered.data.length } = delivered
-    const queries =
-      seq === undefined ? null : session.unwrittenOutput.takeQueries(seq, seq - rawLength)
-    const escape = session.unwrittenOutput.continueWith(data, delivered)
+    const { unwrittenOutput } = session
     if (!ptyId) {
-      return escape + data
+      return unwrittenOutput.continueWith(data, delivered) + data
     }
     // Remote-runtime seq counts frames, not chars, so it cannot locate a delivery in the stream.
     const delivery = streamDeliveryOf(data, delivered, {
@@ -242,10 +239,15 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     })
     const admitted = session.streamPosition.admit(ptyId, data, delivery)
     if (admitted !== null) {
-      return escape + admitted
+      return unwrittenOutput.continueWith(data, delivered) + admitted
     }
     // A skipped delivery still answers its queries.
-    answerQueries(session, queries ?? [data])
+    const { seq, rawLength = delivered.data.length } = delivered
+    answerQueries(
+      session,
+      seq === undefined ? [data] : unwrittenOutput.takeQueries(seq, seq - rawLength)
+    )
+    unwrittenOutput.settle(seq)
     // Skipped bytes are lost until a snapshot repaints them. Drains own that for their restore; live
     // skips ask for one, deferring to the post-flood repaint during a flood (a restore per skip is the fetch loop).
     if (options?.repairsOwnSkips !== true) {
@@ -259,12 +261,13 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
   }
 
   // Orca-composed bytes (the drop sentinel's salvaged queries and mode releases) are not stream
-  // bytes: they write as-is and leave xterm's parser somewhere the stream never was.
+  // bytes: they leave xterm's parser somewhere the stream never was.
   session.admitRecoveryBytes = (data) => {
-    if (data) {
-      session.streamPosition.invalidate()
+    if (!data) {
+      return data
     }
-    return data
+    session.streamPosition.invalidate()
+    return session.unwrittenOutput.leaveEscape() + data
   }
 
   session.queueAgentIdleTerminalModeReset = (): void => {

@@ -16,7 +16,10 @@ import {
 } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
-import type { HiddenStartupRendererQueryWrite } from './hidden-startup-renderer-query-write'
+import {
+  writeQueriesToXterm,
+  type HiddenStartupRendererQueryWrite
+} from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
 import { answerQueriesOf, holdAnswered } from '../output-restore/answered-queries'
@@ -381,9 +384,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       )
     }
     if (pendingForegroundQuery?.statelessQueryData) {
-      session.writePtyOutputToXterm(pendingForegroundQuery.statelessQueryData, true, {
-        hiddenStartupRendererQuery: true
-      })
+      writeQueriesToXterm(session, pendingForegroundQuery.statelessQueryData, true)
     }
     const restoreAppliesToCurrentPty =
       session.hiddenRestore.ptyId !== null &&
@@ -430,9 +431,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     } else {
       // Why: hidden panes normally get no bytes (main drops post-ingestion); stragglers ride the bounded background queue, overflow latches restore.
       if (pendingForegroundQuery?.statefulQueryData) {
-        session.writePtyOutputToXterm(pendingForegroundQuery.statefulQueryData, true, {
-          hiddenStartupRendererQuery: true
-        })
+        writeQueriesToXterm(session, pendingForegroundQuery.statefulQueryData, true)
       }
       session.writePtyOutputToXterm(
         admitLiveStreamBytes(orderedRendererData, rendererData, streamChunk) ?? '',

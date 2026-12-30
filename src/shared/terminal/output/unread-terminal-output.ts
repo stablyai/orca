@@ -101,6 +101,9 @@ export class UnreadTerminalOutput {
     }
     if (openEscape) {
       this.endSeq = Math.max(this.endSeq, seq)
+      if (blocks[index]?.startSeq === seq) {
+        blocks[index]!.followsGap = false
+      }
       blocks.splice(index, 0, escapeBlock(openEscape, seq))
       this.chars += openEscape.length + BLOCK_CHARS
     }

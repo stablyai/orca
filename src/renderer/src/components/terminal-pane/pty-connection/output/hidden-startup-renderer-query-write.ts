@@ -43,6 +43,16 @@ export function collectDiscardedBacklogQueries(
   return queries
 }
 
+export function writeQueriesToXterm(
+  session: Pick<ConnectPanePtySession, 'unwrittenOutput' | 'writePtyOutputToXterm'>,
+  queries: string,
+  foreground: boolean
+): void {
+  session.writePtyOutputToXterm(session.unwrittenOutput.leaveEscape() + queries, foreground, {
+    hiddenStartupRendererQuery: true
+  })
+}
+
 export type HiddenStartupRendererQueryWrite = {
   hiddenStartupRendererQueryPending: string
   takeHiddenStartupRendererQueryPendingForForeground: (data: string) => {
@@ -197,7 +207,7 @@ export function bindHiddenStartupRendererQueryWrite(
     }
     if (unansweredQueryData) {
       // Best-effort for rarer queries (DECRQM, DA2, XTVERSION): replay into xterm so its handlers answer when no replay is active.
-      session.writePtyOutputToXterm(unansweredQueryData, true, { hiddenStartupRendererQuery: true })
+      writeQueriesToXterm(session, unansweredQueryData, true)
     }
     return extracted.pending
   }
@@ -228,6 +238,7 @@ type HiddenRendererQueryAdmissionSession = PaneSessionBase &
     | 'shouldAnswerPaneOscColorQueries'
     | 'sendDesktopQueryReplyImmediate'
     | 'writePtyOutputToXterm'
+    | 'unwrittenOutput'
   >
 
 export function bindHiddenRendererQueryAdmission(
@@ -262,9 +273,7 @@ export function bindHiddenRendererQueryAdmission(
       )
     }
     if (extracted.statelessQueryData) {
-      session.writePtyOutputToXterm(extracted.statelessQueryData, false, {
-        hiddenStartupRendererQuery: true
-      })
+      writeQueriesToXterm(session, extracted.statelessQueryData, false)
     }
     // Stateful hidden queries need ordered terminal state; if the hidden xterm is dirty, skip rather than send stale CPR/DECRQM.
   }
