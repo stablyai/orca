@@ -15,7 +15,6 @@ import { resolveDirectImportDefinitions } from './direct-import-definition-resol
 import {
   isImportedDirectory,
   isNamedByVersionFolder,
-  matchesGoPackageQualifier,
   type GoPackageQualifier
 } from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
@@ -32,7 +31,12 @@ import {
 } from './language-grammar-registry'
 import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
-import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
+import {
+  canDeclareInGoPackage,
+  directoryOf,
+  narrowGoPackageDefinitions,
+  resolvePackageSiblingDefinitions
+} from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
 import {
   lookupSameFileDefinitions,
@@ -67,7 +71,7 @@ export type SymbolDefinitionTarget = {
 export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>
+  pathsExist: (filePaths: string[], options?: { codedAbsenceOnly?: boolean }) => Promise<boolean[]>
   listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (
     grammarId: TreeSitterGrammarId,
@@ -145,9 +149,6 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
-  const findSites = host.findDefinitions ?? findDefinitionsInText
-  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
-    withLineContent(await findSites(grammarId, content, symbolName), content)
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -252,6 +253,9 @@ export async function resolveSymbolDefinitions(
     host,
     cacheScopeKey
   )
+  const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
+    withLineContent(await findSites(grammarId, content, symbolName), content)
   sameFile = await openModuleMember(
     sameFile,
     request,
@@ -447,6 +451,11 @@ export async function resolveSymbolDefinitions(
     }
   }
 
+  if (goPackage && results.length > 1 && !request.signal?.aborted) {
+    results = await narrowGoPackageDefinitions(request, host, goPackage.importPath, results).catch(
+      () => results
+    )
+  }
   if (request.signal?.aborted) {
     return []
   }
@@ -510,6 +519,9 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
+const findGoPackageNames: typeof findDefinitionsInText = async (...args) =>
+  (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
 async function confirmGoPackage(
   qualifier: GoPackageQualifier | null,
@@ -526,33 +538,9 @@ async function confirmGoPackage(
     symbolName: qualifier.name,
     cacheScopeKey,
     host,
-    findDefs: async (...args) =>
-      (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+    findDefs: findGoPackageNames
   })
   return siblingDeclarations.length > 0 ? null : qualifier
-}
-
-/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
-function canDeclareInGoPackage(
-  qualifier: GoPackageQualifier | null,
-  request: ResolveDefinitionRequest,
-  relativePath: string,
-  content: string
-): boolean {
-  if (!qualifier) {
-    return true
-  }
-  const packageName = extractGoPackageName(content)
-  const directory = directoryOf(relativePath)
-  // An external test (`package store_test`) shares its directory with the package it imports.
-  const isOwnPackage =
-    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
-    packageName === extractGoPackageName(request.sourceText)
-  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
-}
-
-function directoryOf(relativePath: string): string {
-  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {
