@@ -257,7 +257,7 @@ export function getTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAut
     ) {
       const screen = window.screen
       const displayKey = (): string =>
-        `${screen.width}:${screen.height}:${screen.colorDepth}:${'isExtended' in screen && screen.isExtended}`
+        `${screen.width}:${screen.height}:${screen.colorDepth}:${String('isExtended' in screen && screen.isExtended)}`
       let lastDisplayKey = displayKey()
       screen.addEventListener('change', () => {
         const key = displayKey()
