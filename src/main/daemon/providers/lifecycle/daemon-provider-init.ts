@@ -297,7 +297,7 @@ export async function initDaemonPtyProvider(
       )
     }
   }
-  await reconcileSeededPinnedClaudePtys(routedAdapter)
+  await reconcileSeededPinnedClaudePtys(routedAdapter, runtimeDir)
 }
 
 // Adoption measurements must neither delay nor fail startup.
