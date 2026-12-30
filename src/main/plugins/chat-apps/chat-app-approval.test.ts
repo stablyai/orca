@@ -139,23 +139,40 @@ it('keeps a running plugin whatever is wrong with the list, also after a restart
   expect(await again.load()).toBe(1)
 })
 
-it.each([
-  ['with a reason', { reason: 'It sends messages to somebody else.' }],
-  ['in words this Orca cannot read', { because: 1 }]
-])('stops a version that Orca takes back %s', async (_name, withdrawn) => {
+it('stops a version that Orca takes back, for good', async () => {
   const { contentHash, consentFingerprint } = await installChat()
   const { load, service } = await startOrca(contentHash, consentFingerprint)
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await load()).toBe(1)
-  publish('2026-01-02T00:00:00Z', { contentHash, withdrawn })
+  publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
   expect(await load()).toBe(0)
-  // A later list that forgets to say so.
-  publish('2026-01-03T00:00:00Z', { contentHash })
-  expect(await load()).toBe(0)
+  // Later lists that forget to say so, or say it wrong.
+  for (const [day, withdrawn] of [undefined, false, null].entries()) {
+    publish(`2026-01-1${day}T00:00:00Z`, { contentHash, withdrawn })
+    expect(await load()).toBe(0)
+  }
   await service.dispose()
   const again = await startOrca(contentHash, consentFingerprint)
   expect(await again.load()).toBe(0)
 })
+
+// Stored as taken back, it would stay so on every computer that saw the mistake.
+it.each([[false], [null], ['yes'], [{}], [{ because: 1 }]])(
+  'keeps a healthy plugin running through an entry with withdrawn: %j',
+  async (withdrawn) => {
+    const { contentHash, consentFingerprint } = await installChat()
+    const { load, service } = await startOrca(contentHash, consentFingerprint)
+    publish('2026-01-01T00:00:00Z', { contentHash })
+    expect(await load()).toBe(1)
+    publish('2026-01-02T00:00:00Z', { contentHash, withdrawn })
+    expect(await load()).toBe(1)
+    await service.dispose()
+    const again = await startOrca(contentHash, consentFingerprint)
+    expect(await again.load()).toBe(1)
+    publish('2026-01-03T00:00:00Z', { contentHash })
+    expect(await again.load()).toBe(1)
+  }
+)
 
 it('installs a chat app plugin only once Orca has checked it, and any other as before', async () => {
   await startOrca('', '')

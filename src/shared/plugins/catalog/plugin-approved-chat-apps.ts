@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { pluginAdvisoryUrlSchema } from './plugin-kill-list'
 
 const entrySchema = lazyZodSchema(() =>
@@ -11,12 +12,13 @@ const entrySchema = lazyZodSchema(() =>
     contentHash: z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 hex digest'),
     withdrawn: z
       .object({
-        reason: z.string().min(1).max(1_024),
+        reason: z
+          .string()
+          .min(1)
+          .transform((text) => sliceAtCodeUnitLimit(text, 1_024)),
         advisoryUrl: pluginAdvisoryUrlSchema.optional().catch(undefined)
       })
       .optional()
-      // A withdrawal this Orca cannot read is still one.
-      .catch({ reason: 'Orca took back its approval of this version.' })
   })
 )
 
@@ -26,7 +28,8 @@ export const approvedChatAppsSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
     generatedAt: z.string().datetime({ offset: true }),
-    // Why per entry: one entry this Orca cannot read must not discard the others.
+    // An entry this Orca cannot read, such as with `withdrawn: false`, says nothing: what Orca knew
+    // before stays, and the others count.
     plugins: z
       .array(entrySchema.optional().catch(undefined))
       .transform((entries) => entries.filter((entry) => entry !== undefined))
