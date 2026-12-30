@@ -38,6 +38,7 @@ import type { CrewActivityPart } from '../orchestration/crew/crew-activity-part'
 import type { WorkspaceRemovalPart } from '../workspaces/removal/workspace-removal-part'
 import type { RuntimeProjectsPart } from '../repositories/runtime-projects-part'
 import type { RuntimeWorkspacesPart } from '../workspaces/runtime-workspaces-part'
+import type { ThreadsPart } from '../threads/threads-part'
 import type { WorkspaceOverviewPart } from '../workspaces/process-listing/workspace-overview-part'
 import type { HostMovesPart } from '../hosts/host-moves-part'
 import type { SidebarInputsPart } from '../sidebar-inputs/sidebar-inputs-part'
@@ -142,6 +143,8 @@ export type RuntimeParts = {
   readonly projects: RuntimeProjectsPart
   /** Workspace metadata, sleep, base branches and removal requests. */
   readonly workspaces: RuntimeWorkspacesPart
+  /** Which threads are done or closed. */
+  readonly threads: ThreadsPart
   /** The list of every workspace with what runs in it. No other part calls it. */
   readonly overview: WorkspaceOverviewPart
   /** Moves workspaces and their terminals to another host. */
