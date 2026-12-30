@@ -7,7 +7,7 @@ import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-row
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
 import {
   createMainRowExternalChangeReader,

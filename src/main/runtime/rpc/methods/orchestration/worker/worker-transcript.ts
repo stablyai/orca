@@ -37,7 +37,10 @@ export const ORCHESTRATION_WORKER_TRANSCRIPT_METHODS = [
     params: WorkerTranscriptParams,
     // Read only: opening a worker whose terminal is gone shows what it did, never restarts it.
     handler: (params, { runtime }): OrchestrationWorkerTranscriptResult => ({
-      transcript: readWorkerTranscript(runtime.getOrchestrationDb(), params.dispatch)
+      transcript: readWorkerTranscript(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        params.dispatch
+      )
     })
   })
 ]

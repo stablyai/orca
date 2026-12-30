@@ -5,8 +5,14 @@ import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-ter
 import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
+import {
+  MAX_RESTORE_TAIL_SEED_CHARS,
+  TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+} from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import { serializeWithAbsoluteCursor } from '../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { PROCESS_BOUNDARY_GROUND } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
+import { TERMINAL_VIEWPORT_MAX_COLS } from '#shared/terminal/viewport/terminal-viewport'
 import {
   getUtf8ByteLength,
   isUtf8ByteLengthWithinLimit
@@ -64,8 +70,14 @@ function omitClearedLeafState(
 
 type ScrollbackCandidate = {
   ansi: string
-  repaint?: { start: number; end: number; replacement: string }
+  repaints?: { start: number; end: number; replacement: string; bounded: string }[]
 }
+
+// Cold restore appends mode and tab resets before the CLI cuts the seed to its character limit.
+const MAX_SAVED_TAIL_CHARS =
+  MAX_RESTORE_TAIL_SEED_CHARS -
+  PROCESS_BOUNDARY_GROUND.length -
+  buildDefaultTabStopSequence(TERMINAL_VIEWPORT_MAX_COLS).length
 
 function fitsSessionScrollbackByteLimit(candidate: ScrollbackCandidate): boolean {
   return isUtf8ByteLengthWithinLimit(candidate.ansi, MAX_BUFFER_BYTES)
@@ -73,13 +85,30 @@ function fitsSessionScrollbackByteLimit(candidate: ScrollbackCandidate): boolean
 
 // Even a one-byte change can make the fit probes choose a shorter tail. Omit the repaint only after choosing the rows.
 function savedScrollback(
-  { ansi, repaint }: ScrollbackCandidate,
+  { ansi, repaints }: ScrollbackCandidate,
   terminal: ShutdownTerminal
 ): string {
-  // Keep the ASCII replacement within the span so neither UTF-8 storage nor the UTF-16 tail loses a row.
-  if (repaint && repaint.replacement.length <= repaint.end - repaint.start) {
-    const { start, end, replacement } = repaint
-    return [ansi.slice(0, start), replacement, ansi.slice(end)].join('')
+  if (repaints) {
+    const parts = []
+    let offset = 0
+    let growth = 0
+    for (const { start, end, replacement, bounded } of repaints) {
+      // Near the CLI limit keep the old margin budget even when the raw repaint was longer.
+      const extra = Math.max(0, replacement.length - (end - start))
+      const fits =
+        ansi.length + growth + extra <= MAX_SAVED_TAIL_CHARS &&
+        (extra === 0 || isUtf8ByteLengthWithinLimit(ansi, MAX_BUFFER_BYTES - growth - extra))
+      if (!fits && bounded.length > end - start) {
+        continue
+      }
+      growth += fits ? extra : 0
+      parts.push(ansi.slice(offset, start), fits ? replacement : bounded)
+      offset = end
+    }
+    if (offset > 0) {
+      parts.push(ansi.slice(offset))
+      return parts.join('')
+    }
   }
   // V8 can keep the entire string tree when cursor restore is empty and join has only one nonempty part.
   return terminal.buffer.active.cursorX >= terminal.cols ? ` ${ansi}`.slice(1) : ansi
@@ -104,15 +133,14 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
   const serializeTail = (rows: number): ScrollbackCandidate => {
     const candidate: ScrollbackCandidate = { ansi: '' }
+    const onWrap = (start: number, end: number, replacement: string, bounded: string): void => {
+      candidate.repaints ??= []
+      candidate.repaints.push({ start, end, replacement, bounded })
+    }
     candidate.ansi = serializeWithAbsoluteCursor(
       pane.serializeAddon,
       terminal,
-      {
-        scrollback: rows,
-        onNormalBufferWrap: (start, end, replacement) => {
-          candidate.repaint = { start, end, replacement }
-        }
-      },
+      { scrollback: rows, onNormalBufferWrap: onWrap, onAlternateBufferWrap: onWrap },
       null,
       SAVED_LAYOUT_CURSOR_OPTIONS
     )

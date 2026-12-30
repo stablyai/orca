@@ -22,7 +22,7 @@ export async function tellBotCardAnswer(
   if (sessionId) {
     // The host may have restarted since the card drew; an absent one would read every chat as no bot's.
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
-    if (botOfSession(runtime.bots, sessionId)?.id !== botId) {
+    if (botOfSession(runtime.parts.bots.records, sessionId)?.id !== botId) {
       throw new InvalidArgumentError("That chat isn't one of this bot's.")
     }
   }
@@ -52,7 +52,10 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
   name: 'bots.offer.answer',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false }
+  },
   params: BotOfferAnswerParams,
   handler: async ({ botId, sessionId, text, dismissedConnector }, context) => {
     ownerOnly(context, 'Only your owner answers offer cards, in Orca.')
@@ -64,7 +67,7 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
         throw new InvalidArgumentError('Missing chat session.')
       }
     }
-    context.runtime.bots.assertEnabled()
+    context.runtime.parts.bots.records.assertEnabled()
     // Keep the shared-bot check on the literal answer. Only the host supplies the extra words.
     const line =
       text === BOT_OFFER_DISMISS_ANSWER && dismissedConnector

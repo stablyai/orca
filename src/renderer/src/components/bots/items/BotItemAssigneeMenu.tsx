@@ -1,3 +1,4 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { createContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -140,6 +141,7 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
         t('bots.items.activity.anotherAgent', 'Another agent'))
   const editable =
     !disabled &&
+    botMemberReason(bot) === null &&
     isOpenBotItemStatus(item.status) &&
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
   const pick = (choice: Choice): void => {

@@ -11,7 +11,7 @@ import {
   holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -24,7 +24,11 @@ import {
 import type { FolderWorkspaceDeleteResult } from '#shared/rpc-contract/projects/project-rpc-results'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
+} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
   isArchiveHookRemovalError
@@ -245,8 +249,25 @@ async function deleteFolderWorkspaceOnOwner(
     ? await ensureHooksApproved(get, owner!.id, 'archive', ownerHostId)
     : { decision: 'skip' }
   const runHooks = supported && archiveApproval.decision === 'run'
+  const thread = options?.threadDelete
+  const proof =
+    thread && target.kind === 'environment'
+      ? await runtimeEnvironmentCapabilityProof(
+          target.environmentId,
+          FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+          undefined,
+          { wake: true }
+        )
+      : null
+  if (
+    thread &&
+    ((proof && (!proof.supported || (await thread.blocked()))) || !thread.stillValid())
+  ) {
+    return { deleted: false }
+  }
   const request = {
     folderWorkspaceId,
+    ...(thread ? { requireUniqueId: true as const } : {}),
     ...(supported
       ? {
           runHooks,
@@ -255,10 +276,29 @@ async function deleteFolderWorkspaceOnOwner(
       : {})
   }
   const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
+  const markDeleting = () =>
+    get().markWorktreesDeleting([
+      { id: folderWorkspaceKey(folderWorkspaceId), hostId: ownerHostId }
+    ])
+  if (thread && target.kind === 'local') {
+    markDeleting()
+  }
   const rawReply =
     target.kind === 'local'
       ? await window.api.folderWorkspaces.delete(request)
       : await callRuntimeRpc(target, 'folderWorkspace.delete', request, {
+          ...(proof && thread
+            ? {
+                expectedEnvironmentRuntimeId: proof.runtimeId,
+                expectedEnvironmentPairingRevision: proof.pairingRevision,
+                beforeSend: () => {
+                  if (!thread.stillValid()) {
+                    throw new Error('Thread deletion target changed')
+                  }
+                  markDeleting()
+                }
+              }
+            : {}),
           timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
         })
   const reply: FolderWorkspaceDeleteResult =

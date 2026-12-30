@@ -1,7 +1,8 @@
 import {
   detectTerminalComposerDraft,
   readTerminalComposerTypedText,
-  type TerminalComposerDraft
+  type TerminalComposerDraft,
+  type TerminalPaneColumns
 } from '../../../shared/terminal/input/terminal-composer-draft'
 import {
   detectHiddenCursorMiniMaxCodeDraft,
@@ -21,22 +22,38 @@ const PAINTS_NOTHING_RE = new RegExp(String.raw`^[\s\u2800]*$`)
 
 type TerminalProjectionEmulator = Pick<
   HeadlessEmulator,
-  'getBufferTailRows' | 'getVisibleRows' | 'getVisibleBufferRange' | 'getCursorLineContext'
+  | 'getBufferTailRows'
+  | 'getVisibleRows'
+  | 'getVisibleRowBesidePane'
+  | 'getVisibleBufferRange'
+  | 'getCursorLineContext'
 >
 
 function projectComposer(
   emulator: TerminalProjectionEmulator,
   options?: TerminalGridReadOptions
-): { region: TerminalComposerDraft | null; typed: string | undefined } {
+): {
+  region: TerminalComposerDraft | null
+  typed: string | undefined
+  pane: TerminalPaneColumns | undefined
+} {
   const context = emulator.getCursorLineContext(undefined, options)
   const region = detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   const miniMaxDraft = readMiniMaxCodeComposerDraft(context)
   if (miniMaxDraft !== null) {
-    return { region, typed: region ? miniMaxDraft || undefined : undefined }
+    return {
+      region,
+      typed: region ? miniMaxDraft || undefined : undefined,
+      pane: context?.paneColumns
+    }
   }
   const typed = readTerminalComposerTypedText(context)
-  return { region, typed: typed === '' ? typed : region ? (typed ?? region.text) : undefined }
+  return {
+    region,
+    typed: typed === '' ? typed : region ? (typed ?? region.text) : undefined,
+    pane: context?.paneColumns
+  }
 }
 
 export function projectTerminalRows(
@@ -77,14 +94,14 @@ export function projectTerminalTailLines(
   emulator: TerminalProjectionEmulator,
   limit: number
 ): { lines: string[]; tailRows: RuntimeTerminalRowMetadata[]; draft?: string } {
-  const { region, typed } = projectComposer(emulator)
+  const { region, typed, pane } = projectComposer(emulator)
   const range = region ? emulator.getVisibleBufferRange() : null
   const visibleCount =
     range && range.endExclusive === range.totalLength ? range.endExclusive - range.start : 0
   // At the bottom the viewport is already the tail's suffix. Include it all before filtering blanks.
   const tail = emulator.getBufferTailRows(limit >= visibleCount ? limit : visibleCount)
   if (region && visibleCount > 0) {
-    blankComposerRows(tail, region, tail.length - visibleCount)
+    blankComposerRows(emulator, tail, region, pane, tail.length - visibleCount)
   }
   return {
     ...projectTerminalRows(tail, limit),
@@ -102,9 +119,9 @@ export function projectTerminalVisibleLines(
   composerDraft?: string
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, typed } = projectComposer(emulator, options)
+  const { region, typed, pane } = projectComposer(emulator, options)
   if (region) {
-    blankComposerRows(visible, region)
+    blankComposerRows(emulator, visible, region, pane)
   }
   return {
     ...projectTerminalRows(visible),
@@ -114,16 +131,18 @@ export function projectTerminalVisibleLines(
 }
 
 function blankComposerRows(
+  emulator: TerminalProjectionEmulator,
   rows: HeadlessTerminalRow[],
   draft: TerminalComposerDraft,
+  pane: TerminalPaneColumns | undefined,
   start = 0
 ): void {
-  rows[start + draft.promptRow] = {
-    text: draft.promptGlyph,
-    metadata: { wrapped: false, trailingSpaces: 0 }
-  }
-  for (let row = draft.promptRow + 1; row <= draft.endRow; row += 1) {
-    rows[start + row] = { text: '', metadata: { wrapped: false, trailingSpaces: 0 } }
+  for (let row = draft.promptRow; row <= draft.endRow; row += 1) {
+    const text = row === draft.promptRow ? draft.promptGlyph : ''
+    rows[start + row] = {
+      text: pane ? emulator.getVisibleRowBesidePane(row, pane, text) : text,
+      metadata: { wrapped: false, trailingSpaces: 0 }
+    }
   }
 }
 

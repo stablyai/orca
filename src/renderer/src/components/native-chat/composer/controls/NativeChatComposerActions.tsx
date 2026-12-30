@@ -270,7 +270,16 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   )
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
-    ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
+    ...(roomReplies
+      ? [
+          {
+            id: 'room-replies',
+            priority: 6,
+            content: roomReplies(focusComposer),
+            overflow: roomReplies
+          }
+        ]
+      : []),
     {
       id: 'permissions',
       priority: 5,
@@ -356,7 +365,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             id: 'cancel',
             priority: 3,
             content: (
-              <Button type="button" variant="ghost" size="sm" onClick={editSession.cancel}>
+              <Button type="button" variant="chat-ghost" size="sm" onClick={editSession.cancel}>
                 {t('common.cancel', 'Cancel')}
               </Button>
             )

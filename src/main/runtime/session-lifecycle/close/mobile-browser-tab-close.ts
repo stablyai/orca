@@ -68,7 +68,7 @@ export class MobileBrowserTabClose {
       return true
     }
     const notifier = this.host.getNotifier()
-    if (!windowOwns(worktreeId) || !notifier?.closeSessionTab) {
+    if (!windowOwns(worktreeId) || !notifier) {
       if (options.reason !== undefined && options.reason !== 'user') {
         return false
       }

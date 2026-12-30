@@ -27,6 +27,7 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
     | 'automaticAccountSwitching'
+    | 'automaticAccountSwitchingByProvider'
     | 'accountCooldowns'
     | 'accountFallbackCooldowns'
     | 'automaticAccountSwitchHandledCuts'
@@ -51,7 +52,6 @@ export function sameAutomaticSwitchSettings(
     return true
   }
   const shared =
-    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
@@ -236,11 +236,7 @@ export function automaticAccountSwitchReasonText(
 
 // Desktops and phones read this exact English (readAutomaticSwitchMove) and show their own words.
 export function automaticAccountSwitchOnwardMovedText(from: string, to: string): string {
-  return translate(
-    'accounts.automaticSwitchReason.onwardMoved',
-    "{{from}} isn't signed in. Switched to {{to}}.",
-    { from, to }
-  )
+  return `${from} isn't signed in. Switched to ${to}.`
 }
 
 export function automaticAccountSwitchOnwardStoppedText(from: string, agent: string): string {

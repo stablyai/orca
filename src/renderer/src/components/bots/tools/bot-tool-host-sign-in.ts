@@ -87,7 +87,7 @@ export async function signInOnHost(
         return null
       }
     }
-    const view = await callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.start', {
+    const view = await callBotRpc(bot, 'bots.tools.signIn.start', {
       botId: bot.id,
       name,
       mode,
@@ -111,7 +111,7 @@ export async function signInOnHost(
           }
         },
         () =>
-          callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.finish', {
+          callBotRpc(bot, 'bots.tools.signIn.finish', {
             flowId: view.flowId,
             query
           }),
@@ -266,7 +266,7 @@ function take(key: string, view: BotToolSignInAttemptView): void {
 async function followOnHost(key: string, flowId: string): Promise<void> {
   for (let attempt = current(key, flowId); attempt; attempt = current(key, flowId)) {
     const { view } = attempt
-    const next = await callBotRpc<BotToolSignInAttemptView>(
+    const next = await callBotRpc(
       attempt.bot,
       'bots.tools.signIn.wait',
       { flowId, afterRevision: view.revision },
@@ -302,7 +302,7 @@ export async function finishOnHost(key: string, address: string): Promise<void> 
   try {
     take(
       key,
-      await callBotRpc<BotToolSignInAttemptView>(held.bot, 'bots.tools.signIn.finish', {
+      await callBotRpc(held.bot, 'bots.tools.signIn.finish', {
         flowId: view.flowId,
         query
       })

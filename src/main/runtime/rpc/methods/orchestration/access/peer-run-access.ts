@@ -174,7 +174,7 @@ export function refuseServerCallFromPeerRun(
   ctx: RpcContext,
   callerHandle: string | undefined
 ): void {
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const caller = ctx.orchestrationCaller
   // Most servers coordinate no paired Orca's Run, and then the creator lookup (which can refuse) is skipped.
   const peerRun =

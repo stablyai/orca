@@ -56,10 +56,14 @@ function open() {
     ]
   }
   const runtime = {
-    getOrchestrationDb: () => db,
-    bots,
-    notifyBotGroupsChanged: () => {},
-    parts: { window: { windowOwnership: { isFrozenForQuit: () => false } } }
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: bots
+      },
+      orchestration: { getOrchestrationDb: () => db },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads and recovery only use the runtime ports above.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)

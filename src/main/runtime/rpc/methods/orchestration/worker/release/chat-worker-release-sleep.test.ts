@@ -137,8 +137,8 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     forgetMail = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the release reads only these members.
     runtime = {
-      bots: { list: () => [] },
       parts: {
+        bots: { records: { list: () => [] } },
         mail: { forgetStructuredSessionMail: forgetMail, notifyMessageArrived: vi.fn() },
         workers: { isWorkerAgentInTurn: () => false },
         tabs: { listMobileSessionTabs: async () => ({ ...snapshot, tabs }) },

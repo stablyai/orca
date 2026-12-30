@@ -11,10 +11,12 @@ import {
 import {
   decodeMembership,
   encodeMembership,
-  lockedSelector,
   normalizeMembership,
+  type CellAdmissionMembership
+} from './cell-admission-membership.js'
+import {
+  lockedSelector,
   requireSelectorMatchesAdmission,
-  type CellAdmissionMembership,
   type CellAdmissionSelector
 } from './cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'

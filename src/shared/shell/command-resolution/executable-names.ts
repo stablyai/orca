@@ -35,6 +35,14 @@ export function absoluteOverrideCandidates(
   return getExecutableNames(platform, expanded)
 }
 
+/** Whether a command found by this name needs the {@link isAntigravityIdeLauncher} check. */
+export const mayBeAntigravityIde = (platform: NodeJS.Platform, commandName: string): boolean =>
+  platform === 'darwin' && commandName === 'agy'
+
+/** The IDE links its own launcher as `agy`; run with any arguments, it opens a window (#87506). */
+export const isAntigravityIdeLauncher = (realPath: string): boolean =>
+  /\.app\/Contents\/Resources\/app\/bin\/antigravity[^/]*$/.test(realPath)
+
 // Extensionless commands cannot spawn on Windows; .cmd/.bat use Orca's shim handling.
 export function isSpawnableCommand(platform: NodeJS.Platform, command: string): boolean {
   return platform !== 'win32' || /\.(exe|com|cmd|bat)$/i.test(command)

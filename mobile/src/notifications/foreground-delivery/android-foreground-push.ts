@@ -1,5 +1,6 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
+import { getHostListLoadRevision } from '../../host-catalog/host-list-load-sharing'
 import { canPresentForegroundPush } from './push-receive'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
 
@@ -7,16 +8,34 @@ export async function presentForegroundPush(
   identifier: string,
   content: Pick<Notifications.NotificationContent, 'title' | 'body' | 'data' | 'sound'> &
     Partial<Pick<Notifications.NotificationContent, 'categoryIdentifier'>>,
-  prepare: () => boolean | Promise<boolean> = () => true,
-  isCurrent: () => boolean = () => true
+  prepare: () => boolean | Promise<boolean | 'only-host'> = () => true,
+  check: () => boolean | 'retry' = () => true
 ): Promise<void> {
   const payload = readOrcaPushPayload(content.data)
-  if (
-    !payload ||
-    !(await prepare()) ||
-    !(await canPresentForegroundPush(payload)) ||
-    !isCurrent()
-  ) {
+  if (!payload) {
+    return
+  }
+  let recheckedHosts = false
+  let eligible: boolean | 'retry'
+  do {
+    const route = await prepare()
+    const onlyHost = route === 'only-host'
+    const hostRevision = onlyHost ? getHostListLoadRevision() : null
+    if (!route || !(await canPresentForegroundPush(payload, onlyHost))) {
+      return
+    }
+    // A token change during the eligibility reads can start another registration.
+    eligible = check()
+    // Both pairing and routine writes such as lastConnected invalidate the catalog.
+    if (eligible === true && onlyHost && hostRevision !== getHostListLoadRevision()) {
+      if (recheckedHosts) {
+        return
+      }
+      recheckedHosts = true
+      eligible = 'retry'
+    }
+  } while (eligible === 'retry')
+  if (!eligible) {
     return
   }
   await Notifications.scheduleNotificationAsync({

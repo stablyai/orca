@@ -2,13 +2,11 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 
 import {
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
-  type AiVaultListResult,
   isAiVaultSessionResumableContent
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY,
-  type AiVaultPrepareSessionResumeRequest,
-  type AiVaultPrepareSessionResumeResult
+  type AiVaultPrepareSessionResumeRequest
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -85,12 +83,7 @@ export async function prepareNativeChatCliFork(
     observe(90_000, (signal) =>
       host.kind === 'local'
         ? window.api.aiVault.prepareSessionResume(args)
-        : callRuntimeRpc<AiVaultPrepareSessionResumeResult>(
-            target,
-            'aiVault.prepareSessionResume',
-            args,
-            callOptions(90_000, signal)
-          )
+        : callRuntimeRpc(target, 'aiVault.prepareSessionResume', args, callOptions(90_000, signal))
     )
   // Local desktop and host ship together; only a paired peer needs negotiation.
   const modern =
@@ -115,7 +108,7 @@ export async function prepareNativeChatCliFork(
   }
   // Old peers alone need one same-host inventory; never force a rescan or retry a modern error.
   const listed = await observe(AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS, (signal) =>
-    callRuntimeRpc<AiVaultListResult>(
+    callRuntimeRpc(
       target,
       'aiVault.listSessions',
       {

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { GitStagingArea } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStagingArea } from '#shared/git/status/git-status-types'
 import type { CombinedDiffFileTreeMode } from '../resolve-changes/combined-diff-section-identity'
 import {
   resolveCombinedDiffTreeView,

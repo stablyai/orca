@@ -1,5 +1,5 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   classifyMissingBotGroupOperations,
   createBotGroupPagingTracker,
@@ -240,7 +240,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
           return
         }
         paging.inFlight = false
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_287)) {
           paging.legacyHostKey = hostKey
           runLoadOlder()
           return

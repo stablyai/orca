@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useState } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
@@ -229,7 +229,7 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
               {hasOpened ? (
                 <TooltipContent side="bottom" sideOffset={6}>
                   {attached
-                    ? t('auto.components.TaskPage.606a85c774', 'Open')
+                    ? t('auto.components.TaskPage.openAction', 'Open')
                     : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
                 </TooltipContent>
               ) : null}

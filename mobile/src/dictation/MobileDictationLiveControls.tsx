@@ -71,12 +71,15 @@ export function MobileDictationMicIcon({
   active,
   processing,
   micSize,
-  micStroke
+  micStroke,
+  prominent = false
 }: {
   active: boolean
   processing: boolean
   micSize: number
   micStroke: number
+  /** At full strength, beside a filled Start. */
+  prominent?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   return processing ? (
@@ -90,7 +93,12 @@ export function MobileDictationMicIcon({
       fill={colors.statusRed}
     />
   ) : (
-    <Mic pointerEvents="none" size={micSize} color={colors.textSecondary} strokeWidth={micStroke} />
+    <Mic
+      pointerEvents="none"
+      size={micSize}
+      color={prominent ? colors.textPrimary : colors.textSecondary}
+      strokeWidth={micStroke}
+    />
   )
 }
 

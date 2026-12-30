@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -7,7 +8,7 @@ import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import * as cdCodec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
@@ -217,7 +218,7 @@ export function earliestOtherCoolingDownAccountResetAt(
   freshness?: { staleAt: number },
   sourceId?: string | null
 ): number | undefined {
-  if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
+  if (!isAutomaticSwitchingOn(s, p) || !isSwitchProvider(p)) {
     return undefined
   }
   const paused = readPausedAccountIds(s, p)
@@ -260,7 +261,10 @@ export function earliestOtherCoolingDownAccountResetAt(
     }
     const r =
       obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })
-    const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
+    const out = Math.max(
+      a.signedOutAt ?? -Infinity,
+      (r && usageLoginRefusedAt(r, now)) ?? -Infinity
+    )
     return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
   })
   return demandEval.earliestViablePayerResetAt(vs, now)
@@ -275,10 +279,26 @@ export function usageLimitAutoContinueSwitchDeps(
   type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
   const cache = new Map<string, CE>()
   return {
-    isEnabled: () => continuesAfterUsageLimit(settings()),
+    isEnabled: (provider?: string) => continuesAfterUsageLimit(settings(), provider),
     manualSwitchAt: (provider: string) =>
       isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
-    isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
+    followsPickedAccount: (provider: string) => {
+      const s = settings()
+      if (!isAutomaticSwitchingOn(s, provider) || (provider !== 'claude' && provider !== 'codex')) {
+        return false
+      }
+      const picked = hostSelectionId(provider, s)
+      const accounts =
+        (provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
+      return accounts.some(
+        (a) =>
+          a.id === picked &&
+          (a.signedOutAt ?? -Infinity) < a.lastAuthenticatedAt &&
+          !switchDestinationBlock(a, readPausedAccountIds(s, provider))
+      )
+    },
+    isAutomaticAccountSwitchingOn: (provider?: string) =>
+      isAutomaticSwitchingOn(settings(), provider),
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
       const floors = provider
@@ -297,10 +317,7 @@ export function usageLimitAutoContinueSwitchDeps(
       at?: number
     ) => {
       const [s, p] = [settings(), rec.provider]
-      if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
-        return undefined
-      }
-      if (at !== undefined && at <= automaticAccountSwitchAfter(s, p)) {
+      if (!isSwitchProvider(p) || (at ?? Infinity) <= automaticAccountSwitchAfter(s, p)) {
         return undefined
       }
       const [rl, m, srcId] = [rateLimits(), rec.options?.model, rec.launchedAccount?.accountId]

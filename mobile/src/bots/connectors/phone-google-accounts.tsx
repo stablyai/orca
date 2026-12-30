@@ -25,7 +25,7 @@ import { googleStatusRead } from '../../session/native-chat/transcript/bot-cards
 
 export type PhoneGoogleStatus = ReturnType<typeof googleStatusRead.interpret>
 
-/** `status` is null until read; `unread` when a read failed with nothing shown yet. */
+/** `status` is null until read; `unread` when the latest read failed. */
 export type PhoneGoogle = {
   status: PhoneGoogleStatus | null
   unread: boolean
@@ -34,10 +34,13 @@ export type PhoneGoogle = {
   refresh: (check?: boolean) => Promise<void>
 }
 
-type GoogleCell = ConnectorReadCell<Pick<PhoneGoogle, 'status' | 'unread' | 'readAt'>>
+type GoogleCell = ConnectorReadCell<Pick<PhoneGoogle, 'status' | 'unread' | 'readAt'>> & {
+  asked: number
+}
 
 const googleCells = connectorReadCells((): GoogleCell => ({
-  value: { status: null, unread: false, readAt: 0 }
+  value: { status: null, unread: false, readAt: 0 },
+  asked: 0
 }))
 
 /** The host's Google app and accounts, one answer for every surface; `check` asks Google again first. */
@@ -56,14 +59,18 @@ export function usePhoneGoogleStatus(
       }
       // Only an answer newer than the shown one lands, whichever surface asked.
       const sentAt = Date.now()
+      const mine = ++cell.asked
+      if (cell.value.unread) {
+        setConnectorRead(cell, { ...cell.value, unread: false })
+      }
       const read = await googleStatusRead
         .request(hostReadClient(client), check ? { check: true } : {})
         .then((reply) => googleStatusRead.interpret(reply))
         // Unread, the page keeps what it showed.
         .catch(() => null)
       if (read && sentAt >= cell.value.readAt) {
-        setConnectorRead(cell, { status: read, unread: false, readAt: sentAt })
-      } else if (!read) {
+        setConnectorRead(cell, { ...cell.value, status: read, readAt: sentAt })
+      } else if (!read && mine === cell.asked) {
         setConnectorRead(cell, { ...cell.value, unread: true })
       }
     },
