@@ -97,12 +97,16 @@ export const SCROLL_PANEL_FUNCTION = `function (distance) {
   for (let inner; (inner = node?.shadowRoot?.elementFromPoint(x, y)) && inner !== node; ) node = inner;
   let hasPanel = false;
   for (; node && node !== page; node = node.assignedSlot ?? node.parentElement ?? node.getRootNode().host) {
-    if (!/auto|scroll/.test(overflow(node)) || node.scrollHeight - node.clientHeight <= 1) continue;
-    // Also at its end: the page locked behind a dialog must not move instead.
-    hasPanel = true;
-    const before = node.scrollTop;
-    node.scrollBy({ top: distance, behavior: 'instant' });
-    if (node.scrollTop !== before || /contain|none/.test(view.getComputedStyle(node).overscrollBehaviorY)) break;
+    const style = view.getComputedStyle(node);
+    if (/auto|scroll/.test(style.overflowY) && node.scrollHeight - node.clientHeight > 1) {
+      // Also at its end: the page locked behind a dialog must not move instead.
+      hasPanel = true;
+      const before = node.scrollTop;
+      node.scrollBy({ top: distance, behavior: 'instant' });
+      if (node.scrollTop !== before || /contain|none/.test(style.overscrollBehaviorY)) break;
+    }
+    // A fixed dialog does not scroll with the panel it sits in.
+    if (style.position === 'fixed') break;
   }
   return hasPanel;
 }`
