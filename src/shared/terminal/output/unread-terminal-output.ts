@@ -81,9 +81,9 @@ export class UnreadTerminalOutput {
     const { blocks } = this
     const next = blocks.findIndex(({ startSeq }) => startSeq >= seq)
     const index = next === -1 ? blocks.length : next
-    const isKnown = blocks.some(
-      (block) => block.seq === seq || (block.startSeq < seq && seq < block.seq)
-    )
+    const isKnown =
+      blocks.some((block) => block.seq === seq || (block.startSeq < seq && seq < block.seq)) ||
+      (index === blocks.length && (seq < this.endSeq || (seq === this.endSeq && !this.isAfterLoss)))
     if (!isSplit && (isKnown || (blocks[index]?.startSeq ?? seq) > seq)) {
       return
     }
@@ -95,6 +95,7 @@ export class UnreadTerminalOutput {
       this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)
     }
     if (openEscape) {
+      this.endSeq = Math.max(this.endSeq, seq)
       blocks.splice(index, 0, escapeBlock(openEscape, seq))
       this.chars += openEscape.length + BLOCK_CHARS
     }
@@ -102,7 +103,7 @@ export class UnreadTerminalOutput {
 
   /** Output behind a gap can start in the middle of an escape, so an image that ends in it knows better. */
   private splitAfterGap(seq: number, openEscape: string): boolean {
-    const index = this.blocks.findIndex((block) => block.startSeq < seq && seq < block.seq)
+    const index = this.blocks.findIndex((block) => block.startSeq < seq && seq <= block.seq)
     const block = this.blocks[index]
     if (!block?.isAfterLoss || block.isRewritten) {
       return false
@@ -116,7 +117,7 @@ export class UnreadTerminalOutput {
     const at = seq - block.startSeq
     const front = { ...block, seq, data: block.data.slice(0, at) }
     const rest = { ...block, followsGap: false, startSeq: seq, data: block.data.slice(at) }
-    this.blocks.splice(index, 1, front, rest)
+    this.blocks.splice(index, 1, front, ...(rest.data ? [rest] : []))
     this.chars += BLOCK_CHARS
     return true
   }
