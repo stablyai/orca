@@ -343,10 +343,11 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
 
-/** Where each chat in `conversationNames` lives and when it was last active, for desktop readers. */
+/** Where each chat in `conversationNames` lives and when it was last used, for desktop readers. */
 export type AgentSessionChatPlaces = {
   workspaces: string[]
-  /** Two numbers per note, in order: index into `workspaces` (-1: no place), then `updatedAt`.
+  /** Two numbers per note, in order: index into `workspaces` (-1: no place), then when its
+   *  last turn started or ended, or its creation before any. A status's `updatedAt` is another clock.
    *  Flat because the preload bridge copies every nested array on its own. */
   positions: number[]
   /** Which part of a subscription's opening list this is; once the last is in, the list stands for all
