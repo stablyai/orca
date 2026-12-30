@@ -1,4 +1,4 @@
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 
 // Reassignment can leave two versions of the same uid in flight, each with its own mark.
 export function createGroupSeenLookup(
