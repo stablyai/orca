@@ -127,6 +127,7 @@ const makeSlackFx = (status = 503, uid = 'u1') => {
     { existingStore: async () => all, get: async () => item, events: async () => [ev] },
     { viewRows: async () => ({ items: [item], questions: { [uid]: qRow } }) },
     { ownerCommentByRequest: async (): Promise<number | null> => null },
+    { titleWhen: async () => item.title },
     { ownerComment: async (): OwnRes => ({ uid, eventId: 2 }) }
   )
   return { intent, sync, all, answer: { ...ANS_BASE, itemUid: uid } }
@@ -224,7 +225,8 @@ describe('bot outcome telemetry invariants', () => {
     ]
     eq(got, [1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0])
     const store = await startTelemetry(true)
-    registerTelemetryHandlers(store)
+    const { ipcMain } = await import('electron')
+    registerTelemetryHandlers(store, { registrar: ipcMain })
     const ipc = ipcHandlers.get('telemetry:track')!
     const ansOk = { operation: 'answer', result: 'answered' }
     const iR = [
@@ -235,16 +237,15 @@ describe('bot outcome telemetry invariants', () => {
     ]
     eq(iR, [false, false, false, 0])
     const pol = getDefaultSettings('/home').workspaceCleanupPolicy!
-    const fk = 'slack_question_cards_enabled,bot_workspace_cleanup_enabled'
+    const fk = 'bot_workspace_cleanup_enabled'
     const flags = (ex?: Partial<GlobalSettings>) =>
       pick({ ...appOpenedSettingProps(makeStore(true, ex).getSettings()) }, fk)
     const bOff = { botWorkspaces: { enabled: false } }
     const dis = {
-      experimentalSlackQuestionCards: true,
       workspaceCleanupPolicy: { ...pol, ...bOff }
     }
-    eq(flags(), [false, true])
-    eq(flags(dis), [true, false])
+    eq(flags(), [true])
+    eq(flags(dis), [false])
     Array.from({ length: 6 }, () => bo.emit('bot_agent_switch', SW))
     Array.from({ length: 10 }, () => bo.reportSlackQuestionCardAnswered())
     eq([evs('bot_agent_switch').length, evs('slack_question_card').length], [4, 8])

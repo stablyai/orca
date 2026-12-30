@@ -7,7 +7,8 @@ import {
 } from '#shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
 import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '#shared/bot-types'
+import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
+import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
 
 type Person = { id: string; name: string }
@@ -21,7 +22,8 @@ const PERSON_ID: Record<AutomationCloudEventTrigger['source'], RegExp> = {
   // Full-length ids only (as LEGACY_PLACE_PATTERNS.slack): short caps words like BILL or WEI are names.
   slack: /^[UWB][A-Z0-9]{8,}$/,
   github: /^\d+$/,
-  linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  teams: TEAMS_ID_PATTERN
 }
 
 // Slack member search labels apps with a trailing "(app)" suffix.
@@ -97,6 +99,9 @@ export const PROJECT_TRIGGERS_UNSUPPORTED =
 const needsProject = (rule: AutomationEventTrigger) =>
   isCloudEventTrigger(rule) && (rule.project?.length ?? 0) > 0
 
+export const TEAMS_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't send events of Microsoft Teams. Nothing was saved."
+
 export const EXCEPT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take except= yet: leave it out, or try again after it updates."
 
@@ -114,6 +119,8 @@ export type CloudTriggers = {
   ciFinished: boolean
   except: boolean
   project: boolean
+  /** Rules about a channel in Teams (`triggers.teams`). */
+  teams?: boolean
 }
 
 /** Before Orca Cloud says what it takes: no rule that needs it. */
@@ -138,6 +145,13 @@ export function assertCloudTakesTriggers(
   refuseNewRules(takes.ciFinished, needsCiFinished, CI_FINISHED_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.except, needsExcept, EXCEPT_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.project, needsProject, PROJECT_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(
+    takes.teams === true,
+    ({ source }) => source === 'teams',
+    TEAMS_TRIGGERS_UNSUPPORTED,
+    on,
+    saved
+  )
 }
 
 export const TRIGGER_PEOPLE_UNSUPPORTED =
@@ -266,9 +280,13 @@ async function person(
  */
 export function cloudTriggerPeopleSearch(
   client: BotsCloudClient,
-  bot: Pick<Bot, 'id' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces'>
+  bot: Pick<Bot, 'id' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'members'>
 ): TriggerPeopleSearch {
   return async (source, query) => {
+    // Orca Cloud keeps no names of Teams: only who is on Who can ask has one, on this computer.
+    if (source === 'teams') {
+      return botMembersFrom(bot.members ?? [], 'teams').map(({ id, name }) => ({ id, name }))
+    }
     const lookups =
       source === 'slack'
         ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId, true))

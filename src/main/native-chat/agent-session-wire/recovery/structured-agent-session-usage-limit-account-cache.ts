@@ -146,7 +146,13 @@ export function accountMoveSchedule(
       ? { limitedAccount: moved.label, limitedAccountMethod: moved.method }
       : {}
 
-  return { cut, movedCut, blocked, outOfQuota }
+  return {
+    cut,
+    movedCut,
+    blocked,
+    outOfQuota:
+      blocked !== undefined && !moved?.renewed ? { ...outOfQuota, spentHost: true } : outOfQuota
+  }
 }
 
 export function untrackedAccountVerdict(
