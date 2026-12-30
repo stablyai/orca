@@ -37,6 +37,8 @@ export function useAppPageVerbs(args: {
   sessionId: string | null
   readFacts: () => BridgeAppFacts
   rereadComputers: () => Promise<BridgeAppComputer[] | null>
+  /** Drawn behind the page in view, to take its place. */
+  isWaiting: () => boolean
   keepLaunchPicture: () => void
   filled: () => void
 }): (verb: BridgeNativeVerb, verbParams: unknown) => Promise<unknown> {
@@ -54,6 +56,9 @@ export function useAppPageVerbs(args: {
   const liveSession = useRef(sessionId)
   useLayoutEffect(() => {
     liveSession.current = sessionId
+    return () => {
+      liveSession.current = null
+    }
   }, [sessionId])
   // A page that starts over has not asked for this yet.
   useEffect(
@@ -85,6 +90,7 @@ export function useAppPageVerbs(args: {
           })
           return true
         },
+        isWaiting: args.isWaiting,
         keepLaunchPicture: args.keepLaunchPicture,
         backFromEdgeOnly: (on) =>
           navigation.setOptions({

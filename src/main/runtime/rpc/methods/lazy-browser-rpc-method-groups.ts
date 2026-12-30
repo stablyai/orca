@@ -45,15 +45,6 @@ export const LAZY_BROWSER_RPC_METHOD_GROUPS = [
         'network.browserTunnel',
         'network.mobileBrowserTunnel',
         'network.mobileBrowserTunnel.unsubscribe'
-      ],
-      streamingNames: [
-        'browser.screencast',
-        'browser.downloadCopyStream',
-        'browser.grab.watch',
-        'browser.clientHost.attach',
-        'desktopBrowserBridge.attach',
-        'network.browserTunnel',
-        'network.mobileBrowserTunnel'
       ]
     }
   )
