@@ -90,7 +90,8 @@ export function captureMoveQueue(db: Database.Database, target: Target): MovedQu
       optionsAgent: card.optionsAgent,
       targetSelection: card.targetSelection,
       sentAt: card.sentAt,
-      followsChatModel: card.followsChatModel,
+      // Send after a failure takes the chat's model, as it would here.
+      followsChatModel: card.state === 'returned' ? true : card.followsChatModel,
       deliveryMode: card.deliveryMode,
       steerIntoTurnItemId: card.steerIntoTurnItemId,
       steerWithRunningTurnOptions: card.steerWithRunningTurnOptions,
