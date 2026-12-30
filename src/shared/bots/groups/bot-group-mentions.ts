@@ -4,7 +4,7 @@ import { replaceImageReferences } from '../../native-chat/attachments/native-cha
 import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
-import { mentionEnds, mentionStarts } from './bot-group-mention-starts'
+import { mentionStarts } from './bot-group-mention-starts'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from '../core/bot-failure-copy'
 
@@ -32,8 +32,26 @@ const LEGACY_MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 // Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
 // CJK runs the next word, or full-width punctuation (`，、。：；！？）`), straight onto a name.
-const GLUED_END =
-  /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]/u
+const CJK = String.raw`\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}`
+const GLUED = String.raw`[${CJK}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]`
+const GLUED_END = new RegExp(`^${GLUED}`, 'u')
+const DOTS = String.raw`[.\u2026]*`
+const NAME_STOP = String.raw`$|[\s,:;!?)\u2013\u2014]`
+const NAME_TAIL = `${DOTS}(?:${NAME_STOP}|[*_]+${DOTS}(?:${NAME_STOP}|${GLUED}))`
+const NAME_END = new RegExp(`^${NAME_TAIL}`, 'u')
+// A possessive addresses its bot only where the post opens; later it talks about the bot.
+const LEADING_NAME_END = new RegExp(String.raw`^(?:['\u2019][sS])?${NAME_TAIL}`, 'u')
+// `logs/**`, `arr[@x]`: a marker or bracket glued to code opens nothing.
+const NOT_CODE = String.raw`(?<![\p{L}\p{N}/)\]](?<![${CJK}]))`
+const BRACKETED = new RegExp(String.raw`(?<=${NOT_CODE}\[)@`, 'uy')
+const BRACKET_END = /^\](?!:)/u
+// Waking the whole room takes a plain end, or the same stars on both sides.
+const EVERYONE_STOP = String.raw`${DOTS}(?:$|[\s,:;!?)])`
+const EVERYONE_END = new RegExp(`^${EVERYONE_STOP}`, 'u')
+const STARRED_EVERYONE = new RegExp(
+  String.raw`(?<=${NOT_CODE}(?<!\*)(\*+))@everyone\1(?:${EVERYONE_STOP}|${GLUED})`,
+  'iuy'
+)
 // A reply's `@Name` ends wherever no word character follows, or at glued CJK as in messages.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
@@ -46,6 +64,11 @@ function putCandidate(list: string[] | undefined, id: string, reset: boolean): s
   return candidates
 }
 
+function matchesAt(pattern: RegExp, text: string, at: number): boolean {
+  pattern.lastIndex = at
+  return pattern.test(text)
+}
+
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
 export function botGroupMentions(
@@ -55,9 +78,6 @@ export function botGroupMentions(
   nameEnd?: RegExp
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
-  const endsAt = nameEnd
-    ? (_start: number, end: number) => nameEnd.test(text.slice(end))
-    : mentionEnds(text)
   const foldedText = foldSearchText(text)
   const foldedNames = members.map((bot) => foldSearchText(bot.name))
   // Offsets move only when folding dropped a combining dot; the per-character index is slow.
@@ -76,7 +96,9 @@ export function botGroupMentions(
     foldedStart = starts ? starts.indexOf(start, foldedStart) : start
     const rest = text.slice(start)
     const leading: boolean = leadingEnd !== null && LEADING_GAP.test(text.slice(leadingEnd, start))
-    // A separator (`nameEnd`) ends any name spelled here; a glued end only the longest (`@Sage봇x`).
+    const memberEnd = nameEnd ?? (leading ? LEADING_NAME_END : NAME_END)
+    const bracketed = !nameEnd && matchesAt(BRACKETED, text, start)
+    // A separator (`memberEnd`) ends any name spelled here; a glued end only the longest (`@Sage봇x`).
     let longestSpelled = 0
     let strongLength = -1
     let gluedLength = -1
@@ -91,7 +113,8 @@ export function botGroupMentions(
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
       // A shorter separated name falls through but is shorter than `longestSpelled` too.
-      if (endsAt(start, start + 1 + length, false) && length >= strongLength) {
+      const ended = memberEnd.test(after) || (bracketed && BRACKET_END.test(after))
+      if (ended && length >= strongLength) {
         strong = putCandidate(strong, bot.id, length > strongLength)
         strongLength = length
       } else if (length >= longestSpelled && GLUED_END.test(after)) {
@@ -103,7 +126,8 @@ export function botGroupMentions(
     const longest = gluedLength === longestSpelled ? gluedLength : strongLength
     const broadcast =
       /^@everyone/iu.test(rest) &&
-      (endsAt(start, start + EVERYONE.length, true) ||
+      ((nameEnd ?? EVERYONE_END).test(rest.slice(EVERYONE.length)) ||
+        (!nameEnd && matchesAt(STARRED_EVERYONE, text, start)) ||
         (EVERYONE.length - 1 >= longestSpelled && GLUED_END.test(rest.slice(EVERYONE.length))))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
