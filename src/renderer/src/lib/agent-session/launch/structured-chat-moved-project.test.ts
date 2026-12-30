@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import {
+  nativeChatComposerDraftWriteSettled,
+  nativeChatComposerDraftWritesSettled
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -9,7 +18,7 @@ import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-
 import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import { projectNativeChatPastedText } from '@/components/native-chat/paste/native-chat-composer-pasted-text-references'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { openMovedProjectChat } from './structured-chat-moved-project'
+import { moveChatDraft, openMovedProjectChat } from './structured-chat-moved-project'
 
 const { call } = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -41,6 +50,16 @@ const open = () =>
 const newChats = () => useAppStore.getState().unifiedTabsByWorktree[KEY] ?? []
 const draftOf = (sessionId: string) =>
   readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(sessionId)).text
+
+const showNewChat = () =>
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the address of the chat's tab is read.
+      [KEY]: [
+        { contentType: 'agent-session', entityId: 'new', worktreeId: KEY, executionHostId: HOST }
+      ] as never
+    }
+  })
 
 beforeEach(() => {
   replaceRuntimeEnvironmentRevisions([{ id: 'wsl:qarun', createdAt: 1, pairingRevision: 1 }])
@@ -151,4 +170,131 @@ it('keeps the typed text in the old chat when the host cannot be reached', async
   call.mockRejectedValue(new Error('unreachable'))
   await open()
   expect(draftOf('old-chat')).toBe('typed text')
+})
+
+it('moves a draft that is still being read, beside what was typed in the new chat', async () => {
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  const image = { id: 'i', path: '/pictures/shot.png' }
+  disk.drafts.set(OLD_DRAFT, { text: 'typed text', images: [image], savedAt: 1 })
+  const reading = Promise.withResolvers<Map<string, unknown>>()
+  disk.loadAll = () => reading.promise
+  // Only the write that saves it in the new chat may remove it here.
+  disk.remove = () => Promise.reject(new Error('interrupted'))
+  setNativeChatComposerDraftStorageForTests(disk)
+  showNewChat()
+  const moved = moveChatDraft(
+    { sessionId: 'new', worktreeId: KEY, executionHostId: HOST },
+    'old-chat'
+  )
+  const scope = structuredAgentSessionDraftScopeKey('new')
+  updateNativeChatComposerDraft(scope, { text: 'already here' }, 'immediate')
+  await new Promise((resolve) => setTimeout(resolve))
+  reading.resolve(new Map(disk.drafts))
+  await moved
+  await nativeChatComposerDraftWritesSettled()
+  expect([...disk.drafts.keys()]).toEqual([scope])
+  expect(disk.drafts.get(scope)).toMatchObject({
+    text: 'already here\n\ntyped text',
+    images: [image]
+  })
+})
+
+it('keeps what is typed in the old chat after its draft moved away', async () => {
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  updateNativeChatComposerDraft(OLD_DRAFT, { text: 'typed text' }, 'immediate')
+  await nativeChatComposerDraftWritesSettled()
+  showNewChat()
+  const confirmed = Promise.withResolvers<void>()
+  const { update } = disk
+  disk.update = (...args) => {
+    disk.update = update
+    return update(...args).then(() => confirmed.promise)
+  }
+  await moveChatDraft({ sessionId: 'new', worktreeId: KEY, executionHostId: HOST }, 'old-chat')
+  const scope = structuredAgentSessionDraftScopeKey('new')
+  expect([...disk.drafts.keys()]).toEqual([scope])
+  // Another window writes to the old chat, and this one goes on typing, before the move is confirmed.
+  disk.drafts.set(OLD_DRAFT, { text: 'typed later', images: [], savedAt: 2 })
+  updateNativeChatComposerDraft(scope, { text: 'typed text and more' }, 'immediate')
+  confirmed.resolve()
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('typed later')
+  expect(disk.drafts.get(scope)?.text).toBe('typed text and more')
+})
+
+/** Moves a saved draft on a disk that finishes or refuses one write at a time, as `steps` say. */
+async function moveInOrder(
+  steps: readonly ('write' | 'refuse' | 'more' | 'edit')[],
+  sameTime = false
+) {
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  updateNativeChatComposerDraft(OLD_DRAFT, { text: 'typed text' }, 'immediate')
+  await nativeChatComposerDraftWritesSettled()
+  // Each window has its own clock.
+  const savedAt = sameTime ? disk.drafts.get(OLD_DRAFT)!.savedAt : 2
+  const { update, write, remove } = disk
+  const queue: ((refused: boolean) => void)[] = []
+  const queued = (run: () => Promise<void>) =>
+    new Promise<void>((resolve, reject) => {
+      queue.push((refused) => (refused ? reject(new Error('refused')) : void run().then(resolve)))
+    })
+  disk.update = (...args) => queued(() => update(...args))
+  disk.write = (...args) => queued(() => write(...args))
+  disk.remove = (...args) => queued(() => remove(...args))
+  const settle = async (refused: boolean) => {
+    queue.shift()?.(refused)
+    await new Promise((resolve) => setTimeout(resolve))
+  }
+  await moveChatDraft({ sessionId: 'new', worktreeId: KEY, executionHostId: HOST }, 'old-chat')
+  const scope = structuredAgentSessionDraftScopeKey('new')
+  for (const step of steps) {
+    if (step === 'more') {
+      updateNativeChatComposerDraft(scope, { text: 'typed text and more' }, 'immediate')
+    } else if (step === 'edit') {
+      disk.drafts.set(OLD_DRAFT, { text: 'typed later', images: [], savedAt })
+    } else {
+      await settle(step === 'refuse')
+    }
+  }
+  // Whatever was refused is tried again.
+  for (const retried of [scope, OLD_DRAFT]) {
+    const saved = nativeChatComposerDraftWriteSettled(retried)
+    while (queue.length) {
+      await settle(false)
+    }
+    await saved
+  }
+  return [disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(scope)?.text, draftOf('old-chat')]
+}
+
+it('keeps a later edit in the old chat when the first save is refused and the second is not', async () => {
+  showNewChat()
+  expect(await moveInOrder(['more', 'edit', 'refuse', 'write'])).toEqual([
+    'typed later',
+    'typed text and more',
+    'typed later'
+  ])
+})
+
+it('keeps a later edit in the old chat in every order of two saves, a refusal and that edit', async () => {
+  showNewChat()
+  const orders = <T>(items: readonly T[]): T[][] =>
+    items.length
+      ? items.flatMap((item, i) => orders(items.toSpliced(i, 1)).map((rest) => [item, ...rest]))
+      : [[]]
+  const lost: string[] = []
+  for (const order of orders(['write', 'refuse', 'more', 'edit'] as const)) {
+    for (const sameTime of [false, true]) {
+      const [old, moved, shown] = await moveInOrder(order, sameTime)
+      if (old !== 'typed later' || moved !== 'typed text and more' || shown !== 'typed later') {
+        lost.push(`${order.join(', ')}, same time ${sameTime}: ${old} | ${moved} | ${shown}`)
+      }
+    }
+  }
+  expect(lost).toEqual([])
 })
