@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
+import type { SentPostMark } from '../../../../../../src/shared/automations/automation-chat-row'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
@@ -31,7 +32,7 @@ import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTi
 import { chatMetaType } from './mobile-native-chat-message-styles'
 import { useMobileMessageTime, type MobileMessageTime } from './use-mobile-message-time'
 
-const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
+const icons: Record<Exclude<NativeChatBotUpdateMark, SentPostMark>, typeof Bot> = {
   agent: Bot,
   automation: Zap,
   item: ListTodo,
@@ -59,6 +60,9 @@ function UpdateMark({ row, mark }: { row: NativeChatMessage; mark: NativeChatBot
         dispatchId={row.agentStartDispatchId}
       />
     )
+  }
+  if (mark === 'slack' || mark === 'telegram' || mark === 'lark' || mark === 'imessage') {
+    return <MobileAutomationMark mark={mark} />
   }
   const Icon = icons[mark]
   return <Icon size={MAIL_TILE_LOGO} color={colors.textMuted} strokeWidth={2} />
@@ -94,7 +98,7 @@ export function MobileBotUpdateGroupRow({
         }
       : summary.kind === 'agent'
         ? {
-            leading: <UpdateMark row={newest} mark="agent" />,
+            leading: <UpdateMark row={newest} mark={leadMark(group, t)} />,
             title: summary.name,
             preview: t('components.native-chat.botFold.messages', '{{count}} messages', {
               count: summary.count

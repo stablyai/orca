@@ -48,10 +48,15 @@ export function automationRowMark(
 }
 
 const APP_MARKS = ['slack', 'telegram', 'lark', 'imessage'] as const
+export type SentPostMark = (typeof APP_MARKS)[number]
+
+/** The app a post sent here went through; undefined for an automation's result. */
+export const sentPostMark = (note: AutomationResultNote): SentPostMark | undefined =>
+  APP_MARKS.find((mark) => note.outcome === 'sentHere' && mark === note.automationId)
+
 /** A result note's mark where its automation isn't known; a post sent here has its app's. */
 export function automationResultMark(note: AutomationResultNote): AutomationRowMark {
-  const app = APP_MARKS.find((mark) => note.outcome === 'sentHere' && mark === note.automationId)
-  return app ?? (note.trigger === 'schedule' ? 'schedule' : 'event')
+  return sentPostMark(note) ?? (note.trigger === 'schedule' ? 'schedule' : 'event')
 }
 
 /** A run's mark: its automation's, read from the event when an older host saved no rules. */

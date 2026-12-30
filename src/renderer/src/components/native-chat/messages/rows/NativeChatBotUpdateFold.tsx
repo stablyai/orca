@@ -7,6 +7,7 @@ import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useStat
 import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { NativeChatAutomationMark } from '../../automation-run/NativeChatAutomationMark'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { nativeChatBotFoldDisclosureKey } from '../disclosure/native-chat-disclosure-keys'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
@@ -89,6 +90,8 @@ function UpdateMark({
     case 'agent':
     case 'item':
       return <ListTodo aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    default:
+      return <NativeChatAutomationMark mark={kind} />
   }
 }
 
