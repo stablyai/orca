@@ -6,13 +6,17 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown, ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { botItemCommentImages, type BotItem } from '../../../../../../shared/bots/items/bot-items'
+import {
+  botItemCommentImages,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../../../shared/bots/items/bot-items'
 import { botItemCommentFiles } from '../../../../../../shared/bots/items/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
@@ -70,7 +74,7 @@ export function BotItemCommentCard({
   onRetry,
   onDiscard,
   quickReplies,
-  latestBotCommentId,
+  latestBotComment,
   grows = false
 }: {
   bot: Bot
@@ -87,14 +91,14 @@ export function BotItemCommentCard({
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment shows in full and is the jump target for an earlier open question. */
-  latestBotCommentId?: string | null
+  latestBotComment?: BotItemEvent
   /** The answer a waiting card stood in for. */
   grows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
   const waiting = entry.waiting === true
-  const latest = event.id === latestBotCommentId
+  const latest = event.id === latestBotComment?.id
   const [unfolded, setUnfolded] = useState(false)
   const images = botItemCommentImages(event.data)
   const shape = botItemQuestionShape(event.data)
@@ -118,8 +122,8 @@ export function BotItemCommentCard({
           ? // A send that failed keeps its lines closed but isn't sent: its Retry is in the Activity.
             steps !== null && steps.lines.length === 0 && (steps.sending || postedCount === total)
           : answeredCount === total || (entry.ended === 'skipped' && answeredCount > 0))
-  const newerBotCommentId =
-    waiting && !done && event.actor.kind === 'bot' && !latest ? latestBotCommentId : null
+  const newerBotComment =
+    waiting && !done && event.actor.kind === 'bot' && !latest ? latestBotComment : null
   const folded = done && !unfolded
   const body = useRef<HTMLDivElement | null>(null)
   const summary = useRef<HTMLButtonElement | null>(null)
@@ -273,16 +277,20 @@ export function BotItemCommentCard({
         ) : (
           <BotItemCommentFiles paths={files} />
         )}
-        {newerBotCommentId && onJump ? (
+        {newerBotComment && onJump ? (
           <button
             type="button"
             className={cn(
               'mt-1.5 flex items-center gap-1 text-left text-xs text-muted-foreground',
               jump
             )}
-            onClick={() => onJump(newerBotCommentId)}
+            onClick={() => onJump(newerBotComment.id)}
           >
-            <ArrowDown className="size-3 shrink-0" />
+            {newerBotComment.at < event.at ? (
+              <ArrowUp className="size-3 shrink-0" />
+            ) : (
+              <ArrowDown className="size-3 shrink-0" />
+            )}
             {t('bots.items.ask.newerBotComment', 'View newer bot comment')}
           </button>
         ) : null}
