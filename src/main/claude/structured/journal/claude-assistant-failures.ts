@@ -1,6 +1,7 @@
 import {
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
@@ -27,6 +28,7 @@ import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
 import { track } from '../../../telemetry/client'
 import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
+import { claudeRefusalNotice } from './claude-refusal-notice'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -197,7 +199,7 @@ export class ClaudeAssistantFailures {
         row: this.failureRow(
           nextKind,
           providerDiagnostic(resultText, 'person'),
-          written.noSubscription
+          written.noSubscription ? { noSubscription: true } : {}
         )
       }
     }
@@ -212,7 +214,10 @@ export class ClaudeAssistantFailures {
     if (!notice || notice.kind !== 'status' || !('failure' in notice) || !notice.failure) {
       return notice
     }
-    if (notice.failure.kind === 'providerResponseFailed') {
+    if (
+      notice.failure.kind === 'providerResponseFailed' ||
+      notice.failure.kind === 'providerSafetyStopped'
+    ) {
       return null
     }
     if (notice.failure.kind === 'notSignedIn' && !this.confirmedSignInRows.has(notice)) {
@@ -248,9 +253,20 @@ export class ClaudeAssistantFailures {
         return providerFrame ? { ...row, providerFrame } : row
       }
     }
+    const refusal = claudeRefusalNotice(message)
+    if (refusal) {
+      return {
+        ...this.failureRow(
+          'providerSafetyStopped',
+          providerDiagnostic(refusal.sentence, 'person'),
+          { modelRefused: true }
+        ),
+        providerFrame: refusal.providerFrame
+      }
+    }
     if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
       const detail = providerDiagnostic(claudeAssistantText(message), 'person')
-      return this.failureRow('providerResponseFailed', detail, true)
+      return this.failureRow('providerResponseFailed', detail, { noSubscription: true })
     }
     if (message.error !== 'authentication_failed') {
       return null
@@ -331,16 +347,16 @@ export class ClaudeAssistantFailures {
   }
 
   private failureRow(
-    kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
+    kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed' | 'providerSafetyStopped',
     detail: ReturnType<typeof providerDiagnostic>,
-    noSubscription = false
+    extra: Pick<AgentSessionFailureFact, 'noSubscription' | 'modelRefused'> = {}
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
       detail,
       // Claude's model_not_found, or the gateway's own refusal, gives this kind.
       ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {}),
-      ...(noSubscription ? { noSubscription: true as const } : {})
+      ...extra
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }

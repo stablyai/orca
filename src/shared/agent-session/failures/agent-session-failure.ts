@@ -217,6 +217,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   predictionPermissionDenied?: true
   /** On `providerResponseFailed`: the login works, but its account has no plan the agent may use. */
   noSubscription?: true
+  /** On `providerSafetyStopped`: the model itself refused, and `detail` is the agent's own account of it. */
+  modelRefused?: true
 }
 
 type AgentSessionBackgroundStop = 'task' | 'all'
@@ -274,6 +276,9 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
       : {}),
     ...(kind === 'providerResponseFailed' && extra.noSubscription === true
       ? { noSubscription: true as const }
+      : {}),
+    ...(kind === 'providerSafetyStopped' && extra.modelRefused === true
+      ? { modelRefused: true as const }
       : {})
   }
 }
@@ -353,7 +358,8 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
       : {}),
-    ...(value.noSubscription === true ? { noSubscription: true as const } : {})
+    ...(value.noSubscription === true ? { noSubscription: true as const } : {}),
+    ...(value.modelRefused === true ? { modelRefused: true as const } : {})
   })
 }
 

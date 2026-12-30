@@ -143,6 +143,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.',
   providerSafetyStoppedInGroup:
     '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.',
+  modelRefused: 'Model refused the request.',
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",

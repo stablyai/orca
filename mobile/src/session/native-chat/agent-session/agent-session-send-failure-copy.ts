@@ -81,6 +81,8 @@ export function sendFailureCopy(t: Translate) {
         AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInGroup,
         values
       ),
+    modelRefused: (values) =>
+      t('session.failure.modelRefused', AGENT_SESSION_FAILURE_COPY.modelRefused, values),
     permissionCheckUnavailable: (values) =>
       t(
         'session.failure.permissionCheckUnavailable',

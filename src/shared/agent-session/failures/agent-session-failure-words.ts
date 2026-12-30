@@ -228,15 +228,17 @@ const FAILURE_SENTENCES = {
   modelUnavailable: modelUnavailableSentence,
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),
   providerUnavailable: namingAgent('providerUnavailable'),
-  providerSafetyStopped: (context, _fact, _surface, say) =>
-    say(
-      context.view === 'chat'
-        ? 'providerSafetyStoppedInChat'
-        : context.view === 'group'
-          ? 'providerSafetyStoppedInGroup'
-          : 'providerSafetyStopped',
-      agent(say, context)
-    ),
+  providerSafetyStopped: (context, fact, _surface, say) =>
+    fact.modelRefused
+      ? joinSentences([say('modelRefused'), fact.detail?.text ?? ''])
+      : say(
+          context.view === 'chat'
+            ? 'providerSafetyStoppedInChat'
+            : context.view === 'group'
+              ? 'providerSafetyStoppedInGroup'
+              : 'providerSafetyStopped',
+          agent(say, context)
+        ),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: (_context, fact, _surface, say) =>

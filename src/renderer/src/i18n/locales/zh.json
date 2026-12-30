@@ -22300,6 +22300,7 @@
         "providerSafetyStopped": "{{agent}} 在安全检查后停止了此次回复。请检查你的请求后重新发送",
         "providerSafetyStoppedInChat": "{{agent}} 在安全检查后停止了此次回复。请换个方式描述你的消息。如果此问题持续出现，请发送 /clear 重新开始。",
         "providerSafetyStoppedInGroup": "{{agent}} 在安全检查后停止了此次回复。请换个方式描述你的消息。如果此问题持续出现，请开始新对话。",
+        "modelRefused": "模型拒绝了此请求",
         "providerResponseFailed": "{{agent}} 未能完成此回复。打开详情了解更多信息",
         "providerResponseFailedQuoted": "{{agent}} 未能完成此回复：{{detail}}",
         "selectedModel": "所选模型",
