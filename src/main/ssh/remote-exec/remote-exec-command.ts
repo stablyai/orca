@@ -142,8 +142,7 @@ export async function execCommand(
       throw error
     }
     const firstHang = execHangs.get(error)
-    // Slept through: the distro may have stopped, and this try could start it. The caller decides.
-    if (firstHang?.where !== 'reused_shell' || firstHang.lateMs >= EXEC_SLEPT_LATE_MS) {
+    if (firstHang?.where !== 'reused_shell') {
       throw error
     }
     console.warn('[wsl] A read got no answer in a reused shell; asking in a process of its own')
@@ -153,6 +152,7 @@ export async function execCommand(
       const hang = secondError instanceof Error ? execHangs.get(secondError) : undefined
       if (hang) {
         hang.where = 'both'
+        hang.lateMs = Math.max(hang.lateMs, firstHang.lateMs)
       }
       throw secondError
     }
