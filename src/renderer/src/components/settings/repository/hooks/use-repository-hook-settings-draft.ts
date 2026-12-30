@@ -89,11 +89,14 @@ export function useRepositoryHookSettingsDraft({
     void Promise.resolve(saving)
       .catch(() => false)
       .then((saved) => {
+        // A newer save carries whatever this one didn't confirm, so it also stands for this one.
+        if (lastPersistRef.current !== saving) {
+          return
+        }
         if (saved !== false) {
           forgetSaved(unsaved, change)
         }
-        // A newer save carries whatever this one failed to, so it also stands for this one.
-        if (lastPersistRef.current !== saving || localCommandsDraftDirtyRef.current) {
+        if (localCommandsDraftDirtyRef.current) {
           return
         }
         if (saved === false) {
@@ -118,9 +121,9 @@ export function useRepositoryHookSettingsDraft({
   )
 
   const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
+    unsavedChangeRef.current = {}
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
       hookSettingsDraftRef.current = next
-      unsavedChangeRef.current = {}
       setHookSettingsDraft(next)
     }
   }, [])
