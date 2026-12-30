@@ -229,6 +229,7 @@ export function resolveActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessageIsToolOutput'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'
