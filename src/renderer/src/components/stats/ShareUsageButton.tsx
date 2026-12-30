@@ -93,7 +93,8 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
   }, [captureToClipboard, clearCopiedResetTimer])
 
   const handleShareToX = useCallback(async () => {
-    const { provider, summary, range } = props
+    const { provider, summary } = props
+    const { range } = summary
     const providerName = provider === 'claude' ? 'Claude' : 'Codex'
     const rangeLabel =
       range === '7d'

@@ -12,7 +12,7 @@ export type UsageSnapshot = {
     lastScanCompletedAt: number | null
     lastScanError: string | null
   }
-  summary: object
+  summary: { scope: string; range: string }
   daily: object[]
   modelBreakdown: object[]
   projectBreakdown: object[]

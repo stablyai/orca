@@ -31,7 +31,7 @@ export function createClaudeProvider(
   input: UsageOverviewInput['claude'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
+  const summary = input.scanState?.enabled ? input.summary : null
   const dailyActiveDays = input.daily
     .filter((entry) => getClaudeDailyTotal(entry) > 0)
     .map((entry) => entry.day)
@@ -40,7 +40,8 @@ export function createClaudeProvider(
     label: t('auto.components.stats.usage.overview.model.544d6d4c16', 'Claude'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyClaudeData ?? input.scanState?.hasAnyClaudeData ?? false,
+    hasData: summary?.hasAnyClaudeData ?? false,
+    filters: summary,
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
@@ -68,7 +69,7 @@ export function createCodexProvider(
   input: UsageOverviewInput['codex'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
+  const summary = input.scanState?.enabled ? input.summary : null
   const dailyActiveDays = input.daily
     .filter((entry) => entry.totalTokens > 0)
     .map((entry) => entry.day)
@@ -77,7 +78,8 @@ export function createCodexProvider(
     label: t('auto.components.stats.usage.overview.model.eb220d193b', 'Codex'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyCodexData ?? input.scanState?.hasAnyCodexData ?? false,
+    hasData: summary?.hasAnyCodexData ?? false,
+    filters: summary,
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
@@ -100,7 +102,7 @@ export function createOpenCodeProvider(
   input: UsageOverviewInput['opencode'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
+  const summary = input.scanState?.enabled ? input.summary : null
   const dailyActiveDays = input.daily
     .filter((entry) => entry.totalTokens > 0)
     .map((entry) => entry.day)
@@ -109,7 +111,8 @@ export function createOpenCodeProvider(
     label: t('auto.components.stats.usage.overview.model.bc474051e5', 'OpenCode'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyOpenCodeData ?? input.scanState?.hasAnyOpenCodeData ?? false,
+    hasData: summary?.hasAnyOpenCodeData ?? false,
+    filters: summary,
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
@@ -133,7 +136,7 @@ export function createMuseProvider(
   input: UsageOverviewInput['muse'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
+  const summary = input.scanState?.enabled ? input.summary : null
   const dailyActiveDays = input.daily
     .filter((entry) => entry.totalTokens > 0)
     .map((entry) => entry.day)
@@ -142,7 +145,8 @@ export function createMuseProvider(
     label: t('auto.lib.agent.catalog.muse_label', 'Muse'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyMuseData ?? input.scanState?.hasAnyMuseData ?? false,
+    hasData: summary?.hasAnyMuseData ?? false,
+    filters: summary,
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,

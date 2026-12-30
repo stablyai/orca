@@ -134,6 +134,7 @@ export function OpenCodeUsagePane(): React.JSX.Element {
       }
       isRefreshing={scanState.isScanning}
       hasData={hasAnyData}
+      hasSnapshot={summary !== null}
       enableLabel={enableLabel}
       optionsLabel={t(
         'auto.components.stats.OpenCodeUsagePane.230d6de108',

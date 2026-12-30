@@ -4,9 +4,11 @@ import {
   getLoadedUsageRanges
 } from './usage-overview-daily-series'
 import type {
+  CombinedUsageOverview,
   UsageOverviewDailyPoint,
   UsageOverviewInput,
-  UsageOverviewModel
+  UsageOverviewModel,
+  UsageProviderOverview
 } from './usage-overview-types'
 import {
   createClaudeProvider,
@@ -23,6 +25,46 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createOpenCodeProvider(input.opencode, t),
     createMuseProvider(input.muse, t)
   ]
+  const enabled = providers.filter((provider) => provider.enabled)
+  const filters = enabled.flatMap(({ filters }) => (filters ? [filters] : []))
+  const first = filters[0]
+  const knownStartDays = new Set(
+    filters.flatMap(({ rangeStartDay }) => (rangeStartDay == null ? [] : [rangeStartDay]))
+  )
+  const mixedFilters =
+    first !== undefined &&
+    (filters.some(({ range, scope }) => range !== first.range || scope !== first.scope) ||
+      knownStartDays.size > 1)
+
+  const lastUpdatedAt =
+    providers.reduce<number | null>(
+      (latest, provider) =>
+        provider.lastScanCompletedAt && (!latest || provider.lastScanCompletedAt > latest)
+          ? provider.lastScanCompletedAt
+          : latest,
+      null
+    ) ?? null
+
+  return {
+    providers,
+    enabledProviderCount: enabled.length,
+    dataProviderCount: providers.filter((provider) => provider.hasData).length,
+    hasAnyEnabledProvider: enabled.length > 0,
+    hasAnyData: providers.some((provider) => provider.hasData),
+    mixedFilters,
+    combined:
+      first && !mixedFilters && filters.length === enabled.length
+        ? buildCombinedUsage(input, enabled, first.range)
+        : null,
+    lastUpdatedAt
+  }
+}
+
+function buildCombinedUsage(
+  input: UsageOverviewInput,
+  providers: UsageProviderOverview[],
+  range: CombinedUsageOverview['range']
+): CombinedUsageOverview {
   const daily = buildDailyOverview(input)
   const bestDay =
     daily.length === 0
@@ -37,7 +79,6 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
   const cacheTokens = providers.reduce((sum, provider) => sum + provider.cacheTokens, 0)
   const reasoningTokens = providers.reduce((sum, provider) => sum + provider.reasoningTokens, 0)
   const sessions = providers.reduce((sum, provider) => sum + provider.sessions, 0)
-  const activityCount = providers.reduce((sum, provider) => sum + provider.activityCount, 0)
   const knownCost = providers.reduce((sum, provider) => sum + (provider.estimatedCostUsd ?? 0), 0)
   const hasKnownCost = providers.some((provider) => provider.estimatedCostUsd !== null)
   // Why: with no priced provider the total already reads n/a; "some prices unavailable" would mislead.
@@ -47,28 +88,14 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
       (provider) =>
         provider.hasPartialCost || (provider.hasData && provider.estimatedCostUsd === null)
     )
-  const lastUpdatedAt =
-    providers.reduce<number | null>(
-      (latest, provider) =>
-        provider.lastScanCompletedAt && (!latest || provider.lastScanCompletedAt > latest)
-          ? provider.lastScanCompletedAt
-          : latest,
-      null
-    ) ?? null
-
   return {
-    providers,
-    enabledProviderCount: providers.filter((provider) => provider.enabled).length,
-    dataProviderCount: providers.filter((provider) => provider.hasData).length,
-    hasAnyEnabledProvider: providers.some((provider) => provider.enabled),
-    hasAnyData: providers.some((provider) => provider.hasData),
+    range,
     totalTokens,
     newInputTokens,
     outputTokens,
     cacheTokens,
     reasoningTokens,
     sessions,
-    activityCount,
     activeDays: countActiveDays(
       daily.filter((entry) => entry.totalTokens > 0).map((entry) => entry.day)
     ),
@@ -78,8 +105,7 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
       newInputTokens + cacheTokens > 0 ? cacheTokens / (newInputTokens + cacheTokens) : null,
     daily,
     loadedRanges: getLoadedUsageRanges(input),
-    bestDay,
-    lastUpdatedAt
+    bestDay
   }
 }
 

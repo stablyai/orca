@@ -138,6 +138,7 @@ export function CodexUsagePane(): React.JSX.Element {
       }
       isRefreshing={scanState.isScanning}
       hasData={hasAnyData}
+      hasSnapshot={summary !== null}
       enableLabel={enableLabel}
       optionsLabel={t('auto.components.stats.CodexUsagePane.70b5b8581f', 'Codex usage options')}
       filtersLabel={t('auto.components.stats.CodexUsagePane.1af1a39b2f', 'Filters')}
@@ -172,7 +173,7 @@ export function CodexUsagePane(): React.JSX.Element {
       onRefresh={() => void refreshCodexUsage()}
       headerAction={
         summary && daily.length > 0 ? (
-          <ShareUsageButton provider="codex" summary={summary} daily={daily} range={range} />
+          <ShareUsageButton provider="codex" summary={summary} daily={daily} />
         ) : undefined
       }
     >

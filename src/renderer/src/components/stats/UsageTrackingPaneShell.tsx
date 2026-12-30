@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
 import { Switch } from '../ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 
@@ -60,6 +61,7 @@ type UsageTrackingPaneShellProps = {
       status: ReactNode
       isRefreshing: boolean
       hasData: boolean
+      hasSnapshot: boolean
       optionsLabel: string
       filtersLabel: ReactNode
       refreshAriaLabel: string
@@ -74,6 +76,7 @@ type UsageTrackingPaneShellProps = {
 )
 
 export function UsageTrackingPaneShell(props: UsageTrackingPaneShellProps): React.JSX.Element {
+  const t = useTranslate()
   if (!props.enabled) {
     return (
       <div className="rounded-lg border border-border/60 bg-card/40 p-4">
@@ -167,7 +170,13 @@ export function UsageTrackingPaneShell(props: UsageTrackingPaneShellProps): Reac
         <p className="text-xs text-muted-foreground">{props.selectionSummary}</p>
       </div>
 
-      {!props.hasData ? (
+      {!props.hasSnapshot ? (
+        props.failure ? null : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('common.loading', 'Loading…')}
+          </p>
+        )
+      ) : !props.hasData ? (
         <div className="rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-6 text-sm text-muted-foreground">
           {props.emptyMessage}
         </div>

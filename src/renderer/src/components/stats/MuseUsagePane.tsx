@@ -132,6 +132,7 @@ export function MuseUsagePane(): React.JSX.Element {
       }
       isRefreshing={scanState.isScanning}
       hasData={hasAnyData}
+      hasSnapshot={summary !== null}
       enableLabel={enableLabel}
       optionsLabel={t('auto.components.stats.MuseUsagePane.optionsLabel', 'Muse usage options')}
       filtersLabel={t('auto.components.stats.OpenCodeUsagePane.01583b30aa', 'Filters')}

@@ -27,6 +27,7 @@ export type UsageProviderOverview = {
   enabled: boolean
   isScanning: boolean
   hasData: boolean
+  filters: Pick<UsageSummary, 'scope' | 'range' | 'rangeStartDay'> | null
   lastScanCompletedAt: number | null
   lastScanError: string | null
   sessions: number
@@ -65,13 +66,19 @@ export type UsageOverviewModel = {
   dataProviderCount: number
   hasAnyEnabledProvider: boolean
   hasAnyData: boolean
+  combined: CombinedUsageOverview | null
+  mixedFilters: boolean
+  lastUpdatedAt: number | null
+}
+
+export type CombinedUsageOverview = {
+  range: UsageSummary['range']
   totalTokens: number
   newInputTokens: number
   outputTokens: number
   cacheTokens: number
   reasoningTokens: number
   sessions: number
-  activityCount: number
   activeDays: number
   estimatedCostUsd: number | null
   hasPartialCost: boolean
@@ -79,7 +86,6 @@ export type UsageOverviewModel = {
   daily: UsageOverviewDailyPoint[]
   loadedRanges: Pick<UsageSummary, 'range' | 'rangeStartDay'>[]
   bestDay: UsageOverviewDailyPoint | null
-  lastUpdatedAt: number | null
 }
 
 export type UsageOverviewInput = {

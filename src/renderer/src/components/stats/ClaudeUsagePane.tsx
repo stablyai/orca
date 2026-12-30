@@ -135,6 +135,7 @@ export function ClaudeUsagePane(): React.JSX.Element {
       }
       isRefreshing={scanState.isScanning}
       hasData={hasAnyData}
+      hasSnapshot={summary !== null}
       enableLabel={enableLabel}
       optionsLabel={t('auto.components.stats.ClaudeUsagePane.e9bf9fce0e', 'Claude usage options')}
       filtersLabel={t('auto.components.stats.ClaudeUsagePane.dd29209b21', 'Filters')}
@@ -172,7 +173,7 @@ export function ClaudeUsagePane(): React.JSX.Element {
       onRefresh={() => void refreshClaudeUsage()}
       headerAction={
         summary && daily.length > 0 ? (
-          <ShareUsageButton provider="claude" summary={summary} daily={daily} range={range} />
+          <ShareUsageButton provider="claude" summary={summary} daily={daily} />
         ) : undefined
       }
     >

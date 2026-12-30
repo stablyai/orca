@@ -1,9 +1,9 @@
 import type { ClaudeUsageDailyPoint } from '../../../../shared/agent-usage/analytics/claude-usage-types'
 import type {
+  CombinedUsageOverview,
   UsageHeatmapDay,
   UsageOverviewDailyPoint,
-  UsageOverviewInput,
-  UsageOverviewModel
+  UsageOverviewInput
 } from './usage-overview-types'
 
 export function getClaudeDailyTotal(entry: ClaudeUsageDailyPoint): number {
@@ -45,7 +45,7 @@ function emptyDailyTotals(day: string): Omit<UsageOverviewDailyPoint, 'intensity
 export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDailyPoint[] {
   const byDay = new Map<string, Omit<UsageOverviewDailyPoint, 'intensity'>>()
 
-  for (const entry of input.claude.daily) {
+  for (const entry of input.claude.scanState?.enabled ? input.claude.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     const total = getClaudeDailyTotal(entry)
     current.totalTokens += total
@@ -53,21 +53,21 @@ export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDail
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.codex.daily) {
+  for (const entry of input.codex.scanState?.enabled ? input.codex.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     current.totalTokens += entry.totalTokens
     current.codexTokens += entry.totalTokens
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.opencode.daily) {
+  for (const entry of input.opencode.scanState?.enabled ? input.opencode.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     current.totalTokens += entry.totalTokens
     current.openCodeTokens += entry.totalTokens
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.muse.daily) {
+  for (const entry of input.muse.scanState?.enabled ? input.muse.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     current.totalTokens += entry.totalTokens
     current.museTokens += entry.totalTokens
@@ -98,7 +98,7 @@ const HEATMAP_DAY_COUNT = 42
 
 export function getLoadedUsageRanges(
   input: UsageOverviewInput
-): UsageOverviewModel['loadedRanges'] {
+): CombinedUsageOverview['loadedRanges'] {
   // The summary belongs to the loaded snapshot, even while a new range is being fetched.
   return Object.values(input).flatMap(({ scanState, summary, daily }) => {
     if (!scanState?.enabled || !summary) {
@@ -110,7 +110,7 @@ export function getLoadedUsageRanges(
 }
 
 export function getRecentUsageDays(
-  { daily, loadedRanges }: Pick<UsageOverviewModel, 'daily' | 'loadedRanges'>,
+  { daily, loadedRanges }: Pick<CombinedUsageOverview, 'daily' | 'loadedRanges'>,
   anchorDate = new Date()
 ): UsageHeatmapDay[] {
   const byDay = new Map(daily.map((entry) => [entry.day, entry]))
