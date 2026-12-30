@@ -60,7 +60,7 @@ function startLanding(
 ): void {
   const landing: Landing = { ...hit, query, step: 'start' }
   landingRef.current = landing
-  if (!host || hit.itemId !== host.windowEnd || (hit.contextBefore ?? 0) <= hit.sequence + 1) {
+  if (!host || hit.itemId !== host.windowEnd || hit.contextBefore === undefined) {
     settle()
     return
   }
@@ -341,7 +341,7 @@ export function useNativeChatHostFind({
       if (index !== -1) {
         if (windowEnd && nativeChatFindEntryOf(drawnMatches[index]) === windowEnd) {
           const entry = current.result?.covered.find((row) => row.itemId === windowEnd)
-          if (entry?.contextBefore) {
+          if (entry && entry.contextBefore !== undefined) {
             const globalIndex = nativeChatFindHostIndexAt(merge, next)
             setHostActive({ answer: current, place: next })
             landRef.current(

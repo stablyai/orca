@@ -35,13 +35,13 @@ export function useStructuredAgentSessionHistoryWindow(
   useEffect(() => returnToLive, [returnToLive, sessionId, epoch])
 
   const read = useCallback(
-    (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
+    (cursor: { epoch: string; sequence: number } | undefined, signal?: AbortSignal) =>
       callStructuredAgentSession(
         target,
         'agentSession.history',
         {
           sessionId,
-          direction: 'before',
+          direction: cursor ? 'before' : 'tail',
           cursor,
           limit: AGENT_SESSION_HISTORY_MAX_LIMIT
         },
@@ -58,13 +58,14 @@ export function useStructuredAgentSessionHistoryWindow(
       }
       const at = ++latestJump.current
       const end = hit.sequence + 1
-      const before = Math.max(end, hit.contextBefore ?? end)
+      const { contextBefore = end } = hit
       const current = () => !signal?.aborted && at === latestJump.current
-      const load = (sequence: number) => read({ epoch, sequence }, signal).catch(() => null)
+      const load = (sequence: number | null) =>
+        read(sequence === null ? undefined : { epoch, sequence }, signal).catch(() => null)
       const matches = (item: { itemId: string }) => item.itemId === hit.itemId
-      let result = await load(before)
+      let result = await load(contextBefore)
       // Tool rows or the byte limit can push the match out of the page. Give the hit priority.
-      if (current() && before > end && result?.ok && !result.page.items.some(matches)) {
+      if (current() && contextBefore !== end && result?.ok && !result.page.items.some(matches)) {
         if (shown?.state.items.some(matches)) {
           return false
         }

@@ -183,9 +183,14 @@ export async function findInStructuredAgentSession(
     const { rows, headSequence } = opened
     const position = (at: number) => {
       const { itemId, sequence } = rows[at]
-      // Sequences can skip or repeat. End just after an actual message, within the journal head.
+      // Sequences can skip or repeat, so end just after an actual message.
       const last = rows[Math.min(at + FOLLOWING_MESSAGES, rows.length - 1)]
-      return { itemId, sequence, contextBefore: Math.min(headSequence, last.sequence + 1) }
+      if (last.sequence === sequence) {
+        return { itemId, sequence }
+      }
+      // History refuses a cursor past the head, so a page holding the head's row is the tail.
+      const contextBefore = last.sequence < headSequence ? last.sequence + 1 : null
+      return { itemId, sequence, contextBefore }
     }
     const { counts, complete, firstHit } = await countRows(cache, opened, input, signal)
     if (input.firstOnly) {
