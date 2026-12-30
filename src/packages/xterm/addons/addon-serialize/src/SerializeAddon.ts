@@ -268,6 +268,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
     this._lastContentCursorRow = start;
     this._lastCursorRow = start;
     this._firstRow = start;
+    this._cursorStyleRow = start;
   }
 
   private _thisRowLastChar: IBufferCell = this._buffer.getNullCell();
