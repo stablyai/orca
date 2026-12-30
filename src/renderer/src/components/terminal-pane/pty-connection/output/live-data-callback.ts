@@ -66,6 +66,7 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'reportError'
     | 'syncHiddenRendererPtyDelivery'
     | 'restoredSnapshot'
+    | 'restoreFlood'
     | 'schedulePendingStartupCommandDelivery'
     | 'shouldAnswerPaneOscColorQueries'
     | 'requestHiddenOutputRestoreIfNeeded'
@@ -159,6 +160,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     // A cap sentinel carries no bytes but stands for output the PTY printed.
     if (data.length > 0 || meta?.droppedOutput === true) {
       session.hasReceivedPtyOutput = true
+      session.restoreFlood.noteOutput()
       recordAgentHibernationPaneOutput(session.cacheKey)
       // Why: output is what arms a foreground read: an agent start always prints, and its exit redraws the prompt.
       session.agentCompletionCoordinator.observeOutputActivity()

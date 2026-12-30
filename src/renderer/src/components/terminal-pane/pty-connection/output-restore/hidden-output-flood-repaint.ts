@@ -5,6 +5,7 @@ import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-fie
 export type HiddenOutputFloodRepaint = {
   isForegroundRestoreBackpressureContext: () => boolean
   noteHiddenOutputRestoreFloodBackpressure: () => void
+  repaintHiddenOutputOnceQuiet: (opts?: { afterLastOutput?: boolean }) => void
 }
 
 type HiddenOutputFloodRepaintSession = PaneSessionBase &
@@ -24,6 +25,10 @@ export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSe
   // Why one repaint: flood-dropped bytes leave a gap the live stream can't heal; once quiet, one snapshot restore repaints from main's authoritative buffer.
   session.noteHiddenOutputRestoreFloodBackpressure = function (): void {
     session.restoreFlood.extend()
+    session.repaintHiddenOutputOnceQuiet()
+  }
+
+  session.repaintHiddenOutputOnceQuiet = function (opts): void {
     const ptyId = session.transport.getPtyId()
     if (ptyId === null) {
       return
@@ -37,7 +42,8 @@ export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSe
           session.hiddenRestore.requireFreshSnapshot()
         }
         session.markHiddenOutputRestoreNeeded()
-      }
+      },
+      opts
     )
   }
 }

@@ -5,6 +5,7 @@ import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore
 /** Holds restores back while output floods the pane, then heals it with one repaint. */
 export class RestoreFloodCooldown {
   private suppressedUntil = 0
+  private lastOutputAt = 0
   private repaintTimer: ReturnType<typeof setTimeout> | null = null
   private cancelPark: (() => void) | null = null
 
@@ -20,15 +21,33 @@ export class RestoreFloodCooldown {
     this.suppressedUntil = Date.now() + HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS
   }
 
+  noteOutput(): void {
+    this.lastOutputAt = Date.now()
+  }
+
   /** Every call restarts the wait, so the repaint fires once, after the last backpressure signal. */
-  repaintOnceQuiet(terminal: Terminal, isCurrent: () => boolean, repaint: () => void): void {
+  repaintOnceQuiet(
+    terminal: Terminal,
+    isCurrent: () => boolean,
+    repaint: () => void,
+    opts: { afterLastOutput?: boolean } = {}
+  ): void {
     this.cancelRepaint()
-    this.repaintTimer = setTimeout(() => {
-      this.repaintTimer = null
-      if (isCurrent()) {
-        this.repaintWhenFollowingOutput(terminal, isCurrent, repaint)
-      }
-    }, HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    const wait = (ms: number): void => {
+      this.repaintTimer = setTimeout(() => {
+        this.repaintTimer = null
+        if (!isCurrent()) {
+          return
+        }
+        const quietIn = this.lastOutputAt + HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS - Date.now()
+        if (opts.afterLastOutput && quietIn > 0) {
+          wait(quietIn)
+        } else {
+          this.repaintWhenFollowingOutput(terminal, isCurrent, repaint)
+        }
+      }, ms)
+    }
+    wait(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
   }
 
   cancelRepaint(): void {
