@@ -285,7 +285,7 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number | 'signed-out' | undefined,
+      resetsAt: number | 'signed-out' | 'no-plan' | undefined,
       at: number,
       weekly = false,
       name = 'usage-limited',
@@ -299,7 +299,9 @@ export async function createRenewalRig(
       const failure =
         resetsAt === 'signed-out'
           ? agentSessionFailureFact('notSignedIn')
-          : makeLimitFailure(provider, resetsAt, weekly)
+          : resetsAt === 'no-plan'
+            ? agentSessionFailureFact('providerResponseFailed', { noSubscription: true })
+            : makeLimitFailure(provider, resetsAt, weekly)
       await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {
