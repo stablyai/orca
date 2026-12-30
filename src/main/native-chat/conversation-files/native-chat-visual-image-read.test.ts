@@ -7,7 +7,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import {
   composeNativeChatVisualPage,
   readNativeChatVisualImages
-} from '../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+} from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 vi.mock('../../workspaces/catalog/repo-worktrees', () => ({

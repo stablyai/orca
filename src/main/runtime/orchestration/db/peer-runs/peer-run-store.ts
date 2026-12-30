@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
+import type { RemoteOwnedPeerRun } from '#shared/orchestration/remote-owned-wire'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'

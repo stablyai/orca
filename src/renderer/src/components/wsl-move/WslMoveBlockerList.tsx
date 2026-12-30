@@ -6,7 +6,7 @@ import {
   WSL_MOVE_UNREAD_CHATS_ID,
   type WslMoveBlocker,
   type WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { closeWslMoveDialog } from './wsl-move-dialog-close'
 import { showBlockingChat, showBlockingTerminal } from './WslMoveOrchestratorStatusLine'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'

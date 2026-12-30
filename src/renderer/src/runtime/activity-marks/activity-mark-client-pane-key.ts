@@ -1,12 +1,12 @@
 // A host's pane keys in this client's terms; kept free of the store so the web client's ui.get can use it.
-import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
+import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
 
 /** A host's pane key as this client names it: a host terminal is mirrored here under a web-terminal tab. */
 export function toClientPaneKey(hostPaneKey: string): string {

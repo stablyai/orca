@@ -124,10 +124,12 @@ export function findReusableEmptyBotChat(
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
   bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
-  reusable: (chatId: string) => boolean,
-  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions
+  reusable: (chatId: string, newChatId?: string) => boolean,
+  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions,
+  newChatId?: string
 ): string | null {
-  const expected = launchOptions(bot)
+  // A retry keeps its reserved chat's model even if the bot defaults changed.
+  const expected = newChatId ? null : launchOptions(bot)
   const expectedPermissionMode = permissionMode(bot)
   return (
     chats.find((c) => {
@@ -138,8 +140,8 @@ export function findReusableEmptyBotChat(
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&
-        botLaunchOptionsMatch(bot.agent, record.options, expected) &&
-        reusable(c.chatId)
+        (expected === null || botLaunchOptionsMatch(bot.agent, record.options, expected)) &&
+        reusable(c.chatId, newChatId)
       )
     })?.chatId ?? null
   )
