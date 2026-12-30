@@ -5,6 +5,7 @@ import {
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
 import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
+import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
@@ -189,6 +190,12 @@ export function sendNativeChatTypedCommand(
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
           if (options?.onDeliverySettled) {
+            // A lost Enter reply may mean the agent already owns the next line.
+            if (outcome === 'rejected') {
+              void sendRuntimePtyInputVerified(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving', {
+                requireWriteSettlement: true
+              }).catch(() => false)
+            }
             options.onDeliverySettled(false)
           } else {
             clearUnsubmittedAgentInput(ptyId)
