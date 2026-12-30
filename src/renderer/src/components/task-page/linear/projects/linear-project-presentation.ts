@@ -89,7 +89,7 @@ export function linearProjectProgressPercent(project: LinearProjectPresentation)
 
 export function linearProjectMetadataLabels(
   values: unknown[] | undefined,
-  limit: number
+  limit?: number
 ): string[] {
   if (!Array.isArray(values)) {
     return []

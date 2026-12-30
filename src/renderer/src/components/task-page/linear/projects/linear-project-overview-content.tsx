@@ -1,6 +1,7 @@
 import React from 'react'
 import { CalendarDays, FileText, FolderKanban, RefreshCw, UserRound } from 'lucide-react'
 
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Progress } from '@/components/ui/progress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { translateUnassignedLabel } from '@/i18n/unassigned-label'
@@ -39,11 +40,11 @@ export function LinearProjectOverviewContent({
   const intlLocale = useIntlLocale()
   const presentation = project as LinearProjectPresentation | null
   const progress = presentation ? linearProjectProgressPercent(presentation) : null
-  const teams = linearProjectMetadataLabels(presentation?.teams, 4)
-  const labels = linearProjectMetadataLabels(presentation?.labels, 4)
-  const members = linearProjectMetadataLabels(presentation?.members, 4)
-  const milestones = linearProjectMetadataLabels(presentation?.milestones, 4)
-  const resources = linearProjectMetadataLabels(presentation?.resources, 4)
+  const teams = linearProjectMetadataLabels(presentation?.teams)
+  const labels = linearProjectMetadataLabels(presentation?.labels)
+  const members = linearProjectMetadataLabels(presentation?.members)
+  const milestones = linearProjectMetadataLabels(presentation?.milestones)
+  const resources = linearProjectMetadataLabels(presentation?.resources)
   const latestUpdate = linearProjectUnknownText(
     presentation?.latestUpdate ?? presentation?.lastUpdate
   )
@@ -135,8 +136,11 @@ export function LinearProjectOverviewContent({
                       'auto.components.linear.project.view.surfaces.0a6a5a7dd6',
                       'Latest update'
                     )}
-                    items={latestUpdate ? [latestUpdate] : []}
-                  />
+                  >
+                    {latestUpdate ? (
+                      <CommentMarkdown content={latestUpdate} className="mt-2 text-sm" />
+                    ) : null}
+                  </LinearProjectMetadataList>
                 </div>
               </section>
             ) : null}

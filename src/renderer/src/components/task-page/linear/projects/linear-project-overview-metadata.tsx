@@ -26,11 +26,14 @@ export function LinearProjectPropertyRow({
 export function LinearProjectMetadataList({
   icon,
   label,
-  items
+  items,
+  children
 }: {
   icon?: React.ReactNode
   label: string
-  items: string[]
+  items?: string[]
+  /** Text too long for the one-line badges of `items`. */
+  children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -39,7 +42,9 @@ export function LinearProjectMetadataList({
         {icon}
         {label}
       </div>
-      {items.length > 0 ? (
+      {children ? (
+        children
+      ) : items?.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {items.map((item) => (
             <Badge key={item} variant="outline" className="max-w-full truncate">
