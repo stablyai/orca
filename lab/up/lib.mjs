@@ -256,6 +256,8 @@ export class Orca {
       env,
       cwd: home
     })
+    // Before the app has a window or a connection to its service.
+    await this.onLaunch?.(this.app)
     if (this.trace) {
       await startTrace(this.app)
     }

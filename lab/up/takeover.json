@@ -1,4 +1,5 @@
 {
+  "note": "second try of the trial on the same commits, with the watch started at launch",
   "main": "c5c172e05bcd970c56dd5c9294e4990e1112a4b5",
   "fix": "14f24ce171aad9c37739b2a407556f2e15b6bf5a",
   "os": ["ubuntu-24.04", "windows-2025", "macos-15"],

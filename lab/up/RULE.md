@@ -316,3 +316,12 @@ If main's own rounds differ among themselves by more than twice a limit in 4 or 
 Run 52656461807 (fix 30b86a3e924): cancelled because the PR's head changed, not judged. It was cancelled during the trial, before any counted session had started, and
 no value of it was read. The head is now 14f24ce171aad9c37739b2a407556f2e15b6bf5a, two commits on the same main c5c172e05bc: kept output is handed over in its two parts, and leftover
 handover files are deleted. Everything is built and run again from the start, trial included. The rule above is unchanged.
+
+Run 52660872568 (fix 14f24ce171a): the trial failed on Linux and Windows, no counted session ran. Cause: the script. It began to watch the app's connection only once a
+page existed, and in four of the six 20-terminal sessions the first terminal had been read by then (same on Linux; main, fix and same on Windows, so not the fix's doing).
+The service clears the flag at that read, so 19 of 20 terminals were flagged. All sessions ran to their end. Their values were read while looking for the cause; they are
+a trial's and count for nothing.
+
+Changed in the script, not in the rule: the watch starts right after the launch, before the first read; the judge names every value the rule needs that a session lacks (the
+flag of each terminal, an answer to every read, the lines of each terminal, the four numbers, the takeover count, the shells) and keeps such a session out of the medians.
+Counted rounds start only if all six trial sessions on both systems are complete. A counted session that is incomplete is treated as a script fault: named and run once more.

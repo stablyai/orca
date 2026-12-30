@@ -8,19 +8,34 @@ const { say, sleep, j, need, until, alive, WIN } = L,
 const [round, ...specs] = process.argv.slice(2)
 
 /** In the app: what the service itself says about each terminal's output, straight from its replies. */
-const watchTakes = (app) =>
-  app.evaluate(() => {
-    const takes = (globalThis.__takes = [])
+export const watchTakes = (app) =>
+  app.evaluate(({ BrowserWindow }) => {
+    // The service clears a flag at the first full read: a terminal without a true one was read before this was in place.
+    const seen = {
+      installed: Math.round(performance.now()),
+      windows: BrowserWindow.getAllWindows().length,
+      asked: 0,
+      ungreeted: 0
+    }
+    const takes = [],
+      greeted = new WeakSet()
+    globalThis.__takes = () => ({ takes, watch: { ...seen, unanswered: asked.size } })
     const asked = new Map(),
       parts = new WeakMap()
     const { Socket } = process.getBuiltinModule('node:net')
     const { push, write } = Socket.prototype
     Socket.prototype.write = function (data, ...rest) {
+      if (data?.includes?.('"type":"hello"')) {
+        greeted.add(this)
+      }
       if (data?.includes?.('"takePendingOutput"')) {
         for (const l of data.toString().split('\n').filter(Boolean)) {
           try {
             const m = JSON.parse(l)
             if (m.type === 'takePendingOutput') {
+              seen.asked++
+              seen.firstAsk ??= Math.round(performance.now())
+              seen.ungreeted += greeted.has(this) ? 0 : 1
               asked.set(m.id, [m.payload.sessionId, m.payload.includeSnapshot === true])
             }
           } catch {}
@@ -110,6 +125,7 @@ async function session(spec) {
       L.install(to)
     }
     o.page = null
+    o.onLaunch = watchTakes
     const logAt = o.log.length
     const opening = o.open()
     opening.catch(() => {})
@@ -125,9 +141,6 @@ async function session(spec) {
       120000,
       30
     ).then(() => Date.now() - o.openedAt)
-    // Installed as soon as there is a page; the first save comes seconds later.
-    await until('a page', () => o.page, 60000, 20)
-    await watchTakes(o.app)
     r.drawnMs = await drawn
     await opening
     need(o.version === to, `version ${o.version}`)
@@ -148,7 +161,15 @@ async function session(spec) {
       const got = (await contents(o, t.tabId)).lines.map((l) => l[0])
       r.lines.push({ name: t.name, written, ...lines(got, 'P') })
     }
-    r.takes = await o.app.evaluate(() => globalThis.__takes)
+    // A read can be under way at this moment.
+    await until(
+      'every read is answered',
+      async () => {
+        Object.assign(r, await o.app.evaluate(() => globalThis.__takes()))
+        return r.watch.unanswered === 0
+      },
+      20000
+    )
     r.deadShells = T.filter((t) => !alive(t.pid)).length
     need(!(await o.quit()).forced, 'the app did not quit after')
     await sleep(20000)
@@ -188,7 +209,9 @@ async function session(spec) {
     })
   )
 }
-for (const s of specs) {
-  await session(s)
+if (process.argv[1] === import.meta.filename) {
+  for (const s of specs) {
+    await session(s)
+  }
+  process.exit(0)
 }
-process.exit(0)

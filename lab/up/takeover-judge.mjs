@@ -19,6 +19,24 @@ const bad = (r) =>
   r.lines.filter(
     (l) => l.missing || l.repeated || l.backward || l.last !== l.written || l.end !== l.written
   ).length
+/** What the rule needs and a record lacks. A session with anything here counts for nothing. */
+const lacks = (r) =>
+  r.done
+    ? [
+        flagged(r) !== r.size && `flag of ${r.size - flagged(r)} terminal(s)`,
+        new Set((r.takes ?? []).map((t) => t.session)).size !== r.size &&
+          'one session per terminal',
+        r.watch?.asked !== r.takes?.length && 'an answer to every read',
+        (r.takes ?? []).some((t) => t.overflowed === null) && 'a flag in every reply',
+        r.lines?.length !== r.size && 'lines of every terminal',
+        r.lines?.some((l) => !(l.kept > 0) || !(l.written >= 90000)) && 'line counts',
+        ...['drawnMs', 'closedBefore', 'openAfterTakeover', 'closedAfter'].map(
+          (k) => !(r[k] > 0) && k
+        ),
+        r.deadShells === undefined && 'shell count',
+        r.side !== 'same' && +r.moved !== r.size && `takeover count (${r.moved})`
+      ].filter(Boolean)
+    : ['its end']
 for (const os of [...new Set(all.map((r) => r.os))].sort()) {
   for (const size of [1, 20]) {
     console.log(`\n== ${os}, ${size} terminal(s)`)
@@ -26,6 +44,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
       all
         .filter((r) => r.os === os && r.size === size && r.side === side)
         .sort((a, b) => a.round - b.round)
+    const whole = (side) => of(side).filter((r) => !lacks(r).length)
     for (const side of ['same', 'main', 'fix']) {
       for (const r of of(side)) {
         console.log(
@@ -33,13 +52,16 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
             ? `${r.id}: overflowed ${flagged(r)}/${size}, moved ${r.moved}, kept ${Math.min(...r.lines.map((l) => l.kept))} to ${Math.max(...r.lines.map((l) => l.kept))}, bad ${bad(r)}, dead ${r.deadShells}, drawn ${r.drawnMs} ms, MiB closed ${r.closedBefore}, after opening ${r.openAfterTakeover}, closed again ${r.closedAfter}`
             : `${r.id}: STOPPED ${r.stopped}`
         )
+        if (lacks(r).length) {
+          console.log(`  INCOMPLETE, not counted: lacks ${lacks(r).join('; ')}`)
+        }
       }
     }
     for (const k of ['drawnMs', 'closedBefore', 'closedAfter']) {
-      const d = of('fix')
-        .map((x) => [x[k], of('main').find((y) => y.round === x.round)?.[k]])
+      const d = whole('fix')
+        .map((x) => [x[k], whole('main').find((y) => y.round === x.round)?.[k]])
         .filter((x) => x[0] && x[1])
-      const base = of('main')
+      const base = whole('main')
         .map((r) => r[k])
         .filter(Boolean)
       if (d.length) {
@@ -51,8 +73,8 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
   }
 }
 if (trial) {
-  // Only what the script needs to work; not whether the fix does.
-  const broken = all.filter((r) => !r.done || flagged(r) !== r.size)
+  // Only whether every value was measured; not whether the fix works.
+  const broken = all.filter((r) => lacks(r).length)
   console.log(`trial: ${all.length} sessions, ${broken.length} unusable ${broken.map((r) => r.id)}`)
-  process.exit(all.length && !broken.length ? 0 : 1)
+  process.exit(all.length === 6 && !broken.length ? 0 : 1)
 }
