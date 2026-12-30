@@ -16,6 +16,8 @@ const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
+// PowerShell continues at a backtick after an unescaped blank. The next indent goes too: a typed Tab completes.
+const WINDOWS_LINE_CONTINUATION_RE = /(?<=(?<!`)(?:``)*[ \t])`\n[ \t]*/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
@@ -479,7 +481,8 @@ export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined,
   shellFamily?: AgentStartupShell,
-  keepQuotedLineBreaks = false
+  keepQuotedLineBreaks = false,
+  keepsBacktickBreaks = false
 ): string {
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
@@ -492,7 +495,11 @@ export function joinShellLines(
         .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
           comment ? '' : match
         )
-  const continuedScript = isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script
+  const continuedScript = isPosixHost
+    ? script.replace(LINE_CONTINUATION_RE, '$1')
+    : isPowerShell && !keepsBacktickBreaks
+      ? script.replace(WINDOWS_LINE_CONTINUATION_RE, '')
+      : script
   const lines = (
     isPosixHost && keepQuotedLineBreaks
       ? splitOutsideQuotes(continuedScript)
