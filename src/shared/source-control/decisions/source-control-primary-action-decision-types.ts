@@ -22,7 +22,7 @@ export type SourceControlRemoteOpKind =
   | 'publish'
   | 'rebase'
 
-export type SourceControlPrimaryActionTitleIntent =
+type SourceControlPrimaryActionTitleIntent =
   | 'commit_in_progress'
   | 'force_push_in_progress'
   | 'action_in_progress'

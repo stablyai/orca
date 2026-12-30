@@ -17,7 +17,7 @@ export type MobileStatusToken =
   | 'statusPurple'
   | 'textSecondary'
 
-export type CheckOutcome = 'success' | 'pending' | 'failure' | 'neutral'
+type CheckOutcome = 'success' | 'pending' | 'failure' | 'neutral'
 type CheckPresentationOutcome = CheckOutcome | 'cancelled'
 
 export function checkOutcome(check: PRCheckDetail): CheckPresentationOutcome | 'none' {
@@ -34,7 +34,7 @@ export function checksNeedActionLabel(count: number, t: Translate): string {
     : t('pullRequest.checkStatus.checksNeedAction_other', '{{count}} checks need action', { count })
 }
 
-export type PRChecksSummary = {
+type PRChecksSummary = {
   total: number
   passed: number
   pending: number
@@ -129,7 +129,7 @@ export function prCheckKey(check: PRCheckDetail): string {
   return `name:${check.name}`
 }
 
-export type PRStateBadge = {
+type PRStateBadge = {
   label: string
   token: MobileStatusToken
 }
