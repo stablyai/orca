@@ -180,7 +180,7 @@ export function beginTerminalPaneTabDrag(args: {
       if (!group || strip.dataset.worktreeId !== worktreeId) {
         return null
       }
-      const target = resolveTerminalTabStripDropTarget(strip, group, tabs, hit, x)
+      const target = resolveTerminalTabStripDropTarget(strip, group, tabs, hit, x, y)
       if (!target) {
         return null
       }

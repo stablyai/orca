@@ -2525,6 +2525,12 @@
         "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
         "repeated": "{{key}} is listed again on line {{line}}.",
         "mistake": "Check the JSON near line {{line}}."
+      },
+      "wrapTabs": {
+        "title": "Wrap workspace tabs",
+        "description": "Show tabs on up to five rows instead of scrolling them sideways.",
+        "keywordWrap": "wrap",
+        "keywordRows": "multiple rows"
       }
     },
     "openInApp": {

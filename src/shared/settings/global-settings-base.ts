@@ -6,6 +6,7 @@ import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
+import type { WorkspaceTabSettings } from '../workspace-layout/tab-groups/tab-types'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -93,6 +94,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   GeminiUsageSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
+  WorkspaceTabSettings &
   ProjectGroupingClientSettings &
   EmulatorOpeningSettings &
   EmulatorClipboardSettings &

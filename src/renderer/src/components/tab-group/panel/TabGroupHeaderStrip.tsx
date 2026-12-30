@@ -31,6 +31,8 @@ type TabGroupHeaderStripProps = {
   leading?: React.ReactNode
   trailing?: React.ReactNode
   hoveredTabInsertion: HoveredTabInsertion | null
+  wrapTabs: boolean
+  onTabRowsChange: (rows: number) => void
 }
 
 /** Visible tab-group strip; unmounted while the workspace is hidden so background title batches do zero strip work. */
@@ -51,7 +53,9 @@ export function TabGroupHeaderStrip({
   reserveCollapsedSidebarHeaderSpace,
   leading,
   trailing,
-  hoveredTabInsertion
+  hoveredTabInsertion,
+  wrapTabs,
+  onTabRowsChange
 }: TabGroupHeaderStripProps): React.JSX.Element {
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const sidebarOpen = useAppStoreKey('sidebarOpen')
@@ -91,8 +95,9 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+      className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'} data-wrap-tabs:h-auto ${isTopEdge ? 'data-wrap-tabs:min-h-(--app-header-height)' : 'data-wrap-tabs:min-h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
+      data-wrap-tabs={wrapTabs ? '' : undefined}
       data-shell-top-strip={isShellTopStrip ? '' : undefined}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
@@ -106,7 +111,7 @@ export function TabGroupHeaderStrip({
         data-terminal-focus-release-surface="true"
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
+        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden in-data-wrap-tabs:my-[calc((var(--app-header-height)-var(--pill-height)-1px)/2)] in-data-wrap-tabs:h-auto">
           <div className="min-w-0 flex-1 h-full overflow-hidden">
             <TabBar
               tabs={terminalTabs}
@@ -212,6 +217,8 @@ export function TabGroupHeaderStrip({
               }}
               tabBarOrder={tabBarOrder}
               hoveredTabInsertion={hoveredTabInsertion}
+              wrapTabs={wrapTabs}
+              onTabRowsChange={onTabRowsChange}
             />
           </div>
           <TabWindowStripChips worktreeId={worktreeId} groupId={groupId} />

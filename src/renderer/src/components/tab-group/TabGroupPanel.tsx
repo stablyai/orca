@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
 import {
@@ -166,6 +167,8 @@ export default function TabGroupPanel({
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Every tab moved to tab windows: keep the new-tab landing and say where they went.
   const allTabsElsewhere = useAllTabsElsewhere(worktreeId, isVisible && groupIsEmpty)
+  const wrapTabs = useAppStoreKey('settings', (settings) => settings?.wrapWorkspaceTabs === true)
+  const [tabRows, setTabRows] = useState(1)
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
@@ -272,10 +275,18 @@ export default function TabGroupPanel({
           leading={stripLeading}
           trailing={stripTrailing}
           hoveredTabInsertion={hoveredTabInsertion}
+          wrapTabs={wrapTabs}
+          onTabRowsChange={setTabRows}
         />
       ) : (
         <div
-          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          className={`box-content shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          // Wrapped rows keep their height too, or each workspace switch would resize the terminals below.
+          style={{
+            paddingBottom: wrapTabs
+              ? `calc(${tabRows - 1} * (var(--pill-height) + var(--tab-row-gap)))`
+              : undefined
+          }}
           aria-hidden="true"
         />
       )}

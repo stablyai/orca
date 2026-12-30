@@ -55,4 +55,7 @@ export type TabBarProps = {
   onPinFile?: (fileId: string, tabId?: string) => void
   tabBarOrder?: string[]
   hoveredTabInsertion?: HoveredTabInsertion | null
+  /** The wrap setting; tab-strip-rows.ts decides whether this strip has room to wrap. */
+  wrapTabs?: boolean
+  onTabRowsChange?: (rows: number) => void
 }

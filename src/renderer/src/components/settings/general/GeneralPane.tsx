@@ -45,6 +45,7 @@ import { GeneralSearchResults } from './GeneralSearchResults'
 import { isSettingsFileActive } from '#shared/settings/settings-file/settings-file-types'
 import { getSettingsFileSearchEntry } from './settings-file-search'
 import { SettingsFileSetting } from './SettingsFileSetting'
+import { WrapWorkspaceTabsSetting } from './WrapWorkspaceTabsSetting'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -290,6 +291,7 @@ function GeneralRootSettings({
             keywords={getTabOrderControlSearchKeywords(tabsEntries)}
             updateSettings={updateSettings}
           />
+          <WrapWorkspaceTabsSetting settings={settings} updateSettings={updateSettings} />
           <SearchableSetting
             title={t('settings.general.previewTabs.title', 'Preview tabs')}
             description={t(
