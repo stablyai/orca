@@ -1,10 +1,12 @@
 import type { TaskPageGroups } from '../../task-page-groups'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Command,
   CommandInput,
@@ -13,6 +15,11 @@ import {
   CommandEmpty
 } from '@/components/ui/command'
 
+/** Hidden or cut short, so the tooltip has something to add. */
+function isLabelCutOff(label: HTMLElement | null): boolean {
+  return !label || label.clientWidth === 0 || label.scrollWidth > label.clientWidth
+}
+
 export function TaskPageJiraFavouriteFilters({
   groups
 }: {
@@ -20,6 +27,8 @@ export function TaskPageJiraFavouriteFilters({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const { jiraSavedFiltersLoading, jiraSavedFiltersPending, jiraSavedFiltersReady } =
     groups.jiraSavedFilterState
   const {
@@ -56,26 +65,41 @@ export function TaskPageJiraFavouriteFilters({
         }
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="toolbar"
-          className="max-w-44"
-          title={active?.name}
-          aria-label={
-            active
-              ? t('jira.favourites.activeLabel', 'Jira favourites: {{name}}', {
-                  name: active.name
-                })
-              : t('jira.favourites.label', 'Jira favourites')
-          }
-        >
-          <Star />
-          <span className="truncate @max-[40rem]/rail-page:hidden">
-            {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
-          </span>
-        </Button>
-      </PopoverTrigger>
+      <Tooltip
+        open={tooltipOpen}
+        onOpenChange={(next) => setTooltipOpen(next && isLabelCutOff(labelRef.current))}
+      >
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="outline"
+              size="toolbar"
+              className="max-w-44"
+              aria-label={
+                active
+                  ? t('jira.favourites.activeLabel', 'Jira favourites: {{name}}', {
+                      name: active.name
+                    })
+                  : t('jira.favourites.label', 'Jira favourites')
+              }
+            >
+              <Star className={active ? 'fill-current' : undefined} />
+              <span
+                ref={labelRef}
+                className={cn(
+                  'truncate @max-[48rem]/rail-page:hidden',
+                  !active && '@max-[60rem]/rail-page:hidden'
+                )}
+              >
+                {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
+              </span>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent sideOffset={4}>
+          {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent
         aria-label={t('jira.favourites.label', 'Jira favourites')}
         align="start"

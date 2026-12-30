@@ -428,7 +428,6 @@
       "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
       "connecting": "Connecting…",
-      "backToHome": "Back to home",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -3146,7 +3145,6 @@
     },
     "header": {
       "showSidebar": "Show sidebar",
-      "backToWorktrees": "Back to worktrees",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
       "reconnectToDesktop": "Reconnect to desktop",
@@ -4389,6 +4387,7 @@
       "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
       "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
       "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",

@@ -115,6 +115,8 @@ class World {
           await this.onMessage()
           this.messages.push(id)
         },
+        moved: async () => true,
+        grew: async () => undefined,
         people: async () => [],
         forget: async () => undefined,
         leave: async () => undefined,
@@ -141,7 +143,7 @@ class World {
         version,
         main: 'main.mjs',
         engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
-        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields }] }
+        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields }] }
       },
       { 'main.mjs': source }
     )
@@ -512,14 +514,14 @@ describe('a chat app that misbehaves on purpose', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     world = new World()
     await world.start()
   })
   afterEach(async () => {
     await world.end()
     vi.useRealTimers()
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   })
 
   it.each(TABLE)('$does: Orca $orca', async ({ trick, see }) => {

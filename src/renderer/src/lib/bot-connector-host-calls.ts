@@ -347,6 +347,14 @@ export function botPluginCalls(hostId: ExecutionHostId) {
       accountId?: string
       replaceUnreadable?: true
     }) => call(hostId, 'bots.plugin.connect', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    /** The answer that ends it also connects the account. */
+    signIn: (args: {
+      botId: string
+      signIn: string
+      answer?: { ask: string; typed: Record<string, string> }
+    }) => call(hostId, 'bots.plugin.signIn', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    stopSignIn: (args: { botId: string; signIn: string }) =>
+      call(hostId, 'bots.plugin.stopSignIn', args),
     claimState: (args: { botId: string; accountId: string }) =>
       call(hostId, 'bots.plugin.claimState', args),
     retry: (args: { botId: string; accountId: string }) => call(hostId, 'bots.plugin.retry', args),

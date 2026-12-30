@@ -18,6 +18,7 @@ import {
   chatStatusSchema,
   readChatConnected,
   readChatIncoming,
+  readChatPlaceChange,
   readChatPress,
   readChatSendResult,
   type ChatOptionalCall,
@@ -27,6 +28,11 @@ import { PLUGIN_CHAT_APP_LIMIT } from '#shared/plugins/contributions/plugin-chat
 import { pluginIdSchema } from '#shared/plugins/manifest/plugin-manifest-fields'
 import { pluginWorkerLog } from '#shared/plugins/workers/plugin-host-protocol'
 import { chatConnectErrorText } from './plugin-chat-connect-error'
+import {
+  CHAT_SIGN_IN_HOST_METHODS,
+  CHAT_SIGN_IN_METHOD
+} from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import { runPluginSignIn } from './plugin-worker-chat-sign-in'
 import type { PluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
 type AnyFunction = (...args: unknown[]) => unknown
@@ -42,7 +48,7 @@ type Attempt = {
 export type PluginWorkerChat = {
   api: { register(id: string, app: unknown): void }
   /** The registered ids; later calls of `register` are refused. */
-  finishRegistering(): string[]
+  finishRegistering(): { chatApps: string[]; chatSignIns: string[] }
   /** A call that only `orca.chat` itself may make. */
   owns(method: string): boolean
   /** Null when it is not a request for `orca.chat`; else what runs and answers it. */
@@ -73,6 +79,26 @@ export function createPluginWorkerChat(
     let line: Promise<unknown> = Promise.resolve()
     let waiting = 0
 
+    function inTurn<T>(ready: T | Promise<T>, go: (value: T) => Promise<unknown>): Promise<void> {
+      let taken: Promise<unknown>
+      if (waiting === 0 && !(ready instanceof Promise)) {
+        taken = go(ready)
+      } else {
+        waiting += 1
+        // In an object, as the line does not wait until Orca has it.
+        const sent = Promise.all([ready, line]).then(([value]) => {
+          waiting -= 1
+          return { taken: go(value) }
+        })
+        line = sent
+        taken = sent.then((passed) => passed.taken)
+      }
+      const done = taken.then(() => undefined)
+      // A refusal the plugin does not look at must not end its process.
+      done.catch(() => undefined)
+      return done
+    }
+
     async function whenReady(
       message: Promise<unknown>
     ): Promise<ReturnType<typeof readChatIncoming>> {
@@ -94,24 +120,14 @@ export function createPluginWorkerChat(
 
     return Object.freeze({
       received(message: unknown): Promise<void> {
-        let taken: Promise<unknown>
-        if (waiting === 0 && !(message instanceof Promise)) {
-          taken = pass(readChatIncoming(message))
-        } else {
-          waiting += 1
-          const read = message instanceof Promise ? whenReady(message) : readChatIncoming(message)
-          // In an object, as the line does not wait until Orca has it.
-          const sent = Promise.all([read, line]).then(([ready]) => {
-            waiting -= 1
-            return { taken: pass(ready) }
-          })
-          line = sent
-          taken = sent.then((passed) => passed.taken)
-        }
-        const done = taken.then(() => undefined)
-        // A refusal the plugin does not look at must not end its process.
-        done.catch(() => undefined)
-        return done
+        const isReady = !(message instanceof Promise)
+        return inTurn(isReady ? readChatIncoming(message) : whenReady(message), pass)
+      },
+      // Async, so that a change it cannot read rejects; it still takes its turn at once.
+      async chatChanged(value: unknown): Promise<void> {
+        await inTurn(readChatPlaceChange(value), (change) =>
+          hostCall(CHAT_HOST_METHODS.chatChanged, { connection, change })
+        )
       },
       async pressed(press: unknown): Promise<unknown> {
         return hostCall(CHAT_HOST_METHODS.pressed, { connection, press: readChatPress(press) })
@@ -189,6 +205,10 @@ export function createPluginWorkerChat(
   const handlers = new Map<string, (params: unknown, signal: AbortSignal) => Promise<unknown>>([
     [CHAT_WORKER_METHODS.connect, connect],
     [CHAT_WORKER_METHODS.send, sendPost],
+    [
+      CHAT_SIGN_IN_METHOD,
+      (params, signal) => runPluginSignIn(params, signal, (id) => signInOf(apps.get(id)), hostCalls)
+    ],
     ...CHAT_OPTIONAL_CALLS.map((name) => [CHAT_WORKER_METHODS[name], optional(name)] as const),
     [
       CHAT_WORKER_METHODS.close,
@@ -216,9 +236,13 @@ export function createPluginWorkerChat(
     }),
     finishRegistering() {
       registering = false
-      return [...apps.keys()]
+      const chatApps = [...apps.keys()]
+      return { chatApps, chatSignIns: chatApps.filter((id) => hasFunction(apps.get(id), 'signIn')) }
     },
-    owns: (method) => Object.values<string>(CHAT_HOST_METHODS).includes(method),
+    owns: (method) =>
+      Object.values<string>({ ...CHAT_HOST_METHODS, ...CHAT_SIGN_IN_HOST_METHODS }).includes(
+        method
+      ),
     read({ id, method, params }) {
       const run = handlers.get(method)
       if (!run) {
@@ -229,7 +253,7 @@ export function createPluginWorkerChat(
           send(pluginResult(id, await run(params, signal)))
         } catch (error) {
           const text =
-            method === CHAT_WORKER_METHODS.connect
+            method === CHAT_WORKER_METHODS.connect || method === CHAT_SIGN_IN_METHOD
               ? chatConnectErrorText(error)
               : errorMessage(error)
           send(pluginFailure(id, pluginError('action_failed', text)))
@@ -240,6 +264,10 @@ export function createPluginWorkerChat(
       await Promise.allSettled([...attempts.keys()].map(close))
     }
   }
+}
+
+function signInOf(app: unknown): ((input: unknown) => unknown) | null {
+  return hasFunction(app, 'signIn') ? (input) => app.signIn(input) : null
 }
 
 async function closeAttempt({ stop, opened, isOpen }: Attempt): Promise<void> {
