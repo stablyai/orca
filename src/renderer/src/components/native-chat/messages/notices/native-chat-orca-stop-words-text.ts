@@ -9,45 +9,59 @@ export function nativeChatUnnamedServerText(): string {
   return translate('components.native-chat.notices.orcaStopUnnamedServer', COPY.unnamedServer)
 }
 
-function stopTitle(cause: AgentSessionOrcaStopCause, remoteHost: boolean, t: Translate): string {
-  switch (cause) {
-    case 'update':
-      return t('components.native-chat.notices.stopTitleUpdate', 'Orca restarted for an update')
-    case 'crash':
-      return t('components.native-chat.notices.stopTitleCrash', 'Orca stopped unexpectedly')
-    case 'reboot':
-      return remoteHost
-        ? t('components.native-chat.notices.stopTitleServerReboot', 'The remote server restarted')
-        : t('components.native-chat.notices.stopTitleReboot', 'Your computer restarted')
-    case 'quit':
-      // A remote stop may be the server's or a shared desktop's quit; "stopped" is true of both.
-      return remoteHost
-        ? t('components.native-chat.notices.stopTitleRemote', 'Orca stopped')
-        : t('components.native-chat.notices.stopTitleQuit', 'Orca was closed')
+function stopWhere(
+  cause: Exclude<AgentSessionOrcaStopCause, 'update' | 'reboot'>,
+  { machine, remoteHost }: { machine: string; remoteHost: boolean },
+  t: Translate
+): string {
+  if (cause === 'crash') {
+    // Startup records this cut, so the app is known to have started again.
+    return t(
+      'components.native-chat.notices.stopDetailRestarted',
+      'The app restarted on {{machine}}.',
+      { machine }
+    )
   }
+  // A remote stop may be the server's or a shared desktop's quit; "stopped" is true of both.
+  return remoteHost
+    ? t('components.native-chat.notices.stopDetailStopped', 'The app stopped on {{machine}}.', {
+        machine
+      })
+    : t('components.native-chat.notices.stopDetailClosed', 'The app was closed on {{machine}}.', {
+        machine
+      })
 }
 
+/** Says what happened without naming or blaming Orca. */
 export function nativeChatOrcaStopWords(
   stop: { cause: AgentSessionOrcaStopCause; continued: boolean },
-  host: { machine: string; remoteHost: boolean; continueAvailable: boolean },
+  host: { machine: string | null; remoteHost: boolean; continueAvailable: boolean },
   t: Translate
 ): NativeChatNoticeWords & { title: string } {
-  return {
-    title: stopTitle(stop.cause, host.remoteHost, t),
-    detail: joinSentences([
-      t(
-        'components.native-chat.notices.stopDetail',
-        'This response was interrupted on {{machine}}.',
-        { machine: host.machine }
-      ),
-      stop.continued
+  const { cause, continued } = stop
+  const { machine, remoteHost, continueAvailable } = host
+  const title =
+    cause === 'update'
+      ? t('components.native-chat.notices.stopTitleUpdate', 'Restarted for an update')
+      : cause === 'reboot'
+        ? remoteHost
+          ? t('components.native-chat.notices.stopTitleServerReboot', 'The remote server restarted')
+          : t('components.native-chat.notices.stopTitleReboot', 'Your computer restarted')
+        : t('components.native-chat.notices.stopTitleInterrupted', 'Response interrupted')
+  const where =
+    machine === null
+      ? ''
+      : cause === 'update' || cause === 'reboot'
         ? t(
-            'components.native-chat.notices.stopDetailContinued',
-            'Orca asked the agent to continue.'
+            'components.native-chat.notices.stopDetail',
+            'This response was interrupted on {{machine}}.',
+            { machine }
           )
-        : host.continueAvailable
-          ? ''
-          : t('components.native-chat.notices.orcaStopCanContinue', COPY.canContinue)
-    ])
-  }
+        : stopWhere(cause, { machine, remoteHost }, t)
+  const next = continued
+    ? t('components.native-chat.notices.stopDetailContinued', 'The agent was asked to continue.')
+    : continueAvailable || machine === null
+      ? ''
+      : t('components.native-chat.notices.orcaStopCanContinue', COPY.canContinue)
+  return { title, detail: joinSentences([where, next]) || undefined }
 }

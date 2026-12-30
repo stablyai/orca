@@ -296,31 +296,20 @@ export function NativeChatNoticeRow({
       </Details.NativeChatDetailsDisclosure>
     )
   }
-  // Name Orca and its host as the stop cause; without host context, preserve the original words.
   const { orcaStop } = block
   const { hostLabel, remoteHost, continueAvailable, wslDistro } = orcaStopView
   // A paired server with no name to show is still a remote server; its id is not a name.
   const machine = hostLabel ?? (remoteHost ? nativeChatUnnamedServerText() : null)
-  const named = orcaStop !== undefined && machine !== null
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  const continued = isContinuedStop(block)
-  const stopWords = named
+  const stopWords = orcaStop
     ? nativeChatOrcaStopWords(
-        { cause: orcaStop.cause, continued },
+        { cause: orcaStop.cause, continued: isContinuedStop(block) },
         { machine, remoteHost, continueAvailable },
         t
       )
-    : continued
-      ? {
-          title: block.text,
-          detail: t(
-            'components.native-chat.notices.stopDetailContinued',
-            'Orca asked the agent to continue.'
-          )
-        }
-      : undefined
+    : undefined
   const text = stopWords
     ? stopWords.title
     : (hostCopyStatusRowText(block, t) ??
@@ -412,7 +401,7 @@ export function NativeChatNoticeRow({
         plain={plainRow}
       />
     )
-  if (!named && failure?.kind === 'notSignedIn') {
+  if (!orcaStop && failure?.kind === 'notSignedIn') {
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)

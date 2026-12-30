@@ -32,7 +32,10 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
     case 'antigravity-outdated':
       return t('components.native-chat.notices.antigravityOutdated', HOST_STATUS_COPY[presentation])
     case 'dsh-sandbox-kept':
-      return t('components.native-chat.notices.dshSandboxKept', HOST_STATUS_COPY[presentation])
+      return t(
+        'components.native-chat.notices.dshSandboxKept',
+        'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.'
+      )
   }
 }
 
