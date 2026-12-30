@@ -1,6 +1,6 @@
 // A paired machine verifies after the first all-host load at startup; once it vouches for the
 // relay (or a machine newly does), its WSL hosts are listed and every catalog loads again.
-import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store/index'
 import {
