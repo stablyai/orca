@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
-import { afterEach, expect, it } from 'vitest'
-import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { afterEach, expect, it, vi } from 'vitest'
+import { addManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remote-runtime-passthrough-socket'
@@ -13,9 +14,55 @@ import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests
 import { HOST_KEY_MISMATCH_REASON } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import { writeNewE2EEKeypair } from './pairing/e2ee-keypair'
 import { defineStreamingMethod } from '../core'
+import type { Store } from '../../../persistence/loading-store/store'
+import { disconnectRuntimeEnvironmentForUser } from '../../../ssh/application/ssh-host-user-disconnect'
+import {
+  createLoopbackSshConnection,
+  installProfileAppEnvironment,
+  linuxRemoteContext,
+  openGuessedPort,
+  reserveFreePort,
+  runtimeMetadataAnswer
+} from '../../../managed-server/lifecycle/orcad-guessed-port.test-support'
+import { shutdownOrcadManagedTunnels } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
+import { getRuntimeEnvironmentStatusSnapshot } from '../../environments/connections/runtime-environment-request-connections'
+import {
+  invalidateRuntimeEnvironmentTransport,
+  startSavedRuntimeEnvironments
+} from '../../environments/saved-runtime-environments'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
+
+// What the SSH host of the managed-tunnel case answers; everything above SSH is real.
+const sshHost = vi.hoisted(() => ({ target: {}, connection: {}, portFile: '' }))
+vi.mock('../../../ssh/targets/ssh-target-registry', async (original) => ({
+  ...(await original<object>()),
+  getSshTargetRegistryStore: () => ({ getTarget: () => sshHost.target }),
+  getSshConnectionManager: () => ({
+    connect: async () => sshHost.connection,
+    getConnection: () => sshHost.connection,
+    getState: () => ({ status: 'connected' })
+  })
+}))
+vi.mock('../../../managed-server/install/orcad-remote-context', async (original) => ({
+  ...(await original<object>()),
+  resolveOrcadRemoteContext: async (target: object, connection: object) =>
+    linuxRemoteContext(target, connection)
+}))
+vi.mock('../../../managed-server/install/orcad-remote-runtime-control', async (original) => ({
+  ...(await original<object>()),
+  execOrcadRemote: async (_target: object, command: string) =>
+    command.includes('orca-runtime.json') ? sshHost.portFile : ''
+}))
+vi.mock('../../../managed-server/lifecycle/orcad-managed-wake', async (original) => ({
+  ...(await original<object>()),
+  wakeStoppedManagedOrcad: async () => ({ outcome: 'serving' })
+}))
+vi.mock('../../environments/catalog/runtime-environment-preference', async (original) => ({
+  ...(await original<object>()),
+  watchRuntimeEnvironmentPreference: () => () => {}
+}))
 
 const METHODS = [
   ...STATUS_METHODS,
@@ -169,3 +216,84 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
     expect(badTokenError.code).toBe('unauthorized')
   }
 })
+
+// Timeout: two servers, real identity checks and the real 3 s status retry.
+it('returns to the paired server by itself after its guessed tunnel port reached another Orca (#88425)', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'orca-guessed-port-'))
+  cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
+  installProfileAppEnvironment(profile)
+  const startServer = async () => {
+    const server = new OrcaRuntimeRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath: mkdtempSync(join(profile, 'server-')),
+      enableWebSocket: true,
+      wsPort: 0,
+      methods: METHODS
+    })
+    await server.start()
+    cleanups.push(() => server.stop().catch(() => {}))
+    const created = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name: 'd' })
+    const offer = created.available ? parsePairingCode(created.pairingUrl) : null
+    if (!offer) {
+      throw new Error('WebSocket pairing unavailable')
+    }
+    return { offer, port: Number(new URL(offer.endpoint).port) }
+  }
+  const paired = await startServer()
+  const other = await startServer()
+
+  // The guessed port drops connections until its identity check gave up, then the other Orca has it.
+  const guessed = await openGuessedPort(other.port)
+  cleanups.push(() => void guessed.server.close())
+  const localPort = await reserveFreePort()
+  const warn = vi.spyOn(console, 'warn').mockImplementation((message) => {
+    guessed.otherAnswers ||= String(message).includes('did not answer through its tunnel')
+  })
+  cleanups.push(() => warn.mockRestore())
+
+  const id = 'guessed-port-host'
+  sshHost.target = { id: 'ssh-1', label: 'host', generation: 1, orcadFence: { environmentId: id } }
+  sshHost.connection = createLoopbackSshConnection()
+  await addManagedOrcadEnvironment(profile, {
+    id,
+    name: 'host',
+    pairingCode: encodePairingOffer({
+      ...paired.offer,
+      endpoint: `ws://127.0.0.1:${localPort}`
+    }),
+    orcadDeployment: {
+      sshTargetId: 'ssh-1',
+      sshTargetGeneration: 1,
+      localPort,
+      remotePort: guessed.port
+    }
+  })
+  const store: Store = Object.assign(Object.create(null), { getSshTargets: () => [] })
+  void startSavedRuntimeEnvironments(store, () => {}).catch(() => {})
+  cleanups.push(async () => {
+    await disconnectRuntimeEnvironmentForUser(id, {
+      userDataPath: profile,
+      invalidateTransport: invalidateRuntimeEnvironmentTransport
+    })
+    await shutdownOrcadManagedTunnels()
+  })
+
+  // The status check failed on the other Orca; from here on the port file names the paired one.
+  await vi.waitFor(
+    () => {
+      expect(guessed.reachedOther).toBeGreaterThan(0)
+      expect(getRuntimeEnvironmentStatusSnapshot(id)?.verification).toMatch(/blocked|unavailable/)
+    },
+    { timeout: 20_000 }
+  )
+  sshHost.portFile = runtimeMetadataAnswer(paired.port)
+
+  await vi.waitFor(
+    () =>
+      expect(getRuntimeEnvironmentStatusSnapshot(id)).toMatchObject({
+        verification: 'verified',
+        transport: 'ready'
+      }),
+    { timeout: 20_000 }
+  )
+}, 60_000)

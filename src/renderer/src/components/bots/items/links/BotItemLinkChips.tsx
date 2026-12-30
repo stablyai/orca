@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
 import {
@@ -178,7 +179,8 @@ function WorkerChip({
           onLinkOpened()
         }
       : openWorker
-  const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
+  const canStop =
+    botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId) && !botMemberReason(bot)
   const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
     <HoverCard openDelay={400} closeDelay={100}>

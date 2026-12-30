@@ -31,6 +31,15 @@ export class HiddenOutputRestoreQueue {
     return true
   }
 
+  /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */
+  setCovered(seq: number | undefined, image: number): void {
+    for (const chunk of this.queued) {
+      if ((chunk.imagesBefore ?? image) < image) {
+        chunk.coveredThroughSeq = seq
+      }
+    }
+  }
+
   takeAll(): PendingHiddenOutputRestoreChunk[] {
     const chunks = this.queued
     this.queued = []

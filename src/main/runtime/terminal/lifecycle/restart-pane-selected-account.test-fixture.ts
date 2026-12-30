@@ -1,7 +1,12 @@
+import { recordCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { vi } from 'vitest'
+import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { WRITER_LOCKS } from '../../../codex/history/shared-store/codex-thread-writer-locks'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
@@ -11,6 +16,70 @@ import {
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 export const THREAD_ID = '00000000-0000-4000-8000-000000000786'
+export const TAB_ID = 'tab_codex_restart'
+export const LEAF_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+export const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
+
+export function codexSession(
+  worktreeId: string,
+  ptyId: string,
+  rolloutPathA: string,
+  opts?: {
+    agent?: 'codex' | null
+    tabLaunchAgent?: 'codex'
+    hookOnly?: boolean
+    state?: 'done' | 'working'
+    moved?: true
+  }
+): WorkspaceSessionState {
+  const agent = opts?.agent === undefined ? 'codex' : opts.agent
+  return {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {
+      [worktreeId]: [
+        {
+          id: TAB_ID,
+          ptyId: opts?.moved ? null : ptyId,
+          worktreeId,
+          title: 'Codex',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1,
+          ...(opts?.tabLaunchAgent ? { launchAgent: opts.tabLaunchAgent } : {})
+        }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      [TAB_ID]: {
+        root: { type: 'leaf', leafId: LEAF_ID },
+        activeLeafId: LEAF_ID,
+        expandedLeafId: null,
+        ptyIdsByLeafId: opts?.moved ? {} : { [LEAF_ID]: ptyId }
+      }
+    },
+    ...(opts?.moved
+      ? { localOnlyScrollbackByTabId: { [TAB_ID]: { [LEAF_ID]: 'moved pane output\r\n' } } }
+      : {}),
+    sleepingAgentSessionsByPaneKey:
+      agent && !opts?.hookOnly
+        ? {
+            [PANE_KEY]: {
+              worktreeId,
+              tabId: TAB_ID,
+              paneKey: PANE_KEY,
+              agent,
+              origin: 'live',
+              prompt: '',
+              state: opts?.state ?? 'done',
+              capturedAt: 1,
+              updatedAt: 1,
+              providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutPathA }
+            }
+          }
+        : {}
+  }
+}
 
 export function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: string) {
   const selected = () =>
@@ -31,8 +100,12 @@ export function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: s
       return true
     },
     getRuntimeHome: () => ({
-      getHostCodexHomePathsForSessionDiscovery: () => [homeA, homeB],
-      getRetainedHostCodexHookHomePaths: () => [homeA],
+      getHostCodexHomePathsForSessionDiscovery: () =>
+        settings.codexManagedAccounts?.length
+          ? settings.codexManagedAccounts.map((a) => a.managedHomePath)
+          : [homeA, homeB],
+      getRetainedHostCodexHookHomePaths: () =>
+        settings.codexManagedAccounts?.some((a) => a.id === 'acc-a') ? [homeA] : [],
       isHostSystemDefaultRealHomeSelected: () => false,
       prepareAccountHistoryForPinnedHome: async () => {},
       resolveSelectedHostAccountCodexHomePathForResume: selected
@@ -87,4 +160,65 @@ export async function addAccountC(dataDir: string, settings: GlobalSettings) {
     managedHomePath: home
   })
   return home
+}
+
+export async function prepareParentPath(
+  env: {
+    saved: () => { providerSession: { transcriptPath?: string } }
+    stoppedAndWaited: string[]
+  },
+  mode: string
+) {
+  const session = env.saved().providerSession
+  if (mode === '/review') {
+    session.transcriptPath = session.transcriptPath!.replace(
+      THREAD_ID,
+      '00000000-0000-4000-8000-000000000999'
+    )
+    await writeFile(session.transcriptPath, '{"type":"session_meta"}\n')
+  } else if (mode === 'pathless') {
+    delete session.transcriptPath
+  }
+  const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
+  const listedBeforeStop: boolean[] = []
+  vi.spyOn(sessionFileListing, 'listCodexSessionRolloutFilesIncrementally').mockImplementation(
+    (...args) => {
+      listedBeforeStop.push(env.stoppedAndWaited.length === 0)
+      return original(...args)
+    }
+  )
+  return listedBeforeStop
+}
+
+export const recoveryCases = [
+  ['saved', 'known'],
+  ['pathless', 'known'],
+  ['/review', 'known'],
+  ['pathless', 'unrecorded'],
+  ['/review', 'unrecorded'],
+  ['pathless', 'removed'],
+  ['/review', 'removed'],
+  ['pathless', 'spent'],
+  ['saved', 'spent']
+] as const
+
+export async function recoveryHome(
+  dataDir: string,
+  settings: GlobalSettings,
+  ptyId: string,
+  owner: string,
+  homeA: string
+) {
+  if (owner === 'known') {
+    return homeA
+  }
+  const homeC = await addAccountC(dataDir, settings)
+  if (owner === 'unrecorded') {
+    recordCodexPaneAccount(ptyId, { selectionKey: 'host', accountId: 'acc-a' })
+  } else if (owner === 'removed') {
+    settings.codexManagedAccounts = settings.codexManagedAccounts!.filter((a) => a.id !== 'acc-a')
+  } else {
+    settings.accountCooldowns = { codex: { 'acc-a': Date.now() + 60000 } }
+  }
+  return homeC
 }

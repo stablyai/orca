@@ -198,7 +198,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
-              label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {
+              label={t('home.feed.moreInSessions', '{{count}} more in Threads', {
                 count: moreWorking
               })}
               onPress={props.onSeeAll}

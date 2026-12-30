@@ -37,7 +37,7 @@ export function readPrecheckFlags(flags: Map<string, string | boolean>): Prechec
  *  drop a timeout the automation was created with. */
 export function resolvePrecheck(
   { command, timeoutSeconds }: PrecheckFlags,
-  savedPrecheck: AutomationPrecheck | null
+  savedPrecheck: AutomationPrecheck | null | undefined
 ): AutomationPrecheck | null | undefined {
   if (command === undefined) {
     if (timeoutSeconds === undefined) {

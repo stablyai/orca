@@ -6,7 +6,7 @@ import {
   appendMainHeldPtyInput,
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'

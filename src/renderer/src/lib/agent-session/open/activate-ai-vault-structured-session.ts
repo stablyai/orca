@@ -103,7 +103,8 @@ export async function activateAiVaultStructuredSession(
       options?.deps?.current?.() !== false &&
       focusOpenSessionInTwinRow(
         session.structuredSession.workspaceId,
-        session.structuredSession.sessionId
+        session.structuredSession.sessionId,
+        { host: session.executionHostId ?? host }
       )
     ) {
       return true

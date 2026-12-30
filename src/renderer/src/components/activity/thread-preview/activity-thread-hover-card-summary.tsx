@@ -43,13 +43,26 @@ const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
   idle: 'text-muted-foreground'
 }
 
+/** The words and marks of a list that names its threads differently from Activity. */
+export type ActivityThreadHoverCardFacts = {
+  title: string
+  workspace?: string
+  agent: string
+  agentIcon: React.ReactNode
+  status: string
+  statusClassName?: string
+  statusMark: React.ReactNode
+}
+
 export function ActivityThreadHoverCardSummary({
   thread,
+  facts,
   settings,
   onJumpToWorkspace,
   canJumpToWorkspace
 }: {
   thread: AgentPaneThread
+  facts?: ActivityThreadHoverCardFacts
   settings: Pick<GlobalSettings, 'hostSettingOverrides'> | null | undefined
   onJumpToWorkspace?: (event: React.MouseEvent) => void
   canJumpToWorkspace?: boolean
@@ -84,10 +97,12 @@ export function ActivityThreadHoverCardSummary({
     }
     return getTranslatedExecutionHostLabel(executionHostId)
   }, [executionHostId, hostLabelOverrides, parsedHost, runtimeEnvironments, sshTargetLabels])
-  const { taskTitle, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const copy = activityThreadRowCopy(thread, t)
+  const taskTitle = facts?.title ?? copy.taskTitle
+  const workspaceLabel = facts?.workspace ?? copy.workspaceLabel
   const status = activityThreadStatusId(thread)
   const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
-  const agentLabel = formatAgentTypeLabel(thread.agentType)
+  const agentLabel = facts?.agent ?? formatAgentTypeLabel(thread.agentType)
   // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
   const needsProject = worktree.isMainWorktree || /^(main|master)$/i.test(workspaceLabel)
   const projectLabel = needsProject && showWorkspace ? repo?.displayName : null
@@ -114,9 +129,32 @@ export function ActivityThreadHoverCardSummary({
     [executionHostId, onJumpToWorkspace, thread.paneKey, worktree.id]
   )
 
+  const locationRow = (
+    <div className="flex items-start gap-2 text-2xs text-muted-foreground">
+      <span
+        role="img"
+        aria-label={agentLabel}
+        title={agentLabel}
+        className="inline-flex h-4 w-3.5 shrink-0 items-center justify-center"
+      >
+        {facts ? facts.agentIcon : <AgentTypeIcon agentType={thread.agentType} size={12} />}
+      </span>
+      {/* Why: wrap rather than truncate, so long workspace names stay readable. */}
+      <span className="min-w-0 break-words">{location}</span>
+    </div>
+  )
+
+  const statusMark = facts ? (
+    facts.statusMark
+  ) : status === 'done' ? (
+    <StatusIndicator status="done" showTooltip={false} />
+  ) : status === 'working' ? null : (
+    <AgentStateDot state={status} size="md" title={null} />
+  )
+
   return (
-    <div className="space-y-2">
-      <div className="space-y-0.5">
+    <div className={facts ? 'space-y-3' : 'space-y-2'}>
+      <div className={facts ? 'space-y-1' : 'space-y-0.5'}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 break-words text-[13px] font-semibold leading-5 text-foreground">
             {taskTitle}
@@ -135,19 +173,33 @@ export function ActivityThreadHoverCardSummary({
             </span>
           ) : null}
         </div>
-        <div className="flex items-center gap-1 text-2xs text-muted-foreground">
-          <span className="inline-flex shrink-0" aria-hidden>
-            {status === 'done' ? (
-              <StatusIndicator status="done" showTooltip={false} />
-            ) : (
-              <AgentStateDot state={status} size="md" title={null} />
-            )}
+        {facts ? locationRow : null}
+        <div
+          className={cn(
+            'flex items-center text-2xs text-muted-foreground',
+            facts ? 'gap-2' : 'gap-1'
+          )}
+        >
+          {facts || statusMark ? (
+            <span
+              className={cn('inline-flex shrink-0', facts && 'w-3.5 justify-center')}
+              aria-hidden
+            >
+              {statusMark}
+            </span>
+          ) : null}
+          <span className="flex items-center gap-1">
+            <span
+              className={cn(
+                'font-medium',
+                facts ? facts.statusClassName : STATUS_TEXT_CLASS[status]
+              )}
+            >
+              {facts?.status ?? threadAgentStateLabel(thread, t)}
+            </span>
+            <span aria-hidden>·</span>
+            <EventTime timestamp={thread.latestTimestamp} compact />
           </span>
-          <span className={cn('font-medium', STATUS_TEXT_CLASS[status])}>
-            {threadAgentStateLabel(thread, t)}
-          </span>
-          <span aria-hidden>·</span>
-          <EventTime timestamp={thread.latestTimestamp} compact />
         </div>
       </div>
 
@@ -162,18 +214,7 @@ export function ActivityThreadHoverCardSummary({
         />
       ) : null}
 
-      <div className="flex items-start gap-2 text-2xs text-muted-foreground">
-        <span
-          role="img"
-          aria-label={agentLabel}
-          title={agentLabel}
-          className="inline-flex h-4 w-3.5 shrink-0 items-center justify-center"
-        >
-          <AgentTypeIcon agentType={thread.agentType} size={12} />
-        </span>
-        {/* Why: wrap rather than truncate, so long workspace names stay readable. */}
-        <span className="min-w-0 break-words">{location}</span>
-      </div>
+      {facts ? null : locationRow}
     </div>
   )
 }

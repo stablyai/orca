@@ -139,7 +139,12 @@ export function createClaudeJournalTranslator(
     providerFallback,
     corrections,
     turn,
-    assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model, deps.externalAuth),
+    assistantFailures: new ClaudeAssistantFailures(
+      deps.account,
+      deps.model,
+      deps.externalAuth,
+      () => ({ owner: deps.cliOwner?.() ?? 'unknown', version: context.cliVersion })
+    ),
     usageLimits,
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
     ...(deps.mcpApps ? { mcpApps: deps.mcpApps } : {})

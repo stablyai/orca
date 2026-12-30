@@ -7,7 +7,7 @@ import {
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   RUNTIME_IDLE_STOPPED_MESSAGE
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 
 /** Open alone, the lease doesn't keep a WSL host awake; its command results and file requests

@@ -5,6 +5,9 @@ import {
   type LocalLogTailReadResult
 } from '#shared/file-content/local-log-tail-types'
 
+/** How many bytes before the offset are compared to spot a same-file rewrite. */
+const TAIL_CHECK_BYTES = 64
+
 export function localLogFileIdentity(stats: {
   dev: number
   ino: number
@@ -17,7 +20,8 @@ export function localLogFileIdentity(stats: {
 export async function readLocalLogTailRange(
   filePath: string,
   fromByteOffset: number,
-  expectedIdentity?: string
+  expectedIdentity?: string,
+  expectedTail?: string
 ): Promise<LocalLogTailReadResult> {
   if (!Number.isSafeInteger(fromByteOffset) || fromByteOffset < 0) {
     throw new Error('Invalid local log tail byte offset')
@@ -45,14 +49,21 @@ export async function readLocalLogTailRange(
     }
 
     const bytesToRead = Math.min(LOCAL_LOG_TAIL_CHUNK_BYTES, initialStats.size - fromByteOffset)
-    const buffer = Buffer.allocUnsafe(bytesToRead)
-    const { bytesRead } =
-      bytesToRead > 0 ? await handle.read(buffer, 0, bytesToRead, fromByteOffset) : { bytesRead: 0 }
+    // Read the already-seen bytes with the new ones: a rewrite in place keeps the file identity.
+    const seen = Math.min(TAIL_CHECK_BYTES, fromByteOffset)
+    const buffer = Buffer.allocUnsafe(seen + bytesToRead)
+    const { bytesRead: total } =
+      buffer.length > 0
+        ? await handle.read(buffer, 0, buffer.length, fromByteOffset - seen)
+        : { bytesRead: 0 }
+    const bytesRead = Math.max(0, total - seen)
     const nextByteOffset = fromByteOffset + bytesRead
     const finalStats = await handle.stat()
+    const rewritten =
+      expectedTail !== undefined && buffer.toString('base64', 0, seen) !== expectedTail
 
     // Concurrent truncation must not leave the next append offset beyond EOF.
-    if (nextByteOffset > finalStats.size) {
+    if (rewritten || nextByteOffset > finalStats.size) {
       return {
         contentBase64: '',
         nextByteOffset: 0,
@@ -64,7 +75,8 @@ export async function readLocalLogTailRange(
     }
 
     return {
-      contentBase64: buffer.subarray(0, bytesRead).toString('base64'),
+      contentBase64: buffer.subarray(seen, seen + bytesRead).toString('base64'),
+      tail: buffer.toString('base64', Math.max(0, total - TAIL_CHECK_BYTES), total),
       nextByteOffset,
       fileSize: finalStats.size,
       fileIdentity,

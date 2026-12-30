@@ -1,6 +1,6 @@
 import { app } from 'electron'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
+import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
@@ -18,15 +18,18 @@ let windowFence: Promise<unknown> = Promise.resolve()
 
 /** Serve boots the saved-chat writer now; desktop waits for the first-window fence, so window creation keeps the disk. */
 export function beginChatJournalStartup(
-  runtime: Pick<OrcaRuntimeService, 'terminalUpdateAdmission'> & {
-    parts: { chats: Pick<ChatTabsPart, 'beginStructuredAgentSessionStartupOpen'> }
+  runtime: {
+    parts: {
+      chats: Pick<ChatTabsPart, 'beginStructuredAgentSessionStartupOpen'>
+      ptyHost: Pick<PtyHostPart, 'terminalUpdateAdmission'>
+    }
   },
   serveMode: boolean
 ): void {
   // Detection counts Orca's copies from launch, before the release reclaim in chatJournalHostServing.
   provideManagedAgentDetection()
   if (serveMode) {
-    bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
+    bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)
     // Before the journal opens: kept chats are judged against the daemon from their first read.
     installHostDaemonProviderRelayRoute({
       daemonReady: () => state.localPtyProviderStartupReady,

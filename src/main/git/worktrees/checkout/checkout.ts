@@ -27,7 +27,7 @@ export function assertValidBranchName(branch: string): void {
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
-  options: GitRuntimeOptions & { detached?: boolean } = {},
+  options: GitRuntimeOptions & { detached?: boolean; leaveSubmodules?: boolean } = {},
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
@@ -39,6 +39,9 @@ export async function checkoutBranch(
     // A full check re-reads a whole WSL drive checkout; status already rechecks watched edits there.
     if (!runsMinimalStat(switchArgs, worktreePath, options)) {
       switchArgs.unshift('-c', 'core.checkStat=default', '-c', 'core.trustctime=true')
+    }
+    if (options.leaveSubmodules) {
+      switchArgs.unshift('-c', 'submodule.recurse=false')
     }
   }
   const args =

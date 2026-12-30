@@ -160,7 +160,7 @@ export function fillCells(line: BufferLine, from: number, to: number, cell: ICel
     return from;
   }
   line._ensureUnpacked();
-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);
+  fillPlainCells(line._data, from * 3, to * 3, content | 0, cell.fg | 0, bg | 0);
   return to;
 }
 

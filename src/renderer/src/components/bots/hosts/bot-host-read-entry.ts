@@ -1,6 +1,6 @@
 // A bot's entry in a shared host read (bot-host-read-store): its value, listeners and read scheduling.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import type { BotReadAsk } from './bot-host-read-asks'
+import { addBotReadAsk, type BotReadAsk } from './bot-host-read-asks'
 import type { BotSettledWaiter } from './bot-read-settled'
 
 export type BotReadEntry<T> = {
@@ -14,11 +14,13 @@ export type BotReadEntry<T> = {
   /** A read is queued (next microtask, or after the minimum gap). */
   scheduled: boolean
   timer: ReturnType<typeof setTimeout> | null
-  inFlight: boolean
+  inFlight: boolean | 'retry'
   /** A read landed since a surface opened the entry: what it shows is no longer only the kept value. */
   landed: boolean
+  /** Wall-clock ms when a read last landed on this entry (0 until one lands). */
+  lastLandedAt: number
   /** A notice came while the window was hidden: the value is behind until the read it defers starts. */
-  missed: boolean
+  missed: BotReadAsk
   /** Asked again while a read ran: one more read follows it. */
   again: boolean
   startedAt: number
@@ -43,7 +45,8 @@ export function createBotReadEntry<T>(bot: BotRef, value: T | null): BotReadEntr
     timer: null,
     inFlight: false,
     landed: false,
-    missed: false,
+    lastLandedAt: 0,
+    missed: null,
     again: false,
     startedAt: 0,
     parts: null,
@@ -124,7 +127,8 @@ export function createBotHostKeptValues<T>(
 /** A read store's `pending`, `subscribePending` and `noteMissed` over its entries. */
 export function botReadPendingApi<T>(
   entries: ReadonlyMap<string, BotReadEntry<T>>,
-  pendingListeners: Map<string, Set<() => void>>
+  pendingListeners: Map<string, Set<() => void>>,
+  maxParts: number
 ) {
   return {
     pending: (key: string): boolean => isBotReadPending(entries.get(key)),
@@ -138,11 +142,13 @@ export function botReadPendingApi<T>(
         }
       }
     },
-    noteMissed: (bot: BotRef): void => {
+    noteMissed: (bot: BotRef, parts: readonly string[] | null): void => {
       const key = botRefKey(bot)
       const entry = entries.get(key)
       if (entry) {
-        tellBotReadPending(entry, pendingListeners.get(key), () => (entry.missed = true))
+        tellBotReadPending(entry, pendingListeners.get(key), () => {
+          entry.missed = addBotReadAsk(entry.missed, parts, maxParts)
+        })
       }
     }
   }

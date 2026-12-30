@@ -27,7 +27,17 @@ const COPY: Record<SessionOptionApplyFailureCode, (id: string) => string> = {
   valueRequired: () =>
     translate('components.native-chat.sessionOptionErrors.valueRequired', EN.valueRequired),
   toggleValueKnown: () =>
-    translate('components.native-chat.sessionOptionErrors.toggleValueKnown', EN.toggleValueKnown)
+    translate('components.native-chat.sessionOptionErrors.toggleValueKnown', EN.toggleValueKnown),
+  unsentTerminalText: () =>
+    translate(
+      'components.native-chat.sessionOptionErrors.unsentTerminalText',
+      EN.unsentTerminalText
+    ),
+  unreadableTerminalInput: () =>
+    translate(
+      'components.native-chat.sessionOptionErrors.unreadableTerminalInput',
+      EN.unreadableTerminalInput
+    )
 }
 
 export function sessionOptionApplyErrorText(error: SessionOptionApplyError): string {

@@ -2,7 +2,8 @@ import type { OrchestrationCompatibilityEvidence } from '../../../../../../share
 import { readWorkerResumeSession } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { paneConversation } from '../../../../orchestration/workers/restart-resume/pane-runs-conversation'
 import { isTerminalHandle } from '../../../../../../shared/terminal/terminal-handle-prefix'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../../terminal/records/terminal-records-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
   WORKER_RESTART_OFFERED_STAGE,
@@ -14,10 +15,13 @@ import {
  * its brief gave it, which is gone; its own pane names the Dispatch it runs now. Null keeps `from`.
  */
 export function restartResumedCallerHandle(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey' | 'getExistingOrchestrationDb'
-  > & { parts: { agents: Pick<PaneAgentsPart, 'getAgentStatusRowsForPane'> } },
+  runtime: {
+    parts: {
+      records: Pick<TerminalRecordsPart, 'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+      agents: Pick<PaneAgentsPart, 'getAgentStatusRowsForPane'>
+    }
+  },
   from: string,
   evidence: OrchestrationCompatibilityEvidence | undefined
 ): string | null {
@@ -25,13 +29,13 @@ export function restartResumedCallerHandle(
   if (
     !evidence?.paneKey ||
     !isTerminalHandle(from) ||
-    runtime.getLiveTerminalPaneKey(from) !== null
+    runtime.parts.records.getLiveTerminalPaneKey(from) !== null
   ) {
     return null
   }
-  const handle = runtime.getTerminalHandleForPaneKey(evidence.paneKey)
-  const paneKey = handle ? runtime.getLiveTerminalPaneKey(handle) : null
-  const db = runtime.getExistingOrchestrationDb()
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(evidence.paneKey)
+  const paneKey = handle ? runtime.parts.records.getLiveTerminalPaneKey(handle) : null
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!handle || handle === from || !paneKey || !db) {
     return null
   }

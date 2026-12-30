@@ -24,3 +24,9 @@ it.each(['a@x.com Team: b@x.com;', 'a@x.com: b@x.com'])(
     expect(mailboxAddresses(header)).toEqual([])
   }
 )
+
+it('keeps colons in quoted local parts, including after a route', () => {
+  expect(
+    mailboxAddresses('"team:west"@example.org, Ops <@relay.example:"team:east"@example.org>')
+  ).toEqual(['"team:west"@example.org', '"team:east"@example.org'])
+})

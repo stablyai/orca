@@ -47,7 +47,11 @@ export async function launchMacDaemonFromStableBundle(
           getAppEnvironment().getVersion()
         )
       : null
+  const { trace } = options
   if (bunBundle) {
+    if (trace) {
+      trace.runtime = 'bun'
+    }
     const startedAt = performance.now()
     const standby = startNodeDaemonStandby(
       getMacDaemonBundleRoot(options.userDataPath),
@@ -66,7 +70,7 @@ export async function launchMacDaemonFromStableBundle(
     if (result.kind === 'launched' || result.reason === 'endpoint-taken') {
       return result
     }
-    await standby.settled()
+    const standbyCopy = await standby.settled()
     signal?.throwIfAborted()
     // The other reasons fail before Bun runs, so they say nothing about it.
     if (result.reason === 'exited-before-ready' || result.reason === 'deadline') {
@@ -74,13 +78,20 @@ export async function launchMacDaemonFromStableBundle(
         elapsedMs: performance.now() - startedAt
       })
     }
-    return launchMacDaemonJob(
+    if (trace) {
+      trace.runtime = 'node_after_bun'
+    }
+    const nodeResult = await launchMacDaemonJob(
       { ...options, launchNonce: randomUUID() },
       deadlineMs,
       signal,
       undefined,
       nodePrepareAfterBunByMs(deadlineMs)
     )
+    if (trace?.nodeCopy === 'ready' && standbyCopy && !standbyCopy.reused) {
+      trace.nodeCopy = 'made'
+    }
+    return nodeResult
   }
   return launchMacDaemonJob(options, deadlineMs, signal)
 }

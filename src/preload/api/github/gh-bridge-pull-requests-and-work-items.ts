@@ -98,6 +98,7 @@ export const ghPullRequestsAndWorkItemsApi = {
   issue: (args: {
     repoPath: string
     repoId?: string | null
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
@@ -176,6 +177,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     limit?: number
     query?: string
     page?: number
+    skipExhausted?: boolean
     noCache?: boolean
     wakeWslDistro?: boolean
   }): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> =>
