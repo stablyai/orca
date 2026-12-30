@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactElement } from 'react'
+import { useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactElement } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
+import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import type { CardThreads } from './unified-threads-store'
 import { useCardTabActions } from './use-card-tab-actions'
 
@@ -11,14 +13,19 @@ import { useCardTabActions } from './use-card-tab-actions'
 export function TabCards({
   card,
   rows,
+  agentRowCount = 0,
   draw
 }: {
   card: WorktreeCardController
   rows: CardThreads
+  /** Agent rows listed beside these cards. They speak for the workspace, so a card then says only its own. */
+  agentRowCount?: number
   draw: (card: WorktreeCardController) => ReactElement
 }): React.JSX.Element {
   const { worktree } = card
   const { tabs, earlier } = rows
+  const t = useTranslate()
+  const inSharedFolder = isSharedThreadHome(worktree, t('startPage.noProject', 'No project'))
   const actions = useCardTabActions(worktree.hostId)
   const frontId =
     useAppStoreFields(
@@ -29,6 +36,7 @@ export function TabCards({
     'unreadTerminalTabs',
     useShallow((unread) => tabs.filter((tab) => unread[tab.entityId]).map((tab) => tab.id))
   )
+  const unreadTabs = useMemo(() => new Set(unreadIds), [unreadIds])
   const ref = useRef<HTMLDivElement>(null)
   // Navigation marks a card active before React does. When the front tab then changes, that mark is stale.
   useLayoutEffect(() => {
@@ -40,10 +48,17 @@ export function TabCards({
   const cardFor = (tab: Tab, index: number): WorktreeCardController => {
     const front = tab.id === frontId
     // Without a tab to blame, the workspace's mark goes to the one that opens with it.
-    const unread = unreadIds.length > 0 ? unreadIds.includes(tab.id) : front
+    const unread = unreadTabs.size > 0 || agentRowCount > 0 ? unreadTabs.has(tab.id) : front
     return {
       ...card,
-      tab: { tab, among: tabs.length, minimalList: card.newCardStyleV2 },
+      tab: {
+        tab,
+        among: tabs.length + agentRowCount,
+        minimalList: card.newCardStyleV2,
+        besideAgents: agentRowCount > 0,
+        inSharedFolder
+      },
+      showStatus: card.showStatus && agentRowCount === 0,
       // One line, so it is the Minimal card whichever style the list draws.
       newCardStyle: true,
       newCardStyleV2: true,
