@@ -56,7 +56,7 @@ async function pack(
   files: Set<string>,
   signal: AbortSignal
 ): Promise<ChatMoveTransferReply> {
-  const { sessionId, project } = step
+  const { sessionId, project, held } = step
   const reason = await sourceRefusal(ctx, host, sessionId)
   if (reason) {
     return { reason }
@@ -74,11 +74,10 @@ async function pack(
     }
     const source = await moveSourceRepo(ctx, workspaceId, signal)
     requireMove(!source.reason, 'changed')
-    const remote = source.remotes[source.projects.indexOf(project)]
-    requireMove(remote, 'changed')
+    requireMove(source.projects.includes(project), 'changed')
     return await holdTransfer(path, async () => {
       const { path: tree } = source.tree
-      const packed = await packMoveBundle(tree, path, remote.remoteName, id, signal)
+      const packed = await packMoveBundle(tree, path, held, id, signal)
       const hash = createHash('sha256')
       let byteLength = 0
       for await (const chunk of createReadStream(path, { signal })) {
@@ -266,11 +265,18 @@ type Failure = Extract<ChatMoveTransferReply, { reason: string }>
 export async function withChatTransfer<T>(
   local: (params: ChatMoveTransferParams, signal: AbortSignal) => Promise<ChatMoveTransferReply>,
   identity: ChatMoveIdentity,
-  route: { from: string | null; to: string | null; project: string | null; repoId: string | null },
+  route: {
+    from: string | null
+    to: string | null
+    project: string | null
+    /** The target's answer from the check: what the pack may leave out. */
+    held: string[]
+    repoId: string | null
+  },
   signal: AbortSignal,
   commit: (packed: Packed, arrival: Arrival | null) => Promise<T>
 ): Promise<T | Failure> {
-  const { from, to, project, repoId } = route
+  const { from, to, project, held, repoId } = route
   const call = async (
     source: boolean,
     step: Step,
@@ -287,18 +293,24 @@ export async function withChatTransfer<T>(
     return readMove(env, 'chatMove.transfer', params, ChatMoveTransferReply, active)
   }
   try {
-    const held = await call(false, { action: 'hold' })
-    if (!('ok' in held)) {
-      return 'reason' in held ? held : { reason: 'invalid' }
+    const ready = await call(false, { action: 'hold' })
+    if (!('ok' in ready)) {
+      return 'reason' in ready ? ready : { reason: 'invalid' }
     }
-    const packed = await call(true, { action: 'pack', sessionId: identity.sessionId, project })
+    const packed = await call(true, {
+      action: 'pack',
+      sessionId: identity.sessionId,
+      project,
+      held
+    })
     if (!('proof' in packed)) {
       return 'reason' in packed ? packed : { reason: 'invalid' }
     }
     const files = [packed.file, ...(packed.bundle ? [packed.bundle.file] : [])]
     requireMove(Boolean(project) === Boolean(packed.bundle) && Boolean(project) === Boolean(repoId))
     const space = {
-      files: files.reduce((sum, { byteLength }) => sum + byteLength, 0),
+      // The chat's file twice: on arrival its pictures are unpacked beside it.
+      files: files.reduce((sum, { byteLength }) => sum + byteLength, packed.file.byteLength),
       workspace: packed.bundle?.workspaceBytes ?? 0,
       repoId
     }
