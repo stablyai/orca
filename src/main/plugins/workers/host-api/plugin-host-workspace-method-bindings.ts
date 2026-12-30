@@ -33,7 +33,7 @@ import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
 export const CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 2_000
-const OPENED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 5_000
+const OPENED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 15_000
 
 // The parts of each runtime answer a host method reads; anything else is dropped.
 const folderUpdateAnswer = lazyZodSchema(() =>
@@ -86,20 +86,115 @@ async function runningWslHosts({ wslHosts }: PluginHostServices) {
   return (await wslHosts?.list().catch(() => null)) ?? null
 }
 
+type PluginWslHostSnapshot = Awaited<ReturnType<typeof runningWslHosts>>
+
+function workspaceWslHost(workspaceId: string, hosts: PluginWslHostSnapshot) {
+  const environmentId = pluginWorkspaceRuntimeHost(workspaceId)?.environmentId
+  return environmentId ? hosts?.find((host) => host.environmentId === environmentId) : undefined
+}
+
+async function waitForConnectingWslHost(
+  ctx: PluginHostMethodContext,
+  workspaceId: string,
+  initial: PluginWslHostSnapshot,
+  timeoutMs: number
+): Promise<PluginWslHostSnapshot> {
+  const { wslHosts } = ctx.services
+  if (
+    !workspaceWslHost(workspaceId, initial)?.connecting ||
+    !wslHosts?.onChanged ||
+    timeoutMs <= 0
+  ) {
+    return initial
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let checking = false
+    let checkAgain = false
+    let stop = () => {}
+    const signal = ctx.scope.signal
+    const finish = (outcome: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      stop()
+      signal?.removeEventListener('abort', abort)
+      outcome()
+    }
+    const abort = (): void =>
+      finish(() =>
+        reject(signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
+      )
+    const check = async (): Promise<void> => {
+      if (checking) {
+        checkAgain = true
+        return
+      }
+      checking = true
+      do {
+        checkAgain = false
+        try {
+          const current = await runningWslHosts(ctx.services)
+          if (settled) {
+            return
+          }
+          ctx.scope.assertActive()
+          const host = workspaceWslHost(workspaceId, current)
+          if (host?.running || !host?.connecting) {
+            finish(() => resolve(current))
+          }
+        } catch (error) {
+          finish(() => reject(error))
+        }
+      } while (!settled && checkAgain)
+      checking = false
+    }
+    const timer = setTimeout(
+      () =>
+        finish(() =>
+          reject(
+            new PluginHostCallError(
+              'unavailable',
+              'That WSL host is still connecting. Try opening the workspace again later.'
+            )
+          )
+        ),
+      timeoutMs
+    )
+    stop = wslHosts.onChanged(() => void check())
+    signal?.addEventListener('abort', abort, { once: true })
+    // Subscribe first, then reread: a Ready transition between the caller's read and here is kept.
+    void check()
+  })
+}
+
 /** Shows a WSL workspace in the caller's desktop window, after rechecking its approval. */
 export async function openPluginWslHostWorkspace(
   ctx: PluginHostMethodContext,
   workspaceId: string,
   waitUntilListedMs = 0
 ): Promise<void> {
-  const wslHosts = await runningWslHosts(ctx.services)
+  const deadline = Date.now() + waitUntilListedMs
+  let wslHosts = await runningWslHosts(ctx.services)
   ctx.scope.assertActive()
   const actions = renderer(ctx.services)
   if (waitUntilListedMs > 0) {
-    await actions.waitForWslHostWorkspace(workspaceId, wslHosts, waitUntilListedMs)
+    wslHosts = await waitForConnectingWslHost(
+      ctx,
+      workspaceId,
+      wslHosts,
+      Math.max(0, deadline - Date.now())
+    )
+    ctx.scope.assertActive()
+    await actions.waitForWslHostWorkspace(workspaceId, wslHosts, Math.max(0, deadline - Date.now()))
     // Approval may have been revoked while this window learned about the new workspace.
     ctx.scope.assertActive()
   }
+  // A host can stop while its workspace reaches the renderer; do not open from an old snapshot.
+  wslHosts = await runningWslHosts(ctx.services)
+  ctx.scope.assertActive()
   await actions.openWslHostWorkspace(workspaceId, wslHosts)
 }
 

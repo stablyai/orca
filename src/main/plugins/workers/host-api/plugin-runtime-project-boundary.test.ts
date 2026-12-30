@@ -4,6 +4,7 @@ import { PLUGIN_PROJECT_LIST_LIMIT } from '#shared/plugins/workers/plugin-host-a
 import { executePluginHostCall } from './plugin-host-methods'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
+import type { PluginWslHosts } from './plugin-wsl-hosts'
 import { listPluginProjects } from './plugin-host-workspace-list'
 import { PluginHostCallError, pluginHostCallRevoked } from './plugin-host-call-scope'
 
@@ -346,6 +347,224 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
     activate: true,
     navigation: 'caller'
   })
+})
+
+it('opens the exact WSL workspace after a cold host finishes connecting', async () => {
+  vi.useFakeTimers()
+  const workspaceId = 'identity:wt2:runtime%3Awsl%253Aorca-lab:cold-instance'
+  const firstRead = Promise.withResolvers<void>()
+  const subscribed = Promise.withResolvers<void>()
+  const statusListeners = new Set<() => void>()
+  let connecting = true
+  let listReads = 0
+  const catalogWaits: number[] = []
+  const wslHosts: PluginWslHosts & { onChanged(listener: () => void): () => void } = {
+    list: async () => {
+      listReads += 1
+      const snapshot = [{ environmentId: 'wsl:orca-lab', running: !connecting, connecting }]
+      firstRead.resolve()
+      return snapshot
+    },
+    onChanged: (listener) => {
+      statusListeners.add(listener)
+      subscribed.resolve()
+      return () => statusListeners.delete(listener)
+    },
+    movedTo: async () => null,
+    call: async () => ({})
+  }
+  const opened: string[] = []
+  const opening = executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.open',
+    params: { workspaceId },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:write'],
+    services: unusedServices({
+      wslHosts,
+      renderer: {
+        openFile: async () => {},
+        runAction: async () => {},
+        openFolderWorkspace: async () => {},
+        waitForWslHostWorkspace: async (_workspaceId, hosts, timeoutMs) => {
+          catalogWaits.push(timeoutMs)
+          if (!hosts?.find(({ environmentId }) => environmentId === 'wsl:orca-lab')?.running) {
+            throw new PluginHostCallError('action_failed', 'That WSL host is not running.')
+          }
+        },
+        openWslHostWorkspace: async (id) => void opened.push(id)
+      }
+    }),
+    audit: { record: async () => {} }
+  })
+
+  await firstRead.promise
+  await subscribed.promise
+  setTimeout(() => {
+    connecting = false
+    for (const listener of statusListeners) {
+      listener()
+    }
+  }, 8_000)
+  await vi.advanceTimersByTimeAsync(8_000)
+
+  await expect(opening).resolves.toEqual({ ok: true, value: { opened: true } })
+  expect(opened).toEqual([workspaceId])
+  expect(listReads).toBeGreaterThanOrEqual(2)
+  expect(catalogWaits).toEqual([7_000])
+  expect(statusListeners).toHaveLength(0)
+  vi.useRealTimers()
+})
+
+it('does not wait for or wake a WSL host that is actually stopped', async () => {
+  const workspaceId = 'identity:wt2:runtime%3Awsl%253Aorca-lab:stopped-instance'
+  let subscriptions = 0
+  const opened: string[] = []
+  const outcome = await executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.open',
+    params: { workspaceId },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:write'],
+    services: unusedServices({
+      wslHosts: {
+        list: async () => [{ environmentId: 'wsl:orca-lab', running: false, connecting: false }],
+        onChanged: () => {
+          subscriptions += 1
+          return () => {}
+        },
+        movedTo: async () => null,
+        call: async () => {
+          throw new Error('must not wake or call the stopped host')
+        }
+      },
+      renderer: {
+        openFile: async () => {},
+        runAction: async () => {},
+        openFolderWorkspace: async () => {},
+        waitForWslHostWorkspace: async () => {
+          throw new PluginHostCallError('action_failed', 'That WSL host is not running.')
+        },
+        openWslHostWorkspace: async (id) => void opened.push(id)
+      }
+    }),
+    audit: { record: async () => {} }
+  })
+
+  expect(outcome).toEqual({
+    ok: false,
+    code: 'action_failed',
+    error: 'That WSL host is not running.'
+  })
+  expect(subscriptions).toBe(0)
+  expect(opened).toEqual([])
+})
+
+it('bounds a connecting WSL open and cleans up without opening', async () => {
+  vi.useFakeTimers()
+  const workspaceId = 'identity:wt2:runtime%3Awsl%253Aorca-lab:waiting-instance'
+  const subscribed = Promise.withResolvers<void>()
+  const statusListeners = new Set<() => void>()
+  const opened: string[] = []
+  const opening = executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.open',
+    params: { workspaceId },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:write'],
+    services: unusedServices({
+      wslHosts: {
+        list: async () => [{ environmentId: 'wsl:orca-lab', running: false, connecting: true }],
+        onChanged: (listener) => {
+          statusListeners.add(listener)
+          subscribed.resolve()
+          return () => statusListeners.delete(listener)
+        },
+        movedTo: async () => null,
+        call: async () => ({})
+      },
+      renderer: {
+        openFile: async () => {},
+        runAction: async () => {},
+        openFolderWorkspace: async () => {},
+        waitForWslHostWorkspace: async () => {
+          throw new Error('catalog wait must not begin while the host is connecting')
+        },
+        openWslHostWorkspace: async (id) => void opened.push(id)
+      }
+    }),
+    audit: { record: async () => {} }
+  })
+
+  await subscribed.promise
+  await vi.advanceTimersByTimeAsync(15_000)
+
+  await expect(opening).resolves.toEqual({
+    ok: false,
+    code: 'unavailable',
+    error: 'That WSL host is still connecting. Try opening the workspace again later.'
+  })
+  expect(statusListeners).toHaveLength(0)
+  expect(opened).toEqual([])
+  vi.useRealTimers()
+})
+
+it('rechecks approval after a connecting WSL host becomes ready', async () => {
+  const workspaceId = 'identity:wt2:runtime%3Awsl%253Aorca-lab:revoked-instance'
+  const subscribed = Promise.withResolvers<void>()
+  const statusListeners = new Set<() => void>()
+  let connecting = true
+  let active = true
+  const opened: string[] = []
+  const opening = executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.open',
+    params: { workspaceId },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:write'],
+    services: unusedServices({
+      wslHosts: {
+        list: async () => [{ environmentId: 'wsl:orca-lab', running: !connecting, connecting }],
+        onChanged: (listener) => {
+          statusListeners.add(listener)
+          subscribed.resolve()
+          return () => statusListeners.delete(listener)
+        },
+        movedTo: async () => null,
+        call: async () => ({})
+      },
+      renderer: {
+        openFile: async () => {},
+        runAction: async () => {},
+        openFolderWorkspace: async () => {},
+        waitForWslHostWorkspace: async () => {},
+        openWslHostWorkspace: async (id) => void opened.push(id)
+      }
+    }),
+    scope: {
+      assertActive: () => {
+        if (!active) {
+          throw pluginHostCallRevoked()
+        }
+      }
+    },
+    audit: { record: async () => {} }
+  })
+
+  await subscribed.promise
+  connecting = false
+  active = false
+  for (const listener of statusListeners) {
+    listener()
+  }
+
+  await expect(opening).resolves.toEqual({
+    ok: false,
+    code: 'consent_required',
+    error: 'plugin is no longer enabled'
+  })
+  expect(statusListeners).toHaveLength(0)
+  expect(opened).toEqual([])
 })
 
 it('returns a WSL agent workspace by instance without exposing its terminal handle', async () => {
