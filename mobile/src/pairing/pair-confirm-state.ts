@@ -1,5 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
-import { parsePairingCode } from './pairing'
+import { isExpiredPairingCode, parsePairingCode } from './pairing'
+import { expiredCodeMessage } from './expired-code-message'
 import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 
 export type PairConfirmRouteState =
@@ -23,7 +24,10 @@ export function resolvePairConfirmRouteState(
     return {
       kind: 'error',
       offer: null,
-      errorMessage: t('connection.pairConfirmState.invalidCode', 'Not a valid pairing code')
+      errorMessage:
+        typeof code === 'string' && isExpiredPairingCode(code)
+          ? expiredCodeMessage(t)
+          : t('connection.pairConfirmState.invalidCode', 'Not a valid pairing code')
     }
   }
 

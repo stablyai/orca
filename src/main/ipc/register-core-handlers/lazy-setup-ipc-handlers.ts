@@ -120,6 +120,14 @@ export function registerLazySetupIpcHandlers(
     const { createStoreShellCorePort } = await import('../shell/shell-core-port')
     return createStoreShellCorePort(store)
   })
+  registerLazyOauthLoopbackHandlers()
+  registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
+    const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
+    registerDashboardPopoutHandlers(store, keybindings, ipc)
+  })
+}
+
+export function registerLazyOauthLoopbackHandlers(): void {
   // Capture renderer lifetime before the lazy import so a reload during first load cannot leak a listener.
   ipcMain.handle('oauthLoopback:open', async (event, raw: unknown) => {
     if (event.sender.isDestroyed()) {
@@ -141,8 +149,4 @@ export function registerLazySetupIpcHandlers(
       registerOauthLoopbackHandlers(ipc)
     }
   )
-  registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
-    const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
-    registerDashboardPopoutHandlers(store, keybindings, ipc)
-  })
 }
