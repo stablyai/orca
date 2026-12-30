@@ -10,6 +10,8 @@ import { findLinkInText } from '../../text/link-in-text'
 import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
+  '|https://github.com/acme/app/issues/42|https://github.com/acme/app/issues/43|',
+  '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
   'Fix *https://github.com/acme/app/issues/42*.',
@@ -73,7 +75,15 @@ it.each([
 
 it.each([
   'Fix https://acme.atlassian.net/browse/ENG-123.',
+  'Fix https://acme.atlassian.net/browse/ENG-123已修复',
+  'Fix https://acme.atlassian.net/browse/ENG-123エラー',
+  'Fix https://acme.atlassian.net/browse/ENG-123的bug2',
+  'Fix https://acme.atlassian.net/browse/ENG-123〆切',
   'Fix https://acme.atlassian.net/jira/software/projects/ENG/boards/1?selectedIssue=ENG-123, please'
 ])('treats %s as lookup text', (text) => {
   expect(isWorkItemLookupText(text)).toBe(true)
+})
+
+it.each(['⺀', 'ー', 'ｰ', '日本語.html'])('keeps Jira suffix %s out of lookup text', (suffix) => {
+  expect(isWorkItemLookupText(`https://example.com/browse/ENG-123${suffix}`)).toBe(false)
 })

@@ -276,10 +276,8 @@ export class ProviderRelayIdleStop {
       }
     } else if (this.handed && this.reader) {
       // Only ends matter: the app's own view (replayed from its cursor) holds what started since.
-      for (const change of this.reader.read(line)) {
-        if (change.effect !== 'start') {
-          this.handed.apply(change)
-        }
+      for (const change of this.reader.read(line, 'carried')) {
+        this.handed.apply(change)
       }
       if (!this.handed.busy) {
         this.handed = null

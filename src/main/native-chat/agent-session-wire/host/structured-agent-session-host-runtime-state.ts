@@ -102,20 +102,18 @@ export class StructuredAgentSessionHostRuntimeState {
     this.reconcileLeases = createRestartReconciler(leaseBase)
   }
 
-  hasDeliveryWork(sessionId: string): boolean {
-    return this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
-  }
-
-  /** Direct main-agent work (executing, active turn, or open prompt), excluding background child work. */
-  hasDirectActivity(sessionId: string): boolean {
-    return this.executing(sessionId) || this.directActive.has(sessionId)
-  }
-
   private executing(sessionId: string): boolean {
+    return this.hasDeliveryWork(sessionId, 'execution')
+  }
+
+  hasDeliveryWork(sessionId: string, scope?: 'execution'): boolean {
+    const delivery = this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
+    if (!scope || delivery) {
+      return delivery
+    }
     const session = this.sessions.get(sessionId)
     const child = session?.child
     return (
-      this.hasDeliveryWork(sessionId) ||
       this.acquireAborts.has(sessionId) ||
       this.hasPendingIngress(sessionId) ||
       (!!child &&
@@ -123,6 +121,11 @@ export class StructuredAgentSessionHostRuntimeState {
           !!child.close ||
           (!!session?.lastEndedChild && sameProviderChild(session.lastEndedChild, child))))
     )
+  }
+
+  /** Open main-agent turn or prompt as last read, excluding background child work. */
+  hasDirectActivity(sessionId: string): boolean {
+    return this.directActive.has(sessionId)
   }
 
   /** Current owners cover ingress synchronously; the named reader covers gaps between turn writes. */
@@ -202,11 +205,11 @@ export class StructuredAgentSessionHostRuntimeState {
             continue
           }
           const active = this.executing(sessionId)
-          // An unread prompt may be open, so open child work still counts as direct.
+          // An unread prompt may be open, so open child work except commands still counts as direct.
           this.setActive(
             sessionId,
             active,
-            active || this.childWork?.childWorkOpen(sessionId) === true
+            active || this.childWork?.childWorkOpen(sessionId, 'non-command') === true
           )
           if (!database.isClosed && !session.journal.isClosed) {
             this.deps.logger.warn('reading live chat activity failed', {

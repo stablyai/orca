@@ -3,11 +3,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { transferStagedClaudeCredentials } from '../sign-in/claude-reauth-credentials'
+import { readActiveClaudeKeychainCredentialsStrict } from './keychain'
 import {
   deleteActiveClaudeKeychainCredentials,
-  readActiveClaudeKeychainCredentialsStrict,
   writeActiveClaudeKeychainCredentials
-} from './keychain'
+} from './keychain-mutations'
 
 const keychainTest = it.runIf(
   process.platform === 'darwin' && process.env.ORCA_TEST_TEMP_KEYCHAIN === '1'
