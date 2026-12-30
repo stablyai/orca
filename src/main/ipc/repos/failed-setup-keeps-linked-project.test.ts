@@ -126,6 +126,12 @@ describe.each([
     expect(store.getRepos()).toMatchObject([{ path: folder }])
   })
 
+  it('does not break a setup of the same folder that is still running', async () => {
+    duringMetadata = () => expect(setUp('other')).rejects.toThrow('does not match')
+    await setUpOther('app')
+    expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
+  })
+
   it('removes its own project, also after saving the link', async () => {
     await expect(setUp('other')).rejects.toThrow('does not match the selected project')
     expect(store.getRepos()).toEqual([])
