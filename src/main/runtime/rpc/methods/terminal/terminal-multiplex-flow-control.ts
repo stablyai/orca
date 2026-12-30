@@ -21,6 +21,14 @@ import {
 } from './terminal-multiplex-recovery-image'
 import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
 
+function isOlderThanAnswer(
+  { answeredImage }: TerminalMultiplexStream,
+  seq: number | undefined,
+  numbering: number
+): boolean {
+  return seq !== undefined && answeredImage?.numbering === numbering && seq < answeredImage.seq
+}
+
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
   const linkHasRoomForHistory = (stream: TerminalMultiplexStream): boolean =>
@@ -46,11 +54,17 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
-      const serialized = await serializeBudgetedRequestedSnapshot(
-        runtime.parts.screens,
-        stream.ptyId,
-        carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
-      )
+      const takeImage = () =>
+        serializeBudgetedRequestedSnapshot(
+          runtime.parts.screens,
+          stream.ptyId,
+          carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
+        )
+      let serialized = await takeImage()
+      if (isOlderThanAnswer(stream, serialized?.seq, numbering)) {
+        // The viewer drops output that the answer shows, so an older image now would lose it.
+        serialized = await takeImage()
+      }
       if (
         !isMultiplexStreamAttached(state, stream) ||
         stream.outputPaused ||

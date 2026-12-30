@@ -116,6 +116,8 @@ export type TerminalMultiplexStream = {
   /** Without this, late output goes out whole although an image shows it: the app's prompt detection needs it. */
   readsCoveredOutput: boolean
   recoveryImage: SentRecoveryImage | null
+  /** The last image sent for a tagged request; the viewer may show it. */
+  answeredImage?: { seq: number; numbering: number }
   /** Where the output that was sent or dropped before the queue ends, and what it ends in. */
   outputBeforeQueue: { seq: number; escapeTail: string } | null
   /** End of the output that overflow dropped; an image still on its way may not show all of it. */

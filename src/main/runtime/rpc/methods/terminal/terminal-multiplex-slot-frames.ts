@@ -1,4 +1,7 @@
-import { CoveredOutputSignals } from '../../../../../shared/terminal/output/terminal-covered-output-signals'
+import {
+  CoveredOutputSignals,
+  LEAVE_SEQUENCE
+} from '../../../../../shared/terminal/output/terminal-covered-output-signals'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
@@ -25,6 +28,7 @@ import { dropQueuedOutputShownBySnapshot, noteSentImage } from './terminal-multi
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
+  escapeTailFrame,
   replayQueriesDroppedBehindRequestedSnapshot,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
@@ -244,6 +248,9 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       sentSnapshotOutputSeq = serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
+      if (typeof requestId === 'number' && sentSnapshotOutputSeq !== undefined) {
+        stream.answeredImage = { seq: sentSnapshotOutputSeq, numbering }
+      }
       sendSnapshotFrames((opcode, payload) => state.sendFrame(stream.streamId, opcode, payload), {
         kind: 'scrollback',
         cols: serialized?.cols ?? size?.cols ?? 80,
@@ -318,6 +325,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               stream.recoveryImage = null
               const { seq, escapeTail } = beforeBuffer
               stream.outputBeforeQueue = { seq, escapeTail }
+              if (escapeTail) {
+                state.queueOrSendOutput(
+                  stream,
+                  escapeTailFrame(stream, `${LEAVE_SEQUENCE}${escapeTail}`)
+                )
+              }
             } else if (image && image !== beforeBuffer.image && pendingOutput.length > 0) {
               // It was pushed meanwhile, and the output it reads next is the output that waited here.
               image.signals = new CoveredOutputSignals(beforeBuffer.escapeTail)

@@ -8,31 +8,37 @@ import { noteSentImage } from './terminal-multiplex-recovery-image'
 
 const NOW = 1_000
 
-it('does not repaint with an image older than the one the viewer has', async () => {
-  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
-  state.ackTotalWindowBytes = 8 * 1024 * 1024
-  const stream = await open(1)
-  const captured = Promise.withResolvers<void>()
-  const image = (data: string, seq: number) =>
-    ({ data, cols: 80, rows: 24, seq, source: 'headless' }) as const
-  runtime.parts.ingestion.onPtyData(stream.ptyId, 'old new', NOW)
-  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer')
-    .mockImplementationOnce(async () => {
-      await captured.promise
-      return image('old', 3)
-    })
-    .mockResolvedValueOnce(image('old new', 7))
-  stream.ackPendingOutputOverflowed = true
-  const recovery = state.sendAckRecoverySnapshot(stream)
-  await state.sendRequestedSnapshot(stream, {})
-  captured.resolve()
-  await recovery
+it.each([
+  ['a repaint', {}, 1],
+  ['a tagged image', { requestId: 1 }, 2]
+])(
+  'sends no image older than %s that the viewer asked for meanwhile',
+  async (_what, request, images) => {
+    const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    const stream = await open(1)
+    const captured = Promise.withResolvers<void>()
+    const image = (data: string, seq: number) =>
+      ({ data, cols: 80, rows: 24, seq, source: 'headless' }) as const
+    runtime.parts.ingestion.onPtyData(stream.ptyId, 'old new', NOW)
+    vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer')
+      .mockImplementationOnce(async () => {
+        await captured.promise
+        return image('old', 3)
+      })
+      .mockResolvedValue(image('old new', 7))
+    stream.ackPendingOutputOverflowed = true
+    const recovery = state.sendAckRecoverySnapshot(stream)
+    await state.sendRequestedSnapshot(stream, request)
+    captured.resolve()
+    await recovery
 
-  // The app skips output up to its last image, so 'new' would be gone.
-  expect(events.filter((event) => Array.isArray(event) && event[1].startsWith('old'))).toEqual([
-    [1, 'old new']
-  ])
-})
+    // The app skips output up to its last image, so 'new' would be gone.
+    expect(events.filter((event) => Array.isArray(event) && event[1].startsWith('old'))).toEqual(
+      Array(images).fill([1, 'old new'])
+    )
+  }
+)
 
 // The image was taken at 500, but the server lost the connection after 300; the lost 200 never arrive.
 it.each([
