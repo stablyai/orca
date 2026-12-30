@@ -89,11 +89,7 @@ export function useMobileFileExplorerRows({
   const typed = normalizeFileSearchQuery(filter)
   // While the next answer is out, the last one stays only if the new text narrows it.
   const answer =
-    held?.scope === scope &&
-    filtering &&
-    continuesFileSearch(typed.toLowerCase(), held.query.toLowerCase())
-      ? held
-      : null
+    held?.scope === scope && filtering && continuesFileSearch(typed, held.query) ? held : null
   const searchPending = filtering && answer?.query !== typed
   const searchPaths = useMemo(() => {
     if (!filtering) {
