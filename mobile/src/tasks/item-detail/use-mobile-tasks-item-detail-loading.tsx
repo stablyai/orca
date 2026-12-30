@@ -1,6 +1,11 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
-import { githubTaskKey, requireGitHubTaskTarget, sameGitHubTask } from './github-task-identity'
+import {
+  githubTaskKey,
+  requireGitHubTaskTarget,
+  sameGitHubTask,
+  taskItemResultKey
+} from './github-task-identity'
 import { withKeptDetail } from './kept-task-detail'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
@@ -49,6 +54,7 @@ type ItemDetailLoadingInput = Pick<
   | 'setDetailError'
   | 'setDetailLoading'
   | 'setItemDetail'
+  | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
 >
@@ -81,6 +87,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setDetailError,
     setDetailLoading,
     setItemDetail,
+    savingItems,
     setItems,
     tasksSupported
   } = model
@@ -107,6 +114,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const startedAt = Date.now()
     const showDetail = (read: DetailPayload) =>
       setItemDetail(actionItem, (kept) => withKeptDetail(actionItem, read, kept, startedAt))
+    const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
     setDetailError('')
     setDetailLoading(true)
 
@@ -145,6 +153,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             headSha: details.headSha,
             checks: details.checks ?? []
           })
+          if (isSaving()) {
+            return
+          }
           const listedChecks = details.checks?.length
             ? buildGitHubCheckSummary(details.checks)
             : undefined
@@ -189,6 +200,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
+          if (isSaving()) {
+            return
+          }
           const checksSummary = buildGitLabCheckSummary(
             details.pipelineJobs ?? [],
             details.pipeline
@@ -298,6 +312,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           comments,
           ...(accepted.accepted ? {} : { commentsLoaded: false })
         })
+        if (isSaving()) {
+          return
+        }
         const refreshed = (task: Extract<TaskItem, { provider: 'linear' }>) => {
           if (!isSame(task.source) || isOlderRead(issue.updatedAt, task.updatedAt)) {
             return task

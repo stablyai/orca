@@ -3,16 +3,16 @@
 
 import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeClient } from '../../../src/cli/runtime/client'
-import type { WorkspaceLayoutModel } from '../../../src/shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import {
   diffOracleLayouts,
   formatViolations,
   toOracleLayout,
   type OracleLayout
 } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-model'
-import { checkWorkspaceLayoutModelRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-model-rules'
-import { checkWorkspaceLayoutRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rules'
-import type { WorkspaceLayoutPartition } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
+import { checkWorkspaceLayoutModelRules } from '#shared/workspace-layout/invariants/workspace-layout-model-rules'
+import { checkWorkspaceLayoutRules } from '#shared/workspace-layout/invariants/workspace-layout-rules'
+import type { WorkspaceLayoutPartition } from '#shared/workspace-layout/invariants/workspace-layout-rule-types'
 import {
   liveLayoutModels,
   type LiveLayoutFeed,

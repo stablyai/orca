@@ -92,14 +92,21 @@ export function useMobileSourceControlPrTab({
   useLayoutEffect(() => {
     commitMessageRef.current = state.commitMessage
   })
-  const { setCommitMessage, setCreatedPrUrl, setCreatedPrWarning, cancelGenerateCommitMessage } =
-    state
+  const {
+    markCompareStale,
+    setCommitMessage,
+    setCreatedPrUrl,
+    setCreatedPrWarning,
+    cancelGenerateCommitMessage
+  } = state
   const onCreateSettled = useCallback(
     ({ created, committed }: MobilePrCreateSettled) => {
       // The run may commit before push or create fails; the composer and Changes must catch up either way.
       if (committed) {
         setCommitMessage('')
       }
+      // It can also push, which moves an upstream compared against and leaves HEAD.
+      markCompareStale()
       void loadStatus({ force: true })
       if (!created) {
         return
@@ -119,6 +126,7 @@ export function useMobileSourceControlPrTab({
     [
       isHostedRepo,
       loadStatus,
+      markCompareStale,
       refetchPr,
       selectTab,
       setCommitMessage,
