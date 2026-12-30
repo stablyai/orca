@@ -14,7 +14,7 @@ import {
   agentProviderSessionForHostEnsure,
   restoreSourcePaneOptions
 } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
-import type { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
+import type { createAgentSessionLaunchOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-launch-options'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { PaneHostCalls } from '../host/pane-host-calls'
 import type { CreateReplay } from './create-replay'
@@ -32,7 +32,7 @@ export type LaunchTools = {
   hostPlatform: () => NodeJS.Platform | null
   hostCalls: Pick<PaneHostCalls, 'callForCreate'>
   replay: Pick<CreateReplay, 'run'>
-  agentTerminalOptions: ReturnType<typeof createAgentSessionTerminalOptions>
+  agentLaunchOptions: ReturnType<typeof createAgentSessionLaunchOptions>
 }
 
 /** What one open starts. It keeps its requests: a replay after a lost answer must ask for the same thing. */
@@ -95,7 +95,7 @@ export class PaneLaunch {
     const { asked, answers, mounted } = this.inputs
     const { freshLaunch } = this
     const agent = asked.launchAgent!
-    const terminalOptions = await this.tools.agentTerminalOptions(environmentId)
+    const launchOptions = await this.tools.agentLaunchOptions(environmentId, asked.launchConfig)
     if (freshLaunch && !this.freshInputs) {
       const inputs = await pairedAgentLaunchInputs({
         ...freshLaunch,
@@ -138,7 +138,7 @@ export class PaneLaunch {
                 this.inputs,
                 agent,
                 providerSession,
-                terminalOptions,
+                launchOptions,
                 sourcePaneOptions
               ) satisfies Omit<
                 Extract<RpcSendParams<'terminal.ensureAgentSession'>, { kind: 'explicit' }>,
@@ -148,13 +148,7 @@ export class PaneLaunch {
             )
           : hostCalls.callForCreate(
               'terminal.createAgentSession',
-              createAgentSessionRequest(
-                this.inputs,
-                agent,
-                composed,
-                promptRequest,
-                terminalOptions
-              ),
+              createAgentSessionRequest(this.inputs, agent, composed, promptRequest, launchOptions),
               timeoutMs
             ),
       isCurrent

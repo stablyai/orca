@@ -1,6 +1,6 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { createAgentSessionCreateOperation } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
-import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
+import { createAgentSessionLaunchOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-launch-options'
 import { agentResumeHostAuthorityCapability } from '@/runtime/hosted-terminals/creation/agent-launch/agent-resume-host-authority-capability'
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import type { BoundTerminal } from '../attachment/bound-terminal'
@@ -43,7 +43,7 @@ export class TerminalCreation {
       hostPlatform: () => executionHost.platform,
       hostCalls,
       replay: this.replay,
-      agentTerminalOptions: createAgentSessionTerminalOptions(
+      agentLaunchOptions: createAgentSessionLaunchOptions(
         options.terminalKittyKeyboardProtocol,
         options.terminalColorQueryReplies
       )

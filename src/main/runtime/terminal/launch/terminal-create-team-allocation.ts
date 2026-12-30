@@ -1,3 +1,6 @@
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { TerminalCreateOptions } from './terminal-create-options'
+import { terminalCreatePinnedClaudeAccountId } from './terminal-create-claude-account-field'
 import type { ClaudeAgentTeamsService } from '../agent-teams/claude-agent-teams-service'
 import type { PtySpawnOutcome } from '../../../ipc/pty/spawn/spawn-outcome'
 import { buildRuntimeAgentTeamsLaunchPlan } from './agent-teams-launch-plan'
@@ -14,16 +17,34 @@ export function terminalCreateTeamAllocation(teams: ClaudeAgentTeamsService) {
   return {
     release,
     prepare: (
-      args: Omit<Parameters<typeof buildRuntimeAgentTeamsLaunchPlan>[0], 'createTeamEnv'>,
+      {
+        scope,
+        ...args
+      }: Omit<
+        Parameters<typeof buildRuntimeAgentTeamsLaunchPlan>[0],
+        'createTeamEnv' | 'claudeAgentTeamsMode' | 'pinnedClaudeAccountId' | 'launch'
+      > & {
+        launch: TerminalCreateOptions
+        scope: {
+          store: RuntimeStore | null
+          worktreeId: string
+          workspace: { connectionId?: string | null }
+        }
+      },
       leaderHandle: string
     ) => {
       release()
       return buildRuntimeAgentTeamsLaunchPlan({
         ...args,
+        claudeAgentTeamsMode: scope.store?.getSettings?.().claudeAgentTeamsMode,
+        pinnedClaudeAccountId: terminalCreatePinnedClaudeAccountId(scope.store, args.launch, {
+          worktreeId: scope.worktreeId,
+          connectionId: scope.workspace.connectionId
+        }),
         createTeamEnv: (shimDir, shimBin) => {
           const allocation = teams.createLaunchEnv({
             leaderHandle,
-            baseEnv: args.baseEnv,
+            baseEnv: { ...process.env, ...args.launchEnv },
             shimDir,
             shimBin
           })

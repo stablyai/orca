@@ -67,7 +67,7 @@ export class ClaudeProfileRouter {
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
-  private readonly envReady: Promise<unknown>
+  readonly envReady: Promise<unknown>
   private readonly checks = new Map<string, Promise<string>>()
   private envResolved: boolean
   constructor(
@@ -234,7 +234,7 @@ export class ClaudeProfileRouter {
     return this.preparation()
   }
 
-  private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
+  prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
     const setup = this.setup.setUp(profile)
     const check = this.checkAddress(profile.accountId)
     const wait = explicit ? null : this.args.refreshWaitMs

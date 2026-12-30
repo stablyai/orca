@@ -15,6 +15,7 @@ import { pairedAgentLaunchInputs } from '../routing/paired-agent-launch-inputs'
 import { createWebRuntimeSessionTerminalResult } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-operation'
 import { launchAgentAsFirstTerminal } from '@/runtime/web-session-tabs-sync/initial-terminal/agent-launch-owns-first-terminal'
 import { toast } from 'sonner'
+import { withClaudeLaunchAccount } from '@/lib/claude-launch-account'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { completeWebHostAgentLaunch } from '@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion'
 import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-terminals/creation/web-runtime-created-agent-prompt-delivery'
@@ -57,6 +58,10 @@ type WebHostAgentLaunchArgs = {
   onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
+  /** The Claude account this launch runs on, sent to the host rather than planned by it. */
+  claudeAccountId?: string
+  /** Starts the same launch again, optionally on another Claude account, from a refusal toast. */
+  relaunch?: (claudeAccountId?: string) => void
 }
 
 type WebHostAgentLaunchResult = {
@@ -143,13 +148,16 @@ async function openAgentInWebHostTab(
       agentSessionKind: 'fresh',
       launchAgent: agent,
       agent,
+      claudeAccountId: args.claudeAccountId,
       ...inputs,
       ...(complete
         ? { agentSessionCreateCapability: AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY }
         : {}),
       ...hostedAgentPromptRequest(startup, prompt, promptDelivery),
       legacyAgentLaunch: async () => {
+        // Why: a legacy launch carries its Claude account only inside a planned launch config.
         if (
+          !args.claudeAccountId &&
           !Object.keys(args.sessionOptions ?? {}).length &&
           args.actionAgentArgs === undefined &&
           agentArgs === undefined &&
@@ -239,7 +247,7 @@ async function openAgentInWebHostTab(
         return {
           command: plan.launchCommand,
           env: plan.env,
-          launchConfig: plan.launchConfig,
+          launchConfig: withClaudeLaunchAccount(plan.launchConfig, args.claudeAccountId),
           startupCommandDelivery: plan.startupCommandDelivery
         }
       }

@@ -1,4 +1,11 @@
-import { useLayoutEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useState,
+  type ReactNode,
+  type SyntheticEvent
+} from 'react'
 import { flushSync } from 'react-dom'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTabPreviewSelection } from './TabStripTooltipProvider'
@@ -16,6 +23,7 @@ export function TabHoverCard({
   programName,
   description,
   alert,
+  onOpenChange,
   programNameIsProse = false
 }: {
   children: ReactNode
@@ -28,6 +36,7 @@ export function TabHoverCard({
   alert?: ReactNode | ((dismiss: () => void) => ReactNode)
   /** The program row is a sentence or name list, so it wraps at words instead of anywhere. */
   programNameIsProse?: boolean
+  onOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const id = useId()
   const [selected, select] = useTabPreviewSelection()
@@ -60,6 +69,10 @@ export function TabHoverCard({
   // Remove the portal before navigation can start rendering a slower destination.
   const dismiss = () => flushSync(() => setOpen(false))
   const interactive = alert !== undefined && alert !== null
+
+  useEffect(() => {
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
 
   return (
     <Tooltip

@@ -7,6 +7,7 @@ import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-c
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import * as pinnedClaude from './restart-agent-pane-claude-account'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
@@ -55,20 +56,22 @@ export class PaneRestartCommands {
           return null
         }
         return providerSession
-          ? this.host.resolveResumeCommand(workspace, {
-              ...session,
-              providerSession,
-              // The pane may hold a later launch than the one that ran this conversation.
-              launchConfig:
+          ? this.host.resolveResumeCommand(
+              workspace,
+              pinnedClaude.resumeRequest(
+                pty,
+                session,
+                providerSession,
+                // The pane may hold a later launch than the one that ran this conversation.
                 (pty.launchConfig &&
                   pty.launchEvidence?.kind === 'held' &&
                   recordLaunchConfigForStatus(this.host.getSavedRecord(pty), {
                     agentType: session.agent,
                     providerSession
                   })) ||
-                pty.launchConfig ||
-                undefined
-            })
+                  pty.launchConfig
+              )
+            )
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(
                 pty,
@@ -78,6 +81,7 @@ export class PaneRestartCommands {
               )) ??
               this.host.resolveFreshCommand(workspace, session.agent))
       })
+      .then((launch) => pinnedClaude.settleLaunch(pty, session, this.host.getStore())(launch))
       .then((resume) => {
         if (exact && resume) {
           const runtime = resume.launchRuntime

@@ -32,6 +32,7 @@ import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-live
 import type { DaemonLaunchPolicy, DaemonProcessHandle } from '../../launch/daemon-spawner-types'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { discoverRoutedSessions, type DaemonProvider } from './daemon-provider-routing'
+import { reconcileSeededPinnedClaudePtys } from './claude-pinned-pty-reconciliation'
 import { installDaemonProvider } from './daemon-provider-state'
 import { getFullDaemonShutdownSeq, registerActiveStartupSpawner } from './daemon-provider-lazy-init'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -296,6 +297,7 @@ export async function initDaemonPtyProvider(
       )
     }
   }
+  await reconcileSeededPinnedClaudePtys(routedAdapter, runtimeDir)
 }
 
 // Adoption measurements must neither delay nor fail startup.

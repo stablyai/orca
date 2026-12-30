@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
+import { appendWorktreeTerminalFailure as appendFailure } from './worktree-terminal-start-warning'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -12,7 +11,6 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { ownerSurfacing } from '../../terminal/launch/terminal-presentation'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
@@ -63,6 +61,8 @@ export type RuntimeLocalWorktreeTerminalStartupResult = {
 
 export async function startRuntimeLocalWorktreeTerminals(args: {
   request: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>
+  /** Resolved `--account`; only the startup agent terminal runs on it. */
+  startupClaudeAccountId?: string
   repo: Pick<Repo, 'id'>
   worktree: Worktree
   setup?: CreateWorktreeResult['setup']
@@ -129,6 +129,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
           ? { appliedSessionOptions: sequencedStartup.sessionOptions }
           : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
+        ...(args.startupClaudeAccountId ? { claudeAccountId: args.startupClaudeAccountId } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }
           : launchRuntime
@@ -138,7 +139,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
         telemetry: sequencedStartup.telemetry,
         // Keep failed starts visible in their panes.
-        keepPaneOnStartFailure: true as const,
+        ...(args.startupClaudeAccountId ? {} : { keepPaneOnStartFailure: true as const }),
         ...ownerSurfacing(shouldActivate)
       })
       request.onStartupTerminalCreated?.(terminal)
@@ -280,21 +281,4 @@ function setupPlatform(
   fallback: 'windows' | 'posix'
 ): 'windows' | 'posix' {
   return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallback)
-}
-
-function appendFailure(
-  warning: string | undefined,
-  path: string,
-  kind: 'startup' | 'initial',
-  error: unknown
-): string {
-  const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? errorMessage(error)
-  )
-  const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
-  const combined = warning
-    ? `${warning} Also ${failure}`
-    : `${failure[0].toUpperCase()}${failure.slice(1)}`
-  console.warn(`[worktree-create] ${combined}`)
-  return combined
 }

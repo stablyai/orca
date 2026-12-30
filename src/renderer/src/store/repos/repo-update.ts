@@ -1,5 +1,6 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { withClearableRepoField } from './clearable-repo-field'
 import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -30,6 +31,7 @@ const CLIENT_CHECKS = {
   forkSyncMode: REPO_UPDATE_CHECKS.forkSyncMode,
   agentWorkspaceTrust: REPO_UPDATE_CHECKS.agentWorkspaceTrust,
   ghAccount: REPO_UPDATE_CHECKS.ghAccount,
+  agentAccounts: REPO_UPDATE_CHECKS.agentAccounts,
   customWorktreeVisibilitySources: REPO_UPDATE_CHECKS.customWorktreeVisibilitySources,
   worktreeVisibilitySourcePreferences: REPO_UPDATE_CHECKS.worktreeVisibilitySourcePreferences
 }
@@ -170,6 +172,7 @@ export function createRepoUpdateActions(
                 externalWorktreeDiscoverySuppressedAt,
                 hiddenAt,
                 ghAccount,
+                agentAccounts,
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,
                 workspaceCleanupPolicy,
@@ -213,12 +216,8 @@ export function createRepoUpdateActions(
               } else if (hiddenAt !== undefined) {
                 mergedRepo = { ...mergedRepo, hiddenAt }
               }
-              if (ghAccount === null) {
-                const { ghAccount: _ghAccount, ...repoWithoutGhAccount } = mergedRepo
-                mergedRepo = repoWithoutGhAccount
-              } else if (ghAccount !== undefined) {
-                mergedRepo = { ...mergedRepo, ghAccount }
-              }
+              mergedRepo = withClearableRepoField(mergedRepo, 'ghAccount', ghAccount)
+              mergedRepo = withClearableRepoField(mergedRepo, 'agentAccounts', agentAccounts)
               if (workspaceCleanupPolicy === null) {
                 const { workspaceCleanupPolicy: _policy, ...repoWithoutCleanupPolicy } = mergedRepo
                 mergedRepo = repoWithoutCleanupPolicy

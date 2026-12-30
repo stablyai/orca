@@ -87,8 +87,8 @@ export function createOrcadAccountServices(args: {
     getRuntimeHome: () => codexRuntimeHome,
     getSettings: () => store.getSettings()
   })
-  const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
-    services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
+  const prepareClaudeAuth: PrepareClaudeAuth = (target, options) =>
+    services.claudeRuntimeAuth.prepareForClaudeLaunch(target, options)
   let usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,

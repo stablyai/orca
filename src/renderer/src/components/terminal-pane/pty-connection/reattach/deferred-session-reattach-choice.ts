@@ -44,7 +44,10 @@ export function attachExistingLivePanePty(
   try {
     session.clearPaneMode2031State()
     session.clearHiddenOutputRestoreState()
-    const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
+    const outputCallbacks = session.captureTransportOutputCallbacks(
+      (message) => session.reportError(message),
+      null
+    )
     session.transport.attach({
       existingPtyId: attachPtyId,
       cols: session.pane.terminal.cols,
@@ -224,7 +227,10 @@ export function runDeferredSessionReattachChoice(
           }
           session.clearPaneMode2031State()
           session.clearHiddenOutputRestoreState()
-          const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
+          const outputCallbacks = session.captureTransportOutputCallbacks(
+            (message) => session.reportError(message),
+            null
+          )
           session.transport.attach({
             existingPtyId: spawnedPtyId,
             cols: session.pane.terminal.cols,

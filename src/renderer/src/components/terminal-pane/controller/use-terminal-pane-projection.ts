@@ -5,6 +5,7 @@ import { useTerminalPaneChatProjection } from '../chat/use-terminal-pane-chat-pr
 
 import { agentLaunchPaneOutcomeForLeaf } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { terminalErrorForPane } from '../errors/terminal-error-accumulation'
+import { readClaudePinnedLaunchErrorCode } from '#shared/claude/claude-pinned-launch-error'
 
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 
@@ -64,7 +65,11 @@ export function useTerminalPaneProjection({
     terminalErrorsByPaneId,
     activePane?.id ?? null
   )
-  const visibleLaunchRefusal = agentLaunchPaneOutcomeForLeaf(terminalTab, activePane?.leafId)
+  // Why: an account refusal's own popup offers the fix; the launch notice would cover it.
+  const visibleLaunchRefusal =
+    visibleTerminalError && readClaudePinnedLaunchErrorCode(visibleTerminalError.error)
+      ? null
+      : agentLaunchPaneOutcomeForLeaf(terminalTab, activePane?.leafId)
 
   const {
     menuAgentSessionId,

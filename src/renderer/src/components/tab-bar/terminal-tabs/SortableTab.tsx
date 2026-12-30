@@ -6,10 +6,8 @@ import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { basename } from '@/lib/path'
 import { TabRenameInput } from '../strip/TabRenameInput'
-import { TabHoverCard } from '../strip/TabHoverCard'
+import { TerminalTabHoverCard } from './TerminalTabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -338,18 +336,13 @@ export default function SortableTab({
           {isEditing || menuOpen ? (
             tabRoot
           ) : (
-            <TabHoverCard
+            <TerminalTabHoverCard
+              tab={tab}
               title={displayTitle}
-              programNameIsProse={identityDetail !== undefined}
+              agent={tabAgent}
+              shell={shellForIcon}
+              identityDetail={identityDetail}
               description={fork?.describeSource}
-              programName={
-                identityDetail ??
-                (tabAgent
-                  ? getAgentLabel(tabAgent)
-                  : shellForIcon
-                    ? basename(shellForIcon)
-                    : t('tabHoverCard.terminal', 'Terminal'))
-              }
               icon={
                 <TabLeadingIcon spec={{ ...leadingIcon, showUnreadActivity: false }} isActive />
               }
@@ -364,7 +357,7 @@ export default function SortableTab({
               }
             >
               {tabRoot}
-            </TabHoverCard>
+            </TerminalTabHoverCard>
           )}
         </div>
       </ContextMenuTrigger>

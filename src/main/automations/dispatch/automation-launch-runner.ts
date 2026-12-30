@@ -1,3 +1,4 @@
+import { stripClaudePinnedLaunchMarker } from '#shared/claude/claude-pinned-launch-error'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
@@ -154,7 +155,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
         precheckResult,
         ...(refusal ??
-          (expired ? handOff.failure : launchFailure) ?? { error: errorMessage(error) })
+          (expired ? handOff.failure : launchFailure) ?? {
+            error: stripClaudePinnedLaunchMarker(errorMessage(error))
+          })
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -243,7 +246,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             runId: run.id,
             status: 'dispatch_failed',
             ...completionTarget,
-            error: errorMessage(error)
+            error: stripClaudePinnedLaunchMarker(errorMessage(error))
           })
       )
       .finally(untrack)

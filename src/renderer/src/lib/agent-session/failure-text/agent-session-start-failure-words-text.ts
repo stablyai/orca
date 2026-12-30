@@ -35,6 +35,11 @@ export const START_FAILURE_PIECES = {
       COPY.savedConversationMissing,
       values
     ),
+  projectClaudeAccountPinned: () =>
+    translate(
+      'components.native-chat.failureWords.projectClaudeAccountPinned',
+      COPY.projectClaudeAccountPinned
+    ),
   conversationHeldByOrcaServer: () =>
     translate(
       'components.native-chat.failureWords.conversationHeldByOrcaServer',

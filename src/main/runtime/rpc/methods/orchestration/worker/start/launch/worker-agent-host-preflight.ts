@@ -1,7 +1,6 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import type { CreateSupportRuntime } from '../../../../../../../agent-launch/agent-launch-support-place'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
 import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
@@ -91,7 +90,7 @@ type InstalledAgentRuntime = {
   }
 }
 
-type PreflightRuntime = InstalledAgentRuntime & CreateSupportRuntime
+type PreflightRuntime = InstalledAgentRuntime & Parameters<typeof resolveWorkerStartModeOnHost>[0]
 
 /**
  * Settle the worker's mode, and that its agent can run, on the computer that runs it, before any

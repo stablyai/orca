@@ -27,6 +27,7 @@ import {
   type AgentTabLaunchContext
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
+import { launchWithClaudeAccountChoice } from '../../claude-account-prompt/choose-claude-launch-account'
 
 /** New Agent for a team Member: a side chat with the bot, or why there is none here. False for others. */
 export function startsMemberSideChat(workspaceId: string, agent: string | null): boolean {
@@ -73,14 +74,17 @@ function launchAgentTab(
   agent: TuiAgent,
   { groupId, focusIntent }: AgentTabLaunchContext
 ): void {
-  launchAgentInNewTabWithOutcome({
-    requestId: createNonSecureContextUuid(),
-    focusIntent,
-    agent,
-    worktreeId,
-    groupId,
-    chatSessionOptions: botChatDefaults(worktreeId, agent),
-    launchSource: 'shortcut'
+  launchWithClaudeAccountChoice(agent, { worktreeId }, (claudeAccountId) => {
+    launchAgentInNewTabWithOutcome({
+      requestId: createNonSecureContextUuid(),
+      focusIntent,
+      agent,
+      worktreeId,
+      groupId,
+      chatSessionOptions: botChatDefaults(worktreeId, agent),
+      launchSource: 'shortcut',
+      ...(claudeAccountId ? { claudeAccountId } : {})
+    })
   })
 }
 

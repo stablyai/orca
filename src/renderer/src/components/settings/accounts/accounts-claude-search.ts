@@ -1,7 +1,37 @@
+import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
-import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+
+const getAskClaudeAccountPerProjectSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'auto.components.settings.AccountsPane.askClaudeAccountPerProjectTitle',
+      'Ask which Claude account to use for each project'
+    ),
+    description: translate(
+      'auto.components.settings.AccountsPane.askClaudeAccountPerProjectDescription',
+      'When on, projects without a saved Claude account ask before starting Claude.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.accounts.search.e14049e1a8', 'claude'],
+      ['auto.components.settings.accounts.search.06662af91e', 'account'],
+      ['auto.components.settings.accounts.search.askPerProjectAccounts', 'accounts'],
+      ['auto.components.settings.accounts.search.askPerProjectProject', 'project'],
+      ['auto.components.settings.accounts.search.askPerProjectPerProject', 'per project'],
+      ['auto.components.settings.accounts.search.askPerProjectAsk', 'ask'],
+      ['auto.components.settings.accounts.search.askPerProjectAskWhich', 'ask which'],
+      ['auto.components.settings.accounts.search.askPerProjectPrompt', 'prompt']
+    ])
+  })
+)
+
+// Why: the toggle's own SearchableSetting needs the identical keyword set so a
+// query that opens this pane section also keeps the toggle itself visible.
+export function getAskClaudeAccountPerProjectSearchKeywords(): string[] {
+  return getAskClaudeAccountPerProjectSearchEntry().keywords ?? []
+}
 
 export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
   {
@@ -21,6 +51,7 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.accounts.search.f2d666a886', 'optional']
     ])
   },
+  { ...getAskClaudeAccountPerProjectSearchEntry(), targetSectionId: 'accounts-claude-terminals' },
   {
     ...getRunningSessionSwitchSearchEntries().claude,
     targetSectionId: 'accounts-claude-terminals'

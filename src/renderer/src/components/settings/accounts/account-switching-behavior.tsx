@@ -17,6 +17,7 @@ import {
 import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
+import { ClaudeAskPerProjectSetting } from '../ClaudeAskPerProjectSetting'
 import {
   claudeAccountSwitchCopy,
   antigravityAccountSwitchCopy
@@ -163,6 +164,7 @@ export function ProviderSettings({
                 updateSettings={updateSettings}
                 recordFeatureInteraction={recordFeatureInteraction}
               />
+              <ClaudeAskPerProjectSetting settings={settings} updateSettings={updateSettings} />
             </>
           )}
           {agy && (

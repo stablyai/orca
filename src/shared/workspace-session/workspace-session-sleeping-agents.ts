@@ -13,6 +13,7 @@ import {
 import { isValidTerminalTabId } from '../workspace-layout/terminal-surfaces/terminal-tab-id'
 import { normalizeMainAgentStatusField } from '../agent-status/contracts/agent-status-types'
 import { salvagingRecord } from '../validation/zod-salvage'
+import { isLaunchConfigClaudeAccountId } from '../claude/project-claude-account-preference'
 
 const terminalTabIdSchema = lazyZodSchema(() =>
   z.string().min(1).refine(isValidTerminalTabId, 'terminal tab id must not contain ":"')
@@ -79,6 +80,15 @@ const sleepingAgentLaunchEnvSchema = lazyZodSchema(() =>
   )
 )
 
+// Why drop, not reject: a malformed id must not discard the rest of the resumable launch config.
+export const launchConfigClaudeAccountIdSchema = lazyZodSchema(() =>
+  z
+    .unknown()
+    .transform((value) => (isLaunchConfigClaudeAccountId(value) ? value : undefined))
+    .pipe(z.union([z.string(), z.undefined()]))
+    .optional()
+)
+
 /** Shared by the persisted record and terminal.create so both accept the same ids. */
 export const forkParentSessionIdSchema = lazyZodSchema(() =>
   z
@@ -103,6 +113,7 @@ export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
       .max(32 * 1024)
       .refine((value) => !hasUnsafeLaunchEnvChars(value))
       .optional(),
+    claudeAccountId: launchConfigClaudeAccountIdSchema,
     forkParentSessionId: forkParentSessionIdSchema.optional()
   })
 )
@@ -134,6 +145,7 @@ export const sleepingAgentSessionRecordSchema = lazyZodSchema(() =>
       mainAgent: z.unknown().transform(normalizeMainAgentStatusField).optional(),
       connectionId: z.string().nullable().optional(),
       launchConfig: sleepingAgentLaunchConfigSchema.optional(),
+      claudeAccountId: launchConfigClaudeAccountIdSchema,
       origin: z.enum(['worktree-sleep', 'quit', 'live']).optional(),
       restoreOnTabOpenOnly: z.boolean().optional()
     })

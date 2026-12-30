@@ -6,6 +6,10 @@ import {
   stripSshReconnectOwnedErrorLines,
   type TerminalPaneErrorOptions
 } from './terminal-error-display'
+import {
+  recordRefusedClaudeLaunchStartup,
+  refusedClaudeLaunchStartupsFor
+} from '../refused-claude-launch-recovery'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { reloadWslDistrosAfterMissingRefusal } from '@/runtime/hosts/wsl/wsl-distro-unregistered'
 
@@ -19,6 +23,12 @@ export function useTerminalPaneErrorCallbacks({
   const { setSessionStateSaveFailureMessage, setTerminalError, setTerminalErrorsByPaneId } = errors
   const onPtyErrorRef = useRef(
     (paneId: number, message: string, options?: TerminalPaneErrorOptions) => {
+      recordRefusedClaudeLaunchStartup(
+        refusedClaudeLaunchStartupsFor(paneTransportsRef),
+        paneId,
+        message,
+        options?.startup
+      )
       if (message.includes(AGENT_LAUNCH_PANE_REFUSED_CODE)) {
         // A launch pane's verdict reached the tab typed; its notice shows it, not an error.
         return

@@ -164,6 +164,9 @@ function createClaudeAdapter(
           resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
           ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
           resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
+          ...(deps.isClaudeProjectAccountPinned
+            ? { isProjectAccountPinned: deps.isClaudeProjectAccountPinned }
+            : {}),
           ...(deps.nativeChatClaudeArtifactTool
             ? { artifactTool: deps.nativeChatClaudeArtifactTool }
             : {}),

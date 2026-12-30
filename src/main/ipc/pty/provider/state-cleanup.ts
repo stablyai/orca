@@ -4,6 +4,7 @@ import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex
 import { forgetTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
+import { markPinnedClaudePtyExited } from '../../../claude-accounts/claude-pinned-pty-registry'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPty } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { clearNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
@@ -55,6 +56,7 @@ export function clearProviderPtyState(id: string, opts: CleanupOptions = {}): vo
   agentSessionOwners.release(id)
   // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
   forgetCodexPaneAccount(id)
+  markPinnedClaudePtyExited(id)
   if (!opts.keepAccount) {
     forgetTerminalPaneAccount(id)
   }

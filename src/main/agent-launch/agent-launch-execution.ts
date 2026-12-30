@@ -5,9 +5,8 @@ import type {
   AgentLaunchModeReceipt
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import type { RuntimeKey } from '../runtime/construction/runtime-key'
+import type { AgentLaunchModeHostRuntime } from './agent-launch-project-claude-account'
 import type { readAgentLaunchModeSettings, AgentLaunchModeVocabulary } from './agent-launch-mode'
-import type { CreateSupportRuntime } from './agent-launch-support-place'
-
 import type {
   AgentLaunchSurfaceFactory,
   AgentLaunchWorkspaceFactory
@@ -18,7 +17,7 @@ type AgentLaunchPublishedSurface = AgentLaunchResult
 
 type AgentLaunchExecutionBase = {
   runtime: RuntimeKey &
-    CreateSupportRuntime & {
+    AgentLaunchModeHostRuntime & {
       parts: { host: Parameters<typeof readAgentLaunchModeSettings>[0] }
     }
   vocabulary?: AgentLaunchModeVocabulary

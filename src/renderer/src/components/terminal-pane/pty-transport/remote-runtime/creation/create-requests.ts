@@ -6,7 +6,7 @@ import type { pairedAgentLaunchInputs } from '@/lib/agent-session/launch/routing
 import { withAgentSessionCreateOperationId } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
 import { agentSessionCreateRequest } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
 import type { restoreSourcePaneOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
-import type { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
+import type { createAgentSessionLaunchOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-launch-options'
 import { toRuntimeTerminalWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { terminalCreateThemeParams } from '../../../appearance/terminal-view-attributes-publisher'
 import type { IpcPtyTransportOptions } from '../../pty-transport-types'
@@ -46,7 +46,7 @@ export type LaunchInputs = {
   agentOperationId: string
 }
 
-type AgentSessionOptions = Awaited<ReturnType<ReturnType<typeof createAgentSessionTerminalOptions>>>
+type AgentSessionOptions = Awaited<ReturnType<ReturnType<typeof createAgentSessionLaunchOptions>>>
 
 export function terminalCreateRequest({
   asked,
@@ -94,12 +94,12 @@ export function ensureAgentSessionRequest(
   { asked, answers, worktreeId, mounted }: LaunchInputs,
   agent: TuiAgent,
   providerSession: AgentProviderSessionMetadata,
-  terminalOptions: AgentSessionOptions,
+  launchOptions: AgentSessionOptions,
   sourcePaneOptions: Awaited<ReturnType<typeof restoreSourcePaneOptions>>
 ) {
   return {
     kind: 'explicit' as const,
-    ...terminalOptions,
+    ...launchOptions,
     ...answers.originOptions,
     ...sourcePaneOptions,
     worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
@@ -127,11 +127,11 @@ export function createAgentSessionRequest(
     { preparedAgentCommand: boolean }
   > | null,
   promptRequest: Pick<RuntimeCreateAgentSessionRequest, 'prompt' | 'promptDelivery'>,
-  terminalOptions: AgentSessionOptions
+  launchOptions: AgentSessionOptions
 ): RuntimeCreateAgentSessionRequest {
   return withAgentSessionCreateOperationId(
     {
-      ...terminalOptions,
+      ...launchOptions,
       ...answers.trustOptions,
       ...(live.trustWorktreeId && live.cwd ? { startupCwd: live.cwd } : {}),
       worktree: toRuntimeTerminalWorktreeSelector(worktreeId),

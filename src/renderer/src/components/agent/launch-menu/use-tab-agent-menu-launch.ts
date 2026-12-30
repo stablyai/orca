@@ -12,8 +12,15 @@ import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/pick
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { launchPinsClaudeAccount } from '@/lib/agent-session-launch-claude-account'
+import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import {
+  captureNativeChatComposerFocusIntent,
+  type NativeChatComposerFocusIntent
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { launchWithClaudeAccountChoice } from '../../claude-account-prompt/choose-claude-launch-account'
 import {
   agentLaunchPromptOwnership,
   newAgentPromptOutcome
@@ -50,6 +57,8 @@ export type QuickLaunchAgentMenuItemsProps = {
   disabled?: boolean
 }
 
+type NewTabLaunchableRow = Exclude<NewTabAgentMenuRow, { kind: 'chat-unavailable' }>
+
 export function getCatalogEntry(agent: string): { id: string; label: string } | null {
   const builtIn = getAgentCatalog().find((a) => a.id === agent)
   if (builtIn) {
@@ -73,46 +82,25 @@ export function useTabAgentMenuLaunch({
   onPromptHandedOff,
   disabled,
   onFocusHostTerminal,
-  onFocusChat
+  onFocusChat,
+  afterDeferredLaunch
 }: QuickLaunchAgentMenuItemsProps & {
   onFocusHostTerminal?: () => void
   /** A New Chat opened at once: its composer takes the focus the menu gives back. */
   onFocusChat?: (tabId: string) => void
+  /** Runs after a launch the Claude account prompt delayed past the menu's close. */
+  afterDeferredLaunch?: () => void
 }) {
-  const runLaunch = useCallback(
-    (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
-      if (
-        disabled ||
-        row.kind === 'chat-unavailable' ||
-        (row.kind !== 'chat' &&
-          readAgentMenuTerminalPending(useAppStore.getState(), readRuntimeStatuses(), {
-            worktreeId
-          }))
-      ) {
-        return false
-      }
-      if (canSendPrompt && !canSendPrompt()) {
-        return false
-      }
-      if (sendingReviewNotes && row.kind === 'terminal' && row.custom) {
-        toast.error(
-          translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
-            value0: row.displayName || row.agent
-          }),
-          {
-            id: 'custom-cli-review-notes',
-            description: translate(
-              'components.agentNotes.customCliUnavailable',
-              'Your notes are still editable. Choose a built-in agent if available.'
-            )
-          }
-        )
-        return false
-      }
+  const launchOnAccount = useCallback(
+    (
+      row: NewTabLaunchableRow,
+      focusIntent: NativeChatComposerFocusIntent,
+      claudeAccountId: string | undefined,
+      deferred: boolean,
+      draft?: AgentPickerDraft,
+      pickerEntry?: AgentPickerEntry
+    ) => {
       const { agent } = row
-      if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, agent)) {
-        return true
-      }
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
       const chosen =
@@ -126,8 +114,15 @@ export function useTabAgentMenuLaunch({
           pickerEntry
         )
       const requestId = createNonSecureContextUuid()
-      const chatTarget =
-        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
+      // Why: a pinned launch opens a terminal, and its model would be saved under the selected account.
+      const opensChat =
+        row.kind === 'chat' &&
+        !launchPinsClaudeAccount(useAppStore.getState(), {
+          agent,
+          claudeAccountId,
+          workspace: worktreeLaunchWorkspace(worktreeId)
+        })
+      const chatTarget = opensChat ? structuredAgentSessionTargetForHost(row.executionHostId) : null
       if (chosen && chatTarget && !botOfHome(worktreeId)) {
         // Saved before the chat opens, so a model picked inside it is always the later write.
         const options = chosen.chatSessionOptions ?? chosen.sessionOptions
@@ -135,7 +130,8 @@ export function useTabAgentMenuLaunch({
       }
       const result = launchAgentInNewTabWithOutcome({
         requestId,
-        focusIntent: captureNativeChatComposerFocusIntent(),
+        focusIntent,
+        ...(claudeAccountId ? { claudeAccountId } : {}),
         ...(row.kind === 'chat' || row.kind === 'cli' || (row.kind === 'terminal' && row.custom)
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
@@ -185,6 +181,9 @@ export function useTabAgentMenuLaunch({
         onFocusChat?.(result.surface.tabId)
       } else if (result.surface.kind !== 'local-terminal') {
         onFocusHostTerminal?.()
+      } else if (deferred && !afterDeferredLaunch) {
+        // Why: after the account prompt the menu has closed, so a queued focus runs only if flushed.
+        focusTerminalTabSurface(result.surface.tabId)
       } else {
         onFocusTerminal(result.surface.tabId)
       }
@@ -198,16 +197,66 @@ export function useTabAgentMenuLaunch({
       prompt,
       promptDelivery,
       launchSource,
-      sendingReviewNotes,
-      canSendPrompt,
       onPromptDelivered,
       onPromptDeliveryUnconfirmed,
       onPromptHandedOff,
-      disabled,
       onFocusHostTerminal,
-      onFocusChat
+      onFocusChat,
+      afterDeferredLaunch
     ]
   )
 
-  return runLaunch
+  return useCallback(
+    (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
+      if (
+        disabled ||
+        row.kind === 'chat-unavailable' ||
+        (row.kind !== 'chat' &&
+          readAgentMenuTerminalPending(useAppStore.getState(), readRuntimeStatuses(), {
+            worktreeId
+          }))
+      ) {
+        return false
+      }
+      if (canSendPrompt && !canSendPrompt()) {
+        return false
+      }
+      if (sendingReviewNotes && row.kind === 'terminal' && row.custom) {
+        toast.error(
+          translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+            value0: row.displayName || row.agent
+          }),
+          {
+            id: 'custom-cli-review-notes',
+            description: translate(
+              'components.agentNotes.customCliUnavailable',
+              'Your notes are still editable. Choose a built-in agent if available.'
+            )
+          }
+        )
+        return false
+      }
+      if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, row.agent)) {
+        return true
+      }
+      // Why captured before the account prompt: the prompt itself takes focus.
+      const focusIntent = captureNativeChatComposerFocusIntent()
+      const launched = launchWithClaudeAccountChoice(
+        row.agent,
+        { worktreeId, afterDeferredLaunch },
+        (claudeAccountId, deferred) =>
+          launchOnAccount(row, focusIntent, claudeAccountId, deferred, draft, pickerEntry)
+      )
+      return launched instanceof Promise ? launched.then((owned) => owned ?? false) : launched
+    },
+    [
+      disabled,
+      canSendPrompt,
+      sendingReviewNotes,
+      prompt,
+      worktreeId,
+      afterDeferredLaunch,
+      launchOnAccount
+    ]
+  )
 }

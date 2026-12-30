@@ -20,6 +20,7 @@ import {
   parseWorkspaceKey,
   type WorkspaceKey
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
+import { workerStartupLaunch } from './worker-worktree-startup-launch'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import type { CreateWorktreeResult } from '#shared/worktree/create-types'
@@ -162,6 +163,8 @@ export async function createWorkerWorktree(args: {
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
+  /** `--account`: resolved on this host; the created worktree's agent terminal runs on it. */
+  claudeAccountId?: string
 }): Promise<{
   worktree: CreateWorktreeResult['worktree']
   terminalHandle: string | undefined
@@ -218,9 +221,7 @@ export async function createWorkerWorktree(args: {
           startupTitle: args.terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
-          ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
-          ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+          ...workerStartupLaunch(args)
         }
       : {}),
     activate: false,

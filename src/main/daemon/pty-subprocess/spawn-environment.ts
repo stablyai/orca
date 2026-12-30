@@ -1,4 +1,5 @@
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKey } from '../../pty/environment/delete-env-key'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../opencode/status-hooks/legacy-shared-config-dir'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
@@ -94,7 +95,7 @@ function deleteRequestedDaemonEnvKeys(
     )
   }
   for (const key of keys ?? []) {
-    delete env[key]
+    deleteEnvKey(env, key)
   }
   if (deleteOrcaOwnedCodexHome) {
     delete env.CODEX_HOME

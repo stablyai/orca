@@ -30,6 +30,7 @@ import {
 } from '../release/retried-worker-terminal-release'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
+import { assertLocalWorktree } from './launch/worker-claude-account'
 import {
   joinWorkerStartWarnings,
   reusedWorkerLaunchReceipt
@@ -87,7 +88,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
         : { worktree: existingWorktree }
   })
-  const { agent } = resolvedLaunch
+  const { agent, claudeAccount } = resolvedLaunch
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
@@ -106,6 +107,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
+  await assertLocalWorktree(runtime.parts.catalog, claudeAccount && resolvedWorktree?.id)
   const preflight = await preflightWorkerLaunchMode({
     ...args,
     params,
@@ -193,6 +195,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       parentPermission: args.parentPermission,
       agent,
       launch,
+      ...(claudeAccount ? { claudeAccountId: claudeAccount.accountId } : {}),
       effects,
       onStage,
       followUp:

@@ -54,6 +54,7 @@ export function buildAgentResumeStartupPlan(requested: {
   agentEnv?: Record<string, string> | null
   agentCommand?: string | null
   ompResumeFilePath?: string | null
+  claudeAccountId?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean

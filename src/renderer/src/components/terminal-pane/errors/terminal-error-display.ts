@@ -1,3 +1,4 @@
+import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 import { unwrapHostRefusalIpcLines } from './terminal-error-ipc-unwrap'
 import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { translate } from '../../../i18n/i18n'
@@ -11,6 +12,7 @@ import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifec
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
+import { describeClaudePinnedLaunchError } from '../claude-pinned-launch-error-copy'
 import {
   localizeWslDistroMissingText,
   type WslDistroMissingContext
@@ -87,6 +89,7 @@ export function isWslLoginCheckTimeout(error: string): boolean {
 export type TerminalPaneErrorCode = 'ssh-connect-failed'
 export type TerminalPaneErrorOptions = {
   code?: TerminalPaneErrorCode
+  startup?: PtyPaneStartup
 }
 
 /** A single error line the SSH reconnect banner already covers — hide instead of stacking under/over it. */
@@ -129,6 +132,9 @@ export function isUnansweringDaemonError(error: string): boolean {
 }
 
 export function isExplainedTerminalError(error: string): boolean {
+  if (describeClaudePinnedLaunchError(error)) {
+    return true
+  }
   return error
     .split('\n')
     .some(
@@ -201,6 +207,10 @@ export function humanizeTerminalError(
   t: Translate = translate,
   wslDistroMissing: WslDistroMissingContext = {}
 ): string {
+  const pinnedLaunch = describeClaudePinnedLaunchError(error)
+  if (pinnedLaunch) {
+    return pinnedLaunch.message
+  }
   if (isSshSignInRequiredTerminalError(error)) {
     return describeSshSignInRequiredTerminalError(error, t)
   }

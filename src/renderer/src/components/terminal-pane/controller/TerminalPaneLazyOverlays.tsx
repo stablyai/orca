@@ -68,6 +68,7 @@ export function TerminalPaneLazyOverlays({
   quickCommands,
   startupActions,
   closeActions,
+  processExitActions,
   mount,
   activeView,
   paneOnClient,
@@ -86,6 +87,7 @@ export function TerminalPaneLazyOverlays({
   | 'quickCommands'
   | 'startupActions'
   | 'closeActions'
+  | 'processExitActions'
   | 'mount'
   | 'activeView'
 > & {
@@ -112,6 +114,7 @@ export function TerminalPaneLazyOverlays({
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions
+  const { startPaneOnActiveAccount } = processExitActions
   const { terminalManager } = mount
   const { activeAgentId, activePane, showSshReconnectOverlay, visibleTerminalError } = activeView
   // WSL hosts off and this host not connected yet: the pane's error is a wait on the user's Connect.
@@ -208,6 +211,7 @@ export function TerminalPaneLazyOverlays({
                 paneOnClient={paneOnClient}
                 onDismiss={dismissTerminalError}
                 onRestartDaemon={() => daemonActions.setPending('restart')}
+                onStartOnActiveAccount={() => startPaneOnActiveAccount(activePane.id)}
                 onRestoreTerminalFocus={() => activePane.terminal.focus()}
                 onRetry={
                   isPaneOwnerRecoveryError(visibleTerminalError.error)

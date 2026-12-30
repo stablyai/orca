@@ -40,6 +40,7 @@
     "../src/main/worker-threads/worker-large-send-log.ts",
     "../src/main/worker-threads/worker-thread-entry-path.ts",
     "../src/shared/**/*",
+    "../src/main/claude-accounts/project-claude-account-resolution.ts",
     "../cloud/packages/connector-contract/src/connect-messages.ts",
     "../cloud/packages/connector-contract/src/connect-start-fields.ts",
     "../cloud/packages/connector-contract/src/teams-messages.ts",

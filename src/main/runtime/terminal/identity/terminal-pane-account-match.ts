@@ -1,3 +1,4 @@
+import { getPinnedClaudeAccountIdForPty } from '../../../claude-accounts/claude-pinned-pty-registry'
 import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   forgetTerminalPaneAccount,
@@ -125,3 +126,6 @@ export function createPersistedPaneAccountOps<T extends { incarnationId?: string
     forget: (ptyId) => forgetTerminalPaneAccount(ptyId)
   }
 }
+
+export const isPinnedClaudePty = (pty: { ptyId: string } | undefined): boolean =>
+  pty !== undefined && getPinnedClaudeAccountIdForPty(pty.ptyId) !== undefined

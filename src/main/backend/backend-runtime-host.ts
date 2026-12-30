@@ -56,7 +56,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
-import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { agentStatusPublisher } from './backend-core-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
@@ -204,8 +204,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
-        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
+      installDesktopAgentStatusPublisher: agentStatusPublisher(hostSend, () => activatedStore),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
           onLaunchHoldsReady: () =>

@@ -11,6 +11,7 @@ import type {
   CreateWorktreeResult
 } from '../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { appendWorktreeTerminalFailure } from '../../../runtime/workspaces/startup/worktree-terminal-start-warning'
 import type { TerminalLaunchesPart } from '../../../runtime/terminal/launch/terminal-launches-part'
 import type { LocalWorktreeCreate } from './local-create-context'
 import type { PreparedLocalSetup } from './local-create-setup'
@@ -137,9 +138,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       surface: terminal.surface
     }
   } catch (error) {
-    const message = readableWslDistroHoldText(errorMessage(error))
-    warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
-    console.warn(`[worktree-create] ${warning}`)
+    warning = appendWorktreeTerminalFailure(undefined, worktree.path, 'startup', error)
     return { didSpawnSetup: false, warning }
   }
 

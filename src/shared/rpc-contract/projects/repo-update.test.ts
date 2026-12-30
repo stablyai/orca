@@ -25,6 +25,7 @@ describe('which project fields an update may clear', () => {
       all(
         [
           ...UNCHECKED,
+          'agentAccounts',
           'agentWorktreeVisibility',
           'browserProfileId',
           'externalWorktreeDiscoverySuppressedAt',
@@ -55,6 +56,7 @@ describe('which project fields an update may clear', () => {
       ...all(
         [
           ...UNCHECKED,
+          'agentAccounts',
           'agentWorktreeVisibility',
           'browserProfileId',
           'defaultJiraProject',

@@ -26,6 +26,8 @@ import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
 import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
+import { StartOnActiveAccountButton } from '../StartOnActiveAccountButton'
+import { describeClaudePinnedLaunchError } from '../claude-pinned-launch-error-copy'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
 import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
@@ -38,6 +40,7 @@ export function TerminalErrorToast({
   onDismiss,
   onRestartDaemon,
   onRetry,
+  onStartOnActiveAccount,
   onRestoreTerminalFocus,
   onOpenNewTerminal,
   onClosePane,
@@ -52,6 +55,7 @@ export function TerminalErrorToast({
   onDismiss: () => void
   onRestartDaemon?: () => void
   onRetry?: () => Promise<PaneOwnerRetryOutcome>
+  onStartOnActiveAccount?: () => void
   onRestoreTerminalFocus?: () => void
   /** Leaves this pane and its saved session untouched. */
   onOpenNewTerminal?: () => void
@@ -74,6 +78,9 @@ export function TerminalErrorToast({
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
+  const showStartOnActiveAccount = Boolean(
+    onStartOnActiveAccount && describeClaudePinnedLaunchError(error)?.offerActiveAccount
+  )
   const showDaemonRestart =
     !hostState &&
     onRestartDaemon &&
@@ -255,6 +262,7 @@ export function TerminalErrorToast({
           </p>
         ) : null}
         {showDaemonRestart ||
+        showStartOnActiveAccount ||
         onConnectHost ||
         onRetry ||
         (paneOwnerUnverified && onOpenNewTerminal) ||
@@ -287,6 +295,7 @@ export function TerminalErrorToast({
                   : t('auto.components.terminal.pane.TerminalErrorToast.retry', 'Retry')}
               </Button>
             ) : null}
+            <StartOnActiveAccountButton error={error} onClick={onStartOnActiveAccount} />
             {paneOwnerUnverified && onOpenNewTerminal ? (
               <Button
                 variant={onRetry ? 'secondary' : 'default'}

@@ -77,7 +77,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const sweptRecord = startupOverride ? undefined : effectiveStartup?.resumeSource?.record
     const outputCallbacks = session.captureTransportOutputCallbacks(
-      (message: string) => {
+      (message, startup) => {
         paneClosed ||= isClosedPaneRefusal(message)
         if (isClosedPaneRefusal(message) || options.onPassiveWslHold?.(message)) {
           return
@@ -91,7 +91,8 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           message,
           claimedReplacedPtyId,
           session,
-          () => (keptReplacedPtyId = claimedReplacedPtyId)
+          () => (keptReplacedPtyId = claimedReplacedPtyId),
+          startup
         )
       },
       toProcessExitStartup(activeStartup),

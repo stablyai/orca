@@ -133,6 +133,10 @@ export function bindBuildColdRestoreAgentResumeStartup(
         session.executionHostId
       )
     })
+    const pinnedAccountId =
+      launchConfig?.claudeAccountId ??
+      matchingSleepingRecord?.launchConfig?.claudeAccountId ??
+      matchingSleepingRecord?.claudeAccountId
     const startupPlan = buildAgentResumeStartupPlan({
       agent,
       providerSession,
@@ -144,6 +148,7 @@ export function bindBuildColdRestoreAgentResumeStartup(
         // Why null: this client's proxy and CA paths are wrong on a paired server.
         session.runtimeEnvironmentId ? null : state.settings
       ),
+      ...(pinnedAccountId ? { claudeAccountId: pinnedAccountId } : {}),
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,

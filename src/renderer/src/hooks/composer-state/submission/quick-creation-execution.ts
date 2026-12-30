@@ -1,5 +1,6 @@
 import type { ComposerGroups } from '../composer-groups'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import { promptWithImagePaths } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -16,12 +17,12 @@ import {
 import {
   buildEphemeralVmRecipeRequest,
   buildQuickCreationRequest,
-  quickLaunchRoutes,
   type QuickSubmitOptions,
   setupChangedError,
   setupStartupPolicyError
 } from './quick-creation-request'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
+import { prepareQuickAgentLaunch } from './quick-creation-agent-launch'
 
 export function useQuickCreationExecution(
   groups: Pick<
@@ -117,8 +118,20 @@ export function useQuickCreationExecution(
         trimmedNote
       } = prepared
 
+      const agentLaunch = await prepareQuickAgentLaunch(agent, repoId, options?.launchChoice)
+      if (!agentLaunch) {
+        return
+      }
+
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
-      const typedPrompt = agent === null ? '' : agentPrompt
+      const { runsOnPinnedAccount } = agentLaunch
+      const images = agent === null ? undefined : options?.promptImages
+      const typedPrompt =
+        agent === null
+          ? ''
+          : runsOnPinnedAccount
+            ? promptWithImagePaths(agentPrompt, images)
+            : agentPrompt
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, typedPrompt)
 
@@ -150,16 +163,12 @@ export function useQuickCreationExecution(
       )
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
-      const launch = quickLaunchRoutes(useAppStore.getState(), {
-        agent,
-        choice: options?.launchChoice,
-        workspace: {
-          kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
-          repoId,
-          executionHostId: ephemeralVmRecipe
-            ? 'runtime:pending-ephemeral-vm'
-            : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined)
-        },
+      // Why: the verdict is persisted on the request as data and re-entered once the worktree exists.
+      const launch = agentLaunch.resolveRoutes({
+        kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
+        executionHostId: ephemeralVmRecipe
+          ? 'runtime:pending-ephemeral-vm'
+          : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined),
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
       })
@@ -179,6 +188,7 @@ export function useQuickCreationExecution(
         telemetrySource,
         route: launch.agentLaunchRoute,
         launchInputs: options?.launchInputs,
+        claudeAccountId: agentLaunch.claudeAccountId,
         legacyLaunchInputs: options?.legacyLaunchInputs,
         ephemeralVm: Boolean(ephemeralVmRecipe)
       })
@@ -257,7 +267,7 @@ export function useQuickCreationExecution(
         note: trimmedNote,
         startupPlan: quickStartup.startupPlan,
         quickPrompt,
-        promptImages: agent === null ? undefined : options?.promptImages,
+        promptImages: runsOnPinnedAccount ? undefined : images,
         launchDraftPrompt: quickDraftPrompt,
         promptDelivery,
         quickTelemetry: quickStartup.telemetry,

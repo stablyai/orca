@@ -1,6 +1,5 @@
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
@@ -15,6 +14,7 @@ import {
   buildClaudeHostMoveSummary,
   claudeHostAccountSwitch,
   countClaudeSessionHolders,
+  keepsOwnClaudeLogin,
   resolveHostClaudePaneFolder,
   type AskedClaudeMove,
   type ClaudePane,
@@ -197,7 +197,7 @@ export class ClaudeRunningPaneMoves {
     return this.paneOf(pty) ? this.restartedPanes.get(pty.ptyId) : undefined
   }
 
-  /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
+  /** This host's own live, unpinned terminals with Claude evidence (status row, saved record, launch). */
   listPanes(): ClaudePane[] {
     return this.listConnectedPtys().flatMap((pty) => {
       const pane = this.paneOf(pty)
@@ -207,8 +207,7 @@ export class ClaudeRunningPaneMoves {
 
   paneOf(pty: RuntimePtyWorktreeRecord): ClaudePane | null {
     const recorded = this.panes.paneKeyOf(pty)
-    // SSH relay, other servers' and WSL terminals keep their own logins.
-    if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {
+    if (!recorded || keepsOwnClaudeLogin(pty)) {
       return null
     }
     const row = this.panes

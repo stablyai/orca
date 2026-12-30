@@ -26,16 +26,15 @@ import {
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
+import { retriedWorkerAccount, type ClaudeAccountsRuntime } from './launch/worker-claude-account'
+import { isRemoteLaunchRefusal } from './worker-remote-launch-refusal'
 
-type RetryServerRuntime = {
+type RetryServerRuntime = ClaudeAccountsRuntime & {
   parts: { orchestration: Pick<RuntimeOrchestrationPart, 'resolveOrchestrationWorkerServer'> }
 }
 type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
-const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
-
-/** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
+/** Rehydrates `--worktree`, `--agent`, `--model`, `--effort`, and `--account` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
   T extends {
     on?: string
@@ -45,6 +44,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    account?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -111,13 +111,30 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
+  // Why not `--on`: it runs on another host's accounts.
+  const account =
+    params.account || params.on || !agent
+      ? undefined
+      : retriedWorkerAccount(
+          runtime,
+          db,
+          params.retryOf,
+          agent,
+          resolveLauncher(runtime.parts.workers, agent)
+        )
+  if (
+    agent === params.agent &&
+    !inheritPreferences &&
+    !account &&
+    inherited.worktree === undefined
+  ) {
     return params
   }
   return {
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
+    ...(account ? { account } : {}),
     ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
@@ -228,24 +245,6 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
   return joined
     ? ({ ...answer, warning: joined } satisfies AddedReplyField<WorkerStartReceipt, 'warning'>)
     : answer
-}
-
-function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
-  if (!(error instanceof OrchestrationError)) {
-    return false
-  }
-  if (
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'dispatchId' in error.data &&
-    typeof error.data.dispatchId === 'string'
-  ) {
-    return false
-  }
-  return (
-    error.code === 'capability_unsupported' ||
-    (error.code === 'invalid_argument' && REMOTE_LAUNCH_PREFERENCE_MESSAGE.test(error.message))
-  )
 }
 
 function matchesRetriedAgent(

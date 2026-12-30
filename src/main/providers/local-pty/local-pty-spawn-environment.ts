@@ -1,4 +1,5 @@
 import { mergeGitConfigEnvProtocol } from '../../../shared/git/commands/git-credential-prompt-env'
+import { deleteEnvKey } from '../../pty/environment/delete-env-key'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
@@ -92,7 +93,7 @@ export function buildInheritedLocalPtyEnvironment(
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
   for (const key of envToDelete) {
-    delete spawnEnv[key]
+    deleteEnvKey(spawnEnv, key)
   }
   if (explicitEnv?.TERM) {
     spawnEnv.TERM = explicitEnv.TERM
@@ -124,7 +125,7 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
     envToDelete: spawn.envToDelete
   })
   for (const key of spawn.envToDelete ?? []) {
-    delete finalEnv[key]
+    deleteEnvKey(finalEnv, key)
   }
   if (spawn.env?.TERM) {
     finalEnv.TERM = spawn.env.TERM
