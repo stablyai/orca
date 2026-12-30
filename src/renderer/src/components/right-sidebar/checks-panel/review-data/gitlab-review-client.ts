@@ -75,9 +75,13 @@ export async function resolveGitLabMRDiscussionForChecks(args: {
   const projectKey = args.projectRef ? `${args.projectRef.host}/${args.projectRef.path}` : ''
   const inFlightKey = `${args.repoOwnerExecutionHostId ?? ''}\u0000${args.repoId ?? args.repoPath}\u0000${projectKey}\u0000${args.iid}\u0000${args.discussionId}`
   const inFlight = inFlightDiscussionResolutions.get(inFlightKey)
+  if (inFlight?.resolved === args.resolved) {
+    return inFlight.result
+  }
   if (inFlight) {
-    // Why: overlapping opposite requests can settle in either order; ok keeps callers from toasting or rolling back.
-    return inFlight.resolved === args.resolved ? inFlight.result : { ok: true }
+    // Why: overlapping opposite requests can settle in either order, so send this one after the first.
+    await inFlight.result.catch(() => undefined)
+    return resolveGitLabMRDiscussionForChecks(args)
   }
   const result = gitLabApiFor(args).resolveMRDiscussion({
     repoPath: args.repoPath,
