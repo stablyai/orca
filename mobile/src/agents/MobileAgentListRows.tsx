@@ -425,7 +425,7 @@ function RowSwipe(props: {
   const threadActions = thread ? threadSwipeActions(row, handlers.thread, colors, t) : []
   if (threadActions.length === 0) {
     return (
-      <SwipeRowActions leading={leading} trailing={thread ? undefined : trailing}>
+      <SwipeRowActions leading={leading} trailing={thread ? undefined : trailing} inMenu>
         {(guardPress) => props.children(guardPress, false)}
       </SwipeRowActions>
     )

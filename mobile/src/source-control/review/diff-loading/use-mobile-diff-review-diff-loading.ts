@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { hashKey, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -20,7 +20,7 @@ import { moveMobileDiffReviewSelection } from '../diff-state/mobile-diff-review-
 import type {
   ReviewDiffLine,
   ReviewDiffState,
-  ReviewScreenState
+  ReviewReadyState
 } from '../diff-state/mobile-diff-review-screen-model'
 
 const PREFETCH_IDLE_DELAY_MS = 350
@@ -31,7 +31,7 @@ const MAX_PREFETCH_ACTIVE_CHARS = 120_000
 const HEAVY_DIFF_PATH_PATTERN =
   /\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
 
-const isLikelyHeavyDiffItem = (item: MobileDiffReviewQueueItem): boolean =>
+export const isLikelyHeavyDiffItem = (item: MobileDiffReviewQueueItem): boolean =>
   item.isGeneratedOrLockFile ||
   HEAVY_DIFF_PATH_PATTERN.test(item.filePath) ||
   (item.area === 'untracked' && item.added === undefined && item.removed === undefined) ||
@@ -72,24 +72,60 @@ const fetchReviewDiff = (
 const fixedDiffQuery = defineHostQuery({
   family: 'git.diff',
   staleTime: (query) => (query.state.data?.kind === 'deleted' ? 0 : Infinity),
-  gcTime: 5 * 60_000,
   fetch: fetchReviewDiff
 })
 
 // Fills the entry the open file reads. The user has not picked this file, so it never starts a distro.
-const neighbourDiffQuery = defineHostQuery({
+export const neighbourDiffQuery = defineHostQuery({
   ...fixedDiffQuery,
   fetch: (client: RpcClient, target: HostQueryTarget, input: MobileReviewDiffInput) =>
     loadMobileDiffReviewDiff(client, target.worktree ?? '', input)
 })
 
-// Worktree files move under agents: a seen diff paints at once and is read again behind it.
+// Worktree files move under agents: a seen diff paints at once and is read again behind it, unless a touch or the
+// file before it just did.
 const worktreeDiffQuery = defineHostQuery({
   family: 'git.diff',
-  staleTime: 0,
-  gcTime: 5 * 60_000,
+  staleTime: (query) => (query.state.data?.kind === 'deleted' ? 0 : 3_000),
   fetch: fetchReviewDiff
 })
+
+const KEPT_DIFFS = 20
+const KEPT_DIFF_CHARS = 4_000_000
+
+function diffChars(data: ReviewDiffState | undefined): number {
+  if (data?.kind === 'image') {
+    return data.dataUri.length
+  }
+  if (data?.kind !== 'ready') {
+    return 0
+  }
+  const texts = data.unstagedDiffContent ?? []
+  return [...texts, ...data.lines.map((line) => line.text)].reduce(
+    (total, text) => total + text.length,
+    0
+  )
+}
+
+/** Drops the oldest diffs no screen shows, past what is worth holding for a second look. */
+export function trimKeptDiffs(queryClient: QueryClient): void {
+  const cache = queryClient.getQueryCache()
+  const idle = cache
+    .findAll({
+      type: 'inactive',
+      fetchStatus: 'idle',
+      predicate: ({ queryKey }) => queryKey[0] === 'orca' && queryKey[2] === fixedDiffQuery.family
+    })
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+  let chars = 0
+  idle.forEach((query, index) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the family's own queries write it.
+    chars += diffChars(query.state.data as ReviewDiffState | undefined)
+    if (index >= KEPT_DIFFS || chars > KEPT_DIFF_CHARS) {
+      cache.remove(query)
+    }
+  })
+}
 
 type DiffLoadingInput = {
   hostId: string
@@ -100,8 +136,9 @@ type DiffLoadingInput = {
   /** The files Next and Previous step through, and where the open one sits. */
   filteredQueue: readonly MobileDiffReviewQueueItem[]
   currentIndex: number
-  screenState: ReviewScreenState
-  /** When the status read behind the queue landed; worktree diffs from an older read are not reused. */
+  /** What the screen draws, or null before anything is known. */
+  review: ReviewReadyState | null
+  /** When the status read behind the queue landed; a newer one reads the open worktree diff again. */
   statusRevision: number
 }
 
@@ -109,23 +146,22 @@ type DiffLoadingInput = {
 export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewDiffState {
   const t = useMobileTranslation()
   const { hostId, client, connState, target, currentItem, filteredQueue, currentIndex } = input
-  const { screenState, statusRevision } = input
+  const { review, statusRevision } = input
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
   const queryClient = useQueryClient()
   // useHostQuery keys by value, so a viewed tick that rebuilds the item reuses the same diff.
   const diffInputFor = (item: MobileDiffReviewQueueItem | null) =>
-    item && screenState.kind === 'ready'
+    item && review
       ? mobileReviewDiffInput(item, {
-          branchCompare: screenState.branchCompare,
-          commit: screenState.commit ?? null,
-          statusRevision,
+          branchCompare: review.branchCompare,
+          commit: review.commit ?? null,
           ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace)
         })
       : null
   const diffInput = diffInputFor(currentItem)
   const connected = connState === 'connected'
   const diff = useHostQuery(
-    diffInput !== null && diffInput.statusRevision !== null ? worktreeDiffQuery : fixedDiffQuery,
+    diffInput !== null && diffInput.contentId !== null ? worktreeDiffQuery : fixedDiffQuery,
     { hostId, client },
     target,
     diffInput ?? NO_DIFF,
@@ -136,6 +172,19 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
   const answered = connected && diff.isFetched && !diff.isFetching
   const refused = answered && (diff.error !== null || diff.data?.kind === 'deleted')
   const { refetch } = diff
+  // An edit can leave the file's counts as they were, so a newer status reads its diff again behind the shown lines.
+  const inputKey = hashKey([diffInput])
+  const readFor = useRef({ inputKey, statusRevision })
+  const movesWithStatus = diffInput !== null && diffInput.contentId !== null
+  useEffect(() => {
+    // Another diff reads for itself as it opens.
+    if (readFor.current.inputKey !== inputKey) {
+      readFor.current = { inputKey, statusRevision }
+    } else if (movesWithStatus && answered && readFor.current.statusRevision !== statusRevision) {
+      readFor.current = { inputKey, statusRevision }
+      void refetch()
+    }
+  }, [answered, inputKey, movesWithStatus, refetch, statusRevision])
   // Runs after the query's own effect, whose read takes a pick. A pick still noted here was shown from cache, or
   // joined a prefetch; if the host refused that one, read again as the user's act.
   useEffect(() => {
@@ -171,6 +220,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
       }
     }
   }
+  useEffect(() => trimKeptDiffs(queryClient), [diff.data, queryClient])
   const settled = connected && diff.data !== undefined && !diff.isFetching
   const prefetchPlan = useKeptByKey(hashKey([target, neighbours]), { target, neighbours })
   useEffect(() => {
@@ -199,6 +249,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
           prefetchPlan.target,
           prefetchPlan.neighbours[index]!
         )
+        trimKeptDiffs(queryClient)
         if (!cancelled && index + 1 < prefetchPlan.neighbours.length) {
           await waitMs(PREFETCH_BETWEEN_NEIGHBOURS_MS)
         }
@@ -224,7 +275,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
       }
     }
   }, [settled, client, hostId, queryClient, prefetchPlan])
-  // A newer status read re-keys the open file's diff; keep its lines on screen until the new answer lands.
+  // A status that moved the open file re-keys its diff; keep its lines on screen until the new answer lands.
   const [lastShown, setLastShown] = useState<ReviewDiffState | null>(null)
   if (diff.data && diff.data !== lastShown) {
     setLastShown(diff.data)
@@ -248,7 +299,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     return {
       kind: 'error',
       itemKey,
-      message: t('common.waitingForHost', 'Waiting for host…')
+      message: t('common.waitingForHost', 'Waiting for your computer…')
     }
   }
   if (diff.error && !diff.isFetching) {
@@ -269,7 +320,7 @@ const NO_DIFF: MobileReviewDiffInput = {
   filePath: '',
   oldPath: null,
   deleted: false,
-  statusRevision: null,
+  contentId: null,
   baseRef: null,
   baseOid: null,
   headOid: null,

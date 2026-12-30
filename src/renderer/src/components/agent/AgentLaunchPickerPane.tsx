@@ -177,6 +177,7 @@ export function AgentLaunchPickerPane(
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
         choices: props.choices,
+        choicesInList: props.inPopover,
         searchChoices: [
           ...(props.leadingChoices ?? []),
           ...(props.blankTerminal ? [props.blankTerminal] : [])

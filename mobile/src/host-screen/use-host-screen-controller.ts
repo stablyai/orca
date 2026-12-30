@@ -4,6 +4,7 @@ import { useLocalSearchParams, useNavigation, usePathname } from 'expo-router'
 import { useLeaveHostList, useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
+import { useRedial } from '../components/host-connection/use-redial'
 import { visibleHostRouteNotice } from '../host-route-notice'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
@@ -31,6 +32,7 @@ import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
+import { useOrderHold, useStillWhileHeld } from '../home/tabs/use-list-order-hold'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshBotListing } from '../bots/host-bot-listing-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
@@ -237,18 +239,22 @@ export function useHostScreenController({
       (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
   const botsDiscoveryFailed =
     !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
+  const orderHold = useOrderHold(!listHidden)
+  const live = useMemo(
+    () => ({ hostId, feed, displayWorktrees, hostContextOf, bots }),
+    [hostId, feed, displayWorktrees, hostContextOf, bots]
+  )
+  const held = useStillWhileHeld(live, orderHold.holding)
+  // Another computer's rows never wait: a tap would open them on this one.
+  const listed = held.hostId === hostId ? held : live
   const sectionsResult = useHostListSections({
     client,
     connected: connState === 'connected',
-    hostId,
-    feed,
-    displayWorktrees,
-    hostContextOf,
+    ...listed,
     hostPlatform,
     hostInstallationId,
     hostCapabilities,
     state,
-    bots,
     botsLive: hostBots.listingsLive,
     botsLoading,
     botsDiscoveryFailed,
@@ -267,7 +273,7 @@ export function useHostScreenController({
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
-  const reconnect = () => void forceReconnectHost(hostId)
+  const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
 
   return {
     actions,
@@ -294,9 +300,11 @@ export function useHostScreenController({
     isReadOnly: connState === 'auth-failed',
     isWideLayout,
     lastConnectedAt,
+    listHoldProps: orderHold.scrollProps,
     noticeParam,
     onHideSidebar,
-    reconnect,
+    redial,
+    redialing,
     routeNotice,
     router,
     sectionsResult,

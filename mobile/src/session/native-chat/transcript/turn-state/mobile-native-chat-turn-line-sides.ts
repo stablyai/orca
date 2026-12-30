@@ -66,10 +66,8 @@ function firstReplyIndex(
   return undefined
 }
 
-/** A running turn's line draws where it won't move the reply when the turn ends: at the turn's top
- *  while nothing is under it, then right above the first step. An answer with no steps yet has none,
- *  as it has none once settled. */
-function runningLine(
+/** The line of a turn whose background step stays out of the fold: right above its first step. */
+function lineAboveSteps(
   top: TurnLineSide,
   turnKey: string,
   start: number,
@@ -166,14 +164,15 @@ function settledLine(
       runsInBackground(ctx.rows[index]!)
     ) {
       // A background step that failed or still runs stays out of the fold, and so keeps its line.
-      return runningLine(top, turnKey, start, end, ctx)
+      return lineAboveSteps(top, turnKey, start, end, ctx)
     }
   }
   return null
 }
 
 /** The rows that draw their turn's line, and on which side. A settled turn keeps its line only when it
- *  hides steps to open, or failed or was stopped: then a plain answer has it underneath. */
+ *  hides steps to open, or failed or was stopped: then a plain answer has it underneath. A running
+ *  turn has none: the live line under the rows is its one line. */
 export function mobileNativeChatTurnLineSides({
   turnBars: { bars, quiet, active, activeTurnKey },
   completedByTurn,
@@ -264,34 +263,25 @@ export function mobileNativeChatTurnLineSides({
     current = next
 
     const status = turnKey === activeTurnKey ? active : completedByTurn[turnKey]
-    if (!status || quiet?.turns.has(turnKey)) {
+    if (status?.workedSeconds == null || quiet?.turns.has(turnKey)) {
       continue
     }
     const top: TurnLineSide = { index: bar.index, side: bar.above ? 'above' : 'below' }
-    let line: TurnLineSide | null
-    if (status.workedSeconds == null) {
-      line = runningLine(top, turnKey, start, end, ctx)
-    } else {
-      const input: SettledTurnInput = {
-        turnKey,
-        start,
-        end,
-        bar,
-        foldable: fold.foldableTurnKeys.has(turnKey),
-        expanded: expandedTurnKeys.has(turnKey),
-        unfinished: status.verdict !== undefined && UNFINISHED_VERDICTS.has(status.verdict)
-      }
-      if (contiguous && start <= end) {
-        const firstRow = rows[start]!
-        const cached = lookupSettledTurnLine(firstRow, input, ctx)
-        if (cached !== undefined) {
-          line = cached
-        } else {
-          line = settledLine(top, input, ctx)
-          rememberSettledTurnLine(firstRow, input, ctx, line)
-        }
-      } else {
-        line = settledLine(top, input, ctx)
+    const input: SettledTurnInput = {
+      turnKey,
+      start,
+      end,
+      bar,
+      foldable: fold.foldableTurnKeys.has(turnKey),
+      expanded: expandedTurnKeys.has(turnKey),
+      unfinished: status.verdict !== undefined && UNFINISHED_VERDICTS.has(status.verdict)
+    }
+    const firstRow = contiguous && start <= end ? rows[start] : undefined
+    let line = firstRow && lookupSettledTurnLine(firstRow, input, ctx)
+    if (line === undefined) {
+      line = settledLine(top, input, ctx)
+      if (firstRow) {
+        rememberSettledTurnLine(firstRow, input, ctx, line)
       }
     }
     if (line) {
