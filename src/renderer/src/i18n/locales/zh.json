@@ -30910,6 +30910,7 @@
       "counts": "项目：{{projects}} · 工作区：{{workspaces}} · 终端：{{terminals}} · 聊天：{{chats}}",
       "whatHappens": "你的文件保留在原处。终端会在同一文件夹中重新启动；其输出、Shell 历史记录和智能体对话都会保留",
       "whyHost": "工作将在 Linux 中、紧挨着你的文件运行，因此终端、Git 和文件更改会更快、更可靠。你的项目不会改变。",
+      "staysUsable": "在此期间，你可以继续从 Windows 使用这些项目。",
       "projects": "{{distro}} 中的项目",
       "folderBadge": "文件夹",
       "notMoving": "不移动",
