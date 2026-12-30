@@ -195,6 +195,9 @@ export function TabBarCreateRow({
             onHover={(index, pressed) => {
               if (index !== null) {
                 handOffToPointer(pressed ?? false)
+                if (rowFocused && !pressed) {
+                  setActiveIndex(index)
+                }
               }
               setHoveredIndex(index)
               hoverTooltip.hover(index, pressed)
