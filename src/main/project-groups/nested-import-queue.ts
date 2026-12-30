@@ -17,8 +17,8 @@ export async function runNestedImportInTurn<T>(
   const path = normalizeRuntimePathForComparison(resolve(parentPath))
   const folder = connectionId ? `${connectionId}\0${path}` : path
   const { running } = await runKeyedSerializedOperation(folderQueues, folder, async () => {
-    const running = runProjectAdd(runImport)
-    await withTimeout<unknown>(running, NESTED_IMPORT_HOLD_MS, undefined)
+    const running = runImport()
+    await runProjectAdd(() => withTimeout<unknown>(running, NESTED_IMPORT_HOLD_MS, undefined))
     return { running }
   })
   return running
