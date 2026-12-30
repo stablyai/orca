@@ -154,9 +154,12 @@ export function getProviderUsageStatusLabel(
   if (isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
-  // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
+  // Rejected or expired keys/logins are auth failures; generic refresh-failure copy is misleading.
   if (
-    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    (p.provider === 'minimax' ||
+      p.provider === 'deepseek' ||
+      p.provider === 'mistral-vibe' ||
+      p.provider === 'opencode-go') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
