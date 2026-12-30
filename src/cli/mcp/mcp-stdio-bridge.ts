@@ -2,7 +2,7 @@
 // SDK so wrapped Antigravity stdio MCP servers pay minimal startup cost.
 import { runMcpCommandBridge, type McpCommandLaunchInput } from './mcp-command-launch'
 
-export const MCP_STDIO_TARGET_ENV = 'ORCA_MCP_STDIO_TARGET'
+const MCP_STDIO_TARGET_ENV = 'ORCA_MCP_STDIO_TARGET'
 const MAX_TARGET_CHUNKS = 128
 
 function readEnvTarget(): McpCommandLaunchInput | null {

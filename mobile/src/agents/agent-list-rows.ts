@@ -60,6 +60,8 @@ export type AgentListRow = Readonly<{
   forked: boolean
   dotState: AgentDotState
   timeAt: number
+  /** Orders the Threads page: the person's last message, or `timeAt` from a host that doesn't say. */
+  placedAt: number
   /** A copy from a read the desktop no longer backs: it claims no state. */
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
@@ -203,6 +205,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const kept =
       agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
     const title = kept?.trim() || verdict?.title.trim() || agentListTitle(agent)
+    const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
       hostId,
@@ -210,7 +213,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       title,
       forked: agent.conversationForked === true && title === agent.conversationName?.trim(),
       dotState: !live ? 'idle' : verdict ? verdict.status : agentDotState(agent, input.now),
-      timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
+      timeAt,
+      placedAt: agent.placedAt ?? agent.thread?.at ?? timeAt,
       stale: !live,
       offline: !connected,
       // Read state is the host's call; a host that sends none gets no bell and no actions.
@@ -327,6 +331,7 @@ function closedThreadRows(
       forked: false,
       dotState: 'idle',
       timeAt: closed.at,
+      placedAt: closed.at,
       stale: !live,
       offline: !connected,
       thread,
@@ -388,8 +393,24 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
   compareText(a.hostId, b.hostId) ||
   compareText(a.key, b.key)
 
-/** The time a row shows: when it was marked done, else its last activity, which a reopened thread's agent
- *  doesn't know. */
+/** Desktop's thread order under any heading, so a row the person wrote to stays put while its agent works. */
+export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
+
+const placedOrReturnedAt = ({ placedAt, thread }: AgentListRow): number =>
+  Math.max(placedAt, thread?.returnedAt ?? 0)
+
+/** Recent's order: a thread that woke or was reopened comes back at the top, until a later message elsewhere. */
+export const byReturnOrLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  placedOrReturnedAt(b) - placedOrReturnedAt(a) || byLastMessage(a, b)
+
+/** Desktop's status lanes, which hold everything that needs the user in one, by last message in each. */
+export const byLaneThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  (rowNeedsYou(a) && rowNeedsYou(b)
+    ? 0
+    : agentListSortRank(a.dotState) - agentListSortRank(b.dotState)) || byLastMessage(a, b)
+
+/** The time a row shows: when it was marked done, else its last activity. */
 export const agentRowShownAt = (row: AgentListRow): number =>
   row.thread?.doneAt ?? row.thread?.at ?? row.timeAt
 
@@ -403,24 +424,6 @@ export const byThreadPlace = (a: AgentListRow, b: AgentListRow): number =>
 export function rowNeedsYou(row: AgentListRow): boolean {
   return row.place === 'open' && !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
-
-/** The time a row is placed by: the one it shows, but for a working row when its work started, so no
- *  update moves it. */
-export function agentRowPlaceAt(row: AgentListRow, returns = false): number {
-  if (returns && row.thread?.returnedAt !== undefined) {
-    return Math.max(agentRowPlaceAt(row), row.thread.returnedAt)
-  }
-  return agentStatusGroup(row.dotState) === 'working'
-    ? row.entry.agent.stateStartedAt || row.timeAt
-    : agentRowShownAt(row)
-}
-
-/** What needs the user, then the newest; ties by computer, then pane. `returns` lifts a thread that woke or was reopened. */
-export const byNeedThenPlace = (a: AgentListRow, b: AgentListRow, returns = false): number =>
-  Number(rowNeedsYou(b)) - Number(rowNeedsYou(a)) ||
-  agentRowPlaceAt(b, returns) - agentRowPlaceAt(a, returns) ||
-  compareText(a.hostId, b.hostId) ||
-  compareText(a.key, b.key)
 
 /** Working now, or when a computer still reconnecting was last read: a kept row that was waiting then
  *  has no claim to either heading until its computer answers. */

@@ -140,6 +140,14 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
 })
 
 const MODEL = 'gemini-4-neon-high'
+it('moves past a spent selection without charging it for the late chat', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'b' })
+  const cut = await h.makeCut(THREAD, 'a', MODEL)
+  await h.runSwitch([{ ...cut, spentHost: () => true }])
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
+})
+
 type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
 
 function failReplacementModelOnB(mode: 'missing' | 'timeout') {
@@ -229,6 +237,7 @@ async function runModelRefusalFallback(
     hostDeps: { agents, launchAccountHome: async () => home },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      usageLimitWork: () => (selectedId() === 'b' ? 'command' : undefined),
       acquire: async (input) => {
         const res = await scripted.acquire(input)
         const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
@@ -358,7 +367,7 @@ async function runModelRefusalFallback(
         previous: 'moved'
       })
       expect(onwardContinued).toEqual({
-        commands_running: false,
+        commands_running: true,
         provider: 'antigravity',
         surface: 'chat',
         hop: 2,

@@ -16,7 +16,7 @@ import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-co
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { useBrowserImportSources } from './use-browser-import-sources'
+import { browserImportTargetKey, useBrowserImportSources } from './use-browser-import-sources'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
@@ -25,7 +25,7 @@ import type {
 import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import { BrowserDataImportCategoryList } from './BrowserDataImportCategoryList'
 import { BrowserDataImportResultsCard } from './BrowserDataImportResultsCard'
-import { BrowserDataImportSourceSelect } from './BrowserDataImportSourceSelect'
+import { BrowserDataImportDropdown } from './BrowserDataImportDropdown'
 import {
   DEFAULT_BROWSER_IMPORT_SELECTION,
   defaultBrowserImportSourceOption,
@@ -65,7 +65,9 @@ type DialogPhase = 'configure' | 'importing' | 'complete'
 export function BrowserDataImportDialog(
   props: BrowserDataImportDialogProps
 ): React.JSX.Element | null {
-  return props.open ? <BrowserDataImportDialogOpen {...props} /> : null
+  return props.open ? (
+    <BrowserDataImportDialogOpen key={browserImportTargetKey(props)} {...props} />
+  ) : null
 }
 
 function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React.JSX.Element {
@@ -231,7 +233,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
         {phase === 'complete' && results ? (
           <>
             <DialogHeader>
-              <DialogTitle>{t('browser.import.completeTitle', 'Import complete')}</DialogTitle>
+              <DialogTitle>{t('browser.import.completeTitle', 'Import finished')}</DialogTitle>
               <DialogDescription>
                 {summarySource
                   ? t('browser.import.completeSubtitle', 'Summary for {{browser}}', {
@@ -273,7 +275,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
             </DialogHeader>
 
             <div className="space-y-3">
-              <BrowserDataImportSourceSelect
+              <BrowserDataImportDropdown
                 options={options}
                 selectedOption={selectedOption}
                 detectedBrowsersLoaded={detectedBrowsersLoaded}

@@ -32,7 +32,6 @@ export function useLeaveWithThread(
   const pathname = usePathname()
   const tell = useTellScreenBeneath()
   const { hostId, worktreeId } = route
-  const standalone = route.standalone === true
   const { forgetLastSessionTab } = tabReconciliation
   const held = useMemo(() => leavingTabScope(hostId, worktreeId), [hostId, worktreeId])
   const here = useRef<{ tabId: string | undefined; pathname: string } | null>(null)
@@ -86,7 +85,7 @@ export function useLeaveWithThread(
         return true
       }
       const stays = here.current?.tabId !== from?.tabId || !actions.current.canLeaveSession()
-      if (stays || !tell(put, standalone)) {
+      if (stays || !tell(put)) {
         releaseLeavingTab(held, from?.tabId)
         return false
       }
@@ -95,7 +94,7 @@ export function useLeaveWithThread(
       catchUpIfStillHere(held)
       return true
     },
-    [executionHost, forgetLastSessionTab, held, standalone, tell]
+    [executionHost, forgetLastSessionTab, held, tell]
   )
   return { change: changeHere, leave }
 }

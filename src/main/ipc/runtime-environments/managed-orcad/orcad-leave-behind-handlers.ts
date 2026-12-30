@@ -1,10 +1,9 @@
-import { ipcMain } from 'electron'
 /** IPC for "Move anyway": the user confirms that saved state a move can't carry stays on this desktop. */
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
 
-export function registerOrcadLeaveBehindHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerOrcadLeaveBehindHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'runtimeEnvironments:allowOrcadMoveLeavingBehind',
     (_event, args: { sshTargetId: string }): void => {

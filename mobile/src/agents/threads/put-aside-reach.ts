@@ -6,11 +6,7 @@ import {
   type PutAsideHere
 } from './put-aside-notices'
 
-export type TellBeneath = (
-  notice: Omit<PutAsideHere, 'at'>,
-  /** Nothing of this page is beneath the session. */
-  standalone: boolean
-) => boolean
+export type TellBeneath = (notice: Omit<PutAsideHere, 'at'>) => boolean
 
 export function useLatestThreadPutAside(): PutAsideHere | null {
   return useSyncExternalStore(onThreadPutAside, latestThreadPutAside)

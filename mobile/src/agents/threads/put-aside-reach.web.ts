@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { useRouter } from 'expo-router'
 import { readPageComputers } from '../../mobile-web-shell/bridge/app-page/page-computers'
 import type { ThreadPutAsideNotice } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-thread-put-aside'
-import { servedHere } from '../../navigation/route-handoff.web'
 import { usePageBridgeClientIfPresent } from '../../transport/connection/client-context.web'
 import {
   announceThreadPutAside,
@@ -35,9 +34,8 @@ export function useTellScreenBeneath(): TellBeneath {
   const router = useRouter()
   const client = usePageBridgeClientIfPresent()
   return useCallback(
-    (notice, standalone) => {
-      const listHere = client !== null && servedHere(client, `/h/${notice.hostId}`)
-      if (router.canGoBack() || (!standalone && listHere)) {
+    (notice) => {
+      if (router.canGoBack()) {
         announceThreadPutAside(notice)
         return true
       }
