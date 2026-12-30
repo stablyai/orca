@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  HookSettingsChange,
+  RepoHookSettings
+} from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
 
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
@@ -39,4 +42,45 @@ it('sends a script again when an older save of the same text is confirmed after 
     { setupScript: 'second' },
     { setupScript: 'first' }
   ])
+})
+
+it('keeps a script whose save failed until it is saved, then shows what others store', async () => {
+  const storing = (setup: string): { hookSettings: RepoHookSettings } => ({
+    hookSettings: { mode: 'auto', scripts: { setup, archive: '' } }
+  })
+  const sent: HookSettingsChange[] = []
+  let answer = (_saved: boolean): void => {}
+  const onUpdateHookSettings = (
+    _settings: unknown,
+    change: HookSettingsChange
+  ): Promise<boolean> => {
+    sent.push(change)
+    return new Promise((resolve) => {
+      answer = resolve
+    })
+  }
+  const { result, rerender } = renderHook(
+    ({ repo }) =>
+      useRepositoryHookSettingsDraft({ repo, repoHostIdentity: 'local', onUpdateHookSettings }),
+    { initialProps: { repo: storing('stored') } }
+  )
+  const blur = (): void => act(() => result.current.commitScriptDraft())
+  const shown = (): string => result.current.hookSettingsDraft.scripts.setup
+
+  act(() => result.current.updateScriptDraft('setup', 'typed'))
+  blur()
+  rerender({ repo: storing('typed') })
+  // The owner reads the stored settings back after a failed save.
+  rerender({ repo: storing('stored') })
+  await act(async () => answer(false))
+  expect(shown()).toBe('typed')
+
+  blur()
+  rerender({ repo: storing('typed') })
+  await act(async () => answer(true))
+  blur()
+  expect(sent).toEqual([{ setupScript: 'typed' }, { setupScript: 'typed' }])
+
+  rerender({ repo: storing('from elsewhere') })
+  expect(shown()).toBe('from elsewhere')
 })

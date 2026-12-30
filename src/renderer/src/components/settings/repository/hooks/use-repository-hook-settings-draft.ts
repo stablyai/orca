@@ -38,6 +38,21 @@ function forgetSaved(unsaved: HookSettingsChange, saved: HookSettingsChange): vo
   }
 }
 
+function withScripts(
+  settings: RepoHookSettings,
+  { setupScript, archiveScript }: HookSettingsChange
+): RepoHookSettings {
+  const scripts = {
+    ...settings.scripts,
+    ...(setupScript !== undefined && { setup: setupScript }),
+    ...(archiveScript !== undefined && { archive: archiveScript })
+  }
+  if (scripts.setup !== settings.scripts.setup) {
+    delete scripts.devcontainerCommands
+  }
+  return { ...settings, scripts }
+}
+
 export function useRepositoryHookSettingsDraft({
   repo,
   repoHostIdentity,
@@ -64,6 +79,7 @@ export function useRepositoryHookSettingsDraft({
   const unsavedChangeRef = useRef<HookSettingsChange>({})
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
+  const scriptSaveFailedRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
   const persistRef = useRef(onUpdateHookSettings)
   const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
@@ -101,6 +117,8 @@ export function useRepositoryHookSettingsDraft({
           return
         }
         if (saved === false) {
+          scriptSaveFailedRef.current =
+            unsaved.setupScript !== undefined || unsaved.archiveScript !== undefined
           setScriptSaveStatus({})
           onSaveFailedRef.current?.()
           return
@@ -116,13 +134,20 @@ export function useRepositoryHookSettingsDraft({
     (persist: UpdateHookSettings) => {
       const change = { ...unsavedChangeRef.current }
       localCommandsDraftDirtyRef.current = false
+      scriptSaveFailedRef.current = false
       reportSave(persist(hookSettingsDraftRef.current, change), change)
     },
     [reportSave]
   )
 
-  const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
-    unsavedChangeRef.current = {}
+  const syncHookSettingsDraft = useCallback((stored: RepoHookSettings) => {
+    // A failed save reads the stored settings back, which must not replace typed scripts.
+    // Changed in place: a running save crosses off what it saved in this same object.
+    const unsaved = unsavedChangeRef.current
+    delete unsaved.setupRunPolicy
+    delete unsaved.setupAgentStartupPolicy
+    delete unsaved.commandSourcePolicy
+    const next = withScripts(stored, unsaved)
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
@@ -139,7 +164,7 @@ export function useRepositoryHookSettingsDraft({
   const flushScriptDraft = useCallback(
     (persistHookSettings?: UpdateHookSettings) => {
       clearLocalCommandsAutosaveTimer()
-      if (!localCommandsDraftDirtyRef.current) {
+      if (!localCommandsDraftDirtyRef.current && !scriptSaveFailedRef.current) {
         return
       }
       persistDraft(persistHookSettings ?? persistRef.current)

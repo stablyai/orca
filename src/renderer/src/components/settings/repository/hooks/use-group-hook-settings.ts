@@ -97,12 +97,12 @@ export function useGroupHookSettings(
         if (fieldset.current) {
           try {
             const current = await checkRuntimeGroupHooks(hostId, group.id, { background: true })
-            confirmedInspection.current =
-              current.status !== 'error' && !current.unavailable
-                ? current
-                : { ...previous, status: 'error' }
+            // An unread host keeps the last settings, so the typed script can still be saved again.
+            if (current.status !== 'error' && !current.unavailable) {
+              confirmedInspection.current = current
+            }
           } catch {
-            confirmedInspection.current = { ...previous, status: 'error' }
+            // As above.
           }
         }
         if (pendingSave.current !== save) {

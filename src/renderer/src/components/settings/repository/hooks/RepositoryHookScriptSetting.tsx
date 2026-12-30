@@ -172,7 +172,12 @@ export function RepositoryHookScriptSetting({
               value={value}
               aria-label={field.label}
               onChange={(event) => onChange(event.target.value)}
-              onBlur={onCommit}
+              onBlur={(event) => {
+                // A running save disables the field, which blurs it; only the owner's own blur saves again.
+                if (!event.currentTarget.matches(':disabled')) {
+                  onCommit()
+                }
+              }}
               placeholder={field.placeholder}
               spellCheck={false}
               rows={getRepositoryHookScriptTextareaRows(value)}
