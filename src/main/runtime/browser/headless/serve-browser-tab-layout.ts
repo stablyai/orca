@@ -136,15 +136,30 @@ export function withoutServeBrowserPage(
   }
 }
 
-/** The partition without a closed tab's page records; null when it holds none. */
+/** The partition without a closed tab's page records (or a single closed page record); null when absent. */
 export function withoutServeBrowserPages(
   session: WorkspaceSessionState,
-  browserTabId: string
+  browserTabId: string,
+  pageId?: string
 ): WorkspaceSessionState | null {
-  if (!session.browserPagesByWorkspace?.[browserTabId]) {
+  const pagesByWorkspace = session.browserPagesByWorkspace
+  const existing = pagesByWorkspace?.[browserTabId]
+  if (!pagesByWorkspace || !existing) {
     return null
   }
-  const { [browserTabId]: _closed, ...pages } = session.browserPagesByWorkspace
+  if (pageId) {
+    const kept = existing.filter((entry) => entry.id !== pageId)
+    if (kept.length === existing.length) {
+      return null
+    }
+    if (kept.length > 0) {
+      return {
+        ...session,
+        browserPagesByWorkspace: { ...pagesByWorkspace, [browserTabId]: kept }
+      }
+    }
+  }
+  const { [browserTabId]: _closed, ...pages } = pagesByWorkspace
   return { ...session, browserPagesByWorkspace: pages }
 }
 

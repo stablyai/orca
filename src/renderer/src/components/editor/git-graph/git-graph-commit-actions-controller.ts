@@ -16,12 +16,14 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import type { GitGraphHistoryController } from './git-graph-history-controller'
 import type {
   GitHistoryItem,
   GitHistoryItemRef
 } from '../../../../../shared/git/history/git-history-types'
 import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   gitGraphActionOutcome,
   gitGraphActionMessage,
@@ -168,7 +170,7 @@ export class GitGraphCommitActionsController {
       result = {
         outcome: landed ? 'landed-with-warning' : 'refused',
         ...(landed ? { commitId: item.id } : {}),
-        message: error instanceof Error ? error.message : String(error)
+        message: error instanceof Error ? hostRpcErrorText(error) : errorMessage(error)
       }
     }
     // Only the follow-up view is fenced; the user always hears what the confirmed action did.

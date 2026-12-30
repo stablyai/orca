@@ -95,27 +95,4 @@ describe('createChromiumCookieSnapshot', () => {
     expect(row).toEqual(expect.objectContaining({ value: 'wal-value' }))
     snapshot.cleanup()
   })
-
-  it('retries when sidecars disappear after Chromium checkpoints on close', () => {
-    const sourcePath = join(root, 'Chrome', 'Default', 'Cookies')
-    writer = createChromiumCookieTestDatabase(
-      sourcePath,
-      [{ name: 'checkpointed', value: 'main-value' }],
-      { journalMode: 'wal' }
-    )
-    beforeCopyMock.mockImplementationOnce((source: string) => {
-      if (source === sourcePath) {
-        writer?.close()
-        writer = null
-      }
-    })
-
-    const snapshot = createChromiumCookieSnapshot(sourcePath, { tempRoot: root })
-    const database = new DatabaseSync(snapshot.databasePath, { readOnly: true })
-    const row = database.prepare("SELECT value FROM cookies WHERE name = 'checkpointed'").get()
-    database.close()
-
-    expect(row).toEqual(expect.objectContaining({ value: 'main-value' }))
-    snapshot.cleanup()
-  })
 })

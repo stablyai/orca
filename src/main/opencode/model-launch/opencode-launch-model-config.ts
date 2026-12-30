@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isRecord } from '#shared/validation/record'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const launchConfig = lazyZodSchema(() =>
   z
@@ -7,14 +8,31 @@ const launchConfig = lazyZodSchema(() =>
     .passthrough()
 )
 
+/** A model's own config can name its levels, so any name fit for `model#level` counts. */
+export function isOpenCodeLaunchEffort(value: unknown): value is string {
+  return typeof value === 'string' && /^[^\s#]{1,64}$/.test(value)
+}
+
 export function resolveOpenCodeLaunchModelConfig(options: {
   configContent: string | undefined
   primaryAgent?: string
   model: string
+  effort?: unknown
 }): string | null {
-  if (!options.model || (options.configContent?.length ?? 0) > 1_048_576) {
+  if (
+    !options.model ||
+    // Fresh OpenCode 2.x sessions strip the variant from a root-only model.
+    (options.effort !== undefined && options.effort !== 'default' && !options.primaryAgent) ||
+    (options.effort !== undefined &&
+      (!isOpenCodeLaunchEffort(options.effort) || options.model.includes('#'))) ||
+    (options.configContent?.length ?? 0) > 1_048_576
+  ) {
     return null
   }
+  const model =
+    options.effort === undefined || options.effort === 'default'
+      ? options.model
+      : `${options.model}#${options.effort}`
   try {
     const raw: unknown = options.configContent?.trim() ? JSON.parse(options.configContent) : {}
     const parsed = launchConfig.safeParse(raw)
@@ -22,15 +40,20 @@ export function resolveOpenCodeLaunchModelConfig(options: {
       return null
     }
     const config = parsed.data
-    const primaryAgent = options.primaryAgent
+    // OpenCode replaces a legacy `build` entry with the native one, dropping its permissions.
+    const definesLegacyBuild = [config.agent, config.mode].some(
+      (agents) => isRecord(agents) && Object.hasOwn(agents, 'build')
+    )
+    // An agent's own model beats the root one; `build` is OpenCode's default when the probe names none.
+    const primaryAgent = options.primaryAgent ?? (definesLegacyBuild ? undefined : 'build')
     return JSON.stringify({
       ...config,
-      model: options.model,
+      model,
       ...(primaryAgent
         ? {
             agents: {
               ...config.agents,
-              [primaryAgent]: { ...config.agents?.[primaryAgent], model: options.model }
+              [primaryAgent]: { ...config.agents?.[primaryAgent], model }
             }
           }
         : {})

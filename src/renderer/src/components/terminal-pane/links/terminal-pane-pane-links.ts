@@ -30,6 +30,7 @@ import {
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
+import { terminalUrlHovers } from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
 import { handleOscLink } from './terminal-osc-link-routing'
 import { resolveTerminalOscLinkText } from '../../../../../shared/terminal/links/recover-truncated-osc-link'
@@ -64,7 +65,6 @@ type PaneLinkContext = {
     | 'mouseHideDisposablesRef'
   >
   linkDeps: LinkHandlerDeps
-  fileOpenLinkHint: string
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   getHttpLinkSourceOwnerForPane: (paneId: number) => HttpLinkSourceOwner
   getHttpLinkActionDestinations: (
@@ -73,7 +73,6 @@ type PaneLinkContext = {
   ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
   onShowSessionRestoredBanner: (paneId: number) => void
   ptyStartup: Parameters<typeof seedStartupSessionRestoredBanner>[0]
 }
@@ -85,28 +84,25 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     settingsRef,
     refs,
     linkDeps,
-    fileOpenLinkHint,
     requestOpenLinksInAppPreference,
     getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations,
     getLinkActionContext,
     getPaneLinkCwd,
-    getUrlOpenLinkHint,
     onShowSessionRestoredBanner,
     ptyStartup
   } = context
   const linkPointerGesture = installTerminalLinkPointerGesture(pane.terminal)
   refs.linkPointerGesturesRef.current.set(pane.id, linkPointerGesture)
   const paneKey = linkDeps.sourceTabId && makePaneKey(linkDeps.sourceTabId, pane.leafId)
-  const readReplyLinks = createReplyFileLinkReader(
-    () => (paneKey ? useAppStore.getState().agentStatusByPaneKey.get(paneKey) : undefined),
-    () => pane.terminal.buffer.active
-  )
+  const readStatus = () =>
+    paneKey ? useAppStore.getState().agentStatusByPaneKey.get(paneKey) : undefined
+  const readReplyLinks = createReplyFileLinkReader(readStatus, () => pane.terminal.buffer.active)
   const replyLinks = pane.terminal.registerLinkProvider(
-    createReplyFileLinkProvider(pane, linkDeps, readReplyLinks, fileOpenLinkHint)
+    createReplyFileLinkProvider(pane, linkDeps, readReplyLinks)
   )
   const pathLinks = pane.terminal.registerLinkProvider(
-    createFilePathLinkProvider(pane.id, linkDeps, fileOpenLinkHint)
+    createFilePathLinkProvider(pane.id, linkDeps)
   )
   refs.linkProviderDisposablesRef.current.set(pane.id, {
     dispose: () => {
@@ -202,7 +198,6 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     )
   }
 
-  let oscTooltipHoverToken = 0
   pane.terminal.options.linkHandler = {
     allowNonHttpProtocols: true,
     activate: (event, text, range) => {
@@ -215,33 +210,31 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         sourceOwner: getHttpLinkSourceOwnerForPane(pane.id),
         requestOpenLinksInAppPreference,
         linkActionContext: getLinkActionContext(pane.id),
-        actionDestinations: getHttpLinkActionDestinations(pane.id, resolvedText)
+        actionDestinations: getHttpLinkActionDestinations(pane.id, resolvedText),
+        // Why alternate only: after Codex exits, shell output such as a nested ssh can name any host.
+        fileLinksNamePaneHost:
+          pane.terminal.buffer?.active.type === 'alternate' && readStatus()?.agentType === 'codex'
       })
       if (handled) {
         pane.terminal.clearSelection()
       }
     },
-    hover: (_event, text, range) => {
+    hover: (event, text, range) => {
       const resolvedText = resolveTerminalOscLinkText(text, pane.terminal.buffer?.active, range)
+      terminalUrlHovers.get(pane.terminal)?.hover(event, resolvedText, range)
       refreshLocalHostnameForLink(resolvedText)
-      oscTooltipHoverToken += 1
-      const hoverToken = oscTooltipHoverToken
-      const hint = getUrlOpenLinkHint(pane.id)
-      pane.linkTooltip.textContent = `${resolvedText} (${hint})`
-      pane.linkTooltip.style.display = ''
-      void formatTerminalUrlTooltip(
-        resolvedText,
-        hint,
-        getHttpLinkSourceOwnerForPane(pane.id)
-      ).then((nextText) => {
-        if (hoverToken === oscTooltipHoverToken && nextText) {
-          pane.linkTooltip.textContent = nextText
+      pane.linkTooltip.show(event, range, resolvedText)
+      void formatTerminalUrlTooltip(resolvedText, getHttpLinkSourceOwnerForPane(pane.id)).then(
+        (label) => {
+          if (label) {
+            pane.linkTooltip.setLabel(resolvedText, label)
+          }
         }
-      })
+      )
     },
     leave: () => {
-      oscTooltipHoverToken += 1
-      pane.linkTooltip.style.display = 'none'
+      terminalUrlHovers.get(pane.terminal)?.leave()
+      pane.linkTooltip.hide()
     }
   }
 }
@@ -249,8 +242,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
 function createReplyFileLinkProvider(
   pane: ManagedPane,
   deps: LinkHandlerDeps,
-  readReplyLinks: ReplyFileLinkReader,
-  openLinkHint: string
+  readReplyLinks: ReplyFileLinkReader
 ): ILinkProvider {
   return {
     provideLinks: (row, callback) => {
@@ -276,7 +268,7 @@ function createReplyFileLinkProvider(
               target,
               host.runtimeEnvironmentId,
               terminalHandle,
-              openLinkHint,
+              range,
               { isBufferValid }
             )
           }

@@ -14,6 +14,11 @@ export type PendingAcpFailureNotice = {
   lossTaken?: true
 }
 
+type PendingTurn = {
+  entries: PendingAcpFailureNotice[]
+  messages: Map<string, string | undefined>
+}
+
 function chunkMessageId(update: SessionUpdate | undefined): string | undefined {
   return (update?.sessionUpdate === 'agent_message_chunk' ||
     update?.sessionUpdate === 'agent_thought_chunk') &&
@@ -38,7 +43,7 @@ function isModelOutputUpdate(update: SessionUpdate | undefined): boolean {
 
 /** Buffers reply-chunk failure notices until turn end so follow-up model output flushes them as text. */
 export class AcpProvisionalFailureNotices {
-  private readonly pending = new Map<string, PendingAcpFailureNotice[]>()
+  private readonly pending = new Map<string, PendingTurn>()
   private readonly openLines = new Set<string>()
   private readonly seenMessageIds = new Map<string, Set<string>>()
 
@@ -46,12 +51,7 @@ export class AcpProvisionalFailureNotices {
 
   private continuesPendingMessage(turn: string, update: SessionUpdate | undefined): boolean {
     const messageId = chunkMessageId(update)
-    return (
-      messageId !== undefined &&
-      this.pending
-        .get(turn)
-        ?.some((entry) => chunkMessageId(entry.standard.update) === messageId) === true
-    )
+    return messageId !== undefined && this.pending.get(turn)?.messages.has(messageId) === true
   }
 
   private hold(
@@ -67,7 +67,7 @@ export class AcpProvisionalFailureNotices {
     if (
       messageId !== undefined &&
       (this.seenMessageIds.get(turn)?.has(messageId) === true ||
-        queued?.some((entry) => chunkMessageId(entry.standard.update) === messageId) === true)
+        queued?.messages.has(messageId) === true)
     ) {
       return false
     }
@@ -86,14 +86,29 @@ export class AcpProvisionalFailureNotices {
     ) {
       return false
     }
-    const entries = queued ?? []
-    entries.push({ turn, at, standard, extension, join })
-    this.pending.set(turn, entries)
+    const pending: PendingTurn = queued ?? {
+      entries: [],
+      messages: new Map<string, string | undefined>()
+    }
+    if (messageId !== undefined) {
+      pending.messages.set(messageId, text)
+    }
+    pending.entries.push({ turn, at, standard, extension, join })
+    this.pending.set(turn, pending)
     return true
   }
 
+  repeats(turn: string, update: SessionUpdate | undefined): boolean {
+    return (
+      update?.sessionUpdate === 'agent_message_chunk' &&
+      !!update.messageId &&
+      update.content.type === 'text' &&
+      this.pending.get(turn)?.messages.get(update.messageId) === update.content.text
+    )
+  }
+
   take(turn: string): PendingAcpFailureNotice[] {
-    const entries = this.pending.get(turn)
+    const entries = this.pending.get(turn)?.entries
     if (!entries) {
       return []
     }
@@ -102,7 +117,7 @@ export class AcpProvisionalFailureNotices {
   }
 
   hasTakenLoss(turn: string): boolean {
-    return this.pending.get(turn)?.some((entry) => entry.lossTaken === true) === true
+    return this.pending.get(turn)?.entries.some((entry) => entry.lossTaken === true) === true
   }
 
   resolve(
@@ -116,7 +131,7 @@ export class AcpProvisionalFailureNotices {
     },
     emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[],
     commit: (turn: string) => ProviderTimelineEvent[]
-  ): { handled: boolean; events: ProviderTimelineEvent[] } {
+  ): { handled: boolean; held?: true; events: ProviderTimelineEvent[] } {
     const { turn, at, standard, update, extension, join } = input
     if (
       turn !== undefined &&
@@ -126,7 +141,7 @@ export class AcpProvisionalFailureNotices {
       standard
     ) {
       if (this.hold(turn, at, standard, extension, join)) {
-        return { handled: true, events: [] }
+        return { handled: true, held: true, events: [] }
       }
       return {
         handled: true,
@@ -181,7 +196,7 @@ export class AcpProvisionalFailureNotices {
   }
 
   takeSessionLoss(turn: string | undefined): Error | undefined {
-    const entries = turn !== undefined ? this.pending.get(turn) : undefined
+    const entries = turn !== undefined ? this.pending.get(turn)?.entries : undefined
     if (!entries) {
       return undefined
     }

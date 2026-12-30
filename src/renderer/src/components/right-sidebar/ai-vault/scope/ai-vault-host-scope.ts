@@ -18,7 +18,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { AiVaultSessionResumeTargetState } from '../session-actions/ai-vault-session-resume'
+import type { AiVaultSessionResumeTargetState } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { translate } from '@/i18n/i18n'

@@ -4,6 +4,7 @@ import {
   worktreeIdsEqual
 } from '../../../src/shared/worktree/id'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { noteUserOpen, takeUserOpen, useUserOpenRead, userOpenKey } from '../query/user-open-intent'
 import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
 import { useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
@@ -55,6 +56,11 @@ type Member = { kind: string; repoId?: string; checkoutPath: string }
 // The cache entry's key is shared by the fetch and event router, even across observers.
 const reviewMembers = new WeakMap<QueryKey, Member[]>()
 
+const taskStatusRefreshKey = (worktreeId: string) => userOpenKey('task-folder-status', worktreeId)
+// Per opened file: a tap that joins that file's in-flight read leaves no open behind for a later one.
+const taskDiffOpenKey = (worktreeId: string, root = '', path = '') =>
+  userOpenKey('task-folder-diff', worktreeId, JSON.stringify([root, path]))
+
 const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   family: 'git.taskFolderStatus',
   staleTime: 3000,
@@ -85,6 +91,8 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   gcTime: 0,
   fetch: async (client, target, _input, _previous, { queryKey }) => {
     const worktree = `id:${target.worktree}`
+    // Only the user's Refresh or Retry may start a member's stopped WSL distro.
+    const wake = takeUserOpen(taskStatusRefreshKey(target.worktree ?? ''))
     const info = await client.sendRequest('worktree.show', { worktree })
     if (!info.ok) {
       throw new Error(info.error.message)
@@ -115,7 +123,10 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
     if (queryKey) {
       reviewMembers.set(queryKey, row.taskFolderMembers ?? [])
     }
-    const reply = await client.sendRequest('git.taskFolderStatus', { worktree })
+    const reply = await client.sendRequest('git.taskFolderStatus', {
+      worktree,
+      ...(wake ? { wakeWslDistro: true } : {})
+    })
     if (!reply.ok) {
       throw new Error(reply.error.message)
     }
@@ -166,12 +177,16 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const change = selected?.changes.find((c) => c.path === open?.path)
   const queryClient = useQueryClient()
   const diffKey = [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt]
+  const diffOpenKey = taskDiffOpenKey(worktreeId, open?.root, open?.path)
+  const diffEnabled = !!client && state === 'connected' && !!change
   const diff = useQuery({
     queryKey: diffKey,
-    enabled: !!client && state === 'connected' && !!change,
+    enabled: diffEnabled,
     retry: false,
     gcTime: 0,
     queryFn: async () => {
+      // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro.
+      const wake = takeUserOpen(diffOpenKey)
       if (!client || !selected || !change) {
         return ''
       }
@@ -180,7 +195,8 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
         memberRootPath: selected.rootPath,
         filePath: change.path,
         ...(change.oldPath ? { oldPath: change.oldPath } : {}),
-        untracked: change.untracked
+        untracked: change.untracked,
+        ...(wake ? { wakeWslDistro: true } : {})
       })
       if (!reply.ok) {
         throw new Error(reply.error.message)
@@ -188,6 +204,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       return z.object({ diff: z.string() }).parse(reply.result).diff
     }
   })
+  useUserOpenRead(diffOpenKey, diffEnabled)
   if (
     query.data === null ||
     (query.data?.anchor &&
@@ -214,6 +231,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   }
   const rows = query.isError ? undefined : query.data?.repositories
   const refresh = () => {
+    noteUserOpen(taskStatusRefreshKey(worktreeId))
     void query.refetch().then(({ data }) => {
       if (
         diff.isError &&
@@ -222,7 +240,10 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
           (repo) => repo.rootPath === selected.rootPath && repo.statusToken === selected.statusToken
         )
       ) {
+        noteUserOpen(diffOpenKey)
         void queryClient.refetchQueries({ queryKey: diffKey, exact: true, type: 'active' })
+        // A refetch that joined a read already out never ran the queryFn; end the open so a later read stays passive.
+        takeUserOpen(diffOpenKey)
       }
     })
   }
@@ -249,7 +270,12 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
           valueColor={
             c.unmerged ? colors.statusRed : c.staged ? colors.statusGreen : colors.statusAmberText
           }
-          onPress={() => setOpen(active ? null : { root: r.rootPath, path: c.path })}
+          onPress={() => {
+            if (!active) {
+              noteUserOpen(taskDiffOpenKey(worktreeId, r.rootPath, c.path))
+            }
+            setOpen(active ? null : { root: r.rootPath, path: c.path })
+          }}
           expanded={active}
         />
         {active && (

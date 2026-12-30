@@ -64,7 +64,7 @@ export function PluginDeclarativeMarkdown({ content }: { content: string }): Rea
           variant="document"
           extension={PLUGIN_MARKDOWN}
           renderMermaid={false}
-          unknownHtmlAsText
+          htmlAsText="unknown"
         />
       </div>
     </MarkdownGestureContext.Provider>

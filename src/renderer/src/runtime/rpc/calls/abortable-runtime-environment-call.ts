@@ -24,7 +24,8 @@ export async function callAbortableRuntimeEnvironment(
   expectedEnvironmentRuntimeId?: string,
   background?: boolean,
   wake?: boolean,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  personAsked?: boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -72,7 +73,8 @@ export async function callAbortableRuntimeEnvironment(
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId,
           ...(background ? { background: true } : {}),
-          ...(wake ? { wake: true } : {})
+          ...(wake ? { wake: true } : {}),
+          ...(personAsked ? { personAsked: true } : {})
         },
         {
           onResponse: (response) => finish(() => resolve(response)),

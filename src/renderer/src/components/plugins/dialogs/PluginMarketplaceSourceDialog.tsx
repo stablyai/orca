@@ -1,3 +1,4 @@
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
@@ -93,13 +94,14 @@ export function PluginMarketplaceSourceDialog({
       await onChanged()
     } catch (cause) {
       setError(
-        sourceError(
-          cause,
-          t(
-            'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
-            "Couldn't refresh this catalog. Try again."
+        pluginCatalogGitCopy(cause, t) ??
+          sourceError(
+            cause,
+            t(
+              'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
+              "Couldn't refresh this catalog. Try again."
+            )
           )
-        )
       )
     } finally {
       setBusyAction(null)
@@ -132,6 +134,7 @@ export function PluginMarketplaceSourceDialog({
       <DialogContent
         surface="security"
         scrollable
+        busy={busyAction !== null}
         className="sm:max-w-xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -268,10 +271,11 @@ export function PluginMarketplaceSourceDialog({
                       ) : null}
                       {source.stale ? (
                         <p className="mt-1 text-xs text-destructive">
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.stale',
-                            'Couldn’t refresh. May be out of date.'
-                          )}
+                          {pluginCatalogGitCopy(source.error, t) ??
+                            t(
+                              'auto.components.settings.PluginMarketplaceSourceDialog.stale',
+                              'Couldn’t refresh. May be out of date.'
+                            )}
                         </p>
                       ) : null}
                     </div>

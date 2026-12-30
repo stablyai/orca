@@ -1,12 +1,12 @@
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
-import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
+import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
@@ -198,12 +198,17 @@ export default function EditorFileTab({
     }
   }, [menuOpen])
 
+  const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
     disabled: isRenaming
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
 
   const tabRoot = (
@@ -211,6 +216,7 @@ export default function EditorFileTab({
       ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
+      data-closes-on-middle-click={middleClickCloses}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...dragListeners}
@@ -238,10 +244,9 @@ export default function EditorFileTab({
         if (e.button === 1) {
           e.preventDefault()
           e.stopPropagation()
-          if (isPinned) {
-            return
+          if (middleClickCloses) {
+            onClose()
           }
-          onClose()
         }
       }}
     >

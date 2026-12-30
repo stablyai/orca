@@ -1,11 +1,11 @@
-import { compactRecipeOptions } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
+import { compactRecipeOptions } from '#shared/source-control/ai/generation/commit-message-generation-options'
 import {
   generationOptionTokens,
   type GenerationArgument
-} from '../../../shared/source-control/ai/generation/generation-argument'
-import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
-import { escapeRegex } from '../../../shared/text/regex-escaping'
+} from '#shared/source-control/ai/generation/generation-argument'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import type { AgentGenerationFailureOutput } from './agent-failure-output'
 
 const PROMPT_VALUE_OPTIONS = ['--prompt', '-p']
@@ -38,8 +38,9 @@ export function copilotUnavailableModelRetryPlan<T extends GenerationArgument>(
     return null
   }
   // Match Copilot's own error line for the model we passed, not the text quoted elsewhere.
+  // 1.0.121 prefixes it with "Error:" or "Execution failed:"; 1.0.105 and older add "from --model flag".
   const rejection = new RegExp(
-    `^Error: Model "${escapeRegex(model)}" from --model flag is not available\\.?\\r?$`,
+    `^(?:Error|Execution failed): Model "${escapeRegex(model)}"(?: from --model flag)? is not available\\.?\\r?$`,
     'm'
   )
   if (!rejection.test(failure.stderr)) {

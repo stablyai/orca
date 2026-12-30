@@ -3,10 +3,7 @@ import type {
   AgentSenderPublication,
   AgentSenderRevision
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
 
 function everyElement<T>(
   value: unknown,
@@ -25,7 +22,7 @@ function everyElement<T>(
 
 function isAgentSenderAssociation(value: unknown): value is AgentSenderAssociation {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.identity === 'string' &&
     typeof value.paneKey === 'string' &&
     typeof value.worktreeId === 'string' &&
@@ -38,7 +35,7 @@ function isAgentSenderPrincipal(
   value: unknown
 ): value is AgentSenderPublication['principals'][number] {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.peerFingerprint === 'string' &&
     typeof value.homePeerFingerprint === 'string'
   )
@@ -48,7 +45,7 @@ function isAgentSenderAttachment(
   value: unknown
 ): value is AgentSenderPublication['attachments'][number] {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.homePeerFingerprint === 'string' &&
     isAgentSenderAssociation(value)
   )
@@ -60,7 +57,7 @@ export function isSafeSenderScope(value: unknown): value is string {
 
 export function isAgentSenderRevision(value: unknown): value is AgentSenderRevision {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.epoch === 'string' &&
     typeof value.revision === 'number' &&
     Number.isFinite(value.revision)
@@ -68,7 +65,7 @@ export function isAgentSenderRevision(value: unknown): value is AgentSenderRevis
 }
 
 export function isAgentSenderPublication(value: unknown): value is AgentSenderPublication {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return false
   }
   return (

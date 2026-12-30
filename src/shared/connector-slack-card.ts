@@ -1,5 +1,5 @@
 // Mirror of cloud/packages/connector-contract/src/slack-card.ts for the machine side
-// (the CLI project keeps rootDir at src/). Parity is enforced in connector-slack-card-parity.test.ts.
+// (the CLI project keeps rootDir at src/). connector-slack-card-mirror.test.ts compares the two: change both.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {
@@ -285,17 +285,16 @@ function readBlockType(input: unknown, blockIndex: unknown): unknown {
 
 function formatZodIssue(issue: z.core.$ZodIssue, input: unknown): string {
   const pathText = formatIssuePath(issue.path)
-  if (issue.code === 'invalid_union' && issue.path.length >= 2 && issue.path[0] === 'blocks') {
-    if (issue.path.at(-1) === 'type') {
-      const rawType = readBlockType(input, issue.path[1])
-      if (rawType === 'button') {
-        return `${pathText}: 'button' isn't a card block; use links`
-      }
-      if (typeof rawType === 'string') {
-        return `${pathText}: '${rawType}' isn't a card block; allowed: ${BLOCK_TYPE_LIST}`
-      }
-      return `${pathText}: must be one of ${BLOCK_TYPE_LIST}`
+  const isBlockType = issue.path[0] === 'blocks' && issue.path.at(-1) === 'type'
+  if (issue.code === 'invalid_union' && isBlockType) {
+    const rawType = readBlockType(input, issue.path[1])
+    if (rawType === 'button') {
+      return `${pathText}: 'button' isn't a card block; use links`
     }
+    if (typeof rawType === 'string') {
+      return `${pathText}: '${rawType}' isn't a card block; allowed: ${BLOCK_TYPE_LIST}`
+    }
+    return `${pathText}: must be one of ${BLOCK_TYPE_LIST}`
   }
   if (issue.code === 'unrecognized_keys' && issue.keys.length > 0) {
     return `${pathText}: unknown ${issue.keys.length === 1 ? 'field' : 'fields'} ${issue.keys.map((key) => `'${key}'`).join(', ')}`

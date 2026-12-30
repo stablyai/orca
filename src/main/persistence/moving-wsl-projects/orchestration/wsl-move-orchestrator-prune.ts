@@ -1,5 +1,5 @@
 /** Which records the orchestrator may drop: distros with neither a WSL host nor bridge projects. */
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { recordsUserChoice } from './wsl-move-orchestrator-external-transitions'
 import type { WslMoveInUseCheck } from './wsl-move-orchestrator-ports'
 

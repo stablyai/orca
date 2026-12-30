@@ -14,7 +14,7 @@ import {
 } from './helpers/terminal'
 import { bootstrapFirstLaunch, seededRepoPathOrSkip } from './helpers/terminal-restart-persistence'
 import { createTerminalTabFromMenu, SORTABLE_TAB } from './helpers/terminal-tab-menu'
-import { ensureTerminalVisible, waitForSessionReady } from './helpers/store'
+import { ensureTerminalVisible, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
 import {
   addFolderWorkspace,
   closeActivePaneFromKeyboard,

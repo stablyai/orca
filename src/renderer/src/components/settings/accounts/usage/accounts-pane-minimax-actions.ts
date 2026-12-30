@@ -15,6 +15,8 @@ import type { UsageCredentialAccess } from './usage-credential-host'
 
 type MiniMaxCredentialActionContext = {
   owner: RuntimeClientTarget
+  cookieSaved: { confirm: (message: string) => void; clear: () => void }
+  apiKeySaved: { confirm: (message: string) => void; clear: () => void }
   miniMaxApiKeyDraft: string
   setMiniMaxApiKeyDraft: Dispatch<SetStateAction<string>>
   miniMaxCookieDraft: string
@@ -51,6 +53,11 @@ export function createMiniMaxCredentialActions(
       }
     }
   ): Promise<void> => {
+    const feedback =
+      action === 'saveCookie' || action === 'clearCookie'
+        ? context.cookieSaved
+        : context.apiKeySaved
+    feedback.clear()
     setMiniMaxCredentialBusy(true)
     try {
       const status = await callMiniMaxCredentials(owner, action, options.value)
@@ -61,7 +68,7 @@ export function createMiniMaxCredentialActions(
       options.clearDraft()
       recordFeatureInteraction('usage-tracking')
       if (options.saved) {
-        toast.success(options.saved.ok)
+        feedback.confirm(options.saved.ok)
       }
     } catch (error) {
       if (error instanceof UsageCredentialsHostOutdatedError) {

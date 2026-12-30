@@ -22,7 +22,10 @@ async function optionalCurrentWorktreeSelector(
   try {
     return await resolveCurrentWorktreeSelector(cwd, client, purpose)
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+    if (
+      error instanceof RuntimeClientError &&
+      /^(selector_ambiguous|runtime_(unavailable|timeout|access_denied))$/.test(error.code)
+    ) {
       throw error
     }
     return undefined

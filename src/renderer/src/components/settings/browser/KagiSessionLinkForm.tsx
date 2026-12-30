@@ -1,6 +1,7 @@
 import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { Check } from 'lucide-react'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
@@ -29,6 +30,7 @@ export function resolveKagiSessionLinkDraftState(
 
 export function KagiSessionLinkForm(): React.JSX.Element {
   const t = useTranslate()
+  const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
   const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
   const setBrowserKagiSessionLink = appStoreActions.setBrowserKagiSessionLink
   const persistedDraft = browserKagiSessionLink ?? ''
@@ -45,19 +47,23 @@ export function KagiSessionLinkForm(): React.JSX.Element {
   const [problem, setProblem] = useState<string | null>(null)
   const error = useFieldError(problem)
   const setDraft = (value: string): void => {
+    clear()
     setProblem(null)
     setDraftState((current) => ({ ...current, value }))
   }
 
+  const clearLink = (): void => {
+    setProblem(null)
+    setBrowserKagiSessionLink(null)
+    setDraftState(createKagiSessionLinkDraftState(''))
+    announce(
+      t('auto.components.settings.KagiSessionLinkForm.9f741627a7', 'Kagi session link cleared.')
+    )
+  }
   const save = (): void => {
     const trimmed = draft.trim()
     if (!trimmed) {
-      setProblem(null)
-      setBrowserKagiSessionLink(null)
-      setDraftState(createKagiSessionLinkDraftState(''))
-      toast.success(
-        t('auto.components.settings.KagiSessionLinkForm.9f741627a7', 'Kagi session link cleared.')
-      )
+      clearLink()
       return
     }
     const normalized = normalizeKagiSessionLink(trimmed)
@@ -72,7 +78,7 @@ export function KagiSessionLinkForm(): React.JSX.Element {
     }
     setBrowserKagiSessionLink(normalized)
     setDraftState(createKagiSessionLinkDraftState(normalized))
-    toast.success(
+    announce(
       t('auto.components.settings.KagiSessionLinkForm.3e5b7c6c25', 'Kagi session link saved.')
     )
   }
@@ -113,30 +119,21 @@ export function KagiSessionLinkForm(): React.JSX.Element {
         />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" size="sm" variant="outline">
-            {t('auto.components.settings.KagiSessionLinkForm.d5c8b94c5b', 'Save')}
+            {message ? <Check className="size-3.5 text-status-success" /> : null}
+            {message
+              ? draft
+                ? t('agentCliUpdate.saved', 'Saved')
+                : t('auto.components.settings.GhosttyImportModal.cleared', 'Cleared')
+              : t('auto.components.settings.KagiSessionLinkForm.d5c8b94c5b', 'Save')}
           </Button>
           {browserKagiSessionLink ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setProblem(null)
-                setBrowserKagiSessionLink(null)
-                setDraftState(createKagiSessionLinkDraftState(''))
-                toast.success(
-                  t(
-                    'auto.components.settings.KagiSessionLinkForm.9f741627a7',
-                    'Kagi session link cleared.'
-                  )
-                )
-              }}
-            >
+            <Button type="button" size="sm" variant="ghost" onClick={clearLink}>
               {t('auto.components.settings.KagiSessionLinkForm.92f0b4e472', 'Clear')}
             </Button>
           ) : null}
         </div>
       </div>
+      {statusRegion}
       {error.hint}
     </form>
   )

@@ -1,4 +1,4 @@
-// Read frame view/facts directly from scoped store records instead of serializing the session (E2a); reuse save trimming for editor, group, browser and scrollback state.
+// Read frame view/facts directly from scoped store records instead of serializing the session; reuse save trimming for editor, group, browser and scrollback state.
 
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {

@@ -25,8 +25,8 @@ export type TabChangeAnswers = {
 }
 
 /**
- * A tab's own change (title, color, view, launch agent) in a layout-owner build: main changes its
- * copy and its frame draws the change. `local` runs when a paired server holds the tab instead.
+ * A tab's own change (title, color, view, launch agent): main changes its copy and its frame draws
+ * the change. `local` runs when a paired server holds the tab instead.
  * False when main is not asked (no such tab-bar tab, or a paired server owns the workspace): the
  * caller runs `local`.
  */
@@ -66,9 +66,10 @@ export function sendRenamableTabChangeToLayoutOwner(
   tabId: string,
   change: TabChange,
   local: () => void,
-  answers?: TabChangeAnswers
+  answers?: TabChangeAnswers,
+  resolveTab: typeof findRenamableUnifiedTab = findRenamableUnifiedTab
 ): boolean {
-  const tab = findRenamableUnifiedTab(state.unifiedTabsByWorktree, tabId)
+  const tab = resolveTab(state.unifiedTabsByWorktree, tabId)
   if (sendTabChangeToLayoutOwner(state, tab, change, local, answers)) {
     return true
   }

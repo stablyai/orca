@@ -62,7 +62,8 @@ export class RpcClientRequestTracker {
       params,
       resolvePostConnectRequestTimeout(budget, REQUEST_TIMEOUT_MS),
       requestOptions?.envelope,
-      requestOptions?.signal
+      requestOptions?.signal,
+      requestOptions?.onFrameRefused
     )
   }
 
@@ -79,7 +80,8 @@ export class RpcClientRequestTracker {
     params: unknown,
     timeoutMs: number,
     envelope?: RpcEnvelopeFields,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onFrameRefused?: () => void
   ): Promise<RpcResponse> {
     const id = this.options.nextId()
     let timeout: ReturnType<typeof setTimeout>
@@ -106,6 +108,7 @@ export class RpcClientRequestTracker {
       if (!this.options.sendFrame({ id, method, params, envelope })) {
         this.pending.delete(id)
         clearTimeout(timeout)
+        onFrameRefused?.()
         reject(new Error('Connection interrupted'))
       }
     })

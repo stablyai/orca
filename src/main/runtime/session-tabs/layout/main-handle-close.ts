@@ -1,24 +1,32 @@
 // Main-owned handle close commits pane/tab retirement before stopping ended terminals; no window or phone row is required.
 
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { provenAbsent } from '../../terminal/surface/main-pane-verdict'
+import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
-import { closeInMainLayout } from './main-layout-close-command'
+import { closeInMainLayout, type MainLayoutCloseHost } from './main-layout-close-command'
 
 type HandleTarget = { worktreeId: string; ptyId: string | null; tabId?: string; leafId?: string }
 
 export type MainHandleCloseHost = {
-  runtime: object
+  surfaces: MainSurfaces['started']
   /** The handle's live terminal, when it names one. */
   livePty: () => { ptyId: string; worktreeId: string } | null
   /** The handle's pane in the runtime graph; throws as a stale handle does. */
   liveLeaf: () => { worktreeId: string; tabId: string; leafId: string; ptyId: string | null }
-  applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
+  applyLayoutCommand: MainLayoutCloseHost['applyLayoutCommand']
   /** The tab's dormant SSH relay session, which a tab close also ends. */
   remoteSessionIdOf: (worktreeId: string, tabId: string) => string | undefined
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  /** Whether its host certified the terminal exited; lost contact is not that. */
+  exited: (ptyId: string) => boolean
+  connectedPtys: () => { ptyId: string; spawnPaneKey?: string | null }[]
+  /** This machine's live terminals, asked afresh; null when it did not answer. */
+  readInventory: () => Promise<ReadonlySet<string> | null>
+  controllerHasPty: (ptyId: string) => boolean
+  stop: MainLayoutCloseHost['stop']
+  whileClosing: MainLayoutCloseHost['whileClosing']
   describe: (
     handle: string,
     tabId: string,
@@ -27,13 +35,37 @@ export type MainHandleCloseHost = {
   ) => RuntimeTerminalClose
 }
 
+/** Reads starts in flight and connected terminals, bound by main's layout or yet to be. */
+function activePanesOf(
+  host: MainHandleCloseHost,
+  surfaces: MainSurfacePublisher,
+  tabId: string
+): Map<string, 'starting' | 'connected'> {
+  const active = new Map<string, 'starting' | 'connected'>()
+  const connected = host.connectedPtys().filter(({ ptyId }) => !host.exited(ptyId))
+  for (const { leafId, ptyId } of surfaces.panesOfTab(tabId)) {
+    if (connected.some((pty) => pty.ptyId === ptyId)) {
+      active.set(leafId, 'connected')
+    } else if (surfaces.paneOf(tabId, leafId)?.starting) {
+      active.set(leafId, 'starting')
+    }
+  }
+  for (const { ptyId, spawnPaneKey } of connected) {
+    const pane = parsePaneKey(spawnPaneKey ?? '')
+    if (pane?.tabId === tabId && surfaces.findPaneForPty(ptyId) === null) {
+      active.set(pane.leafId, 'connected')
+    }
+  }
+  return active
+}
+
 /** Close the handle's pane or whole/last-pane tab in main layout; null falls back for unowned workspaces or paneless pane closes. */
 export async function closeMainOwnedPaneByHandle(
   host: MainHandleCloseHost,
   handle: string,
   wholeTab: boolean
 ): Promise<RuntimeTerminalClose | null> {
-  const surfaces = startedMainTerminalSurfaces(host.runtime)
+  const { surfaces } = host
   if (!surfaces) {
     return null
   }
@@ -55,7 +87,23 @@ export async function closeMainOwnedPaneByHandle(
           panesOfTab: (tabId) => surfaces.panesOfTab(tabId),
           applyLayoutCommand: host.applyLayoutCommand,
           remoteSessionIdOf: (tabId) => host.remoteSessionIdOf(target.worktreeId, tabId),
-          stop: host.stop
+          liveness: {
+            exited: host.exited,
+            activePanes: (tabId) => activePanesOf(host, surfaces, tabId),
+            readAbsent: async (ptyIds) => {
+              const inventoryLivePtyIds = await host.readInventory()
+              return new Set(
+                ptyIds.filter((ptyId) =>
+                  provenAbsent(ptyId, {
+                    inventoryLivePtyIds,
+                    controllerHasPty: host.controllerHasPty
+                  })
+                )
+              )
+            }
+          },
+          stop: host.stop,
+          whileClosing: host.whileClosing
         },
         {
           worktreeId: target.worktreeId,

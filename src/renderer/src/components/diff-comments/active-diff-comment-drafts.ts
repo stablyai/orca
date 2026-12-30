@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export const EDITOR_PARK_SCOPE_ATTR = 'data-editor-park-scope'
 
 const activeDraftsByScope = new Map<string, Set<object>>()
 const scopeByToken = new WeakMap<object, string>()
-const listeners = new Set<() => void>()
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
+const listeners = createListenerSet()
 const alwaysFalse = (): boolean => false
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 export function getEditorParkScopeId(element: Element | null | undefined): string | null {
   if (!element) {
@@ -53,7 +47,7 @@ export function setActiveDiffCommentDraft(
     scopeSet.add(token)
     scopeByToken.set(token, scopeId)
     if (wasEmpty || (previousScope && previousScope !== scopeId)) {
-      notify()
+      listeners.notify()
     }
     return
   }
@@ -65,17 +59,12 @@ export function setActiveDiffCommentDraft(
   const scopeSet = activeDraftsByScope.get(trackedScope)
   if (scopeSet?.delete(token) && scopeSet.size === 0) {
     activeDraftsByScope.delete(trackedScope)
-    notify()
+    listeners.notify()
   }
 }
 
 export function hasActiveDiffCommentDraft(scopeId: string): boolean {
   return (activeDraftsByScope.get(scopeId)?.size ?? 0) > 0
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 /** True while any inline comment or annotation draft is active in this editor view; pass null to pause subscription. */
@@ -85,7 +74,7 @@ export function useHasActiveDiffCommentDraft(scopeId: string | null): boolean {
     [scopeId]
   )
   return useSyncExternalStore(
-    scopeId ? subscribe : subscribeToNothing,
+    scopeId ? listeners.subscribe : subscribeToNothing,
     scopeId ? getSnapshot : alwaysFalse,
     alwaysFalse
   )

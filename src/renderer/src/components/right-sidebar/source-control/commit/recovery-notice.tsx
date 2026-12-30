@@ -14,43 +14,25 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import type {
-  SourceControlActionRecipe,
-  SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { SourceControlLaunchActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { FailureFix, RecoveryAgent } from './commit-area-types'
 import { SourceControlFixSplitButton } from '../panel/source-control-fix-split-button'
 
 export type SourceControlRecoveryKind = 'commit' | 'push'
 
 type ErrorMessage = {
   id: string
-  title: string
   detailsTitle: string
   summary: string
   detailText: string
   hasDetails: boolean
-  kindLabel: string | null
 }
 
 type SourceControlRecoveryNoticeProps = ErrorMessage & {
   recoveryKind: SourceControlRecoveryKind
-  prompt: string | null
-  worktreeId: string | null
-  groupId: string | null
-  connectionId?: string | null
-  repoId?: string | null
-  launchPlatform?: NodeJS.Platform
-  sourceControlAiActionsVisible: boolean
-  isLaunching: boolean
-  recipe?: SourceControlActionRecipe
-  onSaveLaunchActionDefault?: (
-    target: SourceControlAiWriteTarget,
-    actionId: SourceControlLaunchActionId,
-    recipe: SourceControlActionRecipe
-  ) => void | Promise<void>
-  onOpenSourceControlAiSettings?: () => void
-  onFixWithAI: (promptOverride?: string) => Promise<boolean> | boolean
+  fix: FailureFix
+  agent: RecoveryAgent
+  openAiSettings: () => void
 }
 
 type RecoveryDialogState = {
@@ -171,26 +153,15 @@ function useRecoveryCopy(recoveryKind: SourceControlRecoveryKind): {
 export function SourceControlRecoveryNotice({
   id,
   recoveryKind,
-  title,
   detailsTitle,
   summary,
   detailText,
   hasDetails,
-  kindLabel,
-  prompt,
-  worktreeId,
-  groupId,
-  connectionId,
-  repoId,
-  launchPlatform,
-  sourceControlAiActionsVisible,
-  isLaunching,
-  recipe,
-  onSaveLaunchActionDefault,
-  onOpenSourceControlAiSettings,
-  onFixWithAI
+  fix,
+  agent,
+  openAiSettings
 }: SourceControlRecoveryNoticeProps): React.JSX.Element {
-  const worktreeKey = getRecoveryDialogKey(recoveryKind, worktreeId)
+  const worktreeKey = getRecoveryDialogKey(recoveryKind, agent.worktreeId)
   const [dialogState, setDialogState] = useState<RecoveryDialogState>({
     worktreeKey,
     open: false
@@ -208,15 +179,17 @@ export function SourceControlRecoveryNotice({
   )
   const copy = useRecoveryCopy(recoveryKind)
   const actionId = getRecoveryActionId(recoveryKind)
+  const recipe = agent.getRecipe(actionId)
+  const { launch } = fix
   const handleFixWithAI = useCallback(
     async (promptOverride?: string): Promise<boolean> => {
-      const launched = await onFixWithAI(promptOverride)
+      const launched = await launch(promptOverride)
       if (launched) {
         setDialogOpen(false)
       }
       return launched
     },
-    [onFixWithAI, setDialogOpen]
+    [launch, setDialogOpen]
   )
   const handlePromptDelivered = useCallback(() => {
     setDialogOpen(false)
@@ -232,18 +205,18 @@ export function SourceControlRecoveryNotice({
     primaryAriaLabel: copy.fixAriaLabel,
     chevronTitle: copy.chooseAgentTitle,
     chevronAriaLabel: copy.chooseAgentAriaLabel,
-    worktreeId,
-    groupId,
-    connectionId,
-    repoId,
-    launchPlatform,
-    prompt,
-    isLaunching,
+    worktreeId: agent.worktreeId,
+    groupId: agent.groupId,
+    connectionId: agent.connectionId,
+    repoId: agent.repoId,
+    launchPlatform: agent.launchPlatform,
+    prompt: fix.prompt,
+    isLaunching: fix.isLaunching,
     savedAgentId: readSourceControlLaunchRecipeAgentId(recipe),
-    savedCommandInputTemplate: recipe?.commandInputTemplate ?? null,
-    savedAgentArgs: recipe?.agentArgs ?? null,
-    onSaveAgentDefault: onSaveLaunchActionDefault,
-    onOpenSettings: onOpenSourceControlAiSettings,
+    savedCommandInputTemplate: recipe.commandInputTemplate ?? null,
+    savedAgentArgs: recipe.agentArgs ?? null,
+    onSaveAgentDefault: agent.saveDefault,
+    onOpenSettings: openAiSettings,
     onFixWithDefaultAgent: handleFixWithAI,
     onPromptDelivered: handlePromptDelivered
   }
@@ -252,27 +225,25 @@ export function SourceControlRecoveryNotice({
     <SourceControlErrorCard
       key={worktreeKey}
       id={id}
-      title={title}
       detailsTitle={detailsTitle}
       summary={summary}
       detailText={detailText}
       hasDetails={hasDetails}
-      kindLabel={kindLabel}
       open={dialogOpen}
       onOpenChange={setDialogOpen}
       inlineAction={
-        sourceControlAiActionsVisible ? (
+        agent.enabled ? (
           <SourceControlFixSplitButton
             {...splitButtonProps}
             label={copy.inlineFixLabel}
-            variant="secondary"
+            variant="default"
             size="xs"
             iconClassName="size-3"
           />
         ) : null
       }
       dialogAction={
-        sourceControlAiActionsVisible ? (
+        agent.enabled ? (
           <SourceControlFixSplitButton
             {...splitButtonProps}
             label={copy.dialogFixLabel}
@@ -288,12 +259,10 @@ export function SourceControlRecoveryNotice({
 
 export function SourceControlErrorCard({
   id,
-  title,
   detailsTitle,
   summary,
   detailText,
   hasDetails,
-  kindLabel,
   inlineAction,
   dialogAction,
   onDismiss,
@@ -307,55 +276,49 @@ export function SourceControlErrorCard({
   onOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasActions = Boolean(inlineAction || hasDetails)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <div
         id={id}
         role="alert"
         aria-live="polite"
-        className="mt-2 min-w-0 overflow-hidden rounded-lg border border-destructive/20 bg-card text-card-foreground shadow-xs"
+        className="mt-2 min-w-0 overflow-hidden rounded-lg border border-destructive/20 bg-[color-mix(in_srgb,var(--destructive)_3.5%,var(--card))] p-2.5 text-card-foreground dark:border-destructive/25 dark:bg-[color-mix(in_srgb,var(--destructive)_5%,var(--card))]"
       >
-        <div className="h-0.5 bg-destructive/70" aria-hidden="true" />
-        <div className="grid min-w-0 gap-2 px-2.5 py-2.5">
-          <div className="grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] gap-1.5">
-            <span className="mt-px inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-              <TriangleAlert className="size-3" aria-hidden="true" />
-            </span>
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="text-xs font-semibold text-foreground">{title}</span>
-              {kindLabel ? (
-                <span className="shrink-0 rounded-full bg-destructive/10 px-1.5 py-px text-[10px] leading-4 font-semibold text-destructive">
-                  {kindLabel}
-                </span>
-              ) : null}
+        <div className="flex min-w-0 items-start gap-1.5">
+          <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex min-w-0 items-start gap-1.5">
+              <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-xs leading-4 font-medium break-words text-foreground [overflow-wrap:anywhere]">
+                {summary}
+              </p>
               {onDismiss ? (
                 <Button
                   type="button"
                   size="icon-xs"
                   variant="ghost-muted"
-                  className="ml-auto -my-1"
+                  className="-my-1 -mr-1 size-5 shrink-0"
                   aria-label={t('terminal.paneTopBanner.dismiss', 'Dismiss')}
                   onClick={onDismiss}
                 >
-                  <X className="size-3.5" />
+                  <X className="size-3" />
                 </Button>
               ) : null}
             </div>
-            <p className="col-start-2 mt-0.5 line-clamp-3 min-w-0 whitespace-pre-line font-mono text-2xs leading-4 break-words text-muted-foreground [overflow-wrap:anywhere]">
-              {summary}
-            </p>
-          </div>
-          <div className="ml-[1.375rem] flex min-w-0 flex-wrap items-center gap-1.5">
-            {inlineAction}
-            {hasDetails ? (
-              <DialogTrigger asChild>
-                <Button type="button" variant="outline-strong" size="xs">
-                  {t(
-                    'auto.components.right.sidebar.SourceControl.pushRecovery.03d238218c',
-                    'Details'
-                  )}
-                </Button>
-              </DialogTrigger>
+            {hasActions ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {inlineAction}
+                {hasDetails ? (
+                  <DialogTrigger asChild>
+                    <Button type="button" variant="outline" size="xs">
+                      {t(
+                        'auto.components.right.sidebar.SourceControl.pushRecovery.03d238218c',
+                        'Details'
+                      )}
+                    </Button>
+                  </DialogTrigger>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>

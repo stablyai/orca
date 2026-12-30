@@ -1,5 +1,5 @@
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPaneController } from '../../controller/use-terminal-pane-controller'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useLayoutEffect } from 'react'
 import {
   useTerminalPaneFileDropOwner,
@@ -17,20 +17,13 @@ export function TerminalPaneFileDropOwner(args: TerminalPaneFileDropOwnerArgs): 
 }
 
 export function TerminalPaneFileDropOwners({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element | null {
-  const {
-    isActive,
-    isVisible,
-    managedPanes,
-    tabId,
-    worktreeId,
-    cwd,
-    managerRef,
-    paneTransportsRef
-  } = controller
+  tabSurface,
+  paneHost,
+  activeView
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'activeView'>): React.JSX.Element | null {
+  const { isActive, isVisible, tabId, worktreeId, cwd } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { managedPanes } = activeView
   if (!isActive && !isVisible) {
     return null
   }

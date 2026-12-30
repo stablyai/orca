@@ -1,6 +1,7 @@
-import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import {
   clearDispatcherReadyWatchdogForSlot,
@@ -18,7 +19,8 @@ import {
 import {
   activeRendererPtys,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from './visibility-state'
 import {
   collectPtysHeldBySlot,
@@ -63,6 +65,7 @@ export function detachPtyFromSlot(
   }
   activeRendererPtys.delete(id)
   visibleRendererPtys.delete(id)
+  visibleRendererPtySince.delete(id)
   rendererVisibilityKnownPtys.delete(id)
   detachPtyHiddenGateStateForWindowMove(id)
   // Without a live receiver, skip foreground resync so hidden daemon PTYs stay backgrounded on close.

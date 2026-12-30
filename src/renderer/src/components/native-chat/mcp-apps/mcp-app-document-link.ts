@@ -19,13 +19,15 @@ export function attachMcpAppDocumentLink(
   frame: HTMLIFrameElement,
   proof: string,
   deliver: (data: unknown) => void,
-  onStop: (reason: 'missing' | 'navigated') => void
+  onStop: (reason: 'missing' | 'navigated') => void,
+  onInteraction?: (at: number) => void
 ): McpAppDocumentLink {
   let port: MessagePort | undefined
   let disposed = false
   let loaded = false
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
+  let lastInteraction = 0
   const unconfirmed = new Map<number, unknown>()
 
   const dispose = (): void => {
@@ -78,6 +80,11 @@ export function attachMcpAppDocumentLink(
         }
         const probe = 'alive' in answer ? answer.alive : undefined
         if (typeof probe === 'number' && unconfirmed.has(probe)) {
+          const interaction = 'interaction' in answer ? answer.interaction : undefined
+          if (typeof interaction === 'number' && interaction > lastInteraction) {
+            lastInteraction = interaction
+            onInteraction?.(interaction)
+          }
           const message = unconfirmed.get(probe)
           unconfirmed.delete(probe)
           deliver(message)

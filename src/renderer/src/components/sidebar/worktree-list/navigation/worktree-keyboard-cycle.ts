@@ -3,7 +3,6 @@ import {
   type WorktreeNavHistoryEntry
 } from '@/store/slices/ui/workspace-navigation-history'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
@@ -47,31 +46,6 @@ export function resolveActiveCycleIdentity(args: {
   return row ? getCyclableRowIdentity(row) : null
 }
 
-/** Use rendered sidebar rows so collapsed groups and hosts also leave the keyboard cycle. */
-export function getCyclableWorktreeIds(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): string[] {
-  const ids: string[] = []
-  const seen = new Set<string>()
-  for (const row of getCyclableWorktreeRows(rows, pinnedDisplayPolicy)) {
-    const identity = getCyclableRowIdentity(row)
-    if (seen.has(identity)) {
-      continue
-    }
-    seen.add(identity)
-    ids.push(row.worktree.id)
-  }
-  return ids
-}
-
-export function getCyclableWorktrees(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): Worktree[] {
-  return getCyclableWorktreeRows(rows, pinnedDisplayPolicy).map((row) => row.worktree)
-}
-
 export function resolveCycleAnchorWorktreeId(args: {
   activeWorktreeId: string | null
   navHistory: readonly WorktreeNavHistoryEntry[]
@@ -95,8 +69,6 @@ export function resolveCycleAnchorWorktreeId(args: {
   }
   return null
 }
-
-export type SidebarWorkspacePreview = { row: RenderedWorkspaceRow; fromWorktreeId: string | null }
 
 export type LastActiveCycleWorkspace = {
   worktreeId: string
@@ -179,7 +151,7 @@ export function resolveCycledWorkspaceRow(args: {
   return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
 }
 
-/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers (W26). */
+/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
 export function getCyclableSidebarTargets(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy

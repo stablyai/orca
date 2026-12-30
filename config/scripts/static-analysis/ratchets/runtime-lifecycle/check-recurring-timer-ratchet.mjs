@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
 import {
+  countPerFile,
   readTrackedSourcesMatching,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -130,19 +131,10 @@ export function countRecurringTimers(rel, source) {
 }
 
 export function collectRecurringTimerCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSourcesMatching(
-    root,
-    SCAN_ROOTS,
-    ['setInterval'],
-    isScannedPath
-  )) {
-    const count = countRecurringTimers(rel, source)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, ['setInterval'], isScannedPath),
+    (source, rel) => countRecurringTimers(rel, source)
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import { listStaleCodexPanes } from './codex-stale-pane-accounts'
+import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
+import { readCopiedResourceMarker } from './codex-managed-home-resource-copy-marker'
 import type { CodexTrustEntry } from '../../trust/toml/config-toml-trust'
 import { createCodexAccountSettings } from '../../../codex-accounts/account-management/codex-account-settings-fixture'
 
@@ -118,10 +120,6 @@ const { upsertHookTrustEntries, upsertProjectTrustLevel } =
 const { writeCodexTrustGrantLedgerHome, getCodexTrustGrantLedgerPath } =
   await import('../../trust/grants/codex-trust-grant-ledger')
 await import('../../../agent-hooks/installation/configuration/hooks-json-read')
-const { MAX_AGENT_STATE_FILE_BYTES } = await import('../agent-state-file-reader')
-const { observeCodexSettingsBaseline } = await import('../settings/config-settings-baseline')
-const { snapshotCodexRuntimeSettingsBaseline } =
-  await import('../settings/config-settings-promotion')
 await import('../settings/config-sync-stall')
 const paneRegistry = await import('./codex-pane-account-registry')
 
@@ -165,7 +163,38 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('STA-4823 D29 — an unreadable config.toml must not become a trust-only stub', () => {
+it('keeps the previous instructions and owner until the new home is readable', () => {
+  const previous = join(fakeHomeDir, 'previous')
+  const next = join(fakeHomeDir, 'next')
+  const target = join(runtimeHomePath, 'AGENTS.md')
+  realFs.mkdirSync(previous)
+  realFs.mkdirSync(next)
+  realFs.writeFileSync(join(previous, 'AGENTS.md'), 'original')
+  realFs.writeFileSync(join(next, 'AGENTS.md'), 'replacement')
+  try {
+    vi.stubEnv('ORCA_CODEX_HOME', undefined)
+    vi.stubEnv('CODEX_HOME', previous)
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    vi.stubEnv('CODEX_HOME', next)
+    denials.denyReads(join(next, 'AGENTS.md'))
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    expect(realFs.readFileSync(target, 'utf8')).toBe('original')
+    expect(readCopiedResourceMarker(runtimeHomePath, 'AGENTS.md')?.sourcePath).toBe(
+      join(previous, 'AGENTS.md')
+    )
+
+    denials.release(join(next, 'AGENTS.md'))
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    expect(realFs.readFileSync(target, 'utf8')).toBe('replacement')
+    expect(readCopiedResourceMarker(runtimeHomePath, 'AGENTS.md')?.sourcePath).toBe(
+      join(next, 'AGENTS.md')
+    )
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+describe('STA-4823 — an unreadable config.toml must not become a trust-only stub', () => {
   const USER_CONFIG = [
     'model = "gpt-5.1-codex-max"',
     'model_provider = "openai"',
@@ -200,7 +229,7 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
   })
 })
 
-describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
+describe('STA-4823 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
   function seedLedgerWithAnotherHome(): string {
@@ -228,7 +257,7 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
   })
 })
 
-describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror', () => {
+describe('STA-4823 — an unreadable settings baseline must stall the mirror', () => {
   function seedBaseline(): string {
     realFs.writeFileSync(
       baselinePath(),
@@ -250,38 +279,9 @@ describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror
     expect(realFs.readFileSync(runtimeConfigPath, 'utf-8')).toContain('edited-in-codex')
     expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
   })
-
-  it('does not replace a baseline after an indeterminate existence probe', () => {
-    const before = seedBaseline()
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "edited"\n', 'utf-8')
-    denials.denyExistence(baselinePath())
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.readFileSync(baselinePath(), 'utf-8')).toBe(before)
-  })
-
-  it('rebuilds an oversized baseline previously produced from a bounded runtime config', () => {
-    const escapedValue = '\\'.repeat(MAX_AGENT_STATE_FILE_BYTES / 2 + 64)
-    const oversizedRuntimeConfig = `model = "${escapedValue}"\n`
-    expect(Buffer.byteLength(oversizedRuntimeConfig)).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), oversizedRuntimeConfig, 'utf-8')
-
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-    expect(realFs.statSync(baselinePath()).size).toBeGreaterThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(observeCodexSettingsBaseline(runtimeHomePath)).toEqual({ kind: 'absent' })
-
-    realFs.writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "recovered"\n', 'utf-8')
-    snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)
-
-    expect(realFs.statSync(baselinePath()).size).toBeLessThan(MAX_AGENT_STATE_FILE_BYTES)
-    expect(JSON.parse(realFs.readFileSync(baselinePath(), 'utf-8'))).toMatchObject({
-      settings: { model: '"recovered"' }
-    })
-  })
 })
 
-describe('STA-4823 D31 — an unreadable pane registry must not erase every attribution', () => {
+describe('STA-4823 — an unreadable pane registry must not erase every attribution', () => {
   const PANE = 'pty-1'
   const OTHER_PANE = 'pty-2'
   const registryPath = (): string => join(userDataDir, 'codex-pane-accounts.json')

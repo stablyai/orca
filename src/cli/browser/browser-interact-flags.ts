@@ -1,11 +1,24 @@
 import type { RuntimeClient } from '../runtime/client'
-import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
   getRequiredFiniteNumber
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+
+function serverSuffix(serverFlag: string | undefined): string {
+  return serverFlag ? ` ${serverFlag}` : ''
+}
+
+export function positionedMouseButtonIncompatibleMessage(serverFlag?: string): string {
+  return `This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run \`orca browser mouse move${serverSuffix(serverFlag)}\` first.`
+}
+
+export function atomicMouseClickIncompatibleMessage(serverFlag?: string): string {
+  const suffix = serverSuffix(serverFlag)
+  return `This Orca runtime is too old for atomic \`orca browser mouse click\`. Update Orca on it or use \`orca browser mouse move${suffix}\`, \`orca browser mouse down${suffix}\`, and \`orca browser mouse up${suffix}\`.`
+}
 
 export async function dispatchPositionedMouseButton(options: {
   client: RuntimeClient
@@ -14,8 +27,9 @@ export async function dispatchPositionedMouseButton(options: {
   position: { x?: number; y?: number }
   target: { worktree?: string; page?: string; expectUrl?: string }
   runtimeCapabilities: readonly string[] | undefined
+  serverFlag?: string
 }): Promise<Awaited<ReturnType<RuntimeClient['call']>>> {
-  const { client, method, button, position, target, runtimeCapabilities } = options
+  const { client, method, button, position, target, runtimeCapabilities, serverFlag } = options
   if (
     position.x !== undefined &&
     position.y !== undefined &&
@@ -24,7 +38,7 @@ export async function dispatchPositionedMouseButton(options: {
     // Refuse instead of splitting into separate mouseMove + mouseDown/Up RPCs that can interleave with another agent's move.
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run `orca mouse move` first.'
+      positionedMouseButtonIncompatibleMessage(serverFlag)
     )
   }
   return client.call<unknown>(method, { button, ...position, ...target })

@@ -217,13 +217,8 @@ export function useNativeChatUsageLimitAutoContinue(
     () => ({
       auto,
       unavailable,
-      // A move onto an account itself out of quota waits for that account, even past this reset.
-      continueAt:
-        resetsAt === undefined || continueAt === undefined
-          ? resetsAt
-          : limitedAccount !== undefined
-            ? continueAt
-            : Math.min(resetsAt, continueAt),
+      // The host's time, as its refusals use: past this reset while the account still shows spent.
+      continueAt,
       limitedAccount:
         (limitedAccount &&
           limitedAccountMethod &&
@@ -231,6 +226,6 @@ export function useNativeChatUsageLimitAutoContinue(
         limitedAccount,
       switchHold
     }),
-    [auto, unavailable, resetsAt, continueAt, limitedAccount, limitedAccountMethod, t, switchHold]
+    [auto, unavailable, continueAt, limitedAccount, limitedAccountMethod, t, switchHold]
   )
 }

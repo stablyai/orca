@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
-import { getKeybindingContext } from '@/lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { currentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'

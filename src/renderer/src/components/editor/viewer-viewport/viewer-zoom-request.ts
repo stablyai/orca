@@ -1,4 +1,4 @@
-import { isEventTargetInsideFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { isEventTargetInsideFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { getFrontOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 
 export type ViewerZoomDirection = 'in' | 'out' | 'reset'

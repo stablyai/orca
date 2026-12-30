@@ -6,6 +6,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { isValidResolvedWorktreeLineageEdge } from '../../../../../../shared/worktree/lineage/resolved-worktree-lineage'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { WorktreeDeleteIdentity } from './worktree-delete-request'
 import {
   getWorkspaceDeleteLineage,
@@ -153,7 +154,7 @@ export function useDetachWorktreeDeleteChildren({
                 'worktree.delete.notDeletedChildrenUpdateFailed',
                 "Workspace not deleted: couldn't update its child workspaces. Try again."
               ),
-              rawMessage: error instanceof Error ? error.message : String(error)
+              rawMessage: errorMessage(error)
             })
           }
         }

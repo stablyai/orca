@@ -8,7 +8,10 @@ import {
 import { detachProviderStreamErrorHandler } from '../provider-process/provider-stdio-error-boundary'
 import { ProviderStdioWriteQueue } from '../provider-process/provider-stdio-write-queue'
 import { ProviderOutputEnd } from '../provider-process/provider-output-end'
-import { countedRelayRecords } from '../provider-relay/relayed-provider-consumption'
+import {
+  countedRelayRecords,
+  type ProviderRelayRecordTaking
+} from '../provider-relay/relayed-provider-consumption'
 import {
   jsonlRpcRequestTimeout,
   resolveJsonlRpcPeerOptions,
@@ -27,7 +30,6 @@ export class JsonlRpcStreamClosedError extends Error {
     this.name = 'JsonlRpcStreamClosedError'
   }
 }
-export { JsonlRpcResponseError } from './peer-reply'
 export type JsonlRpcPeerHandlers = {
   /** Includes id-less deferred prompt acknowledgements; dialect failures are fatal to preserve lifecycle evidence. */
   onRecord?: (record: JsonlRpcRecord) => void
@@ -54,7 +56,7 @@ export class JsonlRpcPeer {
   private readingPaused = false
 
   constructor(
-    private readonly input: Readable,
+    private readonly input: Readable & { relayRecords?: ProviderRelayRecordTaking },
     output: Writable,
     private readonly handlers: JsonlRpcPeerHandlers = {},
     options: JsonlRpcPeerOptions = {}
@@ -219,6 +221,12 @@ export class JsonlRpcPeer {
     detachProviderStreamErrorHandler(this.input, this.onError)
     this.outputEnd.detach()
     this.framer.reset()
+    if (this.input.relayRecords) {
+      this.input.relayRecords.stopped?.()
+      if (this.input.isPaused()) {
+        this.input.resume()
+      }
+    }
     this.writer.close(error)
     for (const id of this.pending.keys()) {
       this.rejectPending(id, error)
@@ -247,11 +255,19 @@ export class JsonlRpcPeer {
     }
   }
 
+  // The relay closes stdin before a paused stdout reader has received the final events.
+  get drainingRelay(): boolean {
+    return !!this.input.relayRecords && this.outputEnd.error instanceof JsonlRpcStreamClosedError
+  }
+
   private endOutput(error: Error): void {
     if (this.terminalError || !this.outputEnd.begin(error)) {
       return
     }
     this.writer.close(error)
+    if (this.drainingRelay) {
+      return
+    }
     this.outputEnd.settle(this.pending.size > 0, this.input, () =>
       this.close(this.inputEndError ?? error)
     )
@@ -291,7 +307,7 @@ export class JsonlRpcPeer {
     }
     const record = parsed.data
     if (settleJsonlRpcReply(record, this.pending, (id, error) => this.rejectPending(id, error))) {
-      if (this.outputEnd.error && this.pending.size === 0) {
+      if (this.outputEnd.error && this.pending.size === 0 && !this.drainingRelay) {
         this.close(this.inputEndError ?? this.outputEnd.error)
       }
       return

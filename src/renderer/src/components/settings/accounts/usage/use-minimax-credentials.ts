@@ -1,3 +1,4 @@
+import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { useEffect, useState } from 'react'
 import type { MiniMaxCredentialsStatus } from '../../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -50,9 +51,13 @@ export function useMiniMaxCredentials(owner: RuntimeClientTarget) {
     }
   }, [ownerEnvironmentId])
 
+  const cookieSaved = useInlineSuccess()
+  const apiKeySaved = useInlineSuccess()
   const actions = createMiniMaxCredentialActions(
     {
       owner,
+      cookieSaved,
+      apiKeySaved,
       miniMaxApiKeyDraft,
       setMiniMaxApiKeyDraft,
       miniMaxCookieDraft,
@@ -82,6 +87,8 @@ export function useMiniMaxCredentials(owner: RuntimeClientTarget) {
     miniMaxApiKeyDraft,
     setMiniMaxApiKeyDraft,
     miniMaxCredentialBusy,
+    cookieSaved,
+    apiKeySaved,
     ...actions
   }
 }

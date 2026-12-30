@@ -1,4 +1,4 @@
-import { getDetachedWorkspaceReviewRequest } from '@/components/sidebar/workspace-card/review/workspace-detached-review-request'
+import { getDetachedWorkspaceReviewRequest } from '@/lib/workspace/references/workspace-detached-review-request'
 import type { AppState } from '../../../types'
 import { getHostedReviewCacheKey, linkedReviewHintKey } from '../hosted-review-cache-identity'
 import {
@@ -44,6 +44,9 @@ export function* getVisibleHostedReviewWorkspaces(
   // An open item page shows its PRs whatever host the left sidebar is filtered to.
   const itemPageIds = new Set(state.visibleItemPageReviewWorktreeIds ?? [])
   for (const id of options?.worktreeIds ?? state.reviewVisibility.getState().reported) {
+    if (options?.selectedOnly && id !== state.activeWorktreeId) {
+      continue
+    }
     const lookupIndex = getWorktreeLookupIndex(state)
     const trackedOwners = lookupIndex.byId.get(id)?.owners
     const owners = new Set(trackedOwners)
@@ -291,7 +294,7 @@ export function visibleHostedReviewRefreshInputsChanged(
     state.repos !== previous.repos ||
     state.settings !== previous.settings ||
     state.sshConnectionStates !== previous.sshConnectionStates ||
-    // A WSL host turning ready brings its rows back into the refresh (E9).
+    // A WSL host turning ready brings its rows back into the refresh.
     state.wslHostStatuses !== previous.wslHostStatuses ||
     state.prCache !== previous.prCache ||
     state.hostedReviewCache !== previous.hostedReviewCache

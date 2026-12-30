@@ -9,13 +9,13 @@ import {
 } from './agent-status-child-work'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '../contracts/agent-status-field-normalization'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../contracts/agent-status-types'
+import { isPlainRecord } from '../../validation/plain-record'
 import {
-  hasOnlyKeys,
   isBoundedString,
   isChildWorkText,
-  isRecord,
   isTimestamp
 } from './agent-status-child-work-value-guards'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const RESIDENCY_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_RESIDENCIES)
 const OPERATION_BASIS_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_OPERATION_BASES)
@@ -50,7 +50,7 @@ function parseOperation(
   clock: AgentChildWorkActivityClock
 ): AgentChildWorkOperation | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['toolName', 'basis', 'observedAt'], ['input']) ||
     !isChildWorkText(value.toolName, AGENT_STATUS_TOOL_NAME_MAX_LENGTH) ||
     (value.input !== undefined &&

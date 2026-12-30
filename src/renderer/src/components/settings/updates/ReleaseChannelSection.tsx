@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -7,17 +7,13 @@ import { Button } from '../../ui/button'
 import { ReleaseBuildPicker } from './ReleaseBuildPicker'
 import { useRefreshFocusHandoff } from './use-refresh-focus-handoff'
 import { useTranslate } from '@/i18n/use-translate'
-import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import {
-  getReleaseChannelLabel,
-  updaterMessageText
-} from '@/app-shell/updates/updater-message-copy'
+import { ReleaseBuildNotice } from './ReleaseBuildNotice'
+import { ReleaseChannelRow } from './ReleaseChannelRow'
+import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { UpdaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
-  DEV_CHANNEL_PLATFORM_LABEL,
-  RELEASE_CHANNELS,
   getVersionChannel,
   isChannelSupportedOnPlatform,
   requiresManualDevChannelInstall,
@@ -39,7 +35,6 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [settledOnce, setSettledOnce] = useState(false)
   const [rowRetryActive, setRowRetryActive] = useState(false)
-  const channelLabelId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const pickerContentRef = useRef<HTMLDivElement>(null)
   const rowRefreshRef = useRef<HTMLButtonElement>(null)
@@ -227,11 +222,6 @@ export function ReleaseChannelSection(): React.JSX.Element {
           )
         }
       : null)
-  const title = t('settings.about.channel.title', 'Channel')
-  const platformLabel = t(
-    'auto.components.settings.ReleaseChannelSection.devChannelPlatforms',
-    DEV_CHANNEL_PLATFORM_LABEL
-  )
 
   const handleRefresh = (source: 'row' | 'picker'): void => {
     if (refreshing) {
@@ -248,41 +238,19 @@ export function ReleaseChannelSection(): React.JSX.Element {
     }
   }
   const errorText = shownError ? updaterMessageText(shownError) : null
-  const unvettedWarning = t(
-    'settings.about.channel.unvetted',
-    'Unvetted builds can break. Downgrades allowed.'
-  )
 
   return (
     <>
-      <div data-settings-row="" className="@container/channel-row">
-        <div className="flex items-center justify-between gap-3 @max-[360px]/channel-row:flex-col @max-[360px]/channel-row:items-stretch @max-[360px]/channel-row:gap-2">
-          <span id={channelLabelId} className="text-sm font-medium">
-            {title}
-          </span>
-          <div className="shrink-0 @max-[360px]/channel-row:w-full @max-[360px]/channel-row:[&_[role=radiogroup]]:flex @max-[360px]/channel-row:[&_[role=radiogroup]]:w-full @max-[360px]/channel-row:[&_[role=radio]]:flex-1">
-            <SettingsSegmentedControl
-              value={activeChannel}
-              // Selecting the running channel clears the override so browsing cannot permanently pin background checks.
-              onChange={(channel) => {
-                setReleaseChannelOverride(channel === runningChannel ? null : channel)
-              }}
-              ariaLabelledBy={channelLabelId}
-              size="sm"
-              options={RELEASE_CHANNELS.map((channel) => {
-                const supported = isChannelSupportedOnPlatform(channel, platform, arch)
-                return {
-                  value: channel,
-                  label: getReleaseChannelLabel(channel, t),
-                  // Until the running channel is known, picking one can't tell "clear the override" from "pin this channel".
-                  disabled: runningChannel === null || !supported,
-                  tooltip: supported ? undefined : platformLabel
-                }
-              })}
-            />
-          </div>
-        </div>
-      </div>
+      <ReleaseChannelRow
+        activeChannel={activeChannel}
+        runningChannel={runningChannel}
+        platform={platform}
+        arch={arch}
+        // Selecting the running channel clears the override so browsing cannot permanently pin background checks.
+        onChannelChange={(channel) => {
+          setReleaseChannelOverride(channel === runningChannel ? null : channel)
+        }}
+      />
       <div data-settings-row="" className="@container/build-row">
         <div className="flex items-center gap-2 @max-[360px]/build-row:flex-col @max-[360px]/build-row:items-stretch">
           <div className="flex min-w-0 flex-1">
@@ -319,6 +287,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
                 ref={rowRefreshRef}
                 variant="ghost"
                 size="icon-sm"
+                className="size-7"
                 type="button"
                 aria-label={t(
                   'auto.components.settings.ReleaseChannelSection.refresh',
@@ -340,6 +309,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
             <Button
               variant="outline"
               size="sm"
+              className="h-7"
               type="button"
               disabled={
                 runningChannel === null || !selectedBuild || busy || isRunningBuild || refreshing
@@ -371,29 +341,11 @@ export function ReleaseChannelSection(): React.JSX.Element {
             </Button>
           </div>
         </div>
-        {errorText ? (
-          <p title={errorText} className="mt-2 truncate text-settings-detail text-destructive">
-            {errorText}
-          </p>
-        ) : needsManualInstall && selectedBuild ? (
-          <p className="mt-2 text-settings-detail text-muted-foreground">
-            {t(
-              'auto.components.settings.ReleaseChannelSection.manualInstallHint',
-              '{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.',
-              {
-                value0: getReleaseChannelLabel(activeChannel, t),
-                stable: getReleaseChannelLabel('stable', t)
-              }
-            )}
-          </p>
-        ) : selectedBuild && !isRunningBuild && !busy ? (
-          <p
-            title={unvettedWarning}
-            className="mt-2 truncate text-settings-detail text-muted-foreground"
-          >
-            {unvettedWarning}
-          </p>
-        ) : null}
+        <ReleaseBuildNotice
+          errorText={errorText}
+          manualInstallChannel={needsManualInstall && selectedBuild ? activeChannel : null}
+          switchable={selectedBuild !== null && !isRunningBuild && !busy}
+        />
       </div>
     </>
   )

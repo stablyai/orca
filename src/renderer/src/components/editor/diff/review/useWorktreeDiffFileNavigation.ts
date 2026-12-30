@@ -5,7 +5,7 @@ import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {

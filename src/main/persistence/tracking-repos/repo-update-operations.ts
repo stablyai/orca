@@ -7,12 +7,13 @@ import {
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
-import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { applyExternalWorktreeImport } from '../../../shared/worktree/visibility/external-worktree-inbox'
+import { isGitHubAvatarOf } from '../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
-import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
+import { STORED_REPO_UPDATE_CHECKS, type StoredRepoUpdate } from './repo-sanitization'
+import { sanitizeRepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
@@ -88,50 +89,7 @@ export class RepoUpdatePersistenceOperations {
     return this.operations.hydrateRepo(repo)
   }
 
-  updateRepo(
-    target: RepoHostTarget,
-    updates: Partial<
-      Pick<
-        Repo,
-        | 'displayName'
-        | 'badgeColor'
-        | 'repoIcon'
-        | 'upstream'
-        | 'gitRemoteIdentity'
-        | 'hookSettings'
-        | 'editorFormatter'
-        | 'worktreeBaseRef'
-        | 'worktreeBasePath'
-        | 'kind'
-        | 'folderUpgradeGitRootPath'
-        | 'executionHostId'
-        | 'symlinkPaths'
-        | 'dictationTerms'
-        | 'issueSourcePreference'
-        | 'defaultJiraProject'
-        | 'forkSyncMode'
-        | 'agentWorkspaceTrust'
-        | 'externalWorktreeVisibilityPromptDismissedAt'
-        | 'externalWorktreeInboxBaselinePaths'
-        | 'importedExternalWorktreePaths'
-        | 'customWorktreeVisibilitySources'
-        | 'worktreeVisibilitySourcePreferences'
-        | 'projectGroupId'
-        | 'projectHostSetupMethod'
-        | 'linkedFolderProjectId'
-      >
-    > & {
-      projectGroupOrder?: number | null
-      externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-      agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
-      sourceControlAi?: Repo['sourceControlAi'] | null
-      workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-      externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
-      hiddenAt?: Repo['hiddenAt'] | null
-      ghAccount?: GhAccountBinding | null
-      browserProfileId?: string | null
-    }
-  ): Repo | null {
+  updateRepo(target: RepoHostTarget, updates: StoredRepoUpdate): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
       this.state.repos,
       target.id,
@@ -151,7 +109,11 @@ export class RepoUpdatePersistenceOperations {
     const previousGhAccount = repo.ghAccount
     const previousExecutionHostId = getRepoExecutionHostId(repo)
     const previousKind = repo.kind
-    const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
+    const sanitizedUpdates = sanitizeRepoUpdate(updates, STORED_REPO_UPDATE_CHECKS)
+    if (!isFolderRepo(repo) || sanitizedUpdates.kind === 'git') {
+      delete repo.keepFolderKind
+    }
+    applyExternalWorktreeImport(repo, sanitizedUpdates)
     if (
       'executionHostId' in updates &&
       getRepoExecutionHostId({ ...repo, ...updates }) !== getRepoExecutionHostId(repo)
@@ -222,6 +184,10 @@ export class RepoUpdatePersistenceOperations {
       delete repo.worktreeBasePath
       delete sanitizedUpdates.worktreeBasePath
     }
+    if ('worktreeBaseRef' in sanitizedUpdates && sanitizedUpdates.worktreeBaseRef === undefined) {
+      delete repo.worktreeBaseRef
+      delete sanitizedUpdates.worktreeBaseRef
+    }
     if (
       'externalWorktreeVisibility' in sanitizedUpdates &&
       (sanitizedUpdates.externalWorktreeVisibility === undefined ||
@@ -253,28 +219,13 @@ export class RepoUpdatePersistenceOperations {
       delete repo.externalWorktreeDiscoverySuppressedAt
       delete sanitizedUpdates.externalWorktreeDiscoverySuppressedAt
     }
-    if (
-      'hiddenAt' in sanitizedUpdates &&
-      (sanitizedUpdates.hiddenAt === undefined || sanitizedUpdates.hiddenAt === null)
-    ) {
+    if ('hiddenAt' in sanitizedUpdates && sanitizedUpdates.hiddenAt == null) {
       delete repo.hiddenAt
       delete sanitizedUpdates.hiddenAt
     }
-    if (
-      'sourceControlAi' in sanitizedUpdates &&
-      (sanitizedUpdates.sourceControlAi === undefined || sanitizedUpdates.sourceControlAi === null)
-    ) {
+    if ('sourceControlAi' in sanitizedUpdates && sanitizedUpdates.sourceControlAi == null) {
       delete repo.sourceControlAi
       delete sanitizedUpdates.sourceControlAi
-    } else if ('sourceControlAi' in sanitizedUpdates) {
-      const normalizedSourceControlAi = normalizeRepoSourceControlAiOverrides(
-        sanitizedUpdates.sourceControlAi
-      )
-      if (normalizedSourceControlAi === undefined) {
-        delete sanitizedUpdates.sourceControlAi
-      } else {
-        sanitizedUpdates.sourceControlAi = normalizedSourceControlAi
-      }
     }
     if (
       'workspaceCleanupPolicy' in sanitizedUpdates &&
@@ -301,6 +252,10 @@ export class RepoUpdatePersistenceOperations {
       if (sanitizedUpdates.ghAccount) {
         invalidateGhAccountTokenCache(sanitizedUpdates.ghAccount)
       }
+    }
+    // The avatar's label also names the project, so it would keep an unlinked repo filed there.
+    if (sanitizedUpdates.upstream === null && isGitHubAvatarOf(repo.repoIcon, repo.upstream)) {
+      delete repo.repoIcon
     }
     Object.assign(repo, sanitizedUpdates)
     const preservesRoutingCatalog =

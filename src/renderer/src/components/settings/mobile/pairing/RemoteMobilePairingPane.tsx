@@ -14,7 +14,7 @@ import {
 import {
   BotHostSignInBlocked,
   useBotHostSignInFromHere
-} from '../../../bots/bot-host-sign-in-from-here'
+} from '../../../bots/hosts/bot-host-sign-in-from-here'
 import { MobilePairingPathOption } from '../../../mobile/pairing/MobilePairingPathOption'
 import { MobilePairingQrSection } from './MobilePairingQrSection'
 import { MobilePairedDevicesSection } from './MobilePairedDevicesSection'

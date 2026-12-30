@@ -2,16 +2,17 @@
 // and the category filter in the bar under the thumb, as Tasks has them. Lists what the phone can add: Orca's
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../src/shared/bots/bot-mcp-apps'
+} from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { Plus, SlidersHorizontal, Webhook } from 'lucide-react-native'
+import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
@@ -23,11 +24,14 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
-import { botMcpAppLine, composioCuratedAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import {
+  botMcpAppLine,
+  composioCuratedAppLine
+} from '../../../../src/shared/bots/connectors/bot-app-lines'
 
 type Filter = BotAppCategory | 'mine' | null
 
@@ -138,7 +142,7 @@ export function MobileBotAddConnector(props: {
   }
   const mineLabel = t('bots.apps.onBot', 'On {{bot}}', { bot: props.botName })
   const listed = props.options.filter((option) => option.added || option.add)
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldSearchText(query.trim())
   // In Add to <bot>'s order: by category, then as listed.
   const mcpApps = BOT_APP_CATEGORIES.flatMap((category) =>
     BOT_MCP_APPS.filter((app) => app.category === category)
@@ -152,13 +156,13 @@ export function MobileBotAddConnector(props: {
     (option) =>
       (filter === null || (filter === 'mine' ? option.added : CATEGORY[option.id] === filter)) &&
       (needle === '' ||
-        `${copy[option.id].name} ${copy[option.id].line}`.toLocaleLowerCase().includes(needle))
+        foldSearchText(`${copy[option.id].name} ${copy[option.id].line}`).includes(needle))
   )
   const mcpShown = mcpApps.filter(
     (app) =>
       (filter === null ||
         (filter === 'mine' ? props.apps.added.has(app.id) : app.category === filter)) &&
-      (needle === '' || `${app.name} ${botMcpAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
+      (needle === '' || foldSearchText(`${app.name} ${botMcpAppLine(app, t)}`).includes(needle))
   )
   const { composio } = props
   const added = (slug: string) => composio.active.includes(slug)
@@ -180,7 +184,7 @@ export function MobileBotAddConnector(props: {
           (!direct.has(app.slug) || added(app.slug)) &&
           (filter === null || (filter === 'mine' && added(app.slug))) &&
           (needle === '' ||
-            `${app.name} ${composioCuratedAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
+            foldSearchText(`${app.name} ${composioCuratedAppLine(app, t)}`).includes(needle))
       )
   const appsShown = fromCatalog || browsing || needle !== '' ? apps : apps.slice(0, COMPOSIO_SHOWN)
   const categories = BOT_APP_CATEGORIES.filter(
@@ -201,7 +205,7 @@ export function MobileBotAddConnector(props: {
         inSheet
         onCoveredHeightChange={setBarHeight}
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel: filterLabel
             ? t('bots.apps.filterActive', 'Filter, {{filter}}', { filter: filterLabel })
             : t('bots.apps.filter', 'Filter'),

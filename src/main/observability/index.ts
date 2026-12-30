@@ -22,6 +22,7 @@ import {
   type UploadBundleOptions,
   type UploadBundleResult
 } from './diagnostic-bundle-upload'
+import { flushRelayHistory, relayHistoryRecord } from './relay-history'
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-storage/secure-path-hardening-report'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
@@ -151,12 +152,15 @@ export async function shutdownObservability(): Promise<void> {
   setSecurePathHardeningReporter(null)
   // Stop new tracer writes before closing and flushing the sink.
   setActiveSink(null)
+  // Beside the trace flush, not before it: an update quit gives both one second.
+  const historySaved = withTimeout(flushRelayHistory(), SHUTDOWN_FLUSH_TIMEOUT_MS, undefined)
   if (sink) {
     // Keep an orderly quit's in-flight batch; a stalled disk costs quit this long, never a hang.
     await withTimeout(sink.flushAsync(), SHUTDOWN_FLUSH_TIMEOUT_MS, undefined)
     sink?.close()
     sink = null
   }
+  await historySaved
   consent = null
 }
 
@@ -214,7 +218,8 @@ export async function collectDiagnosticBundle(
     daemonLogFilePath: getDaemonLogFilePath(),
     daemonLogMaxFiles: DAEMON_LOG_MAX_FILES,
     ...bundleMeta,
-    nativeHangRecord
+    nativeHangRecord,
+    relayHistoryRecord: relayHistoryRecord() ?? undefined
   })
 }
 

@@ -16,7 +16,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { mobileTabCountLabel } from '../session/tabs/mobile-tab-count-label'
 import type { MobileBotGroupThreadsState } from './use-closed-bot-group-threads'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 
 /** A group's rooms as the session's old tab bar drew tabs: the room you're in, the count of rooms, and +
  *  for a new thread. The original room comes first, then each open thread as the desktop opened them. */

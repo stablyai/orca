@@ -1,5 +1,6 @@
 /** Chained mobile pairing offers minted on behalf of an already-paired caller (a relayed phone or
  *  a paired desktop). Never widens the listener (STA-2370); revoking the caller revokes the offer. */
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
@@ -10,14 +11,17 @@ import type {
   PairedDesktopMobileOfferResult,
   PairedDesktopRevokeMobileResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
 import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
+import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'
 import {
   getDefaultPairingAddress,
   pinnedListenerAddress,
   type DefaultRouteInterfaceLookup
 } from './network/pairing-network-interfaces'
-import type { RuntimeRpcMobilePairing } from '../runtime-rpc-mobile-pairing'
+import type { OrcaRuntimeRpcServer } from '../runtime-rpc'
 
 // Unscanned chained offers expire quickly so a leaked QR stops working on its own.
 const DELEGATED_OFFER_TTL_MS = 10 * 60 * 1000
@@ -31,13 +35,13 @@ const DESKTOP_NO_LAN_ROUTE_GUIDANCE =
 const NO_ROUTE_GUIDANCE =
   'Sign this server in to Orca so your phone can reach it through Orca Relay while your computer sleeps.'
 
-type ChainedOfferServer = Pick<
-  RuntimeRpcMobilePairing,
+export type ChainedOfferServer = Pick<
+  OrcaRuntimeRpcServer,
   | 'createMobilePairingOffer'
   | 'getBoundWebSocketHost'
   | 'getDeviceRegistry'
   | 'discardPendingMobilePairingDevice'
->
+> & { pairingAddress: string | null }
 
 export async function createDelegatedPhoneServerOffer(
   server: ChainedOfferServer,
@@ -81,6 +85,7 @@ export async function createPairedDesktopMobileOffer(
     {
       connectionMode: params.connectionMode,
       rotate: params.rotate,
+      pairingAddress: server.pairingAddress,
       name: `Mobile ${new Date().toLocaleDateString()}`,
       fallbackToLocalOnRelayFailure: false,
       noLanGuidance: DESKTOP_NO_LAN_ROUTE_GUIDANCE,
@@ -97,12 +102,24 @@ export async function createPairedDesktopMobileOffer(
   return offered
 }
 
+// `orca serve --pairing-address 127.0.0.1` suits a tunnel on the client's machine, never a phone.
+function phoneDialableAddress(address: string | null | undefined): string | null {
+  const hostname = resolveAdvertisedPairingHostname(address)
+  return address &&
+    hostname !== null &&
+    !isPairingWildcardHostname(hostname) &&
+    classifyRemotePairingHostname(hostname) !== 'loopback'
+    ? address
+    : null
+}
+
 async function createChainedMobileOffer(
   server: ChainedOfferServer,
   caller: DeviceEntry,
   options: {
     connectionMode: 'automatic' | 'local-only'
     rotate?: boolean
+    pairingAddress?: string | null
     name: string
     fallbackToLocalOnRelayFailure: boolean
     noLanGuidance: string
@@ -114,7 +131,8 @@ async function createChainedMobileOffer(
   const bound = server.getBoundWebSocketHost()
   const address =
     bound !== null && pinnedListenerAddress(bound) !== null
-      ? await getDefaultPairingAddress(bound, lookup)
+      ? (phoneDialableAddress(options.pairingAddress) ??
+        (await getDefaultPairingAddress(bound, lookup)))
       : null
   const offer = {
     address,
@@ -136,8 +154,8 @@ async function createChainedMobileOffer(
 }
 
 async function mintOffer(
-  server: Pick<RuntimeRpcMobilePairing, 'createMobilePairingOffer'>,
-  offer: Omit<Parameters<RuntimeRpcMobilePairing['createMobilePairingOffer']>[0], 'connectionMode'>,
+  server: Pick<OrcaRuntimeRpcServer, 'createMobilePairingOffer'>,
+  offer: Omit<Parameters<OrcaRuntimeRpcServer['createMobilePairingOffer']>[0], 'connectionMode'>,
   address: string | null,
   options: {
     connectionMode: 'automatic' | 'local-only'
@@ -178,7 +196,12 @@ function answer(offer: MobilePairingOffer, direct: boolean): PairedDesktopMobile
       available: false,
       reason: offer.reason,
       guidance: phoneGuidance(offer),
-      ...(offer.relayFailure ? { relayFailure: offer.relayFailure } : {})
+      ...(offer.relayFailure
+        ? ({ relayFailure: offer.relayFailure } satisfies AddedReplyField<
+            Extract<PairedDesktopMobileOfferResult, { available: false }>,
+            'relayFailure'
+          >)
+        : {})
     }
   }
   return {

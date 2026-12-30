@@ -21,7 +21,6 @@ type LinearAgentSkillSetupDialogProps = {
   open: boolean
   showSuccess: boolean
   successDescription: string
-  missingLabel: string
   terminalRuntime?: AgentSkillSetupPanelProps['terminalRuntime']
   updateSkillName: string
   installed: boolean
@@ -37,7 +36,6 @@ export function LinearAgentSkillSetupDialog({
   open,
   showSuccess,
   successDescription,
-  missingLabel,
   updateSkillName,
   terminalRuntime,
   installed,
@@ -115,7 +113,7 @@ export function LinearAgentSkillSetupDialog({
                 'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalTitle',
                 'Enable Linear ticket access'
               )}
-              description={missingLabel}
+              description={null}
               skillNames={[ORCA_LINEAR_SKILL_NAME]}
               installedSkillNames={[updateSkillName]}
               terminalRuntime={terminalRuntime}

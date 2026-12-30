@@ -5,7 +5,7 @@ import {
   renameFileWithWindowsRetryAsync,
   renameFileWithWindowsRetry,
   retryWindowsRenameWithBackoff
-} from '../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import { grantDirAclAsync } from '../../windows/windows-directory-acl'
 

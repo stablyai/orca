@@ -1,4 +1,4 @@
-import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/bot-item-held-answers'
+import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/items/bot-item-held-answers'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 /** Why an answer was kept back: the comment it goes in would pass one comment's limit. */

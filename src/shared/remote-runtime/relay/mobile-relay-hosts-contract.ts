@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import type { ExecutionHostHealth } from '../../execution-host/execution-host-health'
+import type {
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../execution-host/execution-host-health'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Why: both are answered by the paired desktop itself; the phone lists servers the desktop shows.
@@ -27,8 +30,12 @@ export type MobileRelayHost = {
   runtimeId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
+  /** The desktop drops cached empty chat icons when a relayed VM sleeps. */
+  sleepAwareEmptyChats?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
   managedOverSsh?: true
+  /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */
+  vmState?: ExecutionHostVmState
   /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
   wsl?: {
     distro: string
@@ -66,8 +73,14 @@ export type MobileRelayServerWorktreeRow = Record<string, unknown> & {
 /** coarseActivity: a snapshot poll. retryTooLarge: read a server marked too large once more. */
 export type RelayHostWorktreesOptions = { coarseActivity?: true; retryTooLarge?: true }
 
+export function catalogRuntimeId(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : undefined
+}
+
 export type MobileRelayHostWorktreesResult = {
   worktrees: MobileRelayServerWorktreeRow[] | null
+  /** Process that supplied this snapshot. The outer RPC envelope names the relaying desktop. */
+  relayRuntimeId?: string
   /** The server's rows no longer fit one reply; the desktop stops reading them until its epoch changes. */
   tooLarge?: true
 }

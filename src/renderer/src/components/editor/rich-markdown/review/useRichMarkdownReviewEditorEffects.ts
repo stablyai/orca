@@ -10,6 +10,7 @@ type UseRichMarkdownReviewEditorEffectsOptions = {
   editor: Editor | null
   markdownComments: DiffComment[]
   markdownSourceLineOffset: number
+  reopenKeptAnnotation: (editor: Editor) => void
   scrollContainerRef: RefObject<HTMLDivElement | null>
   syncAnnotationTarget: (editor: Editor) => void
 }
@@ -20,9 +21,16 @@ export function useRichMarkdownReviewEditorEffects({
   editor,
   markdownComments,
   markdownSourceLineOffset,
+  reopenKeptAnnotation,
   scrollContainerRef,
   syncAnnotationTarget
 }: UseRichMarkdownReviewEditorEffectsOptions): void {
+  useEffect(() => {
+    if (editor && canAnnotateRichMarkdown) {
+      reopenKeptAnnotation(editor)
+    }
+  }, [canAnnotateRichMarkdown, editor, reopenKeptAnnotation])
+
   useEffect(() => {
     if (!editor || !canAnnotateRichMarkdown) {
       return

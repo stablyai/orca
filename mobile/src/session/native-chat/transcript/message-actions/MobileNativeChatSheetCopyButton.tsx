@@ -6,6 +6,7 @@ import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
 /** Long enough to read "Copied", short enough that a second copy finds the button ready. */
 const COPIED_MS = 1600
@@ -43,10 +44,7 @@ export function MobileNativeChatSheetCopyButton({
       },
       (error: unknown) => {
         triggerError()
-        Alert.alert(
-          t('chat.toolSheet.copyFailed', 'Copy failed'),
-          error instanceof Error ? error.message : String(error)
-        )
+        Alert.alert(t('chat.toolSheet.copyFailed', 'Copy failed'), errorMessage(error))
       }
     )
   }

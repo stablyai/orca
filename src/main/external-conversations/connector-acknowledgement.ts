@@ -12,13 +12,10 @@ import {
   slackPlaceOfConversation,
   slackThreadRefOfLink,
   type SlackPlace
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import type { ConnectorCallObserver } from '../connector-cloud/connector-transport'
-import type {
-  ConnectorActionArgs,
-  ConnectorActionVerb
-} from '../../shared/connector-action-contract'
+import type { ConnectorActionArgs, ConnectorActionVerb } from '#shared/connector-action-contract'
 
 /** Per HTTP request: a loss, mid-flight abort or 5xx may have reached Slack (uncertain), a 2xx/3xx
  *  answer was delivered, and a 4xx (a 401 before a failed renewal too) reached nothing. */
@@ -202,7 +199,13 @@ export function connectorDeliveryReply(
   later: readonly SendDelivery[],
   slackPlace?: SlackPlace | null
 ): Pick<ConnectorMessage, 'reply'> {
-  if (!account || (delivery.kind !== 'start' && delivery.kind !== 'send')) {
+  if (!account) {
+    return {}
+  }
+  if (delivery.kind === 'answer') {
+    return { reply: { account } }
+  }
+  if (delivery.kind !== 'start' && delivery.kind !== 'send') {
     return {}
   }
   const directedSlack = [delivery, ...later].flatMap((entry) =>

@@ -20,6 +20,7 @@ export type GrabModeState = 'idle' | 'armed' | 'awaiting' | 'confirming' | 'erro
 
 export type GrabModeHook = {
   state: GrabModeState
+  cancelledByNavigation: boolean
   payload: BrowserGrabPayload | null
   /** Latest additive pick (Shift/Cmd/Ctrl+click) delivered while keeping the overlay armed. */
   additivePick: { payload: BrowserGrabPayload; seq: number } | null
@@ -51,6 +52,7 @@ export function useGrabMode(
   paletteKeys = true
 ): GrabModeHook {
   const [state, setState] = useState<GrabModeState>('idle')
+  const [cancelledByNavigation, setCancelledByNavigation] = useState(false)
   const [payload, setPayload] = useState<BrowserGrabPayload | null>(null)
   const [additivePick, setAdditivePick] = useState<{
     payload: BrowserGrabPayload
@@ -103,6 +105,7 @@ export function useGrabMode(
     const tabId = browserPageId
     const armGeneration = (armGenerationRef.current += 1)
     grabTabIdRef.current = tabId
+    setCancelledByNavigation(false)
     setState('armed')
     const requestId = nextOpId()
     activeRequestIdRef.current = requestId
@@ -191,6 +194,8 @@ export function useGrabMode(
           return
         }
         if (result.kind === 'cancelled') {
+          // The picker can report navigation before the renderer receives its document event.
+          setCancelledByNavigation(result.reason === 'navigation')
           grabTabIdRef.current = null
           setState('idle')
           setPayload(null)
@@ -314,6 +319,7 @@ export function useGrabMode(
 
   return {
     state,
+    cancelledByNavigation,
     payload,
     additivePick,
     error,

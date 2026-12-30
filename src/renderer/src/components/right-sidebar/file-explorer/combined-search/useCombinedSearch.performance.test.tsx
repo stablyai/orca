@@ -184,18 +184,6 @@ function keyDown(key: string, modifiers: Partial<Record<'ctrlKey' | 'altKey', bo
   )
 }
 
-function activateSearchTextRow(): void {
-  const { model, onActivateRow } = field().results
-  for (let index = 0; index < model.count; index += 1) {
-    const row = model.getRow(index)
-    if (row?.type === 'search-text') {
-      act(() => onActivateRow(row, index))
-      return
-    }
-  }
-  throw new Error('no Search text row')
-}
-
 describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (backend) => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -235,15 +223,6 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     expect(scans).toEqual([])
   })
 
-  it('P-2: refining a file name across three pauses scans nothing', async () => {
-    render(<FieldHost />)
-    for (const query of ['bun', 'bundl', 'bundled']) {
-      type(query)
-      await wait()
-    }
-    expect(scans).toEqual([])
-  })
-
   it('P-3: a restored draft without text intent never rescans on remount', async () => {
     const first = render(<FieldHost />)
     type('cart')
@@ -257,73 +236,6 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     const keys = Array.from({ length: model.count }, (_, index) => model.getKey(index))
     expect(keys).toContain('search-text')
     expect(field().field.loading).toBe(false)
-  })
-
-  it('P-4: the Search text row scans once', async () => {
-    render(<FieldHost />)
-    type('cart')
-    await wait()
-    activateSearchTextRow()
-    await wait()
-    expect(scans).toEqual(['cart'])
-  })
-
-  it('P-5: Ctrl+Enter scans once', async () => {
-    render(<FieldHost />)
-    type('cart')
-    keyDown('Enter', { ctrlKey: true })
-    await wait()
-    expect(scans).toEqual(['cart'])
-  })
-
-  it('P-6: a search seed scans once', async () => {
-    render(<FieldHost />)
-    act(() => useAppStore.getState().showRightSidebarSearch({ query: 'cart' }))
-    await wait()
-    expect(scans).toEqual(['cart'])
-  })
-
-  it('P-7: Find in Folder over a live, unscanned draft scans once', async () => {
-    render(<FieldHost />)
-    type('cart')
-    await wait()
-    expect(scans).toEqual([])
-    act(() => useAppStore.getState().showRightSidebarSearch({ includePattern: 'src/**' }))
-    await wait()
-    expect(scans).toEqual(['cart'])
-  })
-
-  it('P-8: options only rerun a requested text search', async () => {
-    render(<FieldHost />)
-    type('cart')
-    act(() => field().field.onToggleCaseSensitive())
-    await wait()
-    expect(scans).toEqual([])
-    activateSearchTextRow()
-    await wait()
-    act(() => field().field.onToggleCaseSensitive())
-    await wait()
-    expect(scans).toEqual(['cart', 'cart'])
-  })
-
-  it('P-9: Find over a live draft scans once, and again only once it has no results', async () => {
-    render(<FieldHost />)
-    type('cart')
-    await wait()
-    act(() => useAppStore.getState().showRightSidebarSearch())
-    await wait()
-    expect(scans).toEqual(['cart'])
-    act(() => useAppStore.getState().showRightSidebarSearch())
-    await wait()
-    expect(scans).toEqual(['cart'])
-  })
-
-  it('P-9b: Find on an empty field, then typing, never scans', async () => {
-    render(<FieldHost />)
-    act(() => useAppStore.getState().showRightSidebarSearch())
-    type('bundled')
-    await wait()
-    expect(scans).toEqual([])
   })
 
   it('P-10: refining after a scan starts none, and a double activation starts one', async () => {

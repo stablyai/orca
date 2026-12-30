@@ -21,7 +21,7 @@ export type ScopedExternalAutomationsInput = {
 
 export type ScopedExternalAutomationsView = {
   managers: readonly ScopedExternalAutomationManager[]
-  /** Scopes that answered with neither a manager nor a denial. */
+  /** Scopes that could not be checked. */
   failures: readonly ScopedExternalAutomationFailure[]
   loading: boolean
   /** Reloads every in-view scope; safe to call from the page's refresh path. */

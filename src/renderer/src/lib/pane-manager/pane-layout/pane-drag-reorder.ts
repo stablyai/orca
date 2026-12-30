@@ -2,8 +2,7 @@ import type {
   DropZone,
   ManagedPane,
   ManagedPaneInternal,
-  PaneExternalDropHandler,
-  PaneExternalDropResolver,
+  BeginExternalPaneDrag,
   PaneDropTaker,
   PaneExternalDropTarget
 } from '../pane-manager-types'
@@ -14,6 +13,10 @@ import {
   restoreFocusAfterReparent
 } from './pane-reparent-reattach'
 import { findPaneChildren } from './pane-tree-equalization'
+import { readSplitRatio } from './pane-split-ratio'
+import { snapshotDomTree, type DomTreeNode } from './pane-tree-reconcile-plan'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import { moveLeafBeside } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export type DragReorderState = {
   dragSourcePaneId: number | null
@@ -33,10 +36,10 @@ export type DragReorderCallbacks = {
   requestPaneReparentFrame?: (callback: FrameRequestCallback) => void
   onLayoutChanged?: () => void
   onDragActiveChange?: (active: boolean) => void
-  resolveExternalDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   onDividerRatiosCommitted?: () => void
   takePaneDrop?: PaneDropTaker
+  restructureWhileUnzoomed?: (restructure: () => void) => void
 }
 
 export function createDragReorderState(): DragReorderState {
@@ -139,10 +142,24 @@ function movePaneNextTo(
 
   const root = callbacks.getRoot()
   const focusedBefore = captureFocusedElementIn(root)
-
-  detachPaneFromTree(source, callbacks)
-
-  insertPaneNextTo(source, target, zone, callbacks)
+  const restructure = (): void => {
+    const split = root.querySelector<HTMLElement>(':scope > .pane-split')
+    const byLeafId = new Map([...panes.values()].map((pane) => [pane.leafId, pane]))
+    const drawn = split && snapshotDomTree(split, byLeafId, new Set())
+    const layout = drawn && layoutOf(drawn)
+    detachPaneFromTree(source, callbacks)
+    insertPaneNextTo(source, target, zone, callbacks)
+    const movedSplit = root.querySelector<HTMLElement>(':scope > .pane-split')
+    if (layout && movedSplit) {
+      applySplitRatios(movedSplit, moveLeafBeside(layout, source.leafId, target.leafId, zone))
+    }
+  }
+  // A taken drop can move after the user zoomed a pane.
+  if (callbacks.restructureWhileUnzoomed) {
+    callbacks.restructureWhileUnzoomed(restructure)
+  } else {
+    restructure()
+  }
 
   restoreFocusAfterReparent(focusedBefore)
 
@@ -154,6 +171,32 @@ function movePaneNextTo(
   callbacks.applyActivePaneStyles()
   updateMultiPaneState(callbacks)
   callbacks.onLayoutChanged?.()
+}
+
+function layoutOf(node: DomTreeNode): TerminalPaneLayoutNode {
+  return node.kind === 'leaf'
+    ? { type: 'leaf', leafId: node.leafId }
+    : {
+        type: 'split',
+        direction: node.direction,
+        first: layoutOf(node.first),
+        second: layoutOf(node.second),
+        ratio: readSplitRatio(node.first.el, node.second.el)
+      }
+}
+
+function applySplitRatios(split: HTMLElement, node: TerminalPaneLayoutNode): void {
+  const [first, second] = findPaneChildren(split)
+  if (node.type !== 'split' || !first || !second) {
+    return
+  }
+  const ratio = node.ratio ?? 0.5
+  if (readSplitRatio(first, second) !== ratio) {
+    first.style.flex = `${ratio} 1 0%`
+    second.style.flex = `${1 - ratio} 1 0%`
+  }
+  applySplitRatios(first, node.first)
+  applySplitRatios(second, node.second)
 }
 
 export function showDropOverlay(state: DragReorderState): void {

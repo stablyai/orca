@@ -1,19 +1,17 @@
 import { useState } from 'react'
-import { ExternalLink, SquareTerminal } from 'lucide-react'
-import { Trans } from 'react-i18next'
+import { SquareTerminal } from 'lucide-react'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { Button } from '@/components/ui/button'
+import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
 import { cn } from '@/lib/class-names'
 import type { AgentSurface } from './use-onboarding-flow-types'
-import { AgentPickerButton, AgentSectionHeader } from './AgentPickerButton'
+import { AgentNotOnPathNotice } from './AgentNotOnPathNotice'
+import { AgentPickerButton } from './AgentPickerButton'
 import { YoloPermissionsControl } from './YoloPermissionsControl'
 import {
   AgentSurfaceModeRow,
@@ -22,28 +20,11 @@ import {
   TerminalFitNotice,
   TerminalModeChatTip
 } from './AgentStepSurfaceSections'
-import { shownRowCount, visibleWithOverflow } from '../../../../shared/list-overflow'
+import { AgentOverflowSections, AgentTileSection, AgentTilesSkeleton } from './AgentTileSections'
+import { agentStepFeaturedPicks, agentStepSections } from './agent-step-lineup'
+import { shownRowCount } from '../../../../shared/list-overflow'
 
 const NO_CHAT_AGENTS: readonly TuiAgent[] = []
-// Fallback cap when none of the featured agents are installed; the rest fold behind "Show more".
-const FEATURED_AGENT_LIMIT = 6
-// Product-picked lineup, in display order; only installed ones show up top.
-const FEATURED_AGENT_ORDER: readonly TuiAgent[] = [
-  'claude',
-  'codex',
-  'antigravity',
-  'grok',
-  'opencode2',
-  'pi',
-  'omp',
-  'copilot',
-  'cursor'
-]
-
-function featuredRank(id: TuiAgent): number {
-  const rank = FEATURED_AGENT_ORDER.indexOf(id)
-  return rank === -1 ? FEATURED_AGENT_ORDER.length : rank
-}
 
 type AgentStepProps = {
   /** Omitted: a plain default-agent picker without Chat UI labels. */
@@ -62,9 +43,6 @@ type AgentStepProps = {
   yoloPermissions?: boolean
   onYoloPermissionsChange?: (enabled: boolean) => void
 }
-
-const agentGridClass =
-  'grid gap-2.5 @min-[290px]/agent-grid:grid-cols-2 @min-[520px]/agent-grid:grid-cols-3'
 
 export function AgentStep({
   agentSurface,
@@ -100,29 +78,14 @@ export function AgentStep({
       ? detected.some((agent) => chatAgents.includes(agent.id))
       : chatDetected.length > 0
   const noChatAgents = chatMode && !isDetecting && chatDetected !== null && !anyChatDetected
-  // Without a chat-capable agent installed, Chat UI users see which ones to install.
-  const worksInChat = noChatAgents
-    ? agentCatalog.filter(
-        (agent) => chatAgents.includes(agent.id) && !availableDetected.has(agent.id)
-      )
-    : []
-  const chatSection = chatMode
-    ? noChatAgents
-      ? worksInChat
-      : detected.filter((agent) => opensAsChat(agent.id))
-    : []
-  const terminalSection = chatMode ? detected.filter((agent) => !opensAsChat(agent.id)) : []
-  const primary = chatMode
-    ? []
-    : hasDetected
-      ? detected
-      : agentCatalog
-          .filter((agent) => FEATURED_AGENT_ORDER.includes(agent.id))
-          .sort((a, b) => featuredRank(a.id) - featuredRank(b.id))
-  // Installed agents share one list, chat-capable first; terminal-only tiles say so on the tile.
-  const featured = noChatAgents ? primary : [...primary, ...chatSection, ...terminalSection]
-  const listed = new Set([...primary, ...chatSection, ...terminalSection].map((agent) => agent.id))
-  const fallbackRest = agentCatalog.filter((agent) => !listed.has(agent.id))
+  const { chatSection, terminalSection, featured, fallbackRest } = agentStepSections({
+    agentCatalog,
+    detected,
+    chatAgents,
+    opensAsChat,
+    chatMode,
+    noChatAgents
+  })
   const selectedEntryIsCollapsed =
     selectedAgent != null && fallbackRest.some((a) => a.id === selectedAgent)
   // Auto-open when selection enters the fallback bucket; never force-close a disclosure the user can toggle.
@@ -146,33 +109,14 @@ export function AgentStep({
       setPinnedInstalledId(selectedAgent)
     }
   }
-  const isPinned = (agent: AgentCatalogEntry): boolean => agent.id === pinnedInstalledId
-  const isPriorityFeatured = (agent: AgentCatalogEntry): boolean =>
-    FEATURED_AGENT_ORDER.includes(agent.id)
-  // Uninstalled popular picks fall through to the capped overflow list below.
-  const hasFeaturedInstalled = hasDetected && featured.some(isPriorityFeatured)
-  const chatFallback = chatSection.some((agent) => isPriorityFeatured(agent) || isPinned(agent))
-    ? undefined
-    : chatSection[0]
-  const featuredPicks = hasFeaturedInstalled
-    ? featured
-        .filter((agent) => isPriorityFeatured(agent) || isPinned(agent) || agent === chatFallback)
-        .sort((a, b) => {
-          if (chatMode) {
-            const chatDelta = (opensAsChat(a.id) ? 0 : 1) - (opensAsChat(b.id) ? 0 : 1)
-            if (chatDelta !== 0) {
-              return chatDelta
-            }
-          }
-          return featuredRank(a.id) - featuredRank(b.id)
-        })
-    : []
-  const featuredShown =
-    featuredPicks.length > 0
-      ? featuredPicks
-      : visibleWithOverflow(featured, FEATURED_AGENT_LIMIT, isPinned).visible
-  const featuredShownIds = new Set(featuredShown.map((agent) => agent.id))
-  const featuredHidden = featured.filter((agent) => !featuredShownIds.has(agent.id))
+  const { featuredShown, featuredHidden } = agentStepFeaturedPicks({
+    featured,
+    chatSection,
+    hasDetected,
+    chatMode,
+    opensAsChat,
+    pinnedInstalledId
+  })
   const moreCount = featuredHidden.length + fallbackRest.length
   const moreFolds = shownRowCount(moreCount, 0) < moreCount
   // Placeholders until detection settles, so labels and the auto-pick don't flip under the pointer.
@@ -187,6 +131,11 @@ export function AgentStep({
     chatMode && anyChatDetected && selectedAgent !== null && availableDetected.has(selectedAgent)
       ? agentCatalog.find((a) => a.id === selectedAgent && !opensAsChat(a.id))
       : undefined
+  const featuredLabel = hasDetected
+    ? t('auto.components.onboarding.AgentStep.d7b3ef168b', 'Detected on your system')
+    : chatMode
+      ? undefined
+      : t('auto.components.onboarding.AgentStep.e6a369bd04', 'Popular agents')
   const fallbackRestLabel = openState
     ? t('auto.components.onboarding.AgentStep.hideAgents', 'Hide agents')
     : t('auto.components.onboarding.AgentStep.showMoreAgents', 'Show {{count}} more agents →', {
@@ -194,7 +143,7 @@ export function AgentStep({
         defaultValue_one: 'Show {{count}} more agent →'
       })
   const useTerminal = (): void => onAgentSurfaceChange?.('terminal')
-  const renderTile = (agent: AgentCatalogEntry, fromCollapsedSection: boolean) => (
+  const renderTile = (agent: AgentCatalogEntry, fromCollapsedSection = false) => (
     <AgentPickerButton
       key={agent.id}
       agent={agent}
@@ -207,58 +156,24 @@ export function AgentStep({
   )
 
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Onboarding chose the surface one page earlier; repeating it read-only only adds noise. */}
       {agentSurface && agentSurfaceSwitchable && (
-        <AgentSurfaceModeRow surface={agentSurface} onChange={onAgentSurfaceChange} />
-      )}
-      {!hasDetected && !isDetecting && !chatMode && (
-        <div className="shrink-0 rounded-lg border border-border px-4 py-3 text-xs text-muted-foreground">
-          {t(
-            'auto.components.onboarding.AgentStep.1eee1c7bd8',
-            'No agents detected on your PATH. Pick one to install later, or continue with a blank terminal.'
-          )}
+        <div className="shrink-0 pb-5">
+          <AgentSurfaceModeRow surface={agentSurface} onChange={onAgentSurfaceChange} />
         </div>
       )}
-      {noChatAgents && (
-        <NoChatAgentsNotice
-          anyDetected={hasDetected}
-          chatAgentLabels={agentCatalog
-            .filter((agent) => chatAgents.includes(agent.id))
-            .map((agent) => agent.label)}
-          onUseTerminal={useTerminal}
-        />
-      )}
-      {selectedTerminalOnly && (
-        <TerminalFitNotice agentLabel={selectedTerminalOnly.label} onUseTerminal={useTerminal} />
-      )}
-      {selectedEntry && (
-        <div className="flex shrink-0 items-center justify-between gap-3 rounded-lg border border-status-warning-border px-4 py-2.5 text-xs text-muted-foreground">
-          <span>
-            <Trans
-              i18n={i18n}
-              defaults={t(
-                'auto.components.onboarding.AgentStep.agentNotOnPath',
-                "<agent>{{agent}}</agent> isn't on your PATH yet. Orca will set it as your default and you can install it any time.",
-                { agent: selectedEntry.label }
-              )}
-              components={{
-                agent: <span className="font-medium text-foreground" />
-              }}
-            />
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="shrink-0"
-            onClick={(event) => openAppHttpLink(selectedEntry.homepageUrl, { event })}
-          >
-            {t('auto.components.onboarding.AgentStep.9c163bb0e0', 'Install instructions')}
-            <ExternalLink className="size-3" />
-          </Button>
-        </div>
-      )}
+      <AgentStepNotices
+        showNoneDetected={!hasDetected && !isDetecting && !chatMode}
+        noChatAgents={noChatAgents}
+        hasDetected={hasDetected}
+        chatAgentLabels={agentCatalog
+          .filter((agent) => chatAgents.includes(agent.id))
+          .map((agent) => agent.label)}
+        terminalOnly={selectedTerminalOnly || null}
+        notOnPath={selectedEntry || null}
+        onUseTerminal={useTerminal}
+      />
       <section
         ref={gridFades.ref}
         data-agent-grid-scroll
@@ -270,87 +185,45 @@ export function AgentStep({
         )}
       >
         {showSkeleton ? (
-          <div className={agentGridClass} aria-busy="true">
-            {[0, 1, 2].map((key) => (
-              <div
-                key={key}
-                className="h-[54px] animate-pulse rounded-lg border border-border bg-muted/50"
-              />
-            ))}
-          </div>
+          <AgentTilesSkeleton />
         ) : (
           <>
             {noChatAgents ? (
               <>
                 {chatSection.length > 0 && (
-                  <div className="space-y-3">
-                    <AgentSectionHeader
-                      label={t('components.onboarding.agentStep.worksInChat', 'Works in Chat UI')}
-                      count={chatSection.length}
-                    />
-                    <div className={agentGridClass}>
-                      {chatSection.map((agent) => renderTile(agent, false))}
-                    </div>
-                  </div>
+                  <AgentTileSection
+                    label={t('components.onboarding.agentStep.worksInChat', 'Works in Chat UI')}
+                    agents={chatSection}
+                    renderTile={renderTile}
+                  />
                 )}
                 {terminalSection.length > 0 && (
-                  <div className="space-y-3">
-                    <AgentSectionHeader
-                      label={t(
-                        'components.onboarding.agentStep.terminalAgents',
-                        'Available as terminal agents'
-                      )}
-                      count={terminalSection.length}
-                    />
-                    <div className={agentGridClass}>
-                      {terminalSection.map((agent) => renderTile(agent, false))}
-                    </div>
-                  </div>
+                  <AgentTileSection
+                    label={t(
+                      'components.onboarding.agentStep.terminalAgents',
+                      'Available as terminal agents'
+                    )}
+                    agents={terminalSection}
+                    renderTile={renderTile}
+                  />
                 )}
               </>
             ) : (
               featuredShown.length > 0 && (
-                <div className="space-y-3">
-                  {(hasDetected || !chatMode) && (
-                    <AgentSectionHeader
-                      label={
-                        hasDetected
-                          ? t(
-                              'auto.components.onboarding.AgentStep.d7b3ef168b',
-                              'Detected on your system'
-                            )
-                          : t('auto.components.onboarding.AgentStep.e6a369bd04', 'Popular agents')
-                      }
-                      count={featuredShown.length}
-                    />
-                  )}
-                  <div className={agentGridClass}>
-                    {featuredShown.map((agent) => renderTile(agent, false))}
-                  </div>
-                </div>
+                <AgentTileSection
+                  label={featuredLabel}
+                  agents={featuredShown}
+                  renderTile={renderTile}
+                />
               )
             )}
             {moreCount > 0 && !moreFolds && (
-              <div className="space-y-5">
-                {featuredHidden.length > 0 && (
-                  <div className={agentGridClass}>
-                    {featuredHidden.map((agent) => renderTile(agent, false))}
-                  </div>
-                )}
-                {fallbackRest.length > 0 && (
-                  <div className="space-y-3">
-                    {hasDetected && (
-                      <AgentSectionHeader
-                        label={t('components.onboarding.agentStep.notInstalled', 'Not installed')}
-                        count={fallbackRest.length}
-                      />
-                    )}
-                    <div className={agentGridClass}>
-                      {fallbackRest.map((agent) => renderTile(agent, false))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <AgentOverflowSections
+                featuredHidden={featuredHidden}
+                fallbackRest={fallbackRest}
+                hasDetected={hasDetected}
+                renderTile={renderTile}
+              />
             )}
             {moreFolds && (
               <Collapsible open={openState} onOpenChange={handleDisclosureOpenChange}>
@@ -358,29 +231,12 @@ export function AgentStep({
                   {fallbackRestLabel}
                 </CollapsibleTrigger>
                 <CollapsibleContent className="collapsible-height-content">
-                  <div className="space-y-5">
-                    {featuredHidden.length > 0 && (
-                      <div className={agentGridClass}>
-                        {featuredHidden.map((agent) => renderTile(agent, true))}
-                      </div>
-                    )}
-                    {fallbackRest.length > 0 && (
-                      <div className="space-y-3">
-                        {hasDetected && (
-                          <AgentSectionHeader
-                            label={t(
-                              'components.onboarding.agentStep.notInstalled',
-                              'Not installed'
-                            )}
-                            count={fallbackRest.length}
-                          />
-                        )}
-                        <div className={agentGridClass}>
-                          {fallbackRest.map((agent) => renderTile(agent, true))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <AgentOverflowSections
+                    featuredHidden={featuredHidden}
+                    fallbackRest={fallbackRest}
+                    hasDetected={hasDetected}
+                    renderTile={(agent) => renderTile(agent, true)}
+                  />
                 </CollapsibleContent>
               </Collapsible>
             )}
@@ -388,14 +244,22 @@ export function AgentStep({
         )}
       </section>
       {/* The step subtitle covers this in onboarding; the checklist page has no subtitle. */}
-      {agentSurface === 'chat' && agentSurfaceSwitchable && <ChatModeTerminalTip />}
-      {agentSurface === 'terminal' && !agentSurfaceSwitchable && (
-        <TerminalModeChatTip onUseChat={() => onAgentSurfaceChange?.('chat')} />
-      )}
-      <YoloPermissionsControl
-        yoloPermissions={yoloPermissions}
-        onYoloPermissionsChange={onYoloPermissionsChange}
-      />
+      <Collapse open={agentSurface === 'chat' && agentSurfaceSwitchable} className="shrink-0">
+        <div className="pt-5">
+          <ChatModeTerminalTip />
+        </div>
+      </Collapse>
+      <Collapse open={agentSurface === 'terminal' && !agentSurfaceSwitchable} className="shrink-0">
+        <div className="pt-5">
+          <TerminalModeChatTip onUseChat={() => onAgentSurfaceChange?.('chat')} />
+        </div>
+      </Collapse>
+      <div className="mt-5 shrink-0">
+        <YoloPermissionsControl
+          yoloPermissions={yoloPermissions}
+          onYoloPermissionsChange={onYoloPermissionsChange}
+        />
+      </div>
     </div>
   )
 }
@@ -405,6 +269,63 @@ function opensInTerminalDetail(t: ReturnType<typeof useTranslate>): React.ReactN
     <>
       <SquareTerminal />
       {t('components.onboarding.agentStep.opensInTerminal', 'Opens in a terminal')}
+    </>
+  )
+}
+
+function AgentStepNotices({
+  showNoneDetected,
+  noChatAgents,
+  hasDetected,
+  chatAgentLabels,
+  terminalOnly,
+  notOnPath,
+  onUseTerminal
+}: {
+  showNoneDetected: boolean
+  noChatAgents: boolean
+  hasDetected: boolean
+  chatAgentLabels: string[]
+  terminalOnly: AgentCatalogEntry | null
+  notOnPath: AgentCatalogEntry | null
+  onUseTerminal: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <Collapse open={showNoneDetected} className="shrink-0">
+        <div className="pb-5">
+          <div className="rounded-lg border border-border px-4 py-3 text-xs text-muted-foreground">
+            {t(
+              'auto.components.onboarding.AgentStep.1eee1c7bd8',
+              'No agents detected on your PATH. Pick one to install later, or continue with a blank terminal.'
+            )}
+          </div>
+        </div>
+      </Collapse>
+      <Collapse open={noChatAgents} className="shrink-0">
+        <div className="pb-5">
+          <NoChatAgentsNotice
+            anyDetected={hasDetected}
+            chatAgentLabels={chatAgentLabels}
+            onUseTerminal={onUseTerminal}
+          />
+        </div>
+      </Collapse>
+      <CollapsePresence value={terminalOnly} className="shrink-0">
+        {(agent) => (
+          <div className="pb-5">
+            <TerminalFitNotice agentLabel={agent.label} onUseTerminal={onUseTerminal} />
+          </div>
+        )}
+      </CollapsePresence>
+      <CollapsePresence value={notOnPath} className="shrink-0">
+        {(agent) => (
+          <div className="pb-5">
+            <AgentNotOnPathNotice agent={agent} />
+          </div>
+        )}
+      </CollapsePresence>
     </>
   )
 }

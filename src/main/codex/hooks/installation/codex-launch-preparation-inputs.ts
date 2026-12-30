@@ -19,35 +19,44 @@ import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-lega
 
 export type CodexLaunchPreparationInputs = {
   digest: string
+  mirrorDigest?: string
   files: ObservedFileContent[]
   paths: Map<string, string>
 }
 
+/** What the pass reads: only an install depends on Orca's hook script. */
+type CodexLaunchPreparationScope = 'install' | 'refresh' | 'mirror'
+
 /** Unknown inputs only prevent reuse; preparation retains its existing error/retry behavior. */
 export async function readCodexLaunchPreparationInputs(
   runtimeHomePath: string,
+  scope: CodexLaunchPreparationScope,
   isStillValid: () => boolean = () => true
 ): Promise<CodexLaunchPreparationInputs | null> {
+  let settings: CodexLaunchPreparationInputs | undefined
   try {
     const systemHome = getSystemCodexHomePath()
     const homes = [...new Set([runtimeHomePath, systemHome])]
     const files: ObservedFileContent[] = []
     const paths = new Map<string, string>()
     const facts: unknown[] = []
-    let systemTomlPath: string | undefined
     const recordPath = (kind: string, input: string, output: string): void => {
       paths.set(`${kind}\0${input}`, output)
       observeResolvedFilePath(kind, input, output)
     }
+    const resolvedHomes = new Map<string, string>()
     for (const home of homes) {
       if (!isStillValid()) {
         return null
       }
       const resolvedHome = await resolveHome(home)
+      resolvedHomes.set(home, resolvedHome)
       facts.push([home, resolvedHome])
       recordPath('marketplace-home', home, resolvedHome)
       recordPath('daemon-home', home, resolvedHome)
-      for (const leaf of ['config.toml', 'hooks.json']) {
+    }
+    for (const leaf of ['config.toml', 'hooks.json']) {
+      for (const [home, resolvedHome] of resolvedHomes) {
         if (!isStillValid()) {
           return null
         }
@@ -55,7 +64,7 @@ export async function readCodexLaunchPreparationInputs(
         const snapshot = await snapshotFile(filePath, facts)
         files.push(snapshot.observation)
         if (home === systemHome && leaf === 'config.toml') {
-          systemTomlPath = snapshot.realPath
+          recordPath('promotion-write', filePath, snapshot.realPath)
         }
         if (!isStillValid()) {
           return null
@@ -65,7 +74,7 @@ export async function readCodexLaunchPreparationInputs(
         facts.push([`${writePath}.bak`, await entryType(`${writePath}.bak`)])
         const held = getGuardedOperationHeldPath(filePath)
         if ((await entryType(held)) !== 'absent') {
-          return null
+          return settings ?? null
         }
         files.push({ digest: null, aliases: [held] })
         observeFileDigest(held, null)
@@ -77,19 +86,24 @@ export async function readCodexLaunchPreparationInputs(
           )
         }
       }
+      if (leaf === 'config.toml') {
+        const baseline = await snapshotFile(getCodexSettingsBaselinePath(runtimeHomePath), facts)
+        files.push(baseline.observation)
+        if (scope !== 'install') {
+          const digest = digestFileContent(JSON.stringify([...facts, [...paths], files]))
+          if (scope === 'mirror') {
+            return { digest, files, paths }
+          }
+          settings = { digest: '', mirrorDigest: digest, files: [...files], paths: new Map(paths) }
+        }
+      }
     }
-    const systemToml = join(systemHome, 'config.toml')
-    if (systemTomlPath === undefined) {
-      return null
-    }
-    recordPath('promotion-write', systemToml, systemTomlPath)
     let scriptMode: number | null = null
     let legacyWritePath: string | null = null
     for (const filePath of [
-      getCodexSettingsBaselinePath(runtimeHomePath),
       getProvenancePath(runtimeHomePath),
       getLegacyCodexProfileTomlPath(),
-      getManagedScriptPath()
+      ...(scope === 'install' ? [getManagedScriptPath()] : [])
     ]) {
       if (!isStillValid()) {
         return null
@@ -107,10 +121,10 @@ export async function readCodexLaunchPreparationInputs(
       return null
     }
     // A mode repair is not a fixed point, even if another writer undoes chmod before the final read.
-    if (scriptMode === null || legacyWritePath === null) {
+    if ((scope === 'install' && scriptMode === null) || legacyWritePath === null) {
       return null
     }
-    if (process.platform !== 'win32' && scriptMode !== 0o755) {
+    if (scope === 'install' && process.platform !== 'win32' && scriptMode !== 0o755) {
       return null
     }
     facts.push(['script-mode', process.platform === 'win32' ? null : scriptMode])
@@ -121,9 +135,14 @@ export async function readCodexLaunchPreparationInputs(
     if (!isStillValid()) {
       return null
     }
-    return { digest: digestFileContent(JSON.stringify(facts)), files, paths }
+    return {
+      digest: digestFileContent(JSON.stringify(facts)),
+      mirrorDigest: settings?.mirrorDigest,
+      files,
+      paths
+    }
   } catch {
-    return null
+    return settings ?? null
   }
 }
 

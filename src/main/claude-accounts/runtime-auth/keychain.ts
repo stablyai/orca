@@ -1,25 +1,32 @@
 import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
-import { userInfo } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { execSecurityCommand, readKeychainPassword } from '../../macos-keychain/generic-password'
+import { execSecurityCommand } from '../../macos-keychain/generic-password'
+import {
+  detachKeychainApprovalRead,
+  needsKeychainApproval,
+  readClaudeKeychainPassword
+} from './keychain-approval-reads'
 
 const ACTIVE_CLAUDE_SERVICE = 'Claude Code-credentials'
 export async function readActiveClaudeKeychainCredentialsStrict(
   configDir?: string,
-  batchAliases = false
+  renewalDir?: string
 ): Promise<string | null> {
   if (!configDir) {
-    return readKeychainPassword(claudeKeychainService(), getKeychainUser())
+    return readClaudeKeychainPassword(claudeKeychainService(), getKeychainUser())
   }
   // Profile aliases must never fall back to System default credentials.
-  const services = (await claudeConfigDirKeychainAliases(configDir)).map(claudeKeychainService)
+  const services = (await claudeConfigDirKeychainAliases(configDir, renewalDir)).map(
+    claudeKeychainService
+  )
   const account = getKeychainUser()
-  if (batchAliases && services.length === 2) {
+  if (renewalDir && services.length === 2 && !services.some(needsKeychainApproval)) {
     return readKeychainAliasInOneProcess(services[0], services[1], account)
   }
   for (const service of services) {
-    const credentials = await readKeychainPassword(service, account)
+    const credentials = await readClaudeKeychainPassword(service, account)
     if (credentials) {
       return credentials
     }
@@ -69,7 +76,7 @@ async function readKeychainAliasInOneProcess(
 const KEYCHAIN_ACCOUNT_PATTERN = /^[a-zA-Z0-9._-]+$/
 const CLAUDE_CODE_FALLBACK_USER = 'claude-code-user'
 
-function getKeychainUser(): string {
+export function getKeychainUser(): string {
   // Match Claude 2.1+ fallback naming for invalid usernames, including SSO email addresses.
   let user: string
   try {
@@ -89,10 +96,13 @@ export function claudeKeychainService(configDir?: string): string {
   return `${ACTIVE_CLAUDE_SERVICE}-${suffix}`
 }
 
-async function claudeConfigDirKeychainAliases(configDir: string): Promise<string[]> {
+async function claudeConfigDirKeychainAliases(
+  configDir: string,
+  resolvedDir = configDir
+): Promise<string[]> {
   const aliases = [configDir]
   const missingSegments: string[] = []
-  let existingPath = configDir
+  let existingPath = resolvedDir
   while (true) {
     try {
       const canonical = join(await realpath(existingPath), ...missingSegments)
@@ -140,8 +150,12 @@ export async function claudeConfigDirSpellings(
   configDir: string,
   userHome: string
 ): Promise<string[]> {
+  return expandConfigDirSpellings(await claudeConfigDirKeychainAliases(configDir), userHome)
+}
+
+function expandConfigDirSpellings(dirs: string[], userHome: string): string[] {
   const spellings = new Set<string>()
-  for (const dir of await claudeConfigDirKeychainAliases(configDir)) {
+  for (const dir of dirs) {
     const trimmed = dir.replace(/[\\/]+$/, '')
     const rest = trimmed.startsWith(`${userHome}/`) ? trimmed.slice(userHome.length) : null
     for (const spelling of [trimmed, ...(rest ? [`~${rest}`, `$HOME${rest}`] : [])]) {
@@ -150,4 +164,60 @@ export async function claudeConfigDirSpellings(
     }
   }
   return [...spellings]
+}
+
+/** Decode macOS `security -w` hex output when the stored value contains non-ASCII UTF-8 bytes. */
+export function decodeKeychainPasswordText(raw: string): string {
+  if (/^(?:[0-9a-f]{2})+$/i.test(raw) && !raw.trimStart().startsWith('{')) {
+    const decoded = Buffer.from(raw, 'hex').toString('utf8')
+    if (decoded.trimStart().startsWith('{')) {
+      return decoded
+    }
+  }
+  return raw
+}
+
+/** Read Keychain credentials across every spelling Claude CLI may have hashed for `configDir`. */
+export async function readClaudeKeychainCredentialsAllSpellings(
+  configDir: string,
+  userHome = homedir()
+): Promise<string | null> {
+  if (process.platform !== 'darwin') {
+    return null
+  }
+  const account = getKeychainUser()
+  const services = new Set(
+    (await claudeConfigDirSpellings(configDir, userHome)).map(claudeKeychainService)
+  )
+  for (const service of services) {
+    const credentials = await readClaudeKeychainPassword(service, account)
+    if (credentials) {
+      return decodeKeychainPasswordText(credentials)
+    }
+  }
+  return null
+}
+
+/** Preserve each item's exact location so a rejected promotion restores even inactive aliases. */
+export async function snapshotClaudeKeychainCredentials(configDir: string): Promise<{
+  entries: Map<string, string>
+  active: string | null
+}> {
+  const dirs = await claudeConfigDirKeychainAliases(configDir)
+  const entries = new Map<string, string>()
+  const account = getKeychainUser()
+  const services = new Set<string>()
+  for (const dir of [...dirs, ...expandConfigDirSpellings(dirs, homedir())]) {
+    const service = claudeKeychainService(dir)
+    if (services.has(service)) {
+      continue
+    }
+    services.add(service)
+    detachKeychainApprovalRead(service)
+    const value = await readClaudeKeychainPassword(service, account)
+    if (value) {
+      entries.set(dir, decodeKeychainPasswordText(value))
+    }
+  }
+  return { entries, active: entries.get(configDir) ?? entries.get(dirs[1]) ?? null }
 }

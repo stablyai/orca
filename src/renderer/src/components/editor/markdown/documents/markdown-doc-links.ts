@@ -1,13 +1,11 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { slug as slugMarkdownHeading } from 'github-slugger'
 import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
 
 export const MARKDOWN_DOC_LINK_PREFIX = '#orca-doc-link='
 
-type MarkdownTextNode = {
-  type: 'text'
-  value: string
-}
+type MarkdownTextNode = { type: 'text'; value: string }
 
 type MarkdownLinkNode = {
   type: 'link'
@@ -39,6 +37,7 @@ type MarkdownDocumentKeyMaps = {
 }
 
 export type MarkdownDocumentIndex = MarkdownDocumentKeyMaps & {
+  documents: readonly MarkdownDocument[]
   // Why: macOS lists note names as stored, often decomposed (NFD), while link targets are typed
   // composed (NFC). A key that changes when composed is indexed here again under the composed key.
   composed: MarkdownDocumentKeyMaps
@@ -157,7 +156,7 @@ function createMarkdownDocumentIndex(
     addComposedDocument(composed.byRelativePathWithoutExtension, extensionlessKey, document)
   }
 
-  return { byName, byRelativePath, byRelativePathWithoutExtension, composed }
+  return { documents, byName, byRelativePath, byRelativePathWithoutExtension, composed }
 }
 
 function resolveDocLinkKey(
@@ -216,6 +215,7 @@ export function resolveMarkdownDocLink(
   target: string,
   index: MarkdownDocumentIndex
 ): MarkdownDocLinkResolution {
+  markMarkdownDocumentListUsed(index.documents)
   const hashIndex = target.indexOf('#')
   // Why: an extension-qualified path can name a literal hash without changing bare heading links.
   // Completion inserts the full relative path for hash filenames, so only that key is read literally.
@@ -274,33 +274,36 @@ export function formatMarkdownDocLink(target: string, alias?: string | null): st
 
 export function splitMarkdownDocLinkText(value: string): MarkdownDocLinkTextPart[] {
   const parts: MarkdownDocLinkTextPart[] = []
-  let position = 0
+  let textStart = 0
+  let searchFrom = 0
+  let end = -1
 
-  while (position < value.length) {
-    const start = value.indexOf('[[', position)
+  while (searchFrom < value.length) {
+    const start = value.indexOf('[[', searchFrom)
     if (start === -1) {
-      parts.push({ type: 'text', value: value.slice(position) })
       break
     }
 
-    const end = value.indexOf(']]', start + 2)
+    end = end < start + 2 ? value.indexOf(']]', start + 2) : end
     if (end === -1) {
-      parts.push({ type: 'text', value: value.slice(position) })
       break
     }
 
     const link = parseMarkdownDocLink(value.slice(start + 2, end))
     if (!link) {
-      parts.push({ type: 'text', value: value.slice(position, end + 2) })
-      position = end + 2
+      searchFrom = start + (value[start + 2] === '[' ? 1 : 2)
       continue
     }
 
-    if (start > position) {
-      parts.push({ type: 'text', value: value.slice(position, start) })
+    if (start > textStart) {
+      parts.push({ type: 'text', value: value.slice(textStart, start) })
     }
     parts.push({ type: 'docLink', target: link.target, label: link.label })
-    position = end + 2
+    textStart = searchFrom = end + 2
+  }
+
+  if (textStart < value.length) {
+    parts.push({ type: 'text', value: value.slice(textStart) })
   }
 
   return parts.length === 0 ? [{ type: 'text', value }] : parts

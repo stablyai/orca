@@ -9,7 +9,6 @@ import {
 } from '../../../../shared/work-items/task-source-context'
 import type { JiraPatchOptions } from '../../store/slices/jira/jira-slice-contract'
 import type { AppState } from '../../store/types'
-import { getJiraReadIdentity } from '@/store/slices/jira/jira-read-coordination'
 import type * as I18n from '@/i18n/i18n'
 import type {
   jiraAddIssueCommentForTarget,
@@ -111,17 +110,7 @@ export function jiraIssue(title: string, overrides: Partial<JiraIssue> = {}): Ji
   }
 }
 
-export const otherIssue = jiraIssue('Other issue', { id: '10002', key: 'ENG-2' })
-
-let selectIssueImplementation: ((issue: JiraIssue | null) => void) | null = null
 let selectSourceImplementation: ((source: TaskSourceContext) => void) | null = null
-
-export function selectIssue(issue: JiraIssue | null): void {
-  if (!selectIssueImplementation) {
-    throw new Error('Render StoreBackedWorkspace before selecting an issue')
-  }
-  selectIssueImplementation(issue)
-}
 
 export function selectSource(source: TaskSourceContext): void {
   if (!selectSourceImplementation) {
@@ -135,7 +124,6 @@ export const initialSource: TaskSourceContext = {
   projectId: 'project-1',
   hostId: 'local'
 }
-export const initialSourceContextKey = getJiraReadIdentity(null, initialSource).contextKey
 
 // Read optimistically patched issues from the store as the task page does, producing new same-issue objects.
 export function StoreBackedWorkspace({ initial }: { initial: JiraIssue }): React.JSX.Element {
@@ -152,10 +140,8 @@ export function StoreBackedWorkspace({ initial }: { initial: JiraIssue }): React
     )
   )
   useLayoutEffect(() => {
-    selectIssueImplementation = setIssue
     selectSourceImplementation = setSource
     return () => {
-      selectIssueImplementation = null
       selectSourceImplementation = null
     }
   }, [])

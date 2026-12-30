@@ -235,6 +235,13 @@ export async function reuseOrRecomputeGitStatusLineStats(input: {
     }
     return result
   }
+  // Storing drops a total whose file counts changed; a slow diff still shows that last finished one.
+  const lastTotal = input.branchLineTotal
+    ? readCachedGitBranchLineTotal({
+        cacheKey: input.cacheKey,
+        mergeBase: input.branchLineTotal.mergeBase
+      })
+    : undefined
   storeGitStatusLineStats({
     cacheKey: input.cacheKey,
     head: input.head,
@@ -250,7 +257,10 @@ export async function reuseOrRecomputeGitStatusLineStats(input: {
     cacheKey: input.cacheKey,
     mergeBase: input.branchLineTotal.mergeBase
   })
-  return branchLineTotalResult(published, input.branchLineTotal.mergeBase)
+  return branchLineTotalResult(
+    published === undefined ? lastTotal : published,
+    input.branchLineTotal.mergeBase
+  )
 }
 
 async function reuseCachedBranchLineTotal(input: {

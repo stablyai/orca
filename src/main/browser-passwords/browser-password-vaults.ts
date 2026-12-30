@@ -5,12 +5,7 @@ import {
   browserPasswordVaultDeleted,
   type BrowserPasswordStoreResult
 } from './browser-password-vault-file'
-import {
-  configureBrowserPasswordVaults,
-  getBrowserPasswordVaultProfileDirectory
-} from './browser-password-vault-directory'
-
-export { configureBrowserPasswordVaults }
+import { getBrowserPasswordVaultProfileDirectory } from './browser-password-vault-directory'
 
 const BROWSER_PASSWORD_VAULT_DIRECTORY = 'browser-passwords'
 

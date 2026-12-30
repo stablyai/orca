@@ -12,8 +12,7 @@ import {
 } from './agent-status-batch-update'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type {
   AgentStatusBatchTransaction,
   AgentStatusBatchUpdate,
@@ -46,8 +45,8 @@ export type AgentStatusRuntime = {
 }
 
 export function createAgentStatusRuntime(
-  storeSet: Parameters<StateCreator<AppState>>[0],
-  storeGet: Parameters<StateCreator<AppState>>[1],
+  storeSet: AppStoreSet,
+  storeGet: AppStoreGet,
   getActions: () => Pick<
     AgentStatusSlice,
     'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
@@ -96,17 +95,26 @@ export function createAgentStatusRuntime(
   ): void => {
     const changes: AgentStatusChange[] = []
     const rows = patch.agentStatusByPaneKey ?? before.agentStatusByPaneKey
+    let dismissed = before.dismissedThreadByPaneKey
     for (const paneKey of paneKeys) {
       const previous = before.agentStatusByPaneKey.get(paneKey)
       const current = rows.get(paneKey)
       if (!structuralValuesEqualIgnoringUndefined(previous, current)) {
         changes.push({ paneKey, previous, current })
+        if (current && dismissed[paneKey]) {
+          dismissed = removePaneKeys(dismissed, new Set([paneKey]))
+        }
       }
     }
     committing++
     pendingChanges.push(changes)
     try {
-      storeSet(patch, false)
+      storeSet(
+        dismissed === before.dismissedThreadByPaneKey
+          ? patch
+          : { ...patch, dismissedThreadByPaneKey: dismissed },
+        false
+      )
       if (storeGet() !== before) {
         freshness.noteChanges(changes)
       }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 // Per-file reload state shared by the header icon, the "…" item, the palette and the paused-root check.
 type InFlight = { busy: boolean; spinner: boolean }
@@ -36,7 +37,7 @@ export function watchExplicitReloads(modelPath: string): {
     }
   }
 }
-const subscribers = new Set<() => void>()
+const subscribers = createListenerSet()
 
 /** Local reads finish before this, so they never flash a spinner. */
 export const RELOAD_SPINNER_DELAY_MS = 200
@@ -49,9 +50,7 @@ function set(fileId: string, next: InFlight): void {
   } else {
     states.delete(fileId)
   }
-  for (const notify of subscribers) {
-    notify()
-  }
+  subscribers.notify()
 }
 
 export function isEditorReloadInFlight(fileId: string): boolean {
@@ -101,19 +100,12 @@ export async function runEditorReloadExclusive<T>(
 export function resetEditorReloadInFlight(): void {
   resetGeneration += 1
   states.clear()
-  for (const notify of subscribers) {
-    notify()
-  }
-}
-
-function subscribe(notify: () => void): () => void {
-  subscribers.add(notify)
-  return () => subscribers.delete(notify)
+  subscribers.notify()
 }
 
 export function useEditorReloadInFlight(fileId: string): InFlight {
   return useSyncExternalStore(
-    subscribe,
+    subscribers.subscribe,
     () => states.get(fileId) ?? IDLE,
     () => IDLE
   )

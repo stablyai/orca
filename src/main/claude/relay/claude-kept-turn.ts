@@ -55,7 +55,8 @@ export function keptClaudeTurn(
       startedAt: turn.startedAt,
       ...(turn.requestedAt !== undefined ? { requestedAt: turn.requestedAt } : {}),
       userItemId: turn.userItemId ?? running.itemId,
-      ...(turn.originTurnItemId ? { originTurnItemId: turn.originTurnItemId } : {})
+      ...(turn.originTurnItemId ? { originTurnItemId: turn.originTurnItemId } : {}),
+      ...(turn.originCallIds ? { originCallIds: turn.originCallIds } : {})
     }
   }
 }

@@ -29,9 +29,8 @@ import {
   requestAzureDevOpsJson,
   requestAzureDevOpsJsonAtBase
 } from './azure-devops-api-request'
-export { normalizeAzureDevOpsApiBaseUrl } from './azure-devops-api-request'
 
-export type AzureDevOpsAuthStatus = {
+type AzureDevOpsAuthStatus = {
   configured: boolean
   authenticated: boolean
   account: string | null
@@ -201,6 +200,7 @@ export async function getAzureDevOpsPullRequestForBranch(
   }
 
   const pullRequestsPath = `/_apis/git/repositories/${encodePathSegment(repository.idOrName)}/pullRequests`
+  let hasUnverifiedFork = false
   if (branchName) {
     const listBranchPullRequests = async (
       status: PullRequestListStatus,
@@ -254,21 +254,30 @@ export async function getAzureDevOpsPullRequestForBranch(
           userRefresh: options.userRefresh
         }))
       ) {
-        return normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw)
+        if (!raw.isUnverifiedFork) {
+          return normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw)
+        }
+        hasUnverifiedFork = true
       }
     }
   }
 
-  if (typeof linkedPRNumber !== 'number') {
-    return null
+  const linked =
+    typeof linkedPRNumber === 'number'
+      ? await requestAzureDevOpsJson<RawAzureDevOpsPullRequest>(
+          repo,
+          `${pullRequestsPath}/${encodePathSegment(String(linkedPRNumber))}`,
+          { allowNotFound: true },
+          throwOnFailure
+        )
+      : null
+  if (linked) {
+    return normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, linked)
   }
-  const raw = await requestAzureDevOpsJson<RawAzureDevOpsPullRequest>(
-    repo,
-    `${pullRequestsPath}/${encodePathSegment(String(linkedPRNumber))}`,
-    { allowNotFound: true },
-    throwOnFailure
-  )
-  return raw ? normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw) : null
+  if (hasUnverifiedFork && throwOnFailure) {
+    throw new Error('Cannot establish the branch review source')
+  }
+  return null
 }
 
 /** Preserve lookup failures so creation preflight can report review state as unavailable. */

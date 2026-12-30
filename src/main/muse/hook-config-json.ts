@@ -3,11 +3,11 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   readCrashNulFilledHookConfigBackup,
   toHookConfigSource
 } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -38,9 +38,9 @@ export type MuseSettingsSource = {
 
 export function parseMuseSettingsText(
   text: string,
-  diagnosticName: string
+  diagnosticName: string,
+  errors: ParseError[] = []
 ): Record<string, unknown> | null {
-  const errors: ParseError[] = []
   const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
@@ -51,10 +51,13 @@ export function parseMuseSettingsText(
   if (parsed === undefined) {
     return {}
   }
-  return isPlainObject(parsed) ? parsed : null
+  return isPlainRecord(parsed) ? parsed : null
 }
 
-export function readMuseSettingsSource(configPath: string): MuseSettingsSource | null {
+export function readMuseSettingsSource(
+  configPath: string,
+  errors?: ParseError[]
+): MuseSettingsSource | null {
   let text: string
   try {
     text = readFileSync(configPath, 'utf-8')
@@ -64,7 +67,7 @@ export function readMuseSettingsSource(configPath: string): MuseSettingsSource |
   return (
     readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
       parseMuseSettingsText(backupText, 'Muse settings.json.bak')
-    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json'))
+    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json', errors))
   )
 }
 

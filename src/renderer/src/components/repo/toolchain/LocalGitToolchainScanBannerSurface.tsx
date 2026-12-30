@@ -1,6 +1,7 @@
 import React from 'react'
-import { Copy, RefreshCw, TriangleAlert } from 'lucide-react'
+import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -123,26 +124,18 @@ export function LocalGitToolchainScanBannerSurface({
           </code>
           <p className="truncate text-[11px] text-muted-foreground">{affected}</p>
           <div className="flex items-center gap-1.5 pt-0.5">
-            <Button
-              type="button"
+            <CopyTextButton
+              text={fix.command}
+              showLabel
               variant="outline"
-              size="xs"
-              onClick={() =>
-                void window.api.ui
-                  .writeClipboardText(fix.command)
-                  .then(() =>
-                    toast.success(
-                      t(
-                        'auto.components.sidebar.LocalGitToolchainScanBanner.copied',
-                        'Command copied'
-                      )
-                    )
-                  )
+              label={t(
+                'auto.components.sidebar.LocalGitToolchainScanBanner.copyCommand',
+                'Copy command'
+              )}
+              onCopyError={() =>
+                toast.error(t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy"))
               }
-            >
-              <Copy aria-hidden="true" />
-              {t('auto.components.sidebar.LocalGitToolchainScanBanner.copyCommand', 'Copy command')}
-            </Button>
+            />
             <Button
               type="button"
               variant="ghost"

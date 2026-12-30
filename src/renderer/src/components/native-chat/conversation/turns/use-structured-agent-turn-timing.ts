@@ -27,10 +27,16 @@ export function useStructuredAgentTurnTiming(
     hostClock?: StructuredAgentHostClock | null
   },
   turnId: string | null
-): { settledTurns: NativeChatSettledTurns; workingStartedAt: number | null } {
+): {
+  settledTurns: NativeChatSettledTurns
+  workingStartedAt: number | null
+  stopTaken: boolean
+  /** Client minus host clock, held for the turn; absent when its host sent no clock. */
+  hostClockOffsetMs?: number
+} {
   // Turn timing never reads reply text, so a streaming reply keeps the memo.
   const rows = rowsBesideStreamedText(items)
-  const { settledTurns, runningTiming } = useMemo(
+  const { settledTurns, runningTiming, stopTaken } = useMemo(
     () => selectStructuredAgentTurnBars(rows, submissions, turnId, latestTurn),
     [rows, submissions, turnId, latestTurn]
   )
@@ -46,5 +52,8 @@ export function useStructuredAgentTurnTiming(
   if (step.latch !== latch) {
     setLatch(step.latch)
   }
-  return { settledTurns, workingStartedAt: step.workingStartedAt }
+  const { firstSeenAt, hostNow } = step.latch ?? {}
+  const hostClockOffsetMs =
+    firstSeenAt === undefined || hostNow === undefined ? undefined : firstSeenAt - hostNow
+  return { settledTurns, workingStartedAt: step.workingStartedAt, stopTaken, hostClockOffsetMs }
 }

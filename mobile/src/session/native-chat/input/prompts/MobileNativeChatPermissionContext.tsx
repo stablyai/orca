@@ -19,7 +19,7 @@ import { MobileNativeChatUrlTarget } from './MobileNativeChatUrlRequest'
 const MIN_TOUCH_TARGET = 44
 
 function exceedsLines(text: string, maxLines: number, charsPerLine: number): boolean {
-  return text.split('\n').length > maxLines || text.length > maxLines * charsPerLine
+  return text.length > maxLines * charsPerLine || text.split('\n').length > maxLines
 }
 
 export function MobileNativeChatPermissionContext({

@@ -24,9 +24,8 @@ import {
   selectRuntimeAwareSshTargetRemoved
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { WorktreeCardProps } from './worktree-card-model'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getNull = (): null => null
 
 // Module-level so the status selector keeps one identity across renders.
@@ -64,7 +63,9 @@ export function useWorktreeCardHostStatus({
   worktree,
   repo,
   settings
-}: Pick<WorktreeCardProps, 'worktree' | 'repo'> & { settings: GlobalSettings | null }) {
+}: Pick<WorktreeCardProps, 'worktree' | 'repo'> & {
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'> | null
+}) {
   // Avoid per-card host-qualified scans; twins use direct SSH status for this status-only chip.
   const sshConnectionId = repo?.connectionId ?? null
   const hasSshConnection = Boolean(sshConnectionId)

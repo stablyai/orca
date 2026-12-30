@@ -30,12 +30,14 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
 - For a linked GitLab merge request, open the review-link menu in the Checks sidebar to **Unlink MR** or **Link another MR**.
 - In SSH workspaces, GitLab merge request and issue actions route through the workspace host's `GITLAB_HOST`, so writes reach the right server.
 - GitHub checks, reviews, and comments open inline in a PR tab; GitLab merge requests and issues open in the same review surface.
-- On the GitHub PR page, the status strip under the tabs shows the review's state and available next action. The Files toolbar controls the file tree, unified or split layout, whitespace, line wrapping, and collapsing files. Marking a file **Viewed** folds it after GitHub confirms the change. **Review** opens the PR's Files page on GitHub to submit a review.
+- On the GitHub PR page, the status strip under the tabs shows the review's state and available next action. The Files toolbar controls the file tree, unified or split layout, whitespace, line wrapping, and collapsing files. Marking a file **Viewed** folds it after GitHub confirms the change.
 - For GitLab pipelines, the **Checks** side panel includes bridge and child pipeline jobs (not only top-level jobs). Expanding a job loads that job's trace (log) when available — same place GitHub check details open — so failed jobs are not a dead-end "no inline details" stub.
 - In the Checks panel, you can reply to any comment in a review thread, not only the root comment.
 - GitHub PR conversation comments and inline review-thread comments have a reaction picker matching GitHub's eight reactions (👍 👎 😄 😕 ❤️ 🎉 🚀 👀). Existing chips are toggles. GitLab comments stay unchanged.
 - Grouped PR comment sections sort newest-first so a fresh reply bubbles its thread to the top. The Timeline tab stays oldest-first.
 - When a GitHub pull request has failing checks, use **Fix broken checks** from the PR view to hand the failed check names and links to an agent.
+- Use **Review** at the top of the PR view to submit a GitHub review: write a summary, pick **Comment**, **Approve**, or **Request changes**, and submit (`⌘ Enter` / `Ctrl+Enter`). Comment and Request changes need a summary. Approve and Request changes require loaded files and a known commit. Orca checks the current commit before submitting either verdict. If it changed, refresh and review the new changes first. On your own pull request only **Comment** is available, because GitHub refuses the other two. A review you already started on github.com must be finished there first. **Review on GitHub** in the same box opens the PR's Files page for line-by-line review. Without a local repo or a paired server to send the review through, **Review** opens that page directly.
+- To approve without leaving the merge controls, use **Approve** beside the merge button in the status strip. It opens a small box for an optional comment, then sends the approval. It reads **Approved** once your approval stands, and is unavailable on your own pull request. In a narrow PR view it steps aside for the merge button; use **Review** instead.
 
 ### Auto-merge
 

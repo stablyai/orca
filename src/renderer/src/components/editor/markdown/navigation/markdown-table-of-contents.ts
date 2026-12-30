@@ -5,9 +5,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
-import { normalizeMarkdownTocTitle, stripInlineMarkdownForToc } from './markdown-toc-text'
-
-export { normalizeMarkdownTocTitle, stripInlineMarkdownForToc }
+import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
 
@@ -79,7 +77,7 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
       // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
       const text = markdownAstNodeToText(node)
       const id = slugger.slug(text)
-      const title = normalizeMarkdownTocTitle(text)
+      const title = foldWhitespace(text)
       if (title && isMarkdownTocLevel(node.depth)) {
         appendTocItem(stack, { children: [], id, level: node.depth, title })
       }

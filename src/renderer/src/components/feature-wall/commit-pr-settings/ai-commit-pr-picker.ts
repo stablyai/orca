@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SourceControlTextActionId } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
@@ -95,9 +96,14 @@ export function buildCommitMessageBaseEntries(
 export function useCommitMessagePickerDetection(
   baseEntries: AgentPickerEntry[],
   executionHostId: ExecutionHostId | undefined,
-  enabled: boolean
+  enabled: boolean,
+  disabledTuiAgentsOverride?: readonly TuiAgent[]
 ): { entries: AgentPickerEntry[]; model: NewTabAgentMenuModel } {
-  const disabledTuiAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
+  const localDisabledTuiAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.disabledTuiAgents
+  )
+  const disabledTuiAgents = disabledTuiAgentsOverride ?? localDisabledTuiAgents
   const detectionTarget = useMemo(
     () =>
       enabled

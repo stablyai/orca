@@ -12,6 +12,10 @@ import type {
 } from '../../../shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserSessionCookieApi = {
+  sessionGetDefaultProfile: () => Promise<string | null>
+  sessionSetDefaultProfile: (args: {
+    profileId: string | null
+  }) => Promise<{ defaultProfileId: string | null } | null>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportCookiesForClientHost: (
     args: BrowserClientHostCookieImportArgs

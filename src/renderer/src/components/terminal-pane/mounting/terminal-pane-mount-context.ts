@@ -26,9 +26,7 @@ export type TerminalPaneMountContext = {
   terminalHomePath: string | null
   wslDistro: string | null
   linkDeps: LinkHandlerDeps
-  fileOpenLinkHint: string
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
@@ -40,7 +38,7 @@ export type TerminalPaneMountContext = {
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   onShowSessionRestoredBanner: (paneId: number, reason?: SessionRestoredBannerReason) => void
-  queueResizeAll: (focusActive: boolean) => void
+  queueResizeAll: () => void
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
   syncCanExpandState: () => void

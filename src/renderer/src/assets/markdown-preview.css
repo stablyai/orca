@@ -41,20 +41,19 @@
 }
 
 .markdown-preview-search {
-  position: sticky;
-  top: 0;
+  /* Overlay find controls like Monaco/RichMarkdown so Cmd/Ctrl+F cannot shift document content. */
+  position: absolute;
+  top: 8px;
+  right: 12px;
   z-index: 20;
   display: flex;
   align-items: center;
   gap: 0;
   width: fit-content;
-  max-width: min(100%, 460px);
-  margin-left: auto;
-  margin-right: -20px;
-  margin-bottom: 6px;
-  padding: 0 2px 0 4px;
+  max-width: min(calc(100% - 24px), 460px);
+  padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 0 0 0 4px;
+  border-radius: 4px;
   background: var(--background);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
@@ -70,8 +69,9 @@
 }
 
 .markdown-preview-search-status {
-  min-width: 0;
+  min-width: 4rem;
   padding: 0 6px;
+  text-align: right;
   font-size: 12px;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
@@ -542,11 +542,11 @@
   font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
 }
 
-.markdown-dark .markdown-body code {
+.markdown-dark .markdown-body code:not(pre code) {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.markdown-light .markdown-body code {
+.markdown-light .markdown-body code:not(pre code) {
   background: rgba(0, 0, 0, 0.07);
 }
 
@@ -600,7 +600,8 @@
   top: 0;
   right: 28px;
 }
-.code-block-wrapper:hover .code-block-copy-btn {
+.code-block-wrapper:hover .code-block-copy-btn,
+.code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .code-block-copy-btn:hover {
@@ -764,8 +765,15 @@
 }
 
 .markdown-body img {
+  /* Why: preflight blocks images; GitHub keeps README badges, logos and icons on their line. */
+  display: inline;
   max-width: 100%;
   border-radius: 6px;
+}
+
+/* Why: preflight's height: auto ignores a lone height attribute; a cap keeps aspect when narrow. */
+.markdown-body img[height]:not([width]) {
+  max-height: attr(height px, none);
 }
 
 .markdown-light .orca-hl {

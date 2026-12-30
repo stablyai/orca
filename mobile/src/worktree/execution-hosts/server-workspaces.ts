@@ -2,6 +2,8 @@ import * as z from 'zod'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import { readViewBase } from '../../query/host-read-client'
 import { relayHostsFeed } from './relay-hosts-feed'
 import {
@@ -10,19 +12,23 @@ import {
 } from './server-workspace-operations'
 import {
   WorktreeCatalogSnapshotClient,
-  type WorktreeCatalogRequest
+  type WorktreeCatalogRequest,
+  type WorktreeCatalogRows
 } from '../catalog/worktree-catalog-snapshot-client'
+import { withoutEmptyChats } from '../row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { areWorktreeListsEqual } from '../catalog/worktree-list-snapshot'
 
 export type ServerWorkspaces = {
-  hosts: readonly MobileRelayHost[]
+  hosts: readonly (MobileRelayHost & { rowReturn?: number })[]
   worktrees: readonly Worktree[]
   /** Servers this phone paired with directly when this was read: a restored reply hides them until
    *  the relay list is read again, so they never flash under the desktop on launch. */
   hiddenHostIds?: readonly string[]
   /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
   unlistedHostIds?: readonly string[]
+  /** A directly paired copy still makes its installation ambiguous for lineage. */
+  lineageHosts?: readonly MobileRelayHost[]
 }
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
@@ -76,7 +82,7 @@ function serverCatalogRequest(
       owner.noteTooLarge(client, hostId, 'tooLarge' in reply.value && reply.value.tooLarge === true)
     }
     return reply.accepted
-      ? { accepted: true, value: reply.value }
+      ? { accepted: true, value: reply.value, runtimeId: reply.value.relayRuntimeId }
       : { accepted: false, code: 'request_failed' }
   }
 }
@@ -140,7 +146,13 @@ export class ServerRowSnapshots {
       this.retrying.set(readViewBase(client), new Set(hosts.map((host) => host.hostId)))
     }
     const byHost = this.hostsOf(client)
-    return Promise.all(hosts.map((host) => this.readHost(client, byHost, host.hostId)))
+    return Promise.all(
+      hosts.map(async (host) => {
+        const rows = await this.readHost(client, byHost, host.hostId)
+        // Unlike a failed read, a server too large for one reply has no rows to keep showing.
+        return rows?.worktrees ?? (this.isTooLarge(client, host.hostId) ? [] : null)
+      })
+    )
   }
 
   /** Drops snapshots for servers no longer listed by this client. */
@@ -165,7 +177,7 @@ export class ServerRowSnapshots {
   }
 
   /** One server's rows, leaving the other servers' snapshots alone. */
-  readOne(client: RpcClient, hostId: ExecutionHostId): Promise<Worktree[] | null> {
+  readOne(client: RpcClient, hostId: ExecutionHostId): Promise<WorktreeCatalogRows | null> {
     return this.readHost(client, this.hostsOf(client), hostId)
   }
 
@@ -182,21 +194,25 @@ export class ServerRowSnapshots {
     client: RpcClient,
     byHost: Map<ExecutionHostId, WorktreeCatalogSnapshotClient>,
     hostId: ExecutionHostId
-  ): Promise<Worktree[] | null> {
+  ): Promise<WorktreeCatalogRows | null> {
     let snapshots = byHost.get(hostId)
     if (!snapshots) {
       snapshots = new WorktreeCatalogSnapshotClient(serverCatalogRequest(hostId, this))
       byHost.set(hostId, snapshots)
     }
     try {
-      const rows = await snapshots.read(client, hostId)
+      const snapshot = await snapshots.read(client, hostId)
+      if (!snapshot) {
+        return null
+      }
       const schema = serverRowSchema(hostId)
-      return (
-        rows?.flatMap((row) => {
+      return {
+        runtimeId: snapshot.runtimeId,
+        worktrees: snapshot.worktrees.flatMap((row) => {
           const parsed = schema.safeParse(row)
           return parsed.success ? [parsed.data] : []
-        }) ?? null
-      )
+        })
+      }
     } catch {
       return null
     }
@@ -215,13 +231,23 @@ export async function fetchServerWorkspaces(
 ): Promise<FetchedServerWorkspaces | null> {
   // Every server: an open folder route resolves members on one this phone also pairs with directly.
   const feed = relayHostsFeed(client)
+  const epoch = hostConnectionEpoch(client)
   const hosts = await feed.readAll()
   if (!hosts) {
     return null
   }
   const listed = new Set<string>((feed.getSnapshot() ?? hosts).map((host) => host.hostId))
   const hiddenHostIds = hosts.filter((host) => !listed.has(host.hostId)).map((host) => host.hostId)
-  return { hosts, rows: await snapshots.read(client, hosts), hiddenHostIds }
+  // A server may reconnect while a slower peer's rows are still in flight.
+  const sent = hosts.map((host) => ({
+    ...host,
+    rowReturn: feed.getServerReturns(host.hostId)?.count
+  }))
+  const rows = await snapshots.read(client, hosts)
+  if (epoch !== hostConnectionEpoch(client)) {
+    throw new ReadCrossedReconnectError()
+  }
+  return { hosts: sent, rows, hiddenHostIds }
 }
 
 // Keep rows when their server read failed; drop them only when the desktop drops the server.
@@ -246,9 +272,12 @@ export function applyServerWorkspaces(
     }
     return previousByHost.get(hostId) ?? []
   }
-  const worktrees = fetched.hosts.flatMap(
-    (host, index) => fetched.rows[index] ?? previousRows(host.hostId)
-  )
+  const worktrees = fetched.hosts.flatMap((host, index) => {
+    const rows = fetched.rows[index]
+    return rows && host.relay === 'ready' && host.sleepAwareEmptyChats
+      ? rows
+      : (rows ?? previousRows(host.hostId)).map(withoutEmptyChats)
+  })
   // Keep hosts identity when only rows change; screens key their per-server clients on it.
   const hosts =
     JSON.stringify(fetched.hosts) === JSON.stringify(previous.hosts)
@@ -296,7 +325,8 @@ export function listedServerWorkspaces(
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
-          unlistedHostIds: unlistedIds
+          unlistedHostIds: unlistedIds,
+          lineageHosts: workspaces.hosts
         }
   listedByReply.set(workspaces, { listed, shown })
   return shown

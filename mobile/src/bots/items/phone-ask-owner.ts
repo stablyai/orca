@@ -1,4 +1,4 @@
-import type { BotOthersWorkScope } from '../../../../src/shared/bots/bot-others-work'
+import type { BotOthersWorkScope } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { PhoneAsk } from './phone-needs-you-asks'
 
 /** An ask that is someone else's work (`BotOthersWorkScope`): their waiting chat, or a worker of

@@ -23,7 +23,7 @@ export function SessionUnsavedConversationNotice({
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <Archive className="size-3 text-muted-foreground/80" />
+        <Archive className="size-3 text-muted-foreground opacity-80 forced-colors:opacity-100" />
         <span>
           {t(
             'auto.components.right.sidebar.AiVaultSessionDetails.conversationNotSaved',

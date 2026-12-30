@@ -1,5 +1,5 @@
 import { useAppStore } from '../../../store/index'
-import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { displayedTabNavOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   getNextTerminalCycleTab,
@@ -9,9 +9,11 @@ import {
   getPreviousRecentTab,
   type TypeCyclableTab
 } from '@/lib/workspace/tabs/tab-type-cycle'
+import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -51,6 +53,8 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const worktreeId = store.activeWorktreeId
+  // A keyboard or switcher pick is the user acting on its workspace, as a tab click is.
+  noteUserWorkspaceSwitch(worktreeId)
   if (next.type === 'terminal') {
     store.setActiveTab(next.id)
     // Legacy terminal entity activation can choose another split copy; finish with exact unified ID.
@@ -296,12 +300,13 @@ export function handleSwitchTerminalTab(direction: number): boolean {
   }
   // Prefiltered terminal navigation must use the active entity’s domain, never a stale background terminal ID under structured focus.
   const activeTab = store.getActiveTab(worktreeId)
+  const activeVisibleType = activeTab ? toVisibleTabType(activeTab.contentType) : null
   const currentId = getActiveEntityIdForTabType(
     store.activeTabType,
     store.activeTabId,
     store.activeFileId,
     store.activeBrowserTabId,
-    activeTab?.contentType === 'agent-session' ? activeTab.entityId : null
+    activeTab && activeVisibleType === 'agent-session' ? activeTab.entityId : null
   )
   const next = getNextTerminalCycleTab(
     cycleTabs,
@@ -310,7 +315,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
       id: currentId ?? '',
       // A runtime-only selection leaves the previous unified group selection behind.
       tabId:
-        activeTab?.contentType === store.activeTabType && activeTab.entityId === currentId
+        activeTab && activeVisibleType === store.activeTabType && activeTab.entityId === currentId
           ? activeTab.id
           : undefined
     },

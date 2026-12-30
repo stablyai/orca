@@ -102,7 +102,13 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     typedTimer = setTimeout(flushTyped, TYPED_DEBOUNCE_MS)
   }
 
-  const submits = createBrowserPasswordSubmitTracker({ port, scanner, captureOf, flushTyped })
+  const submits = createBrowserPasswordSubmitTracker({
+    port,
+    scanner,
+    captureOf,
+    flushTyped,
+    prepareScan: () => discoverAddedShadowRoots()
+  })
   const focus = createBrowserPasswordFocusTracker({
     port,
     scanner,
@@ -223,6 +229,15 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   document.addEventListener('click', submits.onClick, true)
   document.addEventListener('focusin', onFocusIn, true)
   document.addEventListener('focusout', focus.onFocusOut, true)
+  window.addEventListener(
+    'pagehide',
+    (event) => {
+      if (event.isTrusted) {
+        submits.reset()
+      }
+    },
+    true
+  )
   domCheckTimer = setTimeout(runDomCheck, DOM_CHECK_DELAY_MS)
 
   return { fill }

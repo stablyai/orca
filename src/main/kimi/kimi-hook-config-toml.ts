@@ -23,10 +23,11 @@ export const KIMI_HOOK_EVENTS = [
   'Interrupt'
 ] as const
 
-const MARKERS: ManagedTomlMarkers = {
+export const KIMI_MANAGED_HOOK_MARKERS: ManagedTomlMarkers = {
   startMarker: '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>',
   endMarker: '# <<< orca-managed-kimi-hooks <<<'
 }
+const MARKERS = KIMI_MANAGED_HOOK_MARKERS
 const HOOK_TABLE_HEADER = '[[hooks]]'
 
 export type ManagedCommandMatcher = (command: string | undefined) => boolean

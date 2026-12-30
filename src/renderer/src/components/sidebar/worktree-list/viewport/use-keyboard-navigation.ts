@@ -67,7 +67,8 @@ export function useWorktreeViewportKeyboardNavigation(args: {
       if (handleDeleteKeyDown(e)) {
         return
       }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const modified = e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
+      if (!modified && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         // The focused DOM node owns navigation, including while a new terminal mounts.
         e.currentTarget.setAttribute('data-keyboard-navigation', '')
         markDirectScrollInput()

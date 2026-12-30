@@ -1,15 +1,23 @@
+import type { RootHelpRow } from './root-help-row'
+
 export type CommandSpec = {
   path: string[]
   aliases?: string[][]
+  // Former paths that still dispatch but stay out of help, agent-context and suggestions.
+  retiredPaths?: string[][]
   argumentMode?: 'parsed' | 'passthrough'
   // Prevent typo recovery from suggesting destructive actions for unrelated commands.
   destructive?: boolean
   hidden?: boolean
   summary: string
+  // Lists the command in `orca --help`.
+  rootHelp?: RootHelpRow
   usage: string
   allowedFlags: string[]
   // Flag repeatability varies by command, even for the same flag name.
   repeatableFlags?: string[]
+  // Keep bare or empty values visible to validation even when a later occurrence has a value.
+  preserveMissingValueFlags?: string[]
   // Per-command overrides of CLI_BOOLEAN_FLAGS, which stays the default: switches here, and flags
   // that take a value here though they are switches elsewhere (sheets --tab <name>).
   booleanFlags?: string[]
@@ -27,5 +35,5 @@ export type CommandSpec = {
 export type IdentityFlag = 'from' | 'terminal'
 
 export function specPaths(spec: CommandSpec): string[][] {
-  return spec.aliases ? [spec.path, ...spec.aliases] : [spec.path]
+  return [spec.path, ...(spec.aliases ?? []), ...(spec.retiredPaths ?? [])]
 }

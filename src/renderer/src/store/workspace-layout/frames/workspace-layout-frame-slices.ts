@@ -1,4 +1,4 @@
-// Build main-owned frame slices through Serializer/restore builders (E2a); global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
+// Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
@@ -54,10 +54,12 @@ export type LayoutFrameSlices = Pick<
   | 'layoutByWorktree'
   | 'openFiles'
   | 'editorDrafts'
+  | 'strandedEditorDrafts'
   | 'markdownFrontmatterVisible'
   | 'activeFileIdByWorktree'
   | 'browserTabsByWorktree'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
   | 'activeBrowserTabIdByWorktree'
   | 'activeTabTypeByWorktree'
@@ -149,7 +151,9 @@ function buildLayoutFrameSlicesTitledBy(
   const workspaceKeys = new Set(Object.keys(layouts))
 
   // Restore resets agent titles because a prior session's agents have exited; a live one has not.
-  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, liveTitles)
+  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, {
+    liveTitleTabIds: liveTitles
+  })
   const terminalLayoutsByTabId = buildWorkspaceTerminalLayoutPlan({
     ownershipTransfersByTabId: new Map(),
     ownershipTransferTabIds: new Set(),
@@ -203,6 +207,20 @@ function buildLayoutFrameSlicesTitledBy(
     // A frame redraws the window's own selection: one it never made stays none.
     { unchosenStaysUnset: true }
   )
+  let browserAnnotationsByPageId = browser.browserAnnotationsByPageId
+  for (const layout of Object.values(layouts)) {
+    if (!layout.browserAnnotationsByPageId) {
+      continue
+    }
+    for (const [pageId, notes] of Object.entries(layout.browserAnnotationsByPageId)) {
+      if (notes.length > 0 && !browserAnnotationsByPageId[pageId]?.length) {
+        if (browserAnnotationsByPageId === browser.browserAnnotationsByPageId) {
+          browserAnnotationsByPageId = { ...browser.browserAnnotationsByPageId }
+        }
+        browserAnnotationsByPageId[pageId] = [...notes]
+      }
+    }
+  }
   const editorTabs = {
     ...tabs,
     ...migrateHydratedEditorTabsAndGroups(tabs, editor.editorFileIdMigrationsByWorktree)
@@ -215,10 +233,12 @@ function buildLayoutFrameSlicesTitledBy(
     groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
     openFiles,
     editorDrafts: editor.state.editorDrafts,
+    strandedEditorDrafts: editor.state.strandedEditorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,
     browserPagesByWorkspace: browser.browserPagesByWorkspace,
+    browserAnnotationsByPageId,
     remoteBrowserPageHandlesByPageId: browser.remoteBrowserPageHandlesByPageId,
     activeBrowserTabIdByWorktree: browser.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: browser.activeTabTypeByWorktree

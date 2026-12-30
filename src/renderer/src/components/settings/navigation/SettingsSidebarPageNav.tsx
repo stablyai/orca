@@ -65,7 +65,12 @@ function SettingsSidebarRowContent({
   const Icon = item.icon
   return (
     <>
-      <Icon className={cn('size-4 shrink-0', !isActive && 'text-worktree-sidebar-foreground/65')} />
+      <Icon
+        className={cn(
+          'size-4 shrink-0',
+          !isActive && 'text-worktree-sidebar-foreground opacity-65 forced-colors:opacity-100'
+        )}
+      />
       <span className="min-w-0 wrap-anywhere">{item.title}</span>
       {trailing}
       {isVisibleInstallStatus(item.installStatus) ? (
@@ -111,8 +116,13 @@ export function SettingsSidebarPageItem({
 
 export function SettingsSidebarPageGroups({
   groups,
+  topGroupEnd,
   ...nav
-}: RowNavProps & { groups: readonly SettingsSidebarPageGroup[] }): React.JSX.Element {
+}: RowNavProps & {
+  groups: readonly SettingsSidebarPageGroup[]
+  /** A row after the untitled first group's pages, such as the onboarding checklist. */
+  topGroupEnd?: React.ReactNode
+}): React.JSX.Element {
   return (
     <>
       {groups.map((group) => (
@@ -126,6 +136,7 @@ export function SettingsSidebarPageGroups({
             {group.pages.map((page) => (
               <SettingsSidebarPageItem key={page.id} page={page} {...nav} />
             ))}
+            {group.id === 'top' ? topGroupEnd : null}
           </div>
         </div>
       ))}

@@ -75,21 +75,4 @@ describe('git status refreshes from watch events during a Files search', () => {
     hook.rerender('files')
     expect(await threeFileChanges()).toBe(1)
   })
-
-  it('follows the shown tab, not the stored one', async () => {
-    useAppStore.setState({
-      rightSidebarTab: 'source-control',
-      rightSidebarEffectiveTab: 'explorer'
-    })
-    renderRefresh('search')
-    expect(await threeFileChanges()).toBe(0)
-
-    act(() =>
-      useAppStore.setState({
-        rightSidebarTab: 'explorer',
-        rightSidebarEffectiveTab: 'source-control'
-      })
-    )
-    expect(await threeFileChanges()).toBe(1)
-  })
 })

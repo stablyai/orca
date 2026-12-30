@@ -30,7 +30,7 @@ async function readRegisteredUserDistros(): Promise<readonly string[]> {
   return registeredUserWslDistros(await readLxssRegistry())
 }
 
-/** Known without asking a distro, so a prefetch never boots one (E9). */
+/** Known without asking a distro, so a prefetch never boots one. */
 export function wslNodeRuntimePrefetchTarget(arch: string = process.arch): NodeRuntimeTarget {
   return arch === 'arm64' ? 'linux-arm64-glibc' : 'linux-x64-glibc'
 }

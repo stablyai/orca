@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SourceControlVisibleRow } from '../../../../../../shared/source-control/listing/source-control-visible-row'
+import type { SourceControlVisibleRow } from '#shared/source-control/listing/source-control-visible-row'
 import {
   getAdjacentWorktreeDiffRow,
   isWorktreeDiffNavigationRow

@@ -1,11 +1,13 @@
 import { access, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { firefoxFolderLabels } from '#shared/browser/import/firefox-profile-labels'
 import {
   CHROMIUM_BROWSERS,
   browserRootPath,
   discoverChromiumProfiles,
   discoverFirefoxProfiles,
   isSafeBrowserProfileDirectory,
+  type BrowserProfile,
   type DetectedBrowser,
   type FirefoxProfileFolder
 } from './browser-cookie-source-profiles'
@@ -23,12 +25,37 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
 export async function detectFirefox(options?: {
   requireCookies?: boolean
 }): Promise<DetectedBrowser | null> {
+  return selectFirefox(await scanFirefox(), options)
+}
+
+export type FirefoxScan = { browser: DetectedBrowser; hasCookies: boolean } | null
+
+export function selectFirefox(
+  scan: FirefoxScan,
+  options?: { requireCookies?: boolean }
+): DetectedBrowser | null {
+  if (!scan || options?.requireCookies === false) {
+    return scan?.browser ?? null
+  }
+  if (!scan.hasCookies) {
+    return null
+  }
+  return {
+    ...scan.browser,
+    profiles: scan.browser.profiles.map(({ name, directory }) => ({ name, directory }))
+  }
+}
+
+export async function scanFirefox(): Promise<FirefoxScan> {
   const folders = await discoverFirefoxProfiles()
   if (folders.length === 0) {
     return null
   }
-  const requireCookies = options?.requireCookies !== false
-  const eligible: { profile: FirefoxProfileFolder; cookiesPath: string | null }[] = []
+  const eligible: {
+    profile: FirefoxProfileFolder
+    cookiesPath: string | null
+    hasHistory: boolean
+  }[] = []
 
   // Keep only folders with Firefox cookies or history, probing in bounded batches.
   for (let offset = 0; offset < folders.length; offset += FIREFOX_PROBE_BATCH_SIZE) {
@@ -36,13 +63,13 @@ export async function detectFirefox(options?: {
     const checks = await Promise.all(
       batch.map(async (profile) => {
         const cookiesPath = join(profile.folder, 'cookies.sqlite')
-        if (await hasRegularFile(cookiesPath)) {
-          return { profile, cookiesPath }
-        }
-        if (await hasRegularFile(join(profile.folder, 'places.sqlite'))) {
-          return { profile, cookiesPath: null }
-        }
-        return null
+        const [hasCookies, hasHistory] = await Promise.all([
+          hasRegularFile(cookiesPath),
+          hasRegularFile(join(profile.folder, 'places.sqlite'))
+        ])
+        return hasCookies || hasHistory
+          ? { profile, cookiesPath: hasCookies ? cookiesPath : null, hasHistory }
+          : null
       })
     )
     for (const entry of checks) {
@@ -53,28 +80,44 @@ export async function detectFirefox(options?: {
   }
 
   const withCookies = eligible.find((entry) => entry.cookiesPath !== null)
-  const selected = withCookies ?? (requireCookies ? undefined : eligible[0])
+  const selected = withCookies ?? eligible[0]
   if (!selected) {
     return null
   }
 
+  const labels = firefoxFolderLabels(eligible.map(({ profile }) => basename(profile.folder)))
   return {
-    family: 'firefox',
-    label: 'Firefox',
-    cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
-    profiles: eligible.map(({ profile: { name, directory } }) => ({ name, directory })),
-    selectedProfile: selected.profile.directory,
-    profileFolders: new Map(
-      eligible.map(({ profile: { directory, folder } }) => [directory, folder])
-    )
+    hasCookies: withCookies !== undefined,
+    browser: {
+      family: 'firefox',
+      label: 'Firefox',
+      cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
+      profiles: eligible.map(({ profile: { name, directory }, cookiesPath, hasHistory }, i) => ({
+        name,
+        directory,
+        ...(labels[i] && labels[i] !== directory ? { directoryLabel: labels[i] } : {}),
+        available: {
+          passwords: false,
+          cookies: Boolean(cookiesPath),
+          history: hasHistory,
+          extensions: false
+        }
+      })),
+      selectedProfile: selected.profile.directory,
+      profileFolders: new Map(
+        eligible.map(({ profile: { directory, folder } }) => [directory, folder])
+      )
+    }
   }
 }
 
-export async function detectSafari(): Promise<DetectedBrowser | null> {
-  if (process.platform !== 'darwin') {
+export async function detectSafari(options?: {
+  requireCookies?: boolean
+}): Promise<DetectedBrowser | null> {
+  if (process.platform !== 'darwin' || !process.env.HOME) {
     return null
   }
-  const home = process.env.HOME ?? ''
+  const home = process.env.HOME
   // Sandboxed Safari writes only the container file; ~/Library/Cookies is the pre-sandbox or shared app store.
   const candidates = [
     join(
@@ -89,21 +132,33 @@ export async function detectSafari(): Promise<DetectedBrowser | null> {
     ),
     join(home, 'Library', 'Cookies', 'Cookies.binarycookies')
   ]
-  for (const candidate of candidates) {
-    try {
-      await access(candidate)
-      return {
-        family: 'safari',
-        label: 'Safari',
-        cookiesPath: candidate,
-        profiles: [{ name: 'Default', directory: 'Default' }],
-        selectedProfile: 'Default'
-      }
-    } catch {
-      /* try next candidate */
+  let cookiesPath: string | undefined
+  for (const path of candidates) {
+    if (await hasRegularFile(path)) {
+      cookiesPath = path
+      break
     }
   }
-  return null
+  const history =
+    options?.requireCookies === false &&
+    (await hasRegularFile(join(home, 'Library', 'Safari', 'History.db')))
+  if (!cookiesPath && !history) {
+    return null
+  }
+  const available = { passwords: false, cookies: Boolean(cookiesPath), history, extensions: false }
+  return {
+    family: 'safari',
+    label: 'Safari',
+    cookiesPath: cookiesPath ?? candidates[0],
+    profiles: [
+      {
+        name: 'Default',
+        directory: 'Default',
+        ...(options?.requireCookies === false ? { available } : {})
+      }
+    ],
+    selectedProfile: 'Default'
+  }
 }
 
 async function resolveChromiumCookiesPathAsync(profileDir: string): Promise<string | null> {
@@ -143,44 +198,65 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
   return entries[0]
 }
 
-async function detectChromiumBrowser(
+export async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
-  options?: { requireCookies?: boolean }
+  options?: { requireCookies?: boolean; profileDirectory?: string }
 ): Promise<DetectedBrowser | null> {
   const root = await browserRootPath(browser)
   if (!root) {
     return null
   }
   const requireCookies = options?.requireCookies !== false
-  const { profiles: candidates, preferredDirectories } = discoverChromiumProfiles(root)
-  const probed = await Promise.all(
-    candidates.map(async (profile) => {
-      const profileDir = join(root, profile.directory)
-      const [cookiesPath, hasLoginData, hasOtherData] = await Promise.all([
-        resolveChromiumCookiesPathAsync(profileDir),
-        hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
-        requireCookies
-          ? Promise.resolve(false)
-          : hasAnyFileAsync(profileDir, ['History', 'Preferences', 'Secure Preferences'])
-      ])
-      return { profile, cookiesPath, hasLoginData, hasOtherData }
-    })
-  )
-  const withCookies = probed.filter(
-    (
-      entry
-    ): entry is {
-      profile: (typeof candidates)[number]
-      cookiesPath: string
-      hasLoginData: boolean
-      hasOtherData: boolean
-    } => entry.cookiesPath !== null
-  )
-  const eligibleEntries = probed.filter(
-    (entry) => entry.cookiesPath !== null || entry.hasLoginData || entry.hasOtherData
-  )
+  const {
+    profiles: candidates,
+    preferredDirectories,
+    privacyDenied
+  } = await discoverChromiumProfiles(root)
+  const probe = async (profile: BrowserProfile) => {
+    const profileDir = join(root, profile.directory)
+    const [cookiesPath, passwords, history, extensions] = await Promise.all([
+      resolveChromiumCookiesPathAsync(profileDir),
+      hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
+      !requireCookies && hasRegularFile(join(profileDir, 'History')),
+      !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
+    ])
+    const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
+    return { profile, cookiesPath, available }
+  }
+
+  // A chosen profile only needs its own files. Keep normal discovery for missing or empty choices.
+  const requested = options?.profileDirectory
+    ? candidates.find((profile) => profile.directory === options.profileDirectory)
+    : undefined
+  const selected = requested ? await probe(requested) : null
+  const probed =
+    selected &&
+    (requireCookies ? selected.available.cookies : Object.values(selected.available).some(Boolean))
+      ? [selected]
+      : await Promise.all(
+          candidates.map((profile) =>
+            profile === selected?.profile ? Promise.resolve(selected) : probe(profile)
+          )
+        )
+  const withCookies = probed.filter((entry) => entry.available.cookies)
+  const eligibleEntries = probed.filter((entry) => Object.values(entry.available).some(Boolean))
   if (requireCookies ? withCookies.length === 0 : eligibleEntries.length === 0) {
-    return null
+    // Still offered, so choosing it says what macOS needs; left out, it would look uninstalled.
+    return privacyDenied
+      ? {
+          family: browser.family,
+          label: browser.label,
+          cookiesPath: join(root, candidates[0].directory, 'Cookies'),
+          profiles: requireCookies
+            ? candidates
+            : candidates.map((profile) => ({
+                ...profile,
+                available: { cookies: true, passwords: true, history: true, extensions: true }
+              })),
+          selectedProfile: candidates[0].directory,
+          privacyDenied
+        }
+      : null
   }
   const defaultEntry = pickPreferredEntry(
     withCookies.length > 0 ? withCookies : eligibleEntries,
@@ -193,46 +269,12 @@ async function detectChromiumBrowser(
     keychainAccount: browser.keychainAccount,
     cookiesPath:
       defaultEntry.cookiesPath ?? join(root, defaultEntry.profile.directory, 'Network', 'Cookies'),
-    profiles: eligibleEntries.map((entry) => entry.profile),
+    profiles: eligibleEntries.map(({ profile, available }) =>
+      requireCookies ? profile : { ...profile, available }
+    ),
     selectedProfile: defaultEntry.profile.directory,
     rootPath: root
   }
-}
-
-export async function detectInstalledBrowserByFamily(
-  family: string,
-  options?: { requireCookies?: boolean }
-): Promise<DetectedBrowser | null> {
-  if (family === 'firefox') {
-    return detectFirefox(options)
-  }
-  if (family === 'safari') {
-    return detectSafari()
-  }
-  const chromium = CHROMIUM_BROWSERS.find((browser) => browser.family === family)
-  return chromium ? detectChromiumBrowser(chromium, options) : null
-}
-
-export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
-  const detected: DetectedBrowser[] = []
-  for (const browser of CHROMIUM_BROWSERS) {
-    const found = await detectChromiumBrowser(browser)
-    if (found) {
-      detected.push(found)
-    }
-  }
-
-  const firefox = await detectFirefox()
-  if (firefox) {
-    detected.push(firefox)
-  }
-
-  const safari = await detectSafari()
-  if (safari) {
-    detected.push(safari)
-  }
-
-  return detected
 }
 
 export async function selectBrowserProfile(

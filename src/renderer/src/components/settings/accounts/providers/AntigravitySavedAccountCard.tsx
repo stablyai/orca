@@ -19,7 +19,7 @@ export type AntigravityAccountRename = {
   editingId: string | null
   pendingIds: ReadonlySet<string>
   start: (account: AntigravityAccountSummary) => void
-  save: (account: AntigravityAccountSummary, displayName: string) => void
+  save: (account: AntigravityAccountSummary, displayName: string) => Promise<void>
   cancel: (account: AntigravityAccountSummary) => void
 }
 
@@ -93,10 +93,9 @@ export function AntigravitySavedAccountCard({
   const menuSignInAgain = !expired && signInAgain
   const current = active && !drifted && !adc && !expired
   const moreMenu =
-    current || rename || menuSignInAgain || onTogglePause || canRemove ? (
+    rename || menuSignInAgain || onTogglePause || canRemove ? (
       <AccountRowMoreMenu
         accountLabel={label}
-        reapply={current ? { disabled: busy || isEditing, onSelect } : undefined}
         t={t}
         rename={
           rename
@@ -126,6 +125,7 @@ export function AntigravitySavedAccountCard({
     ) : null
   return (
     <AccountCard
+      accountId={account.id}
       orderHandle={orderHandle}
       stackActions={expired}
       title={

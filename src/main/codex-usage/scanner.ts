@@ -1,3 +1,4 @@
+import { parseCodexRolloutThreadId } from '../codex/history/rollouts/codex-rollout-thread-id'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import {
   getLegacySourceSkipBytesByPath,
@@ -29,6 +30,26 @@ const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregat
 type CodexRolloutResumePlan = {
   state: CodexUsageParseResumeState
   previous: CodexUsagePersistedFile
+}
+
+function orderRolloutsByCreation(paths: string[]): void {
+  if (paths.length < 2) {
+    return
+  }
+  const indices: number[] = []
+  const rollouts: { path: string; stamp: string }[] = []
+  for (const [index, path] of paths.entries()) {
+    const stamp = parseCodexRolloutThreadId(path)?.rolloutStamp
+    if (stamp) {
+      indices.push(index)
+      rollouts.push({ path, stamp })
+    }
+  }
+  // Discovery is path-sorted. Keep that order for ties and leave unstamped files in place.
+  rollouts.sort((a, b) => (a.stamp < b.stamp ? -1 : a.stamp > b.stamp ? 1 : 0))
+  for (const [i, index] of indices.entries()) {
+    paths[index] = rollouts[i].path
+  }
 }
 
 export async function scanCodexUsageFiles(
@@ -105,6 +126,7 @@ export async function scanCodexUsageFiles(
           }
         }
         pathsToParse.push(filePath)
+        // Pacing protects the shared disk, so a compressed rollout is charged its on-disk size.
         readBytesByPath.set(
           filePath,
           fileInfo.size -
@@ -118,14 +140,16 @@ export async function scanCodexUsageFiles(
     }
   }
 
-  // Forks copy usage records; retained claims and sorted-path parsing prevent double-counting.
+  // Retained claims take precedence over any newly discovered copies.
   const eventOwnerByKey = new Map<string, string>()
-  for (const filePath of files) {
-    const retained = previousByPath.get(filePath)
-    for (const eventKey of retained?.ownedEventKeys ?? []) {
-      // First retained claim wins so conflicting projections stay deterministic.
-      if (!eventOwnerByKey.has(eventKey)) {
-        eventOwnerByKey.set(eventKey, filePath)
+  if (pathsToParse.length > 0 || lostOwnerPath) {
+    for (const filePath of files) {
+      const retained = previousByPath.get(filePath)
+      for (const eventKey of retained?.ownedEventKeys ?? []) {
+        // First retained claim wins so conflicting projections stay deterministic.
+        if (!eventOwnerByKey.has(eventKey)) {
+          eventOwnerByKey.set(eventKey, filePath)
+        }
       }
     }
   }
@@ -133,6 +157,7 @@ export async function scanCodexUsageFiles(
   const parsedByPath = new Map<string, CodexUsagePersistedFile>()
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
+  const releasedEventKeys = new Set<string>()
   let lostOwnerKeys = lostOwnerPath
   const parseAndPublish = async (
     filePath: string,
@@ -154,7 +179,8 @@ export async function scanCodexUsageFiles(
     const currentKeys = new Set(processed.ownedEventKeys)
     for (const key of previous?.ownedEventKeys ?? []) {
       if (eventOwnerByKey.get(key) === filePath && !currentKeys.has(key)) {
-        eventOwnerByKey.delete(key)
+        // Keep new forks from claiming released events ahead of older cached forks.
+        releasedEventKeys.add(key)
         lostOwnerKeys = true
       }
     }
@@ -162,6 +188,8 @@ export async function scanCodexUsageFiles(
     parsedByPath.set(filePath, processed)
   }
 
+  // Archived forks sort before active originals by path but rewrite copied turns' timestamps.
+  orderRolloutsByCreation(pathsToParse)
   for (const [index, filePath] of pathsToParse.entries()) {
     await parseAndPublish(filePath, resumeByPath.get(filePath))
     await readBudget.consume(readBytesByPath.get(filePath) ?? 0)
@@ -186,13 +214,19 @@ export async function scanCodexUsageFiles(
   // A replaced owner can release records that an unchanged fork previously deferred.
   while (lostOwnerKeys) {
     lostOwnerKeys = false
-    for (const [index, filePath] of files.entries()) {
+    for (const key of releasedEventKeys) {
+      eventOwnerByKey.delete(key)
+    }
+    releasedEventKeys.clear()
+    const reclaimPaths = files.filter(
+      (path) => (parsedByPath.get(path) ?? reusedByPath.get(path))?.hasDeferredClaims
+    )
+    orderRolloutsByCreation(reclaimPaths)
+    for (const [index, filePath] of reclaimPaths.entries()) {
       const current = parsedByPath.get(filePath) ?? reusedByPath.get(filePath)
-      if (current?.hasDeferredClaims) {
-        await parseAndPublish(filePath)
-        onFilesScanned?.(1)
-        await readBudget.consume(current.size)
-      }
+      await parseAndPublish(filePath)
+      onFilesScanned?.(1)
+      await readBudget.consume(current?.size ?? 0)
       if ((index + 1) % YIELD_EVERY_FILES === 0) {
         await yieldToEventLoop()
       }

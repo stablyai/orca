@@ -13,6 +13,8 @@ export type PairedTerminalTabCloseIntent = {
   pairingRevision?: number
   /** The user confirmed closing a pinned tab; the replay keeps that confirmation. */
   force?: true
+  /** The user confirmed only the pin; the replay still refuses to drop unsaved text. */
+  pinConfirmed?: true
 }
 
 /** How many unreplayed closes one environment may hold before the oldest are dropped. */
@@ -29,7 +31,8 @@ export const pairedTerminalTabCloseIntentSchema: z.ZodType<PairedTerminalTabClos
       worktreeId: z.string().min(1).max(1024),
       closedAt: z.number().int().nonnegative(),
       pairingRevision: z.number().int().nonnegative().optional(),
-      force: z.literal(true).optional()
+      force: z.literal(true).optional(),
+      pinConfirmed: z.literal(true).optional()
     })
   )
 

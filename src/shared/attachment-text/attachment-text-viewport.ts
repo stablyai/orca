@@ -92,7 +92,7 @@ export class AttachmentTextViewport {
       tail: top > 0 && top >= this.total - this.height - this.scale / 2
     }
   }
-  rows(top: number): { key: string; text: string; top: number }[] {
+  rows(top: number, allowGaps = false): { key: string; text: string; top: number }[] {
     top = this.clampTop(top)
     const anchor = this.anchor(top)
     const rows: { key: string; text: string; top: number }[] = []
@@ -102,11 +102,18 @@ export class AttachmentTextViewport {
       block < this.counts.length && rows.length < this.rowBudget;
       block++
     ) {
+      const first = block === anchor.block ? Math.floor(anchor.row) : 0
       const segments = this.source.cachedBlock(block)
       if (!segments) {
-        break
+        if (!allowGaps) {
+          break
+        }
+        y += (this.counts[block]! - first) * this.rowHeight
+        if (y >= top + this.height) {
+          break
+        }
+        continue
       }
-      const first = block === anchor.block ? Math.floor(anchor.row) : 0
       for (let row = first; row < segments.length && rows.length < this.rowBudget; row++) {
         rows.push({ key: `${block}:${row}`, text: segments[row]!, top: y })
         y += this.rowHeight

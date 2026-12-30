@@ -6,11 +6,12 @@ import {
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import type { ProviderChild } from '../../provider-process/provider-child'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
@@ -34,21 +35,24 @@ export type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
-export function parseOpenCodeLaunchModelContext(options: {
-  directory: string
-  agents: unknown
-}): OpenCodeLaunchModelContext | null {
-  const agents = agentResponse.safeParse(options.agents)
-  if (agents.success && agents.data.location.directory !== options.directory) {
+/** `pending` is a valid reply for this directory whose primary agent has not loaded yet. */
+function parseAgentReply(
+  directory: string,
+  reply: unknown
+): OpenCodeLaunchModelContext | 'pending' | null {
+  const agents = agentResponse.safeParse(reply)
+  // OpenCode echoes the directory without its trailing slash.
+  if (
+    !agents.success ||
+    normalizeRuntimePathForComparison(agents.data.location.directory) !==
+      normalizeRuntimePathForComparison(directory)
+  ) {
     return null
   }
-  const primary = agents.success
-    ? agents.data.data
-        .map((item) => agent.safeParse(item))
-        .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
-    : undefined
-  const primaryAgent = primary?.success ? primary.data.id : undefined
-  return primaryAgent ? { primaryAgent } : null
+  const primary = agents.data.data
+    .map((item) => agent.safeParse(item))
+    .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
+  return primary?.success ? { primaryAgent: primary.data.id } : 'pending'
 }
 
 export async function probeOpenCodeLaunchModelContext(options: {
@@ -148,11 +152,14 @@ export async function probeOpenCodeLaunchModelContext(options: {
             await cancelUnreadResponseBody(response)
           }
         }
-        const agents = await read('agent')
-        context = parseOpenCodeLaunchModelContext({
-          directory: options.cwd,
-          agents
-        })
+        // OpenCode 2.4+ activates plugins after it starts serving, so /api/agent can briefly
+        // list no primary agent; the shared signal bounds this re-poll.
+        let reply = parseAgentReply(options.cwd, await read('agent'))
+        while (reply === 'pending' && !failed) {
+          await delay(250, undefined, { signal })
+          reply = parseAgentReply(options.cwd, await read('agent'))
+        }
+        context = reply === 'pending' ? null : reply
         break
       }
       await delay(100, undefined, { signal })

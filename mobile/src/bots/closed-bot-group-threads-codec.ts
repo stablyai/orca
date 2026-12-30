@@ -7,6 +7,7 @@ import {
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
+import { isPlainRecord } from '../../../src/shared/validation/plain-record'
 
 export type ClosedBotGroupThreadsRecord = Record<string, string[]>
 
@@ -44,9 +45,6 @@ function uniqueThreadIds(value: readonly unknown[]): string[] {
   return result
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-  Boolean(v) && typeof v === 'object' && !Array.isArray(v)
-
 function normalizeClosedBotGroupThreadsRecord(
   parsed: Record<string, unknown>
 ): ClosedBotGroupThreadsRecord {
@@ -68,7 +66,7 @@ export function parseClosedBotGroupThreads(raw: string | null): ClosedBotGroupTh
   }
   try {
     const parsed: unknown = JSON.parse(raw)
-    return isPlainObject(parsed) ? normalizeClosedBotGroupThreadsRecord(parsed) : {}
+    return isPlainRecord(parsed) ? normalizeClosedBotGroupThreadsRecord(parsed) : {}
   } catch {
     return {}
   }
@@ -77,7 +75,7 @@ export function parseClosedBotGroupThreads(raw: string | null): ClosedBotGroupTh
 export function parseClosedBotGroupThreadsDeviceValue(
   value: unknown
 ): ParsedClosedBotGroupThreadsDeviceValue {
-  if (!isPlainObject(value)) {
+  if (!isPlainRecord(value)) {
     return { kind: 'corrupt' }
   }
   if (!('v' in value)) {
@@ -87,7 +85,7 @@ export function parseClosedBotGroupThreadsDeviceValue(
   if (value.v !== 1) {
     return typeof value.v === 'number' ? { kind: 'unsupported-version' } : { kind: 'corrupt' }
   }
-  if (!isPlainObject(value.record)) {
+  if (!isPlainRecord(value.record)) {
     return { kind: 'corrupt' }
   }
   const savedAt =

@@ -27,6 +27,9 @@ use std::time::Instant;
 use std::os::unix::io::{AsRawFd, RawFd};
 
 const READ_BUF_SIZE: usize = 64 * 1024;
+// Gathering reads speeds up typing beside a flood on macOS but slows it on Linux.
+#[cfg(target_os = "macos")]
+const READ_BATCH_BYTES: usize = 16 * 1024;
 pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
 #[cfg(windows)]
@@ -1551,6 +1554,12 @@ impl PtySession {
     #[cfg(unix)]
     fn run_unix_reader(&self, mut reader_file: std::fs::File, emit_data: DataCallback) {
         let read_fd = reader_file.as_raw_fd();
+        #[cfg(target_os = "macos")]
+        let nonblocking = {
+            // SAFETY: reader_file owns read_fd. Never hold prompt bytes across a blocking read.
+            let flags = unsafe { libc::fcntl(read_fd, libc::F_GETFL) };
+            flags >= 0 && flags & libc::O_NONBLOCK != 0
+        };
         let wakeup_fd = self.wakeup.read_fd;
         let mut buf = vec![0u8; READ_BUF_SIZE];
         let mut post_exit_deadline: Option<Instant> = None;
@@ -1613,12 +1622,18 @@ impl PtySession {
                 != 0
             {
                 let mut eof = false;
+                #[cfg(target_os = "macos")]
+                let (mut pending, mut pgid) = (0, 0);
                 loop {
                     if self.disposed.load(Ordering::Acquire) {
                         eof = true;
                         break;
                     }
-                    match reader_file.read(&mut buf) {
+                    #[cfg(target_os = "macos")]
+                    let space = &mut buf[pending..];
+                    #[cfg(not(target_os = "macos"))]
+                    let space = &mut buf;
+                    match reader_file.read(space) {
                         Ok(0) => {
                             eof = true;
                             break;
@@ -1626,9 +1641,21 @@ impl PtySession {
                         Ok(n) => {
                             let fg_pgid =
                                 process_inspect::foreground_pgrp(Some(read_fd)).unwrap_or(0);
+                            #[cfg(target_os = "macos")]
+                            if pending > 0 && pgid != fg_pgid {
+                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                buf.copy_within(pending..pending + n, 0);
+                                pending = 0;
+                            }
                             if fg_pgid > 0 {
                                 self.last_fg_pgid.store(fg_pgid, Ordering::Release);
                             }
+                            #[cfg(target_os = "macos")]
+                            {
+                                pending += n;
+                                pgid = fg_pgid;
+                            }
+                            #[cfg(not(target_os = "macos"))]
                             emit_data(self.pty_id, fg_pgid, &buf[..n]);
                             if !self.is_alive.load(Ordering::Acquire) {
                                 let now = Instant::now();
@@ -1639,6 +1666,18 @@ impl PtySession {
                                     break;
                                 }
                                 post_exit_deadline = Some((now + POST_EXIT_DRAIN_GRACE).min(hard));
+                            }
+                            #[cfg(target_os = "macos")]
+                            {
+                                if nonblocking && pending < READ_BATCH_BYTES && {
+                                    let gate =
+                                        self.pause_gate.0.lock().unwrap_or_else(|e| e.into_inner());
+                                    !gate.paused && !gate.closed
+                                } {
+                                    continue;
+                                }
+                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                pending = 0;
                             }
                             if !self.wait_while_paused() {
                                 eof = true;
@@ -1652,6 +1691,10 @@ impl PtySession {
                             break;
                         }
                     }
+                }
+                #[cfg(target_os = "macos")]
+                if pending != 0 {
+                    emit_data(self.pty_id, pgid, &buf[..pending]);
                 }
                 if eof {
                     break;

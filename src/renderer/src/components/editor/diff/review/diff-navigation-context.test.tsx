@@ -119,7 +119,7 @@ describe('DiffNavigationProvider', () => {
   }
 
   beforeEach(() => {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     captured = null
     registration = null
   })

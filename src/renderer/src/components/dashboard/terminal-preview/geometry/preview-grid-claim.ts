@@ -1,5 +1,8 @@
 import type { Terminal } from '@xterm/xterm'
 import { clampTerminalViewport } from '../../../../../../shared/terminal/viewport/terminal-viewport'
+import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
+import { remotePreviewProtectsPhoneFit } from '../transport/remote-runtime-terminal-preview-api'
 import { terminalPreviewApiFor } from '../transport/terminal-preview-api'
 
 const FIT_REQUEST_DEBOUNCE_MS = 200
@@ -23,9 +26,13 @@ export function createPreviewGridClaim(args: {
     if (!screen || !box) {
       return
     }
-    // offsetWidth/Height are layout dims, unaffected by the scale transform.
-    const cellWidth = screen.offsetWidth / Math.max(1, terminal.cols)
-    const cellHeight = screen.offsetHeight / Math.max(1, terminal.rows)
+    // On older hosts even a one-column rounding change can cause a new claim that ends phone fit.
+    const cell =
+      !isRemoteRuntimePtyId(args.ptyId) || remotePreviewProtectsPhoneFit(args.ptyId)
+        ? readTerminalStableCellSize(terminal)
+        : null
+    const cellWidth = cell?.width ?? screen.offsetWidth / Math.max(1, terminal.cols)
+    const cellHeight = cell?.height ?? screen.offsetHeight / Math.max(1, terminal.rows)
     if (
       !Number.isFinite(cellWidth) ||
       !Number.isFinite(cellHeight) ||

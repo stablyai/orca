@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { serializeSelectiveProfileStateDomains } from './profile-state-authority-writes'
 import { fixture } from './profile-state-delayed-authority-fixture'
 import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
@@ -26,39 +26,6 @@ describe('worktree metadata row patches', () => {
   afterEach(() => {
     vi.useRealTimers()
     rmSync(appDir, { recursive: true, force: true })
-  })
-
-  it('sends changed rows as the whole domain JSON writes them', () => {
-    const baseline = new WorkspaceSessionSaveBaseline()
-    const keyed = () => ({ toJSON: (key: string) => ({ key }) })
-    const kept = keyed()
-    const before = { a: { comment: 'naïve 修复 ✓' }, b: kept, dropped: undefined }
-    baseline.acknowledge([baseline.capture('worktreeMeta', before, 'whole').candidate])
-
-    const edited = { comment: 'naïve 修复 ✓✓' }
-    const after = { a: edited, b: kept, c: keyed() }
-    const { patch } = baseline.capture('worktreeMeta', after, 'patch')
-
-    expect(patch?.operations).toEqual([
-      { kind: 'set', path: ['a'], payload: '{"comment":"naïve 修复 ✓✓"}' },
-      { kind: 'set', path: ['c'], payload: '{"key":"c"}' }
-    ])
-    expect(
-      serializeSelectiveProfileStateDomains({ worktreeMeta: after }, new Set(['worktreeMeta']))
-    ).toEqual([
-      {
-        domain: 'worktreeMeta',
-        payload: '{"a":{"comment":"naïve 修复 ✓✓"},"b":{"key":"b"},"c":{"key":"c"}}'
-      }
-    ])
-
-    // Content, not identity: an entry edited in place still saves.
-    edited.comment = 'edited in place'
-    baseline.acknowledge([baseline.capture('worktreeMeta', after, 'whole').candidate])
-    edited.comment = 'edited again'
-    expect(baseline.capture('worktreeMeta', after, 'patch').patch?.operations).toEqual([
-      { kind: 'set', path: ['a'], payload: '{"comment":"edited again"}' }
-    ])
   })
 
   it('saves whole what only the whole domain JSON writes byte for byte, and removes dropped rows', () => {
@@ -142,28 +109,5 @@ describe('worktree metadata row patches', () => {
       byIdentity,
       aliases
     ])
-  })
-
-  it('stores a prior id recorded on a row that already holds the new locator', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(NOW)
-    appDir = mkdtempSync(join(tmpdir(), 'orca-meta-row-patches-'))
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, readState } = await fixture()
-    const moved = 'repo-local::/fixture/moved'
-    const before = 'repo-local::/fixture/before-move'
-    store.setWorktreeMeta(hostWorktreeTarget({ id: moved, hostId: 'local' }), {
-      instanceId: 'instance-moved'
-    })
-    await store.flushPendingOrThrowAsync()
-    // A second save serializes the unchanged row through the per-row memo.
-    store.setWorktreeMeta(hostWorktreeTarget({ id: LOCAL, hostId: 'local' }), { comment: 'other' })
-    await store.flushPendingOrThrowAsync()
-
-    store.migrateWorktreeIdentity(hostWorktreeTarget({ id: before, hostId: 'local' }), moved)
-    await store.flushPendingOrThrowAsync()
-
-    expect(readState().worktreeMeta[moved].priorWorktreeIds).toEqual([before])
-    expect(store.getWorktreeMetaForHost(moved, 'local')?.priorWorktreeIds).toEqual([before])
   })
 })

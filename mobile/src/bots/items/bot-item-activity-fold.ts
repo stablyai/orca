@@ -1,10 +1,13 @@
 // Default folding for an item's Activity on mobile: answered asks fold to a one-line summary, and
 // entries before an active waiting ask fold behind "Show N earlier" so the current question stays in focus.
-import { botItemAnswerWords } from '../../../../src/shared/bots/bot-item-answer-lines'
-import { botItemQuestionLine, botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
-import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
-import { botItemCommentImages } from '../../../../src/shared/bots/bot-items'
-import type { BotItemAskEnd } from '../../../../src/shared/bots/bot-item-question-answers'
+import { botItemAnswerWords } from '../../../../src/shared/bots/items/bot-item-answer-lines'
+import {
+  botItemQuestionLine,
+  botItemQuestionShape
+} from '../../../../src/shared/bots/items/bot-item-ask'
+import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
+import { botItemCommentImages } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItemAskEnd } from '../../../../src/shared/bots/items/bot-item-question-answers'
 
 export type BotItemFoldedAskSummary = {
   total: number

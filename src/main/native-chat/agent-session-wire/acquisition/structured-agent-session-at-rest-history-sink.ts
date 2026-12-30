@@ -1,14 +1,18 @@
 // Writes at-rest history catch-up commits directly to a journal no provider child holds.
 
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
+import { compactedBySteps } from '../journal-ingress/structured-agent-session-dispatch'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 
 export function createAtRestHistorySink(
-  journal: Pick<AgentSessionJournal, 'appendSteps' | 'cursor' | 'reads' | 'readInOrder'>,
-  fence: number,
+  chat: Pick<StructuredAgentSessionGoneRun, 'journal' | 'onCompacted'> & {
+    record: Pick<StructuredAgentSessionGoneRun['record'], 'currentFence'>
+  },
   beforeCommit?: () => Promise<boolean>
 ): StructuredAgentSessionEventSink {
+  const { journal } = chat
+  const fence = chat.record.currentFence
   let written: Promise<{ ok: true } | { ok: false; error: unknown }> = Promise.resolve({ ok: true })
   return {
     appendItem: () => {},
@@ -32,6 +36,9 @@ export function createAtRestHistorySink(
             return { ok: false as const, error: new Error('at-rest-source-changed') }
           }
           const result = await journal.appendSteps(steps, transition.beforeRun)
+          if (compactedBySteps(steps, result.outcomes)) {
+            await chat.onCompacted?.()
+          }
           transition.onResolved?.(result.outcomes, result)
           if (result.failure) {
             throw restoreJournalSqlFailure(result.failure)

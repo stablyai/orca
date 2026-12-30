@@ -185,8 +185,6 @@ export const BundledSkillExecuteRequestSchema = lazyZodSchema(() =>
     request: BundledSkillPlanRequestSchema
   })
 )
-export type BundledSkillExecuteRequest = z.infer<typeof BundledSkillExecuteRequestSchema>
-
 /** Silently updates only hash-verified Orca copies of the named installed skills; never writes elsewhere. */
 export const BundledSkillAutoUpdateRequestSchema = lazyZodSchema(() =>
   z.strictObject({

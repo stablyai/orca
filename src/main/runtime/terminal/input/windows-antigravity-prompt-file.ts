@@ -4,15 +4,15 @@ import { join } from 'node:path'
 import {
   buildAgentPromptPasteBytes,
   getTerminalPasteIngestMs
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { reportSecurePathHardening } from '../../../../shared/secure-storage/secure-path-hardening-report'
-import { restrictWindowsDirectoryAsync } from '../../../../shared/secure-storage/secure-path-windows-acl'
-import { createWindowsCredentialStage } from '../../../../shared/secure-storage/windows-credential-file-io'
-import { loadWindowsSecurityAsync } from '../../../../shared/secure-storage/windows-security-addon'
-import { wrapTerminalBracketedPasteText } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { reportSecurePathHardening } from '#shared/secure-storage/secure-path-hardening-report'
+import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
+import { createWindowsCredentialStage } from '#shared/secure-storage/windows-credential-file-io'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
+import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   discardWindowsAntigravityPromptFile,

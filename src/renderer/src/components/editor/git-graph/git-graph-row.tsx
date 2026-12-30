@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React, { useState } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { GitHistoryCommitContextMenu } from '@/components/right-sidebar/source-control/sync/git-history-commit-context-menu'
@@ -86,8 +86,11 @@ export const GitGraphRow = React.memo(function GitGraphRow({
             {item.subject}
           </button>
           <span className="truncate pr-2 text-muted-foreground">{item.author}</span>
-          <span className="truncate text-2xs text-muted-foreground">
-            {formatGitHistoryTimestamp(item.timestamp, intlLocale)}
+          <span
+            className="truncate text-2xs text-muted-foreground"
+            title={formatGitHistoryTimestamp(item.timestamp, intlLocale)}
+          >
+            {formatGitHistoryTimestamp(item.timestamp, intlLocale, 'compact')}
           </span>
         </div>
       </ContextMenuTrigger>

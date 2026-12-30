@@ -15,9 +15,9 @@ import {
 import {
   applyViewportPresetSizeStyles,
   readBrowserPageViewportScrollState
-} from '../../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import { useBrowserPageViewportScrollReporting } from '../../host-guest/viewport/use-browser-page-viewport-scroll-reporting'
-import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import { useBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 
 /** Sends the page's preset to its guest (main keeps an agent's viewport); CDP overrides don't survive a cross-origin load, so callers reapply on dom-ready. */
 function applyClientHostedBrowserViewportOverride(

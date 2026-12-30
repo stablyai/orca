@@ -7,6 +7,7 @@ import {
   pruneCountBaseline,
   totalCount
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { describeSourceText } from './event-loop-source-text.mjs'
 import { createGatedCallCollector } from './gated-call-use-collector.mjs'
 import { isMainBlockingSource } from './main-blocking-source-paths.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
@@ -93,7 +94,10 @@ export function countSyncSpawnUses(sources) {
   const counts = new Map()
   const symbols = new Map()
   for (const [file, contents] of sources) {
-    if (!isRatchetedSourcePath(file)) {
+    if (
+      !isRatchetedSourcePath(file) ||
+      !collector.couldMatch(file, contents, describeSourceText(file, contents))
+    ) {
       continue
     }
     const uses = collectSyncLaunchUses(file, contents)
@@ -105,17 +109,17 @@ export function countSyncSpawnUses(sources) {
   return { counts, symbols }
 }
 
-export function collectSyncSpawnSources(root = ROOT) {
-  return new Map(
-    globSync(
-      SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}`),
-      { cwd: root, exclude: ['**/node_modules/**'] }
-    )
-      .map(normalized)
-      .filter(isRatchetedSourcePath)
-      .sort()
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+export function* collectSyncSpawnSources(root = ROOT) {
+  const files = globSync(
+    SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.*`),
+    { cwd: root, exclude: ['**/node_modules/**'] }
   )
+    .map(normalized)
+    .filter((file) => /\.(?:[cm]?[jt]s|tsx)$/.test(file) && isRatchetedSourcePath(file))
+    .sort()
+  for (const file of files) {
+    yield [file, readFileSync(path.join(root, file), 'utf8')]
+  }
 }
 
 export function main(root = ROOT) {

@@ -1,4 +1,5 @@
-import type { TaskPageSearchActionsModel } from './use-task-page-search-actions'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
@@ -6,7 +7,8 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import { useAppStore } from '@/store'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -14,12 +16,9 @@ import {
   getGitLabWorkItemWorkspaceSeed
 } from './task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-type TaskPageWorkspaceActionsInput = Pick<TaskPageSearchActionsModel, 'repos' | 'openModal'>
-
-export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActionsInput>(
-  model: Model
-) {
-  const { repos, openModal } = model
+export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCatalog'>) {
+  const { repos } = groups.repoCatalog
+  const { openModal } = appStoreActions
   const openComposerForItem = useCallback(
     (item: GitHubWorkItem): void => {
       const linkedWorkItem: LinkedWorkItemSummary = {
@@ -66,10 +65,10 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
         handleUseWorkItem(item)
         return
       }
-      const result = activateAndRevealWorktree(currentAttached.id, {
+      const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
         navigationIntent: 'user-open'
       })
-      if (result === false) {
+      if (!workspaceNavigationRequested(result)) {
         toast.error(
           item.type === 'pr'
             ? translate(
@@ -122,20 +121,5 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
     },
     [openComposerForGitLabItem]
   )
-  const nextModel = model as typeof model & {
-    openComposerForItem: typeof openComposerForItem
-    handleUseWorkItem: typeof handleUseWorkItem
-    handleOpenOrUseGitHubWorkItem: typeof handleOpenOrUseGitHubWorkItem
-    openComposerForGitLabItem: typeof openComposerForGitLabItem
-    handleUseGitLabItem: typeof handleUseGitLabItem
-  }
-  nextModel.openComposerForItem = openComposerForItem
-  nextModel.handleUseWorkItem = handleUseWorkItem
-  nextModel.handleOpenOrUseGitHubWorkItem = handleOpenOrUseGitHubWorkItem
-  nextModel.openComposerForGitLabItem = openComposerForGitLabItem
-  nextModel.handleUseGitLabItem = handleUseGitLabItem
-  return nextModel
+  return { handleUseWorkItem, handleOpenOrUseGitHubWorkItem, handleUseGitLabItem }
 }
-export type TaskPageWorkspaceActionsModel = ReturnType<
-  typeof useTaskPageWorkspaceActions<TaskPageSearchActionsModel>
->

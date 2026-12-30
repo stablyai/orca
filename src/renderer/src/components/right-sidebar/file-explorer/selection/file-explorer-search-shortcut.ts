@@ -19,28 +19,48 @@ function isBlockedSearchShortcutEvent(event: KeyboardEvent): boolean {
   return hasVisibleOverlay({ ignoreDismissed: true })
 }
 
-function getFocusedRightPanelElement(
-  target: EventTarget | null,
-  container: HTMLDivElement | null
-): Element | null {
+function getFocusedEventElement(target: EventTarget | null): Element | null {
   const active = document.activeElement
-  const el =
-    active instanceof Element && active !== document.body && active !== document.documentElement
-      ? active
-      : target instanceof Element
-        ? target
-        : null
-  if (!el) {
-    return null
-  }
+  return active instanceof Element &&
+    active !== document.body &&
+    active !== document.documentElement
+    ? active
+    : target instanceof Element
+      ? target
+      : null
+}
+
+/** Handles `page.search` (Mod+F) when focus matches `matchFocus` and no overlay or other editor owns it. */
+export function tryHandlePanelFindShortcut(args: {
+  event: KeyboardEvent
+  platform: NodeJS.Platform
+  keybindings: KeybindingOverrides
+  inputAttr: string
+  matchFocus: (element: Element) => boolean
+  onOpen: () => void
+}): boolean {
+  const { event, platform, keybindings, inputAttr, matchFocus, onOpen } = args
+  // This runs on every keydown in the window. Only scan for overlays on a matching shortcut.
   if (
-    container?.contains(el) ||
-    el.closest('[data-right-sidebar-open]') !== null ||
-    el.closest('[data-orca-explorer-shell]') === container
+    !keybindingMatchesAction('page.search', event, platform, keybindings) ||
+    isBlockedSearchShortcutEvent(event)
   ) {
-    return el
+    return false
   }
-  return null
+  const focused = getFocusedEventElement(event.target)
+  if (
+    !focused ||
+    !matchFocus(focused) ||
+    (isEditableTarget(focused) && !focused.hasAttribute(inputAttr))
+  ) {
+    return false
+  }
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (!event.repeat) {
+    onOpen()
+  }
+  return true
 }
 
 /** Opens and selects explorer search on Mod+F while focus is anywhere inside the right panel. */
@@ -52,27 +72,24 @@ export function tryHandleFileExplorerFindShortcut(args: {
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
 }): boolean {
   const { event, platform, keybindings, containerRef, onOpenSearch } = args
-  // This runs on every keydown in the window. Only scan for overlays on a matching shortcut.
-  if (
-    !onOpenSearch ||
-    !keybindingMatchesAction('page.search', event, platform, keybindings) ||
-    isBlockedSearchShortcutEvent(event)
-  ) {
+  if (!onOpenSearch) {
     return false
   }
-  const focused = getFocusedRightPanelElement(event.target, containerRef.current)
-  if (!focused) {
-    return false
-  }
-  if (isEditableTarget(focused) && !focused.hasAttribute('data-file-search-input')) {
-    return false
-  }
-  event.preventDefault()
-  event.stopImmediatePropagation()
-  if (!event.repeat) {
-    onOpenSearch({ select: true })
-  }
-  return true
+  return tryHandlePanelFindShortcut({
+    event,
+    platform,
+    keybindings,
+    inputAttr: 'data-file-search-input',
+    matchFocus: (el) => {
+      const container = containerRef.current
+      return (
+        Boolean(container?.contains(el)) ||
+        el.closest('[data-right-sidebar-open]') !== null ||
+        el.closest('[data-orca-explorer-shell]') === container
+      )
+    },
+    onOpen: () => onOpenSearch({ select: true })
+  })
 }
 
 /** Opens explorer search on `/` or any unmodified printable character while focus is in the tree. */

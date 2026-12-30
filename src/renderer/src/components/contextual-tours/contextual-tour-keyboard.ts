@@ -10,7 +10,7 @@ import { requestActiveTerminalPaneSplit } from '@/components/tab-bar/pane-action
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import { shortcutProducesText } from '../../../../shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
-import { getMeasurableContextualTourTarget } from './contextual-tour-gate'
+import { getMeasurableContextualTourTarget } from '@/lib/contextual-tours/contextual-tour-gate'
 
 const SKIP_BUTTON_SELECTOR = '[data-contextual-tour-dismiss]'
 

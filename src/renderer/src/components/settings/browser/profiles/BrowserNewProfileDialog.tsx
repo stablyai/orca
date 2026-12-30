@@ -1,32 +1,38 @@
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../ui/dialog'
-import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type BrowserNewProfileDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  hostId: ExecutionHostId | null
+  onClose: () => void
 }
 
 export function BrowserNewProfileDialog({
-  open,
-  onOpenChange
+  hostId,
+  onClose
 }: BrowserNewProfileDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const open = hostId !== null
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const profileNameLabel = t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')
   const mountedRef = useMountedRef()
+  const session = useRef(0)
   const [newProfileName, setNewProfileName] = useState('')
   const nameError = useFieldError(attempted && !newProfileName.trim())
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => newProfileName !== '')
 
   const handleClose = (): void => {
-    onOpenChange(false)
+    session.current += 1
+    onClose()
     setNewProfileName('')
   }
 
@@ -39,7 +45,12 @@ export function BrowserNewProfileDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        className="sm:max-w-sm"
+        showCloseButton={false}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle className="text-base">
             {t('auto.components.settings.BrowserPane.f36182ff2f', 'New browser profile')}
@@ -50,19 +61,24 @@ export function BrowserNewProfileDialog({
             e.preventDefault()
             const trimmed = newProfileName.trim()
             setAttempted(true)
-            if (!trimmed || isCreatingProfile) {
+            if (!hostId || !trimmed || isCreatingProfile) {
               return
             }
+            const submittingSession = session.current
             setIsCreatingProfile(true)
             try {
-              const profile = await useAppStore
-                .getState()
-                .createBrowserSessionProfile('isolated', trimmed)
+              const profile = await appStoreActions.createBrowserSessionProfile(
+                'isolated',
+                trimmed,
+                hostId
+              )
               if (!mountedRef.current) {
                 return
               }
               if (profile) {
-                handleClose()
+                if (session.current === submittingSession) {
+                  handleClose()
+                }
                 toast.success(
                   t(
                     'auto.components.settings.BrowserPane.8f22b7580d',

@@ -55,12 +55,10 @@ function serverLeft(failed: number, details = false, machineName = 'build-server
       <NativeChatResumeToast
         view={resumeToastView(run, [], failures, true)}
         machineName={machineName}
-        listedAt={NOW}
         defaultExpanded={details}
         nameFor={(_sessionId, fallback) => fallback}
         onResume={noop}
-        onRowAction={noop}
-        onOpenSettings={noop}
+        onOpen={noop}
         onClose={noop}
       />
     )

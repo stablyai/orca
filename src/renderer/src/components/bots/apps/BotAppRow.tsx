@@ -135,7 +135,8 @@ export function BotAppRow({
   name,
   tag,
   line,
-  action
+  action,
+  splitAction = false
 }: {
   logo: React.ReactNode
   added?: boolean
@@ -144,15 +145,17 @@ export function BotAppRow({
   tag?: string
   line: string
   action: React.ReactNode
+  /** The action has a split button, whose arrow takes its room from the line, not its neighbor. */
+  splitAction?: boolean
 }): React.JSX.Element {
   return (
-    <li className="@container/app-row flex h-15 min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-accent/40 has-[+li[data-github-recovery]]:col-span-full">
+    <li className="@container/app-row flex min-h-17 min-w-0 items-center gap-3 rounded-lg p-2 transition-colors hover:bg-accent/40 has-[+li[data-github-recovery]]:col-span-full max-[390px]:gap-2">
       <span className="relative shrink-0">
         {logo}
         {added ? <BotAppLogoBadge kind="added" size="sm" /> : null}
       </span>
       {/* A floor for the line, so a long action label (de) truncates before the line vanishes. */}
-      <span className="min-w-24 flex-1">
+      <span className={cn('flex-1', splitAction ? 'min-w-16' : 'min-w-24')}>
         <span className="flex min-w-0 items-center gap-1.5 text-sm leading-[18px] font-medium">
           <span className="truncate" title={name}>
             {name}
@@ -165,7 +168,10 @@ export function BotAppRow({
             </Badge>
           ) : null}
         </span>
-        <span className="block truncate text-xs leading-4 text-muted-foreground" title={line}>
+        <span
+          className="line-clamp-2 text-xs leading-4 text-pretty text-muted-foreground [overflow-wrap:anywhere] max-[390px]:line-clamp-3"
+          title={line}
+        >
           {line}
         </span>
       </span>

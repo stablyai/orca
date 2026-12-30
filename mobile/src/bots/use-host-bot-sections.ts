@@ -14,8 +14,8 @@ import {
   type HostBotSections
 } from './host-bot-sections'
 import { drawBotRow } from './host-bot-row-draw'
-import { useBotPurposes } from './use-bot-purposes'
-import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
+import { useBotPurposes } from './create/use-bot-purposes'
+import { useHostBotChatListInputs } from './chat-tree/use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
@@ -80,7 +80,6 @@ export function useHostBotSections(args: {
     paused
   })
   const t = useMobileTranslation()
-  // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
     searching &&
     listings.some(
@@ -89,7 +88,12 @@ export function useHostBotSections(args: {
         listing.hostId === LOCAL_EXECUTION_HOST_ID &&
         listing.bots.length > 0
     )
-  const purposes = useBotPurposes(searchesOwnBots && args.connected && !paused ? args.client : null)
+  const purposes = useBotPurposes(
+    args.client,
+    args.hostId,
+    LOCAL_EXECUTION_HOST_ID,
+    searchesOwnBots && args.connected && !paused
+  )
   const sections = useMemo(
     () =>
       buildHostBotSections({

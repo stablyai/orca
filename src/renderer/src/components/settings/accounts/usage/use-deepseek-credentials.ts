@@ -1,3 +1,4 @@
+import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -38,6 +39,9 @@ async function executeDeepSeekCredentialUpdate(
     ) {
       return { ok: false, hostOnly: true }
     }
+    if (action === 'save' && !next.apiKeyConfigured) {
+      return { ok: false, error: null }
+    }
     return { ok: true, status: next }
   } catch (error) {
     return { ok: false, error }
@@ -57,6 +61,9 @@ function deepSeekCredentialFailureDetail(
       'Change the DeepSeek API key in the desktop app on the computer running Orca.'
     )
   }
+  if (outcome.error == null) {
+    return undefined
+  }
   return outcome.error instanceof Error
     ? displayIpcErrorMessage(outcome.error.message, t)
     : String(outcome.error)
@@ -68,6 +75,7 @@ export function useDeepSeekCredentials(
   owner: RuntimeClientTarget = LOCAL_OWNER
 ) {
   const t = useTranslate()
+  const saved = useInlineSuccess()
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [status, setStatus] = useState<DeepSeekCredentialsStatus | null>(null)
   const [access, setAccess] = useState<UsageCredentialAccess>(
@@ -114,6 +122,7 @@ export function useDeepSeekCredentials(
     }
     readGeneration.current += 1
     mutationPending.current = true
+    saved.clear()
     setCredentialBusy(true)
     const outcome = await executeDeepSeekCredentialUpdate(owner, action, apiKeyDraft)
     mutationPending.current = false
@@ -123,7 +132,7 @@ export function useDeepSeekCredentials(
       setApiKeyDraft('')
       recordFeatureInteraction('usage-tracking')
       if (action === 'save') {
-        toast.success(
+        saved.confirm(
           t('auto.components.settings.DeepSeekAccountsSection.keySaved', 'DeepSeek API key saved.')
         )
       }
@@ -145,6 +154,7 @@ export function useDeepSeekCredentials(
     status,
     access,
     apiKeyDraft,
+    saved,
     setApiKeyDraft,
     credentialBusy,
     saveApiKey: () => updateCredential('save'),

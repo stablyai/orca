@@ -1,5 +1,5 @@
 import type SyncDatabase from '../../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../../sqlite/sqlite-schema-probes'
 
 // Centralize schema probes so readers tolerate release differences without inconsistent partial guards.
 
@@ -23,4 +23,9 @@ export function canReadOpenCodeMessageParts(db: SyncDatabase): boolean {
     columnExists(db, 'part', 'time_created') &&
     columnExists(db, 'part', 'data')
   )
+}
+
+/** Skip text OpenCode adds to a message for the model, such as a mentioned file's contents; its TUI hides it. */
+export function openCodeVisiblePartFilter(alias: 'p' | 'fp' = 'p'): string {
+  return `AND json_extract(${alias}.data, '$.synthetic') IS NOT 1`
 }
