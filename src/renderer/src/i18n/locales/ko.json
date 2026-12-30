@@ -22610,6 +22610,7 @@
         "noEffortLevels": "사용 가능한 추론 수준 없음",
         "notSet": "설정 안 됨",
         "toggleOption": "{{value0}} 전환",
+        "answeringModel": "실제 응답 모델: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "에이전트에 전송됨 — 확인되지 않음",
         "setWhenSessionStarts": "세션을 시작할 때 설정하세요.",
