@@ -53,7 +53,7 @@ export type WslMoveSleptScrollback = {
   buffers: ReadonlyMap<string, WslMoveSleptBuffer>
   /** User-facing: panes whose latest history can't be read. The move refuses rather than drop it. */
   problems: readonly WslMoveSleptHistoryProblem[]
-  /** Once no terminal can start: reads the panes again that were opened, and so saved, since. */
+  /** Once no terminal can start: reads the panes again that were opened, and so saved, since. A history gone by then stays as read. */
   rereadChanged: () => Promise<void>
   /** Removes the spooled files; the move calls it whatever its outcome. */
   dispose: () => void
@@ -295,7 +295,6 @@ export async function readWslMoveSleptScrollbackFromHistory(
     for (const [index, pane] of panes.entries()) {
       const read = versions.get(pane.paneKey)
       if (read !== undefined && read !== (await reader.historyVersion(pane.sessionId))) {
-        buffers.delete(pane.paneKey)
         await readPane(index, pane)
       }
     }

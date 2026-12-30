@@ -1,10 +1,12 @@
 import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { registerDaemonPtyAdapterHarness } from '../../daemon/providers/testing/daemon-pty-adapter-harness.test-fixture'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './execution/wsl-move-driver-ports'
+import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
 import {
   readWslMoveSleptScrollbackFromHistory,
   type WslMoveSleptScrollback
@@ -59,11 +61,20 @@ async function print(sessionId: string, text: string): Promise<void> {
   })
 }
 
-it('moves the rows of a tab opened while the paused histories were read', async () => {
+const sessionId = 'repo::/w@@one'
+const pane = {
+  paneKey: '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222',
+  sessionId,
+  workspaceId: 'repo::/w'
+}
+
+/** `meanwhile` runs after the paused histories were read, before the projects are locked. */
+async function move(
+  meanwhile: () => Promise<void>,
+  listPanes = () => [pane]
+): Promise<WslMoveResult> {
   const { adapter, options } = harness
-  const sessionId = 'repo::/w@@one'
-  const paneKey = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222'
-  const pane = { paneKey, sessionId, workspaceId: 'repo::/w' }
+  sent.texts = []
   await adapter.spawn({ ...size, sessionId })
   await print(sessionId, 'before the pause')
 
@@ -77,7 +88,7 @@ it('moves the rows of a tab opened while the paused histories were read', async 
     progress: () => {},
     resumePausedWorkspaces: () => {},
     sessionFocus: () => ({}),
-    listPanes: () => [pane],
+    listPanes,
     gateInputs: async () => quiet,
     exportManifest: () => ({
       manifest: { manifestSha256: 'sha' },
@@ -93,13 +104,12 @@ it('moves the rows of a tab opened while the paused histories were read', async 
         distro,
         join(options.historyPath, '..', 'spool')
       )
-      await adapter.spawn({ ...size, sessionId })
-      await print(sessionId, 'after opening it again')
+      await meanwhile()
       return slept
     },
     quiesce: {
       sleepWorkspaces: async () => {
-        await adapter.shutdown(sessionId, { keepHistory: true })
+        await adapter.shutdown(sessionId, { keepHistory: true }).catch(() => {})
         return { failedWorktreeIds: [] }
       },
       livePtyIds: () => [],
@@ -108,9 +118,37 @@ it('moves the rows of a tab opened while the paused histories were read', async 
     }
   } as unknown as WslMoveDriverDeps
 
-  await moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
+  return moveProjectsToWslHost(deps, { distro: 'Ubuntu' })
+}
 
+async function reopen(): Promise<void> {
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 'after opening it again')
+}
+
+it('moves the rows of a tab opened while the paused histories were read', async () => {
+  await move(reopen)
   expect(sent.texts).toHaveLength(1)
   expect(sent.texts[0]).toContain('before the pause')
   expect(sent.texts[0]).toContain('after opening it again')
+})
+
+it('keeps the rows it read when the history is gone afterwards', async () => {
+  await move(async () => {
+    const folder = join(harness.options.historyPath, getHistorySessionDirName(sessionId))
+    rmSync(folder, { recursive: true })
+  })
+  expect(sent.texts).toEqual([expect.stringContaining('before the pause')])
+})
+
+it('refuses for a tab created or restarted since, whose rows it did not read', async () => {
+  let panes = [pane]
+  const result = await move(
+    async () => {
+      panes = [{ ...pane, sessionId: 'repo::/w@@two' }]
+    },
+    () => panes
+  )
+  expect(result).toMatchObject({ outcome: 'refused', pauseReason: 'terminals_changed' })
+  expect(sent.texts).toEqual([])
 })

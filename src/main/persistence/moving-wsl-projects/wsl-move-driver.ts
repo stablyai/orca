@@ -211,6 +211,7 @@ async function runMove(
       {
         ...deps.quiesce,
         gateInputs: () => deps.gateInputs(scope),
+        listPanes: () => deps.listPanes(scope),
         writeCutover: (cutover) => writeWslMoveCutover(deps.userDataPath, cutover),
         removeCutover: (id) => removeWslMoveCutover(deps.userDataPath, id),
         now: deps.now
