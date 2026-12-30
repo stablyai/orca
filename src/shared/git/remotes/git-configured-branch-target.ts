@@ -267,18 +267,18 @@ export async function canPushConfiguredMergeBranchTarget(
   if (branchRef === branch) {
     return true
   }
-  // branch.merge belongs to branch.remote.
-  if (pushRemote.branchRemote !== pushRemote.remote) {
-    return false
-  }
-  // origin and upstream are base remotes, not contributor forks: there the user's Git has to say so.
-  const isBaseRemote = pushRemote.remote === 'origin' || pushRemote.remote === 'upstream'
-  if (isBaseRemote && !(await gitPushesToTrackedBranch(runGit))) {
+  // branch.merge belongs to branch.remote; origin and upstream are base remotes, not contributor forks.
+  const isOrigin = pushRemote.remote === 'origin'
+  if (
+    (isOrigin && !(await gitPushesToTrackedBranch(runGit))) ||
+    pushRemote.remote === 'upstream' ||
+    pushRemote.branchRemote !== pushRemote.remote
+  ) {
     return false
   }
   // Guard default branches unless a recorded base on a different remote marks a fork PR.
   return !(
-    (isBaseRemote || !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote)) &&
+    (isOrigin || !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote)) &&
     (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef, { verifyRemoteHead }))
   )
 }
