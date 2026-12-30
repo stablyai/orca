@@ -18,6 +18,7 @@ export type OrchestrationMailboxPointerMessage = {
   id: string
   type: string
   sequence: number
+  from_handle?: string
   pointer_enter_pending?: number
   pointer_pty_id?: string | null
   pointer_process_incarnation?: string | null

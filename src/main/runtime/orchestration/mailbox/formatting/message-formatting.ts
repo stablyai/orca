@@ -214,13 +214,16 @@ export function formatMessagePointer(
   heldDeliveryId?: string,
   terminalHandle?: string,
   /** Named so a check that comes back empty is still traceable to the mail it was woken for. */
-  messageIds?: readonly string[]
+  messageIds?: readonly string[],
+  /** Distinct `from_handle`s of the batch, so the notice says who sent the mail. */
+  senders?: readonly string[]
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
+  const from = senders && senders.length > 0 ? ` from ${[...new Set(senders)].join(' and ')}` : ''
   const runFlag = orchestrationCheckRunFlag(mailboxHandle)
   const checkCommand = `${cliCommand} orchestration check${runFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {
-    return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
+    return `\nYou have ${count} new orchestration ${noun}${from} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
   }
-  return `\nYou have ${count} orchestration ${noun}. Run \`${checkCommand}\`.\n`
+  return `\nYou have ${count} orchestration ${noun}${from}. Run \`${checkCommand}\`.\n`
 }

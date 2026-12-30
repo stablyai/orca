@@ -97,7 +97,9 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.mailboxHandle,
     args.deps.getCliCommand(expectedTarget.terminal.handle),
     args.heldDeliveryId,
-    expectedTarget.terminal.handle
+    expectedTarget.terminal.handle,
+    undefined,
+    args.messages.flatMap((message) => (message.from_handle ? [message.from_handle] : []))
   )
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
