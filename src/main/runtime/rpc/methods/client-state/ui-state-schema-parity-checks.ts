@@ -41,6 +41,8 @@ type MainOwnedUIState =
   | 'threadNotificationSnoozes'
   // Written by the execution host itself as threads close, and through the threads methods.
   | 'threadRecords'
+  // Written only through mobileAnnouncements.seen.
+  | 'mobileAnnouncementsSeen'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

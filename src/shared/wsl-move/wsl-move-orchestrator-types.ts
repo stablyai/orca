@@ -196,12 +196,13 @@ export type WslMoveOrchestratorNotice =
    * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
    * `skipped`: projects it left on this computer (ids and reasons only, at most
    * WSL_MOVE_NOTICE_SKIPPED_MAX);
-   * `skippedMore` counts any past that.
+   * `skippedMore` counts any past that. `later`: how many the next move takes.
    */
   | {
       kind: 'moved'
       migrationId: string
       pending?: true
+      later?: number
       skipped?: WslMoveNoticeSkipped[]
       skippedMore?: number
     }

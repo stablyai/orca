@@ -1,5 +1,5 @@
-import { formatKeybindingList } from '../../shared/keybindings/formatting'
-import { accentedLetterKeyToken, parseKeybinding } from '../../shared/keybindings/parser'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
+import { accentedLetterKeyToken, parseKeybinding } from '#shared/keybindings/parser'
 
 type ShortcutHintMenuItemFields = Pick<
   Electron.MenuItemConstructorOptions,
