@@ -1,14 +1,11 @@
 import { githubBodyImageUrls, removeFailedGitHubBodyHtml } from '../../attachments/body-image-urls'
 import type { Nodes } from 'mdast'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { mapGraphQLReactionGroups } from '../../comments/comment-reactions'
 import { hiddenCommentFields } from '../../comments/hidden-comment-fields'
-import {
-  tailDiffHunk,
-  tailOriginalDiffHunk
-} from '../../../../shared/github/comments/pr-comment-diff-hunk'
+import { tailDiffHunk, tailOriginalDiffHunk } from '#shared/github/comments/pr-comment-diff-hunk'
 import { restReviewCommentLocation } from './rest-review-comment-location'
 import { reviewRangeStart } from './review-range-start'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
