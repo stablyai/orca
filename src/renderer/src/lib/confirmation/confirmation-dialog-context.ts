@@ -25,13 +25,15 @@ export type ConfirmationDialogOptions = {
   confirmLabel: string
   cancelLabel?: string
   confirmVariant?: 'default' | 'destructive'
+  /** Another way forward, between Cancel and the verb; choosing it settles false. */
+  alternative?: { label: string; onSelected: () => void }
   surface?: 'security'
   /** Asked while a menu stays open under it, e.g. a picker that commits on a tab, so it sits above menus. */
   aboveMenus?: boolean
   /** A notice, not a question: only the confirm button shows, and it settles true. */
   acknowledgeOnly?: boolean
-  /** Focus starts on Cancel (or the first field); `confirm` starts on the verb instead. */
-  initialFocus?: 'confirm' | 'cancel'
+  /** Focus starts on Cancel (or the first field) unless another button is named. */
+  initialFocus?: 'confirm' | 'cancel' | 'alternative'
   /** Ignore repeated Enter and the opening double-click’s second click; fresh presses and Escape still settle the prompt.
    *  `true` also ignores a press outside; `'buttons'` lets it dismiss, for a prompt whose dismissal answers nothing. */
   ignoresOpeningGesture?: boolean | 'buttons'
