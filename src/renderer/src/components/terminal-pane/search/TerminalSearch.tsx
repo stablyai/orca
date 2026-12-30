@@ -1,5 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState, useCallback, useId } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronUp, ChevronDown, X, CaseSensitive, Regex } from 'lucide-react'
 import type { ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search'
 import { Button } from '@/components/ui/button'
@@ -57,17 +58,51 @@ function FindButton({
   )
 }
 
-export default function TerminalSearch({
+export default function TerminalSearchPortal({
+  container,
+  ...props
+}: TerminalSearchProps & { container: HTMLElement | null }): React.ReactPortal | null {
+  // The Find controls belong to the tab, while each portal searches its own pane.
+  const [query, setQuery] = useState('')
+  const [caseSensitive, setCaseSensitive] = useState(false)
+  const [regex, setRegex] = useState(false)
+  return container
+    ? createPortal(
+        <TerminalSearch
+          {...props}
+          query={query}
+          onQueryChange={setQuery}
+          caseSensitive={caseSensitive}
+          onToggleCaseSensitive={() => setCaseSensitive((value) => !value)}
+          regex={regex}
+          onToggleRegex={() => setRegex((value) => !value)}
+        />,
+        container
+      )
+    : null
+}
+
+function TerminalSearch({
   isOpen,
   onClose,
   searchAddon,
   searchStateRef,
-  inputRef
-}: TerminalSearchProps): React.JSX.Element | null {
+  inputRef,
+  query,
+  onQueryChange,
+  caseSensitive,
+  onToggleCaseSensitive,
+  regex,
+  onToggleRegex
+}: TerminalSearchProps & {
+  query: string
+  onQueryChange: (query: string) => void
+  caseSensitive: boolean
+  onToggleCaseSensitive: () => void
+  regex: boolean
+  onToggleRegex: () => void
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const [query, setQuery] = useState('')
-  const [caseSensitive, setCaseSensitive] = useState(false)
-  const [regex, setRegex] = useState(false)
   const [results, setResults] = useState(EMPTY_RESULTS)
   const hasSearchedRef = useRef(false)
   const statusId = useId()
@@ -218,7 +253,7 @@ export default function TerminalSearch({
               onKeyDown={handleInputKeyDown}
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => onQueryChange(e.target.value)}
               placeholder={placeholder}
               aria-label={placeholder}
               aria-invalid={!!error}
@@ -228,7 +263,7 @@ export default function TerminalSearch({
             <FindButton
               variant={caseSensitive ? 'secondary' : 'ghost'}
               aria-pressed={caseSensitive}
-              onClick={() => setCaseSensitive((v) => !v)}
+              onClick={onToggleCaseSensitive}
               label={t('auto.components.TerminalSearch.90c61387d9', 'Case sensitive')}
             >
               <CaseSensitive className="size-3.5" />
@@ -236,7 +271,7 @@ export default function TerminalSearch({
             <FindButton
               variant={regex ? 'secondary' : 'ghost'}
               aria-pressed={regex}
-              onClick={() => setRegex((v) => !v)}
+              onClick={onToggleRegex}
               label={t('auto.components.TerminalSearch.42e466b9f1', 'Regex')}
             >
               <Regex className="size-3.5" />
