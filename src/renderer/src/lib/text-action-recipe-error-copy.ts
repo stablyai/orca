@@ -12,6 +12,9 @@ type TextActionRecipeFailureCode = Extract<
   | 'commandTemplateEmptyPullRequest'
   | 'commandTemplateEmptyBranchName'
   | 'commandTemplateEmptyChatName'
+  | 'commandTemplateMissingCommitContext'
+  | 'commandTemplateMissingPullRequestContext'
+  | 'commandTemplateMissingBranchContext'
   | 'sourceControlAgentUnsupported'
   | 'chatNameAgentUnsupported'
   | 'sourceControlCustomCommandEmpty'
@@ -49,6 +52,24 @@ export const TEXT_ACTION_RECIPE_ERROR_COPY: Record<
     translate(
       'sourceControl.textGeneration.errors.commandTemplateEmptyChatName',
       EN.commandTemplateEmptyChatName,
+      values
+    ),
+  commandTemplateMissingCommitContext: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.commandTemplateMissingCommitContext',
+      EN.commandTemplateMissingCommitContext,
+      values
+    ),
+  commandTemplateMissingPullRequestContext: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.commandTemplateMissingPullRequestContext',
+      EN.commandTemplateMissingPullRequestContext,
+      values
+    ),
+  commandTemplateMissingBranchContext: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.commandTemplateMissingBranchContext',
+      EN.commandTemplateMissingBranchContext,
       values
     ),
   sourceControlAgentUnsupported: (values) =>

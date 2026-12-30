@@ -45,6 +45,12 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   commandTemplateEmptyBranchName: 'Command template is empty for branch names.',
   commandTemplateEmptyChatName: 'Command template is empty for chat names.',
   commandTemplateEmptyDictationCleanup: 'Command template is empty for dictation cleanup.',
+  commandTemplateMissingCommitContext:
+    'Command template must include {basePrompt}, {stagedFiles}, or {stagedPatch}; otherwise the agent never sees the staged changes.',
+  commandTemplateMissingPullRequestContext:
+    'Command template must include {basePrompt}, {commitSummary}, {changedFiles}, or {patch}; otherwise the agent never sees the branch changes.',
+  commandTemplateMissingBranchContext:
+    'Command template must include {basePrompt} or {firstPrompt}; otherwise the agent never sees the workspace task.',
   claudeCliCannotRunToolFree: 'Claude Code needs an update.',
   sourceControlAgentUnsupported:
     'Choose a supported Source Control AI agent for this action in Settings -> Git -> Source Control AI. Supported agents: {{agents}}, or Custom command.',

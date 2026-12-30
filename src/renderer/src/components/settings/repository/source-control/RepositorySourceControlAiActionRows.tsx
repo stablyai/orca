@@ -31,6 +31,10 @@ import { RepositorySourceControlAiActionSaveControls } from './RepositorySourceC
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import {
+  getTemplateWorkContextWarningCode,
+  SourceControlTemplateWorkContextWarning
+} from '../../../source-control/SourceControlTemplateWorkContextWarning'
+import {
   getActionDescriptions,
   SOURCE_CONTROL_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
@@ -183,6 +187,11 @@ const SelectedRepositoryActionRows = memo(
           const actionDirty = actionDirtyById[actionId]
           const isSavingAction = savingActionIds[actionId] === true
           const sectionId = getRepositorySourceControlAiActionRecipeSectionId(repoId, actionId)
+          const workContextWarningCode = getTemplateWorkContextWarningCode(
+            actionId,
+            hasOverride ? templateValue : inheritedTemplate
+          )
+          const workContextWarningId = `${sectionId}-command-template-work-context-error`
           return (
             <div
               key={actionId}
@@ -335,7 +344,13 @@ const SelectedRepositoryActionRows = memo(
                     disabled={!hasOverride}
                     placeholder={inheritedTemplate}
                     spellCheck={false}
-                    className="w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-muted/40"
+                    aria-invalid={(hasOverride && workContextWarningCode !== null) || undefined}
+                    aria-describedby={workContextWarningCode ? workContextWarningId : undefined}
+                    className="w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive disabled:cursor-not-allowed disabled:bg-muted/40"
+                  />
+                  <SourceControlTemplateWorkContextWarning
+                    id={workContextWarningId}
+                    code={workContextWarningCode}
                   />
                   <SourceControlActionVariableChips
                     actionId={actionId}
@@ -348,6 +363,7 @@ const SelectedRepositoryActionRows = memo(
                 <RepositorySourceControlAiActionSaveControls
                   actionDirty={actionDirty}
                   isSavingAction={isSavingAction}
+                  saveDisabled={workContextWarningCode !== null}
                   onDiscard={() => {
                     const scope = draftScopes.get(actionId)
                     if (scope) {

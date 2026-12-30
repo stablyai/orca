@@ -31,6 +31,10 @@ import type { SourceControlRenderSettings } from '../listing/use-worktree-contex
 import type { Repo } from '#shared/repository/repo-types'
 import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
+import {
+  getTemplateWorkContextWarningCode,
+  SourceControlTemplateWorkContextWarning
+} from '../../../source-control/SourceControlTemplateWorkContextWarning'
 import { buildBasePromptPreview } from './text-generation-prompt-preview'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
@@ -113,6 +117,8 @@ export function SourceControlTextGenerationDialogForm({
   const defaultSaveTargetKey = getDefaultSourceControlTextGenerationSaveTargetKey(saveTargets)
   const [saveTargetKey, setSaveTargetKey] = useState(defaultSaveTargetKey)
   const commandTemplateId = `source-control-${actionId}-command-template`
+  const workContextWarningId = `${commandTemplateId}-work-context-error`
+  const workContextWarningCode = getTemplateWorkContextWarningCode(actionId, commandTemplate)
   const selectedSaveTarget =
     saveTargets.find(
       (item) => sourceControlTextGenerationSaveTargetKey(item.target) === saveTargetKey
@@ -330,11 +336,17 @@ export function SourceControlTextGenerationDialogForm({
             rows={8}
             value={commandTemplate}
             spellCheck={false}
+            aria-invalid={workContextWarningCode !== null || undefined}
+            aria-describedby={workContextWarningCode ? workContextWarningId : undefined}
             onChange={(event) => {
               setCommandTemplate(event.target.value)
               clearFeedback()
             }}
-            className="box-border min-w-0 w-full max-w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            className="box-border min-w-0 w-full max-w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive"
+          />
+          <SourceControlTemplateWorkContextWarning
+            id={workContextWarningId}
+            code={workContextWarningCode}
           />
           <SourceControlActionVariableChips
             actionId={actionId}

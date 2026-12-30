@@ -6046,7 +6046,10 @@
       "agentCannotGenerateDictationCleanup": "Agent \"{{agent}}\" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.",
       "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
       "branchNameEmptyAfterSanitization": "Generated branch name was empty after sanitization.",
-      "dictationReturnedNoText": "{{agent}} returned no text."
+      "dictationReturnedNoText": "{{agent}} returned no text.",
+      "commandTemplateMissingCommitContext": "Command template must include {basePrompt}, {stagedFiles}, or {stagedPatch}; otherwise the agent never sees the staged changes.",
+      "commandTemplateMissingPullRequestContext": "Command template must include {basePrompt}, {commitSummary}, {changedFiles}, or {patch}; otherwise the agent never sees the branch changes.",
+      "commandTemplateMissingBranchContext": "Command template must include {basePrompt} or {firstPrompt}; otherwise the agent never sees the workspace task."
     },
     "conflictActions": {
       "resolveFile": "{{action}}: {{path}}",

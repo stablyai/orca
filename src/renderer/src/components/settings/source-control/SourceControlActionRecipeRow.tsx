@@ -22,6 +22,10 @@ import type {
   SourceControlActionLaunchPreferences
 } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
+import {
+  getTemplateWorkContextWarningCode,
+  SourceControlTemplateWorkContextWarning
+} from '../../source-control/SourceControlTemplateWorkContextWarning'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -146,6 +150,11 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   const agentSupportText =
     (!selectedAgent && defaultAgentSupportText) ||
     getSourceControlActionAgentSupportText(actionId, t)
+  const workContextWarningCode = getTemplateWorkContextWarningCode(
+    actionId,
+    draftValue.commandInputTemplate
+  )
+  const workContextWarningId = `${fieldIdPrefix}-command-template-work-context-error`
 
   return (
     <div
@@ -255,8 +264,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
             value={draftValue.commandInputTemplate}
             rows={3}
             spellCheck={false}
+            aria-invalid={workContextWarningCode !== null || undefined}
+            aria-describedby={workContextWarningCode ? workContextWarningId : undefined}
             onChange={(event) => onTemplateChange(actionId, event.target.value)}
-            className="w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            className="w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive"
+          />
+          <SourceControlTemplateWorkContextWarning
+            id={workContextWarningId}
+            code={workContextWarningCode}
           />
           <SourceControlActionVariableChips
             actionId={actionId}
@@ -301,7 +316,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               variant="secondary"
               size="xs"
               onClick={() => onSave(actionId)}
-              disabled={!templateDirty || isSavingTemplate}
+              disabled={!templateDirty || isSavingTemplate || workContextWarningCode !== null}
             >
               {isSavingTemplate
                 ? t(

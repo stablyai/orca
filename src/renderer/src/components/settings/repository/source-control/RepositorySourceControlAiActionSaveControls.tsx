@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type RepositorySourceControlAiActionSaveControlsProps = {
   actionDirty: boolean
   isSavingAction: boolean
+  saveDisabled?: boolean
   onDiscard: () => void
   onSave: () => void
 }
@@ -11,6 +12,7 @@ type RepositorySourceControlAiActionSaveControlsProps = {
 export function RepositorySourceControlAiActionSaveControls({
   actionDirty,
   isSavingAction,
+  saveDisabled = false,
   onDiscard,
   onSave
 }: RepositorySourceControlAiActionSaveControlsProps) {
@@ -45,7 +47,7 @@ export function RepositorySourceControlAiActionSaveControls({
           variant="secondary"
           size="xs"
           onClick={onSave}
-          disabled={!actionDirty || isSavingAction}
+          disabled={!actionDirty || isSavingAction || saveDisabled}
         >
           {isSavingAction
             ? t(

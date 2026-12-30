@@ -15,6 +15,10 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
+import {
+  getTemplateWorkContextWarningCode,
+  SourceControlTemplateWorkContextWarning
+} from '../../source-control/SourceControlTemplateWorkContextWarning'
 import { Collapse } from '../../ui/collapse'
 import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { Label } from '../../ui/label'
@@ -43,8 +47,8 @@ type AutoRenameBranchFromWorkSettingProps = {
 }
 
 const BUILT_IN_BRANCH_NAME_PROMPT = buildBranchNamePrompt({
-  firstPrompt: '{first agent prompt}',
-  assistantMessage: '{agent initial response, when available}'
+  firstPrompt: '{firstPrompt}',
+  assistantMessage: '{assistantMessage}'
 })
 function shouldOpenAutoRenameBranchAdvanced(searchQuery: string): boolean {
   return (
@@ -87,6 +91,11 @@ export function AutoRenameBranchFromWorkSetting({
   }
   const branchNameTemplateDraft = editedBranchNameTemplate ?? persistedBranchNameTemplate
   const branchNamePromptDirty = branchNameTemplateDraft !== persistedBranchNameTemplate
+  const workContextWarningCode = getTemplateWorkContextWarningCode(
+    'branchName',
+    branchNameTemplateDraft
+  )
+  const workContextWarningId = 'git-auto-rename-branch-name-template-work-context-error'
 
   // Settings owns discard confirmation; keep the draft here for row-specific save/discard controls.
   const [seenDiscardSignal, setSeenDiscardSignal] = useState(branchPromptDiscardSignal)
@@ -110,7 +119,7 @@ export function AutoRenameBranchFromWorkSetting({
   }, [])
 
   const onSavePrompt = async (): Promise<void> => {
-    if (!branchNamePromptDirty || isSavingPrompt) {
+    if (!branchNamePromptDirty || isSavingPrompt || workContextWarningCode !== null) {
       return
     }
     setIsSavingPrompt(true)
@@ -225,12 +234,18 @@ export function AutoRenameBranchFromWorkSetting({
                 id="git-auto-rename-branch-name-template"
                 rows={4}
                 value={branchNameTemplateDraft}
+                aria-invalid={workContextWarningCode !== null || undefined}
+                aria-describedby={workContextWarningCode ? workContextWarningId : undefined}
                 onChange={(event) => setEditedBranchNameTemplate(event.target.value)}
                 placeholder={t(
                   'auto.components.settings.AutoRenameBranchFromWorkSetting.c71770c455',
                   '{basePrompt}'
                 )}
-                className="w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                className="w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive"
+              />
+              <SourceControlTemplateWorkContextWarning
+                id={workContextWarningId}
+                code={workContextWarningCode}
               />
               <SourceControlActionVariableChips
                 actionId="branchName"
@@ -274,7 +289,9 @@ export function AutoRenameBranchFromWorkSetting({
                     variant="secondary"
                     size="xs"
                     onClick={() => void onSavePrompt()}
-                    disabled={!branchNamePromptDirty || isSavingPrompt}
+                    disabled={
+                      !branchNamePromptDirty || isSavingPrompt || workContextWarningCode !== null
+                    }
                   >
                     {isSavingPrompt
                       ? t(

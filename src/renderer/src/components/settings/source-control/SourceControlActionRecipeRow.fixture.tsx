@@ -50,3 +50,42 @@ export const launchRecipeFields = defineFixture({
   render: () => <Row />,
   interact: () => new Promise((resolve) => setTimeout(resolve, 300))
 })
+
+function MissingWorkContextRow(): React.JSX.Element {
+  const [draft, setDraft] = useState({
+    agentArgs: '',
+    commandInputTemplate: 'Write a conventional commit message.'
+  })
+  return (
+    <div className="bg-background p-4">
+      <SourceControlActionRecipeRow
+        actionId="commitMessage"
+        selectedAgent="claude"
+        draftValue={draft}
+        baseValue={{ agentArgs: '', commandInputTemplate: '{basePrompt}' }}
+        isSavingTemplate={false}
+        onAgentArgsChange={(_id, agentArgs) => setDraft((current) => ({ ...current, agentArgs }))}
+        onAgentChange={() => {}}
+        onTemplateChange={(_id, commandInputTemplate) =>
+          setDraft((current) => ({ ...current, commandInputTemplate }))
+        }
+        onAppendVariable={(_id, variable) =>
+          setDraft((current) => ({
+            ...current,
+            commandInputTemplate: `${current.commandInputTemplate} {${variable}}`
+          }))
+        }
+        onDiscard={() => setDraft({ agentArgs: '', commandInputTemplate: '{basePrompt}' })}
+        onSave={() => {}}
+      />
+    </div>
+  )
+}
+
+/** A commit-message template missing staged-change placeholders shows an inline error and blocks save. */
+export const missingWorkContext = defineFixture({
+  width: 720,
+  store: { localDetectedAgentIdsByContext: { host: ['claude', 'codex'] } },
+  render: () => <MissingWorkContextRow />,
+  interact: () => new Promise((resolve) => setTimeout(resolve, 300))
+})
