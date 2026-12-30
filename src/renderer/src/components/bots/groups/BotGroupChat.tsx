@@ -274,6 +274,7 @@ export function BotGroupChat({
     useBotGroupComposerTransport({
       roomId,
       threadId,
+      draftScope: roomScope,
       group,
       bots: localBots,
       chosen,

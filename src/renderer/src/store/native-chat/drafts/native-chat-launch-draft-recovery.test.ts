@@ -158,3 +158,25 @@ it('holds writes made after the transaction read until the merged draft is durab
   await start(storage)
   expect(storage.drafts.get(to)?.text).toBe('Typed\n\nNote 1: move the arrow')
 })
+
+// Catches a room message posted twice: sent again after a reload under a new id.
+it('returns a room message after a reload under its own id, until its words change', async () => {
+  const room = 'bot-group:room'
+  const disk = memory()
+  await start(disk)
+  disk.refuseWrites = true
+  appendToNativeChatComposerDraft(
+    room,
+    { text: 'Ship it', images: [], messageId: 'm1' },
+    undefined,
+    undefined,
+    true
+  )
+  localStorage.setItem(journal, priorRun())
+  disk.refuseWrites = false
+  await start(disk)
+  await start(disk)
+  expect(read(room)).toMatchObject({ text: 'Ship it', messageId: 'm1' })
+  edit(room, { text: 'Ship it later' }, 'immediate')
+  expect(read(room).messageId).toBeUndefined()
+})

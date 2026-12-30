@@ -26,6 +26,10 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../../native-chat/host-access/use-native-chat-host-send-gate'
+import {
+  appendToNativeChatComposerDraft,
+  readNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -47,6 +51,7 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
+  draftScope: string
   group: BotGroup | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
@@ -55,7 +60,7 @@ export function useBotGroupComposerTransport(props: {
   onError: (error: string | null) => void
   onSubmitted?: () => void
 }) {
-  const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const { roomId, threadId, draftScope, group, bots, chosen, onSent, onError, onSubmitted } = props
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -112,10 +117,18 @@ export function useBotGroupComposerTransport(props: {
     sendThreadId: string | undefined,
     messageId: string,
     text: string,
-    images: readonly string[]
+    images: readonly string[],
+    draft?: ReturnType<typeof readNativeChatComposerDraft>
   ): Promise<BotGroupMessage | null> => {
+    // Its id comes back with the text: the room may already hold the post.
+    const handBack = (): void => {
+      if (draft) {
+        const returned = { ...draft, messageId }
+        appendToNativeChatComposerDraft(draftScope, returned, draft.owner, undefined, true)
+      }
+    }
     try {
-      const message = await sendBotGroupMessage(sendGroup, {
+      const post = {
         groupId: sendGroup.id,
         threadId: sendThreadId,
         revision: sendGroup.revision,
@@ -123,25 +136,34 @@ export function useBotGroupComposerTransport(props: {
         followUps,
         text,
         ...(images.length > 0 ? { images } : {})
-      })
+      }
+      const message = await sendBotGroupMessage(sendGroup, post, () =>
+        window.addEventListener('pagehide', handBack)
+      )
       onSent(message)
       onError(null)
       return message
     } catch (error) {
       onError(botErrorText(error))
       return null
+    } finally {
+      window.removeEventListener('pagehide', handBack)
     }
   }
 
   /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
-  const post = async (text: string, images: string[] = []): Promise<BotGroupMessage | null> => {
+  const post = async (
+    text: string,
+    images: string[] = [],
+    draft?: ReturnType<typeof readNativeChatComposerDraft>
+  ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
       return null
     }
-    const messageId = createBrowserUuid()
+    const messageId = draft?.messageId ?? createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images)
+    const message = await postToGroup(group, threadId, messageId, text, images, draft)
     clearPending(messageId)
     return message
   }
@@ -223,13 +245,14 @@ export function useBotGroupComposerTransport(props: {
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
+      const draft = readNativeChatComposerDraft(draftScope)
       if (!prepareAttachments) {
-        const ok = (await post(text, images)) !== null
+        const ok = (await post(text, images, draft)) !== null
         suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
 
-      const messageId = createBrowserUuid()
+      const messageId = draft.messageId ?? createBrowserUuid()
       const sendGroup = group
       const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
@@ -273,7 +296,8 @@ export function useBotGroupComposerTransport(props: {
             sendThreadId,
             messageId,
             outcome.text,
-            outcome.paths
+            outcome.paths,
+            draft
           )
           if (!message) {
             return abortPending(messageId)

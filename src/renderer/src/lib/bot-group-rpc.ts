@@ -31,7 +31,8 @@ export async function callBotGroupRpc<Method extends BotGroupReplyMethod>(
  *  the room returns the post it already holds, or takes it then. */
 export async function sendBotGroupMessage(
   host: BotOnHost,
-  params: RpcSendParams<'bots.groups.send'>
+  params: RpcSendParams<'bots.groups.send'>,
+  onWait?: () => void
 ): Promise<BotGroupMessage> {
   for (let returned = true; ;) {
     try {
@@ -40,6 +41,7 @@ export async function sendBotGroupMessage(
       if (!returned || !isBackendUnavailableError(error)) {
         throw error
       }
+      onWait?.()
       returned = await waitForOrca()
     }
   }

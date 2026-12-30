@@ -36,6 +36,7 @@ import type { NativeChatStructuredComposerTransport } from './native-chat-struct
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
 import { translate } from '@/i18n/i18n'
+import { showOrcaAwayNow } from '@/runtime/orca-away/orca-away-status'
 import {
   captureNativeChatComposerSubmission,
   subscribeToNativeChatComposerDraftAppend
@@ -111,6 +112,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport.sendBlockedReason !== undefined &&
         (!hostCommand || structuredAgentSessionCommandChangesConversation(text, agent))
       ) {
+        showOrcaAwayNow()
         structuredTransport.onError(structuredTransport.sendBlockedReason)
         return false
       }

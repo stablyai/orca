@@ -44,6 +44,8 @@ export type NativeChatComposerDraft = {
   readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
+  /** Of a returned post its host may already hold, for exactly this content: sent again, it posts once. */
+  readonly messageId?: string
 }
 
 /** The workspace whose chat the draft was written in; its removal deletes the draft. */
@@ -298,7 +300,8 @@ export function parseStoredNativeChatComposerDraft(
     ...(typeof value.launchReceipt === 'string' && value.launchReceipt.startsWith('launch-move-')
       ? { launchReceipt: value.launchReceipt }
       : {}),
-    ...(targetSelection ? { targetSelection } : {})
+    ...(targetSelection ? { targetSelection } : {}),
+    ...(typeof value.messageId === 'string' ? { messageId: value.messageId } : {})
   }
 }
 
@@ -333,6 +336,7 @@ export type NativeChatComposerDraftChange = {
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection
+  messageId?: string
   /** Text shown but never saved while the draft still holds exactly it. */
   unsavedText?: string
   /** A new draft's owner when its chat may no longer be open to name it: the one it was begun in. */
