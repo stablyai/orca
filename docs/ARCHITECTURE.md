@@ -125,9 +125,10 @@ A test that replaces a method must do it on the part (`runtime.parts.mail`), bec
 
 1. If it takes parameters, add their schema to the domain's folder in [`src/shared/rpc-contract/`](../src/shared/rpc-contract). Otherwise its `params` are `null`.
 2. Define it in its domain's folder in [`src/main/runtime/rpc/methods/`](../src/main/runtime/rpc/methods), such as `terminal/`, and add it to the list its siblings are in. `permission` says what a paired client must be granted to call it. `share` says whether a teammate who only has an agent's chats may; most methods spread `...notShared('workspace')` for both. A new domain gets a folder. Agent methods are split by area in `bots/`, such as `bots/items/`; `connectors/` holds what an agent does on Slack and the like, and `bots/connectors/` holds setting those up. A file in `bots/` drops the words its folder already says, unless only one word would be left. `bots.ts`, `bots-chats.ts` and `bots-update.ts` still sit loose because many open PRs edit them.
-3. Only if no list fits, add a new one to a [lazy group](../src/main/runtime/rpc/methods/lazy-rpc-method-groups.ts), or to the [eager list](../src/main/runtime/rpc/methods/eager-rpc-method-registry.ts) if startup needs it. A group finds its methods by name, so one outside its prefixes goes in `exactNames`; step 5 fails until it does. The method types, the params catalog and the tests read every method from these groups.
-4. Say in the method's `callers` whether a phone may call it and what a workspace teammate may do with it, as [below](#phone-and-teammate-access-to-an-rpc-method). `pnpm tc:node` fails while it is missing.
-5. Run `pnpm generate:rpc-params-catalog`, which gives clients the method's name and parameter types, and gives admission its `callers`. `pnpm tc:node` fails until a new method is in it; CI fails while any of it is out of date.
+3. If the handler calls a new command on the Jira, emulator, browser or Linear classes, add its name to their list too: Jira and emulator in [`lazy-edge-command-bindings.ts`](../src/main/runtime/construction/lazy-edge-command-bindings.ts), browser in [`runtime-edge-command-controller.ts`](../src/main/runtime/construction/runtime-edge-command-controller.ts), Linear in [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts). `pnpm tc:node` names a missing one.
+4. Only if no list fits, add a new one to a [lazy group](../src/main/runtime/rpc/methods/lazy-rpc-method-groups.ts), or to the [eager list](../src/main/runtime/rpc/methods/eager-rpc-method-registry.ts) if startup needs it. A group finds its methods by name, so one outside its prefixes goes in `exactNames`; step 6 fails until it does. The method types, the params catalog and the tests read every method from these groups.
+5. Say in the method's `callers` whether a phone may call it and what a workspace teammate may do with it, as [below](#phone-and-teammate-access-to-an-rpc-method). `pnpm tc:node` fails while it is missing.
+6. Run `pnpm generate:rpc-params-catalog`, which gives clients the method's name and parameter types, gives admission its `callers`, and lists the streams. `pnpm tc:node` fails until a new method is in it; CI fails while any of it is out of date.
 
 An older host answers `method_not_found`, so decide what its clients show. The UI calls the method with [`callRuntimeRpc`](../src/renderer/src/runtime/rpc/calls/runtime-rpc-call.ts); list its reply in [`rpc-result-by-method.ts`](../src/shared/rpc-contract/rpc-result-by-method.ts) to have callers' types checked against the handler.
 
@@ -140,12 +141,13 @@ defineMethod({
   share: 'not-shared',
   callers: {
     phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList', member: false }
   },
 ```
 
 [`rpc-method-callers.ts`](../src/main/runtime/rpc/callers/rpc-method-callers.ts) has every field and value; `phone` and `teammate` both take `'refused'`. A call is admitted before its method loads, so the host reads them from the generated [`declared-rpc-callers.generated.ts`](../src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts). A method missing from that file is refused.
 
+- `member` says whether a team Member, who may use an agent but not change it, may call it too. Older methods lack it, but step 6 fails on a new one without it.
 - A `browser` method a teammate can reach also needs a bucket in [`teammate-browser-methods.ts`](../src/main/bots/team-share/teammate-browser-methods.ts); without one it stays refused.
 - A `bots`, `google` or `webhooks` method a teammate can reach is held to the shared agent. One that would change the owner's other agents takes `teammate: 'accountWide'`, which refuses it.
 
