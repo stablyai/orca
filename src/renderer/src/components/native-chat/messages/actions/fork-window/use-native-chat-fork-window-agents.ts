@@ -10,8 +10,8 @@ import { chatProviderAgents } from '@/runtime/native-chat/agent-catalogs/chat-pr
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import { isInheritedAgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import { useDisabledAgents } from '@/hooks/composer-state/workspace-target/use-disabled-agents'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 
 export type NativeChatForkAgents = {
   /** The chat's own agent first, then the enabled agents the workspace's host can start. */
@@ -27,8 +27,6 @@ type Found = {
   worktreeId: string
   cli: readonly TuiAgent[]
   chat: readonly TuiAgent[]
-  /** A paired server's own disabled list; null while it inherits this computer's. */
-  hostDisabled?: readonly string[] | null
 }
 
 /** Agents a fork into `worktreeId` can start; only the chat's own agent until detection answers. */
@@ -36,7 +34,14 @@ export function useNativeChatForkAgents(
   worktreeId: string | null,
   sourceAgent: TuiAgent
 ): NativeChatForkAgents {
-  const disabled = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
+  const desktopSettings = useAppStoreKey('settings')
+  // The continuation's rule, kept current: the destination's disabled list, this computer's while it inherits.
+  const disabled = useDisabledAgents(
+    worktreeId
+      ? { kind: workspaceKindForWorktreeId(worktreeId), worktreeId }
+      : { kind: 'floating' },
+    desktopSettings
+  )
   const [found, setFound] = useState<Found | null>(null)
   useEffect(() => {
     if (!worktreeId) {
@@ -51,13 +56,8 @@ export function useNativeChatForkAgents(
         const state = useAppStore.getState()
         const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId)
         const chats = hostId ? chatProviderAgents(hostId, state.runtimeStatusByEnvironmentId) : []
-        // The continuation's rule: the destination's disabled list, this computer's until it states one.
-        const prefs = readAgentLaunchPreferencesForWorktree(state, worktreeId)
         setFound({
           worktreeId,
-          hostDisabled: isInheritedAgentLaunchPreferences(prefs)
-            ? null
-            : (prefs.disabledTuiAgents ?? []),
           cli: choices.detected ?? [],
           // A fork's chat is picked outright, so the agents' default surface doesn't hide one.
           chat: chats.filter(
@@ -82,7 +82,7 @@ export function useNativeChatForkAgents(
     .filter(
       (agent) =>
         agent !== sourceAgent &&
-        isTuiAgentEnabled(agent, current?.hostDisabled ?? disabled) &&
+        isTuiAgentEnabled(agent, disabled) &&
         (current?.cli.includes(agent) || current?.chat.includes(agent))
     )
   return {
