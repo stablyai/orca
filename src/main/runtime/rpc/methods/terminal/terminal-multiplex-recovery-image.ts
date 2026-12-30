@@ -1,5 +1,5 @@
 import { ownRetainedString } from '#shared/text/own-retained-string'
-import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advanceWholeEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import {
   CoveredOutputSignals,
   LEAVE_SEQUENCE
@@ -203,15 +203,9 @@ export function noteOutputBeforeQueue(
     return
   }
   const before = escapeTailAt(stream, frame.seq - frame.displayLength)
-  const text = outputFrameText(frame)
-  const escapeTail = ownRetainedString(advancePartialEscapeTail(before, text))
   stream.outputBeforeQueue = {
     seq: frame.seq,
-    // This escape can be the first half of a string's end.
-    escapeTail:
-      escapeTail === '\x1b'
-        ? `${advancePartialEscapeTail(before, text.slice(0, -1))}\x1b`
-        : escapeTail
+    escapeTail: ownRetainedString(advanceWholeEscapeTail(before, outputFrameText(frame)))
   }
 }
 
