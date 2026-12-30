@@ -201,7 +201,7 @@ describe('runOnceDue expiry without a deadline', () => {
   it('does not give a reply turn a wait already taken at expiry', async () => {
     const automation = noByWait(true)
     automation.on = [{ id: 'inbox', source: 'slack', event: 'message' }]
-    const { ctx, runs } = waitContext(automation)
+    const { ctx } = waitContext(automation)
     const event = {
       triggerId: 'inbox',
       source: 'slack',
@@ -214,14 +214,13 @@ describe('runOnceDue expiry without a deadline', () => {
     await runOnceDue(ctx, automation.id, event.occurredAt)
 
     expect(takingAutomation(ctx.store, automation.id, event)).toBeNull()
-    expect(await runForEvent(ctx, automation.id, event, { inTurn: null })).toBeNull()
-    expect(runs.map((run) => run.trigger)).toEqual(['scheduled'])
   })
 
-  it('records a reply turn that ran a wait awaiting a start retry, so the retry never repeats it', async () => {
+  it('records a reply turn given a wait its deadline run also took, so a start retry never repeats it', async () => {
     const automation = noByWait(true)
     automation.on = [{ id: 'inbox', source: 'slack', event: 'message' }]
     const { ctx, runs } = waitContext(automation)
+    ctx.launch = () => undefined
     ctx.runs.updateRun = async ({ runId, status }) => {
       const run = runs.find((entry) => entry.id === runId)!
       run.status = status
@@ -235,14 +234,15 @@ describe('runOnceDue expiry without a deadline', () => {
       occurredAt: DTSTART + WAIT_EXPIRY_MS
     } as const
 
+    expect(takingAutomation(ctx.store, automation.id, event)).toBe(automation)
     await runOnceDue(ctx, automation.id, event.occurredAt)
-    Object.assign(runs[0], { status: 'dispatch_failed', retryableStartFailure: true })
-    expect(takingAutomation(ctx.store, automation.id, event)).toBeNull()
+    expect(runs.map((run) => [run.trigger, run.status])).toEqual([['scheduled', 'pending']])
 
     expect(await runForEvent(ctx, automation.id, event, { inTurn: null })).toMatchObject({
       trigger: 'event',
       status: 'completed'
     })
+    Object.assign(runs[0], { status: 'dispatch_failed', retryableStartFailure: true })
     expect(onceStartRetryState(runs, event.occurredAt + WAIT_EXPIRY_MS)).toEqual({
       kind: 'claimed'
     })
