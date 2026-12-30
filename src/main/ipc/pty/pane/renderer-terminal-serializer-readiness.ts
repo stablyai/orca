@@ -5,6 +5,8 @@ type RendererTerminalSerializerWaiter = {
 
 export class RendererTerminalSerializerReadiness {
   private incarnationSequence = 0
+  // Never restarts per terminal: a forgotten one must still count above what a waiter saw before.
+  private generationSequence = 0
   private readonly incarnationByPtyId = new Map<string, number>()
   private readonly readyIncarnationByPtyId = new Map<string, number>()
   private readonly generationByPtyId = new Map<string, number>()
@@ -38,7 +40,7 @@ export class RendererTerminalSerializerReadiness {
       this.incarnationByPtyId.set(ptyId, incarnation)
     }
     this.readyIncarnationByPtyId.set(ptyId, incarnation)
-    const generation = this.generation(ptyId) + 1
+    const generation = ++this.generationSequence
     this.generationByPtyId.set(ptyId, generation)
     const waiters = this.waitersByPtyId.get(ptyId)
     if (!waiters) {
@@ -51,25 +53,11 @@ export class RendererTerminalSerializerReadiness {
     }
   }
 
-  clear(ptyId: string, incarnation?: number): boolean {
-    if (incarnation !== undefined && this.incarnationByPtyId.get(ptyId) !== incarnation) {
-      return false
-    }
+  /** Waiters stay: the same terminal id can start again, and each waiter has its own end. */
+  clear(ptyId: string): void {
     this.incarnationByPtyId.delete(ptyId)
     this.readyIncarnationByPtyId.delete(ptyId)
     this.generationByPtyId.delete(ptyId)
-    this.finishWaiters(ptyId, false)
-    return true
-  }
-
-  private finishWaiters(ptyId: string, ready: boolean): void {
-    const waiters = this.waitersByPtyId.get(ptyId)
-    if (!waiters) {
-      return
-    }
-    for (const waiter of waiters) {
-      waiter.finish(ready)
-    }
   }
 
   wait(

@@ -71,9 +71,8 @@ const listDevices: MobileApi['listDevices'] = async () => {
 
 const revokeDevice: MobileApi['revokeDevice'] = async ({ deviceId }) => {
   const { status } = await callRuntimeResult(PAIRED_DESKTOP_REVOKE_MOBILE_METHOD, { deviceId })
-  return status === 'not_found'
-    ? { revoked: false, alreadyRevoked: true }
-    : { revoked: status === 'revoked' }
+  // 'not_found' is not "already removed": the phone may only have swapped its credential.
+  return { revoked: status === 'revoked' }
 }
 
 export function createWebMobileApi(): Partial<PreloadApi> {

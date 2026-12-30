@@ -1,5 +1,6 @@
 import { runtimeTerminalErrorMessage } from '@/runtime/hosted-terminals/streams/runtime-terminal-error-message'
 import { isPairingRefusedError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isServerTooOldError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
   isRecoverableRemoteRuntimeConnectionError,
@@ -21,6 +22,11 @@ export function isRemoteTerminalGoneMessage(message: string): boolean {
   )
 }
 
+/** Asking again changes nothing until the user pairs again or updates the server; the pane's card says so. */
+export function isHostRefusalError(error: unknown): boolean {
+  return isPairingRefusedError(error) || isServerTooOldError(error)
+}
+
 export function isMissingHostSurfaceError(error: unknown): boolean {
   const message = runtimeTerminalErrorMessage(error)
   return message.includes('tab_not_found') || message.includes('terminal_not_found')
@@ -37,11 +43,9 @@ export function isRetryableUnboundAttachError(error: unknown): boolean {
   )
 }
 
-/** Retrying cannot help until the user acts: pairs again, or connects a server they disconnected. */
+/** A host refusal, or a server the user disconnected: retrying cannot help until the user acts. */
 export function isRefusedUntilUserReconnects(error: unknown): boolean {
-  return (
-    isPairingRefusedError(error) || hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected')
-  )
+  return isHostRefusalError(error) || hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected')
 }
 
 // Stale pairing is refused before host dispatch; retry the binding on refreshed pairing without treating the terminal as changed.
