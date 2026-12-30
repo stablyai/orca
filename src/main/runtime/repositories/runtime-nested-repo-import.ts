@@ -193,7 +193,7 @@ export class RuntimeNestedRepoImport {
                   getRepoRoutingConnectionId(repo) === null &&
                   !getRepoExecutionHostId(repo).startsWith('ssh:') &&
                   normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          ) ?? savedThroughWsl(importRepoPath)
+          ) ?? savedThroughWsl(importRepoPath, kind)
         const group = groupResolver.getGroupForRepo(repoPath)
         // This host scanned the folder; runtime: is the paired-client address, not another machine.
         const known = findExisting()
