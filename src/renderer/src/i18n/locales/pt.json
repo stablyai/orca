@@ -14637,6 +14637,7 @@
                   "c39d0c75c3": "O destino da branch de review vinculada não está disponível.",
                   "d37e68f61d": "Preparando a branch para revisão…",
                   "c72e5e65d1": "Prepare esta branch e crie um(a) {{value0}}",
+                  "commitPushCreateReview": "Faça commit de todas as alterações, faça push e crie um(a) {{reviewLabel}}",
                   "b8e4f2a901": "Aguarde a operação remota terminar.",
                   "c9f3a1b802": "Resolva os conflitos antes de criar um(a) {{value0}}.",
                   "e3b9d5f814": "Não é possível criar um(a) {{value0}} a partir da branch padrão.",

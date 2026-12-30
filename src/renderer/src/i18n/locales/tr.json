@@ -18506,6 +18506,7 @@
                   "c39d0c75c3": "Bağlı inceleme branch'i hedefi kullanılamıyor.",
                   "d37e68f61d": "Branch inceleme için hazırlanıyor…",
                   "c72e5e65d1": "Bu branch'i hazırla ve bir {{value0}} oluştur",
+                  "commitPushCreateReview": "Tüm değişiklikleri commit'le, push et ve bir {{reviewLabel}} oluştur",
                   "b8e4f2a901": "Remote işlemin bitmesini bekleyin.",
                   "c9f3a1b802": "Bir {{value0}} oluşturmadan önce conflict'leri çözün.",
                   "e3b9d5f814": "Varsayılan branch'ten bir {{value0}} oluşturulamaz.",

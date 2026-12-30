@@ -205,6 +205,8 @@ function resolveCreatePrIntentPrimaryAction(
     resolveSupportedHostedReviewCopyProvider(inputs.hostedReviewCreation?.provider),
     t
   )
+  // With uncommitted changes the run starts by committing them, so the tooltip says so before the click.
+  const willCommit = inputs.stagedCount > 0 || inputs.hasStageableChanges
   return {
     kind: 'create_pr_intent',
     label: t(
@@ -212,11 +214,17 @@ function resolveCreatePrIntentPrimaryAction(
       'Create {{value0}}',
       { value0: copy.shortLabel }
     ),
-    title: t(
-      'auto.components.right.sidebar.source.control.primary.action.c72e5e65d1',
-      'Prepare this branch and create a {{value0}}',
-      { value0: copy.reviewLabel }
-    ),
+    title: willCommit
+      ? t(
+          'auto.components.right.sidebar.source.control.primary.action.commitPushCreateReview',
+          'Commit all changes, push and create a {{reviewLabel}}',
+          { reviewLabel: copy.reviewLabel }
+        )
+      : t(
+          'auto.components.right.sidebar.source.control.primary.action.c72e5e65d1',
+          'Prepare this branch and create a {{value0}}',
+          { value0: copy.reviewLabel }
+        ),
     disabled: false
   }
 }

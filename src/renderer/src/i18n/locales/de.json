@@ -18506,6 +18506,7 @@
                   "c39d0c75c3": "Das Ziel des verknüpften Review-Branches ist nicht verfügbar.",
                   "d37e68f61d": "Branch wird für das Review vorbereitet…",
                   "c72e5e65d1": "Diesen Branch vorbereiten und einen {{value0}} erstellen",
+                  "commitPushCreateReview": "Alle Änderungen committen, pushen und einen {{reviewLabel}} erstellen",
                   "b8e4f2a901": "Warten, bis der Remote-Vorgang abgeschlossen ist.",
                   "c9f3a1b802": "Vor dem Erstellen eines {{value0}}s Konflikte lösen.",
                   "e3b9d5f814": "Vom Standard-Branch kann kein {{value0}} erstellt werden.",

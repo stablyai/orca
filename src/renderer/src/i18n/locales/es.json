@@ -17465,6 +17465,7 @@
                   "c39d0c75c3": "El destino de la rama de la revisión vinculada no está disponible.",
                   "d37e68f61d": "Preparando la rama para revisión…",
                   "c72e5e65d1": "Prepara esta rama y crea una solicitud de revisión ({{value0}})",
+                  "commitPushCreateReview": "Haz commit de todos los cambios, haz push y crea una solicitud de revisión ({{reviewLabel}})",
                   "b8e4f2a901": "Espera a que termine la operación remota.",
                   "c9f3a1b802": "Resuelve los conflictos antes de crear una solicitud de revisión ({{value0}}).",
                   "e3b9d5f814": "No se puede crear una solicitud de revisión ({{value0}}) desde la rama predeterminada.",
