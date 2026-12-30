@@ -42,9 +42,11 @@ export function useRemovedTwinEntityIds(
 export function useRemovalLostTextLines(
   targets: readonly WorktreePurgeTarget[],
   projects?: readonly RemovedProject[],
-  removedTwinIds?: RemovedTwinEntityIds
+  removedTwinIds?: RemovedTwinEntityIds,
+  options?: { includeSavedTerminals?: boolean }
 ): readonly string[] {
   const t = useTranslate()
+  const includeSavedTerminals = options?.includeSavedTerminals ?? true
   // Drafts live outside the store, so a load that lands while the dialog is open counts them again.
   const [, setDraftsLoaded] = useState(false)
   useEffect(() => {
@@ -69,10 +71,13 @@ export function useRemovalLostTextLines(
       'localOnlyScrollbackByTabId',
       'wslMovedProjects'
     ],
-    (s) =>
-      removalLostTextLines(collectRemovalLostTexts(s, targets, projects, removedTwinIds), t).join(
-        SEPARATOR
-      )
+    (s) => {
+      const lost = collectRemovalLostTexts(s, targets, projects, removedTwinIds)
+      return removalLostTextLines(
+        includeSavedTerminals ? lost : { ...lost, savedTerminals: 0 },
+        t
+      ).join(SEPARATOR)
+    }
   )
   return joined ? joined.split(SEPARATOR) : []
 }

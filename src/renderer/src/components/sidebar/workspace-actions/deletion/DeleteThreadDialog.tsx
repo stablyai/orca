@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -13,12 +13,14 @@ import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/Conf
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { showOpenFailureToast } from '../open/worktree-open-failure-toast'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { deleteThreadWorkspaces, type ThreadDeleteModalData } from './thread-workspace-delete'
+import { useRemovalLostTextLines } from './use-removal-lost-texts'
 
 async function showFiles(path: string): Promise<void> {
   const result = await window.api.shell
@@ -34,9 +36,26 @@ export default function DeleteThreadDialog(): React.JSX.Element {
   const modalData = useAppStoreKey('modalData')
   const [dontAskAgain, setDontAskAgain] = useState(false)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: requestThreadDelete is the only opener of 'delete-thread'.
-  const { targets, name, keptFolders, keepsFilesOn } = modalData as ThreadDeleteModalData
+  const {
+    targets,
+    name,
+    keptFolders,
+    keepsFilesOn,
+    allowSkipConfirm: allowSkipModal
+  } = modalData as ThreadDeleteModalData
   const count = targets.length
-  const allowSkipConfirm = count === 1
+  const allowSkipConfirm = count === 1 && allowSkipModal !== false
+  const purgeTargets = useMemo(
+    () =>
+      targets.map(({ folderWorkspaceId, executionHostId }) => ({
+        id: folderWorkspaceKey(folderWorkspaceId),
+        hostId: executionHostId
+      })),
+    [targets]
+  )
+  const lostTextLines = useRemovalLostTextLines(purgeTargets, undefined, undefined, {
+    includeSavedTerminals: false
+  })
   const hosts = keepsFilesOn
     .map((hostId) => selectExecutionHostDisplayLabel(useAppStore.getState(), hostId))
     .join(', ')
@@ -78,6 +97,11 @@ export default function DeleteThreadDialog(): React.JSX.Element {
               </>
             ) : null}
           </DialogDescription>
+          {lostTextLines.map((line) => (
+            <p key={line} className="text-[13px] font-medium wrap-anywhere text-foreground">
+              {line}
+            </p>
+          ))}
         </DialogHeader>
         {count > 1 && keptFolders.length > 0 ? (
           <ul className="text-[13px]">

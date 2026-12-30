@@ -26,7 +26,10 @@ import {
   blockRemovalForUnsavedFiles,
   blockRemovalForUnsavedFilesInAnyWindow
 } from './removal-unsaved-files'
+import { collectRemovalLostTexts } from './removal-lost-texts'
 import { deleteFolderWorkspaceUnlessUnsaved } from './folder-workspace-delete'
+import { waitForNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { load as nativeChatDraftLoad } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 
 /** One thread without a project: its tabs and the folder Orca made for it. */
 export type ThreadDeleteTarget = {
@@ -43,6 +46,8 @@ export type ThreadDeleteModalData = {
   keptFolders: readonly { name: string; path: string }[]
   /** The other computers whose folders keep such files. */
   keepsFilesOn: readonly ExecutionHostId[]
+  /** False when bulk-deleting or when confirmation was forced despite skipDeleteThreadConfirm. */
+  allowSkipConfirm?: boolean
 }
 
 const FOLDER_READ_TIMEOUT_MS = 2_000
@@ -180,7 +185,8 @@ async function ask(targets: readonly ThreadDeleteTarget[]) {
           .filter((target) => !localThread(state, target))
           .map((target) => target.executionHostId)
       )
-    ]
+    ],
+    allowSkipConfirm: targets.length === 1 && !state.settings?.skipDeleteThreadConfirm
   }
   state.openModal('delete-thread', data)
 }
@@ -194,14 +200,18 @@ export async function requestThreadDelete(targets: readonly ThreadDeleteTarget[]
     if (await blocked(targets)) {
       return
     }
-    const state = useAppStore.getState()
-    if (targets.length === 1 && state.settings?.skipDeleteThreadConfirm) {
+    if (targets.length === 1 && useAppStore.getState().settings?.skipDeleteThreadConfirm) {
+      await waitForNativeChatComposerDrafts(FOLDER_READ_TIMEOUT_MS)
+      const state = useAppStore.getState()
       if (state.activeModal !== 'none') {
         return
       }
-      // Queue synchronously before releasing `inspecting` so a double-click cannot start a second delete.
-      void runDeleteThreadWorkspaces(targets)
-      return
+      const lost = collectRemovalLostTexts(state, targets.map(purgeTarget))
+      if (nativeChatDraftLoad.hydrated && lost.chatDrafts === 0 && lost.keptFiles.length === 0) {
+        // Queue synchronously before releasing `inspecting` so a double-click cannot start a second delete.
+        void runDeleteThreadWorkspaces(targets)
+        return
+      }
     }
     await ask(targets)
   } finally {
