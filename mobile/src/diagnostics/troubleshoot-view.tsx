@@ -15,7 +15,7 @@ import {
 } from '../settings/settings-screen-frame'
 import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { AutoHeight, Presence } from '../components/motion/AutoHeight'
-import { MobileNativeChatControlSwap } from '../session/native-chat/input/mobile-native-chat-control-swap'
+import { ControlSwap } from '../components/motion/ControlSwap'
 import type { CheckOutcome } from './computer-check'
 
 export type DiagnosticStatus = 'idle' | 'running' | 'done'
@@ -113,9 +113,9 @@ export function TroubleshootView({
                     }
                     leadingAlign={check.nextStep ? 'firstLine' : 'center'}
                     leading={
-                      <MobileNativeChatControlSwap icon swapKey={check.status}>
+                      <ControlSwap icon swapKey={check.status}>
                         <StatusIcon status={check.status} />
-                      </MobileNativeChatControlSwap>
+                      </ControlSwap>
                     }
                   />
                 ))}
