@@ -34,6 +34,10 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 
+// A Windows host holds a pointer's Enter back longer than this test waits.
+vi.mock('../../../terminal/input/pty-write-host-platform', () => ({
+  resolvePtyWriteHostPlatform: () => 'darwin'
+}))
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
   BrowserWindow: { fromId: vi.fn(() => null) },

@@ -14,6 +14,7 @@ import {
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode-option-id'
+import type { AgentChatPermissionMode } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import {
   usesInstalledAgentModelCatalog,
   usesModelSpecificAcpEfforts
@@ -63,6 +64,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   defaultsUnsent?: true
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
+  /** Permission modes advertised by the host for dynamic/custom agents. */
+  permissionModes?: readonly AgentChatPermissionMode[] | null
   interactionModeSupported?: boolean
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
@@ -196,6 +199,7 @@ export function applyStructuredAgentSessionOptions(
     {
       ...(current.model ? { model: current.model } : {}),
       ...(!policyEffort && current.effort ? { effort: current.effort } : {}),
+      ...(current.ultracode !== undefined ? { ultracode: current.ultracode } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),
       ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})

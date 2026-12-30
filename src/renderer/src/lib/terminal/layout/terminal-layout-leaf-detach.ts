@@ -41,6 +41,7 @@ export function detachTerminalLayoutLeaf(
   }
 
   const ptyIdsByLeafId = omitLeafRecord(layout.ptyIdsByLeafId, leafId)
+  const movedPtyIdsByLeafId = omitLeafRecord(layout.movedPtyIdsByLeafId, leafId)
   const buffersByLeafId = omitLeafRecord(layout.buffersByLeafId, leafId)
   const scrollbackRefsByLeafId = omitLeafRecord(layout.scrollbackRefsByLeafId, leafId)
   const titlesByLeafId = omitLeafRecord(layout.titlesByLeafId, leafId)
@@ -54,12 +55,14 @@ export function detachTerminalLayoutLeaf(
     expandedLeafId: layout.expandedLeafId === leafId ? null : layout.expandedLeafId,
     ...(layout.chatLeafId && layout.chatLeafId !== leafId ? { chatLeafId: layout.chatLeafId } : {}),
     ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
+    ...(movedPtyIdsByLeafId ? { movedPtyIdsByLeafId } : {}),
     ...(buffersByLeafId ? { buffersByLeafId } : {}),
     ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
     ...(titlesByLeafId ? { titlesByLeafId } : {})
   }
 
   const detachedPtyIdsByLeafId = singleLeafRecord(layout.ptyIdsByLeafId, leafId)
+  const detachedMovedPtyIds = singleLeafRecord(layout.movedPtyIdsByLeafId, leafId)
   const detachedBuffersByLeafId = singleLeafRecord(layout.buffersByLeafId, leafId)
   const detachedScrollbackRefsByLeafId = singleLeafRecord(layout.scrollbackRefsByLeafId, leafId)
   const detachedTitlesByLeafId = singleLeafRecord(layout.titlesByLeafId, leafId)
@@ -71,6 +74,7 @@ export function detachTerminalLayoutLeaf(
       expandedLeafId: null,
       ...(layout.chatLeafId === leafId ? { chatLeafId: leafId } : {}),
       ...(detachedPtyIdsByLeafId ? { ptyIdsByLeafId: detachedPtyIdsByLeafId } : {}),
+      ...(detachedMovedPtyIds ? { movedPtyIdsByLeafId: detachedMovedPtyIds } : {}),
       ...(detachedBuffersByLeafId ? { buffersByLeafId: detachedBuffersByLeafId } : {}),
       ...(detachedScrollbackRefsByLeafId
         ? { scrollbackRefsByLeafId: detachedScrollbackRefsByLeafId }

@@ -296,10 +296,15 @@ export function createNativeChatPromptInput({
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
     insertFileReferences: whenLive((paths, staged) => {
-      editor.commands.insertContentAt(
-        editor.state.selection.from,
-        paths.flatMap((path) => [fileReferenceContent(path, staged), { type: 'text', text: ' ' }])
+      if (paths.length === 0) {
+        return
+      }
+      const { tr } = editor.state
+      const nodes = paths.map((path) =>
+        editor.schema.nodeFromJSON(fileReferenceContent(path, staged))
       )
+      insertPromptPills(tr, inlinePosition(tr.selection.from), nodes, true)
+      editor.view.dispatch(tr)
     })
   }
   return input
