@@ -1,6 +1,6 @@
 import type { editor, IRange, ISelection } from 'monaco-editor'
 
-export type MonacoE2ESnapshot = {
+type MonacoE2ESnapshot = {
   canUndo: boolean
   contentHeight: number
   scrollHeight: number

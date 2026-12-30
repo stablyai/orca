@@ -22,7 +22,7 @@ export type FrameDrawnFollowTarget =
     }
   | { kind: 'editor'; hostTabId: string; filePath: string }
 
-export type PendingFrameDrawnFollow = {
+type PendingFrameDrawnFollow = {
   environmentId: string
   worktreeId: string
   target: FrameDrawnFollowTarget

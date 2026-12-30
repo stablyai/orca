@@ -6,7 +6,7 @@ import {
 } from '../transport/encryption/base64-byte-codec'
 import { randomBytes } from '../transport/encryption/e2ee'
 
-export const MIGRATED_DEVICE_TOKEN_PREFIX = 'migrated:'
+const MIGRATED_DEVICE_TOKEN_PREFIX = 'migrated:'
 
 export type MobileDeviceKeyPair = {
   publicKeyB64: string

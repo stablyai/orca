@@ -46,7 +46,7 @@ import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
+type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
@@ -190,6 +190,7 @@ export function MobileBotTemplatesSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

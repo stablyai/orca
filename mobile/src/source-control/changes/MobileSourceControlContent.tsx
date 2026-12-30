@@ -14,6 +14,7 @@ import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHe
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
 import { mobileStatusReadError } from './mobile-status-read-error'
+import { SourceControlErrorText } from './SourceControlErrorText'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
@@ -83,6 +84,7 @@ export function MobileSourceControlContent({
     status,
     branchLabel,
     branchCompareResult,
+    commitCount,
     actionError,
     commitFailureRecovery,
     commitFailureRecoveryAction,
@@ -109,14 +111,14 @@ export function MobileSourceControlContent({
         state={{
           status,
           branchLabel,
-          branchCompareResult,
+          commitCount,
           busyAction,
           openBranchPicker
         }}
         onOpenCommits={onOpenCommits}
       />
     ),
-    [branchCompareResult, branchLabel, busyAction, onOpenCommits, openBranchPicker, status]
+    [branchLabel, busyAction, commitCount, onOpenCommits, openBranchPicker, status]
   )
   const list = useMemo(
     () => (
@@ -197,9 +199,10 @@ export function MobileSourceControlContent({
         ) : feedbackError ? (
           // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
           <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
-            <Text style={[styles.feedbackText, styles.feedbackError]} selectable>
-              {feedbackError}
-            </Text>
+            <SourceControlErrorText
+              error={feedbackError}
+              style={[styles.feedbackText, styles.feedbackError]}
+            />
           </ScrollView>
         ) : null}
       </View>

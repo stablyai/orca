@@ -95,7 +95,6 @@
       "antigravityChanged": "agy 자체 계정이 변경되었습니다. agy를 시작하기 전에 저장된 계정을 다시 선택하세요.",
       "antigravitySwitched": "{{account}}(으)로 전환되었습니다. 새 채팅은 바로 이 계정을 사용합니다. 턴을 실행 중인 채팅은 다음 메시지부터 전환됩니다.",
       "antigravitySwitchFailed": "Antigravity 계정을 업데이트하지 못했습니다.",
-      "pairingInvalidMessage": "계정을 보려면 이 휴대폰을 데스크톱과 다시 페어링하세요.",
       "weeklyWindow": "7일",
       "signedOut": "로그아웃됨",
       "addAccount": "계정 추가",
@@ -308,28 +307,30 @@
       "systemMono": "시스템 고정폭",
       "defaultFont": "기본값",
       "resetFont": "글꼴 설정 초기화",
-      "phoneSize": "휴대폰 크기",
+      "fontReset": "글꼴 설정을 초기화했습니다",
+      "phoneSize": "안 함",
       "offline": "오프라인",
       "fontAndSize": "글꼴 및 크기",
       "keyRow": "키 행",
-      "leaveAppFooter": "타이머를 설정한 경우에만 데스크톱 크기로 돌아갑니다.",
+      "leaveAppFooter": "터미널이 컴퓨터 크기로 돌아가는 시점입니다. ‘안 함’이면 휴대폰 크기를 유지합니다.",
+      "leaveAppSaveFailed": "{{name}}에 대한 선택을 저장하지 못했습니다. 다시 시도하세요.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
       "doneReordering": "순서 변경 완료",
       "title": "터미널",
       "predictiveEchoOff": "끔",
-      "predictiveEchoOffDetail": "호스트가 모든 키 입력을 에코할 때까지 기다립니다.",
+      "predictiveEchoOffDetail": "컴퓨터가 응답한 뒤 글자를 표시합니다.",
       "predictiveEchoAuto": "자동",
-      "predictiveEchoAutoDetail": "지연 시간이 높은 연결에서 자동으로 입력을 예측합니다.",
+      "predictiveEchoAutoDetail": "연결이 느릴 때만.",
       "predictiveEchoAlways": "항상",
-      "predictiveEchoAlwaysDetail": "프롬프트에서 에코가 확인되면 입력을 예측합니다.",
+      "predictiveEchoAlwaysDetail": "모든 연결에서, 프롬프트에 입력이 보이기 시작하면.",
       "predictiveEchoStyleUnderline": "밑줄",
       "predictiveEchoStyleDim": "흐리게",
       "predictiveEchoStyleNone": "없음",
       "typingHeading": "입력",
-      "predictiveEchoFooter": "호스트 응답 전에 입력을 표시합니다.",
-      "predictiveEcho": "예측 로컬 에코",
+      "predictiveEchoFooter": "컴퓨터가 응답하기 전에 글자를 표시합니다.",
+      "predictiveEcho": "입력을 바로 표시",
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
     "pairing": {
@@ -371,9 +372,6 @@
       "offlineNamed": "{{device}}이(가) 오프라인입니다",
       "offline": "이 페이지를 표시하는 컴퓨터가 오프라인입니다"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "페이지에 입력",
       "more": "더 보기",
@@ -406,12 +404,13 @@
     "stream": {
       "updateApp": "여기에서 브라우저 탭을 스트리밍하려면 Orca 앱을 업데이트하세요.",
       "hostCannotStream": "이 호스트는 브라우저 탭을 여기로 스트리밍할 수 없습니다.",
-      "checking": "데스크톱 브라우저의 스트리밍 지원 여부를 확인하는 중입니다.",
       "pageUnavailable": "아직 브라우저 페이지를 사용할 수 없습니다.",
       "timedOut": "브라우저 스트림 시간이 초과되었습니다.",
       "stopped": "스트림이 중지되었습니다",
       "dialogTitle": "브라우저 대화상자",
-      "failed": "브라우저 스트림에 실패했습니다."
+      "failed": "브라우저 스트림에 실패했습니다.",
+      "noPictureFrom": "{{host}}에서 화면이 오지 않습니다. 디스플레이가 꺼져 있을 수 있습니다.",
+      "noPicture": "컴퓨터에서 화면이 오지 않습니다. 디스플레이가 꺼져 있을 수 있습니다."
     },
     "loadFailure": {
       "retry": "다시 시도",
@@ -1942,15 +1941,19 @@
   },
   "common": {
     "details": "세부 정보",
+    "undo": "실행 취소",
     "loadError": {
       "title": "불러올 수 없음",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
-      "unreachable": "데스크톱에 연결하지 못했습니다. 다시 시도하세요."
+      "unreachable": "컴퓨터에 연결하지 못했습니다. 다시 시도하세요.",
+      "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
+      "exists": "같은 이름의 항목이 이미 있습니다.",
+      "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
+      "diskFull": "컴퓨터의 디스크가 가득 찼습니다."
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
-      "waiting": "호스트 연결 대기 중",
-      "message": "호스트가 절전 모드가 아니며 Orca가 실행 중인지 확인하세요.",
+      "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결"
     },
     "noMatch": {
@@ -1981,7 +1984,8 @@
     "loading": "불러오는 중…",
     "listSeparator": ", ",
     "listAnd": "{{head}} 및 {{last}}",
-    "listOr": "{{head}} 또는 {{last}}"
+    "listOr": "{{head}} 또는 {{last}}",
+    "slowWait": "평소보다 오래 걸리고 있습니다"
   },
   "components": {
     "accountsSnapshot": {
@@ -2383,7 +2387,9 @@
       "delete": "삭제",
       "deleteKey": "{{label}} 삭제",
       "yourKeys": "내 키",
-      "resetKeys": "키 초기화"
+      "resetKeys": "키 초기화",
+      "resetTitle": "키 행을 초기화할까요?",
+      "resetMessage": "도구 모음, 키, 순서가 기본값으로 돌아갑니다. 직접 만든 키는 유지됩니다."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "사용량 한도를 재설정하시겠습니까?",
@@ -2406,7 +2412,8 @@
       "modelExtracting": "{{size}} · 압축 해제 중…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "권장"
+      "recommended": "권장",
+      "needsKey": "OpenAI 키가 필요합니다. 컴퓨터의 Orca에서 추가하세요."
     },
     "workspaceDetailPlaceholder": {
       "description": "사이드바에서 워크스페이스를 선택하면 해당 터미널이 여기에 열립니다.",
@@ -2428,6 +2435,10 @@
       "title": "문제가 발생했습니다",
       "tryAgain": "다시 시도",
       "home": "홈"
+    },
+    "rowBoundary": {
+      "item": "이 항목을 표시할 수 없습니다",
+      "message": "이 메시지를 표시할 수 없습니다"
     },
     "pullDownMenu": {
       "close": "메뉴 닫기"
@@ -2868,7 +2879,7 @@
       "connected": "연결됨",
       "hostDataFailed": "호스트 데이터를 읽지 못했습니다.",
       "hostTestFailed": "테스트하지 못했습니다.",
-      "hosts": "호스트",
+      "hosts": "컴퓨터",
       "internet": "인터넷",
       "noConnection": "연결 안 됨",
       "noPairedHosts": "없음 — QR 코드를 스캔해 페어링하세요.",
@@ -2981,7 +2992,7 @@
       "openAiCompatibleLabel": "OpenAI 호환",
       "inUseNeedsUpdate": "다른 기기에서 이미 받아쓰기를 사용 중입니다. 두 기기에서 모두 받아쓰려면 {{update}}.",
       "deleteFailed": "모델을 삭제하지 못했습니다.",
-      "desktopUpdateRequired": "모바일 음성 설정을 사용하려면 페어링된 데스크톱의 Orca 앱을 업데이트하세요.",
+      "desktopUpdateRequired": "이 휴대폰에서 음성 설정을 바꾸려면 컴퓨터의 Orca를 업데이트하세요.",
       "downloadFailed": "다운로드를 시작하지 못했습니다.",
       "loadFailed": "받아쓰기 모델을 로드하지 못했습니다.",
       "modelBusy": "다른 기기가 다른 음성 모델로 받아쓰기 중입니다. 끝나면 다시 시도하세요.",
@@ -3419,6 +3430,7 @@
     },
     "feed": {
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "nothingWasWaiting": "{{time}} 기준으로 대기 중인 항목이 없었습니다",
       "moreInSessions": "스레드에 {{count}}개 더",
       "ask": {
         "plan": "계획 검토 대기 중",
@@ -3524,6 +3536,10 @@
       "terminals_one": "터미널 {{count}}개",
       "terminals_other": "터미널 {{count}}개",
       "upToDate": "최신 상태",
+      "automatic": "자동으로 업데이트",
+      "automaticOnNote": "실행 중인 작업이 없을 때만 다시 시작합니다.",
+      "automaticOffNote": "새 버전이 여기에 표시되면 직접 설치할 수 있습니다.",
+      "automaticNotSaved": "설정을 저장할 수 없습니다",
       "alreadyCurrent": "Orca가 최신 상태입니다",
       "olderThanClient": "이 앱보다 오래된 버전",
       "olderThanHost": "{{host}}보다 오래된 버전",
@@ -4373,7 +4389,9 @@
       "titleOthers_one": "다른 탭 {{count}}개를 닫을까요?",
       "titleOthers_other": "다른 탭 {{count}}개를 닫을까요?",
       "confirm_one": "탭 {{count}}개 닫기",
-      "confirm_other": "탭 {{count}}개 닫기"
+      "confirm_other": "탭 {{count}}개 닫기",
+      "stops_one": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다.",
+      "stops_other": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다."
     },
     "commandDock": {
       "liveInputHint": "입력한 텍스트가 활성 터미널로 바로 전송됩니다.",
@@ -4625,7 +4643,6 @@
     "header": {
       "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
-      "reconnectToDesktop": "데스크톱에 다시 연결",
       "showSidebar": "사이드바 표시",
       "terminalTitle": "터미널",
       "terminalLayout": "터미널 레이아웃",
@@ -5107,6 +5124,7 @@
       "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
     },
     "workerAutoClose": {
+      "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
       "badge": "워커",
       "badgeTooltip": "오케스트레이션 워커",
       "keepOpen": "열어 두기",
@@ -5175,7 +5193,6 @@
     "contentState": {
       "connectingTo": "{{host}}에 연결 중…",
       "connecting": "연결 중…",
-      "tabsStalled": "탭을 불러오는 데 예상보다 오래 걸리고 있습니다",
       "tabsAsOf": "{{time}} 기준 탭"
     },
     "presentation": {
@@ -5331,6 +5348,9 @@
     },
     "terminalSelection": {
       "selectAll": "모두 선택"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
     }
   },
   "settings": {
@@ -5386,7 +5406,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "매번 묻기",
-      "desktopBrowser": "데스크톱 Orca 브라우저",
+      "desktopBrowser": "컴퓨터의 Orca 브라우저",
       "loadFailed": "브라우저 설정을 불러오지 못했습니다. 다시 시도하세요.",
       "openLinks": "링크 열기",
       "askHint": "브라우저를 선택하거나 링크 복사",
@@ -5409,8 +5429,8 @@
     },
     "defaultAgentView": {
       "title": "기본 에이전트 보기",
-      "chat": "채팅 UI",
-      "tui": "TUI",
+      "chat": "채팅",
+      "tui": "터미널",
       "chatDescription": "서식이 적용된 메시지와 코드를 읽습니다.",
       "tuiDescription": "터미널에서 에이전트를 제어합니다."
     },
@@ -5435,21 +5455,23 @@
       "spacingCompact": "좁게",
       "spacingDefault": "기본",
       "spacingRelaxed": "넓게",
-      "reset": "텍스트 설정 초기화"
+      "reset": "텍스트 설정 초기화",
+      "resetDone": "텍스트 설정을 초기화했습니다",
+      "sample": "응답을 **너무 일찍** 읽어서 테스트가 실패했습니다. 이제 기다립니다.\n\n- 테스트 42개 모두 통과\n- `pnpm test resume`으로 확인하세요"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",
       "saveFailed": "알림 전송 설정을 저장하지 못했습니다. 다시 시도하세요.",
-      "updateDesktopHint": "이 휴대폰에서 알림을 받으려면 업데이트된 호스트를 페어링하세요.",
+      "updateDesktopHint": "이 휴대폰에서 알림을 받으려면 최신 Orca가 설치된 컴퓨터를 페어링하세요.",
       "needsNewerOrca": "이 휴대폰에서 알림을 받으려면 더 최신 버전이 필요합니다."
     },
     "notificationDisplayTest": {
       "accepted": "Orca 푸시 서비스에서 요청을 접수했습니다. 알림이 도착했는지 확인하세요.",
-      "connectDesktop": "데스크톱에 연결한 후 다시 시도하세요.",
+      "connectDesktop": "컴퓨터에 연결한 후 다시 시도하세요.",
       "description": "푸시 알림 전달을 테스트하거나, 푸시를 사용할 수 없으면 로컬 알림을 테스트합니다.",
-      "desktopUnreachable": "데스크톱에 연결하지 못했습니다. 다시 시도하세요.",
-      "loadFailed": "페어링된 데스크톱 목록을 불러오지 못했습니다.",
-      "pairDesktop": "데스크톱을 페어링한 후 다시 시도하세요.",
+      "desktopUnreachable": "컴퓨터에 연결할 수 없습니다. 다시 시도하세요.",
+      "loadFailed": "컴퓨터를 불러오지 못했습니다.",
+      "pairDesktop": "컴퓨터를 페어링한 후 다시 시도하세요.",
       "pushServiceFailed": "Orca 푸시 서비스를 통해 전송하지 못했습니다. 다시 시도하세요.",
       "hostClockSkew": "{{host}}의 시계가 {{seconds}}초 어긋나 있어 Orca 푸시 서비스가 거부했습니다. 시계를 정확한 시간으로 맞춘 후 다시 시도하세요.",
       "hostClockSkewDuration": "{{host}}의 시계가 {{duration}} 어긋나 있어 Orca 푸시 서비스가 거부했습니다. 시계를 정확한 시간으로 맞춘 후 다시 시도하세요.",
@@ -5465,7 +5487,7 @@
       "disabled": "Orca에서 알림이 꺼져 있습니다. 알림을 켜고 다시 시도하세요.",
       "osDisabled": "시스템 설정에서 알림이 꺼져 있습니다. 알림을 허용하고 다시 시도하세요.",
       "noToken": "이 휴대폰에서 사용할 수 있는 푸시 토큰이 없습니다.",
-      "registrationPending": "이 데스크톱의 푸시 등록이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
+      "registrationPending": "이 컴퓨터의 푸시 알림이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
       "liveFallbackScheduled": "{{reason}} 로컬 테스트를 예약했습니다. 알림을 확인하세요. Orca가 실행 중이고 연결되어 있는 동안 실시간 알림을 받을 수 있습니다.",
       "needsNewerOrca": "푸시 알림을 받으려면 더 최신 버전이 필요합니다."
     },
@@ -5485,22 +5507,19 @@
       "retryCleanup": "페어링 자격 증명 삭제 다시 시도",
       "retryFailed": "정리 완료 여부를 아직 확인하지 못했습니다. 나중에 다시 시도하세요.",
       "statusCheckFailed": "이 기기의 정리 상태를 확인하지 못했습니다. 안전을 위해 다시 시도하세요.",
-      "title": "페어링 자격 증명 정리"
+      "title": "이전 페어링 키가 아직 이 휴대폰에 있을 수 있습니다"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "가상 언어 (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "음성 설정을 관리하려면 데스크톱에 연결하세요.",
       "deleteFailed": "삭제 실패",
       "autoMode": "자동",
       "downloadFailed": "다운로드 실패",
       "holdMode": "길게 누르기",
       "loadFailed": "음성 설정을 불러오지 못했습니다.",
-      "loadFailedMessage": "음성 설정을 불러오지 못했습니다.",
       "noneSelected": "선택 안 됨",
       "selectModelFailed": "모델을 선택하지 못했습니다.",
-      "loading": "음성 설정 불러오는 중…",
       "toggleModeHint": "탭하여 시작, 다시 탭하여 중지",
       "holdModeHint": "누르고 있는 동안 말하기",
       "autoModeHint": "탭하여 시작 및 중지, 컴퓨터에서는 단축키 길게 누르기",
@@ -5527,7 +5546,9 @@
       "download": "이 휴대폰에 다운로드",
       "downloadSize": "약 {{size}}MB",
       "phoneChecking": "확인 중…",
-      "footer": "자동을 선택하면 가능한 경우 이 휴대폰을 사용합니다."
+      "footer": "자동을 선택하면 가능한 경우 이 휴대폰을 사용합니다.",
+      "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "downloadFailed": "언어를 다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요."
     },
     "bots": {
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
@@ -6147,7 +6168,7 @@
       "stageAll": "모두 스테이징",
       "mergedCleanly": "충돌 없이 병합됨",
       "unstageAll": "모두 언스테이징",
-      "onThisBranch": "이 브랜치의 변경 사항 {{count}}",
+      "onThisBranchHeading": "이 브랜치의 변경 사항",
       "versusBase": "{{base}} 대비"
     },
     "diff": {
@@ -6291,7 +6312,6 @@
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
       "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
-      "linearIssue": "Linear 이슈",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",
@@ -6352,16 +6372,16 @@
       "mergeMergeRequest": "MR 병합",
       "mergePullRequest": "PR 병합",
       "addCommentFailed": "댓글을 추가하지 못했습니다",
-      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
-      "linearSubIssueNotFound": "하위 이슈를 찾을 수 없습니다",
-      "loadLinearSubIssueFailed": "Linear 하위 이슈를 불러오지 못했습니다",
       "mergeFailed": "병합하지 못했습니다",
-      "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
-      "openWorkspace": "워크스페이스 열기"
+      "openWorkspace": "워크스페이스 열기",
+      "closed": "{{item}} 닫음",
+      "reopened": "{{item}} 다시 엶",
+      "merged": "{{item}} 병합함",
+      "mergeScheduled": "준비되면 {{item}} 병합됨"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -6421,7 +6441,6 @@
       "linearCreatedDescription": "직접 생성한 이슈",
       "mergedState": "병합됨",
       "myIssues": "내 이슈",
-      "noGrouping": "그룹화 없음",
       "openState": "열림",
       "priority": "우선순위",
       "repository": "저장소",
@@ -6451,7 +6470,6 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "댓글 {{count}}개",
       "comments_other": "댓글 {{count}}개",
@@ -6484,13 +6502,11 @@
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "설명",
       "noDescription": "설명이 없습니다.",
       "title": "제목"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "모든 저장소",
       "upstreamSource": "업스트림 · {{slug}}",
@@ -6507,7 +6523,6 @@
       "workspace": "워크스페이스"
     },
     "reviewerLinear": {
-      "issues": "이슈",
       "unassigned": "할당되지 않음"
     },
     "screenChrome": {
@@ -6681,7 +6696,6 @@
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
       "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateGitHubStatusFailed": "GitHub 상태를 업데이트하지 못했습니다",
       "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },
@@ -6692,23 +6706,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "긴급",
-      "closePullRequestTitle": "PR 닫기",
-      "closePrConfirm": "PR #{{number}}을(를) 닫으시겠습니까?",
-      "closePrLabel": "PR 닫기",
-      "reopenPullRequestTitle": "PR 다시 열기",
-      "reopenPrConfirm": "PR #{{number}}을(를) 다시 여시겠습니까?",
-      "reopenPrLabel": "PR 다시 열기",
-      "closeMergeRequestTitle": "MR 닫기",
-      "closeMrConfirm": "MR #{{number}}을(를) 닫으시겠습니까?",
-      "closeMrLabel": "MR 닫기",
-      "reopenMergeRequestTitle": "MR 다시 열기",
-      "reopenMrConfirm": "MR #{{number}}을(를) 다시 여시겠습니까?",
-      "reopenMrLabel": "MR 다시 열기",
-      "closeIssueTitle": "이슈 닫기",
-      "closeIssueConfirm": "이슈 #{{number}}을(를) 닫으시겠습니까?",
-      "reopenIssueTitle": "이슈 다시 열기",
-      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?",
-      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다."
+      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다.",
+      "closeConfirm": "{{item}}을(를) 닫으시겠습니까?",
+      "reopenConfirm": "{{item}}을(를) 다시 여시겠습니까?"
     },
     "repositories": {
       "count_one": "저장소 {{count}}개",
@@ -6745,10 +6745,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "컴퓨터에 glab을 설치하고 그곳에서 로그인하세요."
+      "gitlabHint": "컴퓨터에 glab을 설치하고 그곳에서 로그인하세요.",
+      "githubHint": "컴퓨터에 gh를 설치하고 그곳에서 로그인하세요."
     },
     "tabs": {
       "forYou": "나에게"
+    },
+    "setUpGitHub": {
+      "title": "{{computer}}에서 GitHub 설정",
+      "steps": "그곳에 GitHub CLI를 설치한 다음 gh auth login을 실행하세요."
     }
   },
   "terminal": {
@@ -7021,7 +7026,6 @@
       "hostUnavailable": "이 호스트에서 자동화를 사용할 수 없습니다. 해당 호스트의 Orca를 업데이트하고 다시 연결하세요.",
       "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로고침해 현재 상태를 확인하세요.",
       "actionFailed": "호스트에서 이 작업을 완료하지 못했습니다. 새로고침한 후 다시 시도하세요.",
-      "dispatched": "전송됨",
       "skippedPrecheck": "건너뜀 · 사전 검사",
       "skippedHostUnavailable": "건너뜀 · 호스트 사용 불가",
       "skippedSignInNeeded": "건너뜀 · 로그인 필요",
@@ -7550,7 +7554,9 @@
       "workspace": "워크스페이스",
       "project": "프로젝트",
       "agent": "에이전트",
-      "computer": "컴퓨터"
+      "computer": "컴퓨터",
+      "none": "없음",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "그룹화 기준",
@@ -7574,7 +7580,13 @@
       "idle": "유휴",
       "results": "결과",
       "needYouCount_one": "{{count}}개 확인 필요",
-      "needYouCount_other": "{{count}}개 확인 필요"
+      "needYouCount_other": "{{count}}개 확인 필요",
+      "recent": "최근",
+      "noPullRequest": "PR 없음",
+      "limited": "제한됨",
+      "stopped": "중지됨",
+      "finished": "끝남",
+      "snoozed": "다시 알림 예정"
     },
     "swipe": {
       "read": "읽음",
@@ -7593,7 +7605,48 @@
       "computer": "컴퓨터",
       "allComputers": "모든 컴퓨터",
       "show": "표시",
-      "workers": "워커"
+      "workers": "워커",
+      "projects": "프로젝트",
+      "all": "전체",
+      "backToFilter": "필터로 돌아가기"
+    },
+    "threads": {
+      "woke": "다시 표시됨",
+      "wokeFrom": "다시 알림에서 돌아옴",
+      "snoozedUntil": "{{when}}까지 다시 알림",
+      "caughtUpBody": "다시 알림으로 둔 스레드는 자동으로 여기로 돌아옵니다.",
+      "done": "완료",
+      "sessionMissing": "이 대화는 더 이상 에이전트 기록에 없습니다.",
+      "reopenFailed": "스레드를 다시 열 수 없습니다.",
+      "reopening": "다시 여는 중…",
+      "snoozeQuarterHour": "15분",
+      "snoozeTomorrow": "내일",
+      "snoozeNextWeek": "다음 주",
+      "snooze": "다시 알림",
+      "markNotDone": "미완료로 표시",
+      "markDone": "완료로 표시",
+      "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
+      "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
+      "delete": "스레드 삭제",
+      "markedDone": "완료로 표시됨",
+      "snoozeHour": "1시간",
+      "snoozeThreeHours": "3시간",
+      "snoozeEarly": "확인이 필요하거나 실패하면 더 일찍 돌아옵니다.",
+      "notDone": "미완료",
+      "wake": "해제",
+      "wakeNow": "지금 해제",
+      "running": "실행 중",
+      "stillRunning": "아직 실행 중입니다. 멈춘 뒤 다시 시도하세요.",
+      "closeFailed": "스레드의 탭을 닫을 수 없습니다.",
+      "failed": "스레드를 업데이트할 수 없습니다.",
+      "undo": "실행 취소",
+      "back": "목록으로 돌아왔습니다",
+      "deleteClosed": "목록에서 스레드가 제거됩니다. 저장된 세션과 워크스페이스 파일은 유지됩니다.",
+      "deleteOpen": "탭을 닫고 실행 중인 에이전트를 중지한 후 목록에서 스레드를 제거합니다. 저장된 세션과 워크스페이스 파일은 유지됩니다.",
+      "pickTime": "시간 선택",
+      "snoozeTime": "시간",
+      "pickLater": "더 늦은 시간을 선택하세요",
+      "snoozeUntil": "{{when}}에 다시 알림"
     }
   },
   "bots": {
@@ -8298,7 +8351,6 @@
       "replyToValue": "{{value0}}에 답장",
       "create": "생성",
       "removingDefault": "{{name}}을(를) 제거하면 답장 설정이 “멘션될 때만”으로 바뀝니다.",
-      "loadEarlierMessages": "이전 메시지 로드",
       "memberRemoved": "멤버 제거됨",
       "composerPlaceholder": "그룹에 메시지 보내기, @로 봇 멘션",
       "repliesValue": "답장: {{value0}}",
@@ -9037,7 +9089,7 @@
         "done": "완료",
         "changeStatus": "상태 변경",
         "openChat": "{{chat}} 열기",
-        "cancelShort": "취소"
+        "cancelItem": "항목 취소"
       },
       "stale": {
         "confirm_one": "오래된 항목 {{count}}개를 취소할까요?",
@@ -10733,7 +10785,8 @@
     "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
-    }
+    },
+    "filteredTitle": "이 필터와 일치하는 스레드가 없습니다"
   },
   "homeWorkspaces": {
     "groupByComputer": "컴퓨터",

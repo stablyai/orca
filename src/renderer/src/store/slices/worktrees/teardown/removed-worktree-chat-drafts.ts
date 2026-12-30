@@ -75,14 +75,22 @@ export function captureWorkspaceChatDraftKeys(
 }
 
 /** Delete only after success, including in-flight upload chips or their later settlement can resurrect drafts. */
-export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
+export function deleteWorkspaceChatDrafts(
+  keys: WorkspaceChatDraftKeys,
+  options?: { preserveUnsentChatDrafts?: boolean }
+): void {
+  const preserve = options?.preserveUnsentChatDrafts === true
   for (const owner of keys.owners) {
-    deleteNativeChatComposerDraftsOwnedBy(owner)
-    dropNativeChatPendingAttachmentsOwnedBy(owner)
+    deleteNativeChatComposerDraftsOwnedBy(owner, options)
+    if (!preserve) {
+      dropNativeChatPendingAttachmentsOwnedBy(owner)
+    }
   }
   for (const key of keys.conversations) {
-    deleteNativeChatComposerDraft(key)
-    clearNativeChatPendingAttachments(key)
+    deleteNativeChatComposerDraft(key, options)
+    if (!preserve) {
+      clearNativeChatPendingAttachments(key)
+    }
     const sessionId = structuredAgentSessionIdOfDraftScope(key)
     if (sessionId !== null) {
       deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
@@ -90,8 +98,10 @@ export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
     }
   }
   for (const tabId of keys.terminalTabIds) {
-    deleteNativeChatComposerDraftsForTab(tabId)
-    dropNativeChatPendingAttachmentsForTab(tabId)
+    deleteNativeChatComposerDraftsForTab(tabId, options)
+    if (!preserve) {
+      dropNativeChatPendingAttachmentsForTab(tabId)
+    }
   }
 }
 

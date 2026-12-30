@@ -15,7 +15,7 @@ import {
 import { useNativeChatHostOutageNotice } from './use-native-chat-host-outage-notice'
 
 /** Why Send waits on the chat's host: a stopped WSL distro only Start may boot, or a host that is reconnecting or offline. */
-export function nativeChatHostOutageSendBlockedReason(
+function nativeChatHostOutageSendBlockedReason(
   outage: NativeChatHostOutage | null,
   t: Translate
 ): string | null {

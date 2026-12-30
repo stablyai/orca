@@ -34,7 +34,7 @@ export function tryLaunchCustomCliAgentInNewTab(
 }
 
 /** Opens a terminal tab running a user-configured custom CLI agent. */
-export function launchCustomCliAgentInNewTab(
+function launchCustomCliAgentInNewTab(
   store: ReturnType<typeof agentTabLaunchStore>,
   args: LaunchAgentInNewTabArgs,
   config: CustomCliAgentConfig,
