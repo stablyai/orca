@@ -7,22 +7,22 @@ import {
   sharedBotHostOf
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   type BotSlackResult,
   type ConnectorBotSlackViaOrcaResponse,
   type SlackPostAs
-} from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-slack-contract'
+import type { ConnectorDiscordState } from '#shared/connector-bot-discord-contract'
 import { CHAT_CONNECT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource,
   type ConnectorSignInSource
-} from '../../../shared/connectors/connector-cloud-contract'
-import type { ConnectorLinkKey } from '../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorLinkKey } from '#shared/connectors/connector-links-contract'
 import type {
   ConnectorLinkedAccount,
   ConnectorTripResult,
@@ -38,10 +38,10 @@ import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
   type BotSlackSetUp as SlackSetUpArgs,
   type SlackPersonLink
-} from '../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
-import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 
 /** The methods that answer `{ ok, value }` themselves. */
 type ConnectorMethod = {

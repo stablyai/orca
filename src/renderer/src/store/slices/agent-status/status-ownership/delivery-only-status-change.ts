@@ -1,6 +1,6 @@
-import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 
 function withoutDeliveryFields(entry: AgentStatusEntry) {
   const {

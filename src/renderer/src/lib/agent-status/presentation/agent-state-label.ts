@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 
 /** Return the accessible label shared by every visual agent-state marker. Pass the render's t
  *  where a memoized caller must follow a language switch. */

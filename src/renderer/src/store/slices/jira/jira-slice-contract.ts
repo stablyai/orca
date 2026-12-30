@@ -7,8 +7,8 @@ import type {
   JiraIssueListFilters,
   JiraSiteSelection,
   JiraViewer
-} from '../../../../../shared/jira/jira-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/jira/jira-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export type JiraReadOptions = {
   sourceContext?: TaskSourceContext | null
