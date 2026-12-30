@@ -10,7 +10,8 @@ import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import {
   createPureClientFreezeController,
-  onOverlayBackendConnection
+  onOverlayBackendConnection,
+  scheduleRecoveringTexts
 } from './pure-client-freeze-controller'
 import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 
@@ -565,6 +566,17 @@ describe('flushPureClientDesktopOverlays', () => {
     ])
     expect(await Promise.all(saves)).toEqual([false, false])
     fail = false
+    vi.useFakeTimers()
+    try {
+      state = { ...state, editorDrafts: { [filePath]: 'while the server is offline' } }
+      scheduleRecoveringTexts()
+      await vi.runOnlyPendingTimersAsync()
+      expect(Object.values(patches.at(-1)?.draftsSet ?? {})).toMatchObject([
+        { dirtyDraftContent: 'while the server is offline', startedHere: true }
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
     state = { ...state, editorDrafts: { [filePath]: 'typed more' } }
     const retry = flushPureClientDesktopOverlays()
     state = { ...state, editorDrafts: { [filePath]: 'latest' } }

@@ -51,9 +51,7 @@ export type UnsentLeftTexts = Map<string, { readonly file: PureClientDraft; read
 let sends = 0
 
 export type PureClientDesktopOverlaySyncOptions = {
-  /** Backend mode only. */
   readonly leftTexts?: UnsentLeftTexts
-  /** The backend was lost since the last sync: everything held is this window's own text. */
   readonly afterBackendLoss?: boolean
   readonly debounceMs?: number
   readonly readStateForUnload?: () => AppState | null
@@ -129,17 +127,15 @@ export function createPureClientDesktopOverlaySync(
         options?.leftTexts?.set(tabKey, { file, sent })
       }
     }
-    for (const tabKey of patch.draftsEnded ?? []) {
-      options?.leftTexts?.delete(tabKey)
-    }
+    patch.draftsEnded?.forEach((key) => options?.leftTexts?.delete(key))
     for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
       if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
         if (options?.leftTexts) {
-          // A repeated removal can erase a newer note in the window that took the page.
           sentAnnotations.delete(pageId)
-        } else {
-          sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
+          continue
         }
+        // Keep worktreeId so workspace departure still marks workspacesGone before retry.
+        sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
       }
     }
     for (const pageId of options?.leftTexts ? [] : (patch.browserAnnotationsRemove ?? [])) {
@@ -237,7 +233,7 @@ export function createPureClientDesktopOverlaySync(
 
   const send = (
     patch: PureClientDesktopOverlayPatch,
-    removedAnnotationWorktrees: ReadonlyMap<string, string> = new Map()
+    removedAnnotationWorktrees = new Map<string, string>()
   ): void => {
     const earlier = arrivals
     const sent = options?.leftTexts ? ++sends : 0
