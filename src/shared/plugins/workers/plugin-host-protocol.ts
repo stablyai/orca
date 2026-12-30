@@ -49,7 +49,9 @@ export const pluginWorkerInitSchema = lazyZodSchema(() =>
     /** Worker-side early refusals only; host rechecks every call regardless of declared grants. */
     grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS)),
     /** A development plugin: `host.has` also answers for proposed methods. */
-    allowProposed: z.boolean().optional()
+    allowProposed: z.boolean().optional(),
+    /** How long `deactivate` may take; absent means {@link PLUGIN_WORKER_SHUTDOWN_GRACE_MS}. */
+    shutdownGraceMs: z.number().int().positive().optional()
   })
 )
 
@@ -116,6 +118,8 @@ export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000
 export const PLUGIN_WORKER_INVOKE_TIMEOUT_MS = 30_000
 /** Bounds deactivate on shutdown: the parent SIGKILLs after it, and an orphaned worker exits after it. */
 export const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
+/** The same bound for a worker that holds a chat app connection. */
+export const PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS = 5_000
 /** Dispose idle workers and refork on their next trigger. */
 export const PLUGIN_WORKER_IDLE_REAP_MS = 5 * 60_000
 /** How often the main process sweeps for idle workers. */
