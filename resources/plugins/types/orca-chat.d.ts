@@ -1,6 +1,7 @@
 // Author typings for a plugin that connects a chat app (`contributes.chatApps`).
 // Type-only: `import type { ChatApp } from 'orca/chat'`; there is no runtime module.
-// Switched off: no chat app can be connected yet, and all of this can still change.
+// A trial, not version 1: only Orca's own test builds read it. All of this can still change, and a
+// plugin written for the trial is refused once the trial is over.
 
 /* oxlint-disable typescript/consistent-type-definitions -- each optional part adds to these interfaces */
 
@@ -101,7 +102,7 @@ declare module 'orca/chat' {
     // in orca-plugin.json, contributes.chatApps
     id: string
     name: string
-    chatApi: 1 // Orca refuses a version it does not know
+    chatApi: 'trial-1' // Orca refuses every other one: a plugin for a trial never runs in a later Orca
     fields?: Field[] // what the person types in, e.g. server and token
   }
   export interface Field {
@@ -214,7 +215,8 @@ declare module 'orca/chat' {
     ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
 
-  // Buttons, on the choices of a question. Still written as text if there are more choices than `max`.
+  // Buttons: for a choice, to allow or deny something, and to stop the work. With more of them than
+  // `max` a choice is answered by typing, and an approval in Orca.
   // This part may change: no app that wants its answer within seconds has used it yet.
 
   export interface Limits {
@@ -232,6 +234,7 @@ declare module 'orca/chat' {
   export interface Button {
     id: string // at most 40 plain characters; give it back unchanged
     label: string // a long one also stands in the text of the post
+    style?: 'good' | 'bad' // for example Allow and Deny
   }
 
   export interface Chat {
@@ -251,12 +254,6 @@ declare module 'orca/chat' {
   }
 
   // Orca does not call the parts below yet.
-
-  // Colours of buttons, for example Allow and Deny.
-
-  export interface Button {
-    style?: 'good' | 'bad'
-  }
 
   // Forms: several questions at once.
 
