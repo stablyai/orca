@@ -1,11 +1,5 @@
-import { normalizePRCheckHeadSha } from '../../../src/shared/github/checks/pr-check-head'
 import * as z from 'zod'
-import type { GitHubPRFile } from '../../../src/shared/github/pull-requests/pull-request-types'
-import {
-  hostUnionArms,
-  salvagedOptional,
-  salvagingArray
-} from '../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
 import {
   prCount,
   prFlag,
@@ -14,16 +8,6 @@ import {
 } from '../source-control/review/github-operations/github-pr-entity-reply-schema'
 
 // Require unguarded consumer fields and salvage guarded members; reuse session combinators to keep absence semantics aligned.
-
-export const DETAIL_FILE_STATUS = hostUnionArms<GitHubPRFile['status']>({
-  added: true,
-  modified: true,
-  removed: true,
-  renamed: true,
-  copied: true,
-  changed: true,
-  unchanged: true
-})
 
 /** Where a private picture can be read for a while, by the address in the text. */
 export function signedImageUrls(name: string) {
@@ -56,46 +40,13 @@ export const detailCommentSchema = z.looseObject({
 
 export const detailCommentListSchema = salvagingArray(detailCommentSchema)
 
-// Require login for unguarded reviewer matching; preserve explicit null name/avatar values.
-const assignableUserSchema = z.looseObject({
-  login: z.string(),
-  name: prNullableText('name'),
-  avatarUrl: prNullableText('avatarUrl')
-})
-
-export const assignableUserListSchema = salvagingArray(assignableUserSchema)
-
-// Review identity is flat login; nested author.login was never a supported fallback here.
-export const reviewSummaryListSchema = salvagingArray(
-  z.looseObject({
-    login: z.string(),
-    state: prNullableText('state'),
-    avatarUrl: prNullableText('avatarUrl')
-  })
-)
-
 // Both check producers use name/status unguarded; keep status open because they differ in case and vocabulary.
 export const detailCheckListSchema = salvagingArray(
   z.looseObject({
     name: z.string(),
     status: z.string(),
     conclusion: prNullableText('conclusion'),
-    url: prNullableText('url'),
-    observedHeadSha: z.unknown().optional().transform(normalizePRCheckHeadSha)
-  })
-)
-
-// Changed files need path; viewed state stays open because it is only compared locally.
-// Status round-trips to host validation, so unknown arms become absent and use the caller’s modified fallback.
-export const detailFileListSchema = salvagingArray(
-  z.looseObject({
-    path: z.string(),
-    oldPath: prText('oldPath'),
-    status: salvagedOptional('status', z.enum(DETAIL_FILE_STATUS)),
-    additions: prCount('additions'),
-    deletions: prCount('deletions'),
-    isBinary: prFlag('isBinary'),
-    viewerViewedState: prText('viewerViewedState')
+    url: prNullableText('url')
   })
 )
 

@@ -13,12 +13,15 @@ import type {
   MRComment
 } from '../../../../shared/gitlab/gitlab-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitLabEmojiMarkdown } from './gitlab-emoji-shortcodes'
 
 export type JobTraceState = {
   loading: boolean
   trace?: string
+  traceHeadCode?: string
   /** The job's `finishedAt` when the trace was requested. */
   finishedAt?: string
   error?: string
@@ -211,6 +214,18 @@ export function PipelineJobRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const allowedFailure = job.status === 'failed' && job.allowFailure === true
+  const trace = traceState?.trace
+  const omittedHead = HOST_COPY.gitLabJobTraceHeadOmitted
+  const localizedTrace =
+    traceState?.traceHeadCode === 'gitLabJobTraceHeadOmitted' &&
+    trace?.startsWith(`${omittedHead}\n`) ? (
+      <>
+        {hostCopyCodedText(traceState.traceHeadCode, omittedHead, t)}
+        {trace.slice(omittedHead.length)}
+      </>
+    ) : (
+      trace
+    )
   const canRetry = job.id > 0 && ['failed', 'canceled', 'cancelled'].includes(job.status)
   return (
     <div className="rounded-md">
@@ -286,8 +301,8 @@ export function PipelineJobRow({
             </div>
           ) : (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
-              {traceState?.trace?.trim()
-                ? traceState.trace
+              {trace?.trim()
+                ? localizedTrace
                 : t('auto.components.GitLabItemDialog.32f8bef818', 'No log output.')}
             </pre>
           )}

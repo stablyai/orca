@@ -75,6 +75,8 @@ export function LaunchPromptComposer({
   scopeKey,
   agent,
   worktreeId,
+  skillHostId,
+  skillRepoId,
   hostId,
   holdsFiles = false,
   placeholder,
@@ -89,6 +91,9 @@ export function LaunchPromptComposer({
   agent: TuiAgent
   /** Whose files and skills the prompt can name. */
   worktreeId: string | undefined
+  /** Whose skills the prompt can name while there is no worktree. */
+  skillHostId?: ExecutionHostId | null
+  skillRepoId?: string
   /** Attaches files to the draft while no workspace on this machine is known yet. */
   holdsFiles?: boolean
   hostId?: ExecutionHostId | null
@@ -203,6 +208,8 @@ export function LaunchPromptComposer({
       acceptsImages: onPage,
       preserveImageReferences: !onPage,
       ...(worktreeId ? { worktreeId } : {}),
+      ...(skillHostId ? { skillHostId } : {}),
+      ...(skillRepoId ? { skillRepoId } : {}),
       keepDraftUntilAccepted: remote || attachmentUnsupported,
       ...(pageHoldsFiles
         ? { attachmentStagingScope: currentDraftScope(scopeKey) }
@@ -237,7 +244,9 @@ export function LaunchPromptComposer({
       reportComposerError,
       runtimeEnvironmentId,
       scopeKey,
-      worktreeId
+      worktreeId,
+      skillHostId,
+      skillRepoId
     ]
   )
   const notices = useMemo(

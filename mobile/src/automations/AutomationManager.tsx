@@ -54,6 +54,8 @@ export function AutomationManager(props: {
   client: RpcClient | null
   hostId: string
   executionHost?: ExecutionHostId
+  /** Reopened by a launch on the server it was left on, so its first read is not the user's. */
+  reopened?: boolean
   /** Opens on a new automation's editor, shown once the catalog loads; read on mount only. */
   startInEditor?: boolean
   /** Opens on this automation and its runs once the catalog lists it; read on mount only. */
@@ -73,7 +75,10 @@ export function AutomationManager(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
+  const opening = props.reopened ? null : ''
+  const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost, {
+    tap: opening
+  })
   // Runs of one automation wait for the catalog to scope them, so no unscoped read goes out first.
   const startTab = props.startOnRuns && !props.startOnAutomation ? 'runs' : 'automations'
   const [tab, setTab] = useState<'automations' | 'runs'>(startTab)
@@ -148,7 +153,8 @@ export function AutomationManager(props: {
     catalog.connected,
     openedRun?.run,
     // A rooted page covered by its pushed runs page stops reading runs until it shows again.
-    useRouteShown() && (row !== null || openedRun !== null || tab === 'runs')
+    useRouteShown() && (row !== null || openedRun !== null || tab === 'runs'),
+    row || tab !== startTab ? tab : opening
   )
   function allRuns(automationId = '') {
     if (props.rooted && opened) {

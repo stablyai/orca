@@ -116,12 +116,12 @@ describe('redactPostText', () => {
       'https://api.x.ai/v1/chat?key=[API key removed]&model=grok-4'
     )
     expect(redactPostText(`_${key80}_`)).toBe('_[API key removed]_')
+    expect(redactPostText(`${key80}-suffix`)).toBe('[API key removed]-suffix')
     const prose = [
       '@xai-official/grok',
       'xai-grok-cli',
       'xai-short123',
       `my${key80}`,
-      `${key80}-suffix`,
       ['xai', 'x'.repeat(40)].join('-')
     ].join(' ')
     expect(redactPostText(prose)).toBe(prose)

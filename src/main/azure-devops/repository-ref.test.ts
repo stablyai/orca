@@ -55,6 +55,32 @@ it('reads a _git path on the dev.azure.com SSH host', () => {
   )
 })
 
+it('builds HTTPS origins for SSH remotes on visualstudio.com hosts', () => {
+  const expected = {
+    host: 'acme.visualstudio.com',
+    organization: 'acme',
+    project: 'platform',
+    repository: 'web-app',
+    apiBaseUrl: 'https://acme.visualstudio.com/platform',
+    webBaseUrl: 'https://acme.visualstudio.com/platform/_git/web-app'
+  }
+  expect(
+    parseAzureDevOpsRepoRef('ssh://acme@acme.visualstudio.com:22/platform/_git/web-app')
+  ).toEqual(expected)
+  expect(
+    parseAzureDevOpsRepoRef('git+ssh://acme@acme.visualstudio.com:22/platform/_git/web-app')
+  ).toEqual(expected)
+  expect(
+    parseAzureDevOpsRepoRef(
+      'ssh://acme@acme.visualstudio.com:22/DefaultCollection/platform/_git/web-app'
+    )
+  ).toEqual({
+    ...expected,
+    apiBaseUrl: 'https://acme.visualstudio.com/DefaultCollection/platform',
+    webBaseUrl: 'https://acme.visualstudio.com/DefaultCollection/platform/_git/web-app'
+  })
+})
+
 it('parses Azure DevOps SCP SSH remotes with spaces in project or repository names', async () => {
   const spacedCloudRef = {
     host: 'dev.azure.com',

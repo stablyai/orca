@@ -9,7 +9,7 @@ import { isActiveCloudFlagOn } from '../../../orca-profiles/cloud-auth/active-te
 import type { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { RUNTIME_BINARY_CHANNELS_CAPABILITY } from '#shared/remote-runtime/protocol/runtime-binary-channel'
-import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 
 /**
  * Whether a host gets one link for everything; the one place this is decided. Support's local off

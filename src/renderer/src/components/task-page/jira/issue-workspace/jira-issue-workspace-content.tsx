@@ -31,7 +31,7 @@ export function JiraIssueWorkspaceContent({
   setLabelsDraft,
   handleSaveTitle,
   handleSaveLabels,
-  pendingField,
+  pendingFields,
   comments,
   commentsError,
   commentsLoading,
@@ -49,7 +49,7 @@ export function JiraIssueWorkspaceContent({
   setLabelsDraft: (value: string) => void
   handleSaveTitle: () => void
   handleSaveLabels: () => void
-  pendingField: string | null
+  pendingFields: ReadonlySet<string>
   comments: JiraComment[]
   commentsError: string | null
   commentsLoading: boolean
@@ -108,9 +108,9 @@ export function JiraIssueWorkspaceContent({
                 size="sm"
                 variant="outline"
                 onClick={handleSaveLabels}
-                disabled={pendingField === 'labels'}
+                disabled={pendingFields.has('labels')}
               >
-                {pendingField === 'labels' ? (
+                {pendingFields.has('labels') ? (
                   <LoaderCircle className="size-4 animate-spin" />
                 ) : (
                   <Save className="size-4" />

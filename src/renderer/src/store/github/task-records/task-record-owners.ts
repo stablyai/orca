@@ -24,7 +24,6 @@ import { applyTaskChange } from './task-change'
 import { TaskRecordsByEnvironment } from './task-records-by-environment'
 import {
   bindingKey,
-  connection,
   contribute,
   facts,
   sameFacts,
@@ -38,7 +37,7 @@ import {
 export abstract class TaskRecordOwners {
   protected bindings = new Map<
     string,
-    { signature: string; incarnation: BindingIncarnation; id: number; unsupported?: string }
+    { signature: string; incarnation: BindingIncarnation; id: number }
   >()
   protected records = new TaskRecordsByEnvironment()
   protected listeners = new Set<() => void>()
@@ -159,10 +158,6 @@ export abstract class TaskRecordOwners {
     }
     this.records.delete(key)
     return false
-  }
-  protected unsupported(binding: TaskBinding) {
-    const { hostId, repoId, fence } = binding.observation
-    return this.bindings.get(`${hostId}\0${repoId}`)?.unsupported === connection(fence)
   }
   bindingIdentity(binding: TaskBinding) {
     const { hostId, repoId } = binding.observation
