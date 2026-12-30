@@ -141,7 +141,7 @@ export async function recordStructuredAgentSessionOptionIntent(
     await deps.store.replaceSessionOptions({ sessionId, fence, permissionMode, now: ctx.now() })
     if (
       record.stagedTargetSelection &&
-      queuedPickApprovalRefusal(record.stagedTargetSelection.agent, {
+      queuedPickApprovalRefusal(deps.agents, record.stagedTargetSelection.agent, {
         provider: record.provider,
         permissionMode
       })

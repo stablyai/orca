@@ -4,10 +4,28 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import { structuredAgentSessionOptionOverridesRefusal } from '../options/structured-agent-session-option-intent'
 import { createConfiguredPermissionMode } from '../../../bots/chats/bot-provider-switch-sync'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
+import { buildCustomAcpLaunchSpec } from '../../../acp/launch/custom-acp-launch-spec'
+import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
+import { PI_RPC_AGENT } from '../../../pi/rpc-agent-definition'
+import { structuredAgentsDeclaringNothing } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { queuedPickPermissionMode } from './structured-agent-session-provider-handoff'
+import { refuseUnsupportedTargetPick } from './structured-agent-session-target-selection'
 
 const leaving = (provider: string, permissionMode?: string) =>
   agentSessionRecordFixture({ sessionId: 'session-1', provider, permissionMode })
+
+it('keeps Ask through a custom ACP pick even before a mode has been saved', () => {
+  const custom = acpStructuredAgentDefinition(
+    buildCustomAcpLaunchSpec({ id: 'finch', name: 'Finch', command: 'finch', args: [] })
+  )
+  const agents = structuredAgentsDeclaringNothing([custom, PI_RPC_AGENT])
+  const deps = { agents, adapter: agents.registration('finch')!.adapter }
+
+  expect(refuseUnsupportedTargetPick(deps, leaving('claude', 'ask'), 'finch')).toBeNull()
+  expect(refuseUnsupportedTargetPick(deps, leaving('finch'), 'pi')).toMatchObject({
+    details: { reason: 'pickDropsApprovals' }
+  })
+})
 
 it.each([
   ['pi', 'ask', undefined, 'ask'],

@@ -18,6 +18,7 @@ import { offeredSurface } from './AgentLaunchOpenIn'
 import { AgentPickerCatalogStatus, AgentPickerModelSkeleton } from './AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
+  AgentPickerCommandChoices,
   AgentPickerEmptySearch,
   AgentPickerSearchResults,
   focusSetupSearch,
@@ -25,7 +26,7 @@ import {
   type AgentLaunchSetupSearch
 } from './agent-picker-search-rows'
 import { CollapsePresence } from '@/components/ui/collapse'
-import { Command, CommandList, CommandGroup } from '@/components/ui/command'
+import { Command, CommandList, CommandGroup, CommandSeparator } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
@@ -125,7 +126,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const modelPicksDisabled = state.modelDisabled
   useDemandSetupModelEfforts(entry, currentModel)
   const installed = entry.surfaces.length > 0
-  const { searching, results, agentResults, choices, choiceResults, startKey } =
+  const { searching, results, agentResults, choices, listChoices, choiceResults, startKey } =
     useAgentPickerSearch(search, modelQuery)
   const emptyMode = props.suppressEmptySearch
     ? 'none'
@@ -358,6 +359,14 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                     </>
                   )}
                 </CommandGroup>
+                {!searching && listChoices.length > 0 ? (
+                  <>
+                    <CommandSeparator />
+                    <CommandGroup>
+                      <AgentPickerCommandChoices choices={listChoices} disabled={disabled} />
+                    </CommandGroup>
+                  </>
+                ) : null}
               </NativeChatSessionOptionWriteGroup>
             </CommandList>
           )}

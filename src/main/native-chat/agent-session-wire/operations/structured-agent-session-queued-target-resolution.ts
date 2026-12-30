@@ -187,7 +187,7 @@ export function refusalFor(
   record: AgentSessionRecord,
   agent: StructuredAgentId
 ): AgentSessionAgentSwitchFailureCause | undefined {
-  if (queuedPickApprovalRefusal(agent, record)) {
+  if (queuedPickApprovalRefusal(ctx.deps.agents, agent, record)) {
     return 'approvals'
   }
   return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'

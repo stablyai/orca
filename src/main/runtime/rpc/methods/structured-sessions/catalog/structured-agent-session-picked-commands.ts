@@ -32,7 +32,7 @@ export async function readPickedAgentCommands(
     !catalog ||
     !hostSupportsTargetAgent(host.deps, record, agent) ||
     // The send refuses this pick, so its agent's list would offer commands that never run.
-    queuedPickApprovalRefusal(agent, record) !== undefined
+    queuedPickApprovalRefusal(host.deps.agents, agent, record) !== undefined
   ) {
     return {}
   }
