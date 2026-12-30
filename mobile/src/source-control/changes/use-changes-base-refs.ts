@@ -127,11 +127,17 @@ export function useChangesBaseRefs({
     status?.readError === undefined &&
     saved?.complete === true &&
     !(need === 'compare' && defaultRead?.unread)
-  const knownBases = useLastShownData(
-    basesRead ? (refs.compareBases ?? undefined) : undefined,
+  const baseInputs = useLastShownData(
+    status && status.readError === undefined
+      ? [review?.state, review?.baseRefName, upstreamName].join('\0')
+      : undefined,
     compareBranchScope
   )
-  // A partial read cannot say the base moved, so it compares with the last known one.
+  const knownBases = useLastShownData(
+    basesRead ? (refs.compareBases ?? undefined) : undefined,
+    [compareBranchScope, compareAgainstUpstream, baseInputs].join('\0')
+  )
+  // A partial read cannot say the base moved; a new review, upstream or setting can.
   const compareBases = refs.compareBases && (knownBases ?? refs.compareBases)
   const shownBases = useLastShownData(compareBases ?? undefined, compareBranchScope)
   return {
