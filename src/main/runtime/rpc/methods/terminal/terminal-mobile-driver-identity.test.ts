@@ -68,6 +68,36 @@ describe('mobile terminal driver identity boundary', () => {
     }
   })
 
+  it('clears nothing that was typed after the line was read', async () => {
+    const runtime = new OrcaRuntimeService()
+    const writes: string[] = []
+    runtime.parts.ptyHost.setPtyController({
+      write: (_, data) => writes.push(data) > 0,
+      kill: () => true,
+      getForegroundProcess: async () => 'bash'
+    })
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
+    const { records } = runtime.parts
+    const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+    const clear = (typed: number) =>
+      dispatcher.dispatch({
+        id: 'req-1',
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal, text: '\x15', typed }
+      })
+    try {
+      records.terminalRunFacts.recordInput('pty-1', 'driving', 'late pier')
+      expect(await clear(0)).toMatchObject({ result: { send: { accepted: false } } })
+      expect(writes).toEqual([])
+      expect(await clear(1)).toMatchObject({ result: { send: { accepted: true } } })
+      expect(writes).toEqual(['\x15'])
+    } finally {
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
   it('presses Enter for a remembered send whose viewing phone disconnects after the text', async () => {
     const phone = await viewingPhone((data) => data === NOTES)
     try {

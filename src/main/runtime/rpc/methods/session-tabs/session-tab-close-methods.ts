@@ -10,6 +10,7 @@ import { assertProjectedSessionTabVisible } from './session-tab-browser-placemen
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget } from './session-tab-target'
+import { refusedMobileSessionTabClose } from '../../../session-lifecycle/close/mobile-session-tab-close-outcome'
 import { finishRetiredChatClose } from './finish-retired-chat-close'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -76,6 +77,14 @@ export const SESSION_TAB_CLOSE_METHODS = [
               )
             span.setAttribute('decision', `refused-${result.refusalReason ?? 'missing-intent'}`)
             return result
+          }
+          const { records } = context.runtime.parts
+          const typedAt =
+            params.terminal && params.typed !== undefined
+              ? records.resolveLiveLeafForHandle(params.terminal)?.ptyId
+              : null
+          if (typedAt && !records.terminalRunFacts.claimClose(typedAt, params.typed ?? 0)) {
+            return refusedMobileSessionTabClose('stale-terminal')
           }
           const result = await context.runtime.parts.tabClose.closeMobileSessionTab(
             params.worktree,
