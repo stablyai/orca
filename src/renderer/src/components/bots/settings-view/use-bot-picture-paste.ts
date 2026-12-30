@@ -2,7 +2,7 @@
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import {
   avatarPngFromBlob,

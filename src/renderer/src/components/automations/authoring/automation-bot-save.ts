@@ -3,7 +3,7 @@ import type {
   AutomationBotTarget,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import { translate } from '@/i18n/i18n'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import {
@@ -26,9 +26,9 @@ import {
   botSchedulePatch,
   isSameBotTarget,
   trimmedBotTarget
-} from '../../../../../shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../../../shared/bots/settings/bot-agent-setup'
-import { isBotAgent } from '../../../../../shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
+import { isBotAgent } from '#shared/bot-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
 

@@ -5,7 +5,7 @@ import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 import {
   canonicalizeLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import { getLinearPriorityLabel } from '../../task-page-localized-options'
 import { isLinearMetadataGroupSelectionPartial } from '@/lib/work-items/linear/linear-issue-attribute-filter-team-ids'
 import type {

@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import {
   armLocalWatchLossEligibility,
