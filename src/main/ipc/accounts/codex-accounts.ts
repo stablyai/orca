@@ -21,7 +21,7 @@ export function registerCodexAccountHandlers(
   if (options.registerStartupListeners !== false) {
     // Settings reads the current link on mount; broadcasts carry later changes.
     codexAccounts.onPendingLoginUrlChanged(broadcastCodexPendingLoginUrl)
-    codexAccounts.setWslLoginUrlOpener((url) => openAccountSignInLink('codex', url))
+    codexAccounts.setLoginUrlOpener((url) => openAccountSignInLink('codex', url))
   }
   ipc.handle('codexAccounts:listStalePanes', (_event, args: { ptyIds?: unknown }) => {
     const settings = getSettings?.()

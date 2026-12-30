@@ -21,12 +21,9 @@ type ReceiveLink = (url: string) => void
 
 async function addLocalCodex(
   target: Parameters<typeof window.api.codexAccounts.add>[0],
-  receive?: ReceiveLink
+  receive: ReceiveLink
 ) {
   const api = window.api.codexAccounts
-  if (!receive) {
-    return api.add(target)
-  }
   const unsubscribe = api.onPendingLoginUrlChanged((url) => {
     if (url) {
       unsubscribe()
@@ -34,7 +31,9 @@ async function addLocalCodex(
     }
   })
   try {
-    return await api.add({ ...target, copyLink: true })
+    return await api.add(
+      target?.runtime === 'wsl' || !isWindowsUserAgent() ? { ...target, copyLink: true } : target
+    )
   } finally {
     unsubscribe()
   }
@@ -57,10 +56,7 @@ export function useAddAccount(
     : addition?.target.kind === 'local' &&
       addition.runtime.runtime === target.runtime &&
       addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
-  const linkSupported =
-    provider === 'claude'
-      ? canOfferClaudeSignInLink(target.runtime)
-      : target.runtime === 'wsl' || !isWindowsUserAgent()
+  const linkSupported = provider === 'codex' || canOfferClaudeSignInLink(target.runtime)
   const cancel = () =>
     void cancelAccountAddition(provider, () =>
       provider === 'codex'
@@ -87,9 +83,7 @@ export function useAddAccount(
     } else {
       void runCodexAccountAction('adding', () =>
         trackAccountAddition(provider, accountOwner, accountRuntime, (receive) =>
-          remote
-            ? signInCodexAccountOnHost(accountOwner)
-            : addLocalCodex(target, linkSupported ? receive : undefined)
+          remote ? signInCodexAccountOnHost(accountOwner) : addLocalCodex(target, receive)
         )
       )
     }
