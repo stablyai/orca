@@ -53,8 +53,6 @@ function launchPluginWorker(
   entryPath: string,
   holdsConnection: boolean
 ): { child: ChildProcess; useStructuredJson: boolean } {
-  // Its own process group lets Orca end what the worker started, even after the worker is gone.
-  const ownGroup = holdsConnection && process.platform !== 'win32' ? { detached: true } : {}
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
@@ -65,13 +63,11 @@ function launchPluginWorker(
           electronFork: false
         }),
         serialization: aotLaunch.serialization,
-        ...(process.platform === 'win32' ? { windowsHide: true } : {}),
-        ...ownGroup
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : fork(entryPath, [], {
         cwd: dirname(process.execPath),
         ...workerEnv.pluginWorkerLaunchOptions(workerEnv.pluginWorkerEnv(), { holdsConnection }),
-        ...ownGroup,
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })

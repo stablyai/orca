@@ -18,7 +18,6 @@ import { fork } from 'node:child_process'
 const options = ${JSON.stringify(pluginWorkerLaunchOptions({}, { electronFork: true, backend, holdsConnection }))}
 const child = fork(process.argv[2], [], {
   ...options,
-  detached: options.detached || ${holdsConnection && process.platform !== 'win32'},
   execArgv: ['--import', 'tsx'],
   serialization: 'advanced',
   env: { ...process.env, ...options.env }

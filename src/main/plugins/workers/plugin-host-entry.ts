@@ -1,6 +1,7 @@
 // ELECTRON_RUN_AS_NODE entry: imports must stay transitively Electron-free.
 import { createPluginWorkerRuntime } from './child-runtime/plugin-host-runtime'
 import {
+  PLUGIN_WORKER_ENDS_GROUP,
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
   startPluginWorkerParentWatchdog
 } from './child-runtime/plugin-worker-parent-watchdog'
@@ -105,10 +106,15 @@ process.on('disconnect', () => {
   void runtime.shutdown()
 })
 
-const watchdogOwner = process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+const watchdogValue = process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+const endsGroup = watchdogValue?.endsWith(PLUGIN_WORKER_ENDS_GROUP) === true
+const watchdogOwner = watchdogValue?.replace(PLUGIN_WORKER_ENDS_GROUP, '')
 delete process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
 if (watchdogOwner === 'backend' || watchdogOwner === '1') {
-  const watchdog = startPluginWorkerParentWatchdog(dieFatally, watchdogOwner === 'backend')
+  const watchdog = startPluginWorkerParentWatchdog(dieFatally, {
+    backend: watchdogOwner === 'backend',
+    endsGroup
+  })
   markParentWatchdogShutdown = watchdog.markShutdownStarted
   parentWatchdogReady = watchdog.ready.then(() => {
     parentWatchdogReady = undefined
