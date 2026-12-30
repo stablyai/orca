@@ -8,6 +8,7 @@ import {
   nativeChatEnterAction,
   nativeChatSendShortcut
 } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { NATIVE_CHAT_QUOTE_TARGET_PROPS } from '../selection-quotes/open-quote-target'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
@@ -125,6 +126,7 @@ export function NativeChatQuestionAnswerField({
             ref={inputRef}
             dir="auto"
             data-native-chat-answer-field
+            {...NATIVE_CHAT_QUOTE_TARGET_PROPS}
             data-native-chat-dock-content
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
             disabled={disabled}
@@ -154,6 +156,8 @@ export function NativeChatQuestionAnswerField({
             dir="auto"
             rows={1}
             data-native-chat-answer-field
+            // A one-line field turns a quote's lines into spaces.
+            {...(singleLine ? {} : NATIVE_CHAT_QUOTE_TARGET_PROPS)}
             data-native-chat-dock-content
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
             disabled={disabled}

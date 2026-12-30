@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
@@ -145,7 +146,7 @@ export function NativeChatApprovalRequest({
 }): React.JSX.Element | null {
   const t = useTranslate()
   return isPlanApprovalSubject(approval.subject) ? (
-    <div data-native-chat-approval-plan="true">
+    <div data-native-chat-approval-plan="true" {...(roomy ? NATIVE_CHAT_QUOTE_SOURCE_PROPS : {})}>
       <NativeChatMarkdown
         content={approval.subject.text}
         variant="document"

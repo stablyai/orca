@@ -14,6 +14,7 @@ import {
   replacesComposerMidDraft,
   tookOverPastDraft
 } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { NATIVE_CHAT_QUOTE_TARGET_PROPS } from '../selection-quotes/open-quote-target'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 /** An approval card's footer: a reply field across the card, above the answers.
@@ -64,6 +65,7 @@ export function NativeChatApprovalReplyFooter({
     >
       <ImeTextarea
         ref={inputRef}
+        {...NATIVE_CHAT_QUOTE_TARGET_PROPS}
         dir="auto"
         rows={1}
         aria-label={words.placeholder}

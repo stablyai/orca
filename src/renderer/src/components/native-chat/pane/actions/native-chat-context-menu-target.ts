@@ -1,5 +1,6 @@
 import type { FileLinkActions } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
-import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import type { NativeChatQuoteTarget } from '../../selection-quotes/NativeChatSelectionQuote'
+import { openQuoteTarget } from '../../selection-quotes/open-quote-target'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
@@ -36,7 +37,7 @@ export type NativeChatLinkContextResolver = (
 
 export type NativeChatContextMenuTargetSources = {
   root: HTMLElement | null
-  composer: Pick<NativeChatComposerHandle, 'acceptsText'> | null
+  composer: NativeChatQuoteTarget | null
   messageList: Partial<
     Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
   > | null
@@ -49,7 +50,8 @@ export function readNativeChatContextMenuTarget(
   { root, composer, messageList, linkContext }: NativeChatContextMenuTargetSources
 ): NativeChatContextMenuTarget {
   const element = target instanceof Element ? target : null
-  const quotable = root && composer?.acceptsText() ? readNativeChatQuotableSelection(root) : null
+  const quotable =
+    root && openQuoteTarget(root, composer) ? readNativeChatQuotableSelection(root) : null
   // The attribute, not the resolved `href` property, which rewrites chat file links into page URLs.
   const link = element?.closest('a[href], [data-native-chat-link-href]')
   const href = link?.getAttribute('data-native-chat-link-href') ?? link?.getAttribute('href')
