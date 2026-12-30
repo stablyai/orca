@@ -36,6 +36,16 @@ function retainedCompletedCutOffsets(offsets: readonly number[], droppedLines: n
   return offsets.filter((offset) => offset >= droppedLines)
 }
 
+function cutRowIndexes(rows: readonly { cut: boolean }[], removedPrefix: number): number[] {
+  const indexes: number[] = []
+  for (let index = removedPrefix; index < rows.length; index += 1) {
+    if (rows[index]!.cut) {
+      indexes.push(index - removedPrefix)
+    }
+  }
+  return indexes
+}
+
 export function appendNormalizedToMultilineTailBufferUnwindowed(
   previousLines: string[],
   boundedPreviousPartialLine: string,
@@ -50,6 +60,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   truncated: boolean
   partialLineCut: boolean
   newlyCompletedCutLineOffsets: number[]
+  lineCutIndexes: number[]
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
@@ -237,6 +248,7 @@ function finalizeRetainedTerminalRows(input: {
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
+  lineCutIndexes: number[]
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
@@ -294,9 +306,8 @@ function finalizeRetainedTerminalRows(input: {
 
   const lastRow = retainedRows.at(-1)
   let partialLine = lastRow && !lastRow.completed ? lastRow.text : ''
-  let lines = (lastRow && !lastRow.completed ? retainedRows.slice(0, -1) : retainedRows).map(
-    (row) => row.text
-  )
+  const completedRows = lastRow && !lastRow.completed ? retainedRows.slice(0, -1) : retainedRows
+  let lines = completedRows.map((row) => row.text)
 
   let partialLineCut = lastRow !== undefined && !lastRow.completed && lastRow.cut
   if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
@@ -309,6 +320,7 @@ function finalizeRetainedTerminalRows(input: {
     truncated = true
     droppedLeadingRows = true
   }
+  const lineCutIndexes = cutRowIndexes(completedRows, completedRows.length - lines.length)
   const outputRowCount = lines.length + 1
   const defaultCursorRow = outputRowCount - 1
   const redrawCursor =
@@ -321,6 +333,7 @@ function finalizeRetainedTerminalRows(input: {
 
   return {
     lines,
+    lineCutIndexes,
     // Only partial lines accumulate backing slices across frames; written runs already own storage, and owning rows adds 20–36% TUI cost.
     partialLine: ownRetainedString(partialLine),
     redrawCursor,

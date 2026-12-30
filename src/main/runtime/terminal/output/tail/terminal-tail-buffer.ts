@@ -22,11 +22,6 @@ import {
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
 
-type TailBufferContext = {
-  owner?: TerminalLineRingOwner
-  previousCompletedCutRows?: readonly number[]
-}
-
 function partialLineCutLength(
   previousPartialWasCut: boolean,
   newCompleteLines: number,
@@ -63,11 +58,22 @@ function partialLineCutSurvived(
   return previousPartialWasCut && newCompleteLines === 0 && partialResult.cutContentSurvived
 }
 
+function cutIndexesInCompletedLines(offsets: readonly number[], omittedLines: number): number[] {
+  const indexes: number[] = []
+  for (const offset of offsets) {
+    const index = offset - omittedLines
+    if (index >= 0) {
+      indexes.push(index)
+    }
+  }
+  return indexes
+}
+
 function suffixCompletedCutRows(
-  previousCompletedCutRows: readonly number[] | undefined,
+  previousCompletedCutRows: readonly number[],
   prefixLength: number
 ): number[] {
-  if (!previousCompletedCutRows || previousCompletedCutRows.length === 0) {
+  if (previousCompletedCutRows.length === 0) {
     return []
   }
   return previousCompletedCutRows
@@ -90,7 +96,7 @@ export function appendNormalizedToTailBuffer(
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
   normalizedHasVerticalControl?: boolean,
   previousPartialLineCut = false,
-  context?: TailBufferContext
+  owner?: TerminalLineRingOwner
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -101,7 +107,6 @@ export function appendNormalizedToTailBuffer(
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
-  const owner = context?.owner
   const targetLines =
     owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (normalizedChunk.length === 0) {
@@ -144,7 +149,7 @@ export function appendNormalizedToTailBuffer(
         keepsPartial ? previousRedrawCursor : null,
         normalizedHasVerticalControl,
         keepsPartial ? previousPartialWasCut : false,
-        context
+        owner
       )
     }
   }
@@ -157,7 +162,7 @@ export function appendNormalizedToTailBuffer(
       normalizedChunk,
       previousPartialWasCut,
       previousRedrawCursor,
-      context
+      owner
     )
   }
 
@@ -198,6 +203,10 @@ export function appendNormalizedToTailBuffer(
   const partialLineCut =
     nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
     partialLineCutSurvived(previousPartialWasCut, newCompleteLines, partialResult)
+  const newlyCompletedCutLineIndexes = cutIndexesInCompletedLines(
+    newlyCompletedCutLineOffsets,
+    omittedNewCompleteLines
+  )
 
   // The plain path only ever appends, so the whole previous tail carries unless it was discarded.
   const carriesPreviousLines = newCompleteLines === 0 || omittedNewCompleteLines === 0
@@ -219,7 +228,9 @@ export function appendNormalizedToTailBuffer(
         newlyCompletedLines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        charCapPartialChars
+        charCapPartialChars,
+        true,
+        newlyCompletedCutLineIndexes
       )
     } else if (charCapPartialChars !== null && nextLines.length > 0) {
       builtTruncated = nextLines.append(
@@ -237,7 +248,9 @@ export function appendNormalizedToTailBuffer(
       newlyCompletedLines,
       MAX_TAIL_LINES,
       MAX_TAIL_CHARS,
-      charCapPartialChars
+      charCapPartialChars,
+      true,
+      newlyCompletedCutLineIndexes
     )
   }
 
@@ -276,7 +289,7 @@ function appendNormalizedToMultilineTailBuffer(
   normalizedChunk: string,
   previousPartialLineCut: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null,
-  context?: TailBufferContext
+  owner?: TerminalLineRingOwner
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -287,8 +300,6 @@ function appendNormalizedToMultilineTailBuffer(
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
-  const owner = context?.owner
-  const previousCompletedCutRows = context?.previousCompletedCutRows
   const windowRows =
     maxUpwardCursorReach(
       normalizedChunk,
@@ -302,7 +313,7 @@ function appendNormalizedToMultilineTailBuffer(
       normalizedChunk,
       previousPartialLineCut,
       previousRedrawCursor,
-      previousCompletedCutRows
+      previousLines.cutIndexes()
     )
     let nextLines = previousLines
     if (unwindowed.lines.length > 0 || nextLines.length > 0) {
@@ -311,7 +322,14 @@ function appendNormalizedToMultilineTailBuffer(
       }
       // Why nothing carries: an unwindowed redraw may rewrite any retained row. Both caps were
       // already applied inside the unwindowed builder.
-      nextLines.replaceAll(unwindowed.lines, MAX_TAIL_LINES, MAX_TAIL_CHARS, null)
+      nextLines.replaceAll(
+        unwindowed.lines,
+        MAX_TAIL_LINES,
+        MAX_TAIL_CHARS,
+        null,
+        true,
+        unwindowed.lineCutIndexes
+      )
     }
     return {
       lines: nextLines,
@@ -332,20 +350,28 @@ function appendNormalizedToMultilineTailBuffer(
     normalizedChunk,
     previousPartialLineCut,
     previousRedrawCursor,
-    suffixCompletedCutRows(previousCompletedCutRows, prefixLength)
+    suffixCompletedCutRows(previousLines.cutIndexes(), prefixLength)
   )
   const nextLines = previousLines.isReadonlyEmpty
     ? createTerminalLineRing({ trackSentinels: true, owner })
     : previousLines
   // Why replaceAll: once the window trimmed its leading rows, an unwindowed pass drops every prefix row too.
   const builtTruncated = windowed.droppedLeadingRows
-    ? nextLines.replaceAll(windowed.lines, MAX_TAIL_LINES, MAX_TAIL_CHARS, null)
+    ? nextLines.replaceAll(
+        windowed.lines,
+        MAX_TAIL_LINES,
+        MAX_TAIL_CHARS,
+        null,
+        true,
+        windowed.lineCutIndexes
+      )
     : nextLines.replaceSuffix(
         prefixLength,
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        trimTerminalLineRight(windowed.partialLine).length
+        trimTerminalLineRight(windowed.partialLine).length,
+        windowed.lineCutIndexes
       )
   return {
     lines: nextLines,

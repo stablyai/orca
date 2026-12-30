@@ -230,6 +230,36 @@ it('marks every redraw completion that still contains cut content', async () => 
   )
 })
 
+it('keeps visible-row cut state separate from transcript markers on multi-row redraws', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  const send = (data: string, at: number) => runtime.parts.ingestion.onPtyData('pty-1', data, at)
+
+  send('ok\n', 2)
+  send('x'.repeat(5_000), 3)
+  send('\n', 4)
+  send('\x1b[A\rZ\n', 5)
+  send('\x1b[2A\rQ\n', 6)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 3 })).toMatchObject({
+    tail: ['Qk'],
+    truncated: false
+  })
+
+  const second = await terminalThatPrinted('')
+  const sendSecond = (data: string, at: number) =>
+    second.runtime.parts.ingestion.onPtyData('pty-1', data, at)
+  sendSecond('x'.repeat(5_000), 2)
+  sendSecond('\n', 3)
+  sendSecond('ok\n', 4)
+  sendSecond('\x1b[A\rOK\n', 5)
+  sendSecond('\x1b[2A\rQ\n', 6)
+  expect(
+    await second.runtime.parts.queries.readTerminal(second.handle, { cursor: 3 })
+  ).toMatchObject({
+    tail: [`Q${'x'.repeat(3_999)}`],
+    truncated: true
+  })
+})
+
 it('shifts cut line markers when a continued pane or handle raises its line count', () => {
   const pty = {
     tailLinesTotal: 0,

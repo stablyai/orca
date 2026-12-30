@@ -166,22 +166,6 @@ export class TerminalChunkTails {
   }
 }
 
-function previousCompletedCutRows(
-  record: Pick<
-    RuntimePtyWorktreeRecord | RuntimeLeafRecord,
-    'tailBuffer' | 'tailCutLineNumbers' | 'tailLinesTotal'
-  >
-): number[] {
-  const oldestLine = record.tailLinesTotal - record.tailBuffer.length
-  const rows: number[] = []
-  for (const lineNumber of record.tailCutLineNumbers) {
-    if (lineNumber >= oldestLine && lineNumber < record.tailLinesTotal) {
-      rows.push(lineNumber - oldestLine)
-    }
-  }
-  return rows
-}
-
 function addCompletedCutLineMarkers(
   cutLineNumbers: readonly number[],
   firstLineNumber: number,
@@ -203,7 +187,6 @@ function appendToTail(
 ): void {
   const previousLinesTotal = record.tailLinesTotal
   const previousLineCut = record.tailCutLineNumbers.at(-1) === previousLinesTotal
-  const previousCompletedCuts = previousCompletedCutRows(record)
   const tail = appendNormalizedToTailBuffer(
     record.tailBuffer,
     record.tailPartialLine,
@@ -211,7 +194,7 @@ function appendToTail(
     record.tailRedrawCursor,
     normalized.hasVerticalControl,
     previousLineCut,
-    { owner: record, previousCompletedCutRows: previousCompletedCuts }
+    record
   )
   const transcript = appendCompletedTerminalTranscript(
     record.tailTranscriptBuffer,
