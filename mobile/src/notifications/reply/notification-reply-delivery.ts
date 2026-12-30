@@ -15,7 +15,6 @@ import {
   notificationReplyTerminalClient
 } from './notification-reply-terminal-input'
 import { groupRead, groupSend } from '../../bots/bot-group-operations'
-import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
@@ -92,7 +91,7 @@ export async function sendNotificationReply(
     }
     let fence = 1
     if (target.type === 'chat') {
-      const history = await callAgentSession<AgentSessionHistoryResult>(
+      const history = await callAgentSession(
         client,
         'agentSession.history',
         { sessionId: target.sessionId, direction: 'tail', limit: 1 },
