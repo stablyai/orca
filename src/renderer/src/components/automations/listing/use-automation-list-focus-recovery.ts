@@ -12,10 +12,10 @@ export type AutomationListFocusRecoveryOptions = {
   fallbackRef: React.RefObject<HTMLElement | null>
 }
 
-function focusRow(container: HTMLElement, rowKey: string): boolean {
+function focusRow(container: HTMLElement, rowKey: string, preventScroll: boolean): boolean {
   const selector = `[${AUTOMATION_ROW_ID_ATTRIBUTE}="${CSS.escape(rowKey)}"]`
   const row = container.querySelector<HTMLElement>(selector)
-  row?.focus()
+  row?.focus({ preventScroll })
   return row !== null
 }
 
@@ -95,9 +95,11 @@ export function useAutomationListFocusRecovery({
     if (!target) {
       return
     }
+    // The user may have scrolled away since focusing a row that moved groups; don't jump the list to it.
+    const movedGroup = target.kind === 'row' && target.rowKey === focusedRowKeyRef.current
     focusedRowKeyRef.current = null
     focusedElementRef.current = null
-    if (target.kind === 'row' && focusRow(container, target.rowKey)) {
+    if (target.kind === 'row' && focusRow(container, target.rowKey, movedGroup)) {
       return
     }
     focusAutomationListFallback(fallbackRef.current)
