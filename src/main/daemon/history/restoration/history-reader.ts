@@ -5,7 +5,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   isTerminalHistoryContentError,
   readTerminalHistoryBufferAsync
@@ -38,7 +38,7 @@ import {
   type IncrementalLogRestore
 } from './terminal-history-cold-restore-info'
 import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-reader'
-import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
+import { openDirectorySync, type DirectoryHandle } from '#shared/open-directory'
 import {
   probeRestorableTerminalHistoryAsync,
   type RestorableHistoryProbe

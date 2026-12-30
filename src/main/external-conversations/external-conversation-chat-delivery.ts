@@ -2,19 +2,19 @@
 import type {
   ConnectorAsker,
   ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { BotAgent } from '#shared/bot-types'
-import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
   ExternalConversationLink,
   SlackPlace
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import {
   isValidSlackPlace,
   opaqueSlackPlaceFromRef,
   parseSlackPlace
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   chatPaneKey,
   watchChatNews,
