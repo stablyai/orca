@@ -62,6 +62,7 @@ function HomeBotListRowComponent(props: {
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
+  const pending = row.pending === true && line === ''
   return (
     <View style={styles.cell}>
       {props.nested ? (
@@ -72,7 +73,7 @@ function HomeBotListRowComponent(props: {
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
-          line,
+          pending ? t('common.loading', 'Loading…') : line,
           more,
           age,
           state === 'new' ? t('bots.chats.unread', 'Unread') : null,
@@ -109,6 +110,7 @@ function HomeBotListRowComponent(props: {
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
+            {pending ? <View style={styles.pendingLine} /> : null}
             {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
             {age ? <Text style={styles.age}>{age}</Text> : null}
@@ -147,6 +149,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.xxs
   },
   sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  // The skeleton's line, over the empty text that keeps the row's height at any text size.
+  pendingLine: {
+    position: 'absolute',
+    top: '50%',
+    left: 0,
+    width: '40%',
+    height: 10,
+    marginTop: -5,
+    borderRadius: 6,
+    backgroundColor: colors.translucentFill
+  },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   fill: { flex: 1 },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
