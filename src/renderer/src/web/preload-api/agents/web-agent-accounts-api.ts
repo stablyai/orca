@@ -149,6 +149,8 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
     cancelPendingLogin: () => Promise.resolve(false),
     reauthenticate: rejectHostOnlySignIn,
     waitForSignInLink: () => Promise.resolve(null),
+    waitForPastedCodeSignInLink: () => Promise.resolve(null),
+    submitPendingLoginCode: rejectHostOnlySignIn,
     remove: ({ accountId }) =>
       callRuntimeResult('accounts.removeClaude', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>

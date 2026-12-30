@@ -17,6 +17,10 @@ export const claudeAccountsApi = {
     ipcRenderer.invoke('claudeAccounts:reauthenticate', args),
   waitForSignInLink: (): Promise<string | null> =>
     ipcRenderer.invoke('claudeAccounts:waitForSignInLink'),
+  waitForPastedCodeSignInLink: (): Promise<string | null> =>
+    ipcRenderer.invoke('claudeAccounts:waitForPastedCodeSignInLink'),
+  submitPendingLoginCode: (args: { code: string }): Promise<void> =>
+    ipcRenderer.invoke('claudeAccounts:submitPendingLoginCode', args),
   remove: (args: { accountId: string }) => ipcRenderer.invoke('claudeAccounts:remove', args),
   rename: (args: { accountId: string; displayName: string | null }) =>
     ipcRenderer.invoke('claudeAccounts:rename', args),

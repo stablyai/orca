@@ -1,10 +1,12 @@
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
+import { parseClaudePastedCodeSignInLink } from './claude-pasted-code-login'
 import { prepareClaudeSignInBrowser, type ClaudeSignInBrowser } from './claude-sign-in-browser'
 
 // Allow time to copy the link into a private window and sign in.
 const LOGIN_TIMEOUT_MS = 600_000
+const MAX_SCAN_CHARS = 8_000
 
 type ClaudeLoginSessionDependencies = {
   runCommand: (
@@ -17,15 +19,25 @@ type ClaudeLoginSessionDependencies = {
   openWslSignInLink?: ((signInLink: string) => void) | null
 }
 
+export type ClaudeLoginPastedCodeHooks = {
+  onLink: (signInLink: string) => void
+  setSubmit: (submit: ((code: string) => void) | null) => void
+}
+
 /** With `onLink`, suppress browser opening and fail if no link arrives. */
 export async function runClaudeLoginSession(
   folder: ClaudeCommandConfig,
   dependencies: ClaudeLoginSessionDependencies,
-  onLink?: (signInLink: string) => void
+  onLink?: (signInLink: string) => void,
+  pastedCode?: ClaudeLoginPastedCodeHooks
 ): Promise<void> {
   const controller = new AbortController()
   const watch = new AbortController()
   let linkMissing = false
+  let scanned = ''
+  let codeLinkPublished = false
+  let sendToClaude: ((text: string) => void) | null = null
+  let codeSent = false
   dependencies.setCancel(() => {
     if (controller.signal.aborted) {
       return false
@@ -59,12 +71,28 @@ export async function runClaudeLoginSession(
         return
       }
       if (onLink) {
-        linkMissing = true
-        controller.abort()
+        if (!codeLinkPublished) {
+          linkMissing = true
+          controller.abort()
+        }
       } else {
         // Keep login cancellable; Copy link remains available as a fallback.
         console.warn('[claude-accounts] Claude handed over no WSL sign-in link to open.')
       }
+    })
+    pastedCode?.setSubmit((code) => {
+      const trimmed = code.trim()
+      if (!trimmed) {
+        throw new Error('Enter an authorization code.')
+      }
+      if (!sendToClaude || !codeLinkPublished || controller.signal.aborted) {
+        throw new Error('This sign-in is not waiting for a code.')
+      }
+      if (codeSent) {
+        throw new Error('That code was already sent. Wait for the sign-in to finish.')
+      }
+      codeSent = true
+      sendToClaude(`${trimmed}\n`)
     })
     try {
       // Sign-in is a user act: its wsl.exe starts the distro, which background holds must hear.
@@ -72,13 +100,40 @@ export async function runClaudeLoginSession(
         dependencies.runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
           signal: controller.signal,
           keepStdinOpen: true,
-          browser: browser?.path
+          browser: browser?.path,
+          onStdin: pastedCode
+            ? (send) => {
+                sendToClaude = send
+              }
+            : undefined,
+          onStdout: pastedCode
+            ? (text) => {
+                if (codeLinkPublished) {
+                  return
+                }
+                scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
+                const url = parseClaudePastedCodeSignInLink(scanned)
+                if (!url) {
+                  return
+                }
+                codeLinkPublished = true
+                pastedCode.onLink(url)
+              }
+            : undefined
         })
       )
     } catch (error) {
-      throw linkMissing ? new HostCopyError('claudeSignInFailed') : error
+      if (linkMissing) {
+        throw new HostCopyError('claudeSignInFailed')
+      }
+      const exited = error instanceof Error && /^Claude command (failed|exited)/.test(error.message)
+      if (codeSent && exited && !controller.signal.aborted) {
+        throw new HostCopyError('claudePastedCodeRejected', undefined, { cause: error })
+      }
+      throw error
     } finally {
       watch.abort()
+      pastedCode?.setSubmit(null)
       await browser?.dispose().catch((error: unknown) => {
         console.warn('[claude-accounts] Could not remove the Claude sign-in browser:', error)
       })

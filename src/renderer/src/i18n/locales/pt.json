@@ -29867,7 +29867,8 @@
       "usageOnly": "Somente uso",
       "openBrowser": "Abrir navegador",
       "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
-      "googleCode": "Digite o código do Google"
+      "googleCode": "Digite o código do Google",
+      "claudeCode": "Digite o código do Claude"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

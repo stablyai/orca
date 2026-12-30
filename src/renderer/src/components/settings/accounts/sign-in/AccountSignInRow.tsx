@@ -18,17 +18,24 @@ function Step({ children }: { children: ReactNode }) {
 export function AccountSignInRow({
   title,
   url,
+  copyUrl,
   onCancel,
   onLinkUsed,
+  onLinkCopied,
   codeForm,
+  codeStepTitle,
   verifying = false,
   cancelDisabled = false
 }: {
   title: string
   url: string | null
+  /** Link placed on the clipboard by Copy; defaults to `url`. */
+  copyUrl?: string | null
   onCancel: () => void
   onLinkUsed?: () => void
+  onLinkCopied?: () => void
   codeForm?: ReactNode
+  codeStepTitle?: string
   verifying?: boolean
   cancelDisabled?: boolean
 }) {
@@ -41,6 +48,7 @@ export function AccountSignInRow({
     onLinkUsed?.()
     openAppHttpLink(url, { destination: 'system' })
   }
+  const clipboardText = copyUrl !== undefined ? (copyUrl ?? '') : (url ?? '')
   return (
     <div
       ref={row}
@@ -74,9 +82,10 @@ export function AccountSignInRow({
           <CopyTextButton
             variant="outline"
             size="icon-sm"
-            text={url ?? ''}
+            text={clipboardText}
             label={t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')}
             onCopied={() => {
+              onLinkCopied?.()
               // A slow clipboard write can finish after the user has moved to another control.
               if (row.current?.matches(':focus-within')) {
                 onLinkUsed?.()
@@ -99,7 +108,7 @@ export function AccountSignInRow({
           <>
             <div className="flex items-center gap-2 text-sm font-medium">
               <Step>2</Step>
-              {t('accounts.directory.googleCode', 'Enter the code from Google')}
+              {codeStepTitle ?? t('accounts.directory.googleCode', 'Enter the code from Google')}
             </div>
             {codeForm}
           </>
