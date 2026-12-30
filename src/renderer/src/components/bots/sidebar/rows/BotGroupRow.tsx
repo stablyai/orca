@@ -17,8 +17,12 @@ import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../../avatars/BotAvatar'
-import { useFolderAttention, type BotAskPanes } from '../../folders/bot-folder-attention'
-import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
+import {
+  useFolderAttention,
+  type BotAskPanes,
+  type FolderReview
+} from '../../folders/bot-folder-attention'
+import { BotNeedsYouBadge, BotNeedsYouButton } from '../../needs-you/BotNeedsYouBadge'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../../../shared/bots/groups/bot-group-status'
@@ -58,7 +62,8 @@ export function BotGroupRow({
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
-  selection
+  selection,
+  onReviewNeedsYou
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -72,6 +77,7 @@ export function BotGroupRow({
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
+  onReviewNeedsYou?: (review: FolderReview) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -99,7 +105,7 @@ export function BotGroupRow({
     () => [{ id: botSidebarEntryKey(group), kind: 'group' as const, group, home }],
     [group, home]
   )
-  const { count: asks } = useFolderAttention(entry, NO_ASKS)
+  const { count: asks, waiting } = useFolderAttention(entry, NO_ASKS)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -148,7 +154,19 @@ export function BotGroupRow({
         }
       }}
       age={offline || windowMarkerKey || asks ? null : botRowLineAge(line, now, intlLocale)}
-      needsYou={asks ? <BotNeedsYouBadge count={asks} /> : null}
+      needsYou={
+        asks ? (
+          onReviewNeedsYou ? (
+            <BotNeedsYouButton
+              name={group.name}
+              count={asks}
+              onPress={() => onReviewNeedsYou(waiting())}
+            />
+          ) : (
+            <BotNeedsYouBadge count={asks} />
+          )
+        ) : null
+      }
       line={
         windowMarkerKey ? null : (
           <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />

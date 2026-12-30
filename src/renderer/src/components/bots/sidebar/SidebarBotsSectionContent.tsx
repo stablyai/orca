@@ -7,7 +7,9 @@ import { BotFolderProvider } from '../folders/BotFolderProvider'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from '../sharing/use-review-folder'
-import React, { useRef, useState } from 'react'
+import type { FolderReview } from '../folders/bot-folder-attention'
+import type { Bot } from '../../../../../shared/bot-types'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -123,6 +125,22 @@ export function SidebarBotsSectionContent({
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
+  const latestPermissions = useRef(list.permissions)
+  useLayoutEffect(() => {
+    latestPermissions.current = list.permissions
+  }, [list.permissions])
+  const reviewBot = useCallback(
+    (bot: Bot) => {
+      void review({ bots: [bot], permissions: latestPermissions.current, rooms: [] }, 'bot')
+    },
+    [review]
+  )
+  const reviewGroup = useCallback(
+    (target: FolderReview) => {
+      void review(target, 'bot')
+    },
+    [review]
+  )
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
     activeWorkspaceId: botWorkspaceId,
@@ -343,6 +361,7 @@ export function SidebarBotsSectionContent({
                                 dragHandle={canReorder}
                                 {...rename}
                                 selection={selectionForEntry(entry)}
+                                onReviewNeedsYou={reviewGroup}
                               />
                             </BotSidebarDragFrame>
                           )
@@ -360,7 +379,8 @@ export function SidebarBotsSectionContent({
                           ignoreSleepingWorkers: tabScoped,
                           onShortcutWorkersChange,
                           ...rename,
-                          selection: selectionForEntry(entry)
+                          selection: selectionForEntry(entry),
+                          onReviewNeedsYou: reviewBot
                         }
                         if (EagerEntry) {
                           return wrap(<EagerEntry {...props} />)

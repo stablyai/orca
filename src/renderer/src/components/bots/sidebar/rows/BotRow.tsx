@@ -27,7 +27,7 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
-import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
+import { BotNeedsYouBadge, BotNeedsYouButton } from '../../needs-you/BotNeedsYouBadge'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -71,6 +71,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Pressing the Needs you badge opens the bot's next pending decision. */
+  onReviewNeedsYou?: (bot: Bot) => void
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -87,7 +89,8 @@ export function BotRow({
   beginRename = false,
   onBeginRenameConsumed,
   selection,
-  asks
+  asks,
+  onReviewNeedsYou
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -174,7 +177,19 @@ export function BotRow({
           }
         }}
         age={needsYou ? null : age}
-        needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
+        needsYou={
+          needsYou ? (
+            onReviewNeedsYou ? (
+              <BotNeedsYouButton
+                name={bot.name}
+                count={needsYou}
+                onPress={() => onReviewNeedsYou(bot)}
+              />
+            ) : (
+              <BotNeedsYouBadge count={needsYou} />
+            )
+          ) : null
+        }
         line={
           isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView
