@@ -54,7 +54,12 @@ const NOW = 1_797_000_000_000
 
 const dirsToClean: string[] = []
 
+function controlAccountTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   while (dirsToClean.length > 0) {
@@ -332,25 +337,9 @@ describe('R1490 real-start Codex resume routing', () => {
       }
     )
 
-    it('uses a healthy account read delivered after the main thread was busy', async () => {
-      const { env, window, starts } = await setup()
-      const read = names.lstatIfPresent
-      vi.spyOn(names, 'lstatIfPresent').mockImplementation(async (path) => {
-        if (path !== join(env.homeB, 'sessions', DAY_REL)) {
-          return read(path)
-        }
-        await nextTurn()
-        const pending = read(path)
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200)
-        return pending
-      })
-      await window()
-      expect(starts).toEqual([env.homeB])
-    })
-
-    it.each(['EACCES', 'timeout'])(
-      'retains the record after a private file %s',
-      async (failure) => {
+    it.each(['ready before setImmediate', 'EACCES', 'timeout'])(
+      'preserves the saved account across a private read (%s)',
+      async (result) => {
         const { env, window, starts, ptyId } = await setup()
         const entered = Promise.withResolvers<void>()
         const held = Promise.withResolvers<void>()
@@ -362,25 +351,28 @@ describe('R1490 real-start Codex resume routing', () => {
             await held.promise
             return file
           })
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-        try {
-          const refused = expect(window()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-          await entered.promise
-          if (failure === 'timeout') {
-            await vi.advanceTimersByTimeAsync(500)
+        controlAccountTimers()
+        const opening = window()
+        await entered.promise
+        if (result === 'ready before setImmediate') {
+          vi.advanceTimersByTime(500)
+          held.resolve()
+          await opening
+        } else {
+          const refused = expect(opening).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+          if (result === 'timeout') {
+            vi.advanceTimersByTime(500)
             await refused
             await expect(window()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+            held.resolve()
+            await nextTurn()
           } else {
-            held.reject(Object.assign(new Error(failure), { code: failure }))
+            held.reject(Object.assign(new Error(result), { code: result }))
           }
           await refused
           expect(peekTerminalPaneAccount(ptyId)?.accountId).toBe('acc-b')
-        } finally {
-          held.resolve()
-          vi.useRealTimers()
-          await nextTurn()
+          await window()
         }
-        await window()
         expect(starts).toEqual([env.homeB])
       }
     )
@@ -442,6 +434,7 @@ describe('R1490 real-start Codex resume routing', () => {
         await held.promise
         return read(path)
       })
+      controlAccountTimers()
       const repairs = ['acc-a', 'acc-a', 'acc-b', 'acc-c'].map(async (id) => {
         const result = await start(id).catch((error: Error) => error)
         return result instanceof Error
@@ -454,6 +447,10 @@ describe('R1490 real-start Codex resume routing', () => {
         const codexManagedAccounts = env.getSettings().codexManagedAccounts.slice(0, 2)
         env.setSettings({ codexManagedAccounts })
         held.resolve()
+      } else {
+        vi.advanceTimersByTime(500)
+        await nextTurn()
+        vi.advanceTimersByTime(500)
       }
       const results = await Promise.all(repairs)
       expect(ordinary).toMatchObject({ codexHomePath: env.systemHome })
