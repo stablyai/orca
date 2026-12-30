@@ -25,7 +25,6 @@ backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
 backend-window-host-contract.ts SerializableOwnershipReleaseResponse
 bind-first-pane.test-fixture.ts movePaneFirst
 bot-activity-schema.ts botActivityView
-bot-chat-dispatches.ts botDispatches
 bot-group-store-db.ts UnreadBotGroupRoomMailRow
 bot-item-sent-answers.ts botItemPendingAnswersOnly
 bot-items-page-host.ts useBotItemsPageOpen

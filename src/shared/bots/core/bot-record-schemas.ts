@@ -6,6 +6,7 @@ import {
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
+import { BotExternalBindingSchema } from '../bot-trusted-app'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
@@ -345,6 +346,8 @@ export const BotSchema = lazyZodSchema(() =>
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
+    /** Optional trusted local app binding for idempotent per-project bot lookup. Older hosts drop it cleanly. */
+    externalBinding: BotExternalBindingSchema.optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number()
   })

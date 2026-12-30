@@ -19,6 +19,8 @@ export type AgentSessionLaunchedInstructions = {
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
   a?.soul === b?.soul &&
   a?.memory === b?.memory &&
+  a?.system === b?.system &&
+  a?.workerTemplates === b?.workerTemplates &&
   a?.recentChats === b?.recentChats &&
   a?.idleItems === b?.idleItems &&
   a?.personTurns === b?.personTurns &&

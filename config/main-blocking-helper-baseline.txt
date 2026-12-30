@@ -78,6 +78,7 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
+1 src/main/bots/bot-trusted-app-store.ts # per trusted-app enroll, rotate, revoke, or audit touch: writeSecureFileAsync keeps only its Windows ACL / renameSync step, as bot-share-roles does
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts

@@ -24,6 +24,7 @@ import { GOOGLE_SETUP_SAVED_KEY_METHODS } from './bots/google-setup/saved-key'
 import { BOT_REQUEST_OUTCOME_METHOD } from './bots/requests/request-outcome'
 import { WORKTREE_RELEASE_BOT_HOME_METHOD } from './bots/roster/home-release'
 import { BOT_CREATE_OFFER_METHOD } from './bots/requests/create-offer'
+import { BOT_TRUSTED_APP_METHODS } from './bots-trusted-apps'
 import { BOT_REMOTE_OFFER_METHODS } from './bots/requests/remote-offers'
 import { BOT_OFFER_ANSWER_METHOD } from './bots/requests/offer-answer'
 import { BOT_TEMPLATE_METHODS } from './bots/roster/bots-templates'
@@ -72,6 +73,7 @@ export const BOT_RPC_METHODS = [
   BOT_REQUEST_OUTCOME_METHOD,
   WORKTREE_RELEASE_BOT_HOME_METHOD,
   BOT_CREATE_OFFER_METHOD,
+  ...BOT_TRUSTED_APP_METHODS,
   ...BOT_REMOTE_OFFER_METHODS,
   BOT_OFFER_ANSWER_METHOD,
   ...BOT_TEMPLATE_METHODS,

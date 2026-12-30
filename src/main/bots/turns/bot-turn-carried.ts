@@ -8,6 +8,8 @@ import { botListKey, unrunBotLists } from './bot-turn-lists'
 export type BotTurnCarried = {
   id: string
   soul?: boolean
+  system?: boolean
+  workerTemplates?: boolean
   memory?: boolean
   /** The memory/ files it told of, by name. */
   topics?: readonly string[]
@@ -25,7 +27,9 @@ const UNKNOWN_KEY = '?'
 const KEPT_SENDS = 32
 
 export function carriedBotTurn(
-  home: { carried: Pick<BotTurnCarried, 'soul' | 'memory' | 'topics'> },
+  home: {
+    carried: Pick<BotTurnCarried, 'soul' | 'system' | 'workerTemplates' | 'memory' | 'topics'>
+  },
   skills: object | null,
   firstRunRules: string | null,
   note: BotTurnNote | null
@@ -60,14 +64,18 @@ export function unrunBotTurn(
     return null
   }
   // Whole replacements: a later one stands on its own. A memory change builds on those before it.
-  const newest = (part: 'soul' | 'skills' | 'orcaRules'): boolean =>
+  const newest = (part: 'soul' | 'system' | 'workerTemplates' | 'skills' | 'orcaRules'): boolean =>
     entry.carried.findLast((turn) => turn[part])?.id === id
   const soul = newest('soul')
+  const system = newest('system')
+  const workerTemplates = newest('workerTemplates')
   const orcaRules = newest('orcaRules')
   const carried = entry.carried.filter((turn) => turn.id !== id)
   const keys: AgentSessionBotContextKeys = {
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
+    ...(system ? { system: UNKNOWN_KEY } : {}),
+    ...(workerTemplates ? { workerTemplates: UNKNOWN_KEY } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
     ...(sent?.idleItems ? { idleItems: '[]' } : {})
   }
@@ -76,6 +84,9 @@ export function unrunBotTurn(
       carried,
       ...(lists ? { lists } : {}),
       ...(soul ? { soul: null } : {}),
+      // UNKNOWN_KEY (non-null) ensures retry resends both non-empty edits and empty removals.
+      ...(system ? { system: UNKNOWN_KEY } : {}),
+      ...(workerTemplates ? { workerTemplates: UNKNOWN_KEY } : {}),
       ...(sent?.memory ? { memory: null, memoryText: null } : {}),
       lastHad: {
         soul: entry.soul ?? entry.lastHad.soul,

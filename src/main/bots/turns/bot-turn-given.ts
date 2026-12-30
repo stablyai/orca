@@ -2,7 +2,9 @@
 import { join } from 'node:path'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import { BOT_HOME_PRESET_RECEIPT_FILE, BOT_HOME_SYSTEM_FILE } from '#shared/bots/bot-trusted-app'
 import { botContextNoteBody, type BotContextChange } from '#shared/bots/turns/bot-context-note'
+import { botSystemUpdateText, botWorkerTemplatesUpdateText } from '../bot-preset-receipt'
 import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from '../soul-memory/bot-turn-memory-update'
 import {
@@ -31,6 +33,8 @@ export type BotTurnGiven = BotTurnSkills & {
   folder: string
   soul: string | null
   memory: string | null
+  system: string | null
+  workerTemplates: string | null
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
@@ -38,7 +42,12 @@ export type BotTurnGiven = BotTurnSkills & {
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
   /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
-  launchedHomeKeys: { soul: string; memory: string }
+  launchedHomeKeys: {
+    soul: string
+    memory: string
+    system?: string
+    workerTemplates?: string
+  }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -87,6 +96,23 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
   return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
+function buildLaunchedHomeKeys(files: BotHomeFiles): BotTurnGiven['launchedHomeKeys'] {
+  return {
+    soul: fingerprint(files.soul),
+    memory: fingerprint(files.memory),
+    ...(files.system ? { system: fingerprint(files.system) } : {}),
+    ...(files.workerTemplates ? { workerTemplates: fingerprint(files.workerTemplates) } : {})
+  }
+}
+
+function launchedOptionalFileKey(
+  delivered: boolean,
+  text: string | null | undefined,
+  resumed: string | null
+): string | null {
+  return delivered ? fingerprint(text ?? null) : resumed
+}
+
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
  *  it when `resumed` (so a topic edited while it was stopped is told). */
 export function launchedBotTurnGiven(launch: {
@@ -109,7 +135,7 @@ export function launchedBotTurnGiven(launch: {
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
-  const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
+  const launchedHomeKeys = buildLaunchedHomeKeys(files)
   // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
   const rewound =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
@@ -118,11 +144,19 @@ export function launchedBotTurnGiven(launch: {
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
+  const system = launchedOptionalFileKey(delivered, files.system, resumedKey('system'))
+  const workerTemplates = launchedOptionalFileKey(
+    delivered,
+    files.workerTemplates,
+    resumedKey('workerTemplates')
+  )
   return {
     botId: launch.botId,
     folder: launch.folder,
     soul,
     memory,
+    system,
+    workerTemplates,
     memoryText: delivered
       ? botMemoryKnown(null, files.memory)
       : memory !== null && kept?.memory === memory
@@ -166,6 +200,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
   return {
     soul: null,
     memory: null,
+    system: null,
+    workerTemplates: null,
     memoryText: null,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
@@ -195,14 +231,19 @@ export async function readBotTurnHomeFiles(
   fs: Pick<BotHomeFilesystem, 'readText'> & Partial<Pick<BotHomeFilesystem, 'fileMissing'>>,
   folder: string
 ): Promise<BotTurnHomeFiles> {
-  const { soul, memory } = await readBotHomeFiles(fs, folder)
+  const { soul, memory, system, workerTemplates } = await readBotHomeFiles(fs, folder)
   const known = async (text: string | null, name: string) =>
     text !== null ||
     !fs.fileMissing ||
     ((await fs.fileMissing(join(folder, name))) && !(await fs.fileMissing(folder)))
       ? text
       : undefined
-  return { soul: await known(soul, 'SOUL.md'), memory: await known(memory, 'MEMORY.md') }
+  return {
+    soul: await known(soul, 'SOUL.md'),
+    memory: await known(memory, 'MEMORY.md'),
+    system: await known(system ?? null, BOT_HOME_SYSTEM_FILE),
+    workerTemplates: await known(workerTemplates ?? null, BOT_HOME_PRESET_RECEIPT_FILE)
+  }
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
@@ -211,6 +252,41 @@ export async function readBotTurnHomeFiles(
  *  record's version from before the files were read, so a write landing during the read stays
  *  another writer's. A file whose text is unknown sends nothing and stays as last given; memory/
  *  goes by MEMORY.md. */
+function computeOptionalHomeUpdates(
+  entry: Pick<BotTurnGiven, 'system' | 'workerTemplates'>,
+  files: Pick<BotTurnHomeFiles, 'system' | 'workerTemplates'>,
+  personTurn: boolean
+) {
+  const emptyKey = fingerprint(null)
+  const system = files.system === undefined ? entry.system : fingerprint(files.system)
+  const workerTemplates =
+    files.workerTemplates === undefined ? entry.workerTemplates : fingerprint(files.workerTemplates)
+  const systemNow =
+    system !== entry.system && (entry.system !== null || system !== emptyKey)
+      ? botSystemUpdateText(files.system, personTurn)
+      : null
+  const workerTemplatesNow =
+    workerTemplates !== entry.workerTemplates &&
+    (entry.workerTemplates !== null || workerTemplates !== emptyKey)
+      ? botWorkerTemplatesUpdateText(files.workerTemplates)
+      : null
+  const contextKeys: AgentSessionBotContextKeys = {
+    ...(systemNow !== null && system ? { system } : {}),
+    ...(workerTemplatesNow !== null && workerTemplates ? { workerTemplates } : {})
+  }
+  const given: Partial<Pick<BotTurnGiven, 'system' | 'workerTemplates'>> = {
+    ...(files.system === undefined ? {} : { system }),
+    ...(files.workerTemplates === undefined ? {} : { workerTemplates })
+  }
+  return {
+    updates: [systemNow, workerTemplatesNow],
+    carried: { system: systemNow !== null, workerTemplates: workerTemplatesNow !== null },
+    contextKeys,
+    hasContextKeys: systemNow !== null || workerTemplatesNow !== null,
+    given
+  }
+}
+
 export function botTurnHomeUpdate(
   entry: BotTurnGiven,
   files: BotTurnHomeFiles,
@@ -225,6 +301,7 @@ export function botTurnHomeUpdate(
     memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory ?? null) : null
   const topicsNow = entry.topics && topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
+  const optional = computeOptionalHomeUpdates(entry, files, personTurn)
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
   const hadMemory = entry.memory ?? entry.lastHad.memory
@@ -233,10 +310,11 @@ export function botTurnHomeUpdate(
     ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
   ]
   const contextKeys: AgentSessionBotContextKeys | undefined =
-    soul !== entry.soul || memory !== entry.memory
+    soul !== entry.soul || memory !== entry.memory || optional.hasContextKeys
       ? {
           ...(files.soul !== undefined && soul ? { soul } : {}),
-          ...(files.memory !== undefined && memory ? { memory } : {})
+          ...(files.memory !== undefined && memory ? { memory } : {}),
+          ...optional.contextKeys
         }
       : undefined
   return {
@@ -250,11 +328,12 @@ export function botTurnHomeUpdate(
       ...(entry.topics ? {} : { topics }),
       ...(files.memory === undefined ? { memoryRecord } : {})
     },
-    updates: [soulNow, memoryNow, topicsNow],
+    updates: [soulNow, ...optional.updates, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
     contextKeys,
     carried: {
       soul: soulNow !== null,
+      ...optional.carried,
       memory: memoryNow !== null,
       ...(topicsNow && entry.topics
         ? { topics: changedBotMemoryTopics(entry.topics, topicsRead) }
@@ -262,6 +341,7 @@ export function botTurnHomeUpdate(
     },
     given: () => ({
       ...(files.soul === undefined ? {} : { soul }),
+      ...optional.given,
       ...(files.memory === undefined
         ? {}
         : {

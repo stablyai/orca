@@ -28,6 +28,7 @@ import { GOOGLE_READ_COMMAND_SPECS } from './google-read'
 import { GOOGLE_FILES_COMMAND_SPECS } from './google-files'
 import { GOOGLE_WRITE_COMMAND_SPECS } from './google-write'
 import { BOT_COMMAND_SPECS } from './bot'
+import { BOT_TRUSTED_APP_COMMAND_SPECS } from './bot-trusted-app'
 import { BOT_POST_COMMAND_SPECS } from './bot-post'
 import { BOT_ITEM_COMMAND_SPECS } from './bot-items'
 import { BOT_GOOGLE_SETUP_COMMAND_SPECS } from './bot-google-setup'
@@ -90,6 +91,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...GOOGLE_FILES_COMMAND_SPECS,
   ...GOOGLE_WRITE_COMMAND_SPECS,
   ...BOT_COMMAND_SPECS,
+  ...BOT_TRUSTED_APP_COMMAND_SPECS,
   ...BOT_POST_COMMAND_SPECS,
   ...BOT_ITEM_COMMAND_SPECS,
   ...BOT_GOOGLE_SETUP_COMMAND_SPECS,

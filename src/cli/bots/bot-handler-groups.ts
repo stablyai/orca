@@ -20,6 +20,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-create.js')).BOT_CREATE_HANDLERS
   },
   {
+    name: 'bot-trusted-app',
+    keys: ['bot trusted-app list', 'bot ensure', 'bot binding show', 'bot binding list'],
+    load: async () => (await import('./bot-trusted-app.js')).BOT_TRUSTED_APP_HANDLERS
+  },
+  {
     name: 'bot-set',
     keys: ['bot set'],
     load: async () => (await import('./bot-set.js')).BOT_SET_HANDLERS
