@@ -1,4 +1,4 @@
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { ORCAD_LAUNCH_REUSED_MARKER, ORCAD_LAUNCH_SPAWNED_MARKER } from './orcad-remote-pid-marker'
 import {
   parseLaunchMarkerPid,
@@ -30,7 +30,7 @@ import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
 import { readinessMatchesReusedIncumbent } from './orcad-reused-incumbent-readiness'
 import { isRemoteTransportRefusal } from './remote-install-transport'
 import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   execCommand,
   isSshCommandExitError,

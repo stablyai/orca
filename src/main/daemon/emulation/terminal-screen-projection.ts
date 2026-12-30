@@ -3,18 +3,18 @@ import {
   readTerminalComposerTypedText,
   type TerminalComposerDraft,
   type TerminalPaneColumns
-} from '../../../shared/terminal/input/terminal-composer-draft'
+} from '#shared/terminal/input/terminal-composer-draft'
 import {
   detectHiddenCursorMiniMaxCodeDraft,
   readMiniMaxCodeComposerDraft
-} from '../../../shared/terminal/input/minimax-code-composer'
+} from '#shared/terminal/input/minimax-code-composer'
 import type { HeadlessEmulator } from './headless-emulator'
 import type { HeadlessTerminalRow } from './headless-terminal-rows'
 import type {
   RuntimeTerminalProjection,
   RuntimeTerminalRowMetadata
-} from '../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalGridReadOptions } from '#shared/terminal/viewport/terminal-line-applied-columns'
 
 // Why: U+2800 (braille blank) paints nothing but is not whitespace, so statusLines use it for spacer
 // rows that a terminal would otherwise collapse; String.raw keeps the orcad bundle ASCII.

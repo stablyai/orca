@@ -1,8 +1,8 @@
 // --once and --by: a bot automation that runs a single time, on its first event or at a deadline.
-import type { AutomationOnce } from '../../shared/automation-once'
+import type { AutomationOnce } from '#shared/automation-once'
 import type { Automation } from '#shared/automations/automation-definition'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 import { automationScheduleCalendar } from '#shared/automations/scheduling/automation-schedule-calendar'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getTimezoneFlags } from './automation-timezone-flag'

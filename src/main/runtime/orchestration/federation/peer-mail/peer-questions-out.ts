@@ -8,7 +8,7 @@ import { botRequestRecord } from '../../../rpc/methods/orchestration/messaging/b
 import { botRequestNoticePayload } from '../../db/bot-requests/bot-request-outcomes'
 import { peerMailLocalRecipient, peerMailPairing } from './peer-mail-delivery'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import type { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { PeerMailRelayPayload } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { z } from 'zod'
 export function recordPeerQuestionOut(
   db: OrchestrationDb,

@@ -1,9 +1,9 @@
 import {
   isAgentSessionOwnerBinding,
   type AgentSessionOwnerBinding
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
-import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import { cloneAgentSessionOwnerBinding } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
