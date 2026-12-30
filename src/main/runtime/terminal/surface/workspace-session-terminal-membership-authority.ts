@@ -120,14 +120,15 @@ function mergeTopologyRevisions(
   incoming: TopologyRevisions,
   prior: NonNullable<TopologyRevisions>
 ): TopologyRevisions {
-  let merged = incoming
+  let raised: TopologyRevisions
   for (const [repoId, priorRevision] of Object.entries(prior)) {
     const revision = Math.max(priorRevision, incoming?.[repoId] ?? 0)
     if (revision !== incoming?.[repoId]) {
-      merged = { ...merged, [repoId]: revision }
+      raised ??= { ...incoming }
+      raised[repoId] = revision
     }
   }
-  return merged
+  return raised ?? incoming
 }
 
 function setOrDelete<T>(map: Record<string, T>, key: string, value: T | undefined): void {
@@ -284,7 +285,8 @@ export function rebaseWorkspaceSessionTerminalMembership(
   let ownersByTabId: Map<string, Set<string>> | undefined
   const isOwnedElsewhere = (tabId: string, worktreeId: string): boolean => {
     ownersByTabId ??= collectAuthoritativeTerminalTabOwners(worktreeIds, incoming, prior, revisions)
-    return [...(ownersByTabId.get(tabId) ?? [])].some((owner) => owner !== worktreeId)
+    const owners = ownersByTabId.get(tabId)
+    return owners !== undefined && (owners.size > 1 || !owners.has(worktreeId))
   }
   const tabsByWorktree = { ...incoming.tabsByWorktree }
   const terminalLayoutsByTabId = { ...incoming.terminalLayoutsByTabId }
