@@ -32,7 +32,7 @@ function fileChangeSection(change: CodexFileChange): string | null {
   }
   // Add and delete arrive as raw file content, so they become one whole-file hunk.
   const body = update
-    ? update.body.replace(/(?<!\n)\n+$/, '')
+    ? update.body.replace(/\r?(?<!\n)\n+$/, '')
     : (type === 'add'
         ? replacementHunk('', change.diff)
         : replacementHunk(change.diff, '')
