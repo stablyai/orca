@@ -145,27 +145,17 @@ export function projectQueuedMessageCards(
     submitted.length === 0 ? submitted : submitted.filter((row) => row.dispatchState !== 'rejected')
   )
   const sorted = [...queuedMessages].sort((left, right) => left.position - right.position)
-  const waits = (message: AgentSessionQueuedMessage): boolean =>
-    message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
   // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
-  const leading = sorted.find(waits)?.messageId
-  const statesSwitch = (message: AgentSessionQueuedMessage): boolean =>
-    !queuedMessageIsWaitingAgentMail(message) &&
-    queuedMessageShowsAsCard(message, session.queuePaused === true)
+  const leading = sorted.find(
+    (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
+  )?.messageId
   const switches = ({ targetAgent }: AgentSessionQueuedMessage): boolean =>
     targetAgent !== undefined &&
     session.chatAgent !== undefined &&
     targetAgent !== session.chatAgent
-  const next = sorted.findIndex((message) => message.messageId === session.nextWhileMonitoring)
-  const held = sorted[next]
-  // Mail and Orca's own sends show no switch, so the first switching card behind a held one states the wait.
-  const behindHeldSwitch =
-    held && switches(held) && !statesSwitch(held)
-      ? sorted
-          .slice(next + 1)
-          .find((message) => waits(message) && switches(message) && statesSwitch(message))
-          ?.messageId
-      : undefined
+  const held = sorted.find((message) => message.messageId === session.nextWhileMonitoring)
+  // Mail and Orca's own sends show no switch, so the first other switching card from the held one on states the wait.
+  let unstatedWaitFrom = held && switches(held) ? held.position : Infinity
   const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
@@ -180,7 +170,8 @@ export function projectQueuedMessageCards(
     const switching = switches(message)
     // Returned and paused cards do not advance the queue's agent.
     const priorAgent = resumeEligible ? agent : session.chatAgent
-    const isMail = queuedMessageIsWaitingAgentMail(message)
+    const from = readAgentMessageSource(message.body.from)
+    const isMail = resumeEligible && from !== undefined && message.body.command === undefined
     const unstated = resumeEligible && !isMail && target !== statedAgent
     const switchesTo =
       target && priorAgent !== undefined && (target !== priorAgent || unstated) ? target : undefined
@@ -196,11 +187,12 @@ export function projectQueuedMessageCards(
           : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
-    const taskWait =
-      hold === 'turn' &&
-      switching &&
-      (session.nextWhileMonitoring === message.messageId || behindHeldSwitch === message.messageId)
-    const from = readAgentMessageSource(message.body.from)
+    const statesWait =
+      resumeEligible && !isMail && switching && message.position >= unstatedWaitFrom
+    if (statesWait) {
+      unstatedWaitFrom = Infinity
+    }
+    const taskWait = hold === 'turn' && switching && (message === held || statesWait)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
