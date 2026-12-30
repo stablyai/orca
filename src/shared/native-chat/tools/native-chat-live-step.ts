@@ -31,7 +31,13 @@ import { openStatelessCalls, pairToolBlocks } from './native-chat-tool-pairs'
 export type NativeChatLiveTail =
   | { kind: 'reply' }
   | { kind: 'running'; id: string; call: NativeChatToolCallBlock; agentId: string | null }
-  | { kind: 'quiet'; id?: string; startedAt?: number; thoughts: readonly number[] }
+  | {
+      kind: 'quiet'
+      afterTool?: boolean
+      id?: string
+      startedAt?: number
+      thoughts: readonly number[]
+    }
 
 /** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
 function replyMayGrow(row: NativeChatMessage): boolean {
@@ -105,7 +111,7 @@ export function nativeChatLiveTail(
   rows: readonly NativeChatMessage[],
   inLiveTurn: (index: number) => boolean
 ): NativeChatLiveTail {
-  let lastStep: { id: string; startedAt?: number } | undefined
+  let lastStep: { id: string; afterTool?: boolean; startedAt?: number } | undefined
   let agentId: string | null = null
   const thoughts: number[] = []
   let opener: number | undefined
@@ -169,7 +175,7 @@ export function nativeChatLiveTail(
       note.startedAt = Math.max(note.startedAt, row.completedAt ?? 0)
     }
     if (hasTools && !(newest && textLast)) {
-      lastStep ??= { id: lastToolStepId(row, content) }
+      lastStep ??= { id: lastToolStepId(row, content), afterTool: true }
     }
     const toPairLater = blocksToPairLater(row, content)
     if (toPairLater) {

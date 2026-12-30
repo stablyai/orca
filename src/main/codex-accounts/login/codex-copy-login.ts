@@ -11,11 +11,14 @@ import { isSpawnEnoent, isWindowsOnlyAgentCommand } from '../../codex-cli/window
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
 import {
   providerExecutableMissing,
+  providerLaunchFailed,
   providerLaunchFolderMissing
 } from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import { codexLoginSpawnError } from './codex-login-spawn-error'
 import type { LoginCancellation } from './codex-login-types'
+import { isCodexMethodRefusal } from '../../codex/app-server/codex-app-server-request-error'
+import { loginFailureReason, withSignInReason } from '../../telemetry/sign-in-failure'
 import { hasOAuthDenialText } from '../../telemetry/account-sign-in-telemetry'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 
@@ -34,7 +37,7 @@ export async function copyCodexLoginLink(options: {
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
   const controller = new AbortController()
-  const completion = Promise.withResolvers<'ok' | 'refused' | null>()
+  const completion = Promise.withResolvers<'ok' | Error | null>()
   let loginId: string | null = null
   let finished = false
   cancellation.setSpawnedCancel(() => {
@@ -58,8 +61,8 @@ export async function copyCodexLoginLink(options: {
             const result = readRecord(params)
             if (result.loginId === loginId) {
               finished = true
-              const refused = hasOAuthDenialText(readString(result, 'error') ?? '')
-              completion.resolve(result.success === true ? 'ok' : refused ? 'refused' : null)
+              const detail = readString(result, 'error') ?? ''
+              completion.resolve(result.success === true ? 'ok' : completionError(detail))
             }
           }
         }
@@ -76,8 +79,7 @@ export async function copyCodexLoginLink(options: {
         options.onAuthUrl(url)
         const done = await completion.promise
         if (done !== 'ok') {
-          const error = new HostCopyError('codexSignInFailed')
-          throw done === 'refused' ? Object.assign(error, { signInOutcome: 'refused' }) : error
+          throw done ?? new HostCopyError('codexSignInFailed')
         }
       }
     )
@@ -92,8 +94,40 @@ export async function copyCodexLoginLink(options: {
     if (error instanceof Error && isInterpreterMissing(error, command)) {
       throw codexLoginSpawnError(command)
     }
+    if (error instanceof Error && !(error instanceof HostCopyError)) {
+      if (
+        providerLaunchFailed(error) ||
+        ('syscall' in error && String(error.syscall).startsWith('spawn'))
+      ) {
+        const cli = 'path' in error && error.path === command && !providerLaunchFolderMissing(error)
+        throw withSignInReason(error, cli ? 'cli_unrunnable' : 'unknown')
+      }
+      if (isCodexMethodRefusal(error)) {
+        throw withSignInReason(error, 'unsupported_cli')
+      }
+      if ('code' in error && (error.code === 'EPIPE' || error.code === 'ECONNRESET')) {
+        throw withSignInReason(error, 'process_exit')
+      }
+      if (error.message.startsWith('codex app-server exited before completing the session')) {
+        throw withSignInReason(error, loginFailureReason(error.message))
+      }
+      if (!loginId && !('syscall' in error)) {
+        throw withSignInReason(error, loginFailureReason(error.message, 'link_failed'))
+      }
+    }
     throw error
   }
+}
+
+function completionError(detail: string): Error {
+  const error = new HostCopyError('codexSignInFailed')
+  if (hasOAuthDenialText(detail)) {
+    return Object.assign(error, { signInOutcome: 'refused' })
+  }
+  if (detail === 'Login server error: Login cancelled') {
+    return withSignInReason(error, 'taken_over')
+  }
+  return withSignInReason(error, loginFailureReason(detail, 'unknown'))
 }
 
 /** The spawn named a CLI that exists. An ENOENT for any other path is not about the CLI. */
