@@ -148,6 +148,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
     prepareRequest?: RuntimeRequestPreparation
     prepareGuard?: RuntimeRequestGuard
     responseTimeoutMs?: number
+    onDispatched?: () => void
   }
 ): Promise<RuntimeRpcResponse<TResult>> {
   let params = call.params
@@ -178,6 +179,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
       prepareRequest: call.prepareRequest,
       prepareGuard: call.prepareGuard,
       responseTimeoutMs: call.responseTimeoutMs,
+      onDispatched: call.onDispatched,
       beforeSend: () => {
         if (statusSocket !== null && link.socketGeneration.peek() !== statusSocket) {
           throw remoteRuntimeUnavailableError('Remote runtime connection changed before sending.')

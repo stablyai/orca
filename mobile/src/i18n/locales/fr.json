@@ -3478,7 +3478,10 @@
       "pinsNotSaved": "Impossible d’enregistrer les éléments épinglés",
       "unpinnedOne": "{{name}} désépinglé",
       "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
-      "allBots": "Tous les bots"
+      "allBots": "Tous les bots",
+      "searchNeedsYou": "Rechercher dans « Nécessitent votre attention »",
+      "viewAll": "Tout voir",
+      "viewAllNeedsYou": "Tout voir dans {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
@@ -3883,7 +3886,8 @@
       "chooseSetupScript": "Choisissez si le script de configuration doit être exécuté.",
       "projectUnavailableOnHost": "Le projet de cet élément n'est pas disponible sur cet hôte.",
       "searchFailed": "Échec de la recherche",
-      "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création."
+      "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création.",
+      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
@@ -6374,7 +6378,6 @@
     "runtimeHydration": {
       "loadFailed": "Impossible de charger les paramètres des tâches"
     },
-    "rerunUnsuccessful": "Relancer les vérifications",
     "searchControl": {
       "viewPlaceholder": "Rechercher dans cette vue",
       "pullRequestsPlaceholder": "Rechercher des pull requests",
@@ -6417,9 +6420,6 @@
       "comments_many": "{{count}} commentaires",
       "comments_one": "{{count}} commentaire",
       "comments_other": "{{count}} commentaires",
-      "reopenThread": "Rouvrir le fil",
-      "reply": "Répondre",
-      "resolveThread": "Résoudre le fil",
       "resolvedCommentBy": "Commentaire de {{author}} résolu",
       "resolvedThreadBy": "Fil de {{author}} résolu",
       "sendComment": "Envoyer le commentaire",
@@ -6493,34 +6493,14 @@
       "mergePullRequest": "Fusionner la pull request",
       "addCommentFailed": "Échec de l'ajout du commentaire",
       "addLinearCommentFailed": "Échec de l'ajout du commentaire Linear",
-      "addReviewCommentFailed": "Échec de l'ajout du commentaire de revue",
       "copyLinkFailed": "Échec de la copie du lien",
       "copyTextFailed": "Échec de la copie du texte",
-      "createLinearSubIssueFailed": "Échec de la création de la sous-issue Linear",
-      "createSubIssueFailed": "Échec de la création de la sous-issue",
       "githubMergeConflicts": "GitHub signale des conflits de merge. Ouvrez dans GitHub pour continuer.",
       "linearSubIssueNotFound": "Sous-issue introuvable",
-      "loadAssigneesFailed": "Échec du chargement des personnes assignées",
-      "loadFileContentsFailed": "Échec du chargement du contenu du fichier",
-      "loadFileContentsUnavailable": "Impossible de charger le contenu du fichier pour cette pull request.",
-      "loadLabelsFailed": "Échec du chargement des libellés",
       "loadLinearSubIssueFailed": "Échec du chargement de la sous-issue Linear",
       "mergeFailed": "Échec du merge",
-      "missingPrHeadSha": "Impossible de commenter sans le SHA de tête de la PR.",
-      "refreshChecksFailed": "Échec de l'actualisation des vérifications",
-      "reopenThreadFailed": "Échec de la réouverture du fil",
-      "replyFailed": "Échec de la réponse",
-      "requestReviewersFailed": "Échec de la demande de reviewers",
-      "rerunChecksFailed": "Échec de la relance des vérifications",
-      "resolveThreadFailed": "Échec de la résolution du fil",
-      "syncViewedStateFailed": "Échec de la synchronisation de l'état consulté avec GitHub.",
-      "syncViewedStateUnavailable": "Impossible de synchroniser l'état consulté pour cette pull request.",
-      "updateGitHubIssueFailed": "Échec de la mise à jour de l'issue GitHub",
-      "updateGitHubPullRequestFailed": "Échec de la mise à jour de la pull request GitHub",
       "updateGitLabItemFailed": "Échec de la mise à jour de l'élément GitLab",
       "updateLinearIssueFailed": "Échec de la mise à jour de l'issue Linear",
-      "updateReviewThreadFailed": "Échec de la mise à jour du fil de revue",
-      "updateViewedStateFailed": "Échec de la mise à jour de l'état consulté",
       "openWorkspace": "Ouvrir l’espace de travail"
     },
     "itemDetailContent": {
@@ -6540,39 +6520,10 @@
       "subIssues": "Sous-tickets"
     },
     "itemFieldEditors": {
-      "addLabels": "Étiquettes à ajouter, séparées par des virgules",
-      "addUsernames": "Noms d'utilisateur à ajouter, séparés par des virgules",
-      "assignees": "Assignés",
-      "labels": "Étiquettes",
-      "loadingAssignees": "Chargement des assignés…",
-      "loadingLabels": "Chargement des étiquettes…",
-      "noAssignableUsers": "Aucun utilisateur assignable trouvé pour ce dépôt.",
-      "noLabels": "Aucune étiquette dans ce dépôt.",
-      "none": "Aucun élément",
-      "removeLabels": "Étiquettes à supprimer, séparées par des virgules",
-      "removeUsernames": "Noms d'utilisateur à supprimer, séparés par des virgules",
-      "saveTitle": "Enregistrer le titre",
-      "title": "Titre",
-      "updateAssignees": "Mettre à jour les assignés",
-      "updateLabels": "Mettre à jour les étiquettes"
+      "none": "Aucun élément"
     },
     "itemReviewSections": {
-      "binaryFile": "Fichier binaire.",
-      "changedFilesTitle": "Fichiers modifiés",
-      "descriptionPlaceholder": "Description",
-      "fileContentsUnavailable": "Contenu du fichier indisponible.",
-      "hideFile": "Masquer",
-      "loadingReviewers": "Chargement des reviewers…",
-      "markUnviewed": "Marquer comme non consulté",
-      "markViewed": "Marquer comme consulté",
-      "noDescription": "Aucune description.",
-      "noReviewerSuggestions": "Aucune suggestion de reviewer trouvée.",
-      "noReviewersRequested": "Aucun reviewer demandé.",
-      "requestReview": "Demander une revue",
-      "reviewersPlaceholder": "Demander des reviewers",
-      "reviewersTitle": "Reviewers",
-      "saveDescription": "Enregistrer la description",
-      "viewFile": "Afficher"
+      "noDescription": "Aucune description."
     },
     "legacySurface": {
       "loadIssuesFailed": "Impossible de charger les issues de {{source}}.",
@@ -6642,41 +6593,27 @@
       "viewNumber": "Vue n° {{number}}",
       "viewOrder": "Ordre de la vue"
     },
-    "prFileDiff": {
-      "commentOnLine": "Commenter la ligne {{line}}",
-      "commentPlaceholder": "Ajouter un commentaire de revue",
-      "noTextChanges": "Aucune modification de texte trouvée.",
-      "showingDiffLines": "Affichage des {{limit}} premières lignes du diff sur {{total}}."
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} commentaires",
       "comments_one": "{{count}} commentaire",
       "comments_other": "{{count}} commentaires",
       "discussion": "Discussion",
-      "editComment": "Modifier le commentaire",
       "noComments": "Aucun commentaire.",
-      "reopenThread": "Rouvrir le fil",
-      "reply": "Répondre",
-      "resolveThread": "Résoudre le fil",
       "resolvedCommentBy": "Commentaire de {{author}} résolu",
       "resolvedThreadBy": "Fil de {{author}} résolu",
       "show": "Afficher"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} n'a pas été ajouté à Orca. Ajoutez ce dépôt depuis l'application de bureau, puis actualisez la section Tâches sur mobile.",
-      "clearType": "Effacer le type",
       "closeItem": "Fermer l'élément",
       "copyGitHubLink": "Copier le lien GitHub",
       "copyRepository": "Copier le nom du dépôt",
       "createWorkspace": "Créer un espace de travail",
       "draftIssue": "Issue en brouillon",
       "issue": "Issue",
-      "issueType": "Type de ticket",
-      "loadingIssueTypes": "Chargement des types de tickets…",
       "mergePullRequest": "Merger la pull request",
       "mergeRepositoryRequirement": "Ce dépôt doit être ajouté à Orca pour effectuer le merge.",
-      "noIssueTypes": "Aucun type de ticket configuré pour ce dépôt.",
-      "noType": "Aucun type",
       "openInGitHub": "Ouvrir dans GitHub",
       "projectItem": "Élément du projet",
       "projectSubtitle": "Projet GitHub · {{repository}}{{itemNumber}}",
@@ -6690,51 +6627,13 @@
       "cloneTo": "Cloner sur {{host}}",
       "chooseItsFolder": "Choisir son dossier…"
     },
-    "projectFieldEditors": {
-      "clearField": "Effacer le champ",
-      "completedIteration": "Terminée · {{startDate}} · {{duration}} j",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "Saisissez une date au format YYYY-MM-DD.",
-      "invalidNumber": "Saisissez un nombre valide.",
-      "noIterations": "Aucune itération disponible.",
-      "numberPlaceholder": "Nombre",
-      "projectFields": "Champs du projet",
-      "saveField": "Enregistrer le champ",
-      "textPlaceholder": "Texte",
-      "upcomingIteration": "En cours et à venir · {{startDate}} · {{duration}} j"
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "Assignés",
       "description": "Description",
-      "labels": "Étiquettes",
-      "loadingAssignees": "Chargement des assignés…",
-      "loadingLabels": "Chargement des étiquettes…",
-      "noAssignableUsers": "Aucun utilisateur à qui assigner des éléments dans ce dépôt.",
       "noDescription": "Aucune description.",
-      "noLabels": "Aucune étiquette dans ce dépôt.",
-      "none": "Aucun élément",
-      "saveDescription": "Enregistrer la description",
-      "saveTitle": "Enregistrer le titre",
       "title": "Titre"
     },
-    "projectReviewPanels": {
-      "binaryFile": "Fichier binaire.",
-      "changedFiles": "Fichiers modifiés",
-      "checks": "Vérifications",
-      "fileUnavailable": "Contenu du fichier indisponible.",
-      "hideFile": "Masquer",
-      "loadingReviewers": "Chargement des reviewers…",
-      "markUnviewed": "Marquer comme non consulté",
-      "markViewed": "Marquer comme consulté",
-      "noChecks": "Aucune vérification trouvée.",
-      "noReviewers": "Aucun reviewer demandé.",
-      "noSuggestions": "Aucune suggestion de reviewer trouvée.",
-      "requestReview": "Demander une revue",
-      "requestReviewers": "Demander des reviewers",
-      "rerunAll": "Tout relancer",
-      "reviewers": "Reviewers",
-      "viewFile": "Afficher"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tous les dépôts",
       "upstreamSource": "Upstream · {{slug}}",
@@ -6797,7 +6696,9 @@
       "create": "Créer",
       "fileInRow": "Classer dans",
       "connectLinear": "Connecter Linear",
-      "source": "Créer dans"
+      "source": "Créer dans",
+      "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
+      "linearTeamsFailed": "Impossible de charger les équipes Linear."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
@@ -6912,28 +6813,21 @@
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
-      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues"
+      "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
+      "selectLinearTeam": "Sélectionnez d’abord une équipe Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Échec de l'ajout du projet.",
       "addRepoBeforeCreateWorkspace": "Ajoutez le dépôt de l'élément de projet à Orca avant de créer un espace de travail.",
-      "commentNotDeletableOnMobile": "Ce commentaire de projet ne peut pas être supprimé depuis mobile.",
-      "commentNotEditableOnMobile": "Ce commentaire de projet ne peut pas être modifié depuis mobile.",
-      "deleteCommentFailed": "Échec de la suppression du commentaire",
-      "editCommentFailed": "Échec de la modification du commentaire",
       "expectedProjectUrlOrOwnerNumber": "URL de projet ou format propriétaire/numéro attendu.",
-      "issueTypeNotEditableOnMobile": "Ce type d'issue de projet ne peut pas être modifié depuis mobile.",
       "itemNotEditableOnMobile": "Cet élément de projet ne peut pas être modifié depuis mobile.",
-      "loadIssueTypesFailed": "Échec du chargement des types d'issues",
       "loadProjectViewFailed": "Échec du chargement de la vue du projet",
       "mergePullRequestFailed": "Échec du merge de la pull request",
       "noSupportedViews": "Ce projet ne possède aucune vue prise en charge.",
       "selectProjectFailed": "Échec de la sélection du projet",
       "updateGitHubItemFailed": "Échec de la mise à jour de l'élément GitHub",
       "updateGitHubStatusFailed": "Échec de la mise à jour du statut GitHub",
-      "updateIssueTypeFailed": "Échec de la mise à jour du type d'issue",
       "updateItemFailed": "Échec de la mise à jour de l'élément",
-      "updateProjectFieldFailed": "Échec de la mise à jour du champ du projet",
       "updateStatusFailed": "Échec de la mise à jour du statut"
     },
     "workspaceCreationErrors": {
@@ -6943,7 +6837,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "noReviewers": "Aucun reviewer",
       "closePullRequestTitle": "Fermer la Pull Request",
       "closePrConfirm": "Fermer la PR #{{number}} ?",
       "closePrLabel": "Fermer la PR",
@@ -7340,7 +7233,8 @@
       "noMatchingRuns": "Aucune exécution correspondante",
       "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
-      "once": "Une fois"
+      "once": "Une fois",
+      "automationGone": "Cette automatisation n’existe plus"
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",
@@ -9140,7 +9034,8 @@
       "hostOffline": "L’ordinateur de {{bot}} est hors ligne",
       "errors": {
         "notFound": "Ce webhook a été supprimé.",
-        "unavailable": "Les webhooks ne sont pas disponibles pour le moment."
+        "unavailable": "Les webhooks ne sont pas disponibles pour le moment.",
+        "goneOrNotShared": "Ce webhook a été supprimé ou n’est pas partagé avec vous."
       },
       "calls": {
         "run": "exécution n° {{number}}",
@@ -10275,7 +10170,8 @@
     },
     "settingsView": {
       "sharing": "Partage",
-      "sharingOn": "Activé"
+      "sharingOn": "Activé",
+      "effort": "Effort"
     },
     "memory": {
       "source": "Depuis {{source}}",
