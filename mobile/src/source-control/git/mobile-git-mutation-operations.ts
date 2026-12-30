@@ -151,7 +151,7 @@ export const gitCancelGenerateCommitMessageRun = bindDeferredRpcOperation(
   })
 )
 
-export type MobileGeneratedPullRequestFields = {
+type MobileGeneratedPullRequestFields = {
   base: string
   title: string
   body: string

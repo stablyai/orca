@@ -13,6 +13,8 @@ export type FakeLarkAppConfig = {
   scopesError?: { httpStatus: number; code: number; msg: string }
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
+  /** Refuses the next reply only. */
+  replyError?: { httpStatus: number; code: number; msg: string }
   reactionError?: { httpStatus: number; code: number; msg: string }
   deleteReactionError?: { httpStatus: number; code: number; msg: string }
   /** For the next replies: `lost` posts one and answers 502, `failed` answers 502 only; a promise

@@ -22,7 +22,7 @@ const SHARED_OPTIONAL_FIELDS = [
   'viewMode'
 ] as const
 
-export type WorkspaceSaveScope = {
+type WorkspaceSaveScope = {
   workspaceKey: string
   worktreeId: string
   hostId: ExecutionHostId
