@@ -126,15 +126,16 @@ export function* sqlJournalStatusItems(
         indexedBy = 'INDEXED BY journal_items_stop_turn'
       }
       break
-    case 'assistant-after-turn':
+    case 'assistant-output':
       // The kind index skips the tool rows of long turns.
       predicates.push(
         "kind IN ('message','tool-added','automation-saved')",
-        "(kind<>'message' OR (root=1 AND message_role='assistant' AND command_entry=0))",
-        'turn_item_id IS NOT ?',
-        'ordinal>?'
+        "(kind<>'message' OR (root=1 AND message_role='assistant' AND command_entry=0))"
       )
-      params.push(selection.turnItemId, selection.afterOrdinal)
+      if (selection.afterTurn) {
+        predicates.push('turn_item_id IS NOT ?', 'ordinal>?')
+        params.push(selection.afterTurn.itemId, selection.afterTurn.ordinal)
+      }
       indexedBy = 'INDEXED BY journal_items_kind'
       break
     case 'async-question-candidates':
@@ -240,7 +241,7 @@ export function* sqlJournalStatusItems(
     limit = 1
   }
   const columns =
-    selection.kind === 'reply-boundaries' || selection.kind === 'assistant-after-turn'
+    selection.kind === 'reply-boundaries' || selection.kind === 'assistant-output'
       ? ['ordinal']
       : raw
         ? ['sequence', 'ordinal']
