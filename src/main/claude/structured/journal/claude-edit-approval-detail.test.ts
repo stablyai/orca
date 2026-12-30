@@ -13,8 +13,7 @@ describe('an edit approval', () => {
     const detail = claudeEditApprovalDetail('Edit', EDIT)
     expect(readNativeChatApprovalChange(detail ?? '')).toMatchObject({
       path: '/w/a.ts',
-      added: 1,
-      removed: 1,
+      counts: { added: 1, removed: 1 },
       lines: [
         { kind: 'del', text: 'b' },
         { kind: 'add', text: 'c' }
@@ -22,14 +21,19 @@ describe('an edit approval', () => {
     })
   })
 
-  it('previews an edit inside a line and lines added between others', () => {
-    const read = (old_string: string, new_string: string) =>
-      readNativeChatApprovalChange(
-        claudeEditApprovalDetail('Edit', { ...EDIT, old_string, new_string }) ?? ''
-      )?.lines.map(({ kind, text }) => `${kind} ${text}`)
-    expect(read('rate = 12', 'rate = 15')).toEqual(['del rate = 12', 'add rate = 15'])
-    expect(read('a', 'a\nb')).toEqual(['del a', 'add a', 'add b'])
-    expect(read('a\nc', 'a\nb\nc')).toEqual(['add b'])
+  // The counts are there only where they hold in any file.
+  it.each([
+    ['a replacement inside a line', 'rate = 12', 'rate = 15', ['-rate = 12', '+rate = 15'], [1, 1]],
+    ['lines added between others', 'a\nc', 'a\nb\nc', ['+b'], [1, 0]],
+    ['lines added at the end', 'run()', 'run()\nend()', ['-run()', '+run()', '+end()'], null],
+    ['a removal', 'a\nb', '', ['-a', '-b'], null]
+  ])('previews %s', (_name, old_string, new_string, lines, counts) => {
+    const detail = claudeEditApprovalDetail('Edit', { ...EDIT, old_string, new_string })
+    const change = readNativeChatApprovalChange(detail ?? '')
+    expect(change?.lines.map(({ kind, text }) => (kind === 'add' ? '+' : '-') + text)).toEqual(
+      lines
+    )
+    expect(change?.counts).toEqual(counts && { added: counts[0], removed: counts[1] })
   })
 
   it('drops a description that only names the file', () => {
@@ -46,10 +50,10 @@ describe('an edit approval', () => {
     ['an unknown field', 'Edit', { ...EDIT, mode: 'all files' }],
     ['every match', 'Edit', { ...EDIT, replace_all: true }],
     ['a whole file', 'Write', { file_path: '/w/a.ts', content: 'c' }],
-    ['a removed line break', 'Edit', { ...EDIT, old_string: '\n', new_string: '' }],
-    ['two joined lines', 'Edit', { ...EDIT, old_string: 'a\n', new_string: 'a' }],
-    ['a line put before', 'Edit', { ...EDIT, old_string: 'b', new_string: 'a\nb' }],
-    ['removed text', 'Edit', { ...EDIT, old_string: 'a\nb', new_string: '' }]
+    ['a lone line break', 'Edit', { ...EDIT, old_string: '\n', new_string: '' }],
+    ['a line joined to the next', 'Edit', { ...EDIT, old_string: '}\n', new_string: ')' }],
+    ['two joined lines', 'Edit', { ...EDIT, old_string: 'left\nright', new_string: 'leftright' }],
+    ['an unseen change', 'Edit', { ...EDIT, old_string: 'a\tb', new_string: 'a\u200b b' }]
   ])('leaves %s to the full detail', (_name, tool, input) => {
     expect(claudeEditApprovalDetail(tool, input)).toBeNull()
   })

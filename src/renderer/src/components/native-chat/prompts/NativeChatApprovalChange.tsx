@@ -16,9 +16,11 @@ export function NativeChatApprovalChange({ change }: { change: Change }): React.
           <FileCode aria-hidden className="size-3.5 shrink-0" />
           <span className="shrink-0 text-chat-foreground">{name}</span>
           <span className="min-w-0 truncate">{path.slice(0, -name.length)}</span>
-          <span className="ml-auto shrink-0">
-            <DiffLineCounts added={change.added} removed={change.removed} size="sm" />
-          </span>
+          {change.counts ? (
+            <span className="ml-auto shrink-0">
+              <DiffLineCounts {...change.counts} size="sm" />
+            </span>
+          ) : null}
         </div>
       ) : null}
       <div
