@@ -156,12 +156,13 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  let replayed = new Set<string>()
+  let replayed = new Map<string, number>()
+  let attempt = 0
   const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
     selectForFrame = undefined
-    replayed = new Set()
+    replayed = new Map()
     checkedRev.clear()
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
@@ -200,7 +201,7 @@ function openServerFrames(
       const translated = translator.translate(frame)
       if (translated.type === 'snapshot') {
         const liveKeys = new Set(translated.workspaces.map((ws) => ws.key))
-        replayed.forEach((k) => !liveKeys.has(k) && replayed.delete(k))
+        replayed.forEach((_, k) => !liveKeys.has(k) && replayed.delete(k))
         checkedRev.clear()
       } else if (translated.type === 'workspace') {
         checkedRev.delete(translated.key)
@@ -236,6 +237,7 @@ function openServerFrames(
       awaited.noteDrawn(keys)
       const state = store.getState()
       const envRev = readBrowserPageHandlesEnvRevision(environmentId)
+      const opts = { background: true, errorMode: 'throw' as const }
       for (const key of keys) {
         const fresh = latestSessionTabsSnapshotByWorktree.has(
           sessionTabsFreshnessKey(environmentId, key)
@@ -244,16 +246,18 @@ function openServerFrames(
           continue
         }
         if (needsClientHostedPlacementRefresh(state, environmentId, key)) {
-          const seen = replayed
-          seen.add(key)
+          const active = replayed
+          const token = ++attempt
+          active.set(key, token)
           checkedRev.delete(key)
           acceptReplayedWebSessionTabsSnapshot(environmentId, key)
-          void Promise.resolve(
-            refreshWebRuntimeSessionTabsSnapshot(environmentId, key, {
-              background: true,
-              errorMode: 'throw'
-            })
-          ).catch(() => void seen.delete(key))
+          const pending = refreshWebRuntimeSessionTabsSnapshot(environmentId, key, opts)
+          void Promise.resolve(pending).catch(() => {
+            if (replayed === active && active.get(key) === token) {
+              active.delete(key)
+              checkedRev.set(key, envRev)
+            }
+          })
         } else {
           checkedRev.set(key, envRev)
         }
@@ -332,7 +336,7 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
-      replayed = new Set()
+      replayed = new Map()
       checkedRev.clear()
       selectForFrame = undefined
       if (returnWorkspaces) {
