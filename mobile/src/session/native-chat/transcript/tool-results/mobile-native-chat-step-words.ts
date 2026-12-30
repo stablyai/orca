@@ -14,16 +14,24 @@ export function mobileNativeChatLoadedSkill(name: string, input: unknown): strin
 const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 // An English or Korean sentence whose first Chinese or Japanese words are a quoted label.
 const OPENS_WITH_QUOTED_LABEL = /\p{L}[^\p{L}]*(?![(（])[\p{Ps}\p{Pi}"']$/u
-const ENDS_INSIDE_BRACKETS = /[(（][^()（）]*$/
+const BRACKET_OR_SENTENCE_END = /[(（)）]|[\u3002\uFF01\uFF1F](?![.!?\uFF01\uFF1F\p{Pe}\p{Pf}"'])/gu
 
 /** Where the first sentence stops if it is Chinese or Japanese, which put no space after `。`; else -1. */
 function fullWidthSentenceEnd(report: string): number {
-  const end = report.search(/[\u3002\uFF01\uFF1F](?![.!?\uFF01\uFF1F\p{Pe}\p{Pf}"'])/u)
+  let depth = 0
+  let end = -1
+  for (const { 0: mark, index } of report.matchAll(BRACKET_OR_SENTENCE_END)) {
+    if (mark === '(' || mark === '（') {
+      depth += 1
+    } else if (mark === ')' || mark === '）') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      end = index
+      break
+    }
+  }
   const sentence = report.slice(0, Math.max(end, 0))
-  if (
-    ENDS_INSIDE_BRACKETS.test(sentence) ||
-    OPENS_WITH_QUOTED_LABEL.test(sentence.slice(0, sentence.search(CHINESE_OR_JAPANESE)))
-  ) {
+  if (OPENS_WITH_QUOTED_LABEL.test(sentence.slice(0, sentence.search(CHINESE_OR_JAPANESE)))) {
     return -1
   }
   const letters = sentence.match(/\p{L}/gu) ?? []
