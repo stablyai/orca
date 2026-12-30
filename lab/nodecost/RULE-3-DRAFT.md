@@ -38,7 +38,7 @@ Real command lines of the released v1.4.327 (`lab/flags/check.mjs` on `nwparker/
 2. Read in the code (`daemon-appimage-launch.ts`), not run.
 3. The Mac app serves from Electron's main process unless `ORCA_SERVE_RUNTIME=orcad` is set. Neither has the flag.
 
-So as things ship today: 4 decides for the terminal service (on Linux only if start 2 is left out, question 1), and **default decides for the remote server on every platform**. If main passes the flag in all these starts before `base` is chosen, and the same check on a build of `base` shows it, 8 decides for the remote server (question 2).
+So as things ship today, **default decides for the remote server on every platform and for the terminal service on Linux**; 4 decides for the terminal service on macOS and Windows. The AppImage fallback counts as a shipped start (lead's decision). #94170 adds the missing flags. Only once it is merged into main before `base` is chosen, and the same check on a build of `base` shows the flag in every start above, 8 decides for the remote server and 4 for the terminal service on Linux.
 
 ## Part 1: the whole pass, all collections included
 
@@ -102,7 +102,7 @@ The author had seen all of this, so the rule isn't blind:
 
 > **The measuring rule changed after a failed run.** Head 028ed5d5352 failed the first rule: (rows and numbers of its second stage). That result stands. We then found that a garbage collection's cost falls on whichever terminal test is running, and that allocating less moves it between tests. Unchanged code that makes less garbage shows a similar loss. The new rule was written after seeing those results and committed before the new head was measured. On Node it judges the whole run with all collections, each test without them, and the number and time of collections. It uses the memory settings our programs ship with (settings and platforms); the first rule used Node's default, where 028ed5d5352 caused more collections than main. Results of both rules are below.
 
-## Open questions
+## Answered questions
 
-1. Does the AppImage fallback count as a shipped start? If yes, default decides for the terminal service on Linux too.
-2. Should main pass the missing flags first, in its own PR? Without that, default decides for the remote server, and 028ed5d5352 or a head with the same collections fails part 3.
+1. The AppImage fallback counts as a shipped start.
+2. The missing flags go into their own PR, #94170, judged on its own merit. Until it is merged and checked, default decides where a flag is missing.
