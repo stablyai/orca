@@ -18,12 +18,24 @@ export const CHAT_WORKER_METHODS = {
   busy: 'chat.busy',
   download: 'chat.download',
   history: 'chat.history',
+  openDirect: 'chat.openDirect',
+  find: 'chat.find',
+  isMember: 'chat.isMember',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download', 'history'] as const
+export const CHAT_OPTIONAL_CALLS = [
+  'edit',
+  'remove',
+  'busy',
+  'download',
+  'history',
+  'openDirect',
+  'find',
+  'isMember'
+] as const
 /** What a chat app may show besides the simple text. */
 const CHAT_RICH_TEXT = ['tables', 'headings'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
@@ -55,6 +67,7 @@ export const OWNER_TEXT_MAX_LENGTH = 1_000
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const HISTORY_TEXT_MAX_LENGTH = 2_000
 const MOST_EARLIER = 100
+const MOST_FOUND = 50
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
 /** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
@@ -81,10 +94,11 @@ function word<const T extends string>(known: readonly T[], unknown: T) {
   return z.string().transform((text): T => known.find((entry) => entry === text) ?? unknown)
 }
 
-const personSchema = lazyZodSchema(() =>
+export const chatPersonSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     name: label().optional(),
+    handle: label().optional(),
     bot: z.boolean().optional()
   })
 )
@@ -114,7 +128,7 @@ export type ChatTag = z.infer<typeof tagsSchema>[number]
 const quoteSchema = lazyZodSchema(() =>
   z.object({
     id: id().optional(),
-    sender: personSchema.partial({ id: true }).optional(),
+    sender: chatPersonSchema.partial({ id: true }).optional(),
     text: cut(QUOTE_TEXT_MAX_LENGTH).optional(),
     files: files()
   })
@@ -133,7 +147,7 @@ const incomingSchema = lazyZodSchema(() =>
     id: id(),
     chat: placeSchema,
     thread: id().optional(),
-    sender: personSchema,
+    sender: chatPersonSchema,
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
     // Why catch: without them the names in the text are plain words.
@@ -167,7 +181,7 @@ const messageAtSchema = lazyZodSchema(() =>
   z.object({ chat: id(), thread: id().optional(), message: id() })
 )
 const pressSchema = lazyZodSchema(() =>
-  z.object({ id: id(), at: messageAtSchema, button: id(), sender: personSchema })
+  z.object({ id: id(), at: messageAtSchema, button: id(), sender: chatPersonSchema })
 )
 /** Somebody pressed a button under a post. */
 export type ChatPress = z.infer<typeof pressSchema>
@@ -244,7 +258,7 @@ export const chatStatusParamsSchema = lazyZodSchema(() =>
 /** What `connect` answered, without its functions: those stay in the worker. */
 const chatConnectedSchema = lazyZodSchema(() =>
   z.object({
-    me: personSchema,
+    me: chatPersonSchema,
     server: id().optional(),
     /** Which of `CHAT_OPTIONAL_CALLS` it has. */
     can: z.array(z.string()).default([]),
@@ -260,7 +274,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
         mentions: z.boolean().optional()
       }),
       files: z.object({ maxBytes: z.number().int().positive() }).optional(),
-      buttons: z.object({ max: z.number().int().positive() }).optional()
+      buttons: z.object({ max: z.number().int().positive() }).optional(),
+      writesFirst: z.boolean().optional()
     })
   })
 )
@@ -289,6 +304,14 @@ const historySchema = lazyZodSchema(() =>
   )
 )
 
+/** What a search found; one that Orca cannot read is left out. */
+const found = <T>(schema: () => z.ZodType<T>) =>
+  z
+    .array(z.unknown())
+    .transform((entries) =>
+      entries.slice(0, MOST_FOUND).flatMap((entry) => schema().safeParse(entry).data ?? [])
+    )
+
 const sendResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -297,7 +320,15 @@ const sendResultSchema = lazyZodSchema(() =>
       id: id().optional().catch(undefined),
       thread: id().optional().catch(undefined),
       sentAt: time().optional().catch(undefined),
-      messages: historySchema.optional().catch(undefined)
+      messages: historySchema.optional().catch(undefined),
+      chat: id().optional().catch(undefined),
+      member: z.boolean().optional().catch(undefined),
+      people: found(() => chatPersonSchema)
+        .optional()
+        .catch(undefined),
+      chats: found(() => placeSchema)
+        .optional()
+        .catch(undefined)
     }),
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({
