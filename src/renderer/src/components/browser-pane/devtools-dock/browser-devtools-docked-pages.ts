@@ -1,6 +1,6 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSyncExternalStore } from 'react'
-import { browserDevToolsDockFraction } from '../../../../../shared/browser/devtools/browser-devtools-dock'
+import { browserDevToolsDockFraction } from '#shared/browser/devtools/browser-devtools-dock'
 
 // Why module state: main reports dock changes for pages whose chrome may be unmounted
 // (worktree switched away), and the chrome must still know on remount.

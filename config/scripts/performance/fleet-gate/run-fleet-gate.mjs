@@ -35,6 +35,7 @@ import {
   countLaunches,
   countOwnershipRefusals,
   createChatBurst,
+  ownershipRefusalGaps,
   startCpuLoad,
   pointClaudeAtStub,
   waitForLaunches,
@@ -232,7 +233,7 @@ async function burstOnce({ arm, sha, buildDir, seedDir, runDir, outDir, repoRoot
   const label = `burst-${arm}-${sha.slice(0, 11)}`
   const copy = (suffix) =>
     launchCopy({ buildDir, runDir, userDataDir, label: `${label}-${suffix}`, outDir, extraEnv })
-  const result = { arm, sha, incomplete: [] }
+  const result = { arm, sha, incomplete: ownershipRefusalGaps(buildDir) }
   let stderrOwnership = ''
   const first = await copy('mid-turn')
   try {
@@ -363,14 +364,10 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
-    result.storeBreakpoints = renderer.breakpoints
-    result.storeMeasured = renderer.storeMeasured
-    if (!result.storeMeasured) {
-      result.notes.push(`${arm} store pubs/wakeups: not measured (probe could not attach)`)
+    if (renderer.storeError) {
+      result.incomplete.push(`store probe could not attach: ${renderer.storeError}`)
     }
-    const storeStatus = result.storeMeasured
-      ? `${renderer.breakpoints} store breakpoint(s)`
-      : 'store probe unavailable'
+    const storeStatus = renderer.storeError ? 'store probe unavailable' : 'store probe attached'
     console.log(`[fleet-gate] ${label} up; ${storeStatus}; settling ${options.settleMs / 1000}s`)
     // Pinned twice: UI state may still be loading the first time, so only the post-settle result counts.
     await pinClassicWorktreeCards(page)
@@ -396,6 +393,10 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
         )
       }
     }
+    // Only backend mode always has this process; in main mode none is normal.
+    if (mode === 'backend' && (await snapshotMainProbe(app)).backendProcesses === 0) {
+      result.incomplete.push('backend process not found: its CPU would be missing')
+    }
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {
       const windowMs = name === 'idle' ? options.idleWindowMs : options.windowMs
@@ -408,7 +409,6 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
         runDir,
         stub,
         renderer,
-        storeMeasured: result.storeMeasured,
         resetMainProbe,
         snapshotMainProbe
       })

@@ -1,5 +1,5 @@
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import {
   workspaceReferenceReview,
   type WorkspaceReferenceDetailsMap

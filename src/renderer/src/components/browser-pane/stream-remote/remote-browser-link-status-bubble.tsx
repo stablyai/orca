@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { LINK_STATUS_POINTER_REFRESH_MS } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import { LINK_STATUS_POINTER_REFRESH_MS } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import {
   LinkStatusBubble,
   type BrowserLinkTarget

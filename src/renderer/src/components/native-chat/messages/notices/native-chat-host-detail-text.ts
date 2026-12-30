@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import * as Antigravity from '../../../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import * as Antigravity from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 
 /** A failure's Details in the user's language when they are a sentence Orca's host wrote. */
 export function nativeChatHostDetailText(raw: string, t: Translate): string {
