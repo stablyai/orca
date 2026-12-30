@@ -131,7 +131,7 @@ function paneInputGuard(session: PtyInputForwardSession) {
       !session.transport.getPtyId() &&
       session.transport.isHoldingInput?.()
     ) {
-      session.transport.abandonPreconnectInput?.()
+      session.transport.discardPreconnectInput?.()
       unboundId = previousPtyId(session) ?? session.cacheKey
       if (refuse(unboundId, { endsLine: ended })) {
         notifyTerminalInputNotSent(session.deps.tabId)
@@ -141,6 +141,9 @@ function paneInputGuard(session: PtyInputForwardSession) {
   return (id: string | null, data: string, typed: boolean): boolean => {
     if (!typed) {
       return false
+    }
+    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+      return true
     }
     if (id && unboundId) {
       api.bindInterruptedLine?.(unboundId, id)
