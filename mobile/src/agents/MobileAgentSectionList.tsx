@@ -13,12 +13,14 @@ import {
 } from 'react-native'
 import { useSharedNowSnapshot } from '../hooks/use-now'
 import { FoldFooter, FoldRow, useSectionFolds } from '../components/list/section-fold'
+import { ListMoves } from '../components/motion/ListMoves'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { MobileHomeSectionHeading } from '../home/MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
+import type { OrderHoldProps } from '../home/tabs/use-list-order-hold'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { closeSwipedRow } from '../components/list/swiped-row'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
@@ -41,6 +43,7 @@ import {
   useAgentListViewability,
   useAgentSpinnerActive
 } from './presentation/agent-spinner-visibility'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 
 const sameNow = (now: number) => now
 const foldKeyOf = (section: AgentListWindowSection) => section.key
@@ -74,6 +77,7 @@ export function MobileAgentSectionList(props: {
   /** Done's "Clear": every clearable row in Done and Idle, not only the shown ones. */
   onClearDone?: () => void
   tabTitle: MobileHomeTabTitleState
+  holdProps: OrderHoldProps
   empty: ReactElement | null
   /** Stands where the open threads would, over Snoozed and Done. */
   header: ReactElement | null
@@ -244,7 +248,11 @@ export function MobileAgentSectionList(props: {
       <Animated.SectionList<AgentListWindowItem, AgentListWindowSection>
         {...props.tabTitle.scrollProps}
         {...viewability.listProps}
-        onScrollBeginDrag={closeSwipedRow}
+        {...props.holdProps}
+        onScrollBeginDrag={() => {
+          closeSwipedRow()
+          props.holdProps.onScrollBeginDrag?.()
+        }}
         sections={folds.sections}
         extraData={colorScheme}
         keyExtractor={(item) => item.key}
@@ -261,8 +269,7 @@ export function MobileAgentSectionList(props: {
         removeClippedSubviews={false}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
-        // RN Web dismisses on-drag for any scroll, including one caused by narrowing search.
-        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+        {...dragDismissesKeyboard()}
         // Search pages as the reader nears its end; sections and groups page by explicit rows only.
         onEndReachedThreshold={0.5}
         onEndReached={
@@ -273,6 +280,7 @@ export function MobileAgentSectionList(props: {
         refreshControl={props.refreshControl}
         contentContainerStyle={props.contentContainerStyle}
       />
+      <ListMoves data={searching ? undefined : folds.sections} />
     </AgentRowVisibilityContext>
   )
 }

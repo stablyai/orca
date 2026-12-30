@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,15 +11,16 @@ import {
   type ViewStyle
 } from 'react-native'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { useStartTick } from '../../platform/haptics/start-tick'
 import { feedback } from '../../theme/mobile-theme'
+import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 
 /**
  * A button whose press sends something to the host and waits. The pending rule, shared by every
  * such control: the control that started the send shows `pending` (same size and colour, its
  * content swapped for a spinner, presses ignored) until the send settles — a list row keeps its
- * content and shows the spinner after it, as list rows show progress; the send ticks
- * `triggerSelection` as it starts (`useMobilePendingControl` does both), and a failure buzzes
- * through the chat's send-error reporter. Other controls the send locks pass `disabled` and take
+ * content and shows the spinner after it, as list rows show progress; it ticks as the send its
+ * press started begins, and a failure buzzes through `failToast` or the chat's send-error reporter. Other controls the send locks pass `disabled` and take
  * the one disabled look. A long press opens a menu, so it buzzes medium here; callers don't.
  */
 export function MobilePendingButton({
@@ -73,6 +73,7 @@ export function MobilePendingButton({
   contentStyle?: StyleProp<ViewStyle>
 }): React.JSX.Element {
   const off = disabled || pending
+  const notePress = useStartTick(pending)
   return (
     <Pressable
       accessibilityRole="button"
@@ -82,7 +83,10 @@ export function MobilePendingButton({
       // react-native-web maps aria-busy but not accessibilityState.busy.
       aria-busy={pending}
       disabled={off}
-      onPress={onPress}
+      onPress={() => {
+        notePress()
+        onPress()
+      }}
       onLongPress={
         onLongPress
           ? () => {
@@ -106,27 +110,22 @@ export function MobilePendingButton({
         </>
       ) : (
         <>
-          {/* Keep the button sized and its Android views mounted as pending toggles opacity (RN #60018). */}
-          {icon ? (
-            <View collapsable={Platform.OS !== 'android'} style={pending && styles.hidden}>
-              {icon}
-            </View>
-          ) : null}
-          {iconOnly ? null : labelContent ? (
-            <View
-              collapsable={Platform.OS !== 'android'}
-              style={[styles.labelContent, pending && styles.hidden]}
-            >
-              {labelContent}
-            </View>
-          ) : (
-            <Text style={[labelStyle, pending && styles.hidden]} numberOfLines={numberOfLines}>
-              {label}
-            </Text>
+          {/* Hidden, not gone: the button keeps its size, and Android its views (RN #60018). */}
+          {icon ? <SwapFace shown={!pending}>{icon}</SwapFace> : null}
+          {iconOnly ? null : (
+            <SwapFace shown={!pending} style={styles.label}>
+              {labelContent ?? (
+                <Text style={labelStyle} numberOfLines={numberOfLines}>
+                  {label}
+                </Text>
+              )}
+            </SwapFace>
           )}
-          {pending ? (
-            <ActivityIndicator size="small" color={spinnerColor} style={styles.spinner} />
-          ) : null}
+          <View pointerEvents="none" style={styles.spinner}>
+            <ControlSwap swapKey={pending ? 'pending' : 'idle'} icon>
+              {pending ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
+            </ControlSwap>
+          </View>
         </>
       )}
     </Pressable>
@@ -137,7 +136,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity },
   // Shrinks to the button's padding, so a long label wraps instead of spilling out.
-  labelContent: { flexShrink: 1 },
-  hidden: { opacity: 0 },
-  spinner: StyleSheet.absoluteFill
+  label: { flexShrink: 1 },
+  spinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
 })

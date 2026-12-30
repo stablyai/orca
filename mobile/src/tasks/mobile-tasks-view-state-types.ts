@@ -17,7 +17,7 @@ export type GitLabFilter = 'opened' | 'merged' | 'closed' | 'all'
 
 export type LinearFilter = 'assigned' | 'created' | 'all' | 'completed'
 
-export type LinearGroupBy = 'none' | 'status' | 'assignee' | 'priority' | 'team'
+export type LinearGroupBy = 'status' | 'assignee' | 'priority' | 'team'
 
 export type LinearOrderBy = 'priority' | 'updated' | 'identifier'
 
