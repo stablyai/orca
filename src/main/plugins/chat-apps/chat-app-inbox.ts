@@ -9,6 +9,7 @@ import type {
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import type { ReadyAsker } from '../../external-conversations/external-conversation-chain'
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
 import { deliverLocalMessage } from '../../external-conversations/local-connector-admission'
 import { localReplyAccount } from '../../external-conversations/local-connector-replies'
@@ -29,6 +30,7 @@ import { overheardText } from './chat-app-forwards'
 import { readChatAppHistory } from './chat-app-history'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
+import { askerNow } from './chat-app-role-now'
 import { startInputOf, type Asked, type Heard } from './chat-app-start-input'
 import type { ChatAppStateStore } from './chat-app-state-store'
 import { readTags, withoutAgentTags } from './chat-app-tags'
@@ -287,7 +289,8 @@ export class ChatAppInbox {
       }
       const whole = this.startInput({ ...asked, ...earlier }, key, files ?? undefined)
       const live = this.deps.outbox.connectionOf(account.id)
-      await this.deliver(seam, key, bot.id, delivery, whole)
+      const askerIs = askerNow(this.deps, asked, whole.asker)
+      await this.deliver(seam, key, bot.id, delivery, whole, askerIs)
       if (live) {
         this.current.set(live, (this.current.get(live) ?? new Set()).add(key.externalId))
       }
@@ -474,7 +477,8 @@ export class ChatAppInbox {
     key: { source: 'plugin'; externalId: string },
     botId: string,
     first: string,
-    input: ConnectorStartInput
+    input: ConnectorStartInput,
+    prepare: ReadyAsker
   ): Promise<void> {
     const { receipts } = seam
     const done = await this.starts.acquire(0)
@@ -484,7 +488,7 @@ export class ChatAppInbox {
         const before = receipts.known(key, id)
         const result = before
           ? await receipts.recorded(key, id)
-          : await deliverLocalMessage(seam, this.deps.host(), key, id, input)
+          : await deliverLocalMessage(seam, this.deps.host(), key, id, input, false, prepare)
         if (
           result?.outcome === 'accepted' ||
           // Told in the chat: the agent could not start, or a person stopped it.

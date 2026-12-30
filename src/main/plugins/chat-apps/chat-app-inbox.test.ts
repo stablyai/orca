@@ -15,6 +15,7 @@ import type { InstalledChatAppHost } from './chat-app-host-install'
 import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 import {
   answerAllInTestChat,
+  groupMessage,
   testAnswer,
   testChats,
   testFolders,
@@ -144,15 +145,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
 let installed: InstalledChatAppHost
 let ids = 0
 const write = (message: Partial<ChatIncoming> = {}) =>
-  world.plugin.last.input.listener.received({
-    id: `m${++ids}`,
-    chat: { id: 'room:1', kind: 'group', name: 'Launch' },
-    sender: MAYA,
-    text: 'what broke?',
-    addressed: 'me',
-    forwarded: [],
-    ...message
-  })
+  world.plugin.last.input.listener.received(groupMessage(`m${++ids}`, message))
 const dm = (message: Partial<ChatIncoming> = {}) =>
   write({ chat: { id: 'dm', kind: 'direct' }, addressed: 'nobody', ...message })
 
@@ -303,14 +296,22 @@ it('hands a message to the chat that still works on the last one', async () => {
   expect(taken[1]!.session).toBe(taken[0]!.session)
 })
 
-it('gives two people who ask at once a chat each', async () => {
+it('gives two people who ask at once a chat each, as long as they are on the list', async () => {
   bot = { ...bot, members: [member(MAYA), member(BEN)] }
+  world.plugin.can = ['history']
   await startOrca()
   await Promise.all([
     dm({ chat: { id: 'dm-1', kind: 'direct' }, text: 'from Maya' }),
     dm({ chat: { id: 'dm-2', kind: 'direct' }, text: 'from Ben', sender: BEN })
   ])
   expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
+  // Else somebody who is taken off while their message waits still sets the assistant to work.
+  world.plugin.onHistory = async () => {
+    bot = { ...bot, members: [] }
+    return { kind: 'unknown' }
+  }
+  await write()
+  expect(taken).toHaveLength(2)
 })
 
 it('keeps the words of others in memory only, until somebody who may ask asks', async () => {
