@@ -1,5 +1,3 @@
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
@@ -135,12 +133,13 @@ async function probeWindowsCodexThreadWriter(
   }
 }
 
-// Leave filesystem workers free for unrelated terminals and hooks even if several accounts stall.
-const accountFileSlots = new PrioritySemaphore(2)
-const accountFileChecks = new Map<string, Promise<void>>()
+let accountFileChecks = Promise.resolve()
+const hung = new Set<string>()
 
-export function pendingAccountFileChecksForTests(): number {
-  return accountFileChecks.size
+function requireAccountFileCapacity(id: string): void {
+  if (hung.has(id) || hung.size >= 2) {
+    throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+  }
 }
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
@@ -223,34 +222,38 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       if (!home || !trustedHomes.some((trusted) => codexHomePathsEqual(trusted, home))) {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
+      requireAccountFileCapacity(id)
       const system = await lstatIfPresent(path).catch(() => null)
       if (!system?.isFile()) {
         return path
       }
       const candidate = join(home, location.tail)
-      const previous = accountFileChecks.get(id) ?? Promise.resolve()
-      const repair = previous.then(async () => {
-        const release = await accountFileSlots.acquire(0)
-        try {
-          const current = deps.getSettings()
-          if (!current || resolveCodexHostHomeOwner(home, systemHomePath, current) !== id) {
-            throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
-          }
-          const account = await lstatIfPresent(candidate)
-          return account?.isFile() && sameFile(account, system) ? candidate : path
-        } finally {
-          release()
+      const repair = accountFileChecks.then(async () => {
+        requireAccountFileCapacity(id)
+        const current = deps.getSettings()
+        if (!current || resolveCodexHostHomeOwner(home, systemHomePath, current) !== id) {
+          throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
         }
+        // Let a busy main thread deliver completed reads before declaring a stall.
+        let timer: ReturnType<typeof setTimeout>
+        const timeout = new Promise<void>((resolve) => {
+          timer = setTimeout(() => setImmediate(resolve), 500)
+        })
+        const read = lstatIfPresent(candidate)
+        const account = await Promise.race([read, timeout]).finally(() => clearTimeout(timer))
+        if (account === undefined) {
+          hung.add(id)
+          const clear = () => hung.delete(id)
+          void read.then(clear, clear)
+          throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+        }
+        return account?.isFile() && sameFile(account, system) ? candidate : path
       })
-      function clear() {
-        if (accountFileChecks.get(id) === tail) {
-          accountFileChecks.delete(id)
-        }
-      }
-      const tail = repair.then(clear, clear)
-      accountFileChecks.set(id, tail)
-      // Bound the launch only. The file check keeps its slot and queue position until it settles.
-      return waitForPromiseWithSignal(repair, AbortSignal.timeout(1000)).catch((cause) => {
+      accountFileChecks = repair.then(
+        () => undefined,
+        () => undefined
+      )
+      return repair.catch((cause) => {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, { cause })
       })
     }
