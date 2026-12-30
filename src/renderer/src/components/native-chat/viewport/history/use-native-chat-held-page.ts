@@ -13,7 +13,7 @@ function commitLeftPage<Page>(left: Committed<Page>, full: LeftPage<Page> | null
 
 const HOLD_CAP_MS = 1000
 const PRESSES = ['mousedown', 'touchstart']
-const RELEASES = ['mouseup', 'touchend', 'touchcancel', 'dragend', 'contextmenu']
+const RELEASES = ['mouseup', 'touchend', 'touchcancel', 'dragend', 'contextmenu', 'blur']
 
 function fillsViewport(slots: Slots, height: number, gap: number): boolean {
   let room = height
@@ -38,7 +38,12 @@ function usePress(scrollRef: React.RefObject<HTMLElement | null>, listens: boole
       setPressed(true)
     }
     // A tap's click follows its touchend as an event of its own.
-    const onUp = (): void => {
+    const onUp = (event?: Event & { buttons?: number; touches?: TouchList }): void => {
+      const isStillDown = event?.touches?.length || (event?.type === 'mouseup' && event.buttons)
+      // A field losing focus is captured here too; only the window's own blur can swallow a release.
+      if (isStillDown || (event?.type === 'blur' && event.target !== window)) {
+        return
+      }
       timer = setTimeout(() => setPressed(false), 100)
     }
     PRESSES.forEach((type) => scrollRef.current?.addEventListener(type, onDown, options))
