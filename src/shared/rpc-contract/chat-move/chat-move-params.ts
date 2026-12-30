@@ -1,7 +1,7 @@
-import { CreateIntentParams } from './structured-agent-session/structured-agent-session-core-params'
+import { CreateIntentParams } from '../structured-agent-session/structured-agent-session-core-params'
 import { z } from 'zod'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { isAgentSessionId } from '../agent-session/identity/agent-session-id'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isAgentSessionId } from '../../agent-session/identity/agent-session-id'
 
 export const CHAT_MOVE_LIMIT = 50 * 1024 * 1024
 export const CHAT_MOVE_CHUNK = 384 * 1024

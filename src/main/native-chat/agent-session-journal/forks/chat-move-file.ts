@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, open, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move-params'
+import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
@@ -16,13 +16,16 @@ export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side:
 }
 
 // One process owns a state directory, so a file missing here belongs to a process that is gone.
-const transfers = new Map<string, { users: number; usedAt: number }>()
+const transfers = new Map<string, { users: number; usedAt: number; removing?: true }>()
 // A transfer unused this long lost its other side.
 const STALE_TRANSFER_MS = 60 * 60 * 1000
 
 /** Holds the file from before its first open until after its last close, so no cleanup takes it. */
 async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
   const transfer = transfers.get(path) ?? { users: 0, usedAt: 0 }
+  if (transfer.removing) {
+    throw new Error('chat_move_removed')
+  }
   transfers.set(path, transfer)
   transfer.users++
   try {
@@ -39,15 +42,23 @@ async function removeUnusedTransfers(root: string): Promise<void> {
   const files = (await readdir(folder)).map((name) => join(folder, name))
   for (const path of new Set([...transfers.keys(), ...files])) {
     const transfer = transfers.get(path)
-    if (!transfer?.users && Date.now() - (transfer?.usedAt ?? 0) > STALE_TRANSFER_MS) {
+    if (
+      !transfer?.users &&
+      !transfer?.removing &&
+      Date.now() - (transfer?.usedAt ?? 0) > STALE_TRANSFER_MS
+    ) {
       await removeTransfer(path)
     }
   }
 }
 
 async function removeTransfer(path: string): Promise<void> {
-  transfers.delete(path)
-  await rm(path, { force: true })
+  transfers.set(path, { users: 0, usedAt: 0, removing: true })
+  try {
+    await rm(path, { force: true })
+  } finally {
+    transfers.delete(path)
+  }
 }
 
 /** Either side's end of a transfer, however it went. */
