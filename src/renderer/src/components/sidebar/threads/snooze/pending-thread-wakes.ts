@@ -8,6 +8,8 @@ export type PendingWake = {
   pane: string
   until: number
   revision: number
+  /** When the person or a new request woke it; missing from earlier versions. */
+  chosenAt?: number
   pairing: number
   environment: string
 }

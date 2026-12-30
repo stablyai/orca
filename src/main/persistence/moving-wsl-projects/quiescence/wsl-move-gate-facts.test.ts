@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import { collectWslMoveGateInputs, type WslMoveDispatchRow } from './wsl-move-gate-facts'
-import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
+import {
+  classifyWslGuestPaneForeground,
+  parseWslGuestPaneProcesses,
+  type WslGuestPaneForeground
+} from './wsl-move-guest-foreground'
 import { assessWslMoveTerminals, type WslMoveChatFacts } from './wsl-move-terminal-gate'
 
 type ChatAgent = WslMoveDispatchRow['chatAgent']
@@ -120,3 +124,102 @@ it.each<[string, readonly string[] | null, string[]]>([
     panes.flatMap(({ foreground, paneKey }) => (foreground === 'unverifiable' ? paneKey : []))
   ).toEqual(unchecked)
 })
+
+it.each<[string, string | null, WslGuestPaneForeground | null, string[]]>([
+  ['in a distro folder', 'Ubuntu', 'unverifiable', ['agent-not-resumable']],
+  ['with no distro', null, null, ['agent-not-resumable']],
+  ['whose agent the distro names', 'Ubuntu', { agent: 'claude' }, []]
+])('an agent at rest in a terminal %s', async (_name, wslDistro, guest, expected) => {
+  const gate = assessWslMoveTerminals(
+    await collectWslMoveGateInputs(
+      {
+        listTerminals: () => [
+          {
+            ptyId: 'p1',
+            workspaceId: 'wt',
+            paneKey: PANE,
+            wslDistro,
+            foregroundAgent: 'claude'
+          }
+        ],
+        liveSessions: async () => ['p1'],
+        inspect: async () => ({
+          foregroundProcess: 'claude.exe',
+          hasChildProcesses: true,
+          childProcessEvidence: 'children'
+        }),
+        guestForegrounds: async () => new Map(guest ? [[PANE, guest]] : []),
+        agentRows: (paneKey) => [
+          {
+            paneKey,
+            state: 'done',
+            prompt: '',
+            agentType: 'claude',
+            providerSession: { key: 'session_id', id: '0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11' },
+            receivedAt: 1,
+            stateStartedAt: 1,
+            connectionId: null
+          }
+        ],
+        scrollbackBytes: async () => 0,
+        chats: async () => [],
+        automationRuns: () => [],
+        dispatches: async () => []
+      },
+      { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+    )
+  )
+  expect(gate.verdict === 'blocked' ? gate.blockers.map(({ kind }) => kind) : []).toEqual(expected)
+})
+
+it.each<[string, readonly string[], Record<string, string> | undefined]>([
+  ['alone', [], { [PANE]: 'opencode_service' }],
+  ['beside a server', ['30 (node) S 10 30 10 0'], undefined],
+  ['beside its window', ['30 (opencode) S 10 30 10 0'], undefined]
+])(
+  "OpenCode's background service %s still blocks, named only when alone",
+  async (_name, others, causes) => {
+    const table = [
+      'ORCA_PROCESS_TABLE_BEGIN',
+      '10 (bash) S 1 10 10 0',
+      '20 (opencode) S 1 20 20 0',
+      ...others,
+      'ORCA_PROCESS_TABLE_TAGGED',
+      `10\t1\t${PANE}\t\t/home/dev/app`,
+      `20\t3\t${PANE}\topencode-service\t/home/dev`,
+      'ORCA_PROCESS_TABLE_END'
+    ].join('\n')
+    const guest = classifyWslGuestPaneForeground(parseWslGuestPaneProcesses(table) ?? [], PANE)
+    const gate = assessWslMoveTerminals(
+      await collectWslMoveGateInputs(
+        {
+          listTerminals: () => [
+            {
+              ptyId: 'p1',
+              workspaceId: 'wt',
+              paneKey: PANE,
+              wslDistro: 'Ubuntu',
+              foregroundAgent: null
+            }
+          ],
+          liveSessions: async () => ['p1'],
+          inspect: async () => ({
+            foregroundProcess: 'wsl.exe',
+            hasChildProcesses: false,
+            childProcessEvidence: 'no-children'
+          }),
+          guestForegrounds: async () => new Map([[PANE, guest]]),
+          agentRows: () => [],
+          scrollbackBytes: async () => 0,
+          chats: async () => [],
+          automationRuns: () => [],
+          dispatches: async () => []
+        },
+        { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+      )
+    )
+    expect(gate.verdict === 'blocked' ? gate.blockers : []).toEqual([
+      { kind: 'process-running', ids: [PANE], actions: ['end', 'skip-project'], causes }
+    ])
+  }
+)

@@ -1,11 +1,11 @@
 import { ipcMain } from 'electron'
 import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { NotificationPhone } from '../../backend/backend-notifications'
 import { isAttentionCursor } from '#shared/agent-session/view/agent-session-attention'
 import { isAgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 
 export function registerStructuredPromptSettleHandlers(
-  runtime: OrcaRuntimeService | undefined,
+  runtime: Pick<NotificationPhone, 'reconcileStructuredPromptAttention'> | undefined,
   retireViewedPrompts: (paneKey: string) => void
 ): void {
   // A cleared remote prompt must also retire alerts forwarded to this desktop's phones.
@@ -20,7 +20,7 @@ export function registerStructuredPromptSettleHandlers(
       journalCursor?: unknown
     ): void => {
       if (isAgentSessionExecutionLocation(scope) && typeof sessionId === 'string' && sessionId) {
-        runtime?.parts.events.promptSettlements.settle({
+        runtime?.reconcileStructuredPromptAttention({
           scope,
           sessionId,
           pendingPromptIds: [],

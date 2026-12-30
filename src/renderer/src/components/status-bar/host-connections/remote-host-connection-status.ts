@@ -34,8 +34,6 @@ export type RuntimeHostBlockedCopy = {
   label: string
   summary: string
   explanation: string
-  /** Untranslated protocol detail, shown in the diagnostics box. */
-  detail?: string
 }
 
 /** `repair`: a new access link re-pairs; `open-settings`: the server must be forgotten there first. */
@@ -55,9 +53,10 @@ export function runtimeHostBlockedRecovery(
 
 export function runtimeHostBlockedCopy(
   reason: RuntimeHostBlockedReason,
-  compatibility?: RuntimeCompatVerdict,
-  repairRoute: RuntimePairingRepairRoute = 'access-link',
-  t: Translate = translate
+  compatibility: RuntimeCompatVerdict | undefined,
+  repairRoute: RuntimePairingRepairRoute,
+  t: Translate,
+  host: string
 ): RuntimeHostBlockedCopy {
   if (reason === 'access-revoked') {
     return {
@@ -107,13 +106,13 @@ export function runtimeHostBlockedCopy(
       'auto.components.status.bar.RuntimeHostStatusRow.update_required_summary',
       'Orca versions are not compatible'
     ),
-    explanation: t(
-      'auto.components.status.bar.RuntimeHostStatusRow.update_required_explanation',
-      'Update Orca on this computer or on the server, then connect again.'
-    ),
-    ...(compatibility?.kind === 'blocked'
-      ? { detail: describeRuntimeCompatBlock(compatibility, t) }
-      : {})
+    explanation:
+      compatibility?.kind === 'blocked'
+        ? describeRuntimeCompatBlock(compatibility, t, host)
+        : t(
+            'auto.components.status.bar.RuntimeHostStatusRow.update_required_explanation',
+            'Update Orca on this computer or on the server, then connect again.'
+          )
   }
 }
 

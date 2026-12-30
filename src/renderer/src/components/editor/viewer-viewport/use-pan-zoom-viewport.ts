@@ -57,6 +57,7 @@ export function usePanZoomViewport({
   actualSizeClickZoom,
   zoomedDragPans = false,
   metaWheelZooms = false,
+  allowOuterScroll = false,
   cacheKey,
   cacheOwner,
   onClickOutsideContent
@@ -76,6 +77,7 @@ export function usePanZoomViewport({
   zoomedDragPans?: boolean
   /** ⌘+wheel zooms like pinch, as macOS image viewers do; otherwise it pans like a plain wheel. */
   metaWheelZooms?: boolean
+  allowOuterScroll?: boolean
   /** Optional per-pane cache key to preserve pan/zoom transforms across unmount/remount. */
   cacheKey?: string | null
   cacheOwner?: EditorTabViewStateOwner
@@ -151,7 +153,9 @@ export function usePanZoomViewport({
       ? snapToDevicePixels(getPanZoomViewOffset(view, geometry.viewport, scale), scale)
       : null
 
-  usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms)
+  const passWheelThrough =
+    allowOuterScroll && !!geometry && !!view && !canPanPanZoomView(view, geometry)
+  usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms, passWheelThrough)
 
   const zoomTo = useCallback(
     (getNextZoom: ZoomStep) => {
