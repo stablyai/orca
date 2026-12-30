@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -59,6 +59,21 @@ afterEach(async () => {
 })
 
 describe('PluginSecretsStore', () => {
+  it('leaves a vault written by a newer Orca in place', async () => {
+    const root = await tempRoot()
+    const vaultDir = join(root, 'acme.demo')
+    const vaultPath = join(vaultDir, 'secrets.json.enc')
+    const original = '{"version":2,"format":"next","entries":{"token":"sealed"}}'
+    await mkdir(vaultDir, { recursive: true })
+    await writeFile(vaultPath, original)
+    const store = new PluginSecretsStore(root, 'acme.demo')
+
+    expect(store.set('token', 'replacement').ok).toBe(false)
+    store.delete('token')
+    expect(await readdir(vaultDir)).toEqual(['secrets.json.enc'])
+    expect(await readFile(vaultPath, 'utf8')).toBe(original)
+  })
+
   it('fails closed without OS encryption and writes no plaintext file', async () => {
     const root = await tempRoot()
     storageMocks.available = false
@@ -107,6 +122,36 @@ describe('PluginKvStore', () => {
       error: 'storage file exists but could not be read; refusing to overwrite it'
     })
     store.delete('token')
+    expect(() => store.deleteWithPrefix('token')).toThrow('could not be read')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
+})
+
+describe.each([
+  ['storage.json', (root: string) => new PluginKvStore(root, 'acme.demo', 'storage.json')],
+  ['secrets.json.enc', (root: string) => new PluginSecretsStore(root, 'acme.demo')]
+] as const)('damaged %s', (fileName, openStore) => {
+  it.each(['{"saved":42,', '[1,2]', 'null', '"saved"'])(
+    'keeps %s aside before saving over it',
+    async (original) => {
+      const root = await tempRoot()
+      const storeDir = join(root, 'acme.demo')
+      const storePath = join(storeDir, fileName)
+      await mkdir(storeDir, { recursive: true })
+      await writeFile(storePath, original)
+      const store = openStore(root)
+
+      store.delete('token')
+      expect(await readFile(storePath, 'utf8')).toBe(original)
+
+      expect(store.set('token', 'replacement').ok).toBe(true)
+      expect(store.set('other', 'second').ok).toBe(true)
+      const aside = (await readdir(storeDir)).filter((name) => name !== fileName)
+      expect(aside).toEqual([expect.stringMatching(/\.corrupt-\d+$/)])
+      expect(await readFile(join(storeDir, aside[0]), 'utf8')).toBe(original)
+      expect(openStore(root).get('token')).toEqual(
+        fileName === 'storage.json' ? 'replacement' : { ok: true, value: 'replacement' }
+      )
+    }
+  )
 })

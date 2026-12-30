@@ -14,7 +14,12 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildSetupAgentStartupHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 
-export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
+export function useProjectGroupSetup(
+  group: ProjectGroup | null | undefined,
+  /** Stands until the user chooses. */
+  initialDecision?: 'run' | 'skip',
+  inspect = true
+) {
   const t = useTranslate()
   const owner = group ? projectGroupHookOwner(group) : null
   const support = useFolderSetupSupport(owner, PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY)
@@ -37,7 +42,7 @@ export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
   const groupId = group?.id
   const hostId = group ? getRepoExecutionHostId(group) : null
   useEffect(() => {
-    if (!context || !groupId || !hostId || support !== 'supported') {
+    if (!inspect || !context || !groupId || !hostId || support !== 'supported') {
       return
     }
     let cancelled = false
@@ -51,7 +56,7 @@ export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
     return () => {
       cancelled = true
     }
-  }, [context, groupId, hostId, support])
+  }, [context, groupId, hostId, support, inspect])
   const ready = inspection?.context === context
   const inspectedGroup =
     group && ready ? { ...group, hookSettings: inspection.result.hookSettings } : group
@@ -60,7 +65,7 @@ export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
     inspectedOwner && support === 'supported'
       ? getSetupConfig(inspectedOwner, ready ? inspection.result.hooks : null)
       : null
-  const decision = choice?.context === context ? choice.decision : null
+  const decision = choice?.context === context ? choice.decision : (initialDecision ?? null)
   const derived = deriveWorkspaceSetupState(
     inspectedGroup ?? undefined,
     config,
@@ -83,9 +88,14 @@ export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
     ...derived,
     support,
     commitHooks: (result: GroupHookCheckResult) => {
-      if (context) {
-        setInspection({ context, result })
+      if (!context) {
+        return
       }
+      // Only the answer of another group selected by now stays; one left from before must not block this.
+      const selected = selectedContext.current
+      setInspection((stored) =>
+        selected !== context && stored?.context === selected ? stored : { context, result }
+      )
     },
     decision,
     setDecision,
@@ -122,7 +132,7 @@ export function useProjectGroupSetup(group: ProjectGroup | null | undefined) {
           .then(async () => {
             const saved = await useAppStore
               .getState()
-              .updateProjectGroup(group.id, { hookSettings }, { hostId })
+              .updateProjectGroup(group.id, { setupAgentStartupPolicy: policy }, { hostId })
               .catch(() => false)
             if (!saved) {
               const latest = await checkRuntimeGroupHooks(hostId, group.id, {

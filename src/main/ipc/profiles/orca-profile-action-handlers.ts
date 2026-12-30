@@ -152,7 +152,10 @@ export function registerOrcaProfileActionHandlers(
   const { scheduleProfileRelaunch } = options
   function initializeProfile(id: string): Promise<void> {
     const settings = store.getSettings()
-    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), settings)
+    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), {
+      ...settings,
+      groupBy: store.getUI().groupBy
+    })
   }
 
   ipc.handle(

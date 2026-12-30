@@ -37,6 +37,7 @@ import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
@@ -84,7 +85,7 @@ export class BotItemsHost {
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
-    const db = () => deps.workRuntime.getOrchestrationDb()
+    const db = () => deps.workRuntime.parts.orchestration.getOrchestrationDb()
     this.workerLinks = new BotItemWorkerLinks({
       store: () => this.openedTracked(),
       db,
@@ -168,7 +169,15 @@ export class BotItemsHost {
     await this.existingStore(false)
       .then((store) => store?.forgetBot(botId))
       .catch(warn)
-    this.slackDrain?.nudge()
+    this.eachCardDrain((drain) => drain.nudge())
+  }
+
+  /** Slack's queue, and one per connected Telegram or Feishu / Lark account. */
+  eachCardDrain(run: (drain: BotItemSlackDrain) => void): void {
+    if (this.slackDrain) {
+      run(this.slackDrain)
+    }
+    localItemCards()?.each(run)
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -242,7 +251,7 @@ export class BotItemsHost {
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
-      this.slackDrain?.nudge()
+      this.eachCardDrain((drain) => drain.nudge())
     }
   }
 

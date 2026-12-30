@@ -32,7 +32,8 @@ export async function deliverFederatedWorkerBrief(args: {
     workerHandle: terminalHandle,
     devMode: params.devMode,
     // Enforce the execution host's nesting cap using its own setting.
-    canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers:
+      (params.depth ?? 1) < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     subWorkersInOwnRun: true,
     ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
       recheckLiveForeground: Boolean(params.terminal),
