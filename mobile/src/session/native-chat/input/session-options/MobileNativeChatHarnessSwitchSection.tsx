@@ -29,7 +29,6 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import {
-  mobileAnsweringModel,
   mobileModelPillName,
   mobileSessionOptionSummaryValue
 } from './mobile-native-chat-session-option-labels'
@@ -119,7 +118,7 @@ export function resolvePickerPillCopy(
   permissionReported: string | undefined,
   say: NativeChatSessionOptionSay,
   t: Translate
-): { primary: string; answering?: string; accessibleName: string } {
+): { primary: string; accessibleName: string } {
   const {
     switchingTarget,
     pendingSwitch,
@@ -160,7 +159,6 @@ export function resolvePickerPillCopy(
     : permission || liveOptions.length > 0
       ? mobileSessionOptionSummaryValue((permission ?? liveOptions[0])!, t)
       : mobileTuiAgentLabel(activeAgent!)
-  const answering = mobileAnsweringModel(liveModel, t)
   const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
   const modelValue = [
     primary,
@@ -169,10 +167,8 @@ export function resolvePickerPillCopy(
   ]
     .filter(Boolean)
     .join(' ')
-    .concat(answering ? `, ${answering.wording}` : '')
   return {
     primary: mobileModelPillName(liveModel, primary),
-    answering: answering?.name,
     accessibleName: liveModel
       ? permissionColor && !modelPermission
         ? t('chat.sessionOptionPickers.modelFullAccessLabel', 'Model, {{value}}, full access', {
@@ -196,7 +192,6 @@ export function sessionOptionHomeRow(
 ): ReactElement[] {
   const say = mobileNativeChatSessionOptionSay(t)
   const disabled = locked(descriptor) || !descriptor.settable
-  const answering = mobileAnsweringModel(descriptor, t)?.wording
   if (showsSessionOptionAsSwitch(descriptor)) {
     return descriptorRowElements(
       {
@@ -217,12 +212,11 @@ export function sessionOptionHomeRow(
           ? nativeChatModelPillLabel(descriptor, say)
           : mobileSessionOptionSummaryValue(descriptor, t)
       }
-      accessibleValue={answering && `${nativeChatModelPillLabel(descriptor, say)}, ${answering}`}
       valueLines={descriptor.category === 'model' || descriptor.id === 'model' ? 3 : undefined}
       subtitle={
         sessionOptionDispatchUnconfirmed(descriptor)
           ? t('chat.sessionOptionPickers.dispatchUnconfirmed', 'Sent to the agent — not confirmed')
-          : answering
+          : undefined
       }
       disabled={disabled}
       onPress={

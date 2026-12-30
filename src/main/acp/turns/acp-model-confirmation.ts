@@ -67,7 +67,7 @@ export function acpTurnModelGuard(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
   expectedModel: string | undefined,
   input: { body: AgentJournalMessageItem; clientMessageId: string }
-): Pick<AcpTurnSend, 'rejectBeforeStart' | 'commandSelection'> {
+): Pick<AcpTurnSend, 'rejectBeforeStart' | 'commandSelection' | 'answeringFor'> {
   if (session.spec.dialect.requiresModelWrite) {
     return { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
   }
@@ -78,10 +78,10 @@ export function acpTurnModelGuard(
     !input.body.origin
   ) {
     const name = acpCommandName(input.body)
-    if (
-      name &&
-      session.options.readCommands()?.some((c) => c.kind === 'command' && c.name === name)
-    ) {
+    if (!name) {
+      return { answeringFor: session.options.ompPromptSelection(expectedModel) }
+    }
+    if (session.options.readCommands()?.some((c) => c.kind === 'command' && c.name === name)) {
       return { commandSelection: watchCommandSelection(session.options, input.clientMessageId) }
     }
   }
@@ -101,7 +101,6 @@ function watchCommandSelection(
     model: options.appliedInput.get('model') ?? before.model,
     effort: options.appliedInput.get('effort') ?? before.effort
   }
-  const { selectedModel } = options
   let modelReported = false
   let effortReported = false
   return (config) => {
@@ -125,8 +124,6 @@ function watchCommandSelection(
     } else if (previous.model !== model) {
       options.adoptOwnWrite('model', previous.model, model)
     }
-    // A command that changes only effort, or puts the model back, leaves the selection as it was.
-    options.selectedModel = replace ? model : selectedModel
     if (effortReported) {
       options.appliedInput.delete('effort')
     }

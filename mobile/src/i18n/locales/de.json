@@ -2552,7 +2552,6 @@
         "permissionFullAccessDescription": "Fragt nie nach; in Chats auch nicht bei deinen Ask-Regeln und Hooks",
         "permissionFullAccessSharedDescription": "Fragt nie vor Änderungen oder Befehlen",
         "permissionAgentSettings": "{{agent}}-Einstellungen",
-        "answeringModel": "Antwortendes Modell: {{model}}",
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",

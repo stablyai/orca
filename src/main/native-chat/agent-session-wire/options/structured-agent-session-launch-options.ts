@@ -205,8 +205,8 @@ async function applySingleLaunchOptions(
       }
       if (session) {
         const modelChanged = Boolean(nextOptions.model && nextOptions.model !== previous.model)
-        if (modelChanged && nextOptions.model) {
-          adapter.noteModelPick?.({ sessionId, fence, model: nextOptions.model })
+        if (modelChanged) {
+          adapter.noteModelPick?.({ sessionId, fence })
         }
         const existing = sessionClearedOptions.get(session)
         if (existing && pruneResolvedKeys(existing.keys, nextOptions, fastHandledInPlace)) {

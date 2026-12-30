@@ -60,8 +60,6 @@ export function structuredAgentSessionCurrentOptions({
       ? { savedModelSelector: stored.model }
       : {}),
     ...(model !== undefined ? { model } : {}),
-    // A command can save the model the agent moved to, which then is the selection.
-    ...(reported.current.fallbackModel === model ? { fallbackModel: undefined } : {}),
     // Another running model's reported effort counts only if the selected model's listing offers it.
     effort:
       effort ??

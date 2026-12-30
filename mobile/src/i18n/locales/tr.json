@@ -2450,7 +2450,6 @@
         "permissionFullAccessDescription": "Asla sormaz; sohbetlerde ask kurallarınız ve kancalarınız için bile",
         "permissionFullAccessSharedDescription": "Düzenleme veya komutlardan önce asla sormaz",
         "permissionAgentSettings": "{{agent}} ayarları",
-        "answeringModel": "Yanıt veren model: {{model}}",
         "permissionFromAgentSettings": "{{mode}}, {{agent}} ayarlarından",
         "mcpSkillConnecting": "Bağlanıyor… Hazır olduğunda becerileri görünür.",
         "mcpSkillNeedsSignIn": "Oturum açmanız gerekiyor. Becerilerini kullanmak için /mcp üzerinden oturum açın.",

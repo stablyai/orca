@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowRight, ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
+import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -51,7 +51,6 @@ export function SessionOptionLockCaption(): React.JSX.Element {
 /** One target for the chat's options: the model's name (or a value), with Full access's shield. */
 export function ModelPill({
   primary,
-  answering,
   warning,
   icon: Icon,
   leading,
@@ -61,8 +60,6 @@ export function ModelPill({
   onPress
 }: {
   primary: string
-  /** The model answering in place of `primary`, named beside it. */
-  answering?: string
   warning: boolean
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
@@ -109,18 +106,6 @@ export function ModelPill({
         >
           {primary}
         </Text>
-      ) : null}
-      {!Icon && answering ? (
-        <>
-          <ArrowRight size={14} color={colors.textMuted} strokeWidth={2.2} />
-          <Text
-            style={[styles.pillText, disabled && styles.pillTextDisabled]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {answering}
-          </Text>
-        </>
       ) : null}
       <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
     </Pressable>

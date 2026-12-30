@@ -365,8 +365,6 @@ export type AcpDialect = AcpDialectBase & {
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   switchedEffort?: StructuredAgentSwitchedEffort
-  /** The agent reports each move off the selected model and back, so chats name the one answering. */
-  reportsModelChanges?: true
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Requests that name no session; they belong to the chat's own. */

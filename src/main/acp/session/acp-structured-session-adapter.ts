@@ -157,7 +157,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       if (!prepared.applied) {
         return rejectedAcpDispatch(session)
       }
-      session.options.settleModelPick(input.executionOptions?.model)
       if (!session.turns.steerCancel.is('recycling')) {
         await acpControlsSettled(session, signal)
         // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
@@ -170,6 +169,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
+        const answering = session.options.answering
+        if (
+          fresh &&
+          answering &&
+          (answering.model !== session.options.settledSelection?.model ||
+            (prepared.confirmedModel && answering.input !== prepared.confirmedModel))
+        ) {
+          reportAcpModelOptionSwitch(session, this.deps.onEvent)
+        }
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
@@ -269,13 +277,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
     acpOptionWriteBound(this.deps, session, signal, (e) => this.children.connectionLost(session, e))
-
-  noteModelPick: SessionAdapter['noteModelPick'] = ({ sessionId, fence, model }) => {
-    const s = this.session(sessionId)
-    if (s?.fence === fence) {
-      s.options.noteModelPick(model)
-    }
-  }
 
   canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)

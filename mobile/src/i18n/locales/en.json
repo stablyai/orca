@@ -2088,7 +2088,6 @@
         "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
         "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
-        "answeringModel": "Answering model: {{model}}",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
         "clearDescription": "Clear conversation context",
         "mcpSkillConnecting": "Connecting… its skills appear once it’s ready.",

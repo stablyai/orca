@@ -2476,7 +2476,6 @@
         "permissionFullAccessDescription": "从不询问；在聊天中，即使 ask 规则或钩子要求确认也不询问",
         "permissionFullAccessSharedDescription": "编辑或运行命令前从不询问",
         "permissionAgentSettings": "{{agent}} 设置",
-        "answeringModel": "实际回答的模型：{{model}}",
         "permissionFromAgentSettings": "{{mode}}，来自 {{agent}} 设置",
         "mcpSkillConnecting": "正在连接… 就绪后将显示其技能。",
         "mcpSkillNeedsSignIn": "需要登录。请从 /mcp 登录以使用其技能。",

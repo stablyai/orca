@@ -49,12 +49,10 @@ export class AcpStructuredOptions {
   writing = 0
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
+  /** The last model OMP reported while answering an applied selection. */
+  answering?: { input: string; original: string; model: string }
   // The model and effort a selector resolved to when the agent echoed only the concrete values.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
-  /** What the agent runs for the chat's selection: undefined until it is known, null when it can't be. */
-  selectedModel: string | null | undefined
-  /** A pick no send has applied yet, so what runs now says nothing about it. */
-  private pendingModel: string | undefined
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
@@ -102,22 +100,15 @@ export class AcpStructuredOptions {
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
+    this.answering = undefined
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
-    this.selectedModel = undefined
-    this.pendingModel = undefined
-  }
-
-  /** A kept agent may already run another model, so only the saved one can be its selection. */
-  adoptKeptModel(saved: string | undefined): void {
-    this.selectedModel = this.read().models.find((model) => model.id === saved)?.id ?? null
   }
 
   /** The session runs a model the launch line applied, so sends need not write it again. */
   adoptLaunchModel(model: string): void {
     this.appliedInput.set('model', model)
-    this.selectedModel = this.currentModel()
     this.picked.add('model')
     this.selectorProof = this.currentValues()
   }
@@ -125,10 +116,6 @@ export class AcpStructuredOptions {
   /** `resolvedModel` marks selector proof: the model the agent's own command reported. */
   adoptOwnWrite(key: string, value: string, resolvedModel?: string): void {
     this.appliedInput.set(key, value)
-    if (key === 'model') {
-      this.selectedModel = resolvedModel ?? this.currentModel()
-      this.settleModelPick(value)
-    }
     if (resolvedModel !== undefined) {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
@@ -221,44 +208,22 @@ export class AcpStructuredOptions {
     return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
   }
 
-  /** The agent's own report. A session that opened on its selection needed no write to name it. */
-  adoptReportedConfig(configOptions: SessionConfigOption[], turnRunning: boolean): void {
-    const before = this.currentModel()
-    this.adoptConfigOptions(configOptions)
-    if (this.selectedModel === undefined && turnRunning && this.currentModel() !== before) {
-      this.selectedModel = before
+  ompPromptSelection(input: string | undefined) {
+    const model = this.settledSelection?.model
+    const prior = this.answering
+    if (prior && prior.input === input && prior.model === model) {
+      return { input, original: prior.original }
     }
-  }
-
-  noteModelPick(model: string): void {
-    const known = this.appliedInput.get('model') === model || this.selectedModel === model
-    this.pendingModel = known ? undefined : model
-  }
-
-  /** Ends a pick's wait once the agent runs it, with or without a write. A send that joins a turn can
-   *  leave the pick for the next one, and a newer pick keeps waiting. */
-  settleModelPick(sent: string | undefined): void {
-    if (sent !== undefined && this.appliedInput.get('model') !== sent) {
-      if (!this.matchesNativeRestoredOption('model', sent)) {
-        return
-      }
-      this.selectedModel = this.currentModel()
+    if (!input || !model || model === 'default' || input === 'default') {
+      return
     }
-    if (sent === undefined || this.pendingModel === sent) {
-      this.pendingModel = undefined
+    if (
+      model === input ||
+      (this.appliedInput.get('model') === input && this.selectorProof?.model === model)
+    ) {
+      return { input, original: model }
     }
-  }
-
-  /** The model answering in place of the selection. The agent gives no reason for the change. */
-  private replacingModel(): string | undefined {
-    const model = this.currentModel()
-    return this.dialect.reportsModelChanges &&
-      this.selectedModel &&
-      model !== this.selectedModel &&
-      this.pendingModel === undefined &&
-      this.writing === 0
-      ? model
-      : undefined
+    return undefined
   }
 
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
@@ -362,14 +327,8 @@ export class AcpStructuredOptions {
     menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
 
   /** Native choices never establish an unobserved model's capability or configured default. */
-  read = () => {
-    const { dialect, configOptions, models, forkSupport } = this
-    const options = menu.buildAcpOptionsMenu(dialect, configOptions, models, forkSupport)
-    return {
-      ...options,
-      current: { ...options.current, fallbackModel: this.replacingModel() }
-    }
-  }
+  read = () =>
+    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {
