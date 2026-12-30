@@ -49,12 +49,25 @@ export function createSignInAttempt(
   let activeWay = way
   return {
     setWay: (next: Props['way']) => void (activeWay = next),
-    finish: (result?: Result, reason: SignInReason = 'unknown'): void => {
+    finish: (
+      result?: Result,
+      reason: SignInReason = 'unknown',
+      planSingleAnswered?: boolean
+    ): void => {
       if (!done && result) {
         done = true
         try {
-          const props = { provider, kind, way: activeWay, result, runtime }
-          track('account_sign_in_result', result === 'error' ? { ...props, reason } : props)
+          track('account_sign_in_result', {
+            provider,
+            kind,
+            way: activeWay,
+            result,
+            runtime,
+            ...(result === 'error' || (provider === 'antigravity' && result === 'refused')
+              ? { reason }
+              : {}),
+            ...(planSingleAnswered ? { plan_single_answered: true } : {})
+          })
         } catch {}
       }
     }
