@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isTeamShareId } from '../../../../../shared/bots/sharing/bot-share-role'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { SharedBotRequestView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { AgentCardService } from '../../../../../shared/bots/sharing/agent-card-contract'
 import {
