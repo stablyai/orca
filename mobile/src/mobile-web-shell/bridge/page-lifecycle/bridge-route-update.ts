@@ -50,7 +50,7 @@ export function bridgeRouteMoved(
 }
 
 // Both hold/send advance the route for the next ready; only send posts now. Post handoff alone does not consume the one-shot param.
-export type BridgeRouteUpdate =
+type BridgeRouteUpdate =
   | { readonly kind: 'send'; readonly route: BridgeInitRoute }
   | { readonly kind: 'hold'; readonly route: BridgeInitRoute }
   | { readonly kind: 'refuse'; readonly issue: string }

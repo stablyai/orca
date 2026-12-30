@@ -22,7 +22,7 @@ import {
 } from './mobile-bot-card-host'
 import { botOfferAnswerSend } from './mobile-bot-card-operations'
 
-export type MobileBotOfferAnswer = {
+type MobileBotOfferAnswer = {
   /** The bot is read, so its answers are known; until then the card's actions wait. */
   ready: boolean
   dismissed: boolean
