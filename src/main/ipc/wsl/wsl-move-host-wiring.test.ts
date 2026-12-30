@@ -57,10 +57,11 @@ it('expects the server that answered, not the one the host ran before this conne
   }
   await host.readHolding()
 
-  const answered = { expectedRuntimeId: 'started-server' }
+  const answered = expect.objectContaining({ expectedRuntimeId: 'started-server' })
   expect(listRemoteOrcadRepositories).toHaveBeenCalledWith('code', answered)
   expect(listRemoteOrcadFolderCatalog).toHaveBeenCalledWith('code', answered)
   expect(orcadMigrationDestinationFor).toHaveBeenCalledWith(
-    expect.objectContaining({ runtimeId: 'started-server' })
+    expect.objectContaining({ runtimeId: 'started-server' }),
+    expect.any(Function)
   )
 })

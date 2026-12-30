@@ -49,7 +49,8 @@ export async function connectWslMoveHost(
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
   // Pausing its terminals looks like the distro stopping; that wait must not use up a call's connect limit.
   const beforeConnect = (): Promise<void> => waitOutWslStopWindow(distro)
-  const options = { expectedRuntimeId: environment.runtimeId, beforeConnect }
+  const answered = { expectedRuntimeId: environment.runtimeId }
+  const options = { ...answered, beforeConnect }
   const distroGuid =
     (await findWslHostDeployment(userDataPath, environmentId))?.distroId ?? undefined
   return {
@@ -60,8 +61,9 @@ export async function connectWslMoveHost(
     ...wslMoveHostServerState(service, environmentId),
     ...(notCarried ? { browserLoginsNotCarried: notCarried } : {}),
     catalog: orcadMigrationDestinationFor(environment, beforeConnect),
+    // No wait here: the windows are locked, and the proof that nothing runs must stay fresh.
     commitWithBlobs: (manifest, expectedBlobs) =>
-      commitRemoteOrcadMigrationCatalog(pairingCode, manifest, { ...options, expectedBlobs }),
+      commitRemoteOrcadMigrationCatalog(pairingCode, manifest, { ...answered, expectedBlobs }),
     blobs: {
       stageChunk: (request) => stageRemoteOrcadMigrationBlobChunk(pairingCode, request, options)
     },
