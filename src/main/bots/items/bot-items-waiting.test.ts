@@ -128,6 +128,7 @@ describe('Waiting items', () => {
     const store = open()
     const empty = addWorking(store)
     store.set(empty, { status: 'needs_you' }, BOT)
+    store.link(empty, [{ kind: 'pr', ref: 'acme/app#2' }], BOT)
     store.set(empty, { status: 'waiting', note: 'CI' }, BOT)
     expect(store.get(empty)!.status).toBe('waiting')
 
@@ -137,6 +138,11 @@ describe('Waiting items', () => {
     store.set(asked, { status: 'needs_you' }, BOT)
     expect(() => store.set(asked, { status: 'waiting', note: 'CI' }, BOT)).toThrow()
     expect(store.get(asked)!.status).toBe('needs_you')
+
+    const askedAfter = addWorking(store)
+    store.set(askedAfter, { status: 'needs_you' }, BOT)
+    store.comment(askedAfter, 'May I deploy?', BOT)
+    expect(() => store.set(askedAfter, { status: 'waiting', note: 'CI' }, BOT)).toThrow()
   })
 
   it('quotes only what the assistant wrote, cut short', () => {

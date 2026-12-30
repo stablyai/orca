@@ -243,13 +243,15 @@ export class BotItemsEdits {
     const recent = this.tables
       .eventsBefore(item.uid, 0, CORRECTION_LOOKBACK)
       .filter((event) => event.kind !== 'unsnoozed')
-    const last = recent.at(-1)
-    const earlier = recent.slice(0, -1)
-    const since = earlier.findLastIndex(({ kind }) => kind === 'status' || kind === 'made')
-    // Anything the bot wrote since the status before may be the question; too far back to see counts too.
+    const latest = recent.findLastIndex(({ kind }) => kind === 'status')
+    const last = recent[latest]
+    const since = recent
+      .slice(0, Math.max(latest, 0))
+      .findLastIndex(({ kind }) => kind === 'status' || kind === 'made')
+    // Anything else the bot wrote since the status before may be the question; too far back to see counts too.
     const mayAsk =
       since === -1 ||
-      earlier
+      recent
         .slice(since + 1)
         .some(
           ({ kind, actor: by, data }) =>
