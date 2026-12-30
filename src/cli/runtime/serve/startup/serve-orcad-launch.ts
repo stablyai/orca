@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  ORCAD_RUNTIME_V8_FLAG,
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -157,7 +158,10 @@ export function orcadServeProcessSpec(
   deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
   return {
     program: selection.runtime,
-    args: [...(selection.entry ? [selection.entry] : []), ...orcadServeArgs(args, webClientRoot)],
+    args: [
+      ...(selection.entry ? [ORCAD_RUNTIME_V8_FLAG, selection.entry] : []),
+      ...orcadServeArgs(args, webClientRoot)
+    ],
     detached: args.recipeJson === true,
     cwd: dirname(selection.entry || selection.runtime),
     stdio: supervisor ? ['inherit', 'inherit', 'inherit', 'ipc'] : inherited,

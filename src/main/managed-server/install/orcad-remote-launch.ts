@@ -2,6 +2,7 @@
 import type { OrcadLaunchEnvEntry, OrcadLaunchOptions } from './orcad-host-transport'
 import {
   ORCAD_LAUNCHER_FILENAME,
+  ORCAD_RUNTIME_V8_FLAG,
   ORCAD_SERVER_ENTRY_FILENAME
 } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
@@ -80,9 +81,6 @@ export function orcadManagedLaunchEnv(
 /** WSL without systemd kills nohup children with wsl.exe --exec; use a separate session. */
 export type OrcadLaunchDetach = 'nohup' | 'setsid'
 
-/** Halving V8's 16 MB semi-spaces saves ~30 MB idle RSS; a CLI flag because the heap cannot be resized later. */
-export const ORCAD_RUNTIME_V8_FLAGS = '--max-semi-space-size=8'
-
 /** Pass bind explicitly so launch policy cannot change with installed-version defaults. */
 export function orcadLaunchCommand(
   host: RemoteHostPlatform,
@@ -121,7 +119,7 @@ export function orcadLaunchCommand(
     `orcad_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; orcad_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; orcad_pid="$orcad_sd/${ORCAD_PID_FILENAME}"; orcad_pick_rt() { ${selectRt}; }; orcad_launch_fail() { printf '%s\\n' "$1" >&2; exit 1; };`,
     buildCompactSlotLaunchGuard(host, spec, probe),
     `orcad_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && orcad_pick_rt &&`,
-    `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
+    `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAG)}; fi &&`,
     '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort M3; } &&',
     ...(probe === 'ssh' ? [] : [settleLeftoversCommand(probe === 'wsl-set-aside')]),
     // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.

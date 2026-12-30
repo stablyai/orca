@@ -15,6 +15,7 @@ const {
   ORCAD_BOOT_FILENAME,
   ORCAD_BUNDLED_LAUNCHER_ENV,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_RUNTIME_V8_FLAG,
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
@@ -378,6 +379,7 @@ export function buildOrcadLauncher(outfile) {
     },
     minimumNodeMajor: ORCAD_SERVER_NODE_MAJOR,
     nodeVersion: NODE_RUNTIME_PIN.version,
+    runtimeV8Flag: ORCAD_RUNTIME_V8_FLAG,
     runtimes
   }
   const [before, after, ...rest] = readFileSync(
