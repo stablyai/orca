@@ -210,12 +210,12 @@ async function drive(
     let result: ChatMoveResult
     try {
       const route = { from, to, project: source.project, repoId: target.repoId }
-      const transfer = await withChatTransfer(
+      const transfer = await withChatTransfer<ChatMoveResult>(
         transferStep.bind(null, ctx),
         identity,
         route,
         signal,
-        async (packed, arrival): Promise<ChatMoveResult> => {
+        async (packed, arrival) => {
           const remote = await remoteCheck(
             (from ?? to)!,
             await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot()),
@@ -237,6 +237,10 @@ async function drive(
           })
           if ('reason' in lock) {
             return uncertain(lock.reason)
+          }
+          if ('state' in lock && lock.state === 'stale') {
+            locked = undefined
+            return 'repack'
           }
           if (!('state' in lock) || lock.state !== 'locked') {
             return uncertain('changed')

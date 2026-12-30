@@ -21,7 +21,11 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
     id: z.uuid(),
     step: z.discriminatedUnion('action', [
       z.strictObject({ action: z.literal('hold') }),
-      ChatMovePackParams.extend({ action: z.literal('pack'), project: z.string().nullable() }),
+      ChatMovePackParams.extend({
+        action: z.literal('pack'),
+        project: z.string().nullable(),
+        chatOnly: z.boolean().optional()
+      }),
       ChatMoveReadParams.extend({ action: z.literal('read') }),
       ChatMoveStageParams.extend({ action: z.literal('stage') }),
       bundle.extend({
@@ -29,7 +33,7 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
         project: z.string().min(1),
         repoId: z.string()
       }),
-      z.strictObject({ action: z.literal('release'), files: z.array(ChatMoveFile).max(2) })
+      z.strictObject({ action: z.literal('release'), files: z.array(ChatMoveFile).max(3) })
     ])
   })
 )

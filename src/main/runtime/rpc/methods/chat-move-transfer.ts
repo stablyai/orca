@@ -69,6 +69,9 @@ async function pack(
     if (source.reason || source.project !== project) {
       throw new MoveGitError('changed')
     }
+    if (step.chatOnly) {
+      return { file, proof }
+    }
     return await holdTransfer(path, async () => {
       const { bundle } = await packMoveBundle(
         source.tree.path,
@@ -210,7 +213,7 @@ export async function withChatTransfer<T>(
   identity: ChatMoveIdentity,
   route: { from: string | null; to: string | null; project: string | null; repoId: string | null },
   signal: AbortSignal,
-  commit: (packed: Packed, arrival: Arrival | null) => Promise<T>
+  commit: (packed: Packed, arrival: Arrival | null) => Promise<T | 'repack'>
 ): Promise<T | Failure> {
   const { from, to, project, repoId } = route
   const files: ChatMoveFile[] = []
@@ -239,7 +242,7 @@ export async function withChatTransfer<T>(
       files.push(packed.bundle.file)
     }
     requireMove(Boolean(project) === Boolean(packed.bundle) && Boolean(project) === Boolean(repoId))
-    for (const file of files) {
+    const copy = async (file: ChatMoveFile): Promise<Failure | undefined> => {
       for (let offset = 0; offset < file.byteLength;) {
         const chunk = await call(true, { action: 'read', file, offset })
         if (!('data' in chunk)) {
@@ -254,6 +257,13 @@ export async function withChatTransfer<T>(
         )
         offset = staged.size
       }
+      return undefined
+    }
+    for (const file of files) {
+      const failure = await copy(file)
+      if (failure) {
+        return failure
+      }
     }
     let arrival: Arrival | null = null
     if (packed.bundle && project && repoId) {
@@ -264,7 +274,32 @@ export async function withChatTransfer<T>(
       arrival = reply
     }
     signal.throwIfAborted()
-    return await commit(packed, arrival)
+    const result = await commit(packed, arrival)
+    if (result !== 'repack') {
+      return result
+    }
+    // A new journal row can invalidate the chat without changing the prepared workspace.
+    signal.throwIfAborted()
+    const fresh = await call(true, {
+      action: 'pack',
+      sessionId: identity.sessionId,
+      project,
+      chatOnly: true
+    })
+    if (!('proof' in fresh)) {
+      return 'reason' in fresh ? fresh : { reason: 'invalid' }
+    }
+    files.push(fresh.file)
+    if (fresh.bundle || fresh.proof === packed.proof) {
+      return { reason: 'changed' }
+    }
+    const failure = await copy(fresh.file)
+    if (failure) {
+      return failure
+    }
+    signal.throwIfAborted()
+    const retry = await commit({ ...fresh, bundle: packed.bundle }, arrival)
+    return retry === 'repack' ? { reason: 'changed' } : retry
   } finally {
     const release = { action: 'release', files } as const
     await Promise.all([call(true, release), call(false, release)])

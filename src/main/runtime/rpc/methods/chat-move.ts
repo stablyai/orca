@@ -74,8 +74,11 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   return () => hasUnreadMoveMail(ctx, sessionId)
 }
 
+const localInstallation = () =>
+  loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData'))
+
 async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'source' | 'target') {
-  const local = await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData'))
+  const local = await localInstallation()
   if (
     identity.installationId === identity.targetInstallationId ||
     (side === 'source' ? identity.installationId : identity.targetInstallationId) !== local
@@ -127,10 +130,7 @@ async function runStep(
 ): Promise<ChatMoveStepReply> {
   const { sessionId, action } = step
   if (step.action === 'inspect') {
-    if (
-      step.installationId !==
-      (await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData')))
-    ) {
+    if (step.installationId !== (await localInstallation())) {
       return { reason: 'wrong-host' }
     }
     const host = await requireInstalledStructuredHost(ctx, sessionId)
@@ -141,9 +141,7 @@ async function runStep(
     if (!move || move.installationId !== step.installationId) {
       return { reason: 'changed' }
     }
-    const identity = ChatMoveIdentity.strip().parse(move)
-    await moveHost(ctx, identity, 'source')
-    return { state: 'found', identity }
+    return { state: 'found', identity: ChatMoveIdentity.strip().parse(move) }
   }
   const identity = ChatMoveIdentity.strip().parse(step)
   if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
@@ -251,7 +249,17 @@ async function runStep(
     )
     return { state, cut: held.cut }
   }
-  return (held.locking = commit())
+  return (held.locking = commit().catch((error: unknown) => {
+    if (
+      error instanceof Error &&
+      error.message === 'chat_move_changed' &&
+      !host.deps.store.chatMove(sessionId)
+    ) {
+      held.locking = undefined
+      return { state: 'stale' } as const
+    }
+    throw error
+  }))
 }
 
 const operations = {
@@ -446,11 +454,7 @@ const operations = {
       forPerson(ctx, async () => {
         const host = await requireInstalledStructuredHost(ctx, sessionId)
         await checkSource(ctx, host, sessionId)
-        return packChat(
-          host.deps.journalDatabase,
-          sessionId,
-          await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData'))
-        )
+        return packChat(host.deps.journalDatabase, sessionId, await localInstallation())
       })
   }),
   readChunk: defineMethod({
