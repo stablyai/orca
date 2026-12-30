@@ -92,8 +92,14 @@ export const restartedOlderKept = defineFixture({
       restart: () => Promise.resolve({ success: true, olderServiceKept: true })
     })
   },
+  interact: async () => {
+    const shown = () => document.querySelector('[data-sonner-toast][data-mounted=true]')
+    while (!shown() || getComputedStyle(shown()!).opacity !== '1') {
+      await new Promise(requestAnimationFrame)
+    }
+  },
   render: () => (
-    <div className="h-[400px] bg-background">
+    <div className="h-[400px] transform-gpu bg-background">
       <RestartResult />
     </div>
   )

@@ -27514,8 +27514,8 @@
         "someSessionsUnchecked": "Some sessions couldn’t be checked.",
         "restartDescription": "Restarting ends everything running in your open terminals, including agents. Unsaved work will be lost. Terminals on remote hosts are not affected.",
         "restartedOlderServiceKept": "Terminal service restarted.",
-        "adoptedOlderKeptDescription": "Restarting ends your terminals and agents, including those with no open tab. Unsaved work will be lost. An older terminal service stays open. Its terminals and agents keep running, but Orca can’t reach them.",
-        "olderServiceKept": "An older terminal service stays open. Its terminals and agents keep running, but Orca can’t reach them."
+        "adoptedOlderKeptDescription": "Restarting ends your terminals and agents, including those with no open tab. Unsaved work will be lost. An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.",
+        "olderServiceKept": "An older terminal service keeps running with its terminals and agents, but Orca can’t reach them."
       }
     },
     "ui": {

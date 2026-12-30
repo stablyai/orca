@@ -50,7 +50,7 @@ export type DaemonActionsApi = {
 export function olderServiceKeptText(t: Translate = translate): string {
   return t(
     'components.shared.useDaemonActions.olderServiceKept',
-    'An older terminal service stays open. Its terminals and agents keep running, but Orca can’t reach them.'
+    'An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.'
   )
 }
 
@@ -69,7 +69,7 @@ export function adoptedRestartText(olderServiceKept: boolean, t: Translate = tra
   return olderServiceKept
     ? t(
         'components.shared.useDaemonActions.adoptedOlderKeptDescription',
-        'Restarting ends your terminals and agents, including those with no open tab. Unsaved work will be lost. An older terminal service stays open. Its terminals and agents keep running, but Orca can’t reach them.'
+        'Restarting ends your terminals and agents, including those with no open tab. Unsaved work will be lost. An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.'
       )
     : t(
         'components.shared.useDaemonActions.adoptedDescription',
