@@ -86,6 +86,7 @@ export const getRemoteServerUpdatesSearchEntry = createLocalizedCatalog(
     ),
     keywords: searchKeywords([
       ['auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed', 'Remote server'],
+      ['settings.about.action.checkForUpdates', 'Check for updates'],
       ['settings.about.servers.updateAll', 'Update all'],
       ['auto.components.settings.mobile.pane.search.5e8fda4d7f', 'paired'],
       ['auto.components.settings.general.search.9e86ccd05c', 'version']
