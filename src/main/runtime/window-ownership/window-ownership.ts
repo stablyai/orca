@@ -100,6 +100,7 @@ export class WindowOwnershipService {
   readonly groups: WindowGroupOwnership
   readonly runtimeRehydration: RuntimeRehydrationBarrier
 
+  private pendingRestore?: { claims: PromiseWithResolvers<void>; ready: PromiseWithResolvers<void> }
   private claimsReadyPromise: Promise<void> = Promise.resolve()
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
@@ -127,6 +128,13 @@ export class WindowOwnershipService {
       getQuiesceTimeoutMs: () => this.quiesceTimeoutMs,
       enqueueMutation: (task) => this.enqueueMutation(task)
     })
+  }
+
+  // The desktop backend admits paired clients before it installs the window host.
+  expectInitialRestore(): void {
+    this.pendingRestore ??= { claims: Promise.withResolvers(), ready: Promise.withResolvers() }
+    this.claimsReadyPromise = this.pendingRestore.claims.promise
+    this.readyPromise = this.pendingRestore.ready.promise
   }
 
   get claimsReady(): Promise<void> {
@@ -197,11 +205,13 @@ export class WindowOwnershipService {
   syncWindowPtyHolders = (windowKey: string): void =>
     syncWindowPtyHolders(this.state, this.ports, windowKey)
 
-  beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
-    let resolveClaimsReady = (): void => {}
-    this.claimsReadyPromise = new Promise<void>((resolve) => {
-      resolveClaimsReady = resolve
-    })
+  beginRestore(
+    loadRecordsPromise: PersistedRestoreSource,
+    owners?: Readonly<Record<string, string>>
+  ): Promise<PrunedRestoreClaimsResult> {
+    const claims = this.pendingRestore?.claims ?? Promise.withResolvers<void>()
+    this.claimsReadyPromise = claims.promise
+    const resolveClaimsReady = (): void => claims.resolve()
     this.rowsArrivedForRestore = true
     const run = runBeginRestore(
       this.state,
@@ -211,9 +221,12 @@ export class WindowOwnershipService {
       (task) => this.enqueueMutation(task),
       (arrived) => {
         this.rowsArrivedForRestore = arrived
-      }
+      },
+      owners
     )
     this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
+    this.pendingRestore?.ready.resolve(this.readyPromise)
+    this.pendingRestore = undefined
     return run
   }
 

@@ -21,7 +21,11 @@ import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from './renderer-shutdown-checkpoint-constants'
 import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
+import {
+  checkpointHistoryFilters,
+  windowSessionWrite,
+  withoutTeammateWindowView
+} from '../persistence/window-session-write'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipView,
@@ -147,10 +151,14 @@ export function createRendererShutdownCheckpointService(
           }
           // The same boundary as every window save: no teammates' partition, no view's entries.
           const stored = store.getWorkspaceSession(hostId)
-          const state =
+          const own =
             !isFrozenOrcadSourceSessionPartition(store, hostId) &&
             windowSessionWrite(hostId, windowState, stored)
-          if (state) {
+          if (own) {
+            const state =
+              !textOnly && resolvedHost === LOCAL_EXECUTION_HOST_ID
+                ? (checkpointHistoryFilters.get(store)?.(own, senderWindowKey) ?? own)
+                : own
             const secondaryClaims = ownershipFence?.hasSecondaryClaims?.()
             const gate = ownershipFence
               ? resolveSessionWriteOwnerGate({
