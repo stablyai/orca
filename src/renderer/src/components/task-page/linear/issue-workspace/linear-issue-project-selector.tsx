@@ -23,6 +23,13 @@ import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { appStoreActions } from '@/store/actions'
 
+type SettledProjectSearch = {
+  query: string
+  workspaceId: string | undefined
+  providerSettings: TaskSourceContext | ReturnType<typeof defaultScopeSource>
+  failed: boolean
+}
+
 export function LinearIssueProjectSelector({
   issue,
   sourceContext
@@ -41,16 +48,28 @@ export function LinearIssueProjectSelector({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [projects, setProjects] = useState<LinearProjectSummary[]>([])
-  const [loading, setLoading] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [settledRequest, setSettledRequest] = useState<SettledProjectSearch | null>(null)
   const [savingProjectId, setSavingProjectId] = useState<string | null>(null)
   const searchRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const requestQuery = getLinearProjectSearchRequestQuery(query)
+  const requestSettled =
+    settledRequest !== null &&
+    settledRequest.query === requestQuery &&
+    settledRequest.workspaceId === issue.workspaceId &&
+    settledRequest.providerSettings === providerSettings
   const displayedProjects = requestQuery === null ? [] : projects
-  const displayedLoading = requestQuery !== null && open && loading
+  // Treat pending debounced queries as loading so the empty state never flashes before the search runs.
+  const displayedLoading = open && requestQuery !== null && !requestSettled
   const searchFailed =
-    failed && !displayedLoading && displayedProjects.length === 0 && query.trim() !== ''
+    requestSettled && settledRequest.failed && displayedProjects.length === 0 && query.trim() !== ''
+
+  const handleOpenChange = useCallback((nextOpen: boolean): void => {
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      setSettledRequest(null)
+    }
+  }, [])
 
   useEffect(() => {
     const requestId = ++searchRequestIdRef.current
@@ -59,19 +78,25 @@ export function LinearIssueProjectSelector({
         searchRequestIdRef.current += 1
       }
     }
+    const settle = (items: LinearProjectSummary[], failed: boolean): void => {
+      setProjects(items)
+      setSettledRequest({
+        query: requestQuery,
+        workspaceId: issue.workspaceId,
+        providerSettings,
+        failed
+      })
+    }
     const timeout = window.setTimeout(() => {
-      setLoading(true)
       void linearListProjects(providerSettings, requestQuery, 20, issue.workspaceId)
         .then((result) => {
           if (mountedRef.current && requestId === searchRequestIdRef.current) {
-            setProjects(result.items)
-            setFailed(false)
+            settle(result.items, false)
           }
         })
         .catch((error) => {
           if (mountedRef.current && requestId === searchRequestIdRef.current) {
-            setProjects([])
-            setFailed(true)
+            settle([], true)
             toast.error(
               error instanceof Error
                 ? taskProviderErrorText(error.message)
@@ -80,11 +105,6 @@ export function LinearIssueProjectSelector({
                     'Failed to load projects'
                   )
             )
-          }
-        })
-        .finally(() => {
-          if (mountedRef.current && requestId === searchRequestIdRef.current) {
-            setLoading(false)
           }
         })
     }, 150)
@@ -113,7 +133,7 @@ export function LinearIssueProjectSelector({
             publish: () => patchLinearIssue(issue.id, { project }, { scope })
           })
           announce(translate('auto.components.LinearIssueWorkspace.f9d4ef9807', 'Project updated'))
-          setOpen(false)
+          handleOpenChange(false)
         } else {
           toast.error(taskProviderErrorMessage(result))
         }
@@ -130,7 +150,7 @@ export function LinearIssueProjectSelector({
         setSavingProjectId(null)
       }
     },
-    [announce, issue.id, issue.workspaceId, patchLinearIssue, providerSettings]
+    [announce, handleOpenChange, issue.id, issue.workspaceId, patchLinearIssue, providerSettings]
   )
 
   return (
@@ -139,7 +159,7 @@ export function LinearIssueProjectSelector({
         <span>{t('auto.components.LinearIssueWorkspace.b51276c8d6', 'Project')}</span>
         <ChevronDown className="size-3.5" />
       </div>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -164,7 +184,10 @@ export function LinearIssueProjectSelector({
             {searchFailed ? null : (
               <div className="max-h-64 overflow-y-auto scrollbar-sleek">
                 {displayedLoading ? (
-                  <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"
+                  >
                     <LoaderCircle className="size-3.5 animate-spin" />
                     {t('auto.components.LinearIssueWorkspace.937ba6ad9a', 'Loading projects')}
                   </div>
