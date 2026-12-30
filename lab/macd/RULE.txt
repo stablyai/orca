@@ -242,6 +242,8 @@ PANES   Added before any run. The same PR in a signed full build of it (FIX=1), 
           asked again without first connecting to the service that had answered, so nothing could reconnect until Orca was restarted. Fixed in the PR. Rules unchanged;
           PANES and SILENT are rerun on the new commit. v1.4.327 now also presses Retry in "recovers" (recorded, not judged). Its two other FAILED are the script waiting
           for a Bun file that such a build doesn't have; it no longer waits.
+          Run 52695869899 (PR commit 3843c8a5adc, before main was merged into it): PANES passed whole, 14.4 s; v1.4.327 recorded. SILENT on both chips: every row passed but U,
+          4 of 4 on BASE and FIX alike, so each counts 4 FAILED.
 
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
