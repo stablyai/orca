@@ -225,8 +225,7 @@ export async function openTabEntryWithOperations({
             throw new Error('New tab selection was cancelled.')
           }
         },
-        undefined,
-        groupId
+        { targetGroupId: groupId }
       )
     } catch (error) {
       throw isMissingRuntimePathError(error)

@@ -148,6 +148,29 @@ function locationOf(target: QuickOpenQueryTarget): { location?: QuickOpenQueryTa
   return target.line === undefined ? {} : { location: target }
 }
 
+function findFilesAtTarget(
+  query: string,
+  files: string[],
+  limit: number
+): { target: QuickOpenQueryTarget; existingFiles: ExistingFileMatch[] } {
+  const indexedFiles = getPreparedQuickOpenFiles(files)
+  const filesAsTyped = findExistingFileMatches(query, indexedFiles, limit)
+  // A file with exactly the typed name comes before a line in a file with a shorter one.
+  const target = filesAsTyped.some(isExactFileMatch)
+    ? { pathQuery: query }
+    : preferListedQuickOpenTarget(query, parseQuickOpenQueryTarget(query), files)
+  return {
+    target,
+    existingFiles:
+      target.line === undefined
+        ? filesAsTyped
+        : findExistingFileMatches(target.pathQuery, indexedFiles, limit).map((file) => ({
+            ...file,
+            location: target
+          }))
+  }
+}
+
 export function classifyTabEntryQuery(
   query: string,
   fileList: RuntimeFileListState,
@@ -252,17 +275,12 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const files = getPreparedQuickOpenFiles(fileList.files)
-  const findFiles = (text: string) => findExistingFileMatches(text, files, Math.max(actionLimit, 1))
-  const filesAsTyped = findFiles(trimmed)
-  // A file with exactly the typed name comes before a line in a file with a shorter one.
-  const target = filesAsTyped.some(isExactFileMatch)
-    ? { pathQuery: trimmed }
-    : preferListedQuickOpenTarget(trimmed, parseQuickOpenQueryTarget(trimmed), fileList.files)
+  const { target, existingFiles } = findFilesAtTarget(
+    trimmed,
+    fileList.files,
+    Math.max(actionLimit, 1)
+  )
   const namesLine = target.line !== undefined
-  const existingFiles = namesLine
-    ? findFiles(target.pathQuery).map((file) => ({ ...file, location: target }))
-    : filesAsTyped
   const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 
   if (domainReadiness === 'failed') {
@@ -279,8 +297,7 @@ export function getTabEntryOptions(
   }
 
   // `localhost:3000` is an address even beside a file named `localhost`.
-  const addressFirst = namesLine && (hostUrl?.kind === 'host-url' || domainReadiness === 'loading')
-  if (exactExistingFiles.length > 0 && !addressFirst) {
+  if (exactExistingFiles.length > 0 && !namesLine) {
     const options: TabEntryActionClassification[] = [...exactExistingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
