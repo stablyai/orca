@@ -71,7 +71,9 @@ function copyHolds(
   definition: AutomationMoveInput,
   group: readonly (keyof AutomationMoveInput)[]
 ): boolean {
-  return group.every((key) =>
+  // The destination stores its own run context for the project, never the one sent.
+  const compared = group.filter((key) => key !== 'runContext')
+  return compared.every((key) =>
     key === 'launchSetupPatch' || key === 'extraAgentArgs'
       ? structuralValuesEqualIgnoringUndefined(
           automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition)),

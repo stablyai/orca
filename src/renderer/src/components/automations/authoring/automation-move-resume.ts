@@ -40,7 +40,6 @@ const FIELD_GROUPS: readonly (readonly (keyof Automation)[])[] = [
   ['prompt'],
   ['precheck'],
   ['missedRunGraceMinutes'],
-  ['enabled'],
   ['sourceContext']
 ]
 
@@ -124,7 +123,8 @@ function rebaseAutomationEdit(
   const sameProject = draft.projectId === copyDraft.projectId
   const targetChosen = edited('projectId') || edited('workspaceMode') || edited('workspaceId')
   const base = withFieldsFrom(
-    withKeptLaunchSetup(automation, source, copy),
+    // Pausing the original to stop double runs must not pause the copy.
+    { ...withKeptLaunchSetup(automation, source, copy), enabled: copy.enabled },
     copy,
     (group) =>
       (group !== TARGET_FIELDS || sameProject || !targetChosen) &&

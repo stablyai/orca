@@ -9,6 +9,7 @@ import type {
 } from '#shared/automations/ownership/automation-owner-precondition'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createAutomation,
@@ -172,6 +173,10 @@ function moveHarness() {
     return { automations: listAutomations(host.state) }
   })
 
+  // A client lists a paired server's rows under the server's id; the server stores its own.
+  const listedByClient = (setups: ProjectHostSetup[] = []): ProjectHostSetup[] =>
+    setups.map((setup) => ({ ...setup, hostId: 'runtime:destination' }))
+
   // Each call is one form session: it opens on the source, applies the edit and saves until it closes.
   const saveSession = async (...tries: ((draft: AutomationDraft) => AutomationDraft)[]) => {
     const [latest] = listAutomations(sourceStore.state)
@@ -181,7 +186,7 @@ function moveHarness() {
       const draft = edit(draftAtOpen)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The save reads only these parts of the page.
       const page = {
-        store: { projectHostSetups: destinationStore.state.projectHostSetups },
+        store: { projectHostSetups: listedByClient(destinationStore.state.projectHostSetups) },
         local: {
           draft,
           draftAtOpen,
@@ -205,7 +210,10 @@ function moveHarness() {
           rowRecoveryHost: () => null
         },
         destinationForm: {
-          dialogRepos: destinationStore.state.repos,
+          dialogRepos: destinationStore.state.repos.map((repo) => ({
+            ...repo,
+            executionHostId: 'runtime:destination'
+          })),
           editHostEntries: catalog.entries,
           editHostResolution: destination,
           automationDialogTarget: context.automationDialogTarget,
@@ -462,15 +470,26 @@ it('keeps an edit made on the copy after a later form’s create failed', async 
   await harness.saveSession(unedited)
   expect(rejected).toBe(true)
   expect(harness.sourceRows()).toHaveLength(1)
+  harness.updateCopy({ baseBranch: 'release' })
   await harness.saveSession(unedited)
   expect(harness.sourceRows()).toEqual([])
   expect(harness.destinationRows()).toMatchObject([
     {
       prompt: 'EDITED ON COPY',
       enabled: false,
+      baseBranch: 'release',
       launchSetup: { launchPreferences: { permissionMode: 'full-access' } }
     }
   ])
+})
+
+it('keeps the copy running when only the original was paused before the retry', async () => {
+  const harness = await sessionHarness()
+  harness.updateSource({ enabled: false })
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.enabled).toBe(true)
 })
 
 it('reapplies a repeated edit over what the copy was changed to', async () => {
