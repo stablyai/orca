@@ -395,8 +395,6 @@
     "semver": "7.8.6",
     "shiki": "4.6.1",
     "sonner": "2.0.8",
-    "stream-chain": "4.4.2",
-    "stream-json": "3.9.0",
     "sucrase": "3.35.1",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",

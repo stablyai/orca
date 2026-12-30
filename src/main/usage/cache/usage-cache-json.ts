@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
-import Assembler from 'stream-json/assembler.js'
 import { createJsonTokenReader } from '#shared/json-stream/json-token-reader'
+import { JsonAssembler } from '#shared/json-stream/streaming-json-assembler'
 import {
   JsonStringifyByteLimitError,
   stringifyJsonWithinByteLimit
@@ -135,7 +135,7 @@ export function* encodeUsageCacheJson(value: unknown): Generator<string> {
 
 /** EOF validation precedes exposing any of the privately assembled records. */
 export async function parseUsageCacheJson<T>(chunks: AsyncIterable<string>): Promise<T | null> {
-  const assembler = new Assembler<T>()
+  const assembler = new JsonAssembler<T>()
   const reader = createJsonTokenReader((token) => assembler.consume(token))
   for await (const text of chunks) {
     reader.write(text)

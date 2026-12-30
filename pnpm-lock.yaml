@@ -671,12 +671,6 @@ importers:
       sonner:
         specifier: 2.0.8
         version: 2.0.8(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
-      stream-chain:
-        specifier: 4.4.2
-        version: 4.4.2
-      stream-json:
-        specifier: 3.9.0
-        version: 3.9.0
       sucrase:
         specifier: 3.35.1
         version: 3.35.1
@@ -7505,12 +7499,6 @@ packages:
   stdin-discarder@0.3.2:
     resolution: {integrity: sha512-eCPu1qRxPVkl5605OTWF8Wz40b4Mf45NY5LQmVPQ599knfs5QhASUm9GbJ5BDMDOXgrnh0wyEdvzmL//YMlw0A==}
     engines: {node: '>=18'}
-
-  stream-chain@4.4.2:
-    resolution: {integrity: sha512-6WQtf7XW70N8/IXV4DfpTswi0VHTahsB0nO5UlLGp5HarJN+Q7VHT5HvBMlH9x0x77e+kJFnQkhkCdvFkwv2Vw==}
-
-  stream-json@3.9.0:
-    resolution: {integrity: sha512-kL2w6owYCdzCRApK9/9HI7Vgrd+0iWE5tTGc8P/AS2AdPoHcFTQwUek66sbMpfaX73lgHvDN+u1AoRC/dzB1Hw==}
 
   strict-event-emitter@0.5.1:
     resolution: {integrity: sha512-vMgjE/GGEPEFnhFub6pa4FmJBRBVOLpIII2hvCZ8Kzb7K0hlHo7mQv6xYrBvCL2LtAIBwFUK8wvuJgTVSQ5MFQ==}
@@ -14705,12 +14693,6 @@ snapshots:
   std-env@4.3.0: {}
 
   stdin-discarder@0.3.2: {}
-
-  stream-chain@4.4.2: {}
-
-  stream-json@3.9.0:
-    dependencies:
-      stream-chain: 4.4.2
 
   strict-event-emitter@0.5.1:
     optional: true

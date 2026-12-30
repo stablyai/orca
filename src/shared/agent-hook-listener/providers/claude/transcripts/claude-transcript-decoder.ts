@@ -1,6 +1,7 @@
-import parser, { type Token } from 'stream-json/core/parser.js'
-import exec from 'stream-chain/exec.js'
-import { none } from 'stream-chain/defs.js'
+import {
+  createStreamingJsonParser,
+  type JsonToken
+} from '../../../../json-stream/streaming-json-parser'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../agent-session/journal/harness-injected-user-turns'
 import { isClaudeToolResultContent } from './claude-tool-content'
 
@@ -13,12 +14,13 @@ type Frame = {
   text: boolean
 }
 export type ClaudeTranscriptInput = {
-  tokens?: Token[]
+  tokens?: JsonToken[]
   next: number
   operation?: () => void
 }
-const fields: Record<Scope, readonly string[]> = {
-  root: [
+const EMPTY_SET: ReadonlySet<string> = new Set()
+const FIELD_SETS: Record<Scope, ReadonlySet<string>> = {
+  root: new Set([
     'type',
     'subtype',
     'operation',
@@ -28,19 +30,29 @@ const fields: Record<Scope, readonly string[]> = {
     'message',
     'toolUseResult',
     'content'
-  ],
-  message: ['content'],
-  block: ['type', 'name', 'id', 'tool_use_id', 'is_error', 'text'],
-  result: ['isAsync', 'agentId'],
-  content: [],
-  discard: []
+  ]),
+  message: new Set(['content']),
+  block: new Set(['type', 'name', 'id', 'tool_use_id', 'is_error', 'text']),
+  result: new Set(['isAsync', 'agentId']),
+  content: EMPTY_SET,
+  discard: EMPTY_SET
 }
+const SELECTED_KEYS: ReadonlySet<string> = new Set([
+  'type',
+  'subtype',
+  'operation',
+  'timestamp',
+  'name',
+  'id',
+  'tool_use_id',
+  'agentId'
+])
 /** A queued task notification names its task and status ahead of its unbounded result text. */
 const ROOT_CONTENT_HEAD_CHARS = 4096
 
 /** A frame is provisional until grammar finalization AND its physical LF. */
 export class ClaudeTranscriptDecoder {
-  private readonly parse = exec(parser({ packValues: false }))
+  private readonly parse = createStreamingJsonParser({ packValues: false })
   private readonly stack: Frame[] = []
   private scalar: 'key' | 'text' | 'rootContent' | 'selected' | 'discard' = 'discard'
   private parts: string[] = []
@@ -69,20 +81,25 @@ export class ClaudeTranscriptDecoder {
   }
 
   end(): Record<string, unknown> | undefined {
-    this.run(none, this.finalInput)
+    this.run(null, this.finalInput)
     return this.invalid ? undefined : this.value
   }
 
-  private run(text: string | typeof none, input: ClaudeTranscriptInput): void {
+  private run(text: string | null, input: ClaudeTranscriptInput): void {
     if (this.invalid) {
       return
     }
     if (!input.tokens) {
-      const tokens: Token[] = []
+      const tokens: JsonToken[] = []
+      const push = (token: JsonToken): void => {
+        tokens.push(token)
+      }
       try {
-        this.parse(text, (token: Token) => {
-          tokens.push(token)
-        })
+        if (text === null) {
+          this.parse.end(push)
+        } else {
+          this.parse.write(text, push)
+        }
         input.tokens = tokens
       } catch (error) {
         // Only native grammar/limit rejection discards a frame; projection errors retain their checkpoint.
@@ -116,22 +133,27 @@ export class ClaudeTranscriptDecoder {
     operation()
   }
 
+  private topFrame(): Frame | undefined {
+    const last = this.stack.length - 1
+    return last >= 0 ? this.stack[last] : undefined
+  }
+
   private target(): { scope: Scope; key: string } {
-    const parent = this.stack.at(-1)
+    const parent = this.topFrame()
     return parent ? { scope: parent.scope, key: parent.key } : { scope: 'discard', key: '' }
   }
 
   private assignment(value: unknown): () => void {
-    const parent = this.stack.at(-1)
+    const parent = this.topFrame()
     const key = parent?.key ?? ''
     return () => {
-      if (parent && fields[parent.scope].includes(key)) {
+      if (parent && FIELD_SETS[parent.scope].has(key)) {
         parent.object[key] = value
       }
     }
   }
 
-  private prepare(token: Token): () => void {
+  private prepare(token: JsonToken): () => void {
     if (token.name === 'startKey' || token.name === 'startString' || token.name === 'startNumber') {
       const { scope, key } = this.target()
       const scalar =
@@ -143,16 +165,7 @@ export class ClaudeTranscriptDecoder {
               ? 'text'
               : scope === 'root' && key === 'content'
                 ? 'rootContent'
-                : [
-                      'type',
-                      'subtype',
-                      'operation',
-                      'timestamp',
-                      'name',
-                      'id',
-                      'tool_use_id',
-                      'agentId'
-                    ].includes(key) && fields[scope].includes(key)
+                : SELECTED_KEYS.has(key) && FIELD_SETS[scope].has(key)
                   ? 'selected'
                   : 'discard'
       const parts: string[] = []
@@ -186,8 +199,8 @@ export class ClaudeTranscriptDecoder {
       }
     }
     if (token.name === 'endKey') {
-      const parent = this.stack.at(-1)
-      const key = parent && fields[parent.scope].includes(this.head) ? this.head : ''
+      const parent = this.topFrame()
+      const key = parent && FIELD_SETS[parent.scope].has(this.head) ? this.head : ''
       return () => {
         if (parent) {
           parent.key = key
@@ -254,7 +267,7 @@ export class ClaudeTranscriptDecoder {
           } else if (frame.object.type === 'text' && frame.object.text === 'x') {
             parent.text = true
           }
-        } else if (parent && fields[parent.scope].includes(key)) {
+        } else if (parent && FIELD_SETS[parent.scope].has(key)) {
           if (frame.scope === 'content' && frame.text) {
             frame.facts[textIndex] = textFact
             frame.facts.length = textIndex + 1

@@ -3,9 +3,13 @@ import {
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { StringDecoder } from 'node:string_decoder'
-import { FlexAssembler, arrayRule, objectRule } from 'stream-json/core/utils/flex-assembler.js'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { createJsonTokenReader } from '#shared/json-stream/json-token-reader'
+import {
+  FlexJsonAssembler,
+  arrayRule,
+  objectRule
+} from '#shared/json-stream/streaming-json-assembler'
 import { ownRetainedString } from '#shared/text/own-retained-string'
 
 /** Fold one root array while retaining only the root fields the agent parser uses. */
@@ -32,7 +36,7 @@ export async function readStreamedSessionDocument<T>(args: {
     state = args.create()
     consumeFailure = undefined
   }
-  const retain = (path: (string | number)[]): boolean => {
+  const retain = (path: readonly (string | number)[]): boolean => {
     const [root, child] = path
     return (
       typeof root === 'string' &&
@@ -43,11 +47,11 @@ export async function readStreamedSessionDocument<T>(args: {
   }
   // Every discarded container needs a rule; dropping only its parent still builds large children.
   const discard = {
-    filter: (path: (string | number)[]) => !retain(path),
+    filter: (path: readonly (string | number)[]) => !retain(path),
     create: () => null,
     add: () => {}
   }
-  const assembler = new FlexAssembler({
+  const assembler = new FlexJsonAssembler({
     maxDepth: Infinity,
     objectRules: [
       objectRule<Record<string, unknown>>({
@@ -121,7 +125,7 @@ export async function readStreamedSessionDocument<T>(args: {
       // Cached metadata must not pin the decoded chunk that also held discarded messages.
       assembler.consume(
         token.name === 'stringValue' && !inFoldedArray
-          ? { ...token, value: ownRetainedString(token.value) }
+          ? { name: 'stringValue', value: ownRetainedString(token.value) }
           : token
       )
     },

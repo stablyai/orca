@@ -1,5 +1,5 @@
-import Assembler from 'stream-json/assembler.js'
 import { createJsonTokenReader } from '#shared/json-stream/json-token-reader'
+import { JsonAssembler } from '#shared/json-stream/streaming-json-assembler'
 import type { UsageSourceCacheRef } from './usage-source-cache-file'
 
 const BATCH_CHARS = 64 * 1024
@@ -7,7 +7,7 @@ const MAX_BATCH_CHARS = 512 * 1024
 const NEXT_SOURCE = '},{"path":'
 
 function appendBatch(sources: unknown[], text: string): boolean {
-  // Overcount even inside strings to respect stream-json's 1024 container depth limit.
+  // Overcount even inside strings to respect DEFAULT_JSON_MAX_DEPTH (1024).
   let containers = 2
   for (const opener of ['{', '[']) {
     for (let i = text.indexOf(opener); i >= 0; i = text.indexOf(opener, i + 1)) {
@@ -35,7 +35,7 @@ export async function parseBatchedSourceCacheJson<T>(
   ref: Pick<UsageSourceCacheRef, 'schemaVersion' | 'worktreeFingerprint'>,
   getIntegrityHeader?: () => string | undefined
 ): Promise<T | null> {
-  const assembler = new Assembler<T>()
+  const assembler = new JsonAssembler<T>()
   const reader = createJsonTokenReader((token) => assembler.consume(token))
   let buffering = (ref.worktreeFingerprint?.length ?? 0) <= BATCH_CHARS
   let pending = ''

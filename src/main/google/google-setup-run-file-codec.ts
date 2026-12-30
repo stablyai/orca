@@ -14,10 +14,11 @@ export function parseGoogleSetupRunsText(text: string): GoogleSetupRunMap {
 
 // Large profiles are parsed and validated one bot at a time, yielding between token batches.
 export async function readLargeGoogleSetupRuns(text: string): Promise<GoogleSetupRunMap> {
-  const { FlexAssembler, objectRule } = await import('stream-json/core/utils/flex-assembler.js')
+  const { FlexJsonAssembler, objectRule } =
+    await import('../../shared/json-stream/streaming-json-assembler')
   const { createJsonTokenReader } = await import('../../shared/json-stream/json-token-reader')
   const runs: GoogleSetupRunMap = Object.create(null)
-  const assembler = new FlexAssembler<{ runs?: unknown }>({
+  const assembler = new FlexJsonAssembler<{ runs?: unknown }>({
     objectRules: [
       objectRule<GoogleSetupRunMap>({
         filter: (path) => path.length === 1 && path[0] === 'runs',

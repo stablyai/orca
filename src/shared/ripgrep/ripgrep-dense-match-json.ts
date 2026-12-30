@@ -60,7 +60,8 @@ export function parseDenseRipgrepMatchJson(
     }
   }
   const parser = createJsonTokenReader((token) => {
-    const current = frames.at(-1)
+    const last = frames.length - 1
+    const current = last >= 0 ? frames[last] : undefined
     if (token.name === 'keyValue') {
       if (!current || current.kind !== 'object') {
         throw new SyntaxError('Unexpected rg object key')
@@ -96,8 +97,12 @@ export function parseDenseRipgrepMatchJson(
     if (current?.kind === 'array' && current.values++ > 0) {
       countTokens()
     }
-    if (current?.context === 'match' && (current.key === 'start' || current.key === 'end')) {
-      current[current.key] = undefined
+    if (current?.context === 'match') {
+      if (current.key === 'start') {
+        current.start = undefined
+      } else if (current.key === 'end') {
+        current.end = undefined
+      }
     }
     if (token.name === 'startObject' || token.name === 'startArray') {
       const kind = token.name === 'startObject' ? 'object' : 'array'
@@ -122,8 +127,11 @@ export function parseDenseRipgrepMatchJson(
       frames.push({
         kind,
         context,
+        key: undefined,
         values: 0,
-        keys: kind === 'object' && frames.length < 2 ? new Set() : undefined
+        keys: kind === 'object' && frames.length < 2 ? new Set() : undefined,
+        start: undefined,
+        end: undefined
       })
       if (frames.length > nestingDepth) {
         throw new Error('rg record nesting exceeds limit')
@@ -140,8 +148,12 @@ export function parseDenseRipgrepMatchJson(
     }
     if (token.name === 'numberValue') {
       const value = Number(token.value)
-      if (current?.context === 'match' && (current.key === 'start' || current.key === 'end')) {
-        current[current.key] = value
+      if (current?.context === 'match') {
+        if (current.key === 'start') {
+          current.start = value
+        } else if (current.key === 'end') {
+          current.end = value
+        }
       }
       if (current?.context === 'data' && current.key === 'line_number') {
         data.line_number = value
@@ -153,9 +165,14 @@ export function parseDenseRipgrepMatchJson(
       if (current?.context === 'path' && current.key === 'text') {
         data.path = { text: token.value }
       }
-      if (current?.context === 'lines' && (current.key === 'text' || current.key === 'bytes')) {
-        data.lines ??= {}
-        data.lines[current.key] = token.value
+      if (current?.context === 'lines') {
+        if (current.key === 'text') {
+          data.lines ??= {}
+          data.lines.text = token.value
+        } else if (current.key === 'bytes') {
+          data.lines ??= {}
+          data.lines.bytes = token.value
+        }
       }
     }
   }, 8 * 1024)

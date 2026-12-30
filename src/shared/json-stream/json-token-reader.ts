@@ -1,10 +1,10 @@
-import parser, { type Token } from 'stream-json/core/parser.js'
-import exec from 'stream-chain/exec.js'
-import { none } from 'stream-chain/defs.js'
+import { createStreamingJsonParser, type JsonToken } from './streaming-json-parser'
+
+export type { JsonToken }
 
 /** Bounds token batches while preserving caller-owned UTF-8 decoding. */
 export function createJsonTokenReader(
-  consume: (token: Token) => void,
+  consume: (token: JsonToken) => void,
   batchCodeUnits = 64 * 1024,
   retainScalar?: () => boolean,
   maxDepth?: number
@@ -15,54 +15,49 @@ export function createJsonTokenReader(
   if (!Number.isSafeInteger(batchCodeUnits) || batchCodeUnits < 1) {
     throw new RangeError('JSON token batch size must be a positive safe integer')
   }
-  const parse = exec(
-    parser({
-      streamValues: false,
-      packStrings: retainScalar === undefined,
-      packNumbers: retainScalar === undefined,
-      streamStrings: retainScalar !== undefined,
-      streamNumbers: retainScalar !== undefined,
-      ...(maxDepth !== undefined ? { maxDepth } : {})
-    })
-  )
-  let scalar: 'string' | 'number' | null = null
-  let retained = false
-  let value = ''
-  const consumeToken = (token: Token): void => {
-    if (token.name === 'startString' || token.name === 'startNumber') {
-      scalar = token.name === 'startString' ? 'string' : 'number'
-      retained = retainScalar?.() ?? true
-      value = ''
-    } else if (token.name === 'stringChunk' || token.name === 'numberChunk') {
-      if (retained) {
-        value += token.value
-      }
-    } else if (token.name === 'endString' || token.name === 'endNumber') {
-      const packed = value
-      value = ''
-      consume({
-        name: scalar === 'number' ? 'numberValue' : 'stringValue',
-        value: retained ? packed : scalar === 'number' ? '0' : ''
-      })
-      scalar = null
-    } else {
+  let consumerFailed = false
+  const shouldRetainScalar =
+    retainScalar === undefined
+      ? undefined
+      : (): boolean => {
+          try {
+            return retainScalar()
+          } catch (error) {
+            consumerFailed = true
+            throw error
+          }
+        }
+  const parser = createStreamingJsonParser({
+    streamValues: false,
+    packKeys: true,
+    packStrings: true,
+    packNumbers: true,
+    ...(shouldRetainScalar !== undefined ? { shouldRetainScalar } : {}),
+    ...(maxDepth !== undefined ? { maxDepth } : {})
+  })
+  const dispatch = (token: JsonToken): void => {
+    try {
       consume(token)
+    } catch (error) {
+      consumerFailed = true
+      throw error
     }
   }
-  function run(input: string | typeof none): void {
-    let consumerFailed = false
+  function runWrite(input: string): void {
+    consumerFailed = false
     try {
-      const pending = parse(input, (token: Token) => {
-        try {
-          consumeToken(token)
-        } catch (error) {
-          consumerFailed = true
-          throw error
-        }
-      })
-      if (pending) {
-        throw new Error('JSON token reader requires a synchronous parser')
+      parser.write(input, dispatch)
+    } catch (error) {
+      if (!consumerFailed && error instanceof Error) {
+        throw new SyntaxError(error.message)
       }
+      throw error
+    }
+  }
+  function runEnd(): void {
+    consumerFailed = false
+    try {
+      parser.end(dispatch)
     } catch (error) {
       if (!consumerFailed && error instanceof Error) {
         throw new SyntaxError(error.message)
@@ -72,12 +67,16 @@ export function createJsonTokenReader(
   }
   return {
     write(text) {
+      if (text.length <= batchCodeUnits) {
+        runWrite(text)
+        return
+      }
       for (let offset = 0; offset < text.length; offset += batchCodeUnits) {
-        run(text.slice(offset, offset + batchCodeUnits))
+        runWrite(text.slice(offset, offset + batchCodeUnits))
       }
     },
     end() {
-      run(none)
+      runEnd()
     }
   }
 }
