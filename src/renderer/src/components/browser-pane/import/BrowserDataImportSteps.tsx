@@ -9,7 +9,7 @@ import type {
   BrowserImportGroup,
   BrowserImportSourceOption
 } from '@/lib/browser/cookies/browser-data-import-model'
-import { useBrowserImportSources } from './use-browser-import-sources'
+import { browserImportTargetKey, useBrowserImportSources } from './use-browser-import-sources'
 import { BrowserDataImportSourceSelect, DetectedProfiles } from './BrowserDataImportSourceSelect'
 import { moveSourceFocus } from './BrowserImportLayout'
 
@@ -18,7 +18,8 @@ import { useBrowserImportFolder } from './use-browser-import-folder'
 
 export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
   const [run, setRun] = useState(0)
-  return props.open ? <OpenSteps key={run} {...props} more={() => setRun(run + 1)} /> : null
+  const key = `${run}:${browserImportTargetKey(props)}`
+  return props.open ? <OpenSteps key={key} {...props} more={() => setRun(run + 1)} /> : null
 }
 
 function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
