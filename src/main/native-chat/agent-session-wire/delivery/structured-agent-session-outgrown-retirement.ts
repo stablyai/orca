@@ -46,9 +46,12 @@ export function retainedStructuredAgentSessionWork(
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
     nonAgentChildWorkOpen: (atLimit) => {
-      if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {
+      if (atLimit) {
         const provider = deps.store.getRecord(id)?.provider
-        if (provider === 'claude' || provider === 'codex' || provider === 'antigravity') {
+        if (
+          (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
+          deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider)
+        ) {
           return source.childWorkOpen(id, 'blocks-limit-switch')
         }
       }
