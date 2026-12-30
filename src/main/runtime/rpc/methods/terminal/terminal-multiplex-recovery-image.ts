@@ -214,7 +214,17 @@ export function receivedEscapeTail(
   stream: TerminalMultiplexStream
 ): string {
   const { escapeTails, outputSequences } = runtime.parts.output
-  return withOpenString(stream, escapeTails.tailOf(stream.ptyId), outputSequences.of(stream.ptyId))
+  const { ptyId, recoveryImage } = stream
+  const tail = escapeTails.tailOf(ptyId)
+  const seq = outputSequences.of(ptyId)
+  // That image shows all output so far, so its scan read it.
+  const isRead =
+    recoveryImage &&
+    recoveryImage.seq > seq &&
+    recoveryImage.numbering === outputSequences.numberingOf(ptyId)
+  return isRead && tail === '\x1b'
+    ? recoveryImage.signals.openSequence || tail
+    : withOpenString(stream, tail, seq)
 }
 
 /** The output that is sent or queued next continues an image. */
@@ -281,7 +291,9 @@ export function dropQueuedOutputShownBySnapshot(
     }
   }
   const { outputSequences } = connection.runtime.parts.output
-  const isOutputNext = lastCovered !== undefined && retained.length > 0
+  // Showing the image makes the viewer drop the start of a string whose end it cuts in half.
+  const cutsString = !!before && before.length > 1 && before.endsWith('\x1b')
+  const isOutputNext = (lastCovered !== undefined || cutsString) && retained.length > 0
   const { isInSequence, openSequence } = scan
   if (isOutputNext || lastCovered?.seq === outputSequences.of(stream.ptyId)) {
     // The output after the queue continues where this scan ends.
