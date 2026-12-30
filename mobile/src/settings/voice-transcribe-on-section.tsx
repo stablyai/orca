@@ -180,7 +180,10 @@ export function VoiceTranscribeOnSection() {
           subtitle={choice === 'phone' ? phoneStatusText(phone, t, intlLocale) : undefined}
           selected={preference === choice}
           busy={busy}
-          disabled={preference === null || (choice === 'phone' && phone?.status === 'unsupported')}
+          disabled={
+            (preference === null && retry === null) ||
+            (choice === 'phone' && phone?.status === 'unsupported')
+          }
           onPress={() => void updatePreference(choice)}
         />
       ))}

@@ -13,13 +13,22 @@ const DEFAULT_DICTATION_ENGINE_PREFERENCE: DictationEnginePreference = 'automati
 let cached: DictationEnginePreference | null = null
 let pendingWrite = Promise.resolve()
 
+function storedPreference(raw: string | null): DictationEnginePreference {
+  if (raw === null) {
+    return DEFAULT_DICTATION_ENGINE_PREFERENCE
+  }
+  const preference = DICTATION_ENGINE_PREFERENCES.find((known) => known === raw)
+  if (!preference) {
+    throw new Error('Invalid dictation engine preference')
+  }
+  return preference
+}
+
 async function readPreference(): Promise<DictationEnginePreference> {
   if (cached === null) {
     const raw = await AsyncStorage.getItem(DICTATION_ENGINE_PREFERENCE_KEY)
     // A save during the read wins over what the read found.
-    cached ??=
-      DICTATION_ENGINE_PREFERENCES.find((known) => known === raw) ??
-      DEFAULT_DICTATION_ENGINE_PREFERENCE
+    cached ??= storedPreference(raw)
   }
   return cached
 }
