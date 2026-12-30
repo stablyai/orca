@@ -11,6 +11,33 @@ function isRuleEnabled(severity) {
   return level !== 'off' && level !== 0
 }
 
+const UNDERSTOOD_CONFIG_KEYS = new Set([
+  '$schema',
+  'plugins',
+  'categories',
+  'jsPlugins',
+  'settings',
+  'rules',
+  'overrides',
+  'ignorePatterns'
+])
+
+// Settings such as extends or excludeFiles can turn rules back on, so an unfamiliar config scans every file.
+function isUnderstoodConfig(config) {
+  const categories = config?.categories ?? {}
+  return (
+    Object.keys(config ?? {}).every((key) => UNDERSTOOD_CONFIG_KEYS.has(key)) &&
+    // Oxlint enables correctness unless the config turns it off.
+    Object.values({ correctness: 'warn', ...categories }).every((level) => !isRuleEnabled(level)) &&
+    (config?.overrides ?? []).every(
+      (override) =>
+        Array.isArray(override?.files) &&
+        override.rules &&
+        Object.keys(override).every((key) => key === 'files' || key === 'rules')
+    )
+  )
+}
+
 // Derive disabled prefixes from config/oxlint-react-doctor.json so filter and config cannot drift.
 function readReactDoctorDisabledPrefixes(root) {
   const configPath = path.join(root, REACT_DOCTOR_CONFIG)
@@ -18,15 +45,18 @@ function readReactDoctorDisabledPrefixes(root) {
     return []
   }
   const config = parseJsonc(readFileSync(configPath, 'utf8'))
-  const enabledRules = Object.entries(config?.rules ?? {})
+  if (!isUnderstoodConfig(config)) {
+    return []
+  }
+  const enabledRules = Object.entries(config.rules ?? {})
     .filter(([, severity]) => isRuleEnabled(severity))
     .map(([rule]) => rule)
-  if (enabledRules.length === 0 || Object.values(config.categories ?? {}).some(isRuleEnabled)) {
+  if (enabledRules.length === 0) {
     return []
   }
   const prefixes = []
   for (const override of config.overrides ?? []) {
-    const rules = override?.rules ?? {}
+    const { files, rules } = override
     // Bail out if any override turns a rule back on for a nested path.
     if (Object.values(rules).some(isRuleEnabled)) {
       return []
@@ -34,7 +64,7 @@ function readReactDoctorDisabledPrefixes(root) {
     if (!enabledRules.every((rule) => !isRuleEnabled(rules[rule]))) {
       continue
     }
-    for (const pattern of override.files ?? []) {
+    for (const pattern of files) {
       const match = /^\*\*\/([^/*][^*]*)\/\*\*$/.exec(pattern)
       // Oxlint matches files beside its config relative to that directory, so **/config/** misses them.
       if (match && match[1] !== path.posix.dirname(REACT_DOCTOR_CONFIG)) {
@@ -71,12 +101,11 @@ function isDesignSystemFile(file) {
 
 // Any other config shape scans every file, so a new glob or rule cannot be skipped silently.
 function lintsOnlyRendererTsx(config) {
-  const [renderer, tests, ...others] = config.overrides ?? []
+  const [renderer, tests, ...others] = config?.overrides ?? []
   return (
+    isUnderstoodConfig(config) &&
     others.length === 0 &&
-    ![config.rules, config.categories].some((group) =>
-      Object.values(group ?? {}).some(isRuleEnabled)
-    ) &&
+    !Object.values(config.rules ?? {}).some(isRuleEnabled) &&
     String(renderer?.files) === '**/src/renderer/**/*.tsx' &&
     String(tests?.files) === '**/*.test.tsx' &&
     Object.keys(renderer.rules).every((rule) => !isRuleEnabled(tests.rules[rule])) &&
