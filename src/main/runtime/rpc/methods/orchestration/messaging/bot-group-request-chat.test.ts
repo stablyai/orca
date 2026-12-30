@@ -1,3 +1,4 @@
+import { journalSubmission } from '../../../../../bots/chats/bot-journal-submission.test-fixture'
 import { partialRuntimeStore } from '../../../../construction/test-context/runtime-store-partial-fixture'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,7 @@ import {
   RANGER_THREAD,
   failureHeldChats,
   journals,
+  submissions,
   message,
   sessionsOf,
   startBotSession,
@@ -122,7 +124,13 @@ describe('mail to a room member from outside the room', () => {
     const request = (chat = 'team:docs,qa') =>
       mail.send(RANGER_CHAT, { to: 'bot:ranger', type: 'question', chat, body: 'Review the guide' })
     await expect(request()).rejects.toThrow(/direct owner goal/)
-    journals[RANGER_CHAT] = [message('private goal', { typedBy: { by: 'host' } })]
+    const submitGoal = (id: string) => {
+      journals[RANGER_CHAT] = [message(id, { typedBy: { by: 'host' } })]
+      submissions.set(RANGER_CHAT, [
+        journalSubmission({ clientMessageId: id, providerItemId: id, origin: 'client' })
+      ])
+    }
+    submitGoal('private goal')
     await expect(request('team:docs,outsider')).rejects.toThrow(/team changed/)
     expect(db.botGroups.records.listBotGroups()).toHaveLength(0)
     await Promise.all([request(), request('team:qa,docs')])
@@ -142,7 +150,7 @@ describe('mail to a room member from outside the room', () => {
       ).toMatchObject({ to_handle: `orca_session_id:${RANGER_CHAT}`, body })
     }
     await answer(RANGER_A1, 'Combined findings')
-    journals[RANGER_CHAT] = [message('second private goal', { typedBy: { by: 'host' } })]
+    submitGoal('second private goal')
     await request('team:docs')
     await answer(DOCS_REQUEST, 'Direct result')
     expect(db.botGroups.records.listBotGroups()).toHaveLength(1)

@@ -10,7 +10,7 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
   Select,
@@ -47,6 +47,22 @@ export function BotsSettingsPane({
   const local = useSyncExternalStore(subscribeToBotChanges, readBots).filter(
     (b) => b.hostId === LOCAL_EXECUTION_HOST_ID
   )
+  const [savingTeam, setSavingTeam] = useState(false)
+  const saveTeam = async (botTeam: GlobalSettings['botTeam']) => {
+    setSavingTeam(true)
+    try {
+      await updateSettingsOrThrow({ botTeam })
+    } catch (error) {
+      toast.error(
+        t('settings.bots.defaultSaveFailed', 'Couldn’t save this setting for your bots.'),
+        {
+          description: errorMessage(error)
+        }
+      )
+    } finally {
+      setSavingTeam(false)
+    }
+  }
   const team = settings.botTeam
   const leader = local.find((b) => b.id === team?.ceo)
   const computers = useBotSettingsComputers()
@@ -87,10 +103,9 @@ export function BotsSettingsPane({
             )}
             control={
               <Select
+                disabled={savingTeam}
                 value={leader?.id ?? 'off'}
-                onValueChange={(ceo) =>
-                  updateSettings({ botTeam: ceo === 'off' ? null : { ceo, members: [] } })
-                }
+                onValueChange={(ceo) => void saveTeam(ceo === 'off' ? null : { ceo, members: [] })}
               >
                 <SelectTrigger className="max-w-48" aria-label={t('settings.bots.ceo', 'CEO mode')}>
                   <SelectValue />
@@ -117,15 +132,14 @@ export function BotsSettingsPane({
                 key={b.id}
                 label={b.name}
                 description={t('settings.bots.teamMember', 'Include in the CEO team')}
+                disabled={savingTeam}
                 checked={team.members.includes(b.id)}
                 onChange={() =>
-                  updateSettings({
-                    botTeam: {
-                      ceo: leader.id,
-                      members: team.members.includes(b.id)
-                        ? team.members.filter((id) => id !== b.id)
-                        : [...team.members, b.id]
-                    }
+                  void saveTeam({
+                    ceo: leader.id,
+                    members: team.members.includes(b.id)
+                      ? team.members.filter((id) => id !== b.id)
+                      : [...team.members, b.id]
                   })
                 }
               />

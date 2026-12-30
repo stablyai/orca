@@ -121,9 +121,8 @@ export function SidebarBotsSectionContent({
     foldersEnabled
   )
   const { arranged, grouped, facts, layout } = list
-  const { leader, entries, rows, canReorder, wrapRow } = useTeamRows(
+  const { leader, entries, rows, canReorder, wrapRow, revealTeam } = useTeamRows(
     list,
-    savedEntries,
     tabScoped,
     search.showingResults
   )
@@ -192,6 +191,11 @@ export function SidebarBotsSectionContent({
     focusRequest?.entryId,
     cancelRename
   )
+  React.useLayoutEffect(() => {
+    if (revealId && !(reveal.request?.keepFolds && reveal.request.target.entryKey === revealId)) {
+      revealTeam(revealId)
+    }
+  }, [revealId, reveal.request, revealTeam])
   const toggleBots = (): void => {
     if (!collapsed) {
       pending.cancelBotsReveal()
@@ -419,7 +423,6 @@ export function SidebarBotsSectionContent({
 
 function useTeamRows(
   list: ReturnType<typeof useBotSidebarList>,
-  savedEntries: Parameters<typeof useBotSidebarList>[0],
   tabScoped: boolean,
   searching: boolean
 ) {
@@ -429,14 +432,12 @@ function useTeamRows(
   const [openTeam, setOpenTeam] = useState<string | null>(null)
   const leader =
     team && !tabScoped && !searching
-      ? savedEntries.find(
-          (e) => e.kind === 'bot' && e.bot.hostId === 'local' && e.bot.id === team.ceo
-        )
+      ? arranged.find((e) => e.kind === 'bot' && e.bot.hostId === 'local' && e.bot.id === team.ceo)
       : undefined
   const expanded = leader?.id === openTeam
   const members =
     leader && team
-      ? savedEntries.filter((e) =>
+      ? arranged.filter((e) =>
           e.kind === 'bot'
             ? e.bot.hostId === 'local' && team.members.includes(e.bot.id) && e !== leader
             : e.group.hostId === 'local' &&
@@ -496,5 +497,10 @@ function useTeamRows(
       child
     )
   }
-  return { leader, entries, rows, canReorder, wrapRow }
+  const revealTeam = useLatestHandler((id: string) => {
+    if (leader && teamIds.has(id)) {
+      setOpenTeam(leader.id)
+    }
+  })
+  return { leader, entries, rows, canReorder, wrapRow, revealTeam }
 }
