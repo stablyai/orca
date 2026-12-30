@@ -1,14 +1,10 @@
 import type { UpdateStatus } from '#shared/updater/update-status-types'
 import {
-  captureLinuxPackageArtifactForType,
+  captureLinuxPackageArtifact,
   clearTrackedLinuxPackageArtifact,
   getTrackedLinuxPackageArtifact
 } from './linux-package-update-recovery'
-import {
-  getLinuxPackageType,
-  readLinuxPackageType,
-  type LinuxPackageType
-} from './linux-update-package-type'
+import { getLinuxPackageType } from './linux-update-package-type'
 import type { LinuxPackageArtifact } from './linux-package-update-recovery'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 
@@ -55,16 +51,10 @@ export function shouldIgnoreDownloadedUpdateEvent(
   )
 }
 
-type LinuxPackageDownloadedInfo = {
+export function resolveLinuxPackageDownloadedStatus(info: {
   version: string
-  downloadedFile?: string
-  files?: unknown
-}
-
-function resolveLinuxPackageDownloadedStatusForType(
-  info: LinuxPackageDownloadedInfo,
-  packageType: LinuxPackageType
-): UpdateStatus | null {
+}): UpdateStatus | null {
+  const packageType = getLinuxPackageType()
   if (packageType === 'non-root') {
     return null
   }
@@ -77,7 +67,7 @@ function resolveLinuxPackageDownloadedStatusForType(
       retryable: false
     }
   }
-  const artifact = captureLinuxPackageArtifactForType(info, packageType)
+  const artifact = captureLinuxPackageArtifact(info)
   if (!artifact) {
     return {
       state: 'error',
@@ -87,21 +77,4 @@ function resolveLinuxPackageDownloadedStatusForType(
     }
   }
   return createLinuxPackageManualInstallStatus(artifact)
-}
-
-export function resolveLinuxPackageDownloadedStatus(
-  info: LinuxPackageDownloadedInfo
-): UpdateStatus | null {
-  return resolveLinuxPackageDownloadedStatusForType(info, getLinuxPackageType())
-}
-
-export async function resolveLinuxPackageDownloadedStatusAsync(
-  info: LinuxPackageDownloadedInfo,
-  isActive?: () => boolean
-): Promise<UpdateStatus | null> {
-  const packageType = await readLinuxPackageType()
-  if (isActive && !isActive()) {
-    return null
-  }
-  return resolveLinuxPackageDownloadedStatusForType(info, packageType)
 }

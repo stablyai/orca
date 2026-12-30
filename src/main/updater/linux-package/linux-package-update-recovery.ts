@@ -1,36 +1,28 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import type {
   LinuxPackageInstallRecovery,
   LinuxRootPackageType
-} from '#shared/updater/update-status-types'
+} from '../../../shared/updater/update-status-types'
 import { getLinuxRootPackageType } from './linux-update-package-type'
 import { buildLinuxPackageInstallCommand } from './linux-package-install-command'
 import {
   captureEntryIdentity,
-  decodeExpectedDigest,
   removeCachedLinuxPackageArtifact,
   resolveReadOnlyPendingCacheEntryPath,
-  streamSha512,
   type CachedEntryIdentity,
   type RemoveCachedLinuxPackageOptions
 } from './linux-package-cache-containment'
-import {
-  prepareLinuxPackageCacheForDownloadWithRetained,
-  type PrepareLinuxPackageCacheOptions,
-  type PrepareLinuxPackageCacheResult,
-  type VerifiedReadOnlyLinuxPackageReuse
-} from './linux-package-cache-preparation'
 
 export {
   removeCachedLinuxPackageArtifact,
   type CachedEntryIdentity,
-  type PrepareLinuxPackageCacheOptions,
-  type PrepareLinuxPackageCacheResult,
-  type RemoveCachedLinuxPackageOptions,
-  type VerifiedReadOnlyLinuxPackageReuse
+  type RemoveCachedLinuxPackageOptions
 }
+
+const SHA512_BYTE_LENGTH = 64
 
 export type LinuxPackageArtifact = {
   packageType: LinuxRootPackageType
@@ -61,8 +53,6 @@ type ValidationResult =
   | { ok: false; reason: 'missing' | 'not-regular' | 'hash-mismatch' | 'read-failed' }
 
 let trackedArtifact: LinuxPackageArtifact | null = null
-// Retain the last captured package so Retry Download can validate and evict it even after recovery clears.
-let lastCachedArtifact: LinuxPackageArtifact | null = null
 // Deduplicate hashing at the IPC boundary even if clients debounce clicks.
 const inFlightValidations = new WeakMap<LinuxPackageArtifact, Promise<ValidationResult>>()
 // Retain the exact invalid entry observed for an artifact so recovery eviction verifies identity before unlinking.
@@ -80,16 +70,17 @@ export function clearTrackedLinuxPackageArtifact(): void {
 }
 
 export function clearTrackedLinuxPackageArtifactForOtherVersion(version: unknown): void {
+  if (!trackedArtifact) {
+    return
+  }
   // Missing version metadata does not prove another update cycle has started.
   if (typeof version !== 'string' || version.length === 0) {
     return
   }
-  if (trackedArtifact && version !== trackedArtifact.version) {
-    trackedArtifact = null
+  if (version === trackedArtifact.version) {
+    return
   }
-  if (lastCachedArtifact && version !== lastCachedArtifact.version) {
-    lastCachedArtifact = null
-  }
+  trackedArtifact = null
 }
 
 /** Match electron-updater’s decoded cache filename; reject malformed or conflicting digests. */
@@ -115,10 +106,10 @@ function resolveExpectedSha512(
     } catch {
       return null
     }
-    if (
-      !pathname.toLowerCase().endsWith(extension) ||
-      path.posix.basename(pathname) !== targetName
-    ) {
+    if (!pathname.toLowerCase().endsWith(extension)) {
+      continue
+    }
+    if (path.posix.basename(pathname) !== targetName) {
       continue
     }
     const sha512 = (entry as { sha512?: unknown })?.sha512
@@ -134,19 +125,20 @@ function resolveExpectedSha512(
 }
 
 /** Trust only the release event’s digest; retain the download for manual recovery. */
-export function captureLinuxPackageArtifactForType(
-  event: unknown,
-  packageType: LinuxRootPackageType
-): LinuxPackageArtifact | null {
+export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifact | null {
+  const packageType = getLinuxRootPackageType()
+  if (!packageType) {
+    return null
+  }
   const downloadedFile = (event as { downloadedFile?: unknown })?.downloadedFile
   const version = (event as { version?: unknown })?.version
-  if (
-    typeof downloadedFile !== 'string' ||
-    !path.isAbsolute(downloadedFile) ||
-    !downloadedFile.toLowerCase().endsWith(`.${packageType}`) ||
-    typeof version !== 'string' ||
-    version.length === 0
-  ) {
+  if (typeof downloadedFile !== 'string' || !path.isAbsolute(downloadedFile)) {
+    return null
+  }
+  if (!downloadedFile.toLowerCase().endsWith(`.${packageType}`)) {
+    return null
+  }
+  if (typeof version !== 'string' || version.length === 0) {
     return null
   }
   const sha512 = resolveExpectedSha512(
@@ -156,18 +148,12 @@ export function captureLinuxPackageArtifactForType(
   )
   // Reject malformed release metadata before offering recovery that cannot validate.
   if (!sha512 || !decodeExpectedDigest(sha512)) {
+    // Keep the prior artifact: it has its own digest and is revalidated on use.
     return null
   }
   const artifact = { packageType, version, path: downloadedFile, sha512 }
   trackedArtifact = artifact
-  lastCachedArtifact = artifact
   return artifact
-}
-
-/** Trust only the release event’s digest; retain the download for manual recovery. */
-export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifact | null {
-  const packageType = getLinuxRootPackageType()
-  return packageType ? captureLinuxPackageArtifactForType(event, packageType) : null
 }
 
 /** Anchor paths under the real cache root to exclude other users’ swap locations; same-user writes remain possible. */
@@ -177,6 +163,26 @@ export async function isInUpdaterPendingCache(filePath: string): Promise<boolean
   } catch {
     return false
   }
+}
+
+function decodeExpectedDigest(sha512: string): Buffer | null {
+  const trimmed = sha512.trim()
+  const decoded = Buffer.from(trimmed, 'base64')
+  if (decoded.byteLength !== SHA512_BYTE_LENGTH) {
+    return null
+  }
+  // Round-trip standard base64: Buffer.from silently accepts malformed input.
+  return decoded.toString('base64') === trimmed ? decoded : null
+}
+
+function streamSha512(filePath: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha512')
+    const stream = createReadStream(filePath)
+    stream.on('error', reject)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('end', () => resolve(hash.digest()))
+  })
 }
 
 async function validateArtifact(artifact: LinuxPackageArtifact): Promise<ValidationResult> {
@@ -232,20 +238,6 @@ export async function evictInvalidTrackedLinuxPackageArtifact(
     { packageType: artifact.packageType, path: recorded.canonicalPath },
     { canMutate, expectedEntry: recorded.identity }
   )
-}
-
-/** Verifies any cached `.deb`/`.rpm` before download so damaged files are evicted while intact packages stay reusable. */
-export async function prepareLinuxPackageCacheForDownload(
-  version: string,
-  autoUpdater?: unknown,
-  options?: PrepareLinuxPackageCacheOptions
-): Promise<PrepareLinuxPackageCacheResult> {
-  return prepareLinuxPackageCacheForDownloadWithRetained({
-    version,
-    autoUpdater,
-    retained: lastCachedArtifact,
-    signal: options?.signal
-  })
 }
 
 function runValidation(artifact: LinuxPackageArtifact): Promise<ValidationResult> {

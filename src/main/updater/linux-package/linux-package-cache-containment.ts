@@ -1,15 +1,11 @@
-import { createHash } from 'node:crypto'
-import fs, { createReadStream } from 'node:fs'
+import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { LinuxRootPackageType } from '#shared/updater/update-status-types'
 
-export const SHA512_BYTE_LENGTH = 64
-export const DEFAULT_UPDATER_CACHE_DIR_NAME = 'orca-updater'
-export const PENDING_DIRECTORY_NAME = 'pending'
-export const UPDATE_INFO_FILE_NAME = 'update-info.json'
-export const UPDATE_INFO_MAX_BYTES = 16 * 1024
+const DEFAULT_UPDATER_CACHE_DIR_NAME = 'orca-updater'
+const PENDING_DIRECTORY_NAME = 'pending'
 
 const HAS_NOFOLLOW_DIR_FLAGS =
   typeof fs.constants.O_DIRECTORY === 'number' &&
@@ -51,6 +47,10 @@ function codedError(message: string, code: string): Error & { code: string } {
   return Object.assign(new Error(message), { code })
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 function resolveDirectCacheChild(realCacheRoot: string, updaterDirName: string): string {
   if (!isValidDirectorySegment(updaterDirName)) {
     throw codedError('Invalid updater cache directory name', 'EINVAL')
@@ -62,11 +62,7 @@ function resolveDirectCacheChild(realCacheRoot: string, updaterDirName: string):
   return updaterPath
 }
 
-function isNonSymlinkDirectory(stats: fs.Stats): boolean {
-  return !stats.isSymbolicLink() && stats.isDirectory()
-}
-
-// Serialize cache mutations across recovery actions and download preparation.
+// Serialize cache mutations across recovery actions.
 let cacheMutationTail: Promise<void> = Promise.resolve()
 
 function withCacheMutationLock<T>(operation: () => Promise<T>): Promise<T> {
@@ -76,21 +72,6 @@ function withCacheMutationLock<T>(operation: () => Promise<T>): Promise<T> {
     () => {}
   )
   return result
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-export function safeGet(obj: unknown, key: string): unknown {
-  if (!isRecord(obj)) {
-    return undefined
-  }
-  try {
-    return obj[key]
-  } catch {
-    return undefined
-  }
 }
 
 export function captureEntryIdentity(stats: fs.Stats): CachedEntryIdentity {
@@ -109,7 +90,7 @@ export function captureEntryIdentity(stats: fs.Stats): CachedEntryIdentity {
   }
 }
 
-export function sameEntryIdentity(a: CachedEntryIdentity, b: CachedEntryIdentity): boolean {
+function sameEntryIdentity(a: CachedEntryIdentity, b: CachedEntryIdentity): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
@@ -119,27 +100,17 @@ export function sameEntryIdentity(a: CachedEntryIdentity, b: CachedEntryIdentity
   )
 }
 
-function createAbortError(): Error {
-  const error = new Error('Operation aborted')
-  error.name = 'AbortError'
-  return error
-}
-
-export function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
-}
-
-export function isInsideDirectory(root: string, target: string): boolean {
+function isInsideDirectory(root: string, target: string): boolean {
   const relative = path.relative(root, target)
   return relative.length > 0 && !relative.startsWith('..') && !path.isAbsolute(relative)
 }
 
-export function getUpdaterCacheRoot(): string {
+function getUpdaterCacheRoot(): string {
   // Match electron-updater’s XDG_CACHE_HOME handling, including relative paths.
   return process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache')
 }
 
-export function isValidDirectorySegment(name: string): boolean {
+function isValidDirectorySegment(name: string): boolean {
   return (
     name.length > 0 &&
     name !== '.' &&
@@ -150,48 +121,11 @@ export function isValidDirectorySegment(name: string): boolean {
   )
 }
 
-export function isValidPendingPackageFileName(
+function isValidPendingPackageFileName(
   fileName: string,
   packageType: LinuxRootPackageType
 ): boolean {
   return isValidDirectorySegment(fileName) && fileName.toLowerCase().endsWith(`.${packageType}`)
-}
-
-export function decodeExpectedDigest(sha512: string): Buffer | null {
-  const trimmed = sha512.trim()
-  const decoded = Buffer.from(trimmed, 'base64')
-  if (decoded.byteLength !== SHA512_BYTE_LENGTH) {
-    return null
-  }
-  // Round-trip standard base64: Buffer.from silently accepts malformed input.
-  return decoded.toString('base64') === trimmed ? decoded : null
-}
-
-export function streamSha512(filePath: string, signal?: AbortSignal): Promise<Buffer> {
-  if (signal?.aborted) {
-    return Promise.reject(createAbortError())
-  }
-  return new Promise((resolve, reject) => {
-    const hash = createHash('sha512')
-    const stream = createReadStream(filePath)
-    let settled = false
-    const settle = (fn: () => void): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      signal?.removeEventListener('abort', onAbort)
-      fn()
-    }
-    const onAbort = (): void => {
-      stream.destroy()
-      settle(() => reject(createAbortError()))
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
-    stream.on('error', (error) => settle(() => reject(error)))
-    stream.on('data', (chunk) => hash.update(chunk))
-    stream.on('end', () => settle(() => resolve(hash.digest())))
-  })
 }
 
 /** Read-only pending cache lookup; keeps in-root updater alias support separate from mutation containment. */
@@ -255,55 +189,6 @@ async function lstatOrNull(targetPath: string): Promise<fs.Stats | null> {
     }
     throw error
   }
-}
-
-/** Read-only pending directory resolution; allows an in-root updater-directory alias while rejecting symlinked `pending` or escapes. */
-export async function resolveReadOnlyPendingDirectory(
-  realCacheRoot: string,
-  updaterDirName: string
-): Promise<{ pendingPath: string | null; isReadOnlyAlias: boolean } | null> {
-  const configuredUpdaterPath = resolveDirectCacheChild(realCacheRoot, updaterDirName)
-  const updaterStat = await lstatOrNull(configuredUpdaterPath)
-  if (!updaterStat) {
-    return null
-  }
-  let realUpdaterPath: string
-  let isReadOnlyAlias = false
-  if (updaterStat.isSymbolicLink()) {
-    isReadOnlyAlias = true
-    try {
-      realUpdaterPath = path.resolve(await fsp.realpath(configuredUpdaterPath))
-    } catch {
-      throw codedError('Unsafe cache directory alias', 'ELOOP')
-    }
-    if (
-      path.dirname(realUpdaterPath) !== realCacheRoot ||
-      !isValidDirectorySegment(path.basename(realUpdaterPath))
-    ) {
-      throw codedError('Cache directory alias escapes cache root', 'ELOOP')
-    }
-    if (!isNonSymlinkDirectory(await fsp.lstat(realUpdaterPath))) {
-      throw codedError('Unsafe cache directory', 'ENOTDIR')
-    }
-  } else if (updaterStat.isDirectory()) {
-    realUpdaterPath = configuredUpdaterPath
-  } else {
-    throw codedError('Unsafe cache directory', 'ENOTDIR')
-  }
-
-  const pendingPath = path.join(realUpdaterPath, PENDING_DIRECTORY_NAME)
-  const pendingStat = await lstatOrNull(pendingPath)
-  if (!pendingStat) {
-    return isReadOnlyAlias ? { pendingPath: null, isReadOnlyAlias: true } : null
-  }
-  if (
-    !isNonSymlinkDirectory(pendingStat) ||
-    path.resolve(await fsp.realpath(pendingPath)) !== pendingPath ||
-    path.dirname(path.dirname(pendingPath)) !== realCacheRoot
-  ) {
-    throw codedError('Unsafe pending cache directory', 'ELOOP')
-  }
-  return { pendingPath, isReadOnlyAlias }
 }
 
 function procFdChildPath(fd: number, segment: string): string {
