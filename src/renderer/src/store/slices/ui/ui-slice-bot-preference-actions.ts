@@ -7,6 +7,11 @@ import {
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+import {
+  botSidebarHiddenChatKey,
+  withBotSidebarChatHidden,
+  withoutBotSidebarHiddenChats
+} from '#shared/bots/sidebar/bot-sidebar-hidden-chats'
 import { withBotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope-choice'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
@@ -41,6 +46,29 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       const botChatFolds = withBotChatFold(get().botChatFolds, key, fold)
       set({ botChatFolds })
       window.api.ui.set({ botChatFolds }).catch(console.error)
+    },
+    botSidebarHiddenChats: [],
+    setBotSidebarChatHidden: (hostId, botId, chatId, hidden) => {
+      const current = get().botSidebarHiddenChats
+      const key = botSidebarHiddenChatKey(hostId, botId, chatId)
+      const next = withBotSidebarChatHidden(current, key, hidden)
+      if (next === current) {
+        return
+      }
+      set({ botSidebarHiddenChats: next })
+      window.api.ui.set({ botSidebarHiddenChats: [...next] }).catch(console.error)
+    },
+    clearBotSidebarHiddenChats: (keys) => {
+      if (keys.length === 0) {
+        return
+      }
+      const current = get().botSidebarHiddenChats
+      const next = withoutBotSidebarHiddenChats(current, new Set(keys))
+      if (next === current) {
+        return
+      }
+      set({ botSidebarHiddenChats: next })
+      window.api.ui.set({ botSidebarHiddenChats: [...next] }).catch(console.error)
     },
     botGroupItemsEverywhere: [],
     setBotGroupItemsScope: (groupKey, scope) => {

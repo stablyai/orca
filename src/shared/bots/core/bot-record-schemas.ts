@@ -266,6 +266,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
+    /** Keep closed-tab side chats listed under this bot in the sidebar until hidden; absent is off. Older hosts drop it. */
+    keepSideChatsInSidebar: z.boolean().optional().catch(undefined),
     /** The bot may use the Google accounts signed in on its host, for its owner's own requests. Absent is off. */
     google: z.boolean().optional(),
     /** The accounts it may use while `google` is on; absent is every account, now and later. A malformed

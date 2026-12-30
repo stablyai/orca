@@ -33131,7 +33131,9 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "hideFromSidebar": "从侧边栏隐藏",
+      "hideFromSidebarActiveWorker": "请等待活动中的工作者完成"
     },
     "items": {
       "view": {
@@ -34331,6 +34333,10 @@
       "tidyUpShort": {
         "day": "每天",
         "sevenDays": "每 7 天"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "在侧边栏中保留支线聊天",
+        "description": "关闭标签页后，支线聊天仍会保留在此机器人下方，直到你手动隐藏。"
       }
     },
     "cloudSignIn": {

@@ -33618,7 +33618,9 @@
         "everyone": "Alle"
       },
       "kindConnector": "{{source}}-Chat",
-      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier."
+      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier.",
+      "hideFromSidebar": "Aus Seitenleiste ausblenden",
+      "hideFromSidebarActiveWorker": "Warte, bis aktive Worker fertig sind"
     },
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",
@@ -35077,6 +35079,10 @@
       "tidyUpShort": {
         "day": "Jeden Tag",
         "sevenDays": "Alle 7 Tage"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "Nebenchats in der Seitenleiste behalten",
+        "description": "Nebenchats mit geschlossenem Tab bleiben unter diesem Bot sichtbar, bis du sie ausblendest."
       }
     },
     "failures": {

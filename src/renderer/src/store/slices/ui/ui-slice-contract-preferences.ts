@@ -78,6 +78,10 @@ export type UISlicePreferences = {
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  /** Bot side chats hidden from the sidebar, keyed by `botSidebarHiddenChatKey`. */
+  botSidebarHiddenChats: readonly string[]
+  setBotSidebarChatHidden: (hostId: string, botId: string, chatId: string, hidden: boolean) => void
+  clearBotSidebarHiddenChats: (keys: readonly string[]) => void
   /** Groups whose Items tab was left on Everywhere, by `botRefKey`; the rest show their own work. */
   botGroupItemsEverywhere: readonly string[]
   setBotGroupItemsScope: (groupKey: string, scope: BotGroupItemsScope) => void

@@ -365,6 +365,22 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
   })
 
+  it('keeps finished and quiet tabless side chats open while keepSideChatsInSidebar is enabled', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, store, bot, runtime, bg } = await setup(TASK_CHAT, () => clock)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    bg.bots = [{ ...bot, keepSideChatsInSidebar: true }]
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    clock += QUIET_BOT_CHAT_CLOSE_MS + 60_000
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'quiet')).toBe(false)
+    expectTabPlace(TASK_CHAT, 'background')
+
+    bg.bots = [{ ...bot, keepSideChatsInSidebar: false }]
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+    expectTabPlace(TASK_CHAT, 'closed')
+  })
+
   it('keeps an unloaded task chat when the admission journal read fails', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)

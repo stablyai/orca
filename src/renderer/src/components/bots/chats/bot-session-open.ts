@@ -36,6 +36,7 @@ import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisio
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
@@ -131,6 +132,9 @@ export async function openBotChatTab(
         : readHostBots(bot.hostId).find(
             (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
           )?.id
+    if (botId) {
+      appStoreActions.setBotSidebarChatHidden(bot.hostId, botId, sessionId, false)
+    }
     if (
       botId &&
       routeBotOpen(

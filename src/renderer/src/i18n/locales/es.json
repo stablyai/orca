@@ -34515,7 +34515,9 @@
         "everyone": "Todos"
       },
       "kindConnector": "Chat de {{source}}",
-      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores."
+      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores.",
+      "hideFromSidebar": "Ocultar de la barra lateral",
+      "hideFromSidebarActiveWorker": "Espera a que terminen los trabajadores activos"
     },
     "needs": {
       "access": "{{person}} pidió acceso",
@@ -35866,6 +35868,10 @@
       "tidyUpShort": {
         "day": "Todos los días",
         "sevenDays": "Cada 7 días"
+      },
+      "keepSideChatsInSidebar": {
+        "title": "Mantener los chats laterales en la barra lateral",
+        "description": "Mantiene los chats laterales con la pestaña cerrada listados bajo este bot hasta que los ocultes."
       }
     },
     "failures": {
