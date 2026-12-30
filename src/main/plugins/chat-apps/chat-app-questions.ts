@@ -5,8 +5,7 @@ import type {
   ChatButton,
   ChatIncoming,
   ChatPress,
-  ChatPressed,
-  ChatSendResult
+  ChatPressed
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   approvalLook,
@@ -69,6 +68,7 @@ type Card = {
 }
 
 const LATER_MS = 15_000
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref?.())
 const HOUR_MS = 60 * 60_000
 const NOT_SHOWN = 'This needs your approval, and it cannot be shown here in full.'
 const OWN_WORDS =
@@ -139,7 +139,6 @@ export class ChatAppQuestions {
   /** Cards that are being answered. */
   private readonly answering = new Map<Card, Promise<void>>()
   private unwatch: (() => void) | null = null
-  private asksLater: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly deps: {
@@ -168,8 +167,6 @@ export class ChatAppQuestions {
   }
 
   close(): void {
-    clearTimeout(this.asksLater)
-    this.asksLater = undefined
     this.unwatch?.()
     this.unwatch = null
     this.cards.clear()
@@ -177,21 +174,6 @@ export class ChatAppQuestions {
 
   forget(account: string): void {
     this.cards.clear(`${account}:`)
-  }
-
-  /** The app had no time for a question: what is still open by then is shown. */
-  private askLater(account: string, said: ChatSendResult): void {
-    // Without a connection it is shown once there is one again.
-    if (said.kind !== 'later' || !this.deps.outbox.connectionOf(account)) {
-      return
-    }
-    this.asksLater ??= setTimeout(
-      () => {
-        this.asksLater = undefined
-        this.watch(true)
-      },
-      Math.min(Math.max(said.afterMs ?? LATER_MS, 1_000), HOUR_MS)
-    )
   }
 
   /** What is open in a chat is asked again under its new id: the old posts are out of reach. */
@@ -400,9 +382,9 @@ export class ChatAppQuestions {
   private ops({ conversation }: ConversationEvent): PromptCardOps<Card> {
     let card: Card | null = null
     return {
-      post: async (prompt) => {
+      post: async (prompt, isOpen) => {
         const token = randomBytes(6).toString('hex')
-        const posted = this.post(conversation, prompt, token)
+        const posted = this.post(conversation, prompt, token, isOpen)
         this.onTheWay.set(token, posted)
         try {
           card = await posted
@@ -436,7 +418,8 @@ export class ChatAppQuestions {
   private async post(
     conversation: ConversationEvent['conversation'],
     prompt: ConnectorPrompt,
-    token: string
+    token: string,
+    isOpen: () => boolean
   ): Promise<Card | null> {
     const { externalId } = conversation
     const { kind, account, chat: first } = parsePluginConversation(externalId)
@@ -447,6 +430,11 @@ export class ChatAppQuestions {
     const choices = takesTypedChoice(prompt) ? prompt.options : undefined
     const takesWords = choices || (prompt.kind === 'unsupported' && prompt.byReply)
     const asksIn = this.linkedTo(conversation)
+    // The same post again: an app may have it already, and knows it by its id.
+    const again = async (afterMs = LATER_MS) => {
+      await delay(Math.min(Math.max(afterMs, 1_000), HOUR_MS))
+      return isOpen()
+    }
     const limits = outbox.connectionOf(account)?.limits
     const isApproval = prompt.kind === 'approval'
     // An approval, or something that Orca itself asks.
@@ -461,21 +449,20 @@ export class ChatAppQuestions {
     const shown = decides ? (whole ?? NOT_SHOWN) : text
     const inWords = masked ? text : [shown, list, how].filter(Boolean).join('\n\n')
     const beside = decides || isAllOnButtons(options) ? shown : `${shown}\n\n${list}`
-    const pressed = buttons && (await this.say(externalId, beside, { asksIn, buttons }))
+    const pressed = buttons && (await this.say(externalId, beside, { asksIn, again, buttons }))
     const hasButtons = pressed !== undefined && pressed.kind !== 'never'
     const byReply = inReply(buttons ? null : whole, options, token, limits, isDirect)
     const result = hasButtons
       ? pressed
-      : await this.say(externalId, byReply?.said ?? inWords, { asksIn })
+      : await this.say(externalId, byReply?.said ?? inWords, { asksIn, again })
     const { chat = state.chatNow(account, first) } = result
     if (chat !== state.chatNow(account, first)) {
       // The group got its new id meanwhile, and nobody can answer in the old one.
-      return this.post(conversation, prompt, token)
+      return this.post(conversation, prompt, token, isOpen)
     }
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'
     if (result.kind !== 'done' && !isUnsure) {
-      this.askLater(account, result)
       throw new Error(`the chat app did not take it: ${result.kind}`)
     }
     if (masked || (isUnsure && !hasButtons)) {

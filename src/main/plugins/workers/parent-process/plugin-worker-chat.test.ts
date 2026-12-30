@@ -313,21 +313,46 @@ describe('orca.chat between Orca and a plugin', () => {
     const direct = (id: string) => ({ ...message(id), chat: { id: 'ops', kind: 'direct' } })
     const all = [chat.received(direct('m1')), chat.received(message('m2'))]
     await settle()
-    expect([taken, grown]).toEqual([['m1'], [['ops', false]]])
+    const before = [
+      ['ops', false],
+      ['ops', true]
+    ]
+    expect([taken, grown]).toEqual([['m1'], before])
     // The bad one never gets a turn.
     const bad = { id: 'design', kind: 'group', name: 7 }
     await expect(chat.received({ ...message('m3'), chat: bad })).rejects.toThrow()
     all.push(chat.chatChanged({ what: 'moved', from: 'a', chat: { id: 'b', kind: 'group' } }))
     all.push(chat.chatChanged({ what: 'grown', chat: { id: 'two', kind: 'group' } }))
     await settle()
-    expect(grown!.slice(1)).toEqual([
+    expect(grown!.slice(2)).toEqual([
       ['design', false],
       ['two', true]
     ])
     slow.resolve()
     await Promise.all(all)
     // Again in its turn: a first login has no account before it starts.
-    expect(grown!.slice(3)).toEqual([['two', true]])
+    expect(grown!.slice(4)).toEqual([['two', true]])
+  })
+
+  // Else the answer to a message from before goes to whoever joined.
+  it('says before each message that waited that its chat is a group by now', async () => {
+    const said: unknown[] = []
+    const { connect, listener } = await start(({ chat }) => {
+      const direct = { id: 'two', kind: 'direct' }
+      void chat.received({ ...message('m1'), chat: direct })
+      void chat
+        .received({ ...message('m2'), chat: { ...direct, kind: 'group', name: 7 } })
+        .catch(() => 0)
+      return { ...ME, send: () => undefined, close: () => undefined }
+    })
+    const connection = await connect()
+    await settle()
+    // What it said until now was about an account that Orca did not know yet.
+    listener.grew = async ({ id }, hasGrown) => void said.push([id, hasGrown])
+    listener.received = async ({ id }) => void said.push(id)
+    connection.start()
+    await settle()
+    expect(said).toEqual([['two', false], ['two', true], 'm1'])
   })
 
   it('keeps the order of messages that are not ready yet, and passes none after one that fails', async () => {
@@ -746,7 +771,7 @@ describe('orca.chat between Orca and a plugin', () => {
       app: 'my-app',
       name: 'Scout',
       fields: { token: 'xoxo-secret' },
-      secrets: ['xoxo-secret'],
+      secrets: ['xoxo-secret', 'xy7'],
       signal,
       show: (step) => shown.push(step),
       ask: async (fields) => {
@@ -766,6 +791,9 @@ describe('orca.chat between Orca and a plugin', () => {
       await expect(show({ code: fields.token })).rejects.toThrow('secret')
       const link = `https://chat.example.com/${fields.token}`
       await expect(show({ link })).rejects.toThrow('secret')
+      const pinned = 'https://chat.example.com/in?pin=xy7&next=1'
+      await expect(show({ link: pinned })).rejects.toThrow('secret')
+      show({ link: 'https://chat.example.com/xy78' })
       const title = `Password for ${fields.token}`
       const { values } = await ask({ fields: [{ key: 'password', title, secret: true }] })
       const { password } = values
@@ -779,7 +807,10 @@ describe('orca.chat between Orca and a plugin', () => {
     await expect(result).rejects.toThrow('no access with [hidden] and [hidden]')
     expect(seen).toEqual(['hunter-22'])
     expect(asked).toEqual(['Password for [hidden]'])
-    expect(shown).toEqual([{ text: 'Trying [hidden]', link: 'https://chat.example.com/a' }])
+    expect(shown).toEqual([
+      { text: 'Trying [hidden]', link: 'https://chat.example.com/a' },
+      { link: 'https://chat.example.com/xy78' }
+    ])
 
     const wrong = await signIn(() => ({ login: { token: 7, secret: 'abc-secret' } }))
     await expect(wrong.result).rejects.toThrow(/^signIn\(\) must return a login[^:]*$/)

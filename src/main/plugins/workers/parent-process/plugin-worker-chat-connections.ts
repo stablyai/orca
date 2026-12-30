@@ -127,6 +127,8 @@ type Live = {
   over: boolean
   full: boolean
   chats: Map<string, Promise<void>>
+  /** What it called a group, and whether that grew from a chat of two. */
+  groups: Map<string, boolean>
   /** What comes with a new id of a chat waits until Orca knows that id. Never rejects. */
   moves: Promise<unknown>
   waiting: { messages: number; characters: number }
@@ -219,6 +221,10 @@ export function createPluginWorkerChatConnections(
           return false
         }
         try {
+          if (message.chat.kind === 'direct' && live.groups.has(message.chat.id)) {
+            // Somebody joined after it was written.
+            await growsNow(live, { ...message.chat, kind: 'group' }, true)
+          }
           await live.input.listener.received(message)
         } catch (error) {
           // Inside the queue, so that no later message of this chat gets past the lost one.
@@ -268,6 +274,7 @@ export function createPluginWorkerChatConnections(
         over: false,
         full: false,
         chats: new Map(),
+        groups: new Map(),
         moves: Promise.resolve(),
         waiting: { messages: 0, characters: 0 },
         closing: null,
@@ -288,7 +295,13 @@ export function createPluginWorkerChatConnections(
         live.opened = true
         return {
           ...connected,
-          start: () => live.started.resolve(),
+          start: () => {
+            // Again, and before anything else: a first login had no account until now.
+            live.groups.forEach((hasGrown, id) => {
+              void growsNow(live, { id, kind: 'group' }, hasGrown)
+            })
+            live.started.resolve()
+          },
           send: (post) => send(live, post),
           edit: (at, change) => call(live, 'edit', at.chat, [at, change]),
           remove: (at) => call(live, 'remove', at.chat, [at]),
@@ -385,6 +398,7 @@ function takeMove(
 
 /** Not awaited where the message itself is taken later: that saves it again, or fails. */
 function growsNow(live: Live, chat: ChatIncoming['chat'], hasGrown = false): Promise<void> {
+  live.groups.set(chat.id, hasGrown || live.groups.get(chat.id) === true)
   const saved = live.input.listener.grew(chat, hasGrown)
   saved.catch(() => undefined)
   return saved
@@ -409,7 +423,6 @@ function createEventCalls(end: (live: Live, reason: string) => void) {
       tell = () => listener.moved(change.from, change.chat.id)
     } else if (change.what === 'grown') {
       void growsNow(live, change.chat, true)
-      // Again once it has started: a first login has no account before.
       tell = () => growsNow(live, change.chat, true)
     }
     return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED

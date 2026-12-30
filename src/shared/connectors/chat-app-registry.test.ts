@@ -30,9 +30,13 @@ describe('explicitRefSourceOf URL host matching', () => {
   })
 
   it('leaves a search for a title that begins like a plugin alone', () => {
-    expect(['plugin: auth', 'plugin:releases', 'telegram:1:2'].map(explicitRefSourceOf)).toEqual([
-      null,
-      null,
+    const account = 'plugin:acme.my-app/my-app//Team notes'
+    const refs = ['plugin: auth', 'plugin:releases', 'plugin:a/b/c/Team notes: draft', account]
+    refs.push(`${account}:room%3A1:group`, `${account}:workspace`, 'telegram:1:2')
+    expect(refs.map(explicitRefSourceOf)).toEqual([
+      ...Array.from({ length: 4 }, () => null),
+      'plugin',
+      'plugin',
       'telegram'
     ])
   })

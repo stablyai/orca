@@ -153,10 +153,10 @@ export const openFence = (text: string): string => openBlock(text)?.fence ?? ''
 export function openBlock(text: string): { fence: string; start: number } | null {
   let open: { fence: string; start: number } | null = null
   let next = 0
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/(?<=\n)/)) {
     const start = next
-    next += line.length + 1
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)\r?$/.exec(line)
+    next += line.length
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$/, ''))
     if (!fence) {
       continue
     }

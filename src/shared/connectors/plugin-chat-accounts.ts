@@ -56,7 +56,11 @@ export const pluginWorkspaceRef = (account: string): string => `plugin:${account
 
 // "plugin:" also starts ordinary titles, so only what names an account counts.
 export const isPluginRef = (text: string): boolean =>
-  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/]+:/.test(text)
+  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/\s]+:/.test(text) ||
+  // An id with spaces needs the rest as well.
+  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/]*\/[^:/]+:(?:workspace$|[^:/]+:(?:person|direct|group|thread|reply)(?:\/|$))/.test(
+    text
+  )
 
 export type PluginRef = {
   account: string

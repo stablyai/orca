@@ -142,7 +142,7 @@ type Unit = typeof UTF8
 
 /** Of the table that a cut at `cut` would part: where it and the row there begin, and its head. */
 function tableAt(text: string, cut: number): { start: number; row: number; head: string } | null {
-  const lineAt = (at: number) => text.lastIndexOf('\n', at - 1) + 1
+  const lineAt = (at: number) => (at > 0 ? text.lastIndexOf('\n', at - 1) + 1 : 0)
   const row = text[cut] === '\n' ? cut + 1 : lineAt(cut)
   let start = row
   while (start > 0 && text.startsWith('|', lineAt(start - 1))) {

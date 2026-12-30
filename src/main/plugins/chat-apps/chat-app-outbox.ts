@@ -171,7 +171,7 @@ export class ChatAppOutbox {
     account: string,
     externalId: string,
     text: string,
-    { asksIn, buttons, ...options }: ChatAppSayOptions = {}
+    { asksIn, buttons, again, ...options }: ChatAppSayOptions = {}
   ): Promise<ChatAppSaid> {
     const open = this.open.get(account)
     let result: ChatAppSaid = { kind: 'later' }
@@ -181,7 +181,11 @@ export class ChatAppOutbox {
     for (const [index, post] of posts.entries()) {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
-      const sent = await sendInChat(this.sending, open!, externalId, next, { ...options, thread })
+      const send = () => sendInChat(this.sending, open!, externalId, next, { ...options, thread })
+      let sent = await send()
+      while (sent?.kind === 'later' && (await again?.(sent.afterMs))) {
+        sent = await send()
+      }
       // Null when it may not go any more, also as the connection is over: the rest is still missing.
       result = { ...(sent ? { ...sent, post } : { kind: 'later' as const }), before: index }
       if (result.kind === 'unknown' && asksIn) {

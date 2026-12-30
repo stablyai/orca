@@ -174,6 +174,16 @@ it('shows a question again that the app had no time for', async () => {
     asked.length === 1 ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: 'card' }
   openQuestion().watch()
   await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(2)
+  // The app may have it already, and knows it by its id.
+  expect(asked[1]!.id).toBe(asked[0]!.id)
+})
+
+// It ran without an end, and with it the whole of Orca.
+it('ends with a line of a table right after a code block that does not fit', async () => {
+  owe('~~~aaaaa\n|123456789')
+  startOrca(8)
+  await expect.poll(waiting).toBe(0)
+  expect(asked.map(({ text }) => text).join('')).toContain('9')
 })
 
 it('does not call a question sent whose last post, with the buttons, did not go', async () => {
