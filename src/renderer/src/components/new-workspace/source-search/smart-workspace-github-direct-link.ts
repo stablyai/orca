@@ -58,6 +58,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   repoSlugCache,
   handledCrossRepoUrlRef,
   query,
+  offerSwitch,
   wake
 }: {
   directLink: DirectLink
@@ -69,6 +70,8 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   repoSlugCache: Map<string, DirectLink['slug']>
   handledCrossRepoUrlRef: React.RefObject<string | null>
   query: string
+  /** Only a link pasted alone may prompt; a sentence would prompt again on every edit. */
+  offerSwitch: boolean
   /** The link's first resolve is the user's paste and may start a stopped WSL distro; a re-run of a settled one may not. */
   wake: boolean
 }): Promise<{ items: GitHubWorkItem[]; prompt: CrossRepoPrompt | null }> {
@@ -151,6 +154,9 @@ export async function resolveSmartWorkspaceGithubDirectLink({
       handledCrossRepoUrlRef.current = query
       return { items: [item], prompt: null }
     }
+  }
+  if (!offerSwitch) {
+    return { items: [], prompt: null }
   }
   const matchingTarget = await findMatchingRepoForSlug(
     repos.map((repo) => ({

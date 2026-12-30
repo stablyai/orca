@@ -10,10 +10,7 @@ import { getStructuredChatTabNames } from '@/runtime/native-chat/naming/structur
 import { QuickLaunchAgentMenuItems } from '@/components/agent/launch-menu/AgentMenuItems'
 import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import {
-  activeAgentNotesSendFailureMessage,
-  type ActiveAgentNotesSendResult
-} from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
+import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
   deriveNotesSendAgentTargets,
@@ -24,6 +21,8 @@ import { track } from '@/diagnostics/telemetry/telemetry'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { CrossWindowNotesSendTarget } from '#shared/window-ownership/window-ownership-contracts'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
@@ -47,7 +46,8 @@ import {
   sourceAgentLabels
 } from './review-notes-bot-family-send'
 import type { OrderedSendTarget } from './review-notes-send-target-order'
-import { useNotesSendTargets } from './use-notes-send-targets'
+import { executeReviewNotesSend, type ReviewNotesSendOutcome } from './review-notes-send-delivery'
+import { useCrossWindowNotesSendTargets, useNotesSendTargets } from './use-notes-send-targets'
 import React, { useCallback, useMemo } from 'react'
 
 const NO_ANCESTOR_FOLDERS: readonly FolderWorkspace[] = []
@@ -94,6 +94,7 @@ export function ReviewNotesSendMenuContent({
   const viewActive = useAppStateViewActive()
   const now = useNow(30_000, viewActive)
   const orderedSendTargets = useNotesSendTargets(worktreeId)
+  const crossWindowSendTargets = useCrossWindowNotesSendTargets(worktreeId)
   const worktree = useAppStoreFields(
     [
       'activeWorktreeId',
@@ -143,69 +144,24 @@ export function ReviewNotesSendMenuContent({
 
   const runNotesSend = useCallback(
     (
-      send: () => Promise<ActiveAgentNotesSendResult>,
+      send: () => Promise<ReviewNotesSendOutcome>,
       onSent: () => void,
       options: { explicitTarget?: boolean; structured?: boolean } = {}
     ) => {
-      // Settle the loading toast in place: immediate sends can resolve before Sonner mounts, racing a separate dismissal.
-      const pending = toast.loading(
-        t('auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea', 'Sending notes...')
-      )
-
-      const sending = Promise.resolve()
-        .then(send)
-        .then((result) => {
-          if (result.status === 'sent') {
-            onSent()
-            toast.success(
-              t('auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9', 'Notes sent.'),
-              { id: pending }
-            )
-            return
-          }
-
-          if (result.status === 'sent-without-all-images') {
-            toast.warning(
-              result.code === 'host-image-upload-unsupported'
-                ? t(
-                    'components.agentNotes.sentWithoutImagesHostUnsupported',
-                    'Notes sent, but this host does not support screenshot uploads yet. Your notes were kept.'
-                  )
-                : t(
-                    'components.agentNotes.sentWithoutAllImages',
-                    'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
-                  ),
-              { id: pending }
-            )
-            return
-          }
-
-          if (options.structured && result.status === 'unconfirmed') {
-            const notify = onUnconfirmed ?? toast.dismiss
-            notify(pending)
-            return
-          }
-
-          // Use a typed toast update; toast.message preserves the loading spinner.
-          toast.info(
-            activeAgentNotesSendFailureMessage(result.status, {
-              explicitTarget: options.explicitTarget,
-              code: result.code
-            }),
-            { id: pending }
-          )
-        })
-        .catch(() => {
-          console.error('Failed to send notes:', { code: 'runtime-unverifiable' })
-          toast.error(
-            activeAgentNotesSendFailureMessage('status-unavailable', {
-              explicitTarget: options.explicitTarget,
-              code: 'runtime-unverifiable'
-            }),
-            { id: pending }
-          )
-        })
-      onPromptHandedOff?.(sending)
+      executeReviewNotesSend({
+        send,
+        onSent,
+        onPromptHandedOff,
+        onUnconfirmed,
+        labels: {
+          sending: t(
+            'auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea',
+            'Sending notes...'
+          ),
+          sent: t('auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9', 'Notes sent.')
+        },
+        options
+      })
     },
     [onPromptHandedOff, onUnconfirmed, t]
   )
@@ -263,6 +219,57 @@ export function ReviewNotesSendMenuContent({
     )
   }
 
+  const sendToCrossWindowAgentTarget = (
+    target: CrossWindowNotesSendTarget,
+    workspaceId: string,
+    prompt: string
+  ): void => {
+    const sendAcrossWindows = window.api?.ownership?.sendNotesToAgent
+    if (!sendAcrossWindows || !prompt.trim() || target.status !== 'eligible') {
+      return
+    }
+    const hostId = getExecutionHostIdForWorktree(useAppStore.getState(), workspaceId)
+    const request = {
+      windowKey: target.windowKey,
+      workspace: { hostId, workspaceKey: workspaceId },
+      paneKey: target.paneKey,
+      target: target.messageTarget,
+      prompt,
+      imagePaths,
+      sourceHostId: worktree?.hostId ?? LOCAL_EXECUTION_HOST_ID,
+      mode
+    } as const
+    if (mode === 'add-to-chat') {
+      void sendAcrossWindows(request).then((result) => {
+        if (result.status !== 'sent') {
+          toast.info(
+            result.disabledReason ??
+              activeAgentNotesSendFailureMessage(result.status, {
+                explicitTarget: true,
+                subject: 'selection'
+              })
+          )
+        }
+      })
+      return
+    }
+    if (canSendPrompt && !canSendPrompt()) {
+      return
+    }
+    runNotesSend(
+      () => sendAcrossWindows(request),
+      () => {
+        onPromptDelivered?.()
+        track('agent_prompt_sent', {
+          agent_kind: agentKindForAgentType(target.agentType),
+          launch_source: launchSource,
+          request_kind: 'followup'
+        })
+      },
+      { explicitTarget: true, structured: target.messageTarget.kind === 'structured-session' }
+    )
+  }
+
   const crossWorkspaceSendContext = () => ({
     worktreeId,
     prompt,
@@ -286,7 +293,8 @@ export function ReviewNotesSendMenuContent({
       resolveCurrentSendTargetEligibility
     )
 
-  const hasCurrentTargets = orderedSendTargets.length > 0 || Boolean(placement)
+  const hasCurrentTargets =
+    orderedSendTargets.length > 0 || crossWindowSendTargets.length > 0 || Boolean(placement)
   const showCurrentSectionHeader = hasCurrentTargets || !parentBotAndHome
 
   return (
@@ -299,14 +307,21 @@ export function ReviewNotesSendMenuContent({
         </DropdownMenuLabel>
       ) : null}
       {placement ? (
-        <WorkspaceSendTargets {...placement} now={now} onSend={sendToAgentTarget} />
+        <WorkspaceSendTargets
+          {...placement}
+          now={now}
+          onSend={sendToAgentTarget}
+          onSendCrossWindow={sendToCrossWindowAgentTarget}
+        />
       ) : null}
       <OrderedSendTargetItems
         targets={orderedSendTargets}
+        crossWindowTargets={crossWindowSendTargets}
         workspaceId={worktreeId}
         prompt={prompt}
         now={now}
         onSend={sendToAgentTarget}
+        onSendCrossWindow={sendToCrossWindowAgentTarget}
       />
       {mode === 'send' && parentBotAndHome ? (
         <ReviewNotesBotFamilyMenuItems
@@ -346,20 +361,32 @@ export function ReviewNotesSendMenuContent({
   )
 }
 
-function OrderedSendTargetItems({
-  targets,
-  workspaceId,
-  prompt,
-  now,
-  onSend
-}: {
-  targets: readonly OrderedSendTarget[]
+type SendTargetItemsProps = {
   workspaceId: string
   prompt: string
   now: number
   onSend: (target: NotesSendAgentTarget, workspaceId: string, prompt: string) => void
+  onSendCrossWindow: (
+    target: CrossWindowNotesSendTarget,
+    workspaceId: string,
+    prompt: string
+  ) => void
+}
+
+function OrderedSendTargetItems({
+  targets,
+  crossWindowTargets,
+  workspaceId,
+  prompt,
+  now,
+  onSend,
+  onSendCrossWindow
+}: SendTargetItemsProps & {
+  targets: readonly OrderedSendTarget[]
+  crossWindowTargets: readonly CrossWindowNotesSendTarget[]
 }): React.JSX.Element[] {
-  return targets.map(({ target, agent }) => {
+  const localPaneKeys = new Set(targets.map(({ target }) => target.paneKey))
+  const localItems = targets.map(({ target, agent }) => {
     const itemProps = {
       target,
       now,
@@ -372,28 +399,29 @@ function OrderedSendTargetItems({
       <AgentTargetMenuItem key={target.paneKey} {...itemProps} agent={null} name="" />
     )
   })
+  const crossWindowItems = crossWindowTargets
+    .filter((target) => !localPaneKeys.has(target.paneKey))
+    .map((target) => (
+      <AgentTargetMenuItem
+        key={`${target.windowKey}:${target.paneKey}`}
+        target={target}
+        agent={null}
+        name={target.name}
+        dotStateOverride={target.dotState}
+        timestampMsOverride={target.timestampMs}
+        now={now}
+        disabled={!prompt.trim() || target.status !== 'eligible'}
+        onSend={() => onSendCrossWindow(target, workspaceId, prompt)}
+      />
+    ))
+  return [...localItems, ...crossWindowItems]
 }
 
-function WorkspaceSendTargets({
-  workspaceId,
-  prompt,
-  now,
-  onSend
-}: {
-  workspaceId: string
-  prompt: string
-  now: number
-  onSend: (target: NotesSendAgentTarget, workspaceId: string, prompt: string) => void
-}): React.JSX.Element {
-  const targets = useNotesSendTargets(workspaceId)
+function WorkspaceSendTargets(props: SendTargetItemsProps): React.JSX.Element {
+  const targets = useNotesSendTargets(props.workspaceId)
+  const crossWindowTargets = useCrossWindowNotesSendTargets(props.workspaceId)
   return (
-    <OrderedSendTargetItems
-      targets={targets}
-      workspaceId={workspaceId}
-      prompt={prompt}
-      now={now}
-      onSend={onSend}
-    />
+    <OrderedSendTargetItems {...props} targets={targets} crossWindowTargets={crossWindowTargets} />
   )
 }
 

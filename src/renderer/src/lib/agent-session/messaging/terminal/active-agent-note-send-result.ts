@@ -58,7 +58,7 @@ export function activeAgentNotesSendFailureMessage(
   status: ActiveAgentNotesSendStatus,
   options: {
     explicitTarget?: boolean
-    code?: ActiveAgentNotesSendFailureCode
+    code?: string
     /** What was being delivered; Add to chat reuses this wording for a selection. */
     subject?: 'notes' | 'selection'
   } = {}

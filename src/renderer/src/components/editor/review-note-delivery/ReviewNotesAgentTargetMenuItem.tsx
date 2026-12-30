@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import type { NotesSendAgentTarget } from '@/lib/agent-session/messaging/notes-send-agent-targets'
+import type { AgentDotState } from '#shared/agent-dot-state'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
@@ -35,16 +36,29 @@ export function AgentTargetMenuItem({
   target,
   agent,
   name,
+  dotStateOverride,
+  timestampMsOverride,
   now,
   disabled,
   onSend
-}: AgentTargetMenuItemProps & { name: string }): React.JSX.Element {
+}: AgentTargetMenuItemProps & {
+  name: string
+  dotStateOverride?: AgentDotState
+  timestampMsOverride?: number | null
+}): React.JSX.Element {
   const t = useTranslate()
   const tabTitle = target.tabTitle.trim()
   const typeLabel = formatAgentTypeLabel(target.agentType ?? agent?.agentType)
   // Use the sidebar’s display state so failed/stopped agents agree across surfaces.
-  const state = agent ? agentRowDisplayDotState(agent) : 'idle'
-  const timeAgo = agent ? formatAgentRelativeTime(agent, now, t) : null
+  const state = dotStateOverride ?? (agent ? agentRowDisplayDotState(agent) : 'idle')
+  const timeAgo =
+    timestampMsOverride !== undefined
+      ? timestampMsOverride !== null
+        ? formatTimeAgo(timestampMsOverride, now, t)
+        : null
+      : agent
+        ? formatAgentRelativeTime(agent, now, t)
+        : null
   const disabledReason =
     target.status === 'disabled' && target.disabledReason
       ? agentSendDisabledReasonLabel(target.disabledReason, t)
