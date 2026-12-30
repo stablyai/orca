@@ -1,6 +1,7 @@
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
+import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -45,6 +46,7 @@ import { appWindowByKey, windowOfSender } from '../../window/app-window-registry
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -339,6 +341,10 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
+  if (parsed.op === 'openAccountSignInLink') {
+    openAccountSignInLink(parsed.provider, parsed.signInLink)
+    return null
+  }
   return applySavedProxySettings(parsed)
 }
 
@@ -387,6 +393,10 @@ export function routeBackendHostSend(
     } else {
       options.broadcastToWindows(parsed.channel, parsed.args)
     }
+    return
+  }
+  if (parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL) {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
     return
   }
   if (
