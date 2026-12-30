@@ -40,3 +40,5 @@ THE PHONE'S KNOWN CASE, told apart by positions, not by the look of a line. The 
   VOID if a phone round has no block with a position.
 From the start of the counted run nothing changes any more: no code in the two PRs, no driver, no rule, no judge.
 TRIAL 2, not counted, older builds, one job with a phone: only to see that the phone's positions are recorded and that the changed quiet round works.
+TRIAL 2 (run 52640662948): every phone round has blocks with positions, 0 behind the first picture; the quiet round leaves the viewer that stays alone on both builds. main repeated a line at the joint in the steady round, with a block across the picture. The trial had one
+  "stands still" round too many, which the judge doesn't know; it was left out for reading. The counted run has none. COUNTED RUN: builds 52640521559 (apps) and 52640521577 (servers).

@@ -1,10 +1,22 @@
 {
- "name": "again-trial2",
- "appRun": 52560112864,
- "serverRun": 52560112890,
+ "name": "again-counted",
+ "appRun": 52640521559,
+ "serverRun": 52640521577,
  "jobs": [
   {
    "server": "node",
+   "second": "window"
+  },
+  {
+   "server": "node",
+   "second": "phone"
+  },
+  {
+   "server": "bun",
+   "second": "window"
+  },
+  {
+   "server": "bun",
    "second": "phone"
   }
  ],
@@ -20,12 +32,12 @@
  },
  "size": {
   "control": 0,
-  "still": 1,
+  "still": 0,
   "natural": 0,
   "resize": 0,
-  "leave": 2,
-  "steady": 1,
-  "fresh": 1,
-  "quiet": 1
+  "leave": 20,
+  "steady": 10,
+  "fresh": 3,
+  "quiet": 2
  }
 }
