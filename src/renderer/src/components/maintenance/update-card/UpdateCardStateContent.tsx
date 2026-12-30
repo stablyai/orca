@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import type {
   ChangelogData,
   DelayedUpdate,
@@ -15,7 +14,6 @@ import { Button } from '../../ui/button'
 import { AppUpdateProgressBar } from './AppUpdateProgress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
-import { UpdateAvailableContent } from './UpdateAvailableCardContent'
 import { UpdateReadyContent } from './UpdateDownloadCardContent'
 import { ReleaseNotesLink, UpdateOfferCardContent } from './UpdateOfferCardContent'
 import { updateOfferTitle } from './update-card-visibility'
@@ -37,28 +35,6 @@ function DelayedUpdateFeedback({
       })
     : t('settings.about.status.available', '{{version}} available', { version })
   return <UpdateCheckFeedback icon="check" text={text} wrap />
-}
-
-function ManagedOffer(
-  props: Pick<
-    React.ComponentProps<typeof UpdateAvailableContent>,
-    'version' | 'releaseUrl' | 'changelog' | 'onUpdate' | 'onClose'
-  >
-): React.JSX.Element {
-  const prefersReducedMotion = usePrefersReducedMotion()
-  const [mediaFailed, setMediaFailed] = useState(false)
-  const [mediaLoaded, setMediaLoaded] = useState(false)
-  return (
-    <UpdateAvailableContent
-      {...props}
-      externallyManaged
-      prefersReducedMotion={prefersReducedMotion}
-      mediaFailed={mediaFailed}
-      mediaLoaded={mediaLoaded}
-      onMediaError={() => setMediaFailed(true)}
-      onMediaLoad={() => setMediaLoaded(true)}
-    />
-  )
 }
 
 export function UpdateCardStateContent({
@@ -178,18 +154,6 @@ export function UpdateCardStateContent({
   if (status.state !== 'available') {
     return null
   }
-  if (status.externallyManaged) {
-    return (
-      <ManagedOffer
-        key={status.version}
-        version={status.version}
-        releaseUrl={releaseUrl}
-        changelog={changelog}
-        onUpdate={onUpdate}
-        onClose={onClose}
-      />
-    )
-  }
   return (
     <UpdateOfferCardContent
       title={updateOfferTitle(false, t)}
@@ -197,10 +161,21 @@ export function UpdateCardStateContent({
       link={releaseLink}
       onClose={onClose}
       action={
-        <Button size="sm" onClick={onUpdate}>
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-        </Button>
+        status.externallyManaged ? null : (
+          <Button size="sm" onClick={onUpdate}>
+            {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+          </Button>
+        )
       }
-    />
+    >
+      {status.externallyManaged ? (
+        <p className="text-xs leading-[18px] text-muted-foreground">
+          {t(
+            'auto.components.UpdateCard.7f1a4c9e02',
+            'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
+          )}
+        </p>
+      ) : null}
+    </UpdateOfferCardContent>
   )
 }

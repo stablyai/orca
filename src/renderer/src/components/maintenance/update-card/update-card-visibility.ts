@@ -90,6 +90,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
       if (status.messageCode === 'teamUpdatePolicy') {
         return t('settings.about.status.installBlocked', 'Install blocked')
       }
+      if (status.recovery) {
+        return updateOfferTitle(true, t)
+      }
       if (status.installOnQuit) {
         return t('updates.installOnQuit.title', 'Update ready to install')
       }
