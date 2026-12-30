@@ -245,3 +245,18 @@ it('handles repo-managed Linux offers, pinned retries after errors, and stale ch
   expect(downloadUrls).toEqual([u325, u325, releaseUrl('1.4.400')])
   expect(st()).toMatchObject({ state: 'downloading', version: '1.4.400' })
 })
+
+it('reveals a suppressed offer when switching automatic updates to off after first failure', async () => {
+  jsUpdater.removeAllListeners()
+  let mode: 'auto' | 'off' = 'auto'
+  const u = new UpdaterSetup()
+  u.setupAutoUpdater(null, { getLastUpdateCheckAt: Date.now, getAutomaticUpdateMode: () => mode })
+  nextDownloadFailure = new Error('net::ERR_CONNECTION_RESET')
+  u.checkForUpdates()
+  await flushAsync()
+  const base = { state: 'available', version: '1.4.325', changelog: null }
+  expect(u.getUpdateStatus()).toEqual({ ...base, automaticDownload: true })
+  mode = 'off'
+  u.applyAutomaticUpdatesSetting()
+  expect(u.getUpdateStatus()).toEqual(base)
+})
