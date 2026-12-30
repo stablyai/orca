@@ -1,4 +1,14 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -306,6 +316,33 @@ describe.skipIf(process.platform === 'win32')('saved account probes', () => {
       throw new Error(result.kind)
     }
     expect((await recorder.finish(target, login!, result.limits))?.account?.id).toBe(a)
+  })
+
+  it('keeps the other readings when one profile disappears before the batch is saved', async () => {
+    const { a, b, accounts, recorder, target, probe, h } = await setup()
+    const inputs = []
+    for (const account of accounts) {
+      const result = await probe(async () => probeResult(VALID_USAGE_STDOUT), account)
+      if (result.kind !== 'ok') {
+        throw new Error(result.kind)
+      }
+      inputs.push({
+        accountId: account.id,
+        originalCredentials: account.credentials,
+        profile: account.profile,
+        limits: result.limits
+      })
+    }
+    const { antigravityProfileDir } =
+      await import('../../../antigravity/profiles/antigravity-profile-paths')
+    await rename(antigravityProfileDir(tempDir, a), join(tempDir, 'moved'))
+    await recorder.recordInactiveReadings!(target, inputs)
+    expect(
+      h
+        .getVault()
+        .accounts.filter((row) => row.usage?.length)
+        .map((row) => row.id)
+    ).toEqual([b])
   })
 
   it('preserves network failure classification for a saved account', async () => {
