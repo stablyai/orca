@@ -28223,7 +28223,9 @@
       "onHost": "Inicio de sesión en {{host}}, no guardado en Orca",
       "onHostSaved": "Inicio de sesión en {{host}}, también guardado en Orca",
       "onHostSignedOut": "Inicio de sesión en {{host}}, sesión cerrada",
-      "signIn": "Iniciar sesión"
+      "signIn": "Iniciar sesión",
+      "hereOnly": "Inicio de sesión de este equipo",
+      "onHostOnly": "Inicio de sesión en {{host}}"
     }
   },
   "osDocumentOpen": {

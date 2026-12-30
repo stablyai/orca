@@ -28959,7 +28959,9 @@
       "onHost": "Login on {{host}}, not saved in Orca",
       "onHostSaved": "Login on {{host}}, also saved in Orca",
       "onHostSignedOut": "Login on {{host}}, signed out",
-      "signIn": "Sign in"
+      "signIn": "Sign in",
+      "hereOnly": "This machine's login",
+      "onHostOnly": "Login on {{host}}"
     }
   },
   "fileSearch": {

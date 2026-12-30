@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
@@ -18,6 +18,7 @@ import { AccountCard } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { SignInStepsButton } from '../account-problem'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { cliLoginHint } from '../cli-login-hint'
 import {
@@ -33,9 +34,8 @@ import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claud
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import {
-  claudeCliLoginIsMissing,
   claudeCliLoginIsSignedOut,
-  getClaudeSystemDefaultAuthWarning
+  getClaudeCliLoginState
 } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 
 export function renderClaudeAccountsSection(
@@ -109,25 +109,35 @@ function ClaudeAccounts({
     systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
     reading: summary.systemUsage
   }
-  const authWarning = getClaudeSystemDefaultAuthWarning(systemLogin)
   const signedOut = claudeCliLoginIsSignedOut(systemLogin)
-  const unnamedHostLogin = accountRuntime.runtime === 'host' && !systemDefaultEmail
-  const readsNoLogin = claudeCliLoginIsMissing({ ...systemLogin, email: systemDefaultEmail })
-  // An account change drops this login's reading for a moment; its row must not come back meanwhile.
-  const ownerKey = JSON.stringify(accountOwner)
-  const [lastNoLogin, setLastNoLogin] = useState<string | null>(null)
-  const known = !unnamedHostLogin || signedOut || summary.systemUsage !== null
-  const noLogin = known ? readsNoLogin : lastNoLogin === ownerKey
-  if (known && (lastNoLogin === ownerKey) !== noLogin) {
-    setLastNoLogin(noLogin ? ownerKey : null)
-  }
-  const systemDefaultAuthWarning = !summary.systemActive ? null : noLogin ? 'missing' : authWarning
-  // On macOS only the first usage read finds that there is no login.
-  const firstReadPending =
-    useAppStoreKey('rateLimits', ({ claude }) => !claude || claude.status === 'fetching') &&
-    unnamedHostLogin &&
-    !isRemoteAccountScope
-  const systemInUse = summary.systemActive && !noLogin && !firstReadPending
+  const usageOff = useAppStoreKey(
+    'rateLimits',
+    ({ claude }) => claude?.status === 'unavailable' && claude.updatedAt === 0
+  )
+  // Local macOS and Linux owners report no platform.
+  const ownerPlatform =
+    accountVisibilityOptions.ownerPlatform ??
+    (isRemoteAccountScope ? null : getRendererAppPlatform())
+  const loginState = getClaudeCliLoginState({
+    ...systemLogin,
+    email: systemDefaultEmail,
+    needsRead: ownerPlatform === 'darwin' && (isRemoteAccountScope || !usageOff)
+  })
+  // Nothing else reads a login that isn't in use, so a row that waits for it asks once.
+  const rowWaits = summary.loaded && !summary.systemActive && loginState === 'unread'
+  const readUsage = useEffectEvent(() => model.usageActions?.refreshClaude())
+  useEffect(() => {
+    if (rowWaits) {
+      readUsage()
+    }
+  }, [rowWaits])
+  const noLogin = loginState === 'missing'
+  const loginFound = !noLogin && loginState !== 'unread'
+  const systemInUse = summary.systemActive && loginFound
+  const systemDefaultAuthWarning =
+    summary.systemActive && (loginState === 'missing' || loginState === 'expired')
+      ? loginState
+      : null
   const systemProblem = claudeSystemDefaultProblem(
     skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
     accountRuntimeSentenceLabel,
@@ -144,7 +154,7 @@ function ClaudeAccounts({
   const systemLabel = cliLoginLabel('claude', t)
   const systemIdentity = joinAccountDetails([systemLabel, systemDefaultEmail, accountRuntime.label])
   const canAdd = Boolean(systemDefaultEmail) && !signedOut && !cliLoginIsSaved('claude', model)
-  const hint = cliLoginHint('claude', model, signedOut, t)
+  const hint = cliLoginHint('claude', model, loginState === 'unread' ? 'unread' : signedOut, t)
   const systemSignIn =
     systemProblem &&
     (noLogin ? (
@@ -153,8 +163,8 @@ function ClaudeAccounts({
       <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
     ))
   const accountInUse = visibleClaudeAccounts.find(({ id }) => id === summary.accountId)
-  // Without a login there is nothing to switch back to.
-  const showSystem = (summary.systemActive || !noLogin) && match(systemLabel, systemDefaultEmail)
+  // Without a login there is nothing to switch back to; until that is known the row waits.
+  const showSystem = (summary.systemActive || loginFound) && match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
       id="accounts-claude"

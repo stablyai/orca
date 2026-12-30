@@ -29988,7 +29988,9 @@
       "onHost": "Вход на {{host}}, не сохранён в Orca",
       "onHostSaved": "Вход на {{host}}, также сохранён в Orca",
       "onHostSignedOut": "Вход на {{host}}, не выполнен",
-      "signIn": "Войти"
+      "signIn": "Войти",
+      "hereOnly": "Вход на этом компьютере",
+      "onHostOnly": "Вход на {{host}}"
     }
   },
   "fileSearch": {

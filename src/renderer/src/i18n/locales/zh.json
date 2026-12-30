@@ -28664,7 +28664,9 @@
       "onHost": "{{host}} 上的登录，未保存在 Orca 中",
       "onHostSaved": "{{host}} 上的登录，也已保存在 Orca 中",
       "onHostSignedOut": "{{host}} 上的登录，已退出",
-      "signIn": "登录"
+      "signIn": "登录",
+      "hereOnly": "这台电脑的登录",
+      "onHostOnly": "{{host}} 上的登录"
     }
   },
   "osDocumentOpen": {

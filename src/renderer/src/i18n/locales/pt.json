@@ -29465,7 +29465,9 @@
       "onHost": "Login em {{host}}, não salvo no Orca",
       "onHostSaved": "Login em {{host}}, também salvo no Orca",
       "onHostSignedOut": "Login em {{host}}, desconectado",
-      "signIn": "Entrar"
+      "signIn": "Entrar",
+      "hereOnly": "Login deste computador",
+      "onHostOnly": "Login em {{host}}"
     }
   },
   "fileSearch": {

@@ -8,6 +8,7 @@ import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { getClaudeCliLoginState } from '../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
@@ -19,6 +20,7 @@ import {
   createCodexAccountActionRunner,
   createRetryTarget
 } from './accounts-pane-account-actions'
+import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
 
@@ -402,5 +404,71 @@ describe('readingShowsLogin', () => {
     ]
   ])('%s', (_name, limits, expected) => {
     expect(readingShowsLogin(limits)).toBe(expected)
+  })
+})
+
+// A wrong answer hides the way back to a login, or offers a sign-in to someone already signed in.
+describe('getClaudeCliLoginState', () => {
+  const read = (over: Partial<ProviderRateLimits>): ProviderRateLimits => ({
+    provider: 'claude',
+    session: null,
+    weekly: null,
+    updatedAt: 1_700_000_000_000,
+    error: null,
+    status: 'error',
+    ...over
+  })
+  const apiKey = read({
+    error: 'No subscription plan — API key billing',
+    usageMetadata: { failureKind: 'usage-unavailable', apiKeyBilling: true }
+  })
+  const ranOut = read({
+    error: 'Sign in again to use this account.',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
+  const none = read({
+    status: 'unavailable',
+    error: 'No subscription plan — API key billing',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
+
+  it.each([
+    ['API key', apiKey, 'present'],
+    ['login that ran out', ranOut, 'expired'],
+    ['no login', none, 'missing']
+  ])('keeps its answer while a refresh runs: %s', (_name, reading, expected) => {
+    const state = (r: ProviderRateLimits) =>
+      getClaudeCliLoginState({ runtime: 'host', reading: r, needsRead: true })
+    expect(state(reading)).toBe(expected)
+    expect(state({ ...reading, status: 'fetching' })).toBe(expected)
+  })
+
+  it('claims neither a login nor its absence before the first read, unless an address is known', () => {
+    const args = { runtime: 'host', reading: null, needsRead: true } as const
+    expect(getClaudeCliLoginState(args)).toBe('unread')
+    expect(getClaudeCliLoginState({ ...args, email: 'sam@example.test' })).toBe('present')
+    expect(getClaudeCliLoginState({ ...args, systemDefaultNeedsSignIn: 'missing' })).toBe('missing')
+  })
+})
+
+describe('cliLoginHint', () => {
+  const t = (_key: string, text: string, values?: Record<string, unknown>) =>
+    text.replace('{{host}}', String(values?.host))
+  const model: Parameters<typeof cliLoginHint>[1] = {
+    accountRuntime: { runtime: 'wsl', wslDistro: 'Ubuntu', label: 'WSL Ubuntu' },
+    accountRuntimeSentenceLabel: 'WSL Ubuntu',
+    isRemoteAccountScope: false,
+    claudeAccounts: { accounts: [], activeAccountId: null },
+    codexAccounts: { accounts: [], activeAccountId: null }
+  }
+
+  it('does not claim a login is unsaved where that is unknown', () => {
+    expect(cliLoginHint('codex', model, false, t)).toBe('Login on WSL Ubuntu')
+    const here: typeof model = {
+      ...model,
+      accountRuntime: { runtime: 'host', label: 'This device' }
+    }
+    expect(cliLoginHint('claude', here, 'unread', t)).toBe("This machine's login")
+    expect(cliLoginHint('claude', here, false, t)).toBe("This machine's login, not saved in Orca")
   })
 })

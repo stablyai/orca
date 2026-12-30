@@ -29188,7 +29188,9 @@
       "onHost": "Connexion sur {{host}}, non enregistrée dans Orca",
       "onHostSaved": "Connexion sur {{host}}, aussi enregistrée dans Orca",
       "onHostSignedOut": "Connexion sur {{host}}, déconnectée",
-      "signIn": "Se connecter"
+      "signIn": "Se connecter",
+      "hereOnly": "Connexion de cet ordinateur",
+      "onHostOnly": "Connexion sur {{host}}"
     }
   },
   "osDocumentOpen": {

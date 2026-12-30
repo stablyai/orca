@@ -28644,7 +28644,9 @@
       "onHost": "{{host}} のログイン（Orca には未保存）",
       "onHostSaved": "{{host}} のログイン（Orca にも保存済み）",
       "onHostSignedOut": "{{host}} のログイン（サインアウト済み）",
-      "signIn": "サインイン"
+      "signIn": "サインイン",
+      "hereOnly": "このコンピューターのログイン",
+      "onHostOnly": "{{host}} のログイン"
     }
   },
   "osDocumentOpen": {

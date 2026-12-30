@@ -28922,7 +28922,9 @@
       "onHost": "Anmeldung auf {{host}}, nicht in Orca gespeichert",
       "onHostSaved": "Anmeldung auf {{host}}, auch in Orca gespeichert",
       "onHostSignedOut": "Anmeldung auf {{host}}, abgemeldet",
-      "signIn": "Anmelden"
+      "signIn": "Anmelden",
+      "hereOnly": "Anmeldung dieses Rechners",
+      "onHostOnly": "Anmeldung auf {{host}}"
     }
   },
   "fileSearch": {

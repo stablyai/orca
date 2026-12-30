@@ -9,29 +9,44 @@ import { AccountTextTooltip } from './account-cut-text'
 import { ProviderDirectory } from './account-provider'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
-/** Whether the CLI's own login is one of the saved accounts. The address alone doesn't prove it:
- *  one address can hold several subscriptions. */
+/** Whether the CLI's own login is one of the saved accounts; null when that can't be told. The address
+ *  alone doesn't prove it: one address can hold several subscriptions. */
 export function cliLoginIsSaved(
   provider: 'claude' | 'codex',
-  { claudeAccounts, codexAccounts }: AccountsPaneSectionModel
-): boolean {
+  {
+    claudeAccounts,
+    codexAccounts,
+    accountRuntime
+  }: Pick<AccountsPaneSectionModel, 'claudeAccounts' | 'codexAccounts' | 'accountRuntime'>
+): boolean | null {
+  // Only the host's login names itself, never a WSL distro's.
+  if (accountRuntime.runtime !== 'host') {
+    return null
+  }
   if (provider === 'claude') {
     const { systemDefaultEmail: email, systemDefaultOrganizationUuid: organizationUuid } =
       claudeAccounts
-    const login = organizationUuid ? claudeAccountIdentityKey({ email, organizationUuid }) : null
-    return (
-      login !== null && claudeAccounts.accounts.some((a) => claudeAccountIdentityKey(a) === login)
-    )
+    if (claudeAccounts.accounts.length === 0) {
+      return false
+    }
+    if (!email || !organizationUuid) {
+      return null
+    }
+    const login = claudeAccountIdentityKey({ email, organizationUuid })
+    return claudeAccounts.accounts.some((a) => claudeAccountIdentityKey(a) === login)
   }
   const login = codexAccounts.systemDefault
-  return (
-    Boolean(login?.providerAccountId) &&
-    codexAccounts.accounts.some(
-      (account) =>
-        getProviderAccountRuntime(account).runtime === 'host' &&
-        account.providerAccountId === login?.providerAccountId &&
-        normalizeCodexAccountEmail(account.email) === normalizeCodexAccountEmail(login?.email)
-    )
+  if (codexAccounts.accounts.length === 0 || login?.authKind === 'api-key') {
+    return false
+  }
+  if (!login?.providerAccountId) {
+    return null
+  }
+  return codexAccounts.accounts.some(
+    (account) =>
+      getProviderAccountRuntime(account).runtime === 'host' &&
+      account.providerAccountId === login.providerAccountId &&
+      normalizeCodexAccountEmail(account.email) === normalizeCodexAccountEmail(login.email)
   )
 }
 

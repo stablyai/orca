@@ -28922,7 +28922,9 @@
       "onHost": "{{host}} üzerindeki oturum, Orca'da kayıtlı değil",
       "onHostSaved": "{{host}} üzerindeki oturum, Orca'da da kayıtlı",
       "onHostSignedOut": "{{host}} üzerindeki oturum, kapalı",
-      "signIn": "Oturum aç"
+      "signIn": "Oturum aç",
+      "hereOnly": "Bu bilgisayarın oturumu",
+      "onHostOnly": "{{host}} üzerindeki oturum"
     }
   },
   "fileSearch": {

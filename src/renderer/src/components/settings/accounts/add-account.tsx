@@ -16,7 +16,7 @@ import {
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
-import { claudeCliLoginIsMissing } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
+import { getClaudeCliLoginState } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
@@ -80,7 +80,7 @@ export function useAddAccount(
     )
     const nothingToUse =
       !getProviderAccountActiveIdForView(next, accountRuntime) &&
-      claudeCliLoginIsMissing({
+      getClaudeCliLoginState({
         runtime: accountRuntime.runtime,
         email: next.systemDefaultEmail,
         systemDefaultNeedsSignIn: next.systemDefaultNeedsSignIn,
@@ -89,7 +89,7 @@ export function useAddAccount(
           runtime: accountRuntime.runtime,
           wslDistro: accountRuntime.wslDistro ?? null
         })
-      })
+      }) === 'missing'
     return added.length !== 1 || !nothingToUse
       ? next
       : // Without the switch it is still a saved account, and the pane says to select it.
