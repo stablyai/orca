@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'suno-cn',
+    name: 'Suno.cn 苏诺之音',
+    line: 'Write songs, lyrics and AI music videos',
+    url: 'https://agent.suno.cn/mcp/v1',
+    signIn: 'browser',
+    category: 'design'
   }
 ]

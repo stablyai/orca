@@ -14,6 +14,7 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
+import { MobileSunoCnLogo } from '../MobileSunoCnLogo'
 import { openConnectorLink } from './connector-link'
 import {
   composioAdd,
@@ -45,6 +46,9 @@ export type ComposioScope = {
 const LOGO = 28
 
 export function AppLogo({ slug, size = LOGO }: { slug: string; size?: number }) {
+  if (slug === 'suno-cn') {
+    return <MobileSunoCnLogo size={size} />
+  }
   return <Image source={{ uri: composioLogoUrl(slug) }} style={{ width: size, height: size }} />
 }
 

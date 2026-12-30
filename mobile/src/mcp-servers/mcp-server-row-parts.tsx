@@ -10,6 +10,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { MobileSunoCnLogo } from '../bots/MobileSunoCnLogo'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
@@ -32,6 +33,9 @@ export function McpServerMark({
 
 export function McpAppLogo({ slug }: { slug: string }) {
   const styles = useThemedStyles(stylesSheet)
+  if (slug === 'suno-cn') {
+    return <MobileSunoCnLogo size={LOGO} />
+  }
   // Orca's own marks follow the theme; Composio's GitHub logo is black on the dark page.
   if (slug === 'github' || slug === 'linear') {
     return <MobileConnectorLogo source={slug} size={LOGO} />
