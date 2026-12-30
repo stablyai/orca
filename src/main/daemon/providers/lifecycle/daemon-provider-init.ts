@@ -232,7 +232,8 @@ export async function initDaemonPtyProvider(
               ? () => legacyDaemonMayStillRun(runtimeDir, PROTOCOL_VERSION)
               : undefined,
             probeCurrentDaemonSpawn: async () => {
-              const health = await checkDaemonHealth(endpoint.socketPath, endpoint.tokenPath)
+              const { socketPath, tokenPath } = newSpawner.endpoint
+              const health = await checkDaemonHealth(socketPath, tokenPath)
               if (health === 'unreachable') {
                 return health
               }
