@@ -98,6 +98,9 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
     }
   }
   for (const name of validNames) {
+    if (!loaded.contents.some((content) => content?.includes(name))) {
+      continue
+    }
     // Each name needs its own pass: a line only sees the assignments above it.
     const variables = startupVariables(home, configHome)
     for (const content of loaded.contents) {

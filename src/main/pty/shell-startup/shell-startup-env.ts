@@ -47,10 +47,14 @@ export function parseAssignedValue(
   previous?: string
 ): string | undefined {
   const assignment = syntax === 'fish-set' ? FISH_ASSIGNMENT : SHELL_ASSIGNMENT
+  const openBlocks: string[] = []
   let lastMatch = previous
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = stripTrailingComment(rawLine.trim())
+    // A function body or a branch may not run; an indented line usually sits in one.
+    const mayNotRun = openBlocks.length > 0 || /^\s/.test(rawLine)
+    trackBlocks(line, syntax, openBlocks)
     const [, prefix, assigned = '', rawValue = ''] = assignment.exec(line) ?? []
     const leading = syntax === 'fish-set' ? undefined : leadingShellWord(rawValue)
     const value = leading?.word ?? rawValue
@@ -73,8 +77,7 @@ export function parseAssignedValue(
     if (expanded.length > 0 && assigned === name && (prefix || syntax === 'parameter')) {
       lastMatch = expanded
     }
-    // An indented line sits in a function or a branch that may not run.
-    if (/^\s/.test(rawLine) || expanded.length === 0) {
+    if (mayNotRun || expanded.length === 0) {
       markUncertain(line, variables)
     } else {
       setVariable(variables, assigned, expanded)
@@ -83,6 +86,54 @@ export function parseAssignedValue(
   }
 
   return lastMatch
+}
+
+const GROUP_CLOSERS: [string, string][] = [
+  ['{', '}'],
+  ['(', ')']
+]
+const SHELL_BLOCK_CLOSERS = new Map([
+  ...GROUP_CLOSERS,
+  ['if', 'fi'],
+  ['case', 'esac'],
+  ['do', 'done'],
+  ['foreach', 'end']
+])
+const FISH_BLOCK_CLOSERS = new Map([
+  ...GROUP_CLOSERS,
+  ...['if', 'for', 'while', 'function', 'begin', 'switch'].map((word): [string, string] => [
+    word,
+    'end'
+  ])
+])
+const BLOCK_HINT =
+  /[(){}]|\b(?:if|fi|case|esac|do|done|for|foreach|while|function|begin|switch|end)\b/
+const QUOTED_TEXT = /\\.|'[^']*'?|"(?:[^"\\]|\\.)*"?/g
+const BLOCK_TOKEN = /[;&|]+|[()]|[^\s;&|()<>]+/g
+const BEFORE_SHELL_COMMAND = /^(?:[;&|(){!]+|if|then|elif|else|do|while|until|time)$/
+const BEFORE_FISH_COMMAND = /^(?:[;&|(){!]+|if|while|begin|not|and|or)$/
+
+/** Updates the closers that open blocks still wait for; an unclosed one only makes later lines uncertain. */
+function trackBlocks(line: string, syntax: StartupFileSyntax, openBlocks: string[]): void {
+  if (!BLOCK_HINT.test(line)) {
+    return
+  }
+  const isFish = syntax === 'fish-set'
+  const closers = isFish ? FISH_BLOCK_CLOSERS : SHELL_BLOCK_CLOSERS
+  const beforeCommand = isFish ? BEFORE_FISH_COMMAND : BEFORE_SHELL_COMMAND
+  let startsCommand = true
+  for (const [token] of line.replace(QUOTED_TEXT, '_').matchAll(BLOCK_TOKEN)) {
+    // Keywords count only where a command starts (`echo done` closes nothing); braces count anywhere.
+    if (startsCommand || /^[(){}]$/.test(token)) {
+      const closer = closers.get(token)
+      if (closer) {
+        openBlocks.push(closer)
+      } else if (token === openBlocks.at(-1)) {
+        openBlocks.pop()
+      }
+    }
+    startsCommand = beforeCommand.test(token)
+  }
 }
 
 // HOME stays the session's: it also decides which files are read.
@@ -94,9 +145,11 @@ function setVariable(variables: StartupVariables, name: string, value: string | 
 
 /** Forgets the value of each variable that a line may change in a way this parser can't follow. */
 function markUncertain(line: string, variables: StartupVariables): void {
-  const names = /\b(?:unset|set)\b/.test(line)
-    ? /(?<![\w$-])[A-Za-z_]\w*/g
-    : /(?<![\w$-])[A-Za-z_]\w*(?=\+?=)/g
+  const changesByName = /\b(?:unset|set)\b/.test(line)
+  if (!changesByName && !line.includes('=')) {
+    return
+  }
+  const names = changesByName ? /(?<![\w$-])[A-Za-z_]\w*/g : /(?<![\w$-])[A-Za-z_]\w*(?=\+?=)/g
   for (const [name] of line.matchAll(names)) {
     setVariable(variables, name, undefined)
   }
@@ -347,6 +400,9 @@ function unquoteShellValue(value: string): { text: string; quoted: '"' | "'" | n
 
 export function stripTrailingComment(value: string): string {
   // Preserve quoted hashes and hashes within words; only unquoted word-boundary # starts a comment.
+  if (!value.includes('#')) {
+    return value
+  }
   let inSingle = false
   let inDouble = false
   for (let i = 0; i < value.length; i++) {
@@ -414,14 +470,12 @@ function readStartupFilesEnvVar(
   let lastMatch: string | undefined
 
   const { paths, syntax } = shellStartupFiles(home, shell, configHome)
-  const variables = startupVariables(home, configHome)
-  for (const path of paths) {
-    const content = readStartupFile(path)
-    if (content === null) {
-      continue
+  const contents = paths.map(readStartupFile).filter((content) => content !== null)
+  if (contents.some((content) => content.includes(name))) {
+    const variables = startupVariables(home, configHome)
+    for (const content of contents) {
+      lastMatch = parseAssignedValue(content, name, syntax, variables, lastMatch)
     }
-
-    lastMatch = parseAssignedValue(content, name, syntax, variables, lastMatch)
   }
 
   cache.set(cacheKey, lastMatch)

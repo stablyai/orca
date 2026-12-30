@@ -83,6 +83,27 @@ describe('readBashStartupEnvVar', () => {
     expect(resolved).toEqual(lines.map(() => `${dir}/.codex-work`))
   })
 
+  it('ignores assignments in a body that may not run, indented or not', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    const bodies = [
+      'f() {\nCODEX_HOME=/no\n}',
+      'function f {\necho }x done\nif true; then :; fi\nCODEX_HOME=/no\n}',
+      'if false\nthen\nCODEX_HOME=/no\nfi',
+      'if false; then\n:\nelif false; then\nCODEX_HOME=/no\nfi',
+      'case x in\ny)\nCODEX_HOME=/no\n;;\nesac',
+      'for x in; do\necho done\nCODEX_HOME=/no\ndone',
+      'while false\ndo\nCODEX_HOME=/no\ndone </dev/null'
+    ]
+    const resolved = bodies.map((body) => {
+      __resetShellStartupEnvCache()
+      const after = 'XDG=~/xdg\nexport CODEX_HOME="${CODEX_HOME:-$XDG/codex}"'
+      writeFileSync(join(dir, '.bash_profile'), `${body}\n${after}\n`)
+      return readBashStartupEnvVar('CODEX_HOME', dir)
+    })
+    expect(resolved).toEqual(bodies.map(() => `${dir}/xdg/codex`))
+  })
+
   it('expands variables that earlier lines assign, as the shell does', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
     home = dir
@@ -155,9 +176,7 @@ describe('readShellStartupEnvVar', () => {
     mkdirSync(join(dir, '.config', 'zsh'), { recursive: true })
     writeFileSync(join(dir, '.zshenv'), `${zshEnvLine}\n`)
     writeFileSync(join(dir, '.config', 'zsh', '.zshrc'), 'export CODEX_HOME="$HOME/.codex-work"\n')
-    expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(
-      `${dir}/.codex-work`
-    )
+    expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', '')).toBe(`${dir}/.codex-work`)
   })
 
   it.skipIf(process.platform === 'win32')(
