@@ -130,7 +130,8 @@ export function readAutomationResultNote(value: unknown): AutomationResultNote |
 
 /**
  * What the agent reads ahead of the person's words: unread results, oldest first, each cut at
- * `perResult`; past `results`, the oldest are only counted; the whole stays under `total`.
+ * `perResult` or as far past it as `total` leaves room; past `results`, the oldest are only counted;
+ * the whole stays under `total`.
  */
 export function automationResultsPreamble(
   notes: readonly AutomationResultNote[],
@@ -141,26 +142,29 @@ export function automationResultsPreamble(
   const head = `[Since your last message: ${ordered.length} automation result${
     ordered.length === 1 ? '' : 's'
   } arrived in this chat. You haven't seen them; the user saw them as notes.`
-  const lines = ordered
-    .slice(-results)
-    .map(
-      (note) =>
-        `- ${formatTime(note.at)}, ${note.automationName}, ${automationResultVerb(note)}: ${clip(
-          note.result.replace(/\s+/g, ' ').trim(),
-          perResult
-        )}`
-    )
-  const compose = (): string => {
-    const earlier = ordered.length - lines.length
+  const shown = ordered.slice(-results).map((note) => ({
+    title: `- ${formatTime(note.at)}, ${note.automationName}, ${automationResultVerb(note)}: `,
+    result: note.result.replace(/\s+/g, ' ').trim()
+  }))
+  const compose = (max: number): string => {
+    const earlier = ordered.length - shown.length
     return [
       head,
       ...(earlier > 0 ? [`+${earlier} earlier result${earlier === 1 ? '' : 's'}`] : []),
-      ...lines
+      ...shown.map(({ title, result }) => `${title}${clip(result, max)}`)
     ].join('\n')
   }
+  const fits = (max: number): boolean => compose(max).length + 1 <= total
   // Past the total, the oldest shown results are only counted, so no line is cut twice.
-  while (compose().length + 1 > total && lines.length > 1) {
-    lines.shift()
+  while (!fits(perResult) && shown.length > 1) {
+    shown.shift()
   }
-  return `${clip(compose(), total - 1)}]`
+  // Room that the short results leave goes to the long ones, in ever smaller steps.
+  let cut: number = perResult
+  for (let step: number = total; step >= 1; step = Math.floor(step / 2)) {
+    if (fits(cut + step)) {
+      cut += step
+    }
+  }
+  return `${clip(compose(cut), total - 1)}]`
 }

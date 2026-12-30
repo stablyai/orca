@@ -24,6 +24,7 @@ import {
   BridgeTerminalKeyIdSchema,
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
+import { BRIDGE_BACK_SWIPE_FRAME_FIELDS } from '../native-capabilities/bridge-back-swipe'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
 import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
@@ -232,6 +233,8 @@ const BridgeHostMessageSchema = z.union([
   }),
   // One "Open Orca" connector return link forwarded from the native app to the claiming document.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS }),
+  // A step of the left-edge swipe. Sent only to a page granted it, which follows it and goes Back itself.
+  z.object({ v: versionSchema, ...BRIDGE_BACK_SWIPE_FRAME_FIELDS }),
   // One press on the shell's key rail. Sent only to a page granted the rail, which knows the frame.
   z.object({
     v: versionSchema,

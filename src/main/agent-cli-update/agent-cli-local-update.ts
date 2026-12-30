@@ -160,6 +160,6 @@ export async function verifyLocal(
   const after =
     next.program === local.program && (await installedVersion(local.agent, found, 'fresh', next))
   return after && stable(local.agent, after) && compareAppVersions(after, target) >= 0
-    ? { ok: true as const }
+    ? { ok: true as const, version: after }
     : failed
 }

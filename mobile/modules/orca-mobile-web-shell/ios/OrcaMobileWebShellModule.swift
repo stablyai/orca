@@ -132,6 +132,10 @@ public class OrcaMobileWebShellModule: Module {
         view.setBackEdgeSwipe(value)
       }
 
+      Prop("backSwipeProgress") { (view: OrcaMobileWebShellView, value: Bool) in
+        view.setBackSwipeProgress(value)
+      }
+
       Prop("chatDismissZone") { (view: OrcaMobileWebShellView, value: [String: Double]?) in
         view.setChatDismissZone(value)
       }
