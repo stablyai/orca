@@ -73,6 +73,18 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       ['auto.components.settings.terminal.search.d5e6c7fab1', 'font features']
     ])
   },
+  {
+    id: 'terminal-extra-ligatures',
+    title: translate('settings.terminal.extraLigatures.title', 'Extra ligatures'),
+    description: translate(
+      'settings.terminal.extraLigatures.description',
+      'With ligatures enabled, shape these sequences together. Separate groups of 2–5 printable ASCII characters with spaces.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.a16224d16a', 'calt'],
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal']
+    ])
+  },
   ...getTerminalBoldFontWeightSearchEntry()
 ])
 

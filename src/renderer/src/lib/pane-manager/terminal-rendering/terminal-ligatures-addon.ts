@@ -1,6 +1,8 @@
 // Orca's addon-ligatures manifest points at lib/addon-ligatures.js: upstream's .mjs entry imports node:diagnostics_channel.
 import { LigaturesAddon } from '@xterm/addon-ligatures'
 import type { Terminal } from '@xterm/xterm'
+import { usesMonaspaceTextureHealing } from '#shared/terminal/appearance/terminal-ligatures'
+import { extraLigaturesFor } from '@/lib/pane-manager/terminal-rendering/terminal-extra-ligatures'
 
 type LigatureRange = [number, number]
 type CharacterJoiner = (text: string) => LigatureRange[]
@@ -63,16 +65,78 @@ class LigatureRangeCache {
   }
 }
 
+// Monaspace borrows space between neighboring wide and narrow glyphs, including word boundaries.
+const WIDE_GLYPHS = '%&@MTWmw'
+const SPACE_DONORS = "17EFILS_fijltv !'(),./:;[\\]`{|}"
+
+function isHealingPair(left: string, right: string): boolean {
+  return (
+    (WIDE_GLYPHS.includes(left) && SPACE_DONORS.includes(right)) ||
+    (SPACE_DONORS.includes(left) && WIDE_GLYPHS.includes(right)) ||
+    (right === '_' && '7FPTVY'.includes(left)) ||
+    (left === '_' && '4TVY'.includes(right))
+  )
+}
+
+function joinContextualRanges(
+  text: string,
+  operators: LigatureRange[],
+  extra: string[],
+  healTexture: boolean
+): LigatureRange[] {
+  const ranges: LigatureRange[] = []
+  let operator = 0
+  let run: LigatureRange | undefined
+  for (let index = 0; index + 1 < text.length; index++) {
+    const nextOperator = operators[operator]
+    if (nextOperator?.[0] === index) {
+      ranges.push(nextOperator)
+      operator++
+      index = nextOperator[1] - 1
+      run = undefined
+      continue
+    }
+    const limit = nextOperator?.[0] ?? text.length
+    const match =
+      extra.length &&
+      extra.find((part) => index + part.length <= limit && text.startsWith(part, index))
+    if (match && (!run || index >= run[1])) {
+      ranges.push([index, index + match.length])
+      index += match.length - 1
+      run = undefined
+      continue
+    }
+    if (!healTexture || index + 2 > limit || !isHealingPair(text[index], text[index + 1])) {
+      continue
+    }
+    if (run && index < run[1]) {
+      // Bound atlas entries and the span disabled when the cursor intersects a join.
+      if (run[1] - run[0] < 5) {
+        run[1] = index + 2
+      }
+    } else {
+      run = [index, index + 2]
+      ranges.push(run)
+    }
+  }
+  return ranges
+}
+
 function createCachedCharacterJoiner(
   terminal: Terminal,
   joiner: CharacterJoiner,
   cache: LigatureRangeCache
 ): CharacterJoiner {
+  const preference = extraLigaturesFor(terminal)
+  let extra = preference.sequences
   let cachedFontFamily = terminal.options.fontFamily
+  let healTexture = usesMonaspaceTextureHealing(cachedFontFamily)
   return (text) => {
     const fontFamily = terminal.options.fontFamily
-    if (fontFamily !== cachedFontFamily) {
+    if (fontFamily !== cachedFontFamily || extra !== preference.sequences) {
+      extra = preference.sequences
       cachedFontFamily = fontFamily
+      healTexture = usesMonaspaceTextureHealing(fontFamily)
       cache.clear()
     }
     const cached = cache.get(text)
@@ -80,7 +144,11 @@ function createCachedCharacterJoiner(
       return cached
     }
     const generationBeforeJoin = cache.generation
-    const ranges = joiner(text)
+    const operators = joiner(text)
+    const ranges =
+      healTexture || extra.length
+        ? joinContextualRanges(text, operators, extra, healTexture)
+        : operators
     // Async font discovery may refresh during this call; do not refill a just-cleared fallback cache.
     if (cache.generation === generationBeforeJoin) {
       cache.set(text, ranges)
