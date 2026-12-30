@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native'
 import { shortRefLabel } from '../../../../src/shared/source-control/short-ref-label'
 import { SectionHeader } from '../../components/list/ListGroup'
@@ -150,55 +150,94 @@ export function MobileSourceControlFileList({
       data: ready ? state.branchEntries : NO_ENTRIES
     })
   }
+  const {
+    busyAction,
+    moveFiles,
+    openDiffForFile,
+    resolveConflict,
+    setDiscardTarget,
+    stagingFailure
+  } = state
+  const rowState = useMemo(
+    (): FileRowState => ({
+      busyAction,
+      moveFiles,
+      openDiffForFile,
+      resolveConflict,
+      setDiscardTarget,
+      stagingFailure
+    }),
+    [busyAction, moveFiles, openDiffForFile, resolveConflict, setDiscardTarget, stagingFailure]
+  )
   const movingSections = useFileRowMoves(sections, fileEntryKey, animateMoves)
   return (
-    <SectionList<FileRowMove<FileEntry>, FileSection & { data: FileRowMove<FileEntry>[] }>
+    <SectionList<FileRowMove<FileEntry>, (typeof movingSections)[number]>
       style={hubStyles.tabBody}
       sections={movingSections}
       extraData={colorScheme}
       ListHeaderComponent={<>{header}</>}
-      renderItem={({ item: { item, leaving, arriving } }) => {
-        if (leaving) {
-          // The fading copy has no controls, so a quick second tap where they were does nothing.
-          return (
-            <LeavingFileRow>
-              {isWorkingTreeEntry(item) ? (
-                <InertChangeFileRow item={item} />
-              ) : (
-                <GitFileRow
-                  status={item.status}
-                  path={item.path}
-                  oldPath={item.oldPath}
-                  added={item.added}
-                  removed={item.removed}
-                  disabled
-                  accessibilityLabel={item.path}
-                />
-              )}
-            </LeavingFileRow>
-          )
-        }
-        const row = isWorkingTreeEntry(item) ? (
-          <ChangeFileRow item={item} state={state} />
-        ) : (
-          <BranchFileRow entry={item} state={state} />
-        )
-        return <MovingFileRow arriving={arriving}>{row}</MovingFileRow>
-      }}
+      renderItem={({ item: { item, leaving, arriving } }) => (
+        <FileListRow item={item} leaving={leaving} arriving={arriving} state={rowState} />
+      )}
       keyExtractor={(move) => move.key}
-      renderSectionHeader={({ section }) => (
-        <View>
+      renderSectionHeader={({ section }) => {
+        const heading = (
           <View style={styles.sectionHeaderBleed}>
             <SectionHeader title={section.title} trailing={section.trailing} />
           </View>
-          {section.key === 'committed' ? <BranchCompareState state={state} /> : null}
-        </View>
-      )}
+        )
+        return section.leaving ? (
+          <LeavingFileRow>{heading}</LeavingFileRow>
+        ) : (
+          <MovingFileRow arriving={section.arriving}>
+            {heading}
+            {section.key === 'committed' ? <BranchCompareState state={state} /> : null}
+          </MovingFileRow>
+        )
+      }}
       stickySectionHeadersEnabled={false}
       contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
     />
   )
 }
+
+// Memoized: each tap redraws the list, which can hold hundreds of rows.
+const FileListRow = memo(function FileListRow({
+  item,
+  leaving,
+  arriving,
+  state
+}: Pick<FileRowMove<FileEntry>, 'item' | 'leaving' | 'arriving'> & { state: FileRowState }) {
+  if (leaving) {
+    // The fading copy has no controls, so a quick second tap where they were does nothing.
+    return (
+      <LeavingFileRow>
+        {isWorkingTreeEntry(item) ? (
+          <InertChangeFileRow item={item} />
+        ) : (
+          <GitFileRow
+            status={item.status}
+            path={item.path}
+            oldPath={item.oldPath}
+            added={item.added}
+            removed={item.removed}
+            disabled
+            accessibilityLabel={item.path}
+          />
+        )}
+      </LeavingFileRow>
+    )
+  }
+  return (
+    <MovingFileRow arriving={arriving}>
+      {isWorkingTreeEntry(item) ? (
+        <ChangeFileRow item={item} state={state} />
+      ) : (
+        <BranchFileRow entry={item} state={state} />
+      )}
+    </MovingFileRow>
+  )
+})
 
 // Loading or failure under "On this branch", where its rows would be.
 function BranchCompareState({ state }: { state: FileListState }) {
