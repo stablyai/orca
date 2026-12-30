@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
 import { BrowserDataImportReview } from './BrowserDataImportReview'
 import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
@@ -17,6 +17,11 @@ import { BrowserDataImportFolder } from './BrowserDataImportFolder'
 import { useBrowserImportFolder } from './use-browser-import-folder'
 
 export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
+  const [run, setRun] = useState(0)
+  return props.open ? <OpenSteps key={run} {...props} more={() => setRun(run + 1)} /> : null
+}
+
+function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
   const { open, onOpenChange: setOpen } = props
   const [group, setGroup] = useState<BrowserImportGroup | null>(null)
   const [source, setSource] = useState<BrowserImportSourceOption | null>(null)
@@ -29,6 +34,7 @@ export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
   const files = useBrowserImportFiles(props, sources)
   const siteScope = useBrowserCookieImportSiteScope(props.readPageSite, source?.key ?? null)
   const importer = useBrowserDataImport(props, sources, () => setSource(null))
+  const { progress, approval } = importer
   const file =
     files.kinds.length > 0 ? (
       <ExportedFileRow
@@ -43,19 +49,20 @@ export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
         }
       />
     ) : null
-  function startAgain() {
-    importer.reset()
-    folder.edit('')
-    files.reset()
-    setSource(null)
-    setGroup(null)
-    setLocating(false)
-    setInitial(undefined)
+  const dialog = useRef<HTMLDivElement>(null)
+  function focusStep(event?: Event) {
+    event?.preventDefault()
+    const target =
+      dialog.current?.querySelector<HTMLElement>('[data-import-focus]:enabled') ??
+      dialog.current?.querySelector<HTMLElement>('[data-import-row]:enabled') ??
+      dialog.current?.querySelector<HTMLElement>('[data-slot="dialog-title"]')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
   }
+  useLayoutEffect(focusStep, [source, group, locating, first, approval, progress?.active])
   function back() {
-    if (importer.approval || importer.preparing) {
-      importer.stop('back')
-      return
+    if (approval || importer.preparing) {
+      return importer.stop('back')
     }
     if (importer.progress?.active || files.busy) {
       return
@@ -76,11 +83,14 @@ export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
+        ref={dialog}
         size="form"
         surface="security"
         density="step"
         className="max-w-[min(480px,calc(100%-1rem))]"
         showCloseButton={false}
+        busy={Boolean(progress?.active && !approval) || files.busy || folder.pending === 'browse'}
+        onOpenAutoFocus={focusStep}
         onKeyDown={moveSourceFocus}
         onEscapeKeyDown={(event) => {
           if (source || group || locating) {
@@ -100,7 +110,7 @@ export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
             destination="Default"
             back={back}
             close={() => setOpen(false)}
-            more={startAgain}
+            more={props.more}
           />
         ) : locating || first ? (
           <BrowserDataImportFolder
@@ -143,7 +153,10 @@ export function BrowserDataImportSteps(props: BrowserDataImportDialogProps) {
             }}
             error={files.error}
             destination="Into your Default profile in Orca"
-            locate={() => setLocating(true)}
+            locate={() => {
+              setInitial(undefined)
+              setLocating(true)
+            }}
             file={file}
           />
         )}
