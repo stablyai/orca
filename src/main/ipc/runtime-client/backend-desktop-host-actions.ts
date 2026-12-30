@@ -1,6 +1,7 @@
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
-import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
+import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
+import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -29,6 +30,7 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { relaunchApp } from '../../startup/quit/app-relaunch'
@@ -45,6 +47,7 @@ import { appWindowByKey, windowOfSender } from '../../window/app-window-registry
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -339,6 +342,17 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
+  if (parsed.op === 'resolveProxy') {
+    // A fixed rule omits credentials. Let the core use its original proxy URL.
+    const proxySession = session.defaultSession
+    return isProxySessionPinnedOverride(proxySession)
+      ? 'DIRECT'
+      : proxySession.resolveProxy(parsed.url)
+  }
+  if (parsed.op === 'openAccountSignInLink') {
+    openAccountSignInLink(parsed.provider, parsed.signInLink)
+    return null
+  }
   return applySavedProxySettings(parsed)
 }
 
@@ -387,6 +401,10 @@ export function routeBackendHostSend(
     } else {
       options.broadcastToWindows(parsed.channel, parsed.args)
     }
+    return
+  }
+  if (parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL) {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
     return
   }
   if (

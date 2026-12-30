@@ -5,7 +5,7 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '@/store/native-chat/attachments/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
-import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
+import { assertClipboardImageByteLengthWithinLimit } from '#shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>

@@ -9,9 +9,9 @@ import {
 } from './agent-row-display-owner-transfer'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
-import type { AgentListStatus } from '../../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 
 /** Display membership changes separately from immutable per-key row presentations. */
 export class AgentRowDisplayIndex {

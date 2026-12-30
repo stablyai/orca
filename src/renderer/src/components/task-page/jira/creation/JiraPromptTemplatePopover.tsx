@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import { copyJiraTextToClipboard } from '../issue-workspace/jira-issue-workspace-actions'
 import {
   getJiraPromptTemplates,
