@@ -95,6 +95,10 @@ export function takeOutputAfterRecoveryImage(
     return frame
   }
   const startSeq = frame.seq - frame.displayLength
+  if (image.unsent?.seq === startSeq) {
+    image.signals = image.unsent.signals
+  }
+  image.unsent = undefined
   if (startSeq > image.seq || (startSeq === image.seq && !image.needsResume)) {
     return frame
   }
@@ -108,10 +112,6 @@ export function takeOutputAfterRecoveryImage(
     void connection.sendAckRecoverySnapshot(stream)
     return frame
   }
-  if (image.unsent?.seq === startSeq) {
-    image.signals = image.unsent.signals
-  }
-  image.unsent = undefined
   const isShown = startSeq < image.seq && frame.seq <= image.seq
   const queries =
     isShown || frame.opcode === undefined
