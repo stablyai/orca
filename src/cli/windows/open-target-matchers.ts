@@ -4,16 +4,16 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
-import { projectGroupIdFromRepoId } from '../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Repo } from '../../shared/repository/repo-types'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import type {
   ProjectWindowClaim,
   WorkspaceWindowClaim
-} from '../../shared/window-ownership/window-claims'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/window-ownership/window-claims'
+import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 

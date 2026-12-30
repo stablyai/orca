@@ -1,9 +1,9 @@
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
 import { withinSessionSearchDeadline } from '../../ai-vault-search/session-search-request-deadline'
 import type { SessionSearchIndexerOptions } from '../../ai-vault-search/indexing/session-search-indexer-options'
-import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
-import { parseAiVaultSearchRequest } from '../../../shared/ai-vault/search/ai-vault-search-request-parse'
+import { unavailableSessionSearchStatus } from '#shared/ai-vault/search/ai-vault-search-unavailable-status'
+import { parseAiVaultSearchRequest } from '#shared/ai-vault/search/ai-vault-search-request-parse'
 import { SessionSearchInstance } from '../../ai-vault-search/session-search-instance'
 import { SessionSearchDirectStore } from '../../ai-vault-search/storage/session-search-direct-store'
 import {

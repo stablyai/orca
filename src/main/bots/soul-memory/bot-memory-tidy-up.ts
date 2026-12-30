@@ -1,9 +1,9 @@
 // Tidy-up: once a night, a bot tidies its own memory from its new chats. Its run has no tools and
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
 import { createHash } from 'node:crypto'
-import { botFailure, botFailureEnglishTable } from '../../../shared/bots/core/bot-failure-copy'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { BOT_MEMORY_INDEX_LINE_CAP } from '../../../shared/bot-memory-lines'
+import { botFailure, botFailureEnglishTable } from '#shared/bots/core/bot-failure-copy'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { BOT_MEMORY_INDEX_LINE_CAP } from '#shared/bot-memory-lines'
 import {
   TIDY_UP_DEFAULT_AT,
   TIDY_UP_WINDOW_MS,
@@ -13,19 +13,19 @@ import {
   type BotTidyUpSummary,
   type TidyUpEvery,
   tidyUpChangeCount
-} from '../../../shared/bots/soul-memory/bot-tidy-up'
-import type { BotMemoryHistoryRow } from '../../../shared/bots/soul-memory/bot-memory-history'
-import { tidyUpSupported, type Bot } from '../../../shared/bot-types'
-import { lookAroundSupported } from '../../../shared/bots/look-around/bot-look-around'
-import { journalRowReplyText } from '../../../shared/agent-session/view/messages/antigravity-invented-user-turn'
-import { nativeChatProseToMarkdown } from '../../../shared/native-chat/transcript/row-content/native-chat-prose'
-import type { NativeChatTurnJournal } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { fenceQuotedText } from '../../../shared/quoted-text-fence'
+} from '#shared/bots/soul-memory/bot-tidy-up'
+import type { BotMemoryHistoryRow } from '#shared/bots/soul-memory/bot-memory-history'
+import { tidyUpSupported, type Bot } from '#shared/bot-types'
+import { lookAroundSupported } from '#shared/bots/look-around/bot-look-around'
+import { journalRowReplyText } from '#shared/agent-session/view/messages/antigravity-invented-user-turn'
+import { nativeChatProseToMarkdown } from '#shared/native-chat/transcript/row-content/native-chat-prose'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { fenceQuotedText } from '#shared/quoted-text-fence'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '#shared/text/surrogate-safe-text-slice'
-import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../../shared/bots/soul-memory/bot-memory-archive'
+import { BOT_MEMORY_ARCHIVE_TOPIC } from '#shared/bots/soul-memory/bot-memory-archive'
 import {
   completedScheduledRunSince,
   slotTaken,

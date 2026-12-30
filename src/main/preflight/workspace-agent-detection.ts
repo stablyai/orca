@@ -1,9 +1,9 @@
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { ProjectLaunchContext } from '../../shared/rpc-contract/preflight/preflight-params'
-import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { WORKSPACE_ON_OTHER_RUNTIME } from '../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { WORKSPACE_ON_OTHER_RUNTIME } from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { refreshAtRestCommandContext } from '../native-chat/agent-session-wire/options/at-rest-command-context'
 import { captureHostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
@@ -11,15 +11,15 @@ import {
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost,
   type QualifiedFolderWorkspaceSelection
-} from '../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   resolveLocalProjectRuntimeForProject,
   resolveLocalWorkspaceRuntime,
