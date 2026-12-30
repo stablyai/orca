@@ -1,5 +1,12 @@
+import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
+import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
-import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
+import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
+import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
+import {
+  RATE_LIMIT_UPDATE_CHANNEL,
+  RATE_LIMIT_USAGE_UPDATE_CHANNEL
+} from '#shared/backend/backend-limits-ipc-channels'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -28,13 +35,28 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
+import { relaunchApp } from '../../startup/quit/app-relaunch'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { fenceMainProcessCloudOnQuit } from '../../startup/cloud-startup/cloud-lifecycle'
+import {
+  scheduleProfileRelaunch,
+  type ProfileRelaunchReason,
+  type ProfileReopenNotice
+} from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
-import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import {
+  sendToAllFullWindows,
+  sendToMainWindow,
+  sendToSenderWindow
+} from '../../window/app-window-routing'
+import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -54,11 +76,13 @@ let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
+  'orcaUninstall:progress',
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
+  ...BACKEND_EMULATOR_PUSHES,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
@@ -181,6 +205,27 @@ export function forwardSystemPowerSignalsToBackend(
   }
 }
 
+// Electron keeps a successful registration across vetoes. Only registration is one-shot.
+let registerProfileRelaunch = (reason: ProfileRelaunchReason): void => {
+  relaunchApp(reason)
+  registerProfileRelaunch = () => {}
+}
+
+export function relaunchBackendProfile(
+  reason: ProfileRelaunchReason,
+  senderId?: number,
+  notice?: ProfileReopenNotice
+) {
+  state.isQuitting = true
+  fenceMainProcessCloudOnQuit()
+  return scheduleProfileRelaunch(
+    reason,
+    senderId === undefined ? null : (webContents.fromId(senderId) ?? null),
+    notice,
+    registerProfileRelaunch
+  )
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
@@ -188,6 +233,18 @@ export async function handleDesktopHostAction(
 ): Promise<unknown> {
   if (signal?.aborted) {
     return null
+  }
+  if (parsed.op === 'uninstall') {
+    const { uninstallDesktop } = await import('../orca-uninstall-desktop')
+    signal?.throwIfAborted()
+    const { action } = parsed
+    if (action.kind === 'reveal') {
+      return uninstallDesktop.reveal(action.path)
+    }
+    if (action.kind === 'openWindowsUninstaller') {
+      return uninstallDesktop.openWindowsUninstaller(action.path)
+    }
+    return uninstallDesktop[action.kind]()
   }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
@@ -207,6 +264,14 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
+  if (parsed.op === 'confirmElevatedRestart') {
+    const { confirmElevatedRestart } =
+      await import('../../startup/quit/windows-administrator-restart')
+    return confirmElevatedRestart(signal)
+  }
+  if (parsed.op === 'profileRelaunch') {
+    return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
+  }
   if (parsed.op === 'openExternal') {
     try {
       const { allowedAccountUrl } = await import('./backend-account-url')
@@ -220,15 +285,69 @@ export async function handleDesktopHostAction(
     }
     throw new Error('orca_cloud_auth_browser_open_failed')
   }
+  if (parsed.op === 'sshHolds') {
+    retainBackendSshHolds(parsed.value)
+    return null
+  }
+  if (parsed.op === 'isOwnAppProcess') {
+    const { isOwnAppProcess } =
+      await import('../../browser/network/tunnels/remote-browser-socks-client-owner')
+    return isOwnAppProcess(parsed.pid)
+  }
+  if (parsed.op === 'clearServerStorage') {
+    const { retireServerStorage } =
+      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
+    retireServerStorage(parsed.environmentId, Promise.resolve())
+    return null
+  }
   if (parsed.op === 'clearSshBrowserStorage') {
     const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
     await clearTargetBrowserStorage(parsed.targetId)
+    return null
+  }
+  if (parsed.op === 'wslDistroMayHaveStopped') {
+    let observedAt: number | undefined
+    if (parsed.observedMonotonicMs !== undefined) {
+      const monotonicNowMs = Number(process.hrtime.bigint()) / 1_000_000
+      observedAt = performance.now() - Math.max(0, monotonicNowMs - parsed.observedMonotonicMs)
+    }
+    noteWslDistroMayHaveStopped(parsed.distro, {
+      ...(parsed.shellExit ? { shellExit: true } : {}),
+      ...(parsed.seen ? { seen: true } : {}),
+      ...(parsed.disappeared ? { disappeared: true } : {}),
+      ...(observedAt !== undefined ? { observedAt } : {})
+    })
     return null
   }
   if (parsed.op === 'resetMacFolderAccess') {
     const { resetAndPromptMacFolderAccess } =
       await import('../../daemon/permissions/daemon-folder-access-reset')
     return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
+  }
+  if (parsed.op === 'deviceClipboard') {
+    try {
+      const { publishClipboardText } =
+        await import('../../window/clipboard/clipboard-text-publisher')
+      const expected = parsed.expectedChangeCount
+      if (expected !== undefined) {
+        const { readHostChangeCount } = await import('../../emulator/simulator-host-clipboard')
+        let result: number | null | false = false
+        await publishClipboardText(
+          parsed.text,
+          'ordinary',
+          async () =>
+            !signal?.aborted && (await readHostChangeCount()) === expected && !signal?.aborted,
+          async () => {
+            result = await readHostChangeCount()
+          }
+        )
+        return result
+      }
+      await publishClipboardText(parsed.text, 'ordinary', () => !signal?.aborted)
+      return !signal?.aborted
+    } catch {
+      return false
+    }
   }
   if (parsed.op === 'trash') {
     try {
@@ -276,8 +395,18 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
-  await applySavedProxySettings(parsed)
-  return null
+  if (parsed.op === 'resolveProxy') {
+    // A fixed rule omits credentials. Let the core use its original proxy URL.
+    const proxySession = session.defaultSession
+    return isProxySessionPinnedOverride(proxySession)
+      ? 'DIRECT'
+      : proxySession.resolveProxy(parsed.url)
+  }
+  if (parsed.op === 'openAccountSignInLink') {
+    openAccountSignInLink(parsed.provider, parsed.signInLink)
+    return null
+  }
+  return applySavedProxySettings(parsed)
 }
 
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */
@@ -328,6 +457,18 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
+    parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
+  ) {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  if (parsed.channel === RATE_LIMIT_USAGE_UPDATE_CHANNEL) {
+    sendToMainWindow(parsed.channel, ...parsed.args)
+    return
+  }
+  if (
+    parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

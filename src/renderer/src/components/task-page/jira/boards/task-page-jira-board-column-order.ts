@@ -1,10 +1,10 @@
 import { getEnvironmentRuntimeIdentityKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import type { TaskPageJiraProjectScope } from '../listing/task-page-jira-status-order'
 

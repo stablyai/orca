@@ -4,11 +4,8 @@ import { gitHistoryOpenKey } from './history/mobile-git-history'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { connectionRetryAction } from '../transport/connection/connection-retry-action'
@@ -310,11 +307,20 @@ export function MobileSourceControlPanel({
   })
   const statusGate =
     screenState.kind === 'loading' ? (
-      <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
+      <MobileStateView
+        loading
+        title={
+          activeTab !== 'pr'
+            ? t('sourceControl.panel.loading', 'Loading changes…')
+            : prController.prSidebarProvider === 'gitlab'
+              ? t('components.prSidebar.loadingMr', 'Loading merge request…')
+              : t('components.prSidebar.loading', 'Loading pull request…')
+        }
+      />
     ) : screenState.kind === 'unavailable' ? (
       <HostUpdateNotice hostId={hostId} variant="screen" feature={screenState.message} />
     ) : screenState.kind === 'error' && connState !== 'connected' ? (
-      <MobileOfflineState onReconnect={statusRetry} />
+      <MobileOfflineState />
     ) : screenState.kind === 'error' ? (
       <MobileLoadErrorState error={screenState.message} onRetry={statusRetry} />
     ) : null

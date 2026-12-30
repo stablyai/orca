@@ -20,7 +20,7 @@ const LazyHelpMenuItems = lazyWithRetry(
 )
 
 /** Help's dropdown around an existing controller; the controller's owner renders `controller.dialog` once. */
-export function HelpMenuView({
+function HelpMenuView({
   controller,
   trigger,
   side,

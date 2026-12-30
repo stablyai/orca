@@ -1,9 +1,6 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import {
-  isLocalExecutionHost,
-  isRepoOnCatalogHost
-} from '../../../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isLocalExecutionHost, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'

@@ -1,7 +1,7 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup/workspace-cleanup'
-import { wslDistroStoppedMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { wslDistroStoppedMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import WorkspaceCleanupDialog from './WorkspaceCleanupDialog'
 
 function candidate(index: number): WorkspaceCleanupCandidate {

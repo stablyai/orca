@@ -44,7 +44,7 @@ import {
 } from './mobile-share-pages'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
-export type ShareFlowProps = {
+type ShareFlowProps = {
   client: RpcClient | null
   bot: { id: string; name: string }
   avatar: MobileBotAvatarSource

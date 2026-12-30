@@ -16,10 +16,10 @@ function reviewGitMutation(name: string, method: GitMutationMethod | 'git.bulkUn
   )
 }
 
-export const reviewGitStage = reviewGitMutation('git.review-stage', 'git.stage')
-export const reviewGitUnstage = reviewGitMutation('git.review-unstage', 'git.unstage')
+const reviewGitStage = reviewGitMutation('git.review-stage', 'git.stage')
+const reviewGitUnstage = reviewGitMutation('git.review-unstage', 'git.unstage')
 export const reviewGitBulkUnstage = reviewGitMutation('git.review-bulk-unstage', 'git.bulkUnstage')
-export const reviewGitDiscard = reviewGitMutation('git.review-discard', 'git.discard')
+const reviewGitDiscard = reviewGitMutation('git.review-discard', 'git.discard')
 
 export const MOBILE_DIFF_REVIEW_GIT_MUTATIONS = {
   'git.stage': reviewGitStage,

@@ -10,9 +10,9 @@ import { refreshBotLark } from '@/lib/bot-lark-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
-import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { Bot, BotLarkApp } from '#shared/bot-types'
+import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ConnectorSetupHeader,
   SignedInAs,

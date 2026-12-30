@@ -2,7 +2,7 @@ import TabBar from '@/components/tab-bar/TabBar'
 import type { TabBarProps } from '@/components/tab-bar/tab-bar-props'
 import { useTabGroupCreationCommands } from '@/components/tab-group/workspace-model/useTabGroupCreationCommands'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 const EMPTY_TABS: TabBarProps['tabs'] = []
 const EMPTY_EXPANDED_PANES: Record<string, boolean> = {}

@@ -1,12 +1,9 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
-} from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -14,7 +11,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { AppState } from '@/store/types'
-import { isEmptyDefaultWorkspaceSession } from '../../../../shared/workspace-session/workspace-session-empty'
+import { isEmptyDefaultWorkspaceSession } from '#shared/workspace-session/workspace-session-empty'
 import {
   applyMovedInSessionRehydration,
   createBoundedTimerPool

@@ -1,7 +1,7 @@
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { useAppStore } from '@/store/index'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 

@@ -1,9 +1,6 @@
-import {
-  parseExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveOwner } from '../../../lib/workspace/ownership/resolve-owner'
-import type { SshMutationExpectation } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshMutationExpectation } from '#shared/remote-runtime/ssh/ssh-types'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 

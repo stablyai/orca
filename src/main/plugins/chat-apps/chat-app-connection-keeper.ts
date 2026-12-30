@@ -24,12 +24,20 @@ import {
   type ChatAppLineStatus,
   type ChatAppRefusal
 } from './chat-app-line'
-import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
+import {
+  chatAppStaysOn,
+  logChatApp,
+  onChatAppPluginsChanged,
+  runningChatApp
+} from './chat-app-plugin-slot'
+
+/** Whoever types a name waits for it. */
+const SEARCH_MS = 5_000
 
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
   inbox: Pick<
     ChatAppInbox,
-    'connected' | 'received' | 'moved' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
+    'connected' | 'received' | 'moved' | 'grew' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
   >
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
   presses: Pick<ChatAppPresses, 'pressed' | 'forget'>
@@ -147,14 +155,32 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     })
   }
 
+  /** Whether an account of a bot's record is connected or connects again without its owner. */
+  staysOn(id: string): boolean {
+    return this.list().some(
+      ({ listedId: listed, state, pluginKey, app }) =>
+        listed === id &&
+        (state === 'connected' ||
+          (['connecting', 'waiting', 'plugin-stopped'].includes(state) &&
+            chatAppStaysOn(pluginKey, app)))
+    )
+  }
+
   accounts(): ConnectorPluginAccount[] {
-    return this.list().map(({ listedId: id, botId, state, text, owner }) => ({
-      id,
-      botId,
-      state,
-      ...(text ? { text } : {}),
-      ...(owner ? { owner } : {})
-    }))
+    return this.list().map(({ listedId: id, pluginKey, app, botId, state, text, owner }) => {
+      const login = Object.entries(this.loginOf(botId, id) ?? {})
+      const secret = runningChatApp(pluginKey, app)?.secretKeys(login.map(([key]) => key))
+      return {
+        id,
+        botId,
+        state,
+        ...(text ? { text } : {}),
+        ...(owner ? { owner } : {}),
+        ...(secret
+          ? { typed: Object.fromEntries(login.filter(([key]) => !secret.includes(key))) }
+          : {})
+      }
+    })
   }
 
   private listed(botId: string, id: string): ChatAppAccountStatus | undefined {
@@ -168,7 +194,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       ? null
       : row.owner
         ? { status: 'claimed', accountId: id, owner: row.owner }
-        : { status: 'pending', accountId: id, code: this.claimCodes.current(row.account) }
+        : {
+            status: 'pending',
+            accountId: id,
+            code: this.claimCodes.current(row.account),
+            ...(row.me?.name ? { name: row.me.name } : {})
+          }
   }
 
   /** Whether the bot has this account, of this chat app: a page left open must not bring back what was
@@ -237,9 +268,24 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     this.deps.outbox.repliesFilled()
   }
 
-  /** Who wrote to the bot in an account of its record. */
-  async people(botId: string, id: string): Promise<ChatIncoming['sender'][]> {
-    return this.listed(botId, id) ? this.deps.inbox.people(id) : []
+  /** Who wrote to the bot in an account of its record, and whom its app knows by that text. */
+  async people(botId: string, id: string, text: string): Promise<ChatIncoming['sender'][]> {
+    const row = this.listed(botId, id)
+    if (!row) {
+      return []
+    }
+    const wanted = text.trim().toLowerCase()
+    const met = (await this.deps.inbox.people(id)).filter((person) =>
+      [person.name, person.handle, person.id].some((part) => part?.toLowerCase().includes(wanted))
+    )
+    const app = this.connection(row.account)
+    const said =
+      wanted && app?.can.includes('find')
+        ? await app.find({ text: text.trim(), want: 'people' }, AbortSignal.timeout(SEARCH_MS))
+        : null
+    const found = said?.kind === 'done' ? (said.people ?? []) : []
+    const known = new Set([row.me?.id, ...met.map((person) => person.id)])
+    return [...met, ...found.filter((person) => !known.has(person.id))]
   }
 
   /** The account's open connection, or null while there is none. */
@@ -305,8 +351,16 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
 
   /** By the id that the bot's record has for it. */
   async disconnectListed(botId: string, id: string): Promise<void> {
-    await this.remove((row) => row.botId === botId && listedId(row) === id)
+    // Also a try with a new login for an account whose old one is lost.
+    const isIt = (row: ChatAppAccount): boolean =>
+      listedId(row) === id || this.lines.get(row.account)?.attempt?.listedAs === id
+    await this.remove((row) => row.botId === botId && isIt(row))
     await this.forgetLost(id)
+  }
+
+  /** The account whose login of now was saved with this signal; one with a newer login stays. */
+  takeBack(signal: AbortSignal): Promise<void> {
+    return this.remove((row) => this.lines.get(row.account)?.provenBy === signal)
   }
 
   async forgetBot(botId: string): Promise<void> {
@@ -410,7 +464,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         if (!account) {
           throw new Error('it is not known yet whose message this is')
         }
-        await this.deps.inbox.received(account, message, () => this.claim(record, message))
+        const isHere = () => {
+          const row = this.deps.store.rows[record.account]
+          return row !== undefined && !row.leaving
+        }
+        await this.deps.inbox.received(account, message, () => this.claim(record, message), isHere)
       },
       moved: async (record, from, to) => {
         const id = listedId(record)
@@ -418,6 +476,10 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
           const why = 'Orca never took a message from the old id, or it knows the new one already'
           logChatApp(record.pluginKey, `the new id of a chat was not taken: ${why}`)
         }
+      },
+      grew: async (record, chat, hasGrown) => {
+        const id = listedId(record)
+        await (id && this.deps.inbox.grew(id, chat, hasGrown))
       },
       pressed: async (record, press) => {
         const account = talker(record)

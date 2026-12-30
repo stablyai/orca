@@ -46,7 +46,7 @@ type CodexAccountSelectionDependencies = {
   runtimeHome: CodexRuntimeHomeService
   configMirror: CodexConfigMirror
   lifecycle: CodexAccountServiceLifecycle
-  resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity>
+  resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity | undefined>
   /** Host homes only: `list` reads them synchronously, and never a WSL home. */
   readIdentityFromHostHome: (
     managedHomePath: string,

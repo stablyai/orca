@@ -115,7 +115,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostSkipsOpenAiAuth()),
+        this.identity.resolveSystemDefault(await this.configMirror.readHostLoginConfig()),
       readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId),
@@ -183,9 +183,12 @@ export class CodexAccountService {
     return this.pendingLoginUrl
   }
 
-  /** Listeners live for the process lifetime; no teardown is returned. */
-  onPendingLoginUrlChanged(listener: (url: string | null) => void): void {
+  /** Subscribe to pending sign-in link updates; returns a teardown function. */
+  onPendingLoginUrlChanged(listener: (url: string | null) => void): () => void {
     this.pendingLoginUrlListeners.add(listener)
+    return () => {
+      this.pendingLoginUrlListeners.delete(listener)
+    }
   }
 
   /** The desktop supplies a WSL link opener; orcad leaves it unset. */

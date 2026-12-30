@@ -5,17 +5,17 @@ import { MAX_PANE_KEY_LEN } from '../agent-hook-listener/listener-limits'
 import { ORCAD_MIGRATION_BLOB_KIND_CONTRACTS } from './orcad-migration-blob-transfer'
 import { parsePaneKey } from '../workspace-layout/stable-pane-id'
 
-export const ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_VERSION = 1
+const ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_VERSION = 1
 export const ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY = 'migration'
 export const MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS = 8192
 // Linux PATH_MAX; a longer cwd cannot be a directory a shell could have been in.
-export const MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINT_CWD_LENGTH = 4096
-export const MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_BYTES =
+const MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINT_CWD_LENGTH = 4096
+const MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_BYTES =
   ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-restore-hints'].maxBytes
 
 export type OrcadMigrationTerminalRestoreHint = { paneKey: string; cwd: string }
 
-export type OrcadMigrationTerminalRestoreHintsDocument = {
+type OrcadMigrationTerminalRestoreHintsDocument = {
   version: typeof ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_VERSION
   hints: OrcadMigrationTerminalRestoreHint[]
 }
@@ -45,7 +45,7 @@ const HintSchema = lazyZodSchema(() =>
 )
 
 // Not strict: a same-version sender may add optional fields this build ignores.
-export const OrcadMigrationTerminalRestoreHintsDocumentSchema = lazyZodSchema(() =>
+const OrcadMigrationTerminalRestoreHintsDocumentSchema = lazyZodSchema(() =>
   z
     .object({
       version: z.literal(ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_VERSION),
@@ -66,7 +66,7 @@ export const OrcadMigrationTerminalRestoreHintsDocumentSchema = lazyZodSchema(()
     })
 )
 
-export function parseOrcadMigrationTerminalRestoreHintsDocument(
+function parseOrcadMigrationTerminalRestoreHintsDocument(
   value: unknown
 ): OrcadMigrationTerminalRestoreHintsDocument {
   const parsed = OrcadMigrationTerminalRestoreHintsDocumentSchema.safeParse(value)

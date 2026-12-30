@@ -1,16 +1,22 @@
 import { hasChatGptCredential } from './codex-credential-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
 import type { CodexManagedHomePath } from '../managed-homes/codex-managed-home-path'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { CodexSystemDefaultIdentity } from '#shared/agent-accounts/managed-account-types'
 import {
   readCodexAuthIdentity,
   type CodexAuthIdentity as ResolvedCodexIdentity
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
+
+export type CodexHostLoginConfig = {
+  skipsOpenAiAuth: boolean
+  /** False when Codex may keep its login elsewhere, such as the system keyring, or it is unknown. */
+  keepsLoginInFile: boolean
+}
 
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
@@ -112,8 +118,12 @@ export class CodexAccountIdentity {
     return identity
   }
 
-  // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
+  /** Resolves the system default live from ~/.codex rather than stored managed-account identity.
+   *  'none' is proof that there is no login; one that can't be read stays undefined. */
+  resolveSystemDefault({
+    skipsOpenAiAuth: usesProviderAuth,
+    keepsLoginInFile
+  }: CodexHostLoginConfig): CodexSystemDefaultIdentity | undefined {
     let contents: string
     try {
       contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
@@ -121,16 +131,16 @@ export class CodexAccountIdentity {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {
         // Environment API keys can authenticate without an auth.json file.
-        return this.systemDefaultIdentity(
-          false,
-          usesProviderAuth || this.hasEnvApiKey() ? 'api-key' : 'none'
-        )
+        if (usesProviderAuth || this.hasEnvApiKey()) {
+          return this.systemDefaultIdentity(false, 'api-key')
+        }
+        return keepsLoginInFile ? this.systemDefaultIdentity(false, 'none') : undefined
       }
       console.warn(
         '[codex-accounts] Failed to read system-default Codex identity',
         code ?? 'unknown-error'
       )
-      return this.systemDefaultIdentity(true, usesProviderAuth ? 'api-key' : 'none')
+      return usesProviderAuth ? this.systemDefaultIdentity(true, 'api-key') : undefined
     }
 
     if (usesProviderAuth) {
@@ -143,15 +153,15 @@ export class CodexAccountIdentity {
     } catch {
       // Keep malformed credentials out of parser error logs.
       console.warn('[codex-accounts] System-default Codex auth is not valid JSON')
-      return this.systemDefaultIdentity(true, 'none')
+      return undefined
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       console.warn('[codex-accounts] System-default Codex auth has an unexpected format')
-      return this.systemDefaultIdentity(true, 'none')
+      return undefined
     }
     const mode = resolveStoredAuthMode(parsed)
     if (!mode || API_KEY_AUTH_MODES.has(mode)) {
-      return this.systemDefaultIdentity(true, mode ? 'api-key' : 'none')
+      return mode ? this.systemDefaultIdentity(true, 'api-key') : undefined
     }
 
     const identity = hasChatGptTokenIdentity(mode) ? readCodexAuthIdentity(contents) : null

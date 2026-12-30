@@ -8,7 +8,7 @@ import type {
   WindowDropLabel,
   WindowDropPoint,
   WindowMoveRefusalReason
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
 import { endWindowDrag, noteWindowDragLeft, takeWindowDrag } from './window-drag-log'

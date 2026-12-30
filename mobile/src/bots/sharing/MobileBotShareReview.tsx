@@ -22,14 +22,7 @@ import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
 import { shareFlagPage, type SharePartPage } from './mobile-share-pages'
 
-export type ReviewList =
-  | 'skills'
-  | 'automations'
-  | 'tools'
-  | 'accounts'
-  | 'memory'
-  | 'check'
-  | 'leftOut'
+type ReviewList = 'skills' | 'automations' | 'tools' | 'accounts' | 'memory' | 'check' | 'leftOut'
 
 export type ReviewPage = { kind: 'list'; list: ReviewList } | SharePartPage
 

@@ -76,7 +76,7 @@ export function drawHostBotGroupEntry(
 }
 
 /** A group's row in the Bots list, drawn over its hidden home's row as the desktop draws the room. */
-export function hostBotGroupRow(input: {
+function hostBotGroupRow(input: {
   group: BotGroup
   /** The host the room runs on, named on its row when it is a server rather than the paired computer. */
   hostId: ExecutionHostId
