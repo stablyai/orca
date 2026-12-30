@@ -27,6 +27,8 @@ export type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
   getPtyController(): RuntimePtyController | null
   getTerminalHandlesForPtyId(ptyId: string): string[]
   noteWorkspaceSleepStops(ptyIds: readonly string[]): void
+  /** Another process already runs in the terminal's pane. */
+  isPaneTakenOver(ptyId: string): boolean
 }
 /** Puts a worktree's terminals to sleep: records their agents, stops them and keeps what wakes them. */
 export class WorktreeTerminalSleep {
@@ -42,6 +44,9 @@ export class WorktreeTerminalSleep {
 
   /** The process ended after its sleep was called off: it sleeps now, under a generation of its own. */
   commitLate(worktreeId: string, ptyId: string): void {
+    if (this.host.isPaneTakenOver(ptyId)) {
+      return
+    }
     commitSleptPtys(this.host, {
       worktreeId,
       generation: ++this.generation,

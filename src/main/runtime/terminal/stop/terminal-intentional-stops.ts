@@ -58,9 +58,10 @@ export class TerminalIntentionalStops {
       stop = { incarnationId, ownersByKind: new Map() }
       this.stopsByPtyId.set(ptyId, stop)
     }
+    // A newer stop says what happens to the pane.
+    this.dropGivenUpSleep(stop)
     const owners = stop.ownersByKind.get(kind) ?? { inFlight: 0, stopped: false }
     owners.inFlight += 1
-    owners.givenUp = undefined
     stop.ownersByKind.set(kind, owners)
     const owned = stop
     let settled = false
@@ -89,8 +90,7 @@ export class TerminalIntentionalStops {
   /** A separate close can arrive before the cleanup reports whether it landed. */
   noteStopRequest(ptyId: string, source?: 'operator'): void {
     const stop = this.stopsByPtyId.get(ptyId)
-    if (stop?.ownersByKind.get('reversible')?.givenUp) {
-      stop.ownersByKind.delete('reversible')
+    if (stop && this.dropGivenUpSleep(stop)) {
       this.settleIfIdle(ptyId, stop)
     }
     const cleanup = stop?.ownersByKind.get('missing-worktree')
@@ -168,6 +168,10 @@ export class TerminalIntentionalStops {
     }
     stop.incarnationId ??= exitIncarnationId ?? null
     return stop
+  }
+
+  private dropGivenUpSleep({ ownersByKind }: IntentionalStop): boolean {
+    return Boolean(ownersByKind.get('reversible')?.givenUp) && ownersByKind.delete('reversible')
   }
 
   /** Whether a stop of this PTY with the given kind is currently in flight. */
