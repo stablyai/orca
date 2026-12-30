@@ -22,7 +22,7 @@ import {
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 type SwitchHost = Parameters<typeof releaseIdleChatsOnOtherAccount>[0] &
-  Pick<StructuredAgentSessionHost, 'deps' | 'conversation'> & {
+  Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'currentWork'> & {
     reads: Pick<StructuredAgentSessionHost['reads'], 'childAccountKey'>
   }
 
@@ -78,9 +78,13 @@ export async function moveChatsToSelectedAccount(
       if (!from) {
         return
       }
+      const active = from !== to && (await host.currentWork(sessionId))?.activeTurn()
+      if (!committed() || host.reads.childAccountKey(sessionId) !== from) {
+        return
+      }
       const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
       const id = `account-switch:${fence}`
-      if (from === to || !host.deps.adapter.holdsDispatch?.(sessionId)) {
+      if (!active) {
         if (notes.get(sessionId) === id) {
           notes.delete(sessionId)
           await removeStructuredAgentSessionOrcaNote(host, sessionId, id).catch(warn)

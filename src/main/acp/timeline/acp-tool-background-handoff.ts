@@ -149,14 +149,12 @@ export class AcpToolBackgroundHandoff {
     let command = false
     let schedule = false
     for (const entry of this.active.values()) {
-      const runningCommand = entry.state === 'running' && entry.command
-      if (!runningCommand && entry.holdUntil !== undefined && now >= entry.holdUntil) {
+      if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
         continue
       }
       if (
         entry.liveInTurn ||
-        runningCommand ||
-        (entry.state === 'unverifiable' && entry.update.fallbackKind === 'command')
+        (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
       ) {
         command = true
         continue

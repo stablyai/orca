@@ -46,11 +46,7 @@ export function retainedStructuredAgentSessionWork(
     childWorkOpen: () => source.childWorkOpen(id),
     holdsAccountSwitch: () => {
       const work = deps.adapter.usageLimitWork?.(id)
-      return (
-        work?.command === true ||
-        (work?.schedule === true &&
-          deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true)
-      )
+      return work?.command === true || work?.schedule === true
     },
     nonAgentChildWorkOpen: (atLimit) => {
       if (atLimit && deps.adapter.usageLimitWork?.(id)?.schedule) {

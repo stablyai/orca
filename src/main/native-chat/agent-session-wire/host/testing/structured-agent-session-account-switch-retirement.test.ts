@@ -49,10 +49,7 @@ async function idleSavedAccountChat() {
   }
 }
 
-it('does not lose a turn-completion edge that lands while the initial switch check reads work', async () => {
-  const chat = await idleSavedAccountChat()
-  const running = chat.child()!
-  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+async function startAgentTurn(chat: Awaited<ReturnType<typeof idleSavedAccountChat>>) {
   chat.rig
     .providerEvents()
     .appendItem(
@@ -61,6 +58,13 @@ it('does not lose a turn-completion edge that lands while the initial switch che
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
   await chat.rig.host.flushStreamedEvents(SESSION)
+}
+
+it('does not lose a turn-completion edge that lands while the initial switch check reads work', async () => {
+  const chat = await idleSavedAccountChat()
+  const running = chat.child()!
+  const journal = chat.rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  await startAgentTurn(chat)
 
   // Complete the turn during the initial switch's currentWorkOnce read so that read sees the move and defers.
   let racedOnce = false
@@ -89,22 +93,35 @@ it('does not lose a turn-completion edge that lands while the initial switch che
   await eventually(() => expect(chat.child()).toBeNull())
 })
 
-it('keeps the idle command without writing a turn notice when an account is picked', async () => {
-  const chat = await idleSavedAccountChat()
+async function switchNotices(chat: Awaited<ReturnType<typeof idleSavedAccountChat>>) {
   const { host } = chat.rig
-  host.deps.adapter.usageLimitWork = () => ({ command: true, schedule: true })
   const child = chat.child()!
   chat.select('account-b')
   const selection = { target: () => 'account-b', email: (key: string) => key }
   await moveChatsToSelectedAccount(host, 'claude', selection, () => true)
   expect(chat.child()).toBe(child)
   const history = await host.history({ sessionId: SESSION, direction: 'tail' })
-  expect(
-    history.ok &&
-      history.page.items.filter(
-        ({ body }) => body.kind === 'status' && body.providerFrame?.kind === 'notice:account-switch'
-      )
-  ).toEqual([])
+  if (!history.ok) {
+    throw new Error('Missing history')
+  }
+  return history.page.items.filter(
+    ({ body }) => body.kind === 'status' && body.providerFrame?.kind === 'notice:account-switch'
+  )
+}
+
+it('shows the account notice during a turn the agent started itself', async () => {
+  const chat = await idleSavedAccountChat()
+  await startAgentTurn(chat)
+  expect(await switchNotices(chat)).toHaveLength(1)
+})
+
+it.each(['command', 'schedule'])('keeps an idle %s silently until the next send', async (kind) => {
+  const chat = await idleSavedAccountChat()
+  chat.rig.host.deps.adapter.usageLimitWork = () => ({
+    command: kind === 'command',
+    schedule: kind === 'schedule'
+  })
+  expect(await switchNotices(chat)).toEqual([])
   await chat.sendAfterStop()
   expect(chat.child()?.accountKey).toBe('account-b')
 })

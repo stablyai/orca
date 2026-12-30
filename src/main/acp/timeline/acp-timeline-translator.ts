@@ -137,7 +137,8 @@ export class AcpTimelineTranslator {
   }
 
   usageLimitWork(now: number) {
-    const hold = now < (this.scheduleHoldUntil ?? 0) ? this.dialect.canOutliveFailedTurn : undefined
+    const hold =
+      now < (this.scheduleHoldUntil ?? Infinity) ? this.dialect.canOutliveFailedTurn : undefined
     return this.ownership.tools.backgrounded.usageLimitWork(now, hold)
   }
 

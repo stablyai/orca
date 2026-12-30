@@ -420,7 +420,7 @@ it.each(['20s cron', '5m timer', '40m timer'] as const)(
   'bounds the account hold from the first quota failure for a %s',
   (kind) => {
     const h = createHarness()
-    const start = 60_000
+    const start = kind === '20s cron' ? 90 * 60_000 : 60_000
     const work = (at: number) => h.translator.usageLimitWork(at)
     const quota = (at: number) =>
       h.update(
@@ -447,6 +447,7 @@ it.each(['20s cron', '5m timer', '40m timer'] as const)(
       100
     )
     h.apply(h.translator.promptResult('schedule', { stopReason: 'end_turn' }, 200), 200)
+    expect(work(start - 200)).toEqual({ command: false, schedule: true })
     h.translator.openPrompt('limited', start - 100)
     quota(start - 1)
     h.apply(h.translator.promptResult('limited', { stopReason: 'end_turn' }, start), start)
