@@ -10,7 +10,7 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
-import type { ChatSignedIn } from '../../../../shared/plugins/workers/plugin-chat-sign-in-protocol'
+import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import type { PluginChatConnection, PluginChatConnectInput } from './plugin-worker-chat-connections'
 import type { PluginChatSignInInput } from './plugin-worker-chat-sign-ins'
 
