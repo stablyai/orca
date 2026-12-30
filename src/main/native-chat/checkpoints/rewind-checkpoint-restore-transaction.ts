@@ -2,10 +2,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentSessionRewindPartlyRestored } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
-import { lostNotebookOutputs } from './git-checkpoint-notebook-outputs'
-import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
+import { isGitIndexLockedError, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { lostNotebookOutputs } from './git/git-checkpoint-notebook-outputs'
+import { RawWorkspaceBackup } from './git/git-checkpoint-raw-backup'
+import { hasGitCheckpointRef, restoreGitCheckpoint } from './git/git-checkpoint-restore'
 import {
   RESTORE_MUTATION_TIMEOUT_MS,
   type RewindCheckpointWorkspaceBusyCheck,

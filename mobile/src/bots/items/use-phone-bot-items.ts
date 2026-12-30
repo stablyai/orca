@@ -147,7 +147,7 @@ export function usePhoneBotItems({
   const generation = useRef(0)
 
   useEffect(() => {
-    if (!showing || !client) {
+    if (!showing || !client || client.getState() !== 'connected') {
       return
     }
     let current = true

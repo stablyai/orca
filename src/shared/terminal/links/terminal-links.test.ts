@@ -42,6 +42,12 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('opens a pip requirement error at the line before the path', () => {
+    expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
+      { pathText: 'requirements.txt', line: 3, column: null }
+    ])
+  })
+
   it('opens a Git config error at the line printed before the path', () => {
     expect(extractTerminalFileLinks('fatal: bad config line 4 in file .git/config')).toMatchObject([
       { pathText: '.git/config', line: 4, column: null }
