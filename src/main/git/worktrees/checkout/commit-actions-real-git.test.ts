@@ -222,4 +222,48 @@ describe('applyCommit protects ignored local files', () => {
     expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('local only\n')
     expect(await readOperationInProgress(repoPath)).toBeNull()
   })
+
+  it.each([
+    { operation: 'cherry-pick', change: 'edited', outcome: 'landed' },
+    { operation: 'revert', change: 'edited', outcome: 'landed' },
+    { operation: 'cherry-pick', change: 'edited', renames: 'false', outcome: 'refused' },
+    { operation: 'revert', change: 'edited', renames: 'false', outcome: 'refused' },
+    // Git's merge never follows the rename of an empty file.
+    { operation: 'cherry-pick', change: 'filled', outcome: 'refused' },
+    // Git writes the new symlink at the old name even though HEAD renamed the file.
+    { operation: 'cherry-pick', change: 'linked', outcome: 'refused' }
+  ] as const)(
+    '$operation of a commit that $change a file HEAD renamed is $outcome (merge.renames $renames)',
+    async ({ operation, change, outcome, ...config }) => {
+      await commitFile('.env', change === 'filled' ? '' : 'one\ntwo\nthree\n', 'add env')
+      const branch = await git(['branch', '--show-current'])
+      if (operation === 'cherry-pick') {
+        await git(['checkout', '-qb', 'side'])
+      }
+      let target: string
+      if (change === 'linked') {
+        const link = await git(['rev-parse', 'HEAD:.env'])
+        await git(['update-index', '--cacheinfo', `120000,${link},.env`])
+        await git(['commit', '-qm', 'link env'])
+        target = await git(['rev-parse', 'HEAD'])
+        await git(['reset', '-q', '--hard'])
+      } else {
+        target = await commitFile('.env', 'one\ntwo\nthree\nfour\n', 'change env')
+      }
+      await git(['checkout', '-q', branch])
+      await git(['mv', '.env', '.env.example'])
+      await commitFile('.gitignore', '.env\n', 'rename env')
+      await writeFile(join(repoPath, '.env'), 'SECRET=mine\n')
+      if ('renames' in config && config.renames) {
+        await git(['config', 'merge.renames', config.renames])
+      }
+
+      expect((await applyCommit(repoPath, operation, target)).outcome).toBe(outcome)
+      expect(await readFile(join(repoPath, '.env'), 'utf8')).toBe('SECRET=mine\n')
+      const landedText = operation === 'revert' ? 'one\ntwo\nthree\n' : 'one\ntwo\nthree\nfour\n'
+      if (outcome === 'landed') {
+        expect(await readFile(join(repoPath, '.env.example'), 'utf8')).toBe(landedText)
+      }
+    }
+  )
 })
