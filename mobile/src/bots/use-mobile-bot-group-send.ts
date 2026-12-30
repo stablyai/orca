@@ -48,8 +48,10 @@ export function useMobileBotGroupRoomError() {
   }, [])
   const setTranscriptReadError = useCallback((message: string | null) => {
     if (message !== null) {
-      // An unconfirmed send must still be reported after the next good read.
-      setState((current) => (current?.postId ? current : { message, transcriptRead: true }))
+      // A good read clears its own error, so it must not take the place of any other.
+      setState((current) =>
+        current && !current.transcriptRead ? current : { message, transcriptRead: true }
+      )
     } else {
       setState((current) => (current?.transcriptRead ? null : current))
     }
