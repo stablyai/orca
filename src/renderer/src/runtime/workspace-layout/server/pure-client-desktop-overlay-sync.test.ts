@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { queueOverlayChanges } from '../../../../../preload/api/workspaces/session-bridge'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { browserPageNote } from '@/store/workspace-layout/frames/testing/browser-page-note.test-fixture'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -9,7 +8,10 @@ import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/p
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
-import { createPureClientFreezeController } from './pure-client-freeze-controller'
+import {
+  createPureClientFreezeController,
+  onOverlayBackendConnection
+} from './pure-client-freeze-controller'
 import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 
 const ENV_ID = 'env-overlay-sync'
@@ -156,7 +158,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       overlaySync.sync(unsaved, true)
       changes.forEach((state) => overlaySync.sync(state))
       const atOnce = patches[1]
-      overlaySync.flush(changes.at(-1)!)
+      void overlaySync.flush(changes.at(-1)!)
       overlaySync.dispose()
       return { atOnce, beforeLast: patches.at(-2), last: patches.at(-1) }
     }
@@ -271,7 +273,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       overlaySync.sync(typed)
       // Both drop the draft first; then a save marks the file clean, and a close takes it away.
       overlaySync.sync({ ...typed, editorDrafts: {} })
-      overlaySync.flush(end === 'saved' ? clean : { ...clean, openFiles: [] })
+      void overlaySync.flush(end === 'saved' ? clean : { ...clean, openFiles: [] })
       overlaySync.dispose()
       expect(patches[0]?.draftsSet?.[KEY]?.dirtyDraftContent).toBe('typed')
       expect(patches[1]?.draftsRemove).toEqual([KEY])
@@ -397,7 +399,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     rejectNext = true
     overlaySync.sync(withNote, true)
     await Promise.resolve()
-    overlaySync.flush(withNote)
+    void overlaySync.flush(withNote)
     expect(patches[2]?.browserAnnotationsSet).toEqual({
       'remote-page-2': { worktreeId: WORKTREE_ID, annotations: [note] }
     })
@@ -406,7 +408,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     rejectNext = true
     overlaySync.sync(cleanState, true)
     await Promise.resolve()
-    overlaySync.flush(cleanState)
+    void overlaySync.flush(cleanState)
     expect(patches[4]?.browserAnnotationsRemove).toEqual(['remote-page-2'])
 
     // Save v1, fail an update to v2, then clear before retry: main still holds v1, so flush must emit removal.
@@ -420,7 +422,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     rejectNext = true
     overlaySync.sync(withNoteV2, true)
     await Promise.resolve()
-    overlaySync.flush(cleanState)
+    void overlaySync.flush(cleanState)
     expect(patches.at(-1)?.browserAnnotationsRemove).toEqual(['remote-page-2'])
 
     // Save v1, fail an update to v2, then workspace leaves renderer state: workspacesGone must preserve v1 in main.
@@ -509,7 +511,7 @@ describe('flushPureClientDesktopOverlays', () => {
     state = withTypedDraft(state)
     controller.onStoreChange(state, true)
     expect(patches).toEqual([])
-    flushPureClientDesktopOverlays()
+    void flushPureClientDesktopOverlays()
     expect(Object.values(patches[0]?.draftsSet ?? {})).toMatchObject([
       { filePath, dirtyDraftContent: 'typed' }
     ])
@@ -522,68 +524,64 @@ describe('flushPureClientDesktopOverlays', () => {
     controller.close(false)
   })
 
-  it('keeps the workspace departure on a queued annotation removal when another edit follows', async () => {
-    let connect!: (online: boolean) => void
+  it('sends the latest text before a returning frame can take its tab, even with the server offline', async () => {
+    let state = makeBaseState()
+    const getState = () => state
     const patches: PureClientDesktopOverlayPatch[] = []
-    const save = queueOverlayChanges(
-      async (_, patch) => {
-        patches.push(patch)
-      },
-      (change) => {
-        connect = change
-      }
-    )
-    connect(false)
-    const gone = save(ENV_ID, {
-      browserAnnotationsRemove: [PAGE_ID],
-      workspacesGone: [WORKTREE_ID]
-    })
-    const edit = save(ENV_ID, { browserPagesRemove: ['other'] })
-    connect(true)
-    await Promise.all([gone, edit])
-    expect(patches[0]).toEqual({
-      browserAnnotationsRemove: [PAGE_ID],
-      workspacesGone: [WORKTREE_ID]
-    })
-  })
-
-  it('does not report an unchanged draft saved until the queue delivers its retry', async () => {
-    let connect!: (online: boolean) => void
-    const delivered: string[] = []
-    let refuse = true
-    const save = queueOverlayChanges(
-      async (_, patch) => {
-        if (refuse) {
-          throw new Error('disk full')
-        }
-        for (const draft of Object.values(patch.draftsSet ?? {})) {
-          delivered.push(draft.dirtyDraftContent ?? '')
-        }
-      },
-      (change) => {
-        connect = change
-      }
-    )
+    let fail = false
     vi.stubGlobal('window', {
       api: {
-        session: { savePureClientDesktopOverlay: save, flushPureClientDesktopOverlay: save.flush }
+        ssh: { onBackendConnectionChanged: () => {} },
+        session: {
+          savePureClientDesktopOverlay: async (_: string, patch: PureClientDesktopOverlayPatch) => {
+            patches.push(patch)
+            if (fail) {
+              throw new Error('write failed')
+            }
+          }
+        }
       }
     })
-    const state = withTypedDraft(makeBaseState())
-    const controller = createPureClientFreezeController(ENV_ID, () => state)
-    controller.settle(true, false)
-    expect(
-      await Promise.all([flushPureClientDesktopOverlays(), flushPureClientDesktopOverlays()])
-    ).toEqual([false, false])
-    controller.unfreeze(false)
+    const original = createPureClientFreezeController(ENV_ID, getState)
+    original.settle(true, false)
+    onOverlayBackendConnection(false, getState)
+    original.close(true)
+    patches.length = 0
+    state = withTypedDraft(state)
     expect(await flushPureClientDesktopOverlays()).toBe(false)
-    controller.close(false)
-    expect(await flushPureClientDesktopOverlays()).toBe(false)
-    connect(false)
-    expect(await flushPureClientDesktopOverlays()).toBe(false)
-    refuse = false
-    connect(true)
+    expect(patches).toEqual([])
+    fail = true
+    onOverlayBackendConnection(true, getState)
+    const saves = [flushPureClientDesktopOverlays(), flushPureClientDesktopOverlays()]
+    expect(patches).toEqual([
+      {
+        draftsSet: {
+          [pureClientDraftTabKey(WORKTREE_ID, filePath)]: expect.objectContaining({
+            dirtyDraftContent: 'typed',
+            startedHere: true
+          })
+        }
+      }
+    ])
+    expect(await Promise.all(saves)).toEqual([false, false])
+    fail = false
+    state = { ...state, editorDrafts: { [filePath]: 'typed more' } }
     expect(await flushPureClientDesktopOverlays()).toBe(true)
-    expect(delivered).toEqual(['typed'])
+    expect(Object.values(patches.at(-1)?.draftsSet ?? {})).toMatchObject([
+      { dirtyDraftContent: 'typed more' }
+    ])
+    const next = createPureClientFreezeController(ENV_ID, getState)
+    state = makeBaseState()
+    next.settle(true, false)
+    next.close(true)
+  })
+
+  it('reports a failed save to both callers waiting for the same text', async () => {
+    const sync = createPureClientDesktopOverlaySync(ENV_ID, {
+      sendPatch: () => Promise.reject(new Error('disk full'))
+    })
+    const state = withTypedDraft(makeBaseState())
+    expect(await Promise.all([sync.flush(state), sync.flush(state)])).toEqual([false, false])
+    sync.dispose()
   })
 })

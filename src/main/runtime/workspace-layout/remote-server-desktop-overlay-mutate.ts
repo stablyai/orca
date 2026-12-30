@@ -1,6 +1,5 @@
 // Migration, per-window patch application, and read merging for RemoteServerDesktopOverlayStore.
 
-import type { BackendDesktopOverlayPatch } from '#shared/backend/backend-desktop-state-ipc-channels'
 import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import {
@@ -135,7 +134,7 @@ export const isWindowBucketKey = (key: string): boolean =>
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
-  patch: BackendDesktopOverlayPatch,
+  patch: PureClientDesktopOverlayPatch,
   isWindowLive?: (key: string) => boolean,
   heldOutside?: OverlayHeldOutsideWindow,
   /** The window reloads after a move and has not read the moved edits yet. */
@@ -168,13 +167,7 @@ export function applyOverlayPatchToEntry(
       return
     }
     if (kind === 'drafts') {
-      markTypedApart(
-        entry.byWindow,
-        windowKey,
-        wsId,
-        isWindowBucketKey,
-        patch.draftsFolded?.includes(wsId)
-      )
+      markTypedApart(entry.byWindow, windowKey, wsId, isWindowBucketKey)
     }
     const ownedElsewhere = Object.entries(entry.byWindow).some(
       ([otherKey, otherBucket]) =>

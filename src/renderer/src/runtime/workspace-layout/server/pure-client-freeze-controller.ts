@@ -11,7 +11,11 @@ import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createTabsForHiddenUnsavedFiles } from './unsaved-files-without-tab'
-import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
+import { heldDraftEntries } from './held-draft-entries'
+import {
+  createPureClientDesktopOverlaySync,
+  type UnsentLeftTexts
+} from './pure-client-desktop-overlay-sync'
 import {
   registerPureClientOverlayFlush,
   sendsPureClientOverlaysAtOnce
@@ -33,6 +37,52 @@ function goneWithTexts({
   )
 }
 
+const active = new Map<string, UnsentLeftTexts>()
+const recovering = new Map<string, UnsentLeftTexts>()
+let flushRecovering = () => Promise.resolve(true)
+
+export function onOverlayBackendConnection(connected: boolean, getState: () => AppState): void {
+  if (!connected) {
+    active.forEach((left, id) => recovering.set(id, left))
+    flushRecovering = () => Promise.resolve(false)
+    return
+  }
+  // The local store is back. The server may never reconnect to send another frame.
+  let pending: Promise<boolean> | undefined
+  flushRecovering = () => {
+    if (pending) {
+      return pending
+    }
+    if (!recovering.size) {
+      return Promise.resolve(true)
+    }
+    const writes = [...recovering].map(async ([id, left]) => {
+      const texts = new Map([...left].map(([key, { file }]) => [key, file]))
+      heldDraftEntries(getState(), id).drafts.forEach((file, key) => texts.set(key, file))
+      if (!texts.size) {
+        return true
+      }
+      const draftsSet = Object.fromEntries(
+        [...texts].map(([key, file]) => [key, { ...file, startedHere: true as const }])
+      )
+      const save = window.api.session.savePureClientDesktopOverlay
+      if (!save) {
+        return false
+      }
+      await save(id, { draftsSet })
+      return true
+    })
+    pending = Promise.allSettled(writes).then((results) => {
+      pending = undefined
+      return results.every((result) => result.status === 'fulfilled' && result.value)
+    })
+    return pending
+  }
+  void flushRecovering()
+}
+
+registerPureClientOverlayFlush(() => flushRecovering())
+
 export function createPureClientFreezeController(
   environmentId: string,
   getState: () => AppState
@@ -51,22 +101,36 @@ export function createPureClientFreezeController(
   let filesAtLastFrame: readonly unknown[] = []
   const returnedTexts = createReturnedWorkspaceTexts(environmentId)
   const showHiddenUnsavedFiles = createTabsForHiddenUnsavedFiles(environmentId, getState)
+  const leftTexts =
+    typeof window !== 'undefined' && window.api?.ssh?.onBackendConnectionChanged
+      ? (recovering.get(environmentId) ?? new Map())
+      : undefined
+  if (recovering.has(environmentId)) {
+    // Include typing between the local restart and this server's first frame.
+    void flushRecovering()
+  }
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
+    leftTexts,
+    afterBackendLoss: recovering.has(environmentId),
     readStateForUnload: () => (frozen ? getState() : null),
     sendPatch: (envId, patch) => {
       returnedTexts.noteGone(goneWithTexts(patch))
       return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
     }
   })
-  const flushOverlay = (target?: 'queue' | 'store'): Promise<boolean> =>
-    frozen ? overlaySync.flush(getState(), target) : Promise.resolve(true)
-  const stopFlushing = registerPureClientOverlayFlush(() => flushOverlay('queue'))
+  const flushOverlay = (): Promise<boolean> =>
+    frozen ? overlaySync.flush(getState()) : Promise.resolve(true)
+  const stopFlushing = registerPureClientOverlayFlush(flushOverlay)
   const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
       return
     }
     frozen = true
+    if (leftTexts) {
+      active.set(environmentId, leftTexts)
+      recovering.delete(environmentId)
+    }
     setPureClientPartitionFrozen(environmentId, true)
     overlaySync.sync(getState(), true)
   }
@@ -138,6 +202,7 @@ export function createPureClientFreezeController(
     },
     close: (returnWorkspaces) => {
       closed = true
+      active.delete(environmentId)
       stopFlushing()
       clearFreezeWatch()
       overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)

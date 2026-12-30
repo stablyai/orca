@@ -11,7 +11,6 @@ import {
   type PureClientDesktopOverlayPatch
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
-import { queueOverlayChanges } from '../../../preload/api/workspaces/session-bridge'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -542,52 +541,4 @@ it('stops leaving a reopened text out once its window closed: one opened later t
   send(POP_OUT, { draftsSet: { [KEY]: waiting } })
   await restartOrca()
   expect(keptText()).toBe('abc')
-})
-
-function disconnectedWindow() {
-  let connect!: (online: boolean) => void
-  const save = queueOverlayChanges(
-    async (_, patch) => {
-      send(MAIN_WINDOW_KEY, patch)
-    },
-    (change) => {
-      connect = change
-    }
-  )
-  connect(false)
-  return { save, reconnect: () => connect(true) }
-}
-
-it('keeps a stored text when a queued edit starts here and the next one omits its origin', async () => {
-  showFileIn('g-2')
-  type(MAIN_WINDOW_KEY, 'stored')
-  leave(MAIN_WINDOW_KEY)
-  const { save, reconnect } = disconnectedWindow()
-  const edits = ['a', 'b', 'x'].map((dirtyDraftContent) =>
-    save(ENV, { draftsSet: { [KEY]: { ...file, dirtyDraftContent, startedHere: true } } })
-  )
-  const next = save(ENV, { draftsSet: { [KEY]: { ...file, dirtyDraftContent: 'xy' } } })
-  reconnect()
-  await Promise.all([...edits, next])
-  expect(keptFile()).toMatchObject({
-    dirtyDraftContent: 'xy',
-    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
-  })
-})
-
-it('keeps the newest edit on handoff when a sibling holds an intermediate version', async () => {
-  showFileIn('g-2')
-  type(POP_OUT, 'middle')
-  const { save, reconnect } = disconnectedWindow()
-  const edits = ['first', 'middle', 'latest'].map((dirtyDraftContent) =>
-    save(ENV, { draftsSet: { [KEY]: { ...file, dirtyDraftContent } } })
-  )
-  const moved = save(ENV, { draftsRemove: [KEY] })
-  reconnect()
-  await Promise.all([...edits, moved])
-  await restartOrca()
-  expect(keptFile()).toMatchObject({
-    dirtyDraftContent: 'middle',
-    strandedDrafts: [{ dirtyDraftContent: 'latest' }]
-  })
 })
