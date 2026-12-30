@@ -50,11 +50,11 @@ export function NativeChatNoticeCard({
   const toggle = details ? (
     <Button
       type="button"
-      variant="ghost"
+      variant="ghost-muted"
       size="toolbar"
       aria-expanded={open}
       aria-controls={open ? panelId : undefined}
-      className="-mr-1 ml-auto gap-1 px-2 font-normal text-chat-foreground-faint has-[>svg]:pr-1.5"
+      className="-mr-1 ml-auto"
       onClick={() => setOpen(!open)}
     >
       {t('components.native-chat.notices.details', 'Details')}
