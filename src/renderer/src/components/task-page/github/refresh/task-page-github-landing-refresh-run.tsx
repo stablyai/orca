@@ -8,7 +8,10 @@ import {
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
-import { sortWorkItemsByRecency } from '../../../../../../shared/work-items/work-item-order'
+import {
+  limitWorkItems,
+  sortWorkItemsByRecency
+} from '../../../../../../shared/work-items/work-item-order'
 import { taskPageToGitHubApiPage } from '../../../../../../shared/work-items/work-item-pagination'
 import {
   materializeTaskPageItemList,
@@ -117,7 +120,10 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   // Why: page-one metadata and the restored numbered page have independent lifecycles.
   const page0Raw =
     preMerged.length > 0
-      ? sortWorkItemsByRecency(preMerged, (item) => item).slice(0, githubPages.githubPageSize)
+      ? limitWorkItems(
+          sortWorkItemsByRecency(preMerged, (item) => item),
+          githubPages.githubPageSize
+        )
       : []
   // Why: pre-paint must still overlay in-flight mutations.
   const landingPages: (GitHubWorkItem[] | null)[] = Array.from(

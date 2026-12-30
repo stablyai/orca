@@ -44,6 +44,8 @@ export type PreservedBranchForceDeleteRefusalCode =
 
 export type PreservedBranchForceDeleteFailure = {
   ok: false
+  /** The host retired the cleanup target and the renderer already showed its recovery action. */
+  recoveryReported?: true
   /** Unchanged raw message (err.message or String(err)); existing readers keep working. */
   error: string
   /** Wrapper-free full text; untrusted host/Git text, display-only. */

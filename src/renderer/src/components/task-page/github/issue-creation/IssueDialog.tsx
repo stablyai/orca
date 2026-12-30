@@ -83,6 +83,7 @@ export function TaskPageGitHubIssueDialog({
       }}
     >
       <DialogContent
+        scrollable
         className="sm:max-w-2xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
@@ -205,6 +206,8 @@ export function TaskPageGitHubIssueDialog({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault()
+                  // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+                  e.stopPropagation()
                   submit()
                 }
               }}

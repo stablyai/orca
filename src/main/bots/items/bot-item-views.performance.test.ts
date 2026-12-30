@@ -244,12 +244,7 @@ it.each([10, 100])(
       await dbReaderGates.shift()
       return handleBotsDbRequest(req, FIXED_NOW, { readOnly: true })
     })
-    const dbClient = new BotsDbWorkerClient(
-      dbWriter.factory,
-      undefined,
-      undefined,
-      dbReader.factory
-    )
+    const dbClient = new BotsDbWorkerClient(dbWriter.factory, undefined, dbReader.factory)
     cleanups.push(() => dbClient.dispose())
 
     const items = dbClient.items(itemsPath)
@@ -313,8 +308,13 @@ it.each([10, 100])(
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: offline failed workers read only the DB and an empty status snapshot.
     const workRuntime = {
-      getOrchestrationDb: () => orchDb,
-      getOrchestrationFleetAgentStatusSnapshot: () => []
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => orchDb,
+          getOrchestrationFleetAgentStatusSnapshot: () => []
+        },
+        host: { getAgentStatusSnapshotFn: null }
+      }
     } as unknown as BotWorkRuntime
     const linkJoin = makeLinkJoin(workRuntime)
     const deps = {
@@ -491,12 +491,7 @@ it.each([10, 100])(
       await dbReaderGates.shift()
       return handleBotsDbRequest(req, FIXED_NOW, { readOnly: true })
     })
-    const dbClient = new BotsDbWorkerClient(
-      dbWriter.factory,
-      undefined,
-      undefined,
-      dbReader.factory
-    )
+    const dbClient = new BotsDbWorkerClient(dbWriter.factory, undefined, dbReader.factory)
     cleanups.push(() => dbClient.dispose())
 
     const items = dbClient.items(itemsPath)
@@ -530,8 +525,13 @@ it.each([10, 100])(
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: offline failed worker reads only the DB and an empty status snapshot.
     const workRuntime = {
-      getOrchestrationDb: () => orchDb,
-      getOrchestrationFleetAgentStatusSnapshot: () => []
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => orchDb,
+          getOrchestrationFleetAgentStatusSnapshot: () => []
+        },
+        host: { getAgentStatusSnapshotFn: null }
+      }
     } as unknown as BotWorkRuntime
     const linkJoin = makeLinkJoin(workRuntime)
     const deps = {

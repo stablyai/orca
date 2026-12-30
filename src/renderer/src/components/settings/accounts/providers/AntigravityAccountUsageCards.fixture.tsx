@@ -123,7 +123,7 @@ export const savedAccountsWithUsage = defineFixture({
             editingId: null,
             pendingIds: new Set(),
             start: () => {},
-            save: () => {},
+            save: async () => {},
             cancel: () => {}
           }}
         />

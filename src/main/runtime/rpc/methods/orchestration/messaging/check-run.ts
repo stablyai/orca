@@ -86,7 +86,7 @@ export async function checkRunMailbox(
   })
   const generation = run.consumer_generation
   const address = `run:${run.id}`
-  runtime.ensureOrchestrationFederationRelay(run.id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   await routeDirectSnapshot(run.id, handle, (throughSequence) =>
     db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
   )
@@ -240,7 +240,7 @@ export async function checkRunMailbox(
   const runCheck = Promise.withResolvers<void>()
   const rearmRelays = setInterval(() => {
     try {
-      runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
     } catch (error) {
       console.warn('[orchestration] federation relay re-arm failed during check --wait', error)
     }

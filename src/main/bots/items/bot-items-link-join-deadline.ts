@@ -105,7 +105,7 @@ export class OwnerDetailWork {
       return undefined
     }
     const key = JSON.stringify([reports, refs])
-    const source = deps.workRuntime.getOrchestrationDb()
+    const source = deps.workRuntime.parts.orchestration.getOrchestrationDb()
     let flight = this.pending.get(key)
     const fresh = !flight || flight.source !== source || flight.abort.signal.aborted
     if (fresh) {

@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -319,8 +318,8 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 501)
     const runtime = {
-      windowOwnership: ownership,
       parts: {
+        window: { windowOwnership: ownership },
         catalog: {
           resolveWorkspaceIdentity: (key: string) =>
             key === SHARED_BOT_FOLDER

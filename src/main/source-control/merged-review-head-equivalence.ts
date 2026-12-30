@@ -92,14 +92,14 @@ export async function mergedReviewHeadIsEquivalent(args: {
     ])
     const proof = await proofMemo.read(key, async () => {
       try {
-        return await proveEquivalence(
-          args.repoPath,
-          args.localGitOptions,
+        return await proveEquivalence({
+          repoPath: args.repoPath,
+          localGitOptions: args.localGitOptions,
           reviewHead,
           baseTips,
           head,
           headTree
-        )
+        })
       } catch {
         return 'unproven'
       }
@@ -110,14 +110,23 @@ export async function mergedReviewHeadIsEquivalent(args: {
   }
 }
 
-async function proveEquivalence(
-  repoPath: string,
-  localGitOptions: HostedReviewLocalGitOptions,
-  reviewHead: string,
-  baseTips: string[],
-  head: string,
+type EquivalenceProof = {
+  repoPath: string
+  localGitOptions: HostedReviewLocalGitOptions
+  reviewHead: string
+  baseTips: string[]
+  head: string
   headTree: string
-): Promise<Proof> {
+}
+
+async function proveEquivalence({
+  repoPath,
+  localGitOptions,
+  reviewHead,
+  baseTips,
+  head,
+  headTree
+}: EquivalenceProof): Promise<Proof> {
   const gitOptions = { ...gitOptionsForWorktree(repoPath, localGitOptions), timeout: 10_000 }
   const read = async (argv: string[]) => (await gitExecFileAsync(argv, gitOptions)).stdout.trim()
   for (const baseTip of baseTips) {

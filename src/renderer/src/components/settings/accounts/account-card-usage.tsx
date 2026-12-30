@@ -32,8 +32,8 @@ import {
 import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
 import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
 import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
-import { UsageBar } from '../../status-bar/usage/usage-meter'
-import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
+import { FullSpentBarContext, UsageBar } from '../../status-bar/usage/usage-meter'
+import { isUsageDimmed, usageFill } from '../../status-bar/usage/usage-health-tone'
 import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
@@ -133,13 +133,14 @@ export function AccountUsageDetails({
   limits: ProviderRateLimits | null
 }): React.JSX.Element {
   const display = useUsageDisplay()
-  return (
+  const usage = (
     <ProviderPanel
       p={limits}
       usagePercentageDisplay={display}
       headerAction={<UsageUnitLabel display={display} />}
     />
   )
+  return <FullSpentBarContext value>{usage}</FullSpentBarContext>
 }
 
 export function AccountUsageSummary({
@@ -179,7 +180,7 @@ export function AccountUsageSummary({
   }
   const windows = accountUsageWindows(limits, headline)
   const blocked = getBlockedUsageWindows(limits)
-  return (
+  const usage = (
     <span
       className={cn(
         'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full',
@@ -207,6 +208,7 @@ export function AccountUsageSummary({
       )}
     </span>
   )
+  return <FullSpentBarContext value>{usage}</FullSpentBarContext>
 }
 
 function accountUsageWindows(
@@ -255,7 +257,8 @@ function AccountLimit({
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
   const { usedPercent } = section.window
   const stale = limits.status === 'error' || !Number.isFinite(usedPercent)
-  const tone = getUsageHealthTone(usedPercent)
+  const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, true)
+  const tone = usageFill(usedPercent, display, dimmed ? 'plain' : 'health')?.tone
   const period =
     section.window === limits.weekly
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
@@ -264,7 +267,7 @@ function AccountLimit({
     <span
       className={cn(
         'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
-        blocker && 'opacity-50'
+        dimmed && 'opacity-50'
       )}
       title={blockedReason ?? undefined}
     >
@@ -278,16 +281,16 @@ function AccountLimit({
           <UsageBar
             usedPercent={usedPercent}
             display={display}
-            tone={blocker ? 'plain' : 'health'}
+            tone={dimmed ? 'plain' : 'health'}
             className="h-1 w-full motion-reduce:[&>span]:transition-none"
             trackClassName="bg-foreground/10"
           />
           <span
             className={cn(
               'text-right font-medium [overflow-wrap:anywhere]',
-              tone === 'healthy' && 'text-foreground',
+              (tone === 'healthy' || tone === 'plain') && 'text-foreground',
               tone === 'warning' && 'text-status-warning-foreground',
-              tone === 'urgent' && 'text-destructive'
+              tone === 'spent' && 'text-destructive'
             )}
           >
             {formatUsagePercentageLabel(usedPercent, display, t)}

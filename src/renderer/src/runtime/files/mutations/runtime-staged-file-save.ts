@@ -4,6 +4,7 @@
  * one-request save does. Pinned to one runtime connection, because the host ties a save to the
  * socket that began it.
  */
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   FILE_WRITE_OK,
@@ -52,7 +53,9 @@ export async function writeRemoteFileStaged(
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
   let connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+  const { saveId } = await callRuntimeFileMutationWithCapabilities<
+    RpcResultByMethod['files.saveBegin']
+  >(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
     async (capabilities) => {

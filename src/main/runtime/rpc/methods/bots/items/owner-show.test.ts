@@ -87,7 +87,9 @@ function makeHost(
         }
   return new BotItemsHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host exercises ownerShow and link join only.
-    workRuntime: { getOrchestrationDb: () => null } as never,
+    workRuntime: {
+      parts: { orchestration: { getOrchestrationDb: () => null } }
+    } as never,
     db,
     bots: () => [BOT],
     githubCache: () => ({ pr: {}, issue: {} }),
@@ -114,9 +116,13 @@ async function callOwnerShow(
   const context = {
     signal,
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [BOT] },
-      botItems: host,
-      parts: { orchestration: { openedDb, orchestrationDbPath } }
+      parts: {
+        bots: {
+          botItems: host,
+          records: { assertEnabled: () => {}, list: () => [BOT] }
+        },
+        orchestration: { openedDb, orchestrationDbPath }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
@@ -333,7 +339,14 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
+      runtime: {
+        parts: {
+          host: {
+            getRuntimeId: () => 'rt-1'
+          },
+          browser: noClientBrowserPages
+        }
+      } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []
@@ -367,7 +380,7 @@ describe('bots.items.owner.show', () => {
       await readerGates.shift()
       return handleBotsDbRequest(request, FIXED_NOW, { readOnly: true })
     })
-    const client = new BotsDbWorkerClient(writer.factory, undefined, undefined, reader.factory)
+    const client = new BotsDbWorkerClient(writer.factory, undefined, reader.factory)
     cleanups.push(() => client.dispose())
 
     const items = client.items(dbPath)

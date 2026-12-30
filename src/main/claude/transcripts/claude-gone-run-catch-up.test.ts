@@ -248,6 +248,22 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
 })
 
+it('keeps a finished reply on its running turn across Claude’s saved image paths', async () => {
+  const relaunched = await relaunchAfter(
+    [
+      ...before,
+      asked,
+      { ...prompt('image', 'u1', 4, '[Image: source: /chart.png]'), isMeta: true },
+      reply('a1', 'image', 5, 'Done', 'end_turn')
+    ],
+    { savePartialReply: false }
+  )
+  expect(relaunched.replies).toEqual(['Done'])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.turns).toHaveLength(1)
+  expect(relaunched.stopRows).toEqual([])
+})
+
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
   const relaunched = await relaunchAfter([...before, asked, firstPart])
   expect(relaunched.warnings).toEqual([])

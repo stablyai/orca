@@ -14,13 +14,13 @@ import {
 } from './remote-server-layout-types'
 import type { RemoteServerUpstreamSessionDeps } from './remote-server-overlay-drafts'
 import { RemoteServerWindowFanout } from './remote-server-window-fanout'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 
 export type { RemoteLayoutStructuralDelta }
 
 const REOPEN_DELAY_MS = 1_000
 const REOPEN_DELAY_CAP_MS = 30_000
 const RESYNC_BUDGET = 3
-const REFUSAL_CODES = ['method_not_found', 'forbidden'] as const
 
 type SeqWaiter = {
   readonly seq: number
@@ -165,7 +165,7 @@ export class RemoteServerUpstreamSession {
               this.handleLoss(gen, response.error)
               return
             }
-            this.handleFrame(gen, response.result)
+            this.handleFrame(gen, response.result, response._meta.runtimeId)
           },
           onError: (error) => this.handleLoss(gen, error),
           onClose: () => this.handleLoss(gen)
@@ -184,7 +184,7 @@ export class RemoteServerUpstreamSession {
       )
   }
 
-  private handleFrame(gen: number, value: unknown): void {
+  private handleFrame(gen: number, value: unknown, runtimeId: string): void {
     const frame = readWorkspaceLayoutStreamFrame(value)
     if (!frame) {
       if (isKnownWorkspaceLayoutFrameType(value)) {
@@ -200,7 +200,9 @@ export class RemoteServerUpstreamSession {
       frame.type === 'records' ? capturePrevPaneRoots(this.cache, frame.workspaces) : undefined
     const prevPaneHandles =
       frame.type === 'records' ? capturePrevPaneHandles(this.cache, frame.workspaces) : undefined
-    const applied = this.cache.applyFrame(frame)
+    const applied = this.cache.applyFrame(
+      frame.type === 'snapshot' ? { ...frame, sourceRuntimeId: runtimeId } : frame
+    )
     if (applied.kind === 'resync') {
       this.resync(gen, applied.reason)
       return
@@ -243,7 +245,11 @@ export class RemoteServerUpstreamSession {
       return
     }
     this.releaseUpstream()
-    const refusedCode = REFUSAL_CODES.find((code) => hasRuntimeRpcErrorCode(error, code))
+    const refusedCode = isRefusedByHost(error)
+      ? 'method_not_found'
+      : hasRuntimeRpcErrorCode(error, 'forbidden')
+        ? 'forbidden'
+        : undefined
     if (refusedCode !== undefined) {
       this.cache.markRefused()
       this.failSeqWaiters()

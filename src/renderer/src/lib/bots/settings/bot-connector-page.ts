@@ -104,3 +104,6 @@ export function useBotRowOpen(
   }, [])
   return [row.open, setOpen] as const
 }
+
+/** Why this person changes no connector in the list; null when they can. Rows then only show their state. */
+export const ConnectorMemberReason = createContext<string | null>(null)
