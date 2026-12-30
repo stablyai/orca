@@ -1,1 +1,1 @@
-[{"name": "share50", "sha": "7e90e9369a8f154712015da2377f9b804b7786ab", "tree": "9c2df5e5eb5fac792e4f514eef863e54a9a10b76", "serverOnly": true, "rounds": ["share50-now"]}]
+[{"name": "oldtab-same", "sha": "7e90e9369a8f154712015da2377f9b804b7786ab", "plain": true}, {"name": "oldtab-stopped", "sha": "7e90e9369a8f154712015da2377f9b804b7786ab", "plain": true}]
