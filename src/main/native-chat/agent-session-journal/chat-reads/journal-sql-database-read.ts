@@ -17,6 +17,7 @@ import { readMeta } from '../database/journal-legacy-reconcile-marks'
 import { readAutomationQueueCards, readMessageChats } from './journal-message-chats'
 import { readDeletedChats } from '../maintenance/journal-deleted-chats'
 import {
+  hasJournalConnectorDelivery,
   hasUnsentJournalConnectorReply,
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
@@ -127,6 +128,11 @@ function read(
               }
             : undefined
         )
+      }
+    case 'connector-delivery-taken':
+      return {
+        kind: 'connector-delivery-taken',
+        taken: hasJournalConnectorDelivery(db, operation.delivery)
       }
     case 'connector-replies-owed':
       return {

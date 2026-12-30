@@ -13,15 +13,15 @@ import {
 import {
   assembleProfileStateDomainPayload,
   matchesProfileStateDomainPayload,
-  splitProfileStateDomainPathParts,
-  splitProfileStateDomainValue
+  splitProfileStateDomainPathParts
 } from './profile-state-document-parts'
 import {
   readProfileStateSplitDocument,
   readSplitDomainWriteState
 } from './profile-state-document-parts-storage'
 import { applyPatchToPartsTree } from './profile-state-parts-tree'
-import { hashPartsTree, readCommittedPartsTree } from './profile-state-parts-tree-storage'
+import { readCommittedPartsTree } from './profile-state-parts-tree-storage'
+import { hashPartsTreeUncached } from './profile-state-parts-tree-uncached.test-fixture'
 
 const tempDirs: string[] = []
 
@@ -82,7 +82,7 @@ describe('streaming round-trip check (matchesProfileStateDomainPayload)', () => 
     for (const testCase of cases) {
       const payload = testCase.payload ?? JSON.stringify(testCase.value)
       const splitParts = splitProfileStateDomainPathParts(testCase.value, testCase.depth)
-      const legacySplit = splitProfileStateDomainValue(testCase.value, testCase.depth)
+      const legacySplit = splitParts.map(({ key, payload }) => ({ key, payload }))
       expect(matchesProfileStateDomainPayload(splitParts, payload)).toBe(testCase.expected)
       expect(assembleProfileStateDomainPayload(legacySplit) === payload).toBe(testCase.expected)
     }
@@ -129,7 +129,7 @@ describe('incremental parts tree patching and hashing parity', () => {
           revision: rev,
           legacyRevision: 1
         })
-        expect(hashPartsTree(reread.root)).toBe(expectedHash)
+        expect(hashPartsTreeUncached(reread.root)).toBe(expectedHash)
       }
 
       const patch = (operations: Parameters<typeof writeProfileStateDomains>[1]['patches']) => {
@@ -359,7 +359,7 @@ describe('incremental parts tree patching and hashing parity', () => {
           revision: rev,
           legacyRevision: 1
         })
-        expect(hashPartsTree(reread.root)).toBe(expectedHash)
+        expect(hashPartsTreeUncached(reread.root)).toBe(expectedHash)
       }
 
       // Multiple nested appends across two sub-maps plus an update and a subsequent edit to a new key.
