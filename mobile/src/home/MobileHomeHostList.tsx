@@ -12,8 +12,9 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { phoneAccount } from '../account/phone-account'
-import { OrcaUnreachableLine, SignedOutLine } from '../account/screens/SignedOutLine'
-import { canRemove, type HomeComputer } from '../account/computers/account-computers'
+import { OrcaUnreachableLine, QuietLine, SignedOutLine } from '../account/screens/SignedOutLine'
+import { updateNeededText } from '../account/screens/account-text-styles'
+import { canRemove, needsUpdate, type HomeComputer } from '../account/computers/account-computers'
 import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import {
@@ -144,6 +145,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
       </Pressable>
       {waitsForOrca ? <OrcaUnreachableLine /> : null}
+      {needsUpdate(props.hosts, account) ? <QuietLine text={updateNeededText(t)} /> : null}
       <SignedOutLine />
     </>
   )

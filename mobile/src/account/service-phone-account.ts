@@ -300,6 +300,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     },
     freshToken,
     heldSession: () => store.current.session,
+    computerKeys: async () => {
+      const token = await freshToken()
+      return token.status === 'ok' ? await service.computerKeys(token.accessToken) : null
+    },
     signOut: async () => {
       if (await store.load()) {
         // Only the person's own sign-out also gives up a sign-in that is under way.

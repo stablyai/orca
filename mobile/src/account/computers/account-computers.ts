@@ -3,6 +3,7 @@ import type {
   ListedComputer
 } from '../../../../src/shared/connector-computer-contract'
 import { isLeftover } from '../../host-catalog/host-metadata-store'
+import { isConfirmed, type ComputerKeys } from './computer-keys'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 
 const UNUSED_AFTER_MS = 30 * 24 * 60 * 60_000
@@ -76,6 +77,8 @@ export type HomeComputer = HostCatalogEntry & { unopened?: ListedComputer }
 
 type Known = Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64' | 'keptByAccount'>
 type Read = { list: AccountList | null }
+/** `known`: what the sign-in service last said for this sign-in. */
+type Checked = Read & { known: ComputerKeys | null }
 
 /** Not one that is known to be on the account, however it was paired, as it would stay listed. */
 export function canRemove(
@@ -105,19 +108,35 @@ export function shownHosts<T extends Known>(
   )
 }
 
-/** The phone's hosts and the account's other computers. */
+/** The phone's hosts and the account's other computers, of which the sign-in service must know the key. */
 export function withAccountComputers(
   stored: HostCatalogEntry[],
-  { list }: Read,
+  { list, known }: Checked,
   signInKey: string | null | undefined
 ): HomeComputer[] {
   const hosts = shownHosts(stored, { list }, signInKey)
   if (!list?.computers.length) {
     return hosts
   }
-  const known = new Set(hosts.map((host) => host.publicKeyB64))
-  const others = list.computers.filter((one) => !known.has(one.publicKey))
+  const own = new Set(hosts.map((host) => host.publicKeyB64))
+  const others = list.computers.filter(
+    ({ publicKey }) => !own.has(publicKey) && isConfirmed(known, publicKey)
+  )
   return [...hosts, ...others.map(unopenedComputer)]
+}
+
+/** One that is not among `shown` runs an Orca too old to be listed. Both services have to say so. */
+export function needsUpdate(
+  shown: readonly Pick<HostCatalogEntry, 'publicKeyB64'>[],
+  { list, known }: Checked
+): boolean {
+  return (
+    known?.olderComputers === true &&
+    list?.computers.some(
+      ({ publicKey }) =>
+        !isConfirmed(known, publicKey) && !shown.some((host) => host.publicKeyB64 === publicKey)
+    ) === true
+  )
 }
 
 function unopenedComputer(computer: ListedComputer): HomeComputer {
