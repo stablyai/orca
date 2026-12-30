@@ -13,6 +13,7 @@ import {
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
+import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createSshCredentialDeclinedError } from '../authentication/ssh-credential-decline'
 import {
   isAgentFallbackError,
@@ -137,6 +138,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       if (
         signIn.isLastQuestionDeclined &&
         finalErr instanceof Error &&
+        !isHostKeyVerificationError(finalErr) &&
         (isAgentFallbackError(finalErr) || isPassphraseError(finalErr))
       ) {
         throw createSshCredentialDeclinedError(target.id, target.label)
