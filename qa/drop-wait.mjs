@@ -5,7 +5,7 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { answers, terminal } from './bridge-drop.mjs'
-import { verdict } from './mv.mjs'
+import { openDialog, verdict } from './mv.mjs'
 import { moveRecords, presence } from './released.mjs'
 import { paths } from './settle.mjs'
 import * as N from './no-node.mjs'
@@ -24,7 +24,7 @@ function patch() {
   const dir = join(q.root, 'out/main'), hits = {}, add = (n, c) => { hits[n] = (hits[n] ?? 0) + c }
   for (const x of readdirSync(dir, { recursive: true }).filter((n) => /\.(js|cjs|mjs)$/.test(n))) {
     const f = join(dir, x), s0 = readFileSync(f, 'utf8'); let s = s0
-    for (const [n, re, o, wrap, o2] of PATCHES) { add(n, (s.match(re) ?? []).length); s = s.replace(re, (m) => m + note(o) + (wrap ? wrap(note(o2)) : '')) }
+    for (const [n, re, o, wrap, o2] of PATCHES) { add(n, (s.match(re) ?? []).length); s = s.replace(re, (m) => m + note(o) + (wrap ? wrap(note(o2)) : '') + (n === 'call' ? `if(method==="repo.list"){const __a=[...arguments];globalThis.__again=()=>${m.match(/function ([\w$]+)/)[1]}(...__a)}` : n === 'bridge' ? '(globalThis.__ch??=new Set()).add(channel);channel.once("exit",()=>globalThis.__ch.delete(channel));' : '')) }
     s = s.replace(/async function waitOutWslStopWindow(\$\d+)?\(distro\) \{/g, (m) => { add('wait', 1); return `${m}${note('{k:"wait"}')}const __w=Date.now();try{return await __waitOut0(distro)}finally{${note('{k:"wait-end",ms:Date.now()-__w}')}}}\nasync function __waitOut0(distro) {` })
     if (s !== s0) writeFileSync(f, s)
   }
@@ -51,16 +51,25 @@ function report(name, all, from, to) {
   const notes = x.filter((o) => o.k === 'note'), codes = {}; for (const o of x.filter((o) => o.k === 'bridge-exit')) codes[o.code] = (codes[o.code] ?? 0) + 1
   const o = { notesBeforePause: notes.filter((n) => !pause || n.t < pause).length, notesAfterPause: notes.filter((n) => pause && n.t >= pause).length, calls: calls.length, slowConnects: calls.filter((c) => c.open && c.open - c.start > 3000).map((c) => [c.method, c.open - c.start]), failed: calls.filter((c) => c.error).map((c) => [c.method, c.error]), waits: x.filter((o) => o.k === 'wait-end').map((o) => o.ms), bridgeExitCodes: codes, movedInMs: null }; log(`SUMMARY ${name} ${J(o)}`); return o
 }
+/** single calls while no other bridge to the host is open: Orca's own connections are closed from Orca's side first */
+async function single(name, tag, w) {
+  const file = join(q.out, `notes-${tag}.jsonl`), env = { QA_NOTES: file }; await N.prepare(tag, w); patch(); await N.again('start with notes', tag, { ...N.OFF, ...env }); log('host ' + J(await q.addHost(D), 400)); await sleep(5000)
+  await openDialog(); const k = await q.win(); await k.press('Escape', 27); k.close(); await sleep(8000); const got = []
+  for (let i = 0; i < 20; i++) { const t = Date.now(), a = await q.mainJs(`const s=globalThis.__ch;if(!globalThis.__again)return {error:'no call was seen'};for(const c of [...s])c.close();const t=Date.now();while(s.size&&Date.now()-t<2000)await new Promise(r=>setTimeout(r,3));const open=s.size,c=Date.now();const r=await globalThis.__again().then(()=>'ok',e=>String(e.message));return {pid:process.pid,open,closedIn:c-t,ms:Date.now()-c,r}`).catch(String); await sleep(4000); const x = lines(file).filter((o) => o.t >= t && o.t < t + 3900), call = x.findIndex((o) => o.k === 'call'); let live = a.open ?? 0, last = false; for (const o of x.slice(Math.max(0, call))) { if (o.k === 'bridge-open') live++; if (o.k === 'bridge-exit') { live--; if (live === 0) last = true } }
+    const notes = x.filter((o) => o.k === 'note'); got.push({ ...a, last, notes: notes.length }); log(`single call ${i + 1}: ${J({ ...a, wasLastOpenBridge: last, exits: x.filter((o) => o.k === 'bridge-exit').map((o) => o.code), notes: notes.map((n) => n.s.slice(0, 160)) }, 900)}`) }
+  const good = got.filter((g) => g.r === 'ok' && g.open === 0 && g.last), noted = good.filter((g) => g.notes).length; log(`SUMMARY single ${J({ calls: got.length, withNoOtherBridge: good.length, raisedANote: noted })}`); verdict(`${name}: normal calls that end the last open bridge raise no note`, good.length >= 5 ? noted === 0 : null, { good: good.length, noted }); await step('quit', () => q.quitApp()); await q.killApp().catch(() => '')
+}
 async function one(name, tag, w) {
+  if (name === 'single') return single(name, tag, w)
   const auto = name.includes('auto'), stop = name.includes('stop'), file = join(q.out, `notes-${tag}.jsonl`), all = () => lines(file), [P, L] = paths(w), env = { QA_NOTES: file }
   await N.prepare(tag, w); patch(); await N.again('start with notes', tag, { ...N.OFF, ...env }); log('host ' + J(await q.addHost(D), 400)); await sleep(5000)
-  if (auto) { await N.again('start, Orca moves by itself', tag, { ...N.AUTO, ...env }); log('user there ' + J(await presence(true))) }
+  if (auto) { await N.again('start, Orca moves by itself', tag, { ...N.AUTO, ...env, QA_PRELOAD: join(q.here, 'present.cjs') }); log('user there ' + J(await presence(true))) }
   await openIt(P); await terminal(); while ((await tabs()).length < 3) { await js(`g().createTab(g().activeWorktreeId);await zz(6000);return 1`); await terminal() }
   let i = 0; for (const t of await tabs()) { await show(t.id); await terminal(); await line(`echo KEPT-${++i}-$((7*7))`) } log('tabs ' + J(await tabs()) + ', marks ' + J(await kept())); await sleep(25000)
   const t0 = Date.now(); let res = null, woke = null, stopped = null
   if (stop) {
     const go = q.moveAll(D).then((r) => { res = r }).catch((e) => { res = String(e) })
-    while (Date.now() - t0 < 240000 && !stopped && !res) { const x = all().filter((o) => o.t > t0), p = x.find((o) => o.k === 'pause'), wait = p && x.findLast((o) => o.k === 'wait' && o.t > p.t), n = p && x.some((o) => o.k === 'note' && o.t > p.t); if (n && wait && !x.some((o) => o.k === 'wait-end' && o.t >= wait.t) && Date.now() - wait.t > 200) { const c = Date.now(); log(`STOP ${iso(c)}, ${c - p.t} ms after the pause began, ${c - wait.t} ms into the wait: ${q.wsl('--terminate', D)}`); stopped = Date.now() } else await sleep(60) }
+    while (Date.now() - t0 < 240000 && !stopped && !res) { const x = all().filter((o) => o.t > t0), p = x.find((o) => o.k === 'pause'), n = p && x.find((o) => o.k === 'note' && o.t > p.t); if (n && !x.some((o) => o.k === 'call' && o.t > n.t) && Date.now() - n.t > 1500) { const c = Date.now(); log(`STOP ${iso(c)}, ${c - n.t} ms after the first paused terminal's note, no call to the host since: ${q.wsl('--terminate', D)}`); stopped = Date.now() } else await sleep(60) }
     if (!stopped) { report(name, all(), t0, Date.now()); verdict(`${name}: the distro was stopped during the wait`, null, J(res)) ; return }
     let gone = null, last = ''; while (Date.now() - stopped < 180000) { const r = up(); if (!r) gone ??= Date.now() - stopped; if (r && gone !== null && woke === null) { woke = Date.now() - stopped; log(`RUNNING AGAIN ${woke} ms after the stop`) } const s = `${r} ${J(res, 900)}`; if (s !== last) { last = s; log(`+${Date.now() - stopped} ms ${s}`) } await sleep(700) }
     report(name, all(), t0, Date.now()); await Promise.race([go, sleep(1000)]); log(`MOVE ${J(res, 2500)}\nmove records ${moveRecords(tag)}`); await q.shot(name + '-stopped')
