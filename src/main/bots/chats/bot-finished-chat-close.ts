@@ -10,7 +10,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { forgetEarlierChat } from '../../external-conversations/external-conversation-link-writes'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import {
