@@ -418,8 +418,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
-  // A host's trouble word stays readable while its name truncates.
-  health: { flexShrink: 0, color: colors.statusAmber },
+  // A host's trouble word stays readable while its name truncates, wrapping to leave the time room.
+  health: { flexShrink: 0, maxWidth: '65%', color: colors.statusAmber },
   when: {
     ...type.meta,
     marginLeft: 'auto',
