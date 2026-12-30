@@ -315,15 +315,23 @@ export function NativeChatTurnActivityLine({
     </span>
   )
   return (
-    <Collapsible data-native-chat-activity-line="" open={open} onOpenChange={disclosure.setOpen}>
+    <Collapsible
+      data-native-chat-activity-line=""
+      open={open}
+      onOpenChange={disclosure.setOpen}
+      className={cn(
+        // Text takes this line's place: taking up more than a line of it would drop the page then.
+        thinking && !open && 'h-lh text-sm leading-(--chat-prose-line-height)',
+        thinking && joinsAbove && '-mt-2'
+      )}
+    >
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
         // In a narrow named bot's bar (`/turn`), as small as the clock it stands for.
         className={cn(
           'group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs',
           // Stands where its finished "Thought for" row will.
-          thinking && 'py-0.5',
-          thinking && joinsAbove && '-mt-2'
+          thinking && 'py-0.5'
         )}
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}

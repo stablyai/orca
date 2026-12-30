@@ -1,4 +1,5 @@
 import { memo, useRef, type ComponentProps } from 'react'
+import { cn } from '@/lib/class-names'
 import { NativeChatMarkdown } from './NativeChatMarkdown'
 import { useNativeChatPacedText } from './use-native-chat-paced-text'
 import { useKeptMathSelection } from './use-kept-math-selection'
@@ -12,6 +13,7 @@ export function NativeChatPacedMarkdown({
   content,
   streaming,
   savedRevision,
+  className,
   ...props
 }: Omit<
   ComponentProps<typeof NativeChatMarkdown>,
@@ -24,14 +26,17 @@ export function NativeChatPacedMarkdown({
 }): React.JSX.Element {
   const root = useRef<HTMLDivElement | null>(null)
   const paced = useNativeChatPacedText(rowKey, content, streaming, root, savedRevision)
-  useKeptMathSelection(root, streaming || paced.revealing)
+  const writing = streaming || paced.revealing
+  useKeptMathSelection(root, writing)
   return (
     <PacedMarkdownBody
       {...props}
       ref={root}
+      // Its row takes over from the live line before any word is drawn: without a line of its own the page would drop.
+      className={cn(className, writing && 'min-h-lh')}
       rowKey={rowKey}
       content={paced.text}
-      streaming={streaming || paced.revealing}
+      streaming={writing}
       fadeFrom={paced.fadeFrom}
       fadeHold={paced.fadeHold}
       fadeAnimates={paced.fadeAnimates}
