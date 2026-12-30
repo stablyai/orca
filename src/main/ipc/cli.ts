@@ -22,8 +22,10 @@ import { hydrateShellPath, mergePathSegments } from '../shell-environment/hydrat
 import { getDefaultWslDistro } from '../wsl/discovery/distro-catalog'
 import {
   blockedWslDistroForExec,
+  mayStartWslExec,
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
+import { isWslDistroRefusal, type BlockedWslDistro } from '../wsl/filesystem/wsl-unc-access-gate'
 import { isWslDistroNotFoundFailure } from '../wsl/discovery/wsl-distro-unsupported'
 import { openAppImageRuntimeIdentity } from '../updater/linux-package/appimage-runtime-identity'
 
@@ -65,6 +67,11 @@ function runWslCliRegistrationOperation<T>(
   operation: () => Promise<T>
 ): Promise<T> {
   return distro ? runSerializedWslCliRegistrationOperation(distro, operation) : operation()
+}
+
+/** A distro-wide exec is never a bridge project's path; offline reads as stopped. */
+function blockedWslCliStatus({ distro, state }: BlockedWslDistro): CliInstallStatus {
+  return notRunningWslCliStatus(distro, state === 'offline' ? 'stopped' : state)
 }
 
 async function persistWslCliRegistration(
@@ -164,15 +171,22 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
         // Opening Settings must not start a stopped distro; its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
-          // A distro-wide exec is never a bridge project's path; offline reads as stopped.
-          return notRunningWslCliStatus(
-            blocked.distro,
-            blocked.state === 'offline' ? 'stopped' : blocked.state
-          )
+          return blockedWslCliStatus(blocked)
         }
         try {
-          return await new WslCliInstaller({ distro }).getStatus()
+          return await new WslCliInstaller({
+            distro,
+            canStart: () => mayStartWslExec(distro)
+          }).getStatus()
         } catch (error) {
+          const stopped = await blockedWslDistroForExec(distro, { fresh: true })
+          if (stopped) {
+            return blockedWslCliStatus(stopped)
+          }
+          if (isWslDistroRefusal(error)) {
+            // It runs again; the next poll reads it.
+            return notRunningWslCliStatus(error.distro, 'unverifiable')
+          }
           // Cold/busy distros are retryable Settings states, not raw IPC failures (#29497).
           if (distro && error instanceof WslCliUnreachableError) {
             return unreachableWslCliStatus(distro)

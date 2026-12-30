@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger, AutomationRunEvent } from '#shared/automation-event-triggers'
 import { BotSchema } from '#shared/bot-types'
+import { botResultPlaces } from '../bots/runs/bot-result-place'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { installLocalThreadMute } from '../local-connectors/admission'
@@ -190,6 +191,14 @@ describe('Telegram messages that start automations', () => {
     expect(host.stateStore.findThreadByReply('800101', GROUP, id)?.conversationId).toBe(externalId)
   })
 
+  it('goes on for a group that Telegram gave a new id', async () => {
+    const { host, say, settled } = await setUp({ in: ['telegram:800101:-77'] })
+    say('', { chat: { id: GROUP, type: 'supergroup' }, migrate_from_chat_id: -77 })
+    say('login is broken')
+    expect(await settled()).toMatchObject([{ text: 'login is broken' }])
+    expect(host.stateStore.chatIdNow('800101', -77)).toBe(GROUP)
+  })
+
   it('starts none on a mention, a reply, another topic, or anything a person did not write', async () => {
     const { bot, say, settled } = await setUp()
     bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
@@ -207,6 +216,11 @@ describe('Telegram messages that start automations', () => {
     say('in a topic', { chat, is_topic_message: true, message_thread_id: 40 })
     say('done', { from: scout })
     say('done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('@scout_bot done', { from: { id: 9, is_bot: true, first_name: 'Pip' } })
+    say('Scout done', {
+      from: { id: 9, is_bot: true, first_name: 'Pip' },
+      entities: [{ type: 'text_mention', offset: 0, length: 5, user: scout }]
+    })
     say('news', { sender_chat: { id: -9, type: 'channel', title: 'News' } })
     say('hello', { chat: { id: LIN.id, type: 'private' } })
     say('', { text: undefined })
@@ -231,6 +245,44 @@ describe('Telegram messages that start automations', () => {
     say('anyone there?')
     expect(await settled()).toEqual([])
   })
+
+  it.each([true, false])(
+    'lists a group for results only where its owner is (%s)',
+    async (ownerThere) => {
+      const { bot, fake, host, say, settled } = await setUp({}, { ownerThere })
+      const registered = registerLocalChatActions(telegramChatActions)
+      cleanups.push(async () => registered())
+      say('hi')
+      await settled()
+      fake.setGroup(TOKEN, GROUP, 'Help Desk', [800101, LIN.id, ...(ownerThere ? [ADA.id] : [])])
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
+      const runtime = { parts: { bots: { telegramHost: host } } } as unknown as Parameters<
+        typeof botResultPlaces
+      >[0]
+      const ref = `telegram:800101:${GROUP}`
+      const list = () => botResultPlaces(runtime, null, bot, { saved: ref })
+      const place = { ref, app: 'telegram', name: 'Help Desk', workspace: undefined }
+      expect(await list()).toEqual({
+        places: ownerThere ? [place] : [],
+        failed: [],
+        more: [],
+        // A post there would still go out, so it is not gone.
+        ...(ownerThere ? { saved: { name: 'Help Desk' } } : {})
+      })
+      // Another connection that isn't ready may have more, and may have the saved one.
+      bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
+      const part = await botResultPlaces(runtime, null, bot, { saved: 'telegram:800102:-5' })
+      expect(part).toMatchObject({ places: ownerThere ? [{ ref }] : [], failed: ['telegram'] })
+      expect(part).not.toHaveProperty('saved')
+      bot.telegramBots!.pop()
+      expect(
+        (await botResultPlaces(runtime, null, bot, { saved: 'telegram:800102:-5' })).saved
+      ).toEqual({ gone: true })
+      // No answer is no "no".
+      vi.spyOn(host.getClient('800101')!, 'getChat').mockRejectedValue(new Error('no answer'))
+      expect(await list()).toEqual({ places: [], failed: ['telegram'], more: [] })
+    }
+  )
 
   it.each([
     ['drops the message at a lasting refusal', 400, 'Bad Request: member list is inaccessible', 0],
@@ -346,7 +398,13 @@ it('saves names and links as refs, and no rule that could never start', async ()
   await settled()
   const save = async (rule: Partial<Rule>) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
-    const runtime = { telegramHost: host } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
+    const runtime = {
+      parts: {
+        bots: {
+          telegramHost: host
+        }
+      }
+    } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
     const on = { id: 'on-new', source: 'telegram', event: 'message', ...rule } as const
     return (await withLocalTriggerRefs(runtime, bot, [on]))[0]
   }
@@ -368,7 +426,7 @@ it('saves names and links as refs, and no rule that could never start', async ()
   const busy = { status: 503, errorCode: 503, description: 'Service Unavailable' }
   fake.injectNextError(TOKEN, 'getChat', busy)
   await expect(save({ in: ['help desk'] })).rejects.toThrow("didn't answer")
-  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('in= takes a group')
+  await expect(save({ in: ['telegram:999:-1'] })).rejects.toThrow('Name a group')
   expect(await save({ in: ['telegram:800101:workspace'], subject: `${place}:40:40` })).toBeTruthy()
   bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
   await expect(save({})).rejects.toThrow('several Telegram connections')

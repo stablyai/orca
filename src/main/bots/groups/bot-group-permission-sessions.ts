@@ -1,5 +1,5 @@
-import { botGroupRoomMembers } from '../../../shared/bots/groups/bot-group'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { botGroupRoomMembers } from '#shared/bots/groups/bot-group'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export type BotGroupPermissionLookup = {
   readonly readable: boolean
@@ -8,11 +8,11 @@ export type BotGroupPermissionLookup = {
 
 /** Active group member session IDs per bot, read only from an orchestration database that already
  *  exists, so it never creates the database or a group runtime. */
-export function readBotGroupPermissionSessions(
-  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDbForReceipts'>
-): BotGroupPermissionLookup {
+export function readBotGroupPermissionSessions(runtime: {
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'> }
+}): BotGroupPermissionLookup {
   try {
-    const db = runtime.getExistingOrchestrationDbForReceipts()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     if (!db) {
       return { readable: false, byBotId: new Map() }
     }

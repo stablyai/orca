@@ -1,3 +1,4 @@
+import { defaultAgyUnifiedLogin } from '../credentials/native-credential-slot'
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -99,6 +100,8 @@ export function runProfileLogin(
       env.GEMINI_HOME = dir
       if (!capability.supportsUnified || wasUnified === false) {
         env.AGY_UNIFIED_LOGIN = 'false'
+      } else {
+        defaultAgyUnifiedLogin(env)
       }
       await assertReserved()
       signal.throwIfAborted()

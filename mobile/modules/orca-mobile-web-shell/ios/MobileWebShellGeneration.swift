@@ -15,7 +15,7 @@ struct MobileWebShellGeneration {
   static let manifestContentType = "application/json"
   static let schemaVersion = 1
   static let entrypoint = "index.html"
-  static let maxAssets = 256
+  static let maxAssets = 1024
   static let maxAssetPathLength = 255
   static let maxContentTypeLength = 128
 
@@ -38,12 +38,16 @@ struct MobileWebShellGeneration {
       let declaredEntrypoint = root["entrypoint"] as? String,
       declaredEntrypoint == entrypoint,
       let assets = root["assets"] as? [[String: Any]],
-      !assets.isEmpty,
-      assets.count <= maxAssets
+      !assets.isEmpty
     else { throw MobileWebShellGenerationError.unreadable }
+    // The app's own screens list the files only they load apart from the rest.
+    let appAssets = (root["app"] as? [String: Any])?["assets"] as? [[String: Any]] ?? []
+    guard assets.count + appAssets.count <= maxAssets else {
+      throw MobileWebShellGenerationError.unreadable
+    }
 
     var entries: [String: MobileWebShellAsset] = [:]
-    for asset in assets {
+    for asset in assets + appAssets {
       guard
         let path = asset["path"] as? String,
         isServableAssetPath(path),

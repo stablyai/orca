@@ -67,18 +67,29 @@ export function openDispatchIds(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
 }
 
-/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
-async function reportCutChat(
-  deps: RestartWorkerStopReportDeps,
-  chats: NonNullable<RestartWorkerStopReportDeps['chats']>,
-  dispatchId: string,
-  sessionId: string,
-  root: string,
-  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>,
+type CutChatReport = {
+  deps: RestartWorkerStopReportDeps
+  chats: NonNullable<RestartWorkerStopReportDeps['chats']>
+  dispatchId: string
+  sessionId: string
+  root: string
+  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>
   /** The worker's generation before the offers were read. */
-  seen: number | undefined,
+  seen: number | undefined
   remote: boolean
-): Promise<void> {
+}
+
+/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
+async function reportCutChat({
+  deps,
+  chats,
+  dispatchId,
+  sessionId,
+  root,
+  offered,
+  seen,
+  remote
+}: CutChatReport): Promise<void> {
   if (await chats.startRetryResult?.(sessionId)) {
     return
   }
@@ -140,10 +151,24 @@ export async function reportKeptWorkerExit(
     settledSince: Math.trunc(performance.timeOrigin),
     cut
   })
+  if (!marker || marker.exitUnproven || marker.activity?.state === 'done') {
+    return
+  }
+  const restartCut = restartCutOfMarker(marker)
+  let offered = false
+  if (restartCut.waitingOnPerson) {
+    const { goneCut } = await launch
+    await goneCut
+    offered = await host.restartResume.offeredCuts().then(
+      (cuts) => cuts.has(sessionId),
+      () => false
+    )
+  }
+  // A coordinator that knows of the prompt hears nothing while an offer is open; dismissing it reports.
+  const cancelledPrompts = new Set(
+    offered ? [] : cut.recovered.map(({ itemId }) => `prompt:${itemId}`)
+  )
   if (
-    !marker ||
-    marker.exitUnproven ||
-    marker.activity?.state === 'done' ||
     journal.isClosed ||
     !sameJournalCursor(journal.cursor(), cut.cursor) ||
     getStructuredAgentSessionHost() !== host ||
@@ -163,17 +188,18 @@ export async function reportKeptWorkerExit(
       continue
     }
     reportWorkerCut(
-      { db, reportDeps, onlyIfWorking: true },
+      { db, reportDeps, onlyIfWorkingOr: cancelledPrompts },
       worker,
       sessionId,
-      restartCutOfMarker(marker),
+      // Without the agent or an offer, nothing is left to answer.
+      offered ? restartCut : { ...restartCut, waitingOnPerson: undefined },
       host.readStatusSummary(sessionId)?.lastAssistantMessage
     )
   }
 }
 
 type CutReportDeps = Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'> & {
-  onlyIfWorking?: true
+  onlyIfWorkingOr?: ReadonlySet<string>
 }
 
 function reportWorkerCut(
@@ -197,7 +223,7 @@ function reportWorkerCut(
         rest: { from: worker.from, reason: 'needs-input', lastOutput }
       },
       deps.reportDeps,
-      deps.onlyIfWorking
+      deps.onlyIfWorkingOr
     )
     return
   }
@@ -235,7 +261,7 @@ function observeCutWorkerGone(
             : { ...gone, reason: 'exited', restartsOnMail: true }
       },
       deps.reportDeps,
-      deps.onlyIfWorking
+      deps.onlyIfWorkingOr
     )
   } finally {
     if (!sent) {
@@ -352,7 +378,16 @@ export async function reportWorkerStopsAcrossRestart(
         try {
           const chat = cut ?? (await chats.releasedChat?.(rootId))
           if (chat) {
-            await reportCutChat(deps, chats, id, chat, rootId, offered, generation, remote)
+            await reportCutChat({
+              deps,
+              chats,
+              dispatchId: id,
+              sessionId: chat,
+              root: rootId,
+              offered,
+              seen: generation,
+              remote
+            })
           }
         } finally {
           release?.()

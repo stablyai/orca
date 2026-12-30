@@ -18,9 +18,35 @@ export type PromptCardOps<C> = {
   onShown?: (promptId: string) => void
 }
 
+/** A prompt in words. `masked`: raised in Orca, so that a group reads neither its text nor its
+ *  options. `how`: where a prompt without buttons is answered. */
+export function connectorPromptText(
+  prompt: ConnectorPrompt,
+  isDirect: boolean
+): { masked: boolean; text: string; how: string } {
+  const masked = prompt.raisedBy === 'orca' && !isDirect
+  const text = masked
+    ? 'Needs attention in Orca.'
+    : prompt.kind === 'approval'
+      ? prompt.summary
+        ? `${prompt.tool}\n\n${prompt.summary}`
+        : `Approve ${prompt.tool}?`
+      : prompt.kind === 'unsupported'
+        ? (prompt.text ?? 'Needs attention in Orca.')
+        : prompt.header
+          ? `${prompt.header}\n\n${prompt.question}`
+          : prompt.question
+  // In a group a message that is no reply may never reach the assistant.
+  const typed = isDirect ? 'Type your answer here.' : 'Reply to this message to answer.'
+  const how =
+    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
+  return { masked, text, how }
+}
+
 type Slot<C> = {
   externalId: string
   promptId: string
+  takesWords: boolean
   survivesTurnEnd: boolean
   /** Null while posting, or when the post left no card to close (a note, a text fallback). */
   card: C | null
@@ -90,6 +116,7 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = {
       externalId,
       promptId,
+      takesWords: event.prompt.kind === 'unsupported' && event.prompt.byReply === true,
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
@@ -122,6 +149,16 @@ export class ConnectorPromptCards<C> {
   find(key: string): C | undefined {
     for (const slot of this.slots.values()) {
       if (slot.card && this.cardKey(slot.card) === key) {
+        return slot.card
+      }
+    }
+    return undefined
+  }
+
+  /** The question a conversation shows that a typed message answers. */
+  awaitingWords(externalId: string): C | undefined {
+    for (const slot of this.slots.values()) {
+      if (slot.externalId === externalId && slot.takesWords && slot.card) {
         return slot.card
       }
     }

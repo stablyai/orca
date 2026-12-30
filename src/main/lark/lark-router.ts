@@ -4,6 +4,7 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
+import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
 import type { LarkAppCredential } from './lark-credential-store'
@@ -14,6 +15,7 @@ import {
   findLarkGroupThread,
   isLarkAddressedToOther,
   larkConversationExternalId,
+  larkReplyAccount,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
@@ -78,14 +80,11 @@ export class LarkRouter {
     if (!app || !bot) {
       return
     }
-    if (author.fromBot) {
-      // Another bot is only heard when it tags this one.
-      if (event.chatType !== 'group' || !mentionsApp(app, event)) {
-        return
-      }
-    } else if (this.admission.isIgnoredSender(author, app.botOpenId)) {
+    const namedInGroup = event.chatType === 'group' && mentionsApp(app, event)
+    if (this.admission.isIgnoredSender(author, { botSenderId: app.botOpenId, namedInGroup })) {
       return
-    } else {
+    }
+    if (!author.fromBot) {
       this.deps.stateStore.recordSeenPerson(
         app.appId,
         event.senderOpenId,
@@ -242,7 +241,6 @@ export class LarkRouter {
       return
     }
     if (await this.deps.isMessageGone?.(event)) {
-      decision.restoreTeammateContext()
       return
     }
     if (isGroup && mentionedBot && isGroupReplyModeCommand(event, text, author.fromBot)) {
@@ -251,7 +249,7 @@ export class LarkRouter {
       return
     }
     try {
-      await this.deps.onAuthorizedMessage({
+      const routed: LarkRoutedMessage = {
         app,
         bot,
         ...(event.writtenFor
@@ -273,9 +271,13 @@ export class LarkRouter {
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
-        teammateContext: decision.teammateContext,
+        teammateContext: [],
         ...(onQueued ? { onQueued } : {})
-      })
+      }
+      if (!(await this.deps.answeredByTyping?.(routed))) {
+        routed.teammateContext = decision.takeTeammateContext()
+        await this.deps.onAuthorizedMessage(routed)
+      }
     } catch (error) {
       decision.restoreTeammateContext()
       throw error
@@ -317,6 +319,27 @@ export class LarkRouter {
     }
     if (!role) {
       return toast('warning', refusedText('answer'))
+    }
+    const itemKey = asLarkString(event.actionValue.promptId)
+    if (itemKey && parseBotItemCardKey(itemKey)) {
+      const picked = asLarkString(event.actionValue.optionId) ?? ''
+      const answered = await localItemCards()?.answer({
+        key: itemKey,
+        index: /^\d+$/.test(picked) ? Number(picked) : -1,
+        ref: event.openMessageId,
+        account: larkReplyAccount(app.appId),
+        botId: bot.id,
+        userId: event.operatorOpenId,
+        name: findLarkPersonName(app.appId, event.operatorOpenId, {
+          app,
+          bots: [bot],
+          stateStore: this.deps.stateStore
+        }),
+        role
+      })
+      return answered
+        ? toast('success', 'Response sent.')
+        : toast('info', 'This prompt is no longer pending.')
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)

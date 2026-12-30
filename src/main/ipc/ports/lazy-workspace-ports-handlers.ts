@@ -1,8 +1,8 @@
 import {
   WORKSPACE_PORT_ADVERTISED_URL_CHANGED_CHANNEL,
   WORKSPACE_PORT_IPC_CHANNELS
-} from '../../../shared/backend/backend-terminal-ipc-channels'
-import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../../shared/workspace/ports/workspace-ports'
+} from '#shared/backend/backend-terminal-ipc-channels'
+import type { WorkspacePortAdvertisedUrlChangedEvent } from '#shared/workspace/ports/workspace-ports'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from '../../ports/advertised-url-watcher'
@@ -15,6 +15,7 @@ export type LazyWorkspacePortRegistrar = IpcHandleRegistrar & {
 type WorkspacePortHandlersOptions = {
   advertisedUrlEvents?: Pick<AdvertisedUrlWatcher, 'onDidChange'>
   broadcast?: (event: WorkspacePortAdvertisedUrlChangedEvent) => void
+  protectedPids?: readonly number[]
 }
 
 let unsubscribeAdvertisedUrlChanges: (() => void) | null = null
@@ -56,7 +57,7 @@ export function registerLazyWorkspacePortHandlers(
   }
   registerLazyIpcGroup(registrar, WORKSPACE_PORT_IPC_CHANNELS, async (ipc) => {
     const { registerWorkspacePortIpcHandlers } = await import('./workspace-ports')
-    registerWorkspacePortIpcHandlers(store, ipc)
+    registerWorkspacePortIpcHandlers(store, ipc, options.protectedPids)
   })
 
   return () => {

@@ -2,11 +2,13 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
+import { showSlackMentionTokens, slackPeopleOf } from './slack-mention-tokens'
 import {
   showSlackCodeEscapes,
   slackMarkupSegments,
   slackMarkupShownText
 } from './slack-message-markup'
+import { withTeamsNames } from './teams-tags'
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -82,6 +84,31 @@ describe('slackMarkupShownText', () => {
     expect(slackMarkupShownText('<@U1|Bob> see [@CEO](orca-mention:)')?.markdown).toBe(
       '[@Bob](<orca-mention:>) see [@CEO](orca-mention\u200d:)'
     )
+  })
+
+  it('draws only the real mention when typed text or labels spell the marker', () => {
+    for (const destination of [
+      'orca\\-mention:',
+      'orca&#45;mention:',
+      'orca&#x2D;mention:',
+      'orca&#45;mention&#58;',
+      '&#111;rca&#45;mention&colon;',
+      '<foo:x|orca-mention:>',
+      'orca<foo:x|-mention:>',
+      'orca\\<foo:x|-mention:>',
+      '<<foo:x|orca-mention:>>',
+      '<orca<foo:x|-mention:>>',
+      '<orca\\<foo:x|-mention:>>'
+    ]) {
+      const markdown = slackMarkupShownText(`<@U1|Bob> [@CEO](${destination})`)?.markdown
+      const urls: string[] = []
+      visit(unified().use(remarkParse).parse(markdown), (node) => {
+        if (node.type === 'link') {
+          urls.push(node.url.replace('\u200d', '|'))
+        }
+      })
+      expect(urls, destination).toEqual(['orca-mention:', 'orca-mention|:'])
+    }
   })
 
   it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
@@ -160,5 +187,39 @@ describe('slackMarkupShownText', () => {
     expect(slackMarkupShownText('```a\nb```\n[x](orca-mention:)')?.markdown).toBe(
       '```\na\nb\n```\n[x](orca-mention\u200d:)'
     )
+  })
+})
+
+describe('Teams tags', () => {
+  const ada = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const bo = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const asked = (source: 'teams' | 'slack', name?: string) => ({
+    asker: { source, userId: ada, ...(name ? { name } : {}) }
+  })
+  const drawn = (text: string, message: ReturnType<typeof asked>) => {
+    const people = slackPeopleOf([message])
+    const tree = unified().use(remarkParse).parse(text)
+    if (people) {
+      showSlackMentionTokens(tree, people, (value) => ({ type: 'text', value }))
+    }
+    let words = ''
+    visit(tree, 'text', (node) => void (words += node.value))
+    return words
+  }
+  const preview = (text: string, message: ReturnType<typeof asked>) =>
+    withTeamsNames(text, () => [message.asker])
+  const text = `<@${ada}>, <@${bo}>, <@USER>`
+
+  it('names who asked, in the chat and in a preview', () => {
+    const named = '@Ada, @user, <@USER>'
+    expect(drawn(text, asked('teams', 'Ada'))).toBe(named)
+    expect(preview(text, asked('teams', 'Ada'))).toBe(named)
+    expect(drawn(text, asked('teams'))).toBe('@user, @user, <@USER>')
+  })
+
+  it('leaves them as written in a chat from anywhere else', () => {
+    const slack = asked('slack', 'Ada')
+    expect(drawn(text, slack)).toBe(`<@${ada}>, <@${bo}>, @user`)
+    expect(preview(text, slack)).toBe(text)
   })
 })

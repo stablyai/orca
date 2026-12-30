@@ -29,6 +29,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository/repository-settings-targets'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
+import { getSourceControlActionLabel } from './source-control-action-recipe-options'
 import { getSourceControlAiActionRecipeSectionId } from './source-control-ai-settings-targets'
 import { SourceControlActionRepoOverrideNote } from './SourceControlActionRepoOverrideNote'
 import { retireActionLaunchPreferences } from './source-control-ai-action-recipe-draft'
@@ -47,6 +48,7 @@ type SourceControlAiActionRecipeDefaultsProps = {
   writeConfig: (patch: SourceControlAiSettingsPatch) => Promise<void>
   /** The host selected in Settings, whose models this device's action recipes choose from. */
   remoteEnvironmentId?: string
+  hostDisabledTuiAgents?: TuiAgent[]
 }
 
 const ACTION_RECIPES_SEARCH_ENTRY = {
@@ -92,7 +94,8 @@ const ACTION_RECIPES_SEARCH_ENTRY = {
       translate(
         'auto.components.settings.SourceControlAiActionRecipeDefaults.7ab1437a12',
         'pull request'
-      )
+      ),
+      ...SOURCE_CONTROL_ACTION_IDS.map((actionId) => getSourceControlActionLabel(actionId))
     ]
   }
 }
@@ -103,7 +106,8 @@ export function SourceControlAiActionRecipeDefaults({
   onCustomPromptDirtyChange,
   searchQuery,
   writeConfig,
-  remoteEnvironmentId
+  remoteEnvironmentId,
+  hostDisabledTuiAgents
 }: SourceControlAiActionRecipeDefaultsProps): React.JSX.Element | null {
   const t = useTranslate()
   useSourceControlActionAgentInventory(
@@ -241,6 +245,7 @@ export function SourceControlAiActionRecipeDefaults({
               actionId={actionId}
               sectionId={getSourceControlAiActionRecipeSectionId(actionId)}
               remoteEnvironmentId={remoteEnvironmentId}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               selectedAgent={selectedAgent as TuiAgent | CustomAgentId | null}
               draftValue={actionRecipeDraftState.values[actionId]}
               baseValue={actionRecipeDraftState.baseValues[actionId]}

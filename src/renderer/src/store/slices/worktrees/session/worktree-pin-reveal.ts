@@ -140,6 +140,7 @@ export function createSetWorktreesPinnedAndReveal(
       get().revealWorktreeInSidebar(revealWorktreeId, {
         behavior: 'smooth',
         highlight: true,
+        unfoldSection: true,
         ...(revealHostId ? { executionHostId: revealHostId } : {})
       })
     }

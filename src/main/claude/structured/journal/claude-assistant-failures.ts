@@ -13,6 +13,7 @@ import { claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
+  CLAUDE_NO_SUBSCRIPTION_ERROR,
   GENERIC_ASSISTANT_AUTH_TEXT,
   claudeAssistantText,
   claudeAuthFailureKind,
@@ -21,6 +22,11 @@ import {
   isClaudeApiErrorResult,
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
+import { track } from '../../../telemetry/client'
+import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
+import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -65,13 +71,15 @@ export class ClaudeAssistantFailures {
     identity: AgentJournalItemIdentity
     kind: 'notSignedIn' | 'providerResponseFailed'
     text: string
+    noSubscription: boolean
   } | null = null
   private readonly confirmedSignInRows = new WeakSet<object>()
   private initExternalAuth = false
   constructor(
     private readonly account?: () => AgentSessionAccountKind | undefined,
     private readonly model?: () => string | undefined,
-    private readonly externalAuth?: () => boolean
+    private readonly externalAuth?: () => boolean,
+    private readonly cliVersion?: () => string | null
   ) {}
 
   private isExternalAuth(): boolean {
@@ -124,7 +132,10 @@ export class ClaudeAssistantFailures {
   noteRootWritten(
     turnId: string | null,
     identity: AgentJournalItemIdentity,
-    row: { kind: string; failure?: { kind?: string; detail?: { text?: string } } }
+    row: {
+      kind: string
+      failure?: { kind?: string; detail?: { text?: string }; noSubscription?: boolean }
+    }
   ): void {
     const kind = row.kind === 'status' ? row.failure?.kind : undefined
     if (
@@ -132,7 +143,13 @@ export class ClaudeAssistantFailures {
       (kind === 'notSignedIn' || kind === 'providerResponseFailed') &&
       !this.confirmedSignInRows.has(row)
     ) {
-      this.rootAuthFailure = { turnId, identity, kind, text: row.failure?.detail?.text ?? '' }
+      this.rootAuthFailure = {
+        turnId,
+        identity,
+        kind,
+        text: row.failure?.detail?.text ?? '',
+        noSubscription: row.failure?.noSubscription === true
+      }
     } else if (this.rootAuthFailure?.turnId === turnId) {
       this.rootAuthFailure = null
     }
@@ -177,7 +194,11 @@ export class ClaudeAssistantFailures {
     ) {
       return {
         identity: written.identity,
-        row: this.failureRow(nextKind, providerDiagnostic(resultText, 'person'))
+        row: this.failureRow(
+          nextKind,
+          providerDiagnostic(resultText, 'person'),
+          written.noSubscription
+        )
       }
     }
     return null
@@ -205,21 +226,36 @@ export class ClaudeAssistantFailures {
 
   /** Classify without recording it as shown; a caller that keeps the row must write it. */
   notice(message: Record<string, unknown>) {
-    const unavailable =
-      message.error === 'model_not_found' && (message.parent_tool_use_id ?? null) === null
-    if (
-      message.type !== 'assistant' ||
-      (!unavailable && message.error !== 'authentication_failed')
-    ) {
+    if (message.type !== 'assistant') {
+      return null
+    }
+    if ((message.parent_tool_use_id ?? null) === null) {
+      const providerFrame = claudeGatewayModelUnavailableFrame(message)
+      if (message.error === 'model_not_found' || providerFrame) {
+        const model = this.model?.()
+        if (
+          model &&
+          !providerFrame &&
+          !this.isExternalAuth() &&
+          isAddedClaudeModel(model, this.cliVersion?.() ?? null)
+        ) {
+          track('claude_added_model_refused', { sample_rate: HEALTH_SAMPLE_RATE })
+        }
+        const row = this.failureRow(
+          'modelUnavailable',
+          providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')
+        )
+        return providerFrame ? { ...row, providerFrame } : row
+      }
+    }
+    if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
+      const detail = providerDiagnostic(claudeAssistantText(message), 'person')
+      return this.failureRow('providerResponseFailed', detail, true)
+    }
+    if (message.error !== 'authentication_failed') {
       return null
     }
     const text = claudeAssistantText(message)
-    if (unavailable) {
-      return this.failureRow(
-        'modelUnavailable',
-        providerDiagnostic(this.model?.() ?? 'this model', 'log')
-      )
-    }
     const kind = claudeAuthFailureKind(message, text, this.isExternalAuth())
     const row = this.failureRow(kind, providerDiagnostic(text, 'person'))
     if (kind === 'notSignedIn' && isFirstPartySignInApiError(message)) {
@@ -296,13 +332,15 @@ export class ClaudeAssistantFailures {
 
   private failureRow(
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
-    detail: ReturnType<typeof providerDiagnostic>
+    detail: ReturnType<typeof providerDiagnostic>,
+    noSubscription = false
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
       detail,
-      // Only Claude's own model_not_found gives this kind.
-      ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {})
+      // Claude's model_not_found, or the gateway's own refusal, gives this kind.
+      ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {}),
+      ...(noSubscription ? { noSubscription: true as const } : {})
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }

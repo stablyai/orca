@@ -3,22 +3,27 @@
  * waiting for its host, with the phase it reached, a reason code and duration and size buckets.
  * Every raw code is narrowed onto the schema's enums here; nothing a user or host named leaves.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   WSL_MOVE_LEFT_OUT_REASON_VALUES,
   WSL_MOVE_REFUSAL_VALUES
-} from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
+  WslMoveBlocker,
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
-} from '../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../shared/errors/error-message'
-import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
-import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import {
+  wslMovePathConflictsWith,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>
@@ -84,9 +89,46 @@ function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
 }
 
 /** Why a `pause_failed` move could not pause; nothing for any other refusal. */
-export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
+export function wslMovePauseReasonProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'pause_reason' | 'missing_workspace_reason'> {
   return refusal.code === 'wsl_move_pause_failed'
-    ? { pause_reason: refusal.pauseReason ?? 'other' }
+    ? {
+        pause_reason: refusal.pauseReason ?? 'other',
+        ...(refusal.missingWorkspaceReason
+          ? { missing_workspace_reason: refusal.missingWorkspaceReason }
+          : {})
+      }
+    : {}
+}
+
+/** Why a `host_unavailable` host could not be set up or reached; nothing for any other refusal. */
+export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
+  return refusal.code === 'wsl_move_host_unavailable'
+    ? { host_failure: refusal.hostFailure ?? 'other' }
+    : {}
+}
+
+/** What fills a `manifest_too_large` move; nothing for any other refusal. */
+export function wslMoveLargestPartProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'manifest_largest_part'> {
+  return refusal.code === 'wsl_move_manifest_too_large' && refusal.largestPart
+    ? { manifest_largest_part: refusal.largestPart }
+    : {}
+}
+
+/** What stopped a `scope_changed` move after its pause; nothing for any other refusal. */
+export function wslMoveChangedPartProps(refusal: WslMoveRefusal): Pick<Props, 'changed_part'> {
+  return refusal.code === 'wsl_move_scope_changed' && refusal.changedPart
+    ? { changed_part: refusal.changedPart }
+    : {}
+}
+
+/** Which saved state an `export_incomplete` move could not take; nothing for any other refusal. */
+export function wslMoveExportReasonProps(refusal: WslMoveRefusal): Pick<Props, 'export_reason'> {
+  return refusal.code === 'wsl_move_export_incomplete'
+    ? { export_reason: refusal.exportReason ?? 'other' }
     : {}
 }
 
@@ -104,6 +146,20 @@ export function wslMoveLeftOutReasonProps(
   return reasons.length > 0 ? { left_out_reasons: reasons } : {}
 }
 
+export function wslMoveUnverifiableReasonProps(
+  blockers: readonly WslMoveBlocker[] | undefined
+): Pick<Props, 'unverifiable_reasons'> {
+  const reasons = wslMoveUnverifiableReasons(blockers)
+  return reasons.length > 0 ? { unverifiable_reasons: reasons } : {}
+}
+
+export function wslMovePathConflictProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'path_conflict_with'> {
+  const owners = wslMovePathConflictsWith(refused)
+  return owners.length > 0 ? { path_conflict_with: owners } : {}
+}
+
 export function wslMoveOutcomeProps(
   result: WslMoveResult,
   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
@@ -119,6 +175,7 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(result.phase),
         reset_reason: 'none',
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -132,6 +189,12 @@ export function wslMoveOutcomeProps(
           ? wslMoveResetReason(result.detail)
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveHostFailureProps(result),
+        ...wslMoveLargestPartProps(result),
+        ...wslMoveChangedPartProps(result),
+        ...wslMoveExportReasonProps(result),
+        ...wslMoveUnverifiableReasonProps(result.blockers),
+        ...wslMovePathConflictProps(result.refused),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
@@ -142,7 +205,12 @@ export function wslMoveOutcomeProps(
         refusal: 'none',
         phase: phaseValue(observed.phase),
         reset_reason: wslMoveResetReason(result.detail, result.errorCode),
-        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
+        ...(result.outcome === 'waiting-for-host'
+          ? {
+              ...wslMovePathConflictProps(result.refused),
+              ...wslMoveLeftOutReasonProps(result.refused)
+            }
+          : {}),
         ...base
       }
   }

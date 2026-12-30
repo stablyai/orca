@@ -1,3 +1,4 @@
+import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
@@ -16,6 +17,8 @@ export type PendingDaemonSpawnOperation = {
 export type HistoryRecoveryContext = {
   freeze: HistoryRecoveryFreeze | null
   unreadableSessionId: string | null
+  /** The files were read and are bad, not merely locked or out of reach. */
+  damaged: boolean
   identityChanged: boolean
 }
 
@@ -39,6 +42,8 @@ export type DaemonPtyAdapterOptions = {
   socketPath: string
   tokenPath: string
   pidPath?: string
+  /** The record already read from `pidPath`; without it the constructor reads the file synchronously. */
+  pidRecord?: ParsedDaemonPid | null
   profileScope?: string
   protocolVersion?: number
   historyPath?: string

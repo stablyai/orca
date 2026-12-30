@@ -5,7 +5,7 @@ import {
   readOrcaRootTrace,
   savedOrcaProfileMarkers,
   type OrcaRootTrace
-} from '../../../shared/agent-hook-listener/configuration/orca-root-trace-read'
+} from '#shared/agent-hook-listener/configuration/orca-root-trace-read'
 
 let traceAtEntry: OrcaRootTrace = 'unknown'
 
@@ -34,6 +34,10 @@ export function desktopOrcaEntryTraceInput(
     ],
     savedOrcaProfileMarkers(userDataPath)
   ]
+}
+
+export function adoptOrcaRootTraceAtEntry(trace: OrcaRootTrace): void {
+  traceAtEntry = trace
 }
 
 export const orcaRootTraceAtEntry = (): OrcaRootTrace => traceAtEntry

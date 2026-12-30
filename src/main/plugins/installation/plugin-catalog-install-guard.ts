@@ -1,9 +1,9 @@
-import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginInstallSource } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
   installedCatalogSource,
   isSameCatalogSource,
   type CatalogSource
-} from '../../../shared/plugins/catalog/plugin-installed-catalog'
+} from '#shared/plugins/catalog/plugin-installed-catalog'
 
 export type RegisteredCatalogs = readonly { source: CatalogSource }[]
 

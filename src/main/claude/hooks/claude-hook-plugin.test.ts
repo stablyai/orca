@@ -1,6 +1,6 @@
 import type * as NodeOs from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import { CLAUDE_MANAGED_HOOK_COMMAND_PATTERN } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { CLAUDE_MANAGED_HOOK_COMMAND_PATTERN } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))

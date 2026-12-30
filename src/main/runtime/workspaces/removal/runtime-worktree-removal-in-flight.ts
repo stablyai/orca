@@ -1,4 +1,4 @@
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 type RemovalResult = RemoveWorktreeResult & { warning?: string }
 

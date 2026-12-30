@@ -2,7 +2,10 @@
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
 import process from 'node:process'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   assertExpectedRemoteUpdateVersion,
@@ -11,6 +14,7 @@ import {
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -70,6 +74,14 @@ export async function createOrcadRemoteUpdaterController(
     options.isSlotComplete ??
     ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
+  // A manual install that reached the requested version leaves no failure to report.
+  if (
+    status.state === 'error' &&
+    status.version &&
+    compareAppVersions(getAppVersion(), status.version) >= 0
+  ) {
+    status = { state: 'idle' }
+  }
   let checkedRelease: OrcadReleaseTarget | null = null
   /** With the release it was downloaded and verified from. */
   let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
@@ -134,10 +146,28 @@ export async function createOrcadRemoteUpdaterController(
       }
       const resolved = await resolveRelease({ arch, targetTag, signal })
       signal.throwIfAborted()
-      if (
-        !resolved.available ||
-        compareAppVersions(resolved.release.version, getAppVersion()) <= 0
-      ) {
+      const currentVersion = getAppVersion()
+      if (!resolved.available) {
+        checkedRelease = null
+        const requestedVersion = normalizeTagToVersion(targetTag)
+        if (
+          (resolved.reason === 'not-published' || resolved.reason === 'asset-missing') &&
+          isValidAppVersion(requestedVersion) &&
+          isValidAppVersion(currentVersion) &&
+          compareAppVersions(requestedVersion, currentVersion) > 0
+        ) {
+          status = {
+            state: 'error',
+            ...updaterCodedMessage('releaseNotReady'),
+            retryable: true,
+            userInitiated: true
+          }
+          return
+        }
+        status = { state: 'not-available', userInitiated: true }
+        return
+      }
+      if (compareAppVersions(resolved.release.version, currentVersion) <= 0) {
         checkedRelease = null
         status = { state: 'not-available', userInitiated: true }
         return

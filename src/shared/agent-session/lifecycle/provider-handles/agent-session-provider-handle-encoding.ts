@@ -35,6 +35,19 @@ export function isAgentSessionProviderHandleInNamespace(
   return handle.transport === namespace.transport && handle.agent === namespace.agent
 }
 
+/** COMPAT(muse-msp-migration): legacy `acp/muse` chats share Muse's UUID with `muse-msp`; revisit 2027-06-30. */
+export function isCompatibleProviderHandleTransportMigration(
+  previous: AgentSessionProviderHandleNamespace,
+  next: AgentSessionProviderHandleNamespace
+): boolean {
+  return (
+    previous.agent === 'muse' &&
+    next.agent === 'muse' &&
+    previous.transport === 'acp' &&
+    next.transport === 'muse-msp'
+  )
+}
+
 /** Compare namespace only. Claude/Codex are pinned to typed transports; other agents may use any single namespace owned by that agent. Check transport drivability at start via agentDrivesSession, never while loading records. */
 export function agentSessionProviderHandleBelongsTo(
   handle: AgentSessionProviderHandle,
@@ -77,6 +90,10 @@ export function isAgentSessionProviderHandleField(value: unknown): value is stri
     value.length <= MAX_HANDLE_FIELD_LENGTH &&
     value === value.trim()
   )
+}
+
+export function isAgentSessionProviderResumeCursor(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_RESUME_CURSOR_LENGTH
 }
 
 function isNamespacePart(value: unknown): value is string {
@@ -125,12 +142,7 @@ export function isAgentSessionProviderHandle(value: unknown): value is AgentSess
   if (isAgentSessionProviderHandleInNamespace(namespace, CLAUDE_STRUCTURED_HANDLE_NAMESPACE)) {
     return resumeCursor === undefined || isAgentSessionProviderHandleField(resumeCursor)
   }
-  return (
-    resumeCursor === undefined ||
-    (typeof resumeCursor === 'string' &&
-      resumeCursor.length > 0 &&
-      resumeCursor.length <= MAX_RESUME_CURSOR_LENGTH)
-  )
+  return resumeCursor === undefined || isAgentSessionProviderResumeCursor(resumeCursor)
 }
 
 /** Bound for a persisted key that names a handle in this namespace (`forkedFromKey`, `supersedesKey`). */

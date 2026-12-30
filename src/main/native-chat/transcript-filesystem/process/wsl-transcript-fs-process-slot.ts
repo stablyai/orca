@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { decodeStructuredValue } from '../../../../shared/runtime/structured-json-codec'
+import { decodeStructuredValue } from '#shared/runtime/structured-json-codec'
 import type {
   WslTranscriptFsProcessRequest,
   WslTranscriptFsProcessResponse

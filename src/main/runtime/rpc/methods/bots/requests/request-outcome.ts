@@ -1,7 +1,7 @@
 // How a bot request named by a card in the chat that sent it has ended, and its answer, from Orca's record.
-import { BotRequestOutcomeParams } from '../../../../../../shared/rpc-contract/bots-look-around-params'
-import type { BotRequestCardReading } from '../../../../../../shared/bots/requests/bot-request-card'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { BotRequestOutcomeParams } from '#shared/rpc-contract/bots-look-around-params'
+import type { BotRequestCardReading } from '#shared/bots/requests/bot-request-card'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { isBotAnswerTo } from '../../orchestration/messaging/bot-request-outcome'
 import { readClientAskOutcome } from '../../orchestration/messaging/client-ask-card'
@@ -17,7 +17,7 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     if (context.caller?.kind === 'paired-device' && context.caller.agent) {
       throw new InvalidArgumentError('Bot requests are read in Orca.')
     }
-    const db = context.runtime.getOrchestrationDb()
+    const db = context.runtime.parts.orchestration.getOrchestrationDb()
     // Any window showing the asking chat reads it: what it says is that chat's own mail.
     if (onClient) {
       return readClientAskOutcome(db, messageId)

@@ -10,7 +10,7 @@ let parsedChars = 0
 let windowStartChars = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 
-type BunMemory = { shrink?: () => void }
+declare const Bun: { shrink?: () => void } | undefined
 
 /** For the terminal daemon: once heavy output goes quiet, drops the freed heap and JIT code that Bun keeps. */
 export function releaseMemoryAfterHeavyOutput(): void {
@@ -40,6 +40,8 @@ function endWindow(): void {
   }
   timer = null
   parsedChars = 0
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only read behind optional calls.
-  ;(globalThis as { Bun?: BunMemory }).Bun?.shrink?.()
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct access avoids tainting globalThis for Bun AOT --trim.
+  if (typeof Bun !== 'undefined' && typeof Bun.shrink === 'function') {
+    Bun.shrink()
+  }
 }
