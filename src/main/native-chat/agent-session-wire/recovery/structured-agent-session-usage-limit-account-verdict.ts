@@ -64,40 +64,22 @@ export const stoppingWindowRecovered = (
   )
 }
 
-/** Same-account early recovery: returns `'named'` or `'unnamed'` when room returns early. */
-const sameAccountEarlyKind = (
-  cut: UsageLimitHoldCut,
-  window: UsageLimitHoldCut['window'],
+/** One chain-0 fallback when a stop names no window or the account reports no 5-hour meter. */
+const likelyWindowRecovered = (
+  { window, blockers, codexModelLimit, resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
   reading: ProviderRateLimits | null | undefined,
-  current: ProviderRateLimits | null | undefined,
-  unnamedAfter: number,
-  spentSeenAt: number | undefined,
-  redeemedAt: number | undefined
-): 'named' | 'unnamed' | undefined => {
-  if (
-    cut.turnEndedAt === undefined ||
-    !reading ||
-    !current ||
-    current.updatedAt <= Math.max(cut.turnEndedAt, spentSeenAt ?? Number.NEGATIVE_INFINITY) ||
-    (current.provider === 'codex' && cut.codexModelLimit)
-  ) {
-    return undefined
-  }
-  const allowUnnamed = cut.chain === 0 && cut.turnEndedAt > unnamedAfter
-  if (stoppingWindowRecovered({ ...cut, window }, current, allowUnnamed)) {
-    return window ? 'named' : 'unnamed'
-  }
-  const fallback =
+  current: ProviderRateLimits,
+  allowUnnamed: boolean
+) => {
+  const meter =
+    !reading?.session || resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session'
+  return (
     allowUnnamed &&
-    (current.provider === 'claude' || current.provider === 'codex') &&
-    ((!window && !cut.blockers?.length) ||
-      (window === 'session' && (cut.blockers?.length ?? 0) <= 1)) &&
-    (current[
-      !reading.session || cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session'
-    ]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
-  return fallback || deadlineOnlyStopRecovered(cut, cut.turnEndedAt, current, redeemedAt)
-    ? 'unnamed'
-    : undefined
+    (current.provider === 'claude' || (current.provider === 'codex' && !codexModelLimit)) &&
+    (!window || window === 'session') &&
+    (blockers?.length ?? 0) <= (window ? 1 : 0) &&
+    (current[meter]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  )
 }
 
 /** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
@@ -232,19 +214,22 @@ export function accountHoldVerdict({
     }
   }
   const window = reading?.provider === 'codex' ? chainStoppingWindow(cut) : cut.window
+  const unnamedTry =
+    cut.turnEndedAt !== undefined && cut.chain === 0 && cut.turnEndedAt > unnamedAfter
+  const recovered = Boolean(
+    currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
+  )
+  const namedRoom = Boolean(window && recovered)
   // A plan upgrade frees the same account's window while its reset stays the same.
-  const sameAccountEarly = movedCut
-    ? undefined
-    : sameAccountEarlyKind(
-        cut,
-        window,
-        reading,
-        currentReading,
-        unnamedAfter,
-        hold.spentSeenAt,
-        account?.redeemedAt
-      )
-  const sameAccountRoom = sameAccountEarly !== undefined
+  const sameAccountRoom =
+    !movedCut &&
+    cut.turnEndedAt !== undefined &&
+    currentReading &&
+    currentReading.updatedAt >
+      Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
+    (recovered ||
+      likelyWindowRecovered(cut, reading, currentReading, unnamedTry) ||
+      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
@@ -283,12 +268,8 @@ export function accountHoldVerdict({
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
-    ...(roomReleases &&
-    sameAccountEarly &&
-    !relaunched &&
-    !cut.resetFromSwitch &&
-    now < cut.resetsAt
-      ? { early: sameAccountEarly }
+    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
+      ? { early: namedRoom ? 'named' : 'unnamed' }
       : {})
   }
 }

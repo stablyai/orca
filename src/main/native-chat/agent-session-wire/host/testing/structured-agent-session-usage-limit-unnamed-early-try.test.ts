@@ -44,6 +44,8 @@ import {
 } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 
 const HOUR_MS = 60 * 60_000
+const CODEX_MODEL_LIMIT =
+  "You've hit your usage limit for GPT-5.3-Codex-Spark. Switch to another model now, or try again at 3:05 PM."
 let rig: QueuedMessageTestRig | undefined
 
 afterEach(async () => {
@@ -147,6 +149,7 @@ async function sameAccountLimitedChat(opts: {
   provider?: 'claude' | 'codex'
   usageLimit: AgentSessionUsageLimit
   detail?: string
+  redeemedAt?: number
   settings?: AutomaticAccountSwitchSettings
   enabled?: () => boolean
   accountId?: string
@@ -154,7 +157,7 @@ async function sameAccountLimitedChat(opts: {
   const provider = opts.provider ?? 'codex'
   let clock = NOW
   const homePath = join(tmpdir(), 'orca-usage-fixture', `same-${provider}`)
-  const readingSource = { home: homePath, provenance: 'fixture' }
+  const readingSource = { home: homePath, provenance: 'fixture', redeemedAt: opts.redeemedAt }
   const settings: AutomaticAccountSwitchSettings = { ...opts.settings }
   const accountSettings = {}
   let limits: ProviderRateLimits | null = null
@@ -516,15 +519,13 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
       label: 'codex model-limit',
       provider: 'codex',
       usageLimit: { resetsAt },
-      detail:
-        "You've hit your usage limit for GPT-5.3-Codex-Spark. Switch to another model now, or try again at 3:05 PM."
+      detail: CODEX_MODEL_LIMIT
     },
     {
       label: 'codex model-limit weekly-only',
       provider: 'codex',
       usageLimit: { resetsAt: NOW + 72 * HOUR_MS },
-      detail:
-        "You've hit your usage limit for GPT-5.3-Codex-Spark. Switch to another model now, or try again at 3:05 PM.",
+      detail: CODEX_MODEL_LIMIT,
       sample: sameAccountReading(
         NOW + 10_000,
         { weekly: rateWindow(1, NOW + 7 * 24 * HOUR_MS, 10_080) },
@@ -534,12 +535,7 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
   ]
   const unexpected: string[] = []
   for (const c of cases) {
-    const chat = await sameAccountLimitedChat({
-      provider: c.provider,
-      usageLimit: c.usageLimit,
-      detail: c.detail,
-      settings: c.settings
-    })
+    const chat = await sameAccountLimitedChat(c)
     if ((await chat.pass(NOW + 30_000, c.sample ?? freshRoom(c.provider))).length > 0) {
       unexpected.push(c.label)
     }
@@ -554,6 +550,31 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
   })
   expect(await postPick.pass(NOW + 30_000, freshRoom('claude'))).toHaveLength(1)
 })
+
+it.each([
+  [
+    'weekly',
+    usageLimitFromBlockers([
+      { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: NOW + 24 * HOUR_MS }
+    ])!,
+    undefined
+  ],
+  ['date-only after an Orca reset', { resetsAt: NOW + 24 * HOUR_MS }, NOW + 5_000]
+] as const)(
+  'keeps existing early recovery for a Codex %s stop with model-limit text',
+  async (_label, usageLimit, redeemedAt) => {
+    const { pass } = await sameAccountLimitedChat({
+      usageLimit,
+      redeemedAt,
+      detail: CODEX_MODEL_LIMIT
+    })
+    const freshRoom = sameAccountReading(NOW + 10_000, {
+      session: rateWindow(1, NOW + 2 * HOUR_MS, 300),
+      weekly: rateWindow(1, NOW + 24 * HOUR_MS, 10_080)
+    })
+    expect(await pass(NOW + 30_000, freshRoom)).toHaveLength(1)
+  }
+)
 
 it('retries a Codex refusal that lost its window once, and keeps the other tries for later resets', async () => {
   const firstReset = NOW + 2 * HOUR_MS
