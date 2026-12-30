@@ -7,6 +7,7 @@
  * `ask`. No shape here carries a password, note or username.
  */
 import type { BrowserPasswordAgentLoginStatus } from './browser-password-agent-login'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /** A caller a login may be used by without asking. A bot id is a random UUID that survives renames. */
 export type BrowserPasswordAgentAllowedCaller = { kind: 'bot'; botId: string }
@@ -24,13 +25,9 @@ export type BrowserPasswordAgentAccess =
 export const BROWSER_PASSWORD_AGENT_ACCESS_MAX_CALLERS = 32
 const ID_MAX = 128
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isAllowedCaller(value: unknown): value is BrowserPasswordAgentAllowedCaller {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     value.kind === 'bot' &&
     typeof value.botId === 'string' &&
     value.botId.length > 0 &&
@@ -40,7 +37,7 @@ function isAllowedCaller(value: unknown): value is BrowserPasswordAgentAllowedCa
 
 /** The access an untrusted value names, or null when it is not one (IPC input, a vault's index). */
 export function readBrowserPasswordAgentAccess(value: unknown): BrowserPasswordAgentAccess | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   if (value.mode === 'ask' || value.mode === 'never') {
