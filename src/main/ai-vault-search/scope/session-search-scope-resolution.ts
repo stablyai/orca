@@ -62,7 +62,7 @@ function resolveWorkspaceScope(worktreeId: string, catalog: SessionSearchScopeCa
 }
 
 // Resolve client-supplied IDs through registration to reject arbitrary search paths.
-function registeredWorktreeId(
+export function registeredWorktreeId(
   worktreeId: string,
   repo: ScopeRepo,
   catalog: SessionSearchScopeCatalog
@@ -189,19 +189,33 @@ function addWorkspacePaths(
   addPriorWorktreePaths(paths, worktreeId, catalog)
 }
 
+export function unclaimedPriorWorktreeIds(
+  worktreeId: string,
+  catalog: SessionSearchScopeCatalog
+): string[] {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const priors: string[] = []
+  for (const priorWorktreeId of catalog.worktreeMeta[worktreeId]?.priorWorktreeIds ?? []) {
+    if (worktreeIdsEqual(priorWorktreeId, worktreeId) || catalog.worktreeMeta[priorWorktreeId]) {
+      continue
+    }
+    const parsed = splitWorktreeIdForFilesystem(priorWorktreeId)
+    if (parsed?.repoId === repoId) {
+      priors.push(priorWorktreeId)
+    }
+  }
+  return priors
+}
+
 // A prior ID registered again belongs to its current workspace, not its former owner.
 function addPriorWorktreePaths(
   paths: ScopePathSet,
   worktreeId: string,
   catalog: SessionSearchScopeCatalog
 ): void {
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
-  for (const priorWorktreeId of catalog.worktreeMeta[worktreeId]?.priorWorktreeIds ?? []) {
-    if (priorWorktreeId === worktreeId || catalog.worktreeMeta[priorWorktreeId]) {
-      continue
-    }
+  for (const priorWorktreeId of unclaimedPriorWorktreeIds(worktreeId, catalog)) {
     const parsed = splitWorktreeIdForFilesystem(priorWorktreeId)
-    if (parsed?.repoId === repoId) {
+    if (parsed) {
       paths.add(parsed.worktreePath)
     }
   }

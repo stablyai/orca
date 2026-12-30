@@ -92,6 +92,15 @@ function runtimeScanArgs(
   }
   if (listArgs?.scopeOnly === true) {
     scanArgs.scopeOnly = true
+    if (listArgs.scopeWorkspaceId !== undefined) {
+      scanArgs.scopeWorkspaceId = listArgs.scopeWorkspaceId
+    }
+    if (listArgs.scopeWorkspacePriorIds !== undefined) {
+      scanArgs.scopeWorkspacePriorIds = listArgs.scopeWorkspacePriorIds
+    }
+    if (listArgs.scopeWorkspaceSharesPath === true) {
+      scanArgs.scopeWorkspaceSharesPath = true
+    }
   }
   if (listArgs?.includeAntigravityIdeSessions === true) {
     scanArgs.includeAntigravityIdeSessions = true

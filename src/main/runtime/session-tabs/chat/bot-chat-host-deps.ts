@@ -2,7 +2,10 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
-import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
+import {
+  botGroupRoomOwnerWorkspaceId,
+  botGroupSessionMembershipCurrent
+} from '../../../bots/groups/bot-group-session-access'
 import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
@@ -54,7 +57,11 @@ export function botChatHostDeps(
       chats().teammateListsChat(sessionId, workspaceId),
     // The read gate's group membership, so published command availability follows it.
     sessionMembershipCurrent: (sessionId: string) =>
-      botGroupSessionMembershipCurrent(host.service, sessionId)
+      botGroupSessionMembershipCurrent(host.service, sessionId),
+    groupRoomOwnerWorkspaceId: (sessionId: string) =>
+      botGroupRoomOwnerWorkspaceId(host.service, sessionId, (folderId) =>
+        Boolean(store().getFolderWorkspace?.(folderId)?.folderPath)
+      )
   }
 }
 

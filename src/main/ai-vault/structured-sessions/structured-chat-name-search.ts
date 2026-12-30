@@ -6,6 +6,10 @@ import {
   closerAiVaultTitleFit,
   type AiVaultSearchNamedSession
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import {
+  aiVaultWorkspaceOwnerMatchesId,
+  type AiVaultWorkspaceScopeOwner
+} from '../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   historyConversation,
@@ -13,9 +17,13 @@ import {
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { historyRowOwnershipLookup } from './history-row-ownership-lookup'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { resolvePlacedOwnerWorkspaceId } from './workspace-scope-ownership'
 
 /** History rows of the chats whose name matches the query; the index holds transcript titles only. */
-export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSession[] {
+export function historyRowsOfChatsNamed(
+  query: string,
+  workspaceOwner?: AiVaultWorkspaceScopeOwner | null
+): AiVaultSearchNamedSession[] {
   const store = getStructuredAgentSessionHost()?.deps.store
   const titleQuery = aiVaultTitleQuery(query)
   if (!store || titleQuery.terms.length === 0) {
@@ -23,7 +31,15 @@ export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSessio
   }
   const named = store
     .listConversations()
-    .filter((chat) => aiVaultTitleMatchesTerms(chat.conversationName ?? '', titleQuery.terms))
+    .filter(
+      (chat) =>
+        (!workspaceOwner ||
+          aiVaultWorkspaceOwnerMatchesId(
+            workspaceOwner,
+            resolvePlacedOwnerWorkspaceId(chat.sessionId) ?? chat.location.workspaceId
+          )) &&
+        aiVaultTitleMatchesTerms(chat.conversationName ?? '', titleQuery.terms)
+    )
   // A chat without a provider transcript is indexed from its journal, under its own id.
   const rows: {
     provider: string

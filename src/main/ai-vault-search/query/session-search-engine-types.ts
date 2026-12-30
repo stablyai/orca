@@ -18,6 +18,8 @@ export type SessionSearchFilters = {
   agents?: readonly AiVaultAgent[]
   /** Only sessions whose cwd is that path or inside it. */
   scopePaths?: readonly string[]
+  /** `"agent\0sessionId"` rows placed into `scopePaths` from another folder (e.g. group-room members). */
+  placedSessionKeys?: readonly string[]
   /** ISO timestamp; only sessions updated at or after it. */
   since?: string
   sort?: SessionSearchSort

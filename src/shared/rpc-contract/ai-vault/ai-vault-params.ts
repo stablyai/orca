@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
 import { AiVaultAgentSchema } from '../../ai-vault/contracts/ai-vault-agent-schema'
-import { boundedAiVaultScopeArgs } from '../../ai-vault/contracts/ai-vault-types'
+import {
+  boundedAiVaultScopeArgs,
+  type AiVaultListArgs
+} from '../../ai-vault/contracts/ai-vault-types'
 import { OptionalBoolean } from '../rpc-param-primitives'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {
@@ -50,6 +53,12 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
         .optional(),
       scopePaths: z.array(z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH)).optional(),
       scopeOnly: OptionalBoolean,
+      scopeWorkspaceId: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
+      scopeWorkspacePriorIds: z
+        .array(z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH))
+        .readonly()
+        .optional(),
+      scopeWorkspaceSharesPath: OptionalBoolean,
       // Host ID only restamps cached results; desktop/web send it, mobile omits it. Scanning stays host-local.
       executionHostId: executionHostIdSchema.optional()
     })
@@ -59,10 +68,34 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
       }
     })
     // Clamp to preserve older uncapped clients; scopes only widen discovery.
-    .transform(({ scopePaths, scopeOnly, ...params }) => ({
-      ...params,
-      ...boundedAiVaultScopeArgs(scopePaths, scopeOnly)
-    }))
+    .transform(
+      ({
+        scopePaths,
+        scopeOnly,
+        scopeWorkspaceId,
+        scopeWorkspacePriorIds,
+        scopeWorkspaceSharesPath,
+        ...params
+      }) => {
+        const bounded = boundedAiVaultScopeArgs(scopePaths, scopeOnly)
+        const owner: Pick<
+          AiVaultListArgs,
+          'scopeWorkspaceId' | 'scopeWorkspacePriorIds' | 'scopeWorkspaceSharesPath'
+        > =
+          bounded.scopeOnly === true && scopeWorkspaceId
+            ? {
+                scopeWorkspaceId,
+                ...(scopeWorkspacePriorIds?.length ? { scopeWorkspacePriorIds } : {}),
+                ...(scopeWorkspaceSharesPath === true ? { scopeWorkspaceSharesPath: true } : {})
+              }
+            : {}
+        return {
+          ...params,
+          ...bounded,
+          ...owner
+        }
+      }
+    )
 )
 
 const AiVaultRowResumeParams = lazyZodSchema(() =>

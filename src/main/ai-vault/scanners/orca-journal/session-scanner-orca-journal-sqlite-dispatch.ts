@@ -126,9 +126,10 @@ export function readOrcaJournalDiscoveryRows(args: {
             ) {
               continue
             }
+            const workspaceId = extractString(row.workspace_id)
             const cwd = resolveOrcaJournalRecordCwd(
               extractString(row.launch_directory),
-              extractString(row.workspace_id),
+              workspaceId,
               extractString(row.workspace_kind),
               args.folderWorkspacePathsById,
               args.taskFolderRootsByWorkspaceId
@@ -145,6 +146,7 @@ export function readOrcaJournalDiscoveryRows(args: {
               sessionId,
               nativeId: extractString(row.native_id),
               agent: provider,
+              workspaceId,
               cwd,
               mtimeMs,
               lastSequence: Math.max(0, Number(row.last_sequence ?? 0))
