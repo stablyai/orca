@@ -221,7 +221,8 @@ it('retries a failed server while its batch still updates another, and keeps tha
   expect(state().remoteServerUpdatesRunning).toBe(false)
 })
 
-it('asks a waiting server nothing while it is offline, and at once when it is back', async () => {
+/** A row waiting for a chat move on a server that `online` connects and disconnects. */
+function setupWaiting() {
   vi.useFakeTimers()
   const { result } = createCompatibleRuntimeStatusResponse()
   const { runtimeId } = result
@@ -255,6 +256,11 @@ it('asks a waiting server nothing while it is offline, and at once when it is ba
       verification: up ? 'verified' : 'unavailable',
       transport: up ? 'ready' : 'disconnected'
     })
+  return { call, answer, waiting, online, getState, setState }
+}
+
+it('asks a waiting server nothing while it is offline, and at once when it is back', async () => {
+  const { call, answer, waiting, online, getState, setState } = setupWaiting()
   online(1, true)
   void followWaitingEntry(getState, setState, waiting)
   await vi.advanceTimersByTimeAsync(5000)
@@ -274,4 +280,41 @@ it('asks a waiting server nothing while it is offline, and at once when it is ba
     phase: 'available',
     error: null
   })
+})
+
+it('stops watching for an offline server once its row was replaced or removed', async () => {
+  const { waiting, online, getState, setState } = setupWaiting()
+  // Later than what the tests above told this shared store.
+  online(10, false)
+  let evaluated = 0
+  setState({
+    wslHostStatuses: {
+      get [HOST]() {
+        evaluated += 1
+        return undefined!
+      }
+    }
+  })
+  const evaluationsPerCatalog = () => {
+    evaluated = 0
+    setState({ runtimeEnvironments: [...getState().runtimeEnvironments] })
+    return evaluated
+  }
+  for (let i = 0; i < 30; i++) {
+    const row = { ...waiting }
+    setState({ remoteServerUpdates: new Map([[HOST, row]]) })
+    void followWaitingEntry(getState, setState, row)
+    await vi.advanceTimersByTimeAsync(5000)
+  }
+  expect(evaluationsPerCatalog()).toBe(1)
+  setState({ remoteServerUpdates: new Map([[HOST, { ...waiting }]]) })
+  expect(evaluationsPerCatalog()).toBe(0)
+
+  const last = { ...waiting }
+  setState({ remoteServerUpdates: new Map([[HOST, last]]) })
+  void followWaitingEntry(getState, setState, last)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(evaluationsPerCatalog()).toBe(1)
+  setState({ remoteServerUpdates: new Map() })
+  expect(evaluationsPerCatalog()).toBe(0)
 })

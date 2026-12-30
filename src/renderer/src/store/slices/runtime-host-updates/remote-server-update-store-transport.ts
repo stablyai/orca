@@ -1,3 +1,4 @@
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { AppState } from '../../types'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -161,12 +162,16 @@ function isOutOfContact(get: () => AppState, environmentId: string): boolean {
   )
 }
 
-function contactRegained(environmentId: string): Promise<void> {
+/** Ends once the server is back, or once its row was replaced or removed. */
+function contactRegained(environmentId: string, owned: () => boolean): Promise<void> {
   return new Promise((resolve) => {
-    const stop = subscribeRuntimeHostContactRegained(environmentId, () => {
-      stop()
+    const end = () => {
+      stopContact()
+      stopRow()
       resolve()
-    })
+    }
+    const stopContact = subscribeRuntimeHostContactRegained(environmentId, end)
+    const stopRow = subscribeAppStoreKeys(['remoteServerUpdates'], () => owned() || end())
   })
 }
 
@@ -182,7 +187,10 @@ export async function followWaitingEntry(
   while (own.phase === 'waiting' && owned()) {
     await transport.wait(WAITING_RECHECK_MS)
     while (owned() && isOutOfContact(get, own.environmentId)) {
-      await contactRegained(own.environmentId)
+      await contactRegained(own.environmentId, owned)
+    }
+    if (!owned()) {
+      return
     }
     const answer = await transport.getUpdaterStatus(own.environmentId).catch(() => null)
     if (!answer || (answer.status.state === 'error' && waitsForChatMove(answer.status))) {
