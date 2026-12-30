@@ -3,7 +3,7 @@ import type {
   ComputerUsePermissionSetupResult
 } from '../../shared/computer/computer-use-permissions-types'
 import { assertTeamAllowsComputerUse } from '../computer/computer-team-policy'
-import { resolveMacOSComputerUseAppPath } from '../computer/macos-native/macos-native-provider-paths'
+import { resolveMacOSComputerUseAppPathAsync } from '../computer/macos-native/macos-native-provider-paths'
 import { requestPrivilegedCuaRun } from '../computer/privileged/privileged-cua-client'
 import { openComputerUsePermissions } from '../computer/macos-permissions/macos-computer-use-permissions'
 import { RuntimeClientError } from '../computer/runtime-client-error'
@@ -23,7 +23,7 @@ export async function openDesktopComputerUseSetup(
   await requestPrivilegedCuaRun(id, signal)
   return {
     platform: 'darwin',
-    helperAppPath: resolveMacOSComputerUseAppPath(),
+    helperAppPath: await resolveMacOSComputerUseAppPathAsync(),
     permissionId: id,
     openedSettings: true,
     launchedHelper: false,

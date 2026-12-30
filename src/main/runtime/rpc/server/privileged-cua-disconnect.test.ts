@@ -14,6 +14,7 @@ import { openFramedSession } from './runtime-rpc-test-harness'
 describe.skipIf(process.platform !== 'darwin')(
   'privileged CUA transport and native admission',
   () => {
+    // Real native process startup, RPC disconnect and lock release need a bounded integration deadline.
     it('kills a pending native child and releases exclusive admission on RPC disconnect', async () => {
       const directory = mkdtempSync(join(tmpdir(), 'orca-cua-disconnect-'))
       const probe = resolve('native/computer-use-macos/.build/debug/AdmissionProbe')

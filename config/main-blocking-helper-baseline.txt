@@ -351,7 +351,6 @@
 1 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/computer/macos-permissions/macos-computer-use-permission-status-gate.ts
 6 src/main/computer/macos-permissions/macos-computer-use-permission-status.ts
-5 src/main/computer/macos-permissions/macos-computer-use-permissions.ts
 7 src/main/computer/sidecar-transport/sidecar-client.ts
 2 src/main/connector-cloud/connector-cloud-install.ts
 1 src/main/connector-cloud/connector-cloud.ts
@@ -543,7 +542,6 @@
 1 src/main/ipc/browser/browser-session-profile-ipc.ts
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 6 src/main/ipc/cli.ts
-2 src/main/ipc/computer-use-permissions.ts
 2 src/main/ipc/custom-app-icon.ts
 1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
 22 src/main/ipc/diagnostics.ts
@@ -1307,7 +1305,7 @@
 1 src/main/runtime/rpc/methods/bots/tools/owned-sign-in.ts
 1 src/main/runtime/rpc/methods/bots/work-intro.ts # moved from worker-code-work-tip.ts
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
-15 src/main/runtime/rpc/methods/computer/computer.ts
+14 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/connectors/connector-react.ts
 1 src/main/runtime/rpc/methods/connectors/connector.ts
 1 src/main/runtime/rpc/methods/google/google-files.ts

@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { currentWorkerEntryLayout } from '../../worker-threads/worker-thread-entry-path'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
 import { RuntimeClientError } from '../runtime-client-error'
@@ -22,7 +22,13 @@ export async function requestPrivilegedCuaRun(
     )
   }
   const executable = privilegedCuaExecutable(currentWorkerEntryLayout(__dirname))
-  if (!executable || !existsSync(executable)) {
+  if (
+    !executable ||
+    !(await access(executable).then(
+      () => true,
+      () => false
+    ))
+  ) {
     throw new RuntimeClientError(
       'operator_presence_unavailable',
       'This runtime has no signed local biometric approval app; headless orcad cannot approve privileged runs.'

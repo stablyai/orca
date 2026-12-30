@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   privilegedCuaDigest,
   privilegedCuaPayload,
@@ -14,15 +15,19 @@ import {
   type PrivilegedCuaPolicyVerifier
 } from './privileged-cua-policy'
 
-const vector = JSON.parse(
-  readFileSync(
-    new URL(
-      '../../../../native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/PrivilegedCUAVectors.json',
-      import.meta.url
-    ),
-    'utf8'
+const vector = z
+  .record(z.string(), z.union([z.string(), z.number()]))
+  .parse(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../../native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/PrivilegedCUAVectors.json',
+          import.meta.url
+        ),
+        'utf8'
+      )
+    )
   )
-) as Record<string, string | number>
 const hex = (key: string): Buffer => Buffer.from(String(vector[key]), 'hex')
 const plan: PrivilegedCuaPlan = {
   host: hex('host'),
@@ -114,10 +119,10 @@ describe('privileged CUA closed COSE / CBOR profile', () => {
       expect(verifyPrivilegedCuaProof(input, plan, publicKey)).toBe(false)
     }
   )
-  it.each(['host', 'executor', 'nonce', 'pane', 'issuedAt', 'expiresAt'])(
+  it.each(['host', 'executor', 'nonce', 'pane', 'issuedAt', 'expiresAt'] as const)(
     'binds %s to the exact plan',
     (field) => {
-      const changed = {
+      const changed: PrivilegedCuaPlan = {
         ...plan,
         [field]:
           field === 'pane'
@@ -128,13 +133,13 @@ describe('privileged CUA closed COSE / CBOR profile', () => {
                 ? plan.expiresAt - 1
                 : Buffer.alloc(field === 'executor' ? 16 : 32, 9)
       }
-      expect(verifyPrivilegedCuaProof(proof, changed as PrivilegedCuaPlan, publicKey)).toBe(false)
+      expect(verifyPrivilegedCuaProof(proof, changed, publicKey)).toBe(false)
     }
   )
   it.each([0, 3, Number.NaN, -1, Infinity])('rejects unknown operation %s', (pane) => {
-    expect(() => privilegedCuaPayload({ ...plan, pane } as PrivilegedCuaPlan)).toThrow(
-      'invalid_plan'
-    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Deliberately invalid runtime input must reach the validator despite its closed static pane type.
+    const invalid = { ...plan, pane } as PrivilegedCuaPlan
+    expect(() => privilegedCuaPayload(invalid)).toThrow('invalid_plan')
   })
 })
 
@@ -150,25 +155,39 @@ describe('optional online policy / Green Pass boundary', () => {
     await expect(
       verifyPrivilegedCuaPolicy(plan, authorization, verifier(), plan.issuedAt)
     ).rejects.toThrow('policy_denied')
-    const slow: PrivilegedCuaPolicyVerifier = {
-      authorize: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 1100))
-        return decision({ leaseID: 'approved-lease', expiresAt: plan.issuedAt + 1 })
-      }
-    }
-    await expect(
-      verifyPrivilegedCuaPolicy(plan, authorization, slow, plan.issuedAt)
-    ).rejects.toThrow('policy_denied')
-  })
-  it('times out an online verifier that never returns', async () => {
-    await expect(
-      verifyPrivilegedCuaPolicy(
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      const reply = Promise.withResolvers<PrivilegedCuaPolicyDecision>()
+      const pending = verifyPrivilegedCuaPolicy(
         plan,
-        { mode: 'biometric' },
-        { authorize: () => new Promise(() => {}) },
+        authorization,
+        { authorize: () => reply.promise },
         plan.issuedAt
       )
-    ).rejects.toThrow('policy_denied')
+      const denied = expect(pending).rejects.toThrow('policy_denied')
+      await vi.advanceTimersByTimeAsync(1000)
+      reply.resolve(decision({ leaseID: 'approved-lease', expiresAt: plan.issuedAt + 1 }))
+      await denied
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('times out an online verifier that never returns', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      const denied = expect(
+        verifyPrivilegedCuaPolicy(
+          plan,
+          { mode: 'biometric' },
+          { authorize: () => new Promise(() => {}) },
+          plan.issuedAt
+        )
+      ).rejects.toThrow('policy_denied')
+      await vi.advanceTimersByTimeAsync(2000)
+      await denied
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('cancels a pending policy decision with the kill switch', async () => {
     const controller = new AbortController()
@@ -210,7 +229,7 @@ describe('optional online policy / Green Pass boundary', () => {
     { nonce: Buffer.alloc(32) },
     { expiresAt: plan.expiresAt + 1 },
     { leaseID: 'wrong-lease' }
-  ] as Partial<PrivilegedCuaPolicyDecision>[])(
+  ] satisfies Partial<PrivilegedCuaPolicyDecision>[])(
     'denies widened or stale policy %j',
     async (change) => {
       await expect(
@@ -238,7 +257,7 @@ describe('optional online policy / Green Pass boundary', () => {
     { host: Buffer.alloc(32) },
     { panes: [1, 2] },
     { expiresAt: plan.issuedAt + 3601 }
-  ] as Partial<PrivilegedCuaGreenPass>[])('rejects lease widening %j', async (change) => {
+  ] satisfies Partial<PrivilegedCuaGreenPass>[])('rejects lease widening %j', async (change) => {
     await expect(
       verifyPrivilegedCuaPolicy(
         plan,
