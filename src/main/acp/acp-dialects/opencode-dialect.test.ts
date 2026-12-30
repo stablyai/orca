@@ -8,6 +8,8 @@ import {
   IN_PROCESS_OPTIONS_READER,
   readStructuredAgentSessionOptionsAtRest
 } from '../../native-chat/agent-session-wire/options/structured-agent-session-resting-options'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { OPENCODE_REACTIVE_ACP_DIALECT } from './opencode-dialect'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 
@@ -245,4 +247,52 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
     expect(resting.current.model).toBe('xiaomi/mimo-v2/high')
     expect(resting.current.effort).toBeUndefined()
   })
+})
+
+// Frames of a recorded OpenCode 2 session.
+it('writes one row for a compaction the agent starts, and none for the /compact beside it', () => {
+  const translator = new AcpTimelineTranslator({
+    sessionId: 'ses_1',
+    dialect: OPENCODE_REACTIVE_ACP_DIALECT
+  })
+  const report = (messageId: string, reason: string, status: string) =>
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'ses_1',
+        update: {
+          sessionUpdate: 'session_info_update',
+          _meta: {
+            'opencode/compaction': {
+              status,
+              messageId,
+              reason,
+              ...(status === 'failed' && {
+                error: {
+                  type: 'compaction.failed',
+                  message: 'Compaction summary did not match the required template'
+                }
+              })
+            }
+          }
+        }
+      },
+      1
+    )
+  const rows = [
+    ...report('msg_auto', 'auto', 'started'),
+    ...report('msg_auto', 'auto', 'failed'),
+    ...report('msg_asked', 'manual', 'started'),
+    ...report('msg_asked', 'manual', 'failed')
+  ].filter((event) => event.type === 'item.update')
+
+  expect(rows).toMatchObject([
+    {
+      item: 'auto-compaction:msg_auto',
+      body: {
+        text: 'Compaction failed: Compaction summary did not match the required template.',
+        tone: 'error'
+      }
+    }
+  ])
 })
