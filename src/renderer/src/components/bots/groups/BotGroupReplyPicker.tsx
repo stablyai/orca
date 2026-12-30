@@ -82,7 +82,7 @@ export function BotGroupReplyPicker({
       <DropdownMenuTrigger asChild>
         <Button
           ref={triggerRef}
-          variant="ghost"
+          variant="chat-ghost"
           size="xs"
           aria-disabled={saving}
           aria-busy={saving}

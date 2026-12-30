@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactElement } from 'react'
+import { useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactElement } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
@@ -36,6 +36,7 @@ export function TabCards({
     'unreadTerminalTabs',
     useShallow((unread) => tabs.filter((tab) => unread[tab.entityId]).map((tab) => tab.id))
   )
+  const unreadTabs = useMemo(() => new Set(unreadIds), [unreadIds])
   const ref = useRef<HTMLDivElement>(null)
   // Navigation marks a card active before React does. When the front tab then changes, that mark is stale.
   useLayoutEffect(() => {
@@ -47,7 +48,7 @@ export function TabCards({
   const cardFor = (tab: Tab, index: number): WorktreeCardController => {
     const front = tab.id === frontId
     // Without a tab to blame, the workspace's mark goes to the one that opens with it.
-    const unread = unreadIds.length > 0 || agentRowCount > 0 ? unreadIds.includes(tab.id) : front
+    const unread = unreadTabs.size > 0 || agentRowCount > 0 ? unreadTabs.has(tab.id) : front
     return {
       ...card,
       tab: {

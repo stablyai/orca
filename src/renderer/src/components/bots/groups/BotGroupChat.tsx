@@ -39,6 +39,7 @@ import {
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
+import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -103,6 +104,7 @@ export function BotGroupChat({
   )
   const group = data?.group ?? found
   const members = useBotGroupMembers(group ?? null)
+  const headerMembers = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
@@ -308,7 +310,7 @@ export function BotGroupChat({
         {placeGroup && roomName && !surface.find.isOpen && (headerShown || pendingRow) ? (
           <BotGroupChatHeader
             group={placeGroup}
-            members={members}
+            members={headerMembers}
             threadId={threadId}
             title={roomName}
             searching={searching}

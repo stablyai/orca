@@ -155,7 +155,8 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
-  const text = content?.trim() ?? ''
+  // Keep the first line's indentation: it can be an indented code block.
+  const text = content?.replace(/^\uFEFF?(?:[^\S\n]*\n)*/, '').trimEnd() ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
     renderVisual !== undefined,
