@@ -9,7 +9,12 @@ import type { LocalChatActionRuntime, LocalChatActions } from '../local-connecto
 import { localLinksState } from '../local-connectors/local-links-state'
 import { larkProblem } from './lark-app-runtime-states'
 import { abortedLarkAction, resolveLarkHost } from './lark-action-context'
-import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
+import {
+  handleLarkDelete,
+  handleLarkEdit,
+  handleLarkPin,
+  handleLarkReact
+} from './lark-action-message-ops'
 import { handleLarkRead } from './lark-action-reads'
 import { formatLarkWorkspaceRef } from './lark-action-refs'
 import { appDisplayName, findLarkCandidates, resolveLarkTarget } from './lark-action-target'
@@ -55,7 +60,7 @@ export const larkChatActions: LocalChatActions = {
       source: 'lark',
       tool: 'orca lark',
       actsAs: 'bot',
-      verbs: ['find', 'read', 'post', 'attach', 'react', 'edit', 'delete'],
+      verbs: ['find', 'read', 'post', 'attach', 'react', 'pin', 'edit', 'delete'],
       ...localLinksState(
         apps.map(({ appId }) =>
           larkProblem(
@@ -124,13 +129,14 @@ export const larkChatActions: LocalChatActions = {
         return handleLarkAttach(host, target.dest, target.label, args, context)
       case 'react':
         return handleLarkReact(host, target.dest, args, context)
+      case 'pin':
+        return handleLarkPin(host, target.dest, args, context)
       case 'edit':
         return handleLarkEdit(host, target.dest, args, context)
       case 'delete':
         return handleLarkDelete(host, target.dest, context)
       case 'check':
       case 'set':
-      case 'pin':
       case 'canvas':
       case 'list':
       case 'scheduled':

@@ -21,17 +21,17 @@ function sshOwnerChangedMessage(): string {
   )
 }
 
-export type MobileFileMutationOwnership = SshMutationExpectation & {
+type MobileFileMutationOwnership = SshMutationExpectation & {
   expectedExecutionHostId: 'local' | `ssh:${string}`
 }
 
 // Keep absence distinct from null; the host omits state when it has no target connection.
-export type MobileFileMutationSshState =
+type MobileFileMutationSshState =
   | (Pick<SshConnectionState, 'connectionGeneration'> & { targetId?: string })
   | null
   | undefined
 
-export function buildMobileFileMutationOwnership(
+function buildMobileFileMutationOwnership(
   worktreeHostId: string | null | undefined,
   sshState: MobileFileMutationSshState = null
 ): MobileFileMutationOwnership {

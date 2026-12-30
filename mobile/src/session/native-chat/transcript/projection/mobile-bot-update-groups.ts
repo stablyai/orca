@@ -25,7 +25,7 @@ export type MobileBotUpdateGroup = {
 const SOURCE_ROWS = 3
 
 /** Who sent an update: an automation's runs share one source, as do one agent's messages. */
-export function mobileBotUpdateSource(row: NativeChatMessage): string {
+function mobileBotUpdateSource(row: NativeChatMessage): string {
   const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
   const automation = notice?.automationResult?.automationId ?? row.automationRun?.automation.id
   if (automation) {

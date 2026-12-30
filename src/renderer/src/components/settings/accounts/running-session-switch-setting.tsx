@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
+import { SettingInfoButton } from './setting-info-button'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
 const POLICIES: readonly ClaudeAccountSwitchRunningSessions[] = ['ask', 'restart', 'keep']
@@ -47,9 +48,9 @@ export function RunningSessionSwitchSetting({
       keywords={getRunningSessionSwitchSearchEntries()[copy.agent].keywords}
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 basis-64 space-y-0.5">
+      <div className="flex min-w-0 flex-1 basis-52 items-center gap-1">
         <Label>{title}</Label>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <SettingInfoButton label={description} text={description} />
       </div>
       <Select
         value={value ?? 'ask'}

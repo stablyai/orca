@@ -5,11 +5,8 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { useSettingsHostLabel } from '../../host-scope/use-host-setting'
 import { useMcpCapabilityStatus } from '../../mcp-servers/use-mcp-capability-status'

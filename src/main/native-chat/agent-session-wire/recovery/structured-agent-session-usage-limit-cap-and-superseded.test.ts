@@ -6,12 +6,15 @@ import {
   runUsageLimitContinueSweep,
   updateUsageLimitCancel
 } from './structured-agent-session-usage-limit-sweep'
-import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
+import {
+  cancelsCut,
+  usageLimitCutContinuable
+} from './structured-agent-session-usage-limit-disposition'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 const RESET_AT = 1_800_000_000_000
 
@@ -253,4 +256,19 @@ describe('updateUsageLimitCancel', () => {
     expect(saved).toEqual({ turnItemId: 't1', resetsAt: 0 })
     expect(cancelsCut(saved, { turnItemId: 't1', resetsAt: RESET_AT })).toBe(true)
   })
+})
+
+it('does not auto-send for a limit copied from another computer', () => {
+  const record = {
+    ...makeRecord('moved'),
+    movedFrom: { installationId: 'other', sessionId: 'old', label: 'Laptop' }
+  }
+  const { deps } = makeTestHarness({
+    records: new Map([['moved', record]]),
+    cuts: new Map(),
+    superseded: new Set()
+  })
+  const cut = { turnItemId: 'limit', resetsAt: RESET_AT, chain: 0 }
+  expect(usageLimitCutContinuable(deps.host, 'moved', { ...cut, fence: 0 })).toBe(false)
+  expect(usageLimitCutContinuable(deps.host, 'moved', { ...cut, fence: 1 })).toBe(true)
 })

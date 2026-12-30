@@ -1,7 +1,7 @@
 import { posix } from 'node:path'
-import type { ForkFallbackValue } from '../../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+import type { ForkFallbackValue } from '#shared/terminal/daemon/daemon-tcc-denial-capture'
 import { DaemonStartError } from '../../launch/daemon-start-error'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type MacDaemonForkReason = Exclude<ForkFallbackValue, 'none' | 'unknown'>
 

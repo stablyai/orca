@@ -10,11 +10,13 @@ import {
 } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveBlocker,
+  WslMoveProgressStep,
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
 } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveDropStep, WslMoveHostDrop } from '#shared/wsl-move/wsl-move-host-drop'
 import { errorMessage } from '#shared/errors/error-message'
 import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -24,7 +26,9 @@ import {
   wslMovePathConflictsWith,
   wslMoveUnverifiableReasons
 } from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import { wslMoveHostDrop } from '../persistence/moving-wsl-projects/execution/wsl-move-host-drop'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
+import { observeWslMoveSleeps } from './wsl-move-sleep-telemetry'
 
 type Props = EventProps<'wsl_move'>
 
@@ -60,13 +64,6 @@ function bytesBucket(bytes: number): Props['bytes_bucket'] {
     return '1mb_10mb'
   }
   return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
-}
-
-function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
-  if (count === 0) {
-    return {}
-  }
-  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
 }
 
 function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
@@ -139,9 +136,13 @@ export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reas
 
 /** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
 export function wslMoveLeftOutReasonProps(
-  refused: readonly WslMoveRefusedProject[] | undefined
+  refused: readonly WslMoveRefusedProject[] | undefined,
+  isPart = false
 ): Pick<Props, 'left_out_reasons'> {
   const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
+  if (isPart) {
+    codes.add('next_move')
+  }
   const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
   return reasons.length > 0 ? { left_out_reasons: reasons } : {}
 }
@@ -160,6 +161,24 @@ export function wslMovePathConflictProps(
   return owners.length > 0 ? { path_conflict_with: owners } : {}
 }
 
+const DROP_STEP: Record<WslMoveProgressStep, WslMoveDropStep> = {
+  preparing: 'preparing',
+  'pausing-terminals': 'pausing',
+  copying: 'copying',
+  switching: 'switching',
+  finishing: 'finishing',
+  done: 'finishing'
+}
+
+/** Why and where the host dropped a call; nothing for any other failure. */
+export function wslMoveHostDropProps(
+  reason: Props['reset_reason'],
+  drop: WslMoveHostDrop | undefined,
+  step: WslMoveDropStep
+): Pick<Props, 'host_drop' | 'drop_step'> {
+  return reason === 'host_call_dropped' ? { host_drop: drop ?? 'other', drop_step: step } : {}
+}
+
 export function wslMoveOutcomeProps(
   result: WslMoveResult,
   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
@@ -176,7 +195,7 @@ export function wslMoveOutcomeProps(
         phase: phaseValue(result.phase),
         reset_reason: 'none',
         ...wslMovePathConflictProps(result.refused),
-        ...wslMoveLeftOutReasonProps(result.refused),
+        ...wslMoveLeftOutReasonProps(result.refused, Boolean(result.later?.length)),
         ...base
       }
     case 'refused':
@@ -235,25 +254,21 @@ export async function runTrackedWslMove(
   run: (deps: WslMoveDriverDeps) => Promise<WslMoveResult>
 ): Promise<WslMoveResult> {
   const startedAt = deps.now().getTime()
-  const observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number } = {
-    phase: null,
-    bytesTotal: 0
-  }
-  // By id: a move sleeps its chats twice, and again after a failure.
-  const unprovenChats = new Set<string>()
+  const observed: {
+    phase: WslMoveCutoverPhase | null
+    bytesTotal: number
+    step: WslMoveProgressStep
+    distro: string
+  } = { phase: null, bytesTotal: 0, step: 'preparing', distro: '' }
+  const sleeps = observeWslMoveSleeps(deps.quiesce)
   const tracked: WslMoveDriverDeps = {
     ...deps,
     initiator,
-    quiesce: {
-      ...deps.quiesce,
-      sleepWorkspaces: async (workspaceIds, pausedIds) => {
-        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
-        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
-        return slept
-      }
-    },
+    quiesce: sleeps.quiesce,
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
+      observed.step = event.step
+      observed.distro = event.distro
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
       // The window keeps Orca's own move out of the move dialog.
       deps.progress({ ...event, initiator })
@@ -272,24 +287,36 @@ export async function runTrackedWslMove(
   try {
     result = await run(tracked)
   } catch (error) {
+    const reason = wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error))
     trackWslMove({
       outcome: 'reset',
       refusal: 'none',
       phase: phaseValue(observed.phase),
-      reset_reason: wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error)),
+      reset_reason: reason,
+      ...wslMoveHostDropProps(
+        reason,
+        wslMoveHostDrop(observed.distro, error),
+        DROP_STEP[observed.step]
+      ),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
-      ...unprovenChatsProps(unprovenChats.size),
+      ...sleeps.props(),
       initiator
     })
     throw error
   }
+  const props = wslMoveOutcomeProps(result, {
+    ...observed,
+    durationMs: Math.max(0, deps.now().getTime() - startedAt)
+  })
   trackWslMove({
-    ...wslMoveOutcomeProps(result, {
-      ...observed,
-      durationMs: Math.max(0, deps.now().getTime() - startedAt)
-    }),
-    ...unprovenChatsProps(unprovenChats.size),
+    ...props,
+    ...wslMoveHostDropProps(
+      props.reset_reason,
+      'hostDrop' in result ? result.hostDrop : undefined,
+      DROP_STEP[observed.step]
+    ),
+    ...sleeps.props(),
     initiator
   })
   return result

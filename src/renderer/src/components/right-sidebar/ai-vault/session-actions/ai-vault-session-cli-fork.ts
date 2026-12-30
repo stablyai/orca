@@ -24,14 +24,14 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { matchesWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { useAppStore } from '@/store/index'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   getAgentForkArgv,
   agentForksThroughChat
-} from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
-import { isResumableTuiAgent } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+} from '#shared/agent-launch/startup/agent-resume-argv'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getAiVaultAgentProviderSession } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 export function aiVaultSessionCliForkWorktreeId(

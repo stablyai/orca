@@ -19,7 +19,7 @@ export type OpenCodeCliCapabilities = {
   v1SessionPolicyFiltersTools: boolean
 }
 
-export function parseOpenCodeCliVersion(output: string | null | undefined): string | null {
+function parseOpenCodeCliVersion(output: string | null | undefined): string | null {
   // 2.x colors its version under FORCE_COLOR, even into a pipe.
   const version = stripAnsiEscapeSequences(output ?? '')
     .trim()

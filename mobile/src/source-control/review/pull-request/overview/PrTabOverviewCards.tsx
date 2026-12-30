@@ -24,7 +24,7 @@ import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prTabStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-export type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
+type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
 
 // The PR's files as one row of the gates group: "12 files changed", +340 −44, "3 of 12 viewed · 6 comments".
 export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSummary | null {
@@ -159,6 +159,7 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
               onPress={() => setExpanded((value) => !value)}
               accessibilityRole="button"
               hitSlop={8}
+              style={({ pressed }) => pressed && pressedStyle}
             >
               <Text style={styles.showMore}>
                 {expanded

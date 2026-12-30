@@ -69,6 +69,7 @@
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
+1 src/main/backend/backend-accounts-ipc-registration.ts # one-shot lazy registration of registerCodexAccountHandlers in the backend utility process
 5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
@@ -210,10 +211,12 @@
 1 src/main/claude/transcripts/claude-transcript-catch-up.ts
 1 src/main/claude/transcripts/claude-transcript-recovery.ts
 10 src/main/cli/appimage/appimage-copy-pre-extraction.ts # one-shot AppImage pre-extraction opens O_NOFOLLOW descriptor before extracting (#17321)
+14 src/main/cli/appimage/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
 4 src/main/cli/appimage/appimage-extract-runner.ts # one-shot AppImage extraction runner split out of appimage-extracted-root.ts (whose row shrank by 14, #17321)
 12 src/main/cli/appimage/appimage-extracted-root.ts
 1 src/main/cli/appimage/appimage-extraction-pruning.ts
 1 src/main/cli/appimage/appimage-generation-stable-launcher.ts
+10 src/main/cli/appimage/appimage-runtime-identity.ts
 4 src/main/cli/appimage/appimage-serve-preparation.ts # one-shot AppImage serve preparation opens O_NOFOLLOW descriptor before extracting (#17321)
 22 src/main/cli/appimage/appimage-stable-launcher.ts
 8 src/main/cli/appimage/cli-appimage.ts
@@ -567,7 +570,6 @@
 3 src/main/ipc/notebook.ts
 1 src/main/ipc/orca-uninstall.ts
 1 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
-1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 10 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
@@ -781,7 +783,7 @@
 4 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 3 src/main/orcad/host-runtime/orcad-entry.ts
 5 src/main/orcad/host-runtime/orcad-host-adapters.ts
-2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
+3 src/main/orcad/host-runtime/orcad-runtime-rpc.ts # desktop backend checks the bundled web client once at startup instead of the server lookup
 2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
 1 src/main/orcad/host-runtime/orcad-speech-services.ts
 2 src/main/orcad/host-runtime/orcad-wsl-host-login-environment.ts
@@ -1307,7 +1309,7 @@
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
 2 src/main/runtime/rpc/methods/bots-update.ts
-3 src/main/runtime/rpc/methods/bots.ts
+2 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
@@ -1424,6 +1426,7 @@
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
 3 src/main/runtime/rpc/methods/terminal/terminal-lifecycle-methods.ts
+1 src/main/runtime/rpc/server/desktop-runtime-rpc-options.ts # existing one-time bundled web client lookup moved from main-process-runtime-launch.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
@@ -1529,7 +1532,7 @@
 2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-preflight-failure.ts
 25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
-10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
+11 src/main/startup/main-process-ready-backend.ts # backend exit profile check before restart + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
 11 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
@@ -1541,6 +1544,7 @@
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 1 src/main/startup/plugin-startup/lazy-main-process-plugins.ts # moved unchanged from desktop-core-composition.ts (one-shot lazy plugin startup)
 2 src/main/startup/plugin-startup/main-process-plugins.ts
+2 src/main/startup/profile-startup/backend-profile-recovery.ts # read index and move intents at core exit before a replacement writer can start
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
@@ -1587,8 +1591,6 @@
 1 src/main/updater/lifecycle/updater-settings.ts # call moved unchanged from lifecycle/updater-remote-status.ts
 4 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
-14 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
-10 src/main/updater/linux-package/appimage-runtime-identity.ts
 2 src/main/updater/linux-package/linux-package-downloaded-status.ts
 2 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-package-update-recovery.ts

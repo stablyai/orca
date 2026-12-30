@@ -11,7 +11,7 @@ import {
 
 // Use the desktop worktree metadata fields so follow-up reads share authoritative review hints.
 
-export type MobilePrLinkOutcome = { ok: true } | { ok: false; error: string }
+type MobilePrLinkOutcome = { ok: true } | { ok: false; error: string }
 
 function buildWorktreeSetLinkParams(
   worktreeId: string,
@@ -25,7 +25,7 @@ export type WorktreeGitHubPRLink = Pick<
   'linkedPR' | 'linkedGitLabMR' | 'suppressedGitHubPR' | 'pushTarget'
 >
 
-export function buildWorktreeSetHostedReviewLinkParams(
+function buildWorktreeSetHostedReviewLinkParams(
   worktreeId: string,
   provider: string,
   number: number | null,
@@ -123,7 +123,7 @@ export function unlinkMobileHostedReview(
   return unlinkMobilePr(client, worktreeId, reviewNumber)
 }
 
-export function unlinkMobilePr(
+function unlinkMobilePr(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
   prNumber: number

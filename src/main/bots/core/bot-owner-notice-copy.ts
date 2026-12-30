@@ -1,6 +1,6 @@
 // Owner notices (a banner here and a phone push) in this host's UI language, as its other
 // notifications are; a headless host sends the English.
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export const BOT_OWNER_NOTICE_COPY = {
@@ -17,6 +17,9 @@ export const BOT_OWNER_NOTICE_COPY = {
   answerTooOld: '{{app}} did not take it within a day. The answer is in Orca.',
   answerMayMiss: "Part of {{bot}}'s answer may be missing in {{app}}",
   answerUnsure: '{{app}} did not confirm this part:',
+  chatStopped: '{{bot}} stopped in a direct chat in {{app}}',
+  chatClosed:
+    'Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.',
   webhookNeedsLook: "{{bot}}'s webhook needs a look",
   webhookRefusals:
     '"{{automation}}" refused {{refused}} calls in the last 10 minutes. If you don\'t expect them, pause it.',

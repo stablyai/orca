@@ -8,9 +8,9 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type {
   WslMoveProgressEvent,
   WslMoveProgressStep
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { formatBytes } from '../../../../shared/text/format-bytes'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { formatBytes } from '#shared/text/format-bytes'
 import { wslMoveStepLabel } from './wsl-move-copy'
 
 // 'finishing' is the tail of the switch on this desktop; the stepper shows it under Switching.

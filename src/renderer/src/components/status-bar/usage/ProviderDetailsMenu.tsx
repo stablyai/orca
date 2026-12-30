@@ -10,9 +10,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { ProviderPanel } from './provider-usage-panel'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { ProviderUsageHeader } from '../accounts/ProviderUsageHeader'
@@ -47,6 +47,7 @@ export function ProviderDetailsMenu({
   usageSignInHint,
   accountStatus,
   dialog,
+  hasSavedLimits,
   variant = 'default'
 }: {
   provider: ProviderRateLimits | null
@@ -66,7 +67,8 @@ export function ProviderDetailsMenu({
   usageSignInHint?: string
   /** Rendered outside the submenu content so a confirmation opened from the row stays mounted. */
   dialog?: React.ReactNode
-  variant?: 'default' | 'account'
+  hasSavedLimits?: boolean
+  variant?: 'default' | 'account' | 'limits'
 }): React.JSX.Element {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
@@ -98,7 +100,14 @@ export function ProviderDetailsMenu({
   const panelBody = (
     <>
       {topContent}
-      {provider && variant === 'account' ? (
+      {provider && variant === 'limits' ? (
+        <ProviderUsageHeader
+          p={provider}
+          onRefresh={providerRefresh}
+          isRefreshing={isRefreshing}
+          hasSavedLimits={hasSavedLimits}
+        />
+      ) : provider && variant === 'account' ? (
         <div className="p-2">
           <ProviderIdentityCard
             p={provider}
@@ -137,7 +146,7 @@ export function ProviderDetailsMenu({
       {children ? (
         <>
           {/* Why: the account card is already bordered, so a rule under it is redundant. */}
-          {variant === 'account' && provider ? null : <DropdownMenuSeparator />}
+          {variant !== 'default' && provider ? null : <DropdownMenuSeparator />}
           {children}
         </>
       ) : null}
@@ -156,7 +165,7 @@ export function ProviderDetailsMenu({
           scrollable
           className={cn(
             'max-w-(--radix-dropdown-menu-content-available-width)',
-            variant === 'account' ? 'w-[440px]' : 'flex w-[392px] flex-col'
+            variant === 'default' ? 'flex w-[392px] flex-col' : 'w-[440px]'
           )}
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {

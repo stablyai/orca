@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto'
-import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import {
   isWorkflowOutcomeEventName,
   isWorkflowOutcomeSampledInstallId,
   workflowOutcomeSlotFromProps
-} from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+} from '#shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+import {
+  isPullRequestSidebarSampledInstallId,
+  PULL_REQUEST_SIDEBAR_SAMPLE_RATE
+} from '#shared/telemetry/schemas/telemetry-pull-request-sidebar-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
 
 export const HEALTH_SAMPLE_RATE = 0.05
@@ -33,7 +37,11 @@ export function telemetryInstallSampleRate(
   name: EventName,
   props: Readonly<Record<string, unknown>>,
   installId: string
-): 0 | typeof CHAT_ACCOUNT_SWITCH_SAMPLE_RATE | undefined {
+):
+  | 0
+  | typeof CHAT_ACCOUNT_SWITCH_SAMPLE_RATE
+  | typeof PULL_REQUEST_SIDEBAR_SAMPLE_RATE
+  | undefined {
   if (
     props?.surface === 'chat' &&
     (name === 'automatic_account_switch_attempt' ||
@@ -43,6 +51,9 @@ export function telemetryInstallSampleRate(
     return isInstallSampled(installId, 'chat-account-switch', CHAT_ACCOUNT_SWITCH_SAMPLE_RATE)
       ? CHAT_ACCOUNT_SWITCH_SAMPLE_RATE
       : 0
+  }
+  if (name === 'pull_request_page_opened' || name === 'pull_request_page_action') {
+    return isPullRequestSidebarSampledInstallId(installId) ? PULL_REQUEST_SIDEBAR_SAMPLE_RATE : 0
   }
   return undefined
 }

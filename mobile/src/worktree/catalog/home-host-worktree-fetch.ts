@@ -20,6 +20,7 @@ import {
   type HomeAgentEntry,
   type HomeWorktreeSummary
 } from './home-worktree-info'
+import { noteRowSnoozes } from '../../agents/threads/thread-snooze-deadlines'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { workspaceLineageRead } from '../../bots/core/host-bots-operations'
@@ -64,6 +65,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
     const epoch = hostConnectionEpoch(client)
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
+    noteRowSnoozes(hostId, undefined, catalog.worktrees)
     const botByHomeId = botsByHomeWorktreeId(await bots)
     const folderRecords =
       botByHomeId.size > 0 ? await readFolderRecords(client, catalog, previous) : undefined
@@ -90,7 +92,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       if (row.unread === true) {
         unreadWorktreeIds.push(row.worktreeId)
       }
-      if (!bot) {
+      if (!bot && !row.idleCompanion) {
         totalWorktrees++
         if (isWorktreeActive(row)) {
           activeCount++

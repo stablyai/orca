@@ -1,17 +1,17 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { Translate } from '@/i18n/use-translate'
-import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   clampUsedPercent,
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+} from '#shared/agent-usage/display/usage-percentage-display'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
+import { formatPrepaidBalanceSummary } from '#shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
@@ -48,7 +48,7 @@ export type UsageFormatValueOptions = {
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
-  locale?: string
+  locale: string
 }
 
 function pickAntigravityWindow(
@@ -158,6 +158,8 @@ export function buildUsageFormatValues(
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.prepaidBalance
+    ? formatPrepaidBalanceSummary(p.prepaidBalance, options.locale)
+    : ''
   return values
 }

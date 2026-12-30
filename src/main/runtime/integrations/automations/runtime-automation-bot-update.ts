@@ -4,9 +4,9 @@ import type {
   Automation,
   AutomationBotTarget,
   AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
 import { resultPlaceApp } from '../../../bots/runs/bot-result-place'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
@@ -18,7 +18,7 @@ import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
@@ -28,13 +28,19 @@ import {
   withCheckedBotChat
 } from './runtime-automation-target'
 
-/** Whose automation it is was stamped from the chat that made it; an edit never changes it. */
+/** Whose automation it is was stamped from the chat that made it; an edit never changes it. Whom its
+ *  runs are for changes only as `editedFor` says. */
 function withSavedHome(
   target: AutomationBotTarget,
   saved: AutomationBotTarget
 ): AutomationBotTarget {
-  const { home: _sent, ...rest } = target
-  return saved.home ? { ...rest, home: saved.home } : rest
+  const { home: _sent, isFor: now, ...rest } = target
+  const isFor = now ?? saved.isFor
+  return {
+    ...rest,
+    ...(saved.home ? { home: saved.home } : {}),
+    ...(isFor && isFor.kind !== 'owner' ? { isFor } : {})
+  }
 }
 
 type BotAutomationLookups = Pick<

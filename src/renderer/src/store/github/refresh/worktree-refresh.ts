@@ -1,4 +1,4 @@
-import { getWorktreeGitHubPRUrl } from '../../../../../shared/worktree/github-linked-item-url'
+import { getWorktreeGitHubPRUrl } from '#shared/worktree/github-linked-item-url'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -6,7 +6,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 import { isMacAppDataPath } from '@/app-shell/platform/passive-macos-app-data-access'
 import {
@@ -18,15 +18,15 @@ import {
   hasUniqueIndexedRepositoryHost
 } from '@/lib/workspace/ownership/repository-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import { getGitHubRepoCacheKey } from '../../../../../shared/github/cache/github-cache-key'
+import { getGitHubRepoCacheKey } from '#shared/github/cache/github-cache-key'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 import { githubHostedReviewFallbackPRNumber } from '../pull-requests/pr-result-routing'
-import { resolvePRBranchFallback } from '../../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
+import { resolvePRBranchFallback } from '#shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../types'
-import type { GitHubPRRefreshCandidate } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 
 type WorktreeLookupState = Pick<AppState, 'repos' | 'worktreesByRepo'>
 

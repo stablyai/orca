@@ -1,5 +1,5 @@
 import type { ChildWorkFilter } from '../observations/structured-agent-session-open-child-work'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitContinueSendCut } from './structured-agent-session-usage-limit-send'
 import type {
   MigratedUsageLimitCutRead,
@@ -29,7 +29,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     HostDeps,
     'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession' | 'isBotHome'
   > & {
-    adapter?: Pick<HostDeps['adapter'], 'usageLimitResetRead'>
+    adapter?: Pick<HostDeps['adapter'], 'usageLimitResetRead' | 'usageLimitWork'>
     store: Pick<
       AgentSessionRecordStore,
       | 'listVisibleSessionIds'
@@ -54,6 +54,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** True while the chat is starting or running a turn; when set, caps the chats a sweep restarts.
    *  `filter` says which child work counts. */
   agentBusy?: (id: string, filter?: ChildWorkFilter) => boolean
+  hasRunningCommands?: (id: string) => boolean
   /** True when the session already owns a live provider child (so continuing spawns no new process). */
   hasLiveAgent?: (id: string) => boolean
   /** True while the chat's WSL distro is stopped or its state unknown: Orca never starts one by itself. */

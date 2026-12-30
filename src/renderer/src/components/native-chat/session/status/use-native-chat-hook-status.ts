@@ -1,9 +1,9 @@
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
-import type { AgentStatusState } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import {
   nativeChatHookHasWorkingSubagents,
   resolveNativeChatHookState
-} from '../../../../../../shared/native-chat/transcript/streaming/native-chat-live-status'
+} from '#shared/native-chat/transcript/streaming/native-chat-live-status'
 
 export function useNativeChatHookStatus(
   paneKey: string

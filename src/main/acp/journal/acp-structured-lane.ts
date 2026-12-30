@@ -3,7 +3,7 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -21,7 +21,7 @@ import type { AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
 import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger

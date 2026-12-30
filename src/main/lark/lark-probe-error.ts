@@ -2,8 +2,8 @@ import {
   LARK_CONNECT_ERRORS,
   larkEndpoints,
   type LarkRegion
-} from '../../shared/connector-bot-lark-contract'
-import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
+} from '#shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
 import { startSpan } from '../observability/tracer'
 import { LarkEndpointOverrideError, resolveLarkEndpoints } from './lark-endpoint-overrides'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'

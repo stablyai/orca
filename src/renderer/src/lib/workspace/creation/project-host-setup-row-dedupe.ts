@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import type {
   ProjectHostSetupSelection,
   ReadyProjectHostSetupOption

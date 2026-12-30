@@ -1,4 +1,4 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export type SnapshotKittyKeyboardModes = {

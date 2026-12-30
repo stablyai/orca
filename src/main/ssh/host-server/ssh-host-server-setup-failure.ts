@@ -1,5 +1,5 @@
-import type { SshManagedServerNodeDownloadBlocked } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { SshManagedServerNodeDownloadBlocked } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { isSftpSessionClosedError } from '../file-transfer/ssh-file-transfer-abort'
 import { OrcadLaunchReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'

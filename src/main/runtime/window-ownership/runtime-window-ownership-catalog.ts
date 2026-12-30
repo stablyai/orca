@@ -9,22 +9,22 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   projectIdentityOf,
   workspaceIdentityOf,
   type ProjectIdentity,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
-} from '../../../shared/workspace/identity/workspace-scope'
-import { buildCrossStoreLineageViewOfRows } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import { buildCrossStoreLineageViewOfRows } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { folderLineageEdgeOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { Worktree } from '#shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -56,6 +56,7 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
   readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
+  readonly hasCurrentResolvedWorktrees: () => boolean
   readonly refreshResolvedWorktrees?: () => Promise<unknown>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
@@ -291,7 +292,7 @@ export function createRuntimeWindowOwnershipCatalog(
             throw new Error('Initial workspace rows unavailable')
           }
         }
-      } else if (deps.getCachedResolvedWorktrees() === undefined) {
+      } else if (!deps.hasCurrentResolvedWorktrees()) {
         await deps.refreshResolvedWorktrees?.()
       }
     }

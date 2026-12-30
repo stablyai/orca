@@ -5,7 +5,7 @@ import {
   BACKGROUND_WORKER_PAUSED_CHANNEL,
   BACKGROUND_WORKER_RESUMED_CHANNEL,
   BACKGROUND_WORKER_RETRY_CHANNEL
-} from '../../shared/background-worker/background-worker-pause-channels'
+} from '#shared/background-worker/background-worker-pause-channels'
 import { BackendHeavyWorkerRequestSchema } from '#shared/backend/backend-runtime-contract'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
 import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
@@ -59,6 +59,10 @@ export function createBackendHeavyWorkers(child: UtilityProcess) {
         return heavyHost.pauseMessage
       }
       const { id } = request
+      if (request.op === 'terminating') {
+        jobs.get(id)?.(request.unanswered ? 'unanswered' : 'terminating')
+        return null
+      }
       if (request.op === 'ended') {
         jobs.get(id)?.(request.reason)
         jobs.delete(id)

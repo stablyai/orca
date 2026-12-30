@@ -1,14 +1,14 @@
 // COMPAT(session-tabs-clients): translates session.tabs closes into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // CLI/phone closes share main's closePane or closeTabs command; stop ended terminals here because layout close itself stops none.
 
-import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { RuntimeSessionTabCloseReason } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../../terminal/layout/runtime-layout-apply'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 
 const NO_STOP: ExplicitCloseStop = { stopped: false }
 

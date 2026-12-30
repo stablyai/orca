@@ -1,8 +1,8 @@
 import { useRef, type ReactNode } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { ExternalConversationLink } from '../../../../shared/connectors/external-conversation-link'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { QueuedMessageCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror
