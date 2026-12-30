@@ -127,6 +127,26 @@ it('destroys a VM only when its last workspace is deleted, whichever created it'
   expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
 })
 
+it('keeps a recovery commit discovered during another deletion and on retry', async () => {
+  seedVm()
+  environment.list.mockImplementationOnce(async () => {
+    await cleanup({ workspaceId: A, keepForCommitRecovery: true })
+    return {
+      id: '1',
+      ok: true,
+      result: {
+        vmCommitsOnRemotes: true,
+        worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }]
+      },
+      _meta: { runtimeId: 'env' }
+    }
+  })
+  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: false })
+  vmLists([])
+  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: false })
+  expect(await cleanup()).toMatchObject({ destroyed: true })
+})
+
 it('keeps the VM until a branch left by an earlier deletion is on a remote', async () => {
   seedVm()
   const repo = makeRepo({ id: 'repo', path: root })

@@ -48,7 +48,9 @@ export function wireRecipeWorkspaceRemoval(
                   RECIPE_REMOVAL_REQUEST_TIMEOUT_MS
                 ),
               cleanup: (runtimeId) =>
-                cleanupOwnedEphemeralVmRuntime(store, userDataPath(), runtimeId)
+                cleanupOwnedEphemeralVmRuntime(store, userDataPath(), runtimeId, {
+                  afterWorkspaceDeletion: true
+                })
             },
             orderDestroy
           )

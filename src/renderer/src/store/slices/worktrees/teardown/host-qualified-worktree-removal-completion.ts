@@ -17,7 +17,6 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
-import { needsVmForCommitRecovery } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import { translate } from '@/i18n/i18n'
 import {
@@ -210,12 +209,13 @@ export async function completeSameIdHostScopedRemoval(args: {
       )
     )
   }
-  if (needsVmForCommitRecovery(removalResult)) {
-    return
-  }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,
-    deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
+    deletedWorkspace: {
+      workspaceId: worktreeId,
+      removalResult,
+      desktopWorktrees: get().allWorktrees
+    },
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)

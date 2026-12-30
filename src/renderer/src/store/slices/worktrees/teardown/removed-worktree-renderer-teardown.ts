@@ -2,7 +2,6 @@ import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import { needsVmForCommitRecovery } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import {
@@ -43,18 +42,18 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   confirmedDiscards?: ConfirmedUnsavedDiscards
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
-  const cleanupVm = (scope = requiredExecutionHostId) => {
-    if (needsVmForCommitRecovery(args.removalResult)) {
-      return Promise.resolve({ destroyedSshTargetIds: [] })
-    }
-    return cleanupEphemeralVmRuntimesForDeleted({
-      deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
+  const cleanupVm = (scope = requiredExecutionHostId) =>
+    cleanupEphemeralVmRuntimesForDeleted({
+      deletedWorkspace: {
+        workspaceId: worktreeId,
+        removalResult: args.removalResult,
+        desktopWorktrees: get().allWorktrees
+      },
       paired: args.paired,
       ...(scope
         ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }
         : { workspaceIds: [worktreeId] })
     })
-  }
   const current = () => args.paired?.pairingRevision() !== null && !args.checkoutReplaced()
   const canClearWorkspace = () => current() && !args.preserveTwin()
   const finishDetached = async () => {

@@ -18,7 +18,7 @@ import {
   type RecipeHostRemovalState
 } from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
-import { listRemainingVmWorkspaceIds, type CallVmEnvironment } from './remaining-vm-workspaces'
+import { findVmKeptAfterDeletion, type CallVmEnvironment } from './remaining-vm-workspaces'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
@@ -205,25 +205,28 @@ export async function removeRecipeWorkspace(
         )
       }
       checkoutResult = { ...removed, removed: true }
-      if (needsVmForCommitRecovery(checkoutResult)) {
-        return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
-      }
     }
-    // Other workspaces on the same environment keep it alive; no answer is not proof it's empty.
-    const remaining = await listRemainingVmWorkspaceIds(
-      ports.call,
-      environmentId,
-      params.worktree.slice(3)
+    const kept = await findVmKeptAfterDeletion(
+      userDataPath,
+      runtime,
+      {
+        workspaceId: params.worktree.slice(3),
+        keepForCommitRecovery: needsVmForCommitRecovery(checkoutResult)
+      },
+      undefined,
+      ports.call
     )
-    if (!remaining || remaining.length > 0) {
-      if (remaining) {
-        // Deleting the last workspace on the environment then still destroys it.
-        updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { workspaceId: remaining[0] })
+    if (kept) {
+      if (kept.update) {
+        updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, kept.update)
       }
       return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
     }
   }
   const cleaned = await orderDestroy(() => ports.cleanup(runtime.id))
+  if (cleaned.keepForCommitRecovery && cleaned.status !== 'cleaned') {
+    return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
+  }
   if (cleaned.status !== 'cleaned') {
     throw new RecipeWorkspaceRemovalError(
       'recipe_host_destroy_failed',

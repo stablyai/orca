@@ -158,10 +158,13 @@ export function registerEphemeralVmRuntimeHandlers(store: Store, ipc: IpcHandleR
             )
         ))
       if (!kept) {
-        return cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, owner)
+        return cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, {
+          owner,
+          afterWorkspaceDeletion: deletion !== undefined
+        })
       }
-      return kept.nextOwner
-        ? updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, kept.nextOwner)
+      return kept.update
+        ? updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, kept.update)
         : kept.runtime
     }
   )
