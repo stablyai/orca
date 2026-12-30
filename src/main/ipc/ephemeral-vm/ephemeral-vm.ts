@@ -1,8 +1,8 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
-import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeDoctorResult } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 // Import the Node-only doctor directly so browser consumers of the barrel do not bundle fs/path.
-import { doctorEphemeralVmRecipe } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
+import { doctorEphemeralVmRecipe } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
 import { reconcileInterruptedEphemeralVmProvisionsOnStartup } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import {
   getRecipeRepo,

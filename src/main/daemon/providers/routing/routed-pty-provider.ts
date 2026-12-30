@@ -3,8 +3,8 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 /** Forwards each per-terminal call to the provider that owns the terminal. */
 export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {

@@ -4,23 +4,20 @@ import {
   isOfficialOrganizationGitSource,
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import type {
   PluginBlockNotice,
   PluginKillListEntry
-} from '../../../shared/plugins/catalog/plugin-kill-list'
+} from '#shared/plugins/catalog/plugin-kill-list'
 import type {
   PluginMarketplaceCachedSnapshot,
   PluginMarketplaceRegisteredSource
 } from './plugin-marketplace-store'
-import { selectPluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog'
-import {
-  pluginShaImageUrl,
-  type PluginHostImages
-} from '../../../shared/plugins/images/plugin-image-url'
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
-import { estimatePluginAddedAt } from '../../../shared/plugins/catalog/plugin-added-at'
-import type { RequiredPluginRule } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { selectPluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog'
+import { pluginShaImageUrl, type PluginHostImages } from '#shared/plugins/images/plugin-image-url'
+import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
+import { estimatePluginAddedAt } from '#shared/plugins/catalog/plugin-added-at'
+import type { RequiredPluginRule } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { requiredPluginReleaseAllowed } from '../installation/required-plugin-release-policy'
 
