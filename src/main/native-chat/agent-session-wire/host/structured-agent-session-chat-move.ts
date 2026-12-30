@@ -21,6 +21,7 @@ import {
 } from '../termination/structured-agent-session-workspace-sleep-stop'
 import { stopAgentSessionProviderRoot } from '../termination/structured-agent-session-provider-exit-proof'
 import { structuredAgentSessionWorkingAtStop } from '../termination/structured-agent-session-working-at-teardown'
+import { sentSinceStop } from '../delivery/structured-agent-session-queued-stop'
 import {
   holdClosedStructuredAgentSessionSends,
   liftStructuredQueueRestartHold
@@ -237,12 +238,7 @@ function neverReachedAgent(send: AgentJournalSubmission): boolean {
 /** A person's Stop newer than every message, for a chat whose stop is no longer in memory. */
 async function stoppedLast(journal: AgentSessionJournal): Promise<boolean> {
   const stop = await journal.stopMarks.latest()
-  return (
-    stop?.event.reason === 'user-stop' &&
-    !(await journal.reads.generation()).submissions.some(
-      (send) => (send.submittedSequence ?? 0) > stop.sequence
-    )
-  )
+  return stop?.event.reason === 'user-stop' && !(await sentSinceStop(journal, stop))
 }
 
 async function cutOf(

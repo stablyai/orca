@@ -55,6 +55,17 @@ async function finishReply() {
   )
 }
 
+const pressStop = () =>
+  rig.host.mutations.cancel(
+    { callerKey: 'client-1' },
+    {
+      envelope: {
+        ...rig.envelope({}, 'agentSession.cancel', hostTestOperationId()),
+        expectedRuntimeFence: rig.store.getRecord(id)!.lease.runtimeFence
+      }
+    }
+  )
+
 it('admits one continuation when two move completions race on the same cut', async () => {
   const cut = await interrupt()
   const resume = () => rig.host.continueAfterMove(id, cut, 'here')
@@ -83,15 +94,7 @@ it('lets a newer message supersede a move before it can send', async () => {
 
 it('keeps interrupted work stopped after a Stop, also when the app restarts', async () => {
   const cut = await interrupt()
-  await rig.host.mutations.cancel(
-    { callerKey: 'client-1' },
-    {
-      envelope: {
-        ...rig.envelope({}, 'agentSession.cancel', hostTestOperationId()),
-        expectedRuntimeFence: rig.store.getRecord(id)!.lease.runtimeFence
-      }
-    }
-  )
+  await pressStop()
   expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('superseded')
   await rig.crashRestartHostFromDisk()
   expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('superseded')
@@ -129,19 +132,38 @@ it('stays stopped when the person stops the continuation while its agent starts'
   await eventually(async () =>
     expect(await rig.journal().reads.submission(cut.clientMessageId)).toBeDefined()
   )
-  await rig.host.mutations.cancel(
-    { callerKey: 'client-1' },
-    {
-      envelope: {
-        ...rig.envelope({}, 'agentSession.cancel', hostTestOperationId()),
-        expectedRuntimeFence: rig.store.getRecord(id)!.lease.runtimeFence
-      }
-    }
-  )
+  await pressStop()
   release()
   expect((await first).outcome).toBe('refused')
   expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('refused')
 })
+
+it.each([false, true])(
+  'after a restart, an old Stop is not the person stopping this work (stopped since: %s)',
+  async (stoppedSince) => {
+    await setup()
+    await rig.settleAccepted(await rig.workingSend(), 'first')
+    await pressStop()
+    await rig.settleAccepted(await rig.workingSend(), 'second')
+    rig.closeSession.mockImplementationOnce(async (_, observe) => {
+      observe?.({ root: 'exited', workload: 'exited' })
+      return true
+    })
+    const moveId = hostTestOperationId()
+    const first = await rig.host.stopForMove(id, moveId)
+    expect(first).toMatchObject({ agent: 'gone', commands: 'ended' })
+    expect(first).not.toHaveProperty('stopped')
+    if (stoppedSince) {
+      await pressStop()
+      await eventually(async () =>
+        expect(await rig.host.stopForMove(id, moveId)).toHaveProperty('stopped')
+      )
+    }
+    await rig.crashRestartHostFromDisk()
+    const again = await rig.host.stopForMove(id, moveId)
+    expect('stopped' in again).toBe(stoppedSince)
+  }
+)
 
 it('answers a second press as the first: same cut, commands still unproven', async () => {
   await busy(false)
