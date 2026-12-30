@@ -285,10 +285,12 @@ export function PushLevels(props: {
   // Shallowest first.
   const [covered, setCovered] = useState<DrawnLevel[]>([])
   const [leaving, setLeaving] = useState<LeavingLevel | null>(null)
-  // What the shown level last drew, and how tall, for drawing it on its way out.
-  const drawn = useRef({ node: props.children, height: 0 })
+  // What the shown level last drew, for drawing it on its way out.
+  const drawn = useRef(props.children)
+  // By layer: a level that comes back at its old size is not measured again.
+  const heights = useRef<Record<string, number>>({})
   useLayoutEffect(() => {
-    drawn.current.node = props.children
+    drawn.current = props.children
   })
   if (props.level !== current.level) {
     const reverse = leaving?.level === props.level
@@ -297,8 +299,14 @@ export function PushLevels(props: {
       covered.find((entry) => entry.level === props.level) ??
       (reverse && leaving?.push ? leaving : undefined)
     const opens = current.opens + 1
-    // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-    const drew = { ...current, ...drawn.current, scroll: pageScroll?.offset.value ?? 0 }
+    const drew = {
+      ...current,
+      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+      node: drawn.current,
+      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+      height: heights.current[current.key] ?? 0,
+      scroll: pageScroll?.offset.value ?? 0
+    }
     setCurrent({
       level: props.level,
       depth: props.depth,
@@ -375,7 +383,11 @@ export function PushLevels(props: {
         <View
           style={[styles.gutter, props.shrink && styles.shrink, away && { height: away.height }]}
           onLayout={
-            away ? undefined : (event) => (drawn.current.height = event.nativeEvent.layout.height)
+            away
+              ? undefined
+              : (event) => {
+                  heights.current[key] = event.nativeEvent.layout.height
+                }
           }
         >
           {/* A level under another is covered: its Back claims fall through and its clocks rest. */}
