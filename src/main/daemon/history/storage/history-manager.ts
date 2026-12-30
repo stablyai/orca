@@ -21,6 +21,10 @@ import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
+  forgetRefusedTerminalHistoryEnd,
+  forgetRefusedTerminalHistoryMeta,
+  saveAllRefusedTerminalHistoryMeta,
+  saveRefusedTerminalHistoryMeta,
   updateTerminalHistoryMeta,
   writeTerminalHistoryMeta,
   type SessionMeta
@@ -116,6 +120,9 @@ export class HistoryManager {
       if (writer?.keptOutput && this.recoveryFreezes.get(sessionId) === activeFreeze) {
         await this.mutations.track(sessionId, writer.appendKept())
       }
+      // The restore that follows reads the file.
+      forgetRefusedTerminalHistoryEnd(this.sessionDir(sessionId))
+      await saveRefusedTerminalHistoryMeta(this.sessionDir(sessionId))
       activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
       return handle
     } catch (err) {
@@ -164,6 +171,7 @@ export class HistoryManager {
       return
     }
     const dir = this.sessionDir(sessionId)
+    forgetRefusedTerminalHistoryEnd(dir)
     this.writers.set(
       sessionId,
       new TerminalHistorySessionWriter(
@@ -305,6 +313,7 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
     this.recoveryFreezes.release(sessionId)
     await this.mutations.wait(sessionId)
+    forgetRefusedTerminalHistoryMeta(this.sessionDir(sessionId))
     // Tombstone first so worktree deletion need not await reclamation of large history trees.
     await removeTerminalHistorySessionTrees(this.basePath, sessionId)
   }
@@ -378,11 +387,17 @@ export class HistoryManager {
     }
   }
 
+  /** For ended terminals: a live one does this with its own saves. */
+  saveRefusedMeta(): Promise<void> {
+    return saveAllRefusedTerminalHistoryMeta(this.basePath)
+  }
+
   private updateMeta(sessionId: string, updates: Partial<SessionMeta>): void {
     try {
       updateTerminalHistoryMeta(this.sessionDir(sessionId), updates)
     } catch (err) {
-      this.handleWriteError(sessionId, err)
+      // The next save takes the update along, so saving stays on.
+      this.onWriteError?.(sessionId, err as Error)
     }
   }
 

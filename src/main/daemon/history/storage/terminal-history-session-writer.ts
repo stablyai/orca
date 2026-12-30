@@ -15,6 +15,8 @@ import {
 import {
   newTerminalHistoryMeta,
   readTerminalHistoryMetaFromDirAsync,
+  keepRefusedTerminalHistoryUpdate,
+  saveRefusedTerminalHistoryMeta,
   updateTerminalHistoryProbedCwd,
   replaceTerminalHistoryMetaAsync,
   type SessionMeta
@@ -115,6 +117,7 @@ export class TerminalHistorySessionWriter {
     if (this.damaged) {
       return 'needs-checkpoint'
     }
+    await saveRefusedTerminalHistoryMeta(this.dir)
     const added = { seq, records, followsLog: true }
     try {
       const result = await this.appendToLog(added)
@@ -226,10 +229,19 @@ export class TerminalHistorySessionWriter {
     if (opts?.startsOver) {
       await this.recreateFolder()
     }
+    await saveRefusedTerminalHistoryMeta(this.dir)
+    let metaLocked = false
     // Damaged metadata can be any size, and this save replaces it.
-    const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
-    // Keep the last known cwd until the shell sends OSC 7.
-    const effectiveCwd = snapshot.cwd ?? (await this.lastKnownCwd(meta))
+    const meta =
+      this.damaged?.meta ??
+      (await readTerminalHistoryMetaFromDirAsync(this.dir).catch(() => {
+        metaLocked = true
+        return null
+      }))
+    // Keep the last known cwd until the shell sends OSC 7; locked metadata may hold a newer one.
+    const knownCwd =
+      snapshot.cwd ?? (metaLocked ? this.lastRecordedCwd : await this.lastKnownCwd(meta))
+    const effectiveCwd = knownCwd ?? (await this.lastKnownCwd(meta))
     await this.resolveLogState()
     const generation = (this.logGeneration ?? 0) + 1
     let data: string
@@ -274,10 +286,19 @@ export class TerminalHistorySessionWriter {
       // The old log no longer counts beside this checkpoint; the next append starts a new one.
       await fsPromises.rm(this.logPath, { force: true }).catch(() => {})
     }
-    this.lastRecordedCwd = effectiveCwd
-    if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
-      // All output is saved by now; the next full save clears it again.
-      await updateTerminalHistoryProbedCwd(this.dir, null).catch(() => {})
+    this.lastRecordedCwd = knownCwd
+    if (
+      (metaLocked && knownCwd !== null) ||
+      meta?.lastProbedCwd !== undefined ||
+      meta?.movedFolders !== undefined
+    ) {
+      // All output is saved by now; the next save clears it again.
+      await updateTerminalHistoryProbedCwd(this.dir, null).catch(() =>
+        keepRefusedTerminalHistoryUpdate(this.dir, {
+          lastProbedCwd: undefined,
+          movedFolders: undefined
+        })
+      )
     }
     if (this.damaged) {
       await replaceTerminalHistoryMetaAsync(this.dir, this.damaged.meta)
@@ -346,6 +367,7 @@ export class TerminalHistorySessionWriter {
       return
     }
     if (this.lastRecordedCwd === null) {
+      await saveRefusedTerminalHistoryMeta(this.dir)
       const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
       if (this.lastRecordedCwd === null) {
         this.lastRecordedCwd = await this.lastKnownCwd(meta)
