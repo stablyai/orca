@@ -2441,6 +2441,10 @@
       "tryAgain": "再試行",
       "home": "ホーム"
     },
+    "rowBoundary": {
+      "item": "この項目を表示できません",
+      "message": "このメッセージを表示できません"
+    },
     "pullDownMenu": {
       "close": "メニューを閉じる"
     },
@@ -6467,7 +6471,6 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
@@ -6500,13 +6503,11 @@
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "説明",
       "noDescription": "説明はありません。",
       "title": "タイトル"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",
@@ -7837,7 +7838,6 @@
       "replyToValue": "{{value0}} に返信",
       "create": "作成",
       "removingDefault": "{{name}} をグループから外すと、返信は「メンションされたときのみ」に変わります。",
-      "loadEarlierMessages": "以前のメッセージを読み込む",
       "memberRemoved": "メンバーを削除しました",
       "composerPlaceholder": "グループにメッセージを送信、@ でボットをメンション",
       "repliesValue": "返信: {{value0}}",

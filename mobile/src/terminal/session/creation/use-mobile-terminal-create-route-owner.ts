@@ -10,7 +10,7 @@ export function useMobileTerminalCreateRouteOwner(scope: MobileTerminalCreateRou
   const { hostId, worktreeId } = scope.route
   const { client } = scope.connection
   const { sessionTabsRef } = scope.tabState
-  const { creatingTerminalRef, setCreating } = scope.creation
+  const { creatingTerminalRef, setCreating, setPendingTab } = scope.creation
   const activationRef = useRef<symbol | null>(null)
   useEffect(() => {
     const activation = Symbol('session-create-route')
@@ -20,9 +20,10 @@ export function useMobileTerminalCreateRouteOwner(scope: MobileTerminalCreateRou
         activationRef.current = null
         creatingTerminalRef.current = null
         setCreating(false)
+        setPendingTab(null)
       }
     }
-  }, [hostId, worktreeId, client, creatingTerminalRef, setCreating])
+  }, [hostId, worktreeId, client, creatingTerminalRef, setCreating, setPendingTab])
 
   return (sourceSessionId?: string) => {
     const activation = activationRef.current

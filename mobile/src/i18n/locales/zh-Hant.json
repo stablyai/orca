@@ -2371,6 +2371,10 @@
       "tryAgain": "再試一次",
       "home": "首頁"
     },
+    "rowBoundary": {
+      "item": "無法顯示此項目",
+      "message": "無法顯示這則訊息"
+    },
     "pullDownMenu": {
       "close": "關閉選單"
     },
@@ -6398,7 +6402,6 @@
       "viewNumber": "檢視 #{{number}}",
       "viewOrder": "檢視順序"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 則留言",
       "comments_other": "{{count}} 則留言",
@@ -6431,13 +6434,11 @@
       "cloneTo": "複製到 {{host}}",
       "chooseItsFolder": "選擇其資料夾…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "描述",
       "noDescription": "沒有描述。",
       "title": "標題"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有存放庫",
       "upstreamSource": "上游 · {{slug}}",
@@ -7779,7 +7780,6 @@
       "replyToValue": "回覆 {{value0}}",
       "create": "建立",
       "removingDefault": "移除 {{name}} 會將「回覆」改為「僅在被提及時」。",
-      "loadEarlierMessages": "載入更早的訊息",
       "memberRemoved": "已移除成員",
       "composerPlaceholder": "傳訊息給群組，輸入 @ 可提及 bot",
       "repliesValue": "回覆：{{value0}}",

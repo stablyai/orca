@@ -2511,6 +2511,10 @@
       "tryAgain": "Réessayer",
       "home": "Accueil"
     },
+    "rowBoundary": {
+      "item": "Impossible d’afficher cet élément",
+      "message": "Impossible d’afficher ce message"
+    },
     "pullDownMenu": {
       "close": "Fermer le menu"
     },
@@ -6636,7 +6640,6 @@
       "viewNumber": "Vue n° {{number}}",
       "viewOrder": "Ordre de la vue"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} commentaires",
       "comments_one": "{{count}} commentaire",
@@ -6670,13 +6673,11 @@
       "cloneTo": "Cloner sur {{host}}",
       "chooseItsFolder": "Choisir son dossier…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Description",
       "noDescription": "Aucune description.",
       "title": "Titre"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tous les dépôts",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8024,7 +8025,6 @@
       "replyToValue": "Répondre à {{value0}}",
       "create": "Créer",
       "removingDefault": "Si vous retirez {{name}}, le réglage « Réponses » passera à « Sur mention uniquement ».",
-      "loadEarlierMessages": "Charger les messages précédents",
       "memberRemoved": "Membre retiré",
       "composerPlaceholder": "Écrivez au groupe, @ pour mentionner un bot",
       "repliesValue": "Réponses : {{value0}}",
