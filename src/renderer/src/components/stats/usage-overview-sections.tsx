@@ -2,11 +2,12 @@ import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { formatUsageCost } from './usage-overview-model'
+import { RANGE_LABELS } from './share-card-utils'
 import { formatTokens } from './usage-formatters'
 import type {
+  CombinedUsageOverview,
   UsageHeatmapDay,
   UsageOverviewDailyPoint,
-  UsageOverviewModel,
   UsageProviderOverview
 } from './usage-overview-types'
 import { getIntlLocale, translate } from '@/i18n/i18n'
@@ -78,7 +79,7 @@ function formatDayLabel(day: string, intlLocale: string = getIntlLocale()): stri
   })
 }
 
-export function TokenMixBar({ overview }: { overview: UsageOverviewModel }): React.JSX.Element {
+export function TokenMixBar({ overview }: { overview: CombinedUsageOverview }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const segments = [
@@ -257,13 +258,13 @@ export function ProviderUsageRow({
   stateKnown = true
 }: {
   provider: UsageProviderOverview
-  totalTokens: number
+  totalTokens: number | null
   onEnable: () => void
   stateKnown?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const share = totalTokens > 0 ? provider.totalTokens / totalTokens : 0
+  const share = totalTokens && totalTokens > 0 ? provider.totalTokens / totalTokens : 0
   const status = provider.enabled
     ? provider.isScanning
       ? t('auto.components.stats.usage.overview.sections.statusScanning', 'Scanning')
@@ -292,23 +293,35 @@ export function ProviderUsageRow({
         ) : null}
       </div>
 
-      <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
-        <span>
-          {t('auto.components.stats.usage.overview.sections.tokenTotal', '{{tokens}} tokens', {
-            tokens: formatTokens(provider.totalTokens, intlLocale)
-          })}
-        </span>
-        <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
-        <span>{formatUsageCost(provider.estimatedCostUsd)}</span>
-      </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full bg-foreground/75"
-          style={{
-            width: `${Math.max(share * 100, provider.totalTokens > 0 ? 2 : 0)}%`
-          }}
-        />
-      </div>
+      {provider.filters ? (
+        <>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {RANGE_LABELS[provider.filters.range]} ·{' '}
+            {provider.filters.scope === 'orca'
+              ? t('auto.components.stats.ClaudeUsagePane.4f8368c272', 'Orca worktrees only')
+              : t('auto.components.stats.usage.overview.sections.allLocalUsage', 'All local usage')}
+          </p>
+          <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+            <span>
+              {t('auto.components.stats.usage.overview.sections.tokenTotal', '{{tokens}} tokens', {
+                tokens: formatTokens(provider.totalTokens, intlLocale)
+              })}
+            </span>
+            <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
+            <span>{formatUsageCost(provider.estimatedCostUsd)}</span>
+          </div>
+          {totalTokens !== null ? (
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-foreground/75"
+                style={{
+                  width: `${Math.max(share * 100, provider.totalTokens > 0 ? 2 : 0)}%`
+                }}
+              />
+            </div>
+          ) : null}
+        </>
+      ) : null}
       {provider.lastScanError ? (
         <p className="mt-2 flex items-start gap-1 text-xs text-destructive wrap-anywhere">
           <AlertCircle className="mt-0.5 size-3 shrink-0" />

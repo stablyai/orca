@@ -42,21 +42,21 @@ export function createUsagePatch<T extends UsageProviderTypes<string, string, Us
   ) as Partial<AppState>
 }
 
-export function createInitialUsageData<T extends UsageProviderTypes<string, string, UsageSnapshot>>(
-  scope: T['scope'],
-  range: T['range']
-): UsageData<T> {
+export function emptyUsageSnapshot() {
   return {
-    failure: null,
-    scope,
-    range,
-    scanState: null,
     summary: null,
     daily: [],
     modelBreakdown: [],
     projectBreakdown: [],
     recentSessions: []
   }
+}
+
+export function createInitialUsageData<T extends UsageProviderTypes<string, string, UsageSnapshot>>(
+  scope: T['scope'],
+  range: T['range']
+): UsageData<T> {
+  return { failure: null, scope, range, scanState: null, ...emptyUsageSnapshot() }
 }
 
 export function mergeUsageFailure(

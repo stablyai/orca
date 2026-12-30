@@ -9,6 +9,7 @@ const provider: UsageProviderOverview = {
   enabled: true,
   isScanning: false,
   hasData: true,
+  filters: { range: '30d', scope: 'orca' },
   lastScanCompletedAt: Date.UTC(2026, 11, 13, 0, 15),
   lastScanError:
     "ENOENT: no such file or directory, open '/home/dev/.claude/projects/0123456789abcdef0123456789abcdef0123456789abcdef/usage.jsonl'",

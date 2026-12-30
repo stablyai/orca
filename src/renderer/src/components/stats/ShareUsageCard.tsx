@@ -16,16 +16,15 @@ import type { ClaudeShareData, CodexShareData } from './share-card-utils'
 import { formatTokens } from './usage-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-export type ShareUsageCardProps = (ClaudeShareData | CodexShareData) & {
-  range: string
-}
+export type ShareUsageCardProps = ClaudeShareData | CodexShareData
 
 // Keep styles inline for portable image capture without depending on retained Tailwind classes.
 export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
   function ShareUsageCard(props, ref) {
     const t = useTranslate()
     const intlLocale = useIntlLocale()
-    const { provider, summary, daily, range } = props
+    const { provider, summary, daily } = props
+    const { range } = summary
     const slicedDaily = daily.slice(-10)
 
     const totalTokens = getTotalTokens(summary)

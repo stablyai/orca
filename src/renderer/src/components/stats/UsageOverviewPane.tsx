@@ -12,6 +12,8 @@ import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
 import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import type { CombinedUsageOverview } from './usage-overview-types'
+import { RANGE_LABELS } from './share-card-utils'
 import { appStoreActions } from '@/store/actions'
 
 function formatPercent(value: number | null): string {
@@ -98,7 +100,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       openCodeSummary
     ]
   )
-  const recentDays = useMemo(() => getRecentUsageDays(overview), [overview])
+  const { combined } = overview
   const isScanning = overview.providers.some((provider) => provider.isScanning)
 
   const failures = [
@@ -151,8 +153,9 @@ export function UsageOverviewPane(): React.JSX.Element {
               {t('auto.components.stats.UsageOverviewPane.c760c481c5', 'Usage Overview')}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
+              {combined ? `${RANGE_LABELS[combined.range]} · ` : ''}
               {formatUpdatedAt(overview.lastUpdatedAt, t, intlLocale)}
-              {overview.hasPartialCost
+              {combined?.hasPartialCost
                 ? t(
                     'auto.components.stats.UsageOverviewPane.55c910f4f1',
                     '- some model prices are unavailable'
@@ -247,45 +250,20 @@ export function UsageOverviewPane(): React.JSX.Element {
               </div>
             </div>
           </div>
+        ) : combined ? (
+          <CombinedUsageStats combined={combined} hasData={overview.hasAnyData} />
         ) : overview.hasAnyEnabledProvider ? (
-          <>
-            <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
-              <StatCard
-                label={t('auto.components.stats.UsageOverviewPane.3887b94ce5', 'Total tokens')}
-                value={formatTokens(overview.totalTokens, intlLocale)}
-                icon={<Sparkles className="size-4" />}
-              />
-              <StatCard
-                label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
-                value={formatUsageCost(overview.estimatedCostUsd)}
-                icon={<Coins className="size-4" />}
-              />
-              <StatCard
-                label={t('auto.components.stats.UsageOverviewPane.327603fe8b', 'Active days')}
-                value={overview.activeDays.toLocaleString(intlLocale)}
-                icon={<CalendarDays className="size-4" />}
-              />
-              <StatCard
-                label={t('auto.components.stats.UsageOverviewPane.70f36452d4', 'Cache share')}
-                value={formatPercent(overview.cacheShare)}
-                icon={<DatabaseZap className="size-4" />}
-              />
-            </div>
-
-            {!overview.hasAnyData && allProvidersKnown ? (
-              <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
-                {t(
-                  'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+          <p className="mt-4 text-sm text-muted-foreground">
+            {overview.mixedFilters
+              ? t(
+                  'auto.components.stats.UsageOverviewPane.mixedUsageFilters',
+                  'Combined totals require the same range and scope for each enabled provider.'
+                )
+              : t(
+                  'auto.components.stats.UsageOverviewPane.missingUsageSnapshots',
+                  'Combined totals are available once usage has loaded for each enabled provider.'
                 )}
-              </div>
-            ) : overview.hasAnyData ? (
-              <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-                <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
-                <TokenMixBar overview={overview} />
-              </div>
-            ) : null}
-          </>
+          </p>
         ) : null}
       </section>
 
@@ -305,21 +283,23 @@ export function UsageOverviewPane(): React.JSX.Element {
                 : '—'}
             </p>
           </div>
-          <Badge variant="outline" className="gap-1">
-            <Activity className="size-3" />
-            {t('auto.components.stats.UsageOverviewPane.sessionCount', '{{formatted}} sessions', {
-              count: overview.sessions,
-              formatted: overview.sessions.toLocaleString(intlLocale),
-              defaultValue_one: '{{formatted}} session'
-            })}
-          </Badge>
+          {combined ? (
+            <Badge variant="outline" className="gap-1">
+              <Activity className="size-3" />
+              {t('auto.components.stats.UsageOverviewPane.sessionCount', '{{formatted}} sessions', {
+                count: combined.sessions,
+                formatted: combined.sessions.toLocaleString(intlLocale),
+                defaultValue_one: '{{formatted}} session'
+              })}
+            </Badge>
+          ) : null}
         </div>
         <div className="grid gap-3 @min-[580px]:grid-cols-2">
           {overview.providers.map((provider) => (
             <ProviderUsageRow
               key={provider.id}
               provider={provider}
-              totalTokens={overview.totalTokens}
+              totalTokens={combined?.totalTokens ?? null}
               stateKnown={!!knownProviders[provider.id]}
               onEnable={() => {
                 recordFeatureInteraction('usage-tracking')
@@ -338,5 +318,57 @@ export function UsageOverviewPane(): React.JSX.Element {
         </div>
       </section>
     </div>
+  )
+}
+
+function CombinedUsageStats({
+  combined,
+  hasData
+}: {
+  combined: CombinedUsageOverview
+  hasData: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const recentDays = useMemo(() => getRecentUsageDays(combined), [combined])
+  return (
+    <>
+      <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
+        <StatCard
+          label={t('auto.components.stats.UsageOverviewPane.3887b94ce5', 'Total tokens')}
+          value={formatTokens(combined.totalTokens, intlLocale)}
+          icon={<Sparkles className="size-4" />}
+        />
+        <StatCard
+          label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
+          value={formatUsageCost(combined.estimatedCostUsd)}
+          icon={<Coins className="size-4" />}
+        />
+        <StatCard
+          label={t('auto.components.stats.UsageOverviewPane.327603fe8b', 'Active days')}
+          value={combined.activeDays.toLocaleString(intlLocale)}
+          icon={<CalendarDays className="size-4" />}
+        />
+        <StatCard
+          label={t('auto.components.stats.UsageOverviewPane.70f36452d4', 'Cache share')}
+          value={formatPercent(combined.cacheShare)}
+          icon={<DatabaseZap className="size-4" />}
+        />
+      </div>
+
+      {!hasData ? (
+        <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
+          {t(
+            'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
+            'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+          )}
+        </div>
+      ) : hasData ? (
+        <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+          <DailyIntensityGrid days={recentDays} bestDay={combined.bestDay} />
+          <TokenMixBar overview={combined} />
+        </div>
+      ) : null}
+    </>
   )
 }

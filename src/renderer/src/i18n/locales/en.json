@@ -8733,6 +8733,8 @@
           "55c910f4f1": "- some model prices are unavailable",
           "enableMuse": "Enable Muse",
           "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
+          "mixedUsageFilters": "Combined totals require the same range and scope for each enabled provider.",
+          "missingUsageSnapshots": "Combined totals are available once usage has loaded for each enabled provider.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions"
@@ -8811,6 +8813,7 @@
               "turnCount_other": "{{formatted}} turns",
               "eventCount_one": "{{formatted}} event",
               "eventCount_other": "{{formatted}} events",
+              "allLocalUsage": "All local usage",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} tokens"
             }

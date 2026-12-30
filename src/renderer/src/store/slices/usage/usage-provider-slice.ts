@@ -8,7 +8,11 @@ import type { AppState } from '../../types'
 
 import type { UsageSnapshot, UsageProviderTypes } from './usage-provider-types'
 
-import { createUsagePatch, createInitialUsageData } from './usage-provider-slice-state'
+import {
+  createUsagePatch,
+  createInitialUsageData,
+  emptyUsageSnapshot
+} from './usage-provider-slice-state'
 import { createUsageProviderHostWrites } from './usage-provider-host-writes'
 
 export function createUsageProviderSlice<
@@ -55,6 +59,9 @@ export function createUsageProviderSlice<
         }
         if (scope !== read().scope || range !== read().range) {
           continue
+        }
+        if (snapshot.summary.scope !== scope || snapshot.summary.range !== range) {
+          throw new Error('Usage snapshot does not match the requested filters.')
         }
         const loading = pending === 2 || (current.intent === 2 && current.phase !== 'projecting')
         if (
@@ -218,8 +225,13 @@ export function createUsageProviderSlice<
     // A refresh scan can take minutes before it projects; show a new scope or range from cached rows now.
     // One side projection is enough: project() re-reads the selection until the shown one matches.
     let selecting: Promise<unknown> | null = null
-    const select = (patch: Parameters<typeof update>[1]): Promise<void> => {
-      update(shownView(), patch)
+    const select = (
+      patch: Pick<Parameters<typeof update>[1], 'scope' | 'range'>
+    ): Promise<void> => {
+      const { scope, range } = read()
+      if ((patch.scope ?? scope) !== scope || (patch.range ?? range) !== range) {
+        update(shownView(), { ...patch, ...emptyUsageSnapshot() })
+      }
       if (operation?.phase === 'refreshing') {
         selecting ??= project(config.getApi(get().statsHost), operation, false)
           .catch(console.error)
@@ -277,11 +289,7 @@ export function createUsageProviderSlice<
                 lastScanError: null
               }
             : nextScanState,
-          summary: null,
-          daily: [],
-          modelBreakdown: [],
-          projectBreakdown: [],
-          recentSessions: []
+          ...emptyUsageSnapshot()
         })
         if (enabled && view === shownView()) {
           await fetchUsage({ forceRefresh: true })
