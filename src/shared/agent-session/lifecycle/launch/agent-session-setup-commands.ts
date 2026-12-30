@@ -199,6 +199,29 @@ export function agentSessionSignInCommand(
     : renderSignInArgv(argv, options.shell)
 }
 
+/** Formats a custom ACP agent's configured sign-in argv for `shell`, matching built-in Command overrides. */
+export function customAgentSignInCommand(
+  tokens: readonly string[] | null | undefined,
+  shell: AgentStartupShell | null | undefined
+): string | null {
+  if (!tokens?.length) {
+    return null
+  }
+  const program = tokens[0]
+  if (!program || program.startsWith('-')) {
+    return null
+  }
+  if (shell === null) {
+    return renderSignInArgv(tokens, null, 'line')
+  }
+  const posix = shell !== 'cmd' && shell !== 'powershell'
+  // Why: `env` reads any leading argument with `=` as an assignment, not a program path.
+  if (posix && program.includes('=')) {
+    return /[\\/]/.test(program) ? renderSignInArgv(tokens, shell) : null
+  }
+  return renderSignInArgv(tokens, shell, 'line')
+}
+
 /** Human-readable command label for the sign-in hint, omitting shell-dispatch wrappers. */
 export function agentSessionSignInDisplayCommand(
   agent: string | undefined,
