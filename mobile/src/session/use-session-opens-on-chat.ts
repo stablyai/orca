@@ -8,7 +8,9 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { useShellStorage } from '../platform/shell-storage/shell-storage'
 import {
   DEFAULT_SESSION_VIEW_KEY,
-  NEW_AGENT_SURFACE_KEY
+  NEW_AGENT_SURFACE_KEY,
+  parseSessionViewOverrides,
+  sessionViewOverridesKey
 } from '../storage/session-view-preferences'
 import { resolveMobileNativeChat } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { sessionTabsKey } from './tabs/mobile-session-last-tabs'
@@ -33,6 +35,8 @@ export function useStoredOpeningTab(): MobileSessionTab | null {
 /** Whether the session is about to open on a chat, from what the phone knows before the computer answers. */
 export function useSessionOpensOnChat(): boolean {
   const params = useLocalSearchParams<Record<string, string | string[]>>()
+  const hostId = firstParam(params.hostId)
+  const worktreeId = firstParam(params.worktreeId)
   const queryClient = useQueryClient()
   const storage = useShellStorage()
   const paneKey = useContext(SessionOpeningPaneContext)
@@ -42,14 +46,15 @@ export function useSessionOpensOnChat(): boolean {
   }
   const cliOpensAsChat = storage?.[DEFAULT_SESSION_VIEW_KEY] === 'chat'
   if (tab !== null) {
+    const picked = parseSessionViewOverrides(
+      storage?.[sessionViewOverridesKey(hostId, worktreeId)]
+    ).get(tab.id)
     return (
       tab.type === 'agent-session' ||
-      (cliOpensAsChat && resolveMobileNativeChat(tab, true) !== null)
+      ((picked ? picked === 'chat' : cliOpensAsChat) && resolveMobileNativeChat(tab, true) !== null)
     )
   }
-  const row = cachedHostWorktrees(queryClient, firstParam(params.hostId))?.find(
-    ({ worktreeId }) => worktreeId === firstParam(params.worktreeId)
-  )
+  const row = cachedHostWorktrees(queryClient, hostId)?.find((w) => w.worktreeId === worktreeId)
   if (row) {
     const agents = row.agents ?? []
     return cliOpensAsChat

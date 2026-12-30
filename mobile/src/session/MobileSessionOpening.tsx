@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, PanelLeftOpen } from 'lucide-react-native'
@@ -11,6 +12,7 @@ import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { useThemedStyles } from '../theme/themed-styles'
+import { useHostClient } from '../transport/connection/host-client-hooks'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { stylesSheet } from './mobile-session-styles'
 import { MobileNativeChatComposerPlaceholder } from './native-chat/composer/MobileNativeChatComposerPlaceholder'
@@ -19,7 +21,13 @@ import {
   storedTabChatTranscriptIdentity
 } from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { buildMobileSessionTabSummary, isForkedChatTab } from './tabs/mobile-session-tab-rows'
-import { useSessionOpensOnChat, useStoredOpeningTab } from './use-session-opens-on-chat'
+import { opensBotItems } from './tabs/notification-pane-tab'
+import { useLeaveSession } from './use-leave-session'
+import {
+  SessionOpeningPaneContext,
+  useSessionOpensOnChat,
+  useStoredOpeningTab
+} from './use-session-opens-on-chat'
 
 /** The session before it can draw itself: its name and Back, as its own bar has them, over an empty body. */
 export function MobileSessionOpening({
@@ -34,8 +42,10 @@ export function MobileSessionOpening({
   const revealSidebar = useHostSidebarReveal()
   const topChrome = useTopChromeSpace()
   const params = useLocalSearchParams<Record<string, string | string[]>>()
+  const hostId = firstParam(params.hostId)
+  const leaveSession = useLeaveSession({ hostId, router })
   const name = firstParam(params.name)
-  const chat = useStoredOpeningChat(firstParam(params.hostId), firstParam(params.worktreeId))
+  const chat = useStoredOpeningChat(hostId, firstParam(params.worktreeId))
   return (
     <View style={styles.container}>
       <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
@@ -62,7 +72,7 @@ export function MobileSessionOpening({
                 <NavBarButton
                   accessibilityLabel={t('common.back', 'Back')}
                   icon={ChevronLeft}
-                  onPress={() => router.back()}
+                  onPress={leaveSession}
                 />
               </>
             }
@@ -93,15 +103,19 @@ export function MobileSessionOpening({
   )
 }
 
-/** The chat drawn next from the phone's own copy, whose title the bar can have already. A bot's Home has another. */
+/** The chat drawn next, whose title the bar can have already. A bot's Home has another. */
 function useStoredOpeningChat(hostId: string, worktreeId: string) {
   const t = useMobileTranslation()
   const tab = useStoredOpeningTab()
+  const pane = useContext(SessionOpeningPaneContext)
+  const { state } = useHostClient(hostId, { passive: true })
   if (tab?.type !== 'agent-session' || worktreeId.startsWith('folder:')) {
     return null
   }
   const identity = storedTabChatTranscriptIdentity(hostId, worktreeId, tab)
-  return identity && peekStoredChatTranscript(identity)
+  // As useMobileSessionStoredChatTab: while connected, a named chat needs no copy on the phone.
+  const opens = pane && !opensBotItems(pane) && state === 'connected'
+  return identity && (opens || peekStoredChatTranscript(identity))
     ? buildMobileSessionTabSummary(tab, new Map(), 0, t)
     : null
 }
