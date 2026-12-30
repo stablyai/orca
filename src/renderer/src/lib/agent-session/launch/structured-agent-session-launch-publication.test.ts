@@ -88,6 +88,7 @@ it.each([10, 100])(
       sessionId: `many-${count}-${index}`
     }))
     published.forEach(({ sessionId }) => saveLaunch(sessionId, 'visibility-unknown'))
+    host.listed = published.map(({ sessionId }) => sessionId)
     host.inventories = 0
     host.histories = 0
 
