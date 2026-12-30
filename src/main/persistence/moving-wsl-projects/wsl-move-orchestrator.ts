@@ -19,7 +19,10 @@ import {
   newWslMoveOrchestratorRecord,
   wslMoveHostAnswered
 } from './orchestration/wsl-move-orchestrator-transitions'
-import { classifyWslMoveOutcome } from './orchestration/wsl-move-orchestrator-outcome'
+import {
+  classifyWslMoveOutcome,
+  wslMoveThrough
+} from './orchestration/wsl-move-orchestrator-outcome'
 import { withoutWslMoveFailedTries } from './orchestration/wsl-move-orchestrator-failing'
 import {
   sameWslMoveOrchestratorRecord,
@@ -43,6 +46,8 @@ import {
   applyWslMoveReleasedByUser,
   applyWslMoveUserAction,
   applyWslMoveMenuMove,
+  withWslMoveOwnFailuresOver,
+  type WslMoveUsersFinished,
   settleWslMoveOrchestratorRecord
 } from './orchestration/wsl-move-orchestrator-external-transitions'
 import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrator-sidecar'
@@ -64,6 +69,7 @@ export class WslMoveOrchestrator {
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
   private readonly turns: WslMoveOneAtATime
+  private readonly cutOffSetUps = new Set<string>()
   private readonly everyDistro: WslMoveEveryDistroCheck
   private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
@@ -356,6 +362,7 @@ export class WslMoveOrchestrator {
         ports: this.queued.withoutOwnConnects(this.ports),
         record: this.recordFor(key, distro),
         newHost,
+        cutOffSetUps: this.cutOffSetUps,
         ownTurn: () => this.turns.take(key),
         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
         changedUnder: (seen) => this.changedUnder(key, seen),
@@ -371,8 +378,13 @@ export class WslMoveOrchestrator {
   }
 
   /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
-  userMoveEnded(distro: string, result: 'moved' | 'distro-replaced'): void {
-    this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now(), result))
+  userMoveEnded(distro: string, result: WslMoveUsersFinished | 'distro-replaced'): void {
+    this.choose(distro, (record) => {
+      const now = this.ports.now()
+      return result === 'distro-replaced'
+        ? applyWslMoveMenuMove(record, now, result)
+        : withWslMoveOwnFailuresOver(applyWslMoveMenuMove(record, now), result, now)
+    })
   }
 
   /** After any move, the user's own too: the notice names them until dismissed. */
@@ -386,14 +398,15 @@ export class WslMoveOrchestrator {
     this.commit(key, 'timer', take(this.recordFor(key, distro)), undefined, take)
   }
 
-  /** The move dialog's check; a running step counts for itself, and a changed record drops its result. */
+  /** The move dialog's check of everything left; a running step counts for itself, and a changed record drops its result. */
   userPreviewed(distro: string, preview: WslMovePreview): void {
     const key = wslMoveJournalKey(distro)
     const record = this.records.get(key)
-    const answered =
-      preview.outcome === 'ready' || wslMoveHostAnswered(classifyWslMoveOutcome(preview))
+    const outcome = classifyWslMoveOutcome(preview)
+    const answered = preview.outcome === 'ready' || wslMoveHostAnswered(outcome)
     if (record && answered && !this.busy.has(key)) {
-      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now()))
+      const through = wslMoveThrough(preview, false)
+      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now(), through))
     }
   }
 

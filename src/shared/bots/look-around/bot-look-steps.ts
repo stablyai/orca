@@ -12,7 +12,7 @@ import { nativeChatFullCommand } from '../../native-chat/tools/native-chat-tool-
 import { posixShellWords } from '../../native-chat/tools/native-chat-tool-preview-prefix'
 import { suggestionLinkLabel, suggestionSource, type SuggestionSource } from './bot-look-around'
 
-export type LookStepState = 'running' | 'done' | 'failed'
+type LookStepState = 'running' | 'done' | 'failed'
 
 /** `position` is the step's place in the look, steady as later steps arrive. */
 export type LookStep = { position: number } & (

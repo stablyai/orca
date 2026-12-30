@@ -203,6 +203,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     prRepo?: GitHubOwnerRepo | null
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prCheckDetails', args),
+  rerunPRCheck: (args) => ipcRenderer.invoke('gh:rerunPRCheck', args),
   rerunPRChecks: (args: {
     repoPath: string
     repoId?: string | null

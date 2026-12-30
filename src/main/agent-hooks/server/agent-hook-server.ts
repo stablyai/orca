@@ -213,6 +213,7 @@ export class AgentHookServer {
   // Status restored from the last run.
 
   readRestoredAgentStatus = (paneKey: string) => this.parts.restored.agentStatus(paneKey)
+  subscribeStatusHydration = (listener: () => void) => this.parts.owner.hydrated.subscribe(listener)
   listUnconfirmedRestoredStatuses = () => this.parts.restored.listUnconfirmed()
 
   /** Spend before starting anything. A second startup must never prompt the same cut turn again. */

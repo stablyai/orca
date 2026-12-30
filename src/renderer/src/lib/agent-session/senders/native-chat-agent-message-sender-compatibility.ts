@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import type { SenderLocation } from './native-chat-agent-message-sender-source'
 import { findAgentMessageSenderChatTab } from './native-chat-agent-message-sender-label'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 /** Compatibility for hosts that predate sender associations. */
 export function locateLegacyAgentMessageSender(

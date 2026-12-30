@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { serializeLinearIssueViewResumeState } from '../../../../../../shared/linear/issue-view-resume-state'
+import { serializeLinearIssueViewResumeState } from '#shared/linear/issue-view-resume-state'
 import type { TaskPageGroups } from '../../task-page-groups'
 import { saveLinearIssueView } from '../filters/linear-issue-view-storage'
 
