@@ -5,6 +5,11 @@ import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { BOT_MAX_MEMBERS, botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
 import { newBotMembers } from '../../../../src/shared/bots/access/bot-access-request'
+import {
+  botMemberKey,
+  type BotMemberChanges,
+  type BotMemberTicks
+} from '../../../../src/shared/bots/access/bot-member-ticks'
 import { readBotMembersFull } from '../../../../src/shared/bots/access/bot-member-capacity'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
@@ -83,7 +88,7 @@ function ConnectorPeople(props: {
         {/* A list kept only so its people can be removed offers no Add. */}
         {onRemove && (connector.search || connector.notYet) ? (
           <MobileWhoCanAskAddRow
-            disabled={connector.search === null || capped || props.locked}
+            disabled={connector.search === null || props.locked}
             onPress={props.onAdd}
           />
         ) : null}
@@ -117,11 +122,12 @@ export function MobileBotWhoCanAskPage(props: {
   const [removing, setRemoving] = useState<BotMember | null>(null)
   const [granting, setGranting] = useState<ConnectorAccessRequest | null>(null)
   const [fixing, setFixing] = useState<'only-me' | 'ask-for-approval' | null>(null)
-  // Add people, then Give access; the picks survive a Cancel on the confirm.
+  // Add people, then the questions its changes ask; the ticks survive a Cancel on either.
   const [picking, setPicking] = useState<{
     key: string
-    picked: BotMember[]
-    confirming: boolean
+    ticks: BotMemberTicks
+    changes: BotMemberChanges
+    asking: 'remove' | 'add' | null
   } | null>(null)
   const connectors = useWhoCanAskConnectors(client, bot, props.routeBot, props.hostName, t)
   const adding = picking
@@ -134,8 +140,8 @@ export function MobileBotWhoCanAskPage(props: {
   useBackClaim(
     removing || granting || fixing || picking
       ? () => {
-          if (picking?.confirming) {
-            setPicking({ ...picking, confirming: false })
+          if (picking?.asking) {
+            setPicking({ ...picking, asking: null })
           } else {
             setRemoving(null)
             setGranting(null)
@@ -150,7 +156,10 @@ export function MobileBotWhoCanAskPage(props: {
   // Picking people slides in over Who can ask.
   const levelNode = (): ReactNode => {
     if (picking && adding) {
-      const add = async (connector: WhoCanAskConnector, picked: BotMember[]) => {
+      const add = async (
+        connector: WhoCanAskConnector,
+        { added: picked, removed }: BotMemberChanges
+      ) => {
         if (!client) {
           return
         }
@@ -160,7 +169,8 @@ export function MobileBotWhoCanAskPage(props: {
             addMembers: newBotMembers(bot.members, picked, {
               listed: () => connector.listed,
               stamp: connector.stamp
-            })
+            }),
+            ...(removed.length > 0 ? { removeMembers: removed.map(botMemberKey) } : {})
           }
           applyBot(
             botUpdate.interpret(
@@ -177,11 +187,27 @@ export function MobileBotWhoCanAskPage(props: {
           props.setSaving(false)
         }
       }
-      return picking.confirming ? (
+      const { added, removed } = picking.changes
+      const back = () => setPicking((open) => open && { ...open, asking: null })
+      return picking.asking === 'remove' ? (
+        <RemoveConfirm
+          names={removed.map(whoCanAskName)}
+          botName={bot.name}
+          onCancel={back}
+          onConfirm={() => {
+            if (added.length > 0) {
+              setPicking({ ...picking, asking: 'add' })
+              return
+            }
+            setPicking(null)
+            void props.save({ removeMembers: removed.map(botMemberKey) })
+          }}
+        />
+      ) : picking.asking === 'add' ? (
         // Adding anyone lets them drive the agent, and through it the computer, so it always asks first.
         <MobileBotAccessDecisionContent
           grant={{
-            people: picking.picked.map((member) => ({
+            people: added.map((member) => ({
               id: member.id,
               name: member.name || member.id,
               ...(member.kind ? { [member.kind]: true as const } : {})
@@ -196,35 +222,34 @@ export function MobileBotWhoCanAskPage(props: {
           bot={bot}
           onGrant={() => {
             setPicking(null)
-            void add(adding, picking.picked)
+            void add(adding, picking.changes)
           }}
           // Also called after Give access, which has closed the picker by then.
-          onClose={() => setPicking((open) => open && { ...open, confirming: false })}
+          onClose={back}
         />
       ) : (
         <MobileBotWhoCanAskPicker
           connector={adding}
           members={bot.members}
-          initialPicked={picking.picked}
+          initialTicks={picking.ticks}
           onCancel={() => setPicking(null)}
-          onPicked={(picked) => setPicking({ key: adding.key, picked, confirming: true })}
+          onSave={(changes, ticks) =>
+            setPicking({
+              key: adding.key,
+              ticks,
+              changes,
+              asking: changes.removed.length > 0 ? 'remove' : 'add'
+            })
+          }
         />
       )
     }
 
     if (removing) {
       return (
-        <ConfirmContent
-          title={t('bots.settings.removeConfirmTitle', 'Remove {{name}}?', {
-            name: whoCanAskName(removing)
-          })}
-          message={t(
-            'bots.settings.removeConfirmMessage',
-            '{{name}} can no longer ask {{botName}}.',
-            { name: whoCanAskName(removing), botName: bot.name }
-          )}
-          confirmLabel={t('bots.settings.remove', 'Remove')}
-          destructive
+        <RemoveConfirm
+          names={[whoCanAskName(removing)]}
+          botName={bot.name}
           onCancel={() => setRemoving(null)}
           onConfirm={() => {
             const member = removing
@@ -323,7 +348,14 @@ export function MobileBotWhoCanAskPage(props: {
               members={bot.members.length}
               locked={props.locked}
               onRemove={canChange ? setRemoving : undefined}
-              onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
+              onAdd={() =>
+                setPicking({
+                  key: connector.key,
+                  ticks: new Map(),
+                  changes: { added: [], removed: [] },
+                  asking: null
+                })
+              }
             />
           ))}
         {outdated.length > 0 ? (
@@ -362,6 +394,29 @@ export function MobileBotWhoCanAskPage(props: {
     >
       {levelNode()}
     </PushLevels>
+  )
+}
+
+function RemoveConfirm(props: {
+  names: readonly string[]
+  botName: string
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const t = useMobileTranslation()
+  const name = mobileBotAccessNames(t, props.names, intlLocaleFor(useMobileUiLocale()))
+  return (
+    <ConfirmContent
+      title={t('bots.settings.removeConfirmTitle', 'Remove {{name}}?', { name })}
+      message={t('bots.settings.removeConfirmMessage', '{{name}} can no longer ask {{botName}}.', {
+        name,
+        botName: props.botName
+      })}
+      confirmLabel={t('bots.settings.remove', 'Remove')}
+      destructive
+      onCancel={props.onCancel}
+      onConfirm={props.onConfirm}
+    />
   )
 }
 

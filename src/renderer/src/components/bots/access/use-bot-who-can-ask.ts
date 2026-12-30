@@ -13,14 +13,13 @@ import {
 } from '@/lib/bot-access-requests'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
-import {
-  BOT_MAX_MEMBERS,
-  botMemberSource,
-  type Bot,
-  type BotMember
-} from '../../../../../shared/bot-types'
+import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import {
+  botMemberKey,
+  type BotMemberChanges
+} from '../../../../../shared/bots/access/bot-member-ticks'
 import { readBotMembersFull } from '../../../../../shared/bots/access/bot-member-capacity'
 import {
   accessRequestIdentity,
@@ -164,8 +163,13 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   }
 
   // The picker closes first, so the confirmation is the only thing on screen.
-  /** Whether they were added: false when the confirmation is declined or the save fails. */
-  const add = async (picked: BotMember[], request?: HostAccessRequest): Promise<boolean> => {
+  /** Whether they were added: false when the confirmation is declined or the save fails. `gone`: taken
+   *  off in the same save. */
+  const add = async (
+    picked: BotMember[],
+    request?: HostAccessRequest,
+    gone: readonly BotMember[] = []
+  ): Promise<boolean> => {
     setPickerOpen(false)
     const confirmed = await confirmAccess(
       {
@@ -194,7 +198,10 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
       return true
     }
     return saveMembers(
-      { addMembers: newBotMembers(bot.members, picked, service) },
+      {
+        addMembers: newBotMembers(bot.members, picked, service),
+        ...(gone.length > 0 ? { removeMembers: gone.map(botMemberKey) } : {})
+      },
       t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
         names: picked.map((member) => member.name || member.id).join(', ')
       }),
@@ -245,25 +252,24 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   }, [linked, takes?.source, takes?.workspaceId])
 
   // On the host, as a phone's Remove is, so a concurrent edit is kept.
-  const remove = (gone: BotMember): void => {
-    void updateBot(bot, {
-      removeMember: {
-        id: gone.id,
-        source: botMemberSource(gone),
-        ...(gone.workspaceId ? { workspaceId: gone.workspaceId } : {})
-      }
-    }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  const takeOff = (updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers'>) =>
+    void updateBot(bot, updates).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  const remove = (gone: BotMember): void => takeOff({ removeMember: botMemberKey(gone) })
+  /** Add people's Save: takes people off as their ✕ does, and asks first when it adds any. */
+  const saveTicks = ({ added, removed }: BotMemberChanges): void => {
+    if (added.length > 0) {
+      void add(added, undefined, removed)
+      return
+    }
+    setPickerOpen(false)
+    takeOff({ removeMembers: removed.map(botMemberKey) })
   }
   // Keep only me: everyone this list shows, and nobody another connector lets ask.
   const keepOnlyMe = (): void => {
     const gone = listed
     void saveMembers(
       {
-        removeMembers: gone.map((member) => ({
-          id: member.id,
-          source: botMemberSource(member),
-          ...(member.workspaceId ? { workspaceId: member.workspaceId } : {})
-        }))
+        removeMembers: gone.map(botMemberKey)
       },
       t('bots.whoCanAsk.removeFailed', 'Couldn’t remove the people you added.'),
       () => setKeptOnlyMe(gone)
@@ -321,6 +327,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     add,
     review,
     remove,
+    saveTicks,
     keepOnlyMe,
     decline: (request: HostAccessRequest) => void decideAccessRequest(request, 'declined')
   }

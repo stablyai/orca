@@ -119,8 +119,7 @@ export function WhoCanAskPeopleRows({
   ownerRow?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const { listed, saving, capped, cap } = list
-  const addDisabled = service.outsiders === null || capped || saving
+  const { listed, saving } = list
   const roleInfo = (member: BotMember) =>
     member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
   return (
@@ -215,12 +214,7 @@ export function WhoCanAskPeopleRows({
             <button
               type="button"
               data-inset-row=""
-              disabled={addDisabled}
-              title={
-                capped
-                  ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
-                  : undefined
-              }
+              disabled={service.outsiders === null || saving}
               className={cn(
                 ROW,
                 'text-left text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:bg-accent/60 disabled:pointer-events-none disabled:opacity-50'
@@ -241,11 +235,7 @@ export function WhoCanAskPeopleRows({
             className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
           >
             {list.pickerOpen ? (
-              <BotWhoCanAskPicker
-                bot={bot}
-                service={service}
-                onPicked={(picked) => void list.add(picked)}
-              />
+              <BotWhoCanAskPicker bot={bot} service={service} onSave={list.saveTicks} />
             ) : null}
           </PopoverContent>
         </Popover>

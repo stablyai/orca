@@ -210,14 +210,7 @@ export function BotWhoCanAskList({
           variant={compact ? 'ghost' : 'outline'}
           className={compact ? '-mr-1.5' : undefined}
           aria-label={compact ? t('bots.whoCanAsk.addPeople', 'Add people') : undefined}
-          disabled={service.outsiders === null || capped || saving}
-          title={
-            capped
-              ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', {
-                  count: cap
-                })
-              : undefined
-          }
+          disabled={service.outsiders === null || saving}
         >
           {saving ? <Loader2 className="animate-spin" /> : <Plus />}
           {t('bots.whoCanAsk.add', 'Add')}
@@ -230,7 +223,7 @@ export function BotWhoCanAskList({
         className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
       >
         {pickerOpen ? (
-          <BotWhoCanAskPicker bot={bot} service={service} onPicked={(picked) => void add(picked)} />
+          <BotWhoCanAskPicker bot={bot} service={service} onSave={list.saveTicks} />
         ) : null}
       </PopoverContent>
     </Popover>

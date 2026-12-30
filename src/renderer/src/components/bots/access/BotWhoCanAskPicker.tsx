@@ -6,23 +6,28 @@ import {
   CommandGroup,
   CommandInput,
   CommandItem,
-  CommandList,
-  CommandSeparator
+  CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
+import type { Bot, BotMember } from '../../../../../shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPersonFound,
   type BotPeopleFound
 } from '../../../../../shared/bots/access/bot-people-found'
+import {
+  memberTickChanges,
+  memberTickRoom,
+  memberTickRows,
+  type BotMemberChanges,
+  type BotMemberTicks
+} from '../../../../../shared/bots/access/bot-member-ticks'
 import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
-import { whoCanAskOwner } from './use-bot-who-can-ask'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -67,7 +72,7 @@ export function useMemberSearch(
 }
 
 const matches = (name: string, needle: string): boolean =>
-  name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
+  needle === '' || name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
 
 function PersonLabel({
   name,
@@ -89,11 +94,11 @@ function PersonLabel({
   )
 }
 
-function PickerNote({ title, detail }: { title: string; detail: string }): React.JSX.Element {
+function PickerNote({ title, detail }: { title?: string; detail?: string }): React.JSX.Element {
   return (
     <div role="status" className="px-6 py-6 text-center text-sm text-muted-foreground">
-      <p className="text-foreground">{title}</p>
-      <p className="mt-1 text-xs">{detail}</p>
+      {title ? <p className="text-foreground">{title}</p> : null}
+      {detail ? <p className="mt-1 text-xs">{detail}</p> : null}
     </div>
   )
 }
@@ -144,168 +149,118 @@ function FoundNotes({
   )
 }
 
-/** People with access › Add: tick people found in this row's workspace, then add them together.
- *  Somebody who can ask already shows only when a search finds them, greyed. */
+/** People with access › Add: one list of ticks. Who can ask already comes first, ticked; ticking adds
+ *  and unticking takes out, once saved. */
 export function BotWhoCanAskPicker({
   bot,
   service,
-  onPicked
+  onSave
 }: {
   bot: Bot
   service: BotWhoCanAskService
-  onPicked: (picked: BotMember[]) => void
+  onSave: (changes: BotMemberChanges) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [ticked, setTicked] = useState<BotMember[]>([])
+  const [ticks, setTicks] = useState<BotMemberTicks>(new Map())
   const { search, seen, retry } = useMemberSearch(service, query)
   const needle = memberSearchText(query).toLowerCase()
   const listed = service.listed(bot.members)
-  const added = new Set(listed.map((member) => member.id))
+  const [opened] = useState(listed)
+  const changes = memberTickChanges(listed, ticks)
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
-  const everyone = [...seen.values(), ...listed, ...ticked]
-  const picked = tellNamesakesApart(ticked, everyone)
-  const full =
-    bot.members.length + picked.length >= BOT_MAX_MEMBERS ||
-    added.size + picked.length >= service.max
-  const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
-  const toggle = (member: BotMember): void =>
-    setTicked((current) =>
-      isPicked(member.id) ? current.filter((entry) => entry.id !== member.id) : [...current, member]
-    )
+  const everyone = [...seen.values(), ...listed, ...changes.added]
+  const { cap, full } = memberTickRoom(bot.members.length, listed.length, service.max, changes)
 
   const found = search.status === 'ready' ? tellNamesakesApart(search.found.members, everyone) : []
-  const { findsColleagues, complete } = search.status === 'ready' ? search.found : {}
-  const handles = new Map(found.map((person) => [person.id, person.handle]))
-  const colors = new Map(found.map((person) => [person.id, person.color]))
-  const isOwner = (id: string): boolean =>
-    id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false)
-  const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
-  const addableRoles = service.rolesHeading ? addable.filter((person) => person.role) : []
-  const addableGroups = service.groupsHeading ? addable.filter((person) => person.group) : []
-  const addablePeople = addable.filter(
-    (person) => !(service.rolesHeading && person.role) && !(service.groupsHeading && person.group)
+  const findsColleagues = search.status === 'ready' ? search.found.findsColleagues : undefined
+  const byId = new Map(found.map((person) => [person.id, person]))
+  const rows = memberTickRows({
+    opened,
+    listed,
+    ticks,
+    found,
+    isOwner: (id) => id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false),
+    matches: (member) => matches(member.name || member.id, needle)
+  })
+  const shown = [...rows.first, ...rows.found.map((person) => foundAsMember(person, service.stamp))]
+  const groups = [
+    { heading: service.rolesHeading, kind: 'role' },
+    { heading: service.groupsHeading, kind: 'group' }
+  ].flatMap(({ heading, kind }) =>
+    heading ? [{ heading, members: shown.filter((member) => member.kind === kind) }] : []
   )
-  const owner = found.find((person) => isOwner(person.id))
-  const ownerMember = owner ? foundAsMember(owner, service.stamp) : whoCanAskOwner(service)
-  const withAccess =
-    needle === '' || search.status === 'loading'
-      ? []
-      : [...(ownerMember ? [ownerMember] : []), ...listed].filter(
-          (member) =>
-            // One that finds only exact usernames says so, whoever else a part of a name fits.
-            (!service.idleHint && matches(member.name || member.id, needle)) ||
-            found.some((p) => p.id === member.id)
-        )
-  const idle = needle === '' ? service.idleHint : undefined
-  const roleTag = t('bots.discord.whoCanAsk.roleTag', 'Discord role')
-  const groupTag = t('bots.lark.whoCanAsk.groupTag', 'Group')
+  const grouped = new Set(groups.flatMap(({ members }) => members))
+  groups.push({
+    heading: service.peopleHeading,
+    members: shown.filter((member) => !grouped.has(member))
+  })
 
-  const pickRow = (member: BotMember, handle?: string, color?: number): React.JSX.Element => {
-    const on = isPicked(member.id)
+  const pickRow = (member: BotMember): React.JSX.Element => {
+    const on = ticks.get(member.id)?.on ?? listed.some((entry) => entry.id === member.id)
+    const role = member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
     return (
       <CommandItem
         key={member.id}
         value={member.id}
         aria-checked={on}
         disabled={full && !on}
-        onSelect={() => toggle(member)}
+        onSelect={() => setTicks((now) => new Map(now).set(member.id, { member, on: !on }))}
       >
         <Checkbox checked={on} tabIndex={-1} aria-hidden className="pointer-events-none" />
         <span className="size-6 shrink-0">
           <BotMemberAvatar
             member={member}
-            roleColor={color ?? service.roleMeta?.(member.id)?.color}
+            roleColor={byId.get(member.id)?.color ?? role?.color}
+            muted={role?.deleted === true}
           />
         </span>
         <PersonLabel
           name={member.name || member.id}
-          handle={handle}
+          handle={byId.get(member.id)?.handle}
           wrap={member.source === 'lark'}
         />
         {member.kind === 'role' ? (
-          <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {role?.deleted
+              ? t('bots.discord.whoCanAsk.deletedRole', 'Deleted role')
+              : t('bots.discord.whoCanAsk.roleTag', 'Discord role')}
+          </span>
         ) : member.kind === 'group' ? (
-          <span className="shrink-0 text-xs text-muted-foreground">{groupTag}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {t('bots.lark.whoCanAsk.groupTag', 'Group')}
+          </span>
         ) : null}
       </CommandItem>
     )
   }
-  // Ticked people the current search no longer shows stay on top, so the footer's count is on screen.
-  const offScreen = picked.filter((member) => !addable.some((person) => person.id === member.id))
-  const selectedGroup =
-    offScreen.length > 0 ? (
-      <CommandGroup heading={t('bots.whoCanAsk.selectedHeading', 'Selected')}>
-        {offScreen.map((member) => pickRow(member))}
-      </CommandGroup>
-    ) : null
 
   const searchError = searchErrorOf(search, service)
-  const failedRow = searchError ? <SearchFailedRow error={searchError} onRetry={retry} /> : null
-
-  const peopleGroup = idle ? (
-    <PickerNote title={idle.title} detail={idle.detail} />
-  ) : search.status === 'loading' ? (
-    <p role="status" className="p-3 text-sm text-muted-foreground">
-      {t('bots.whoCanAsk.searching', 'Searching…')}
-    </p>
-  ) : addableRoles.length > 0 || addableGroups.length > 0 || addablePeople.length > 0 ? (
-    <>
-      {addableRoles.length > 0 && service.rolesHeading ? (
-        <CommandGroup heading={service.rolesHeading}>
-          {addableRoles.map((role) =>
-            pickRow(foundAsMember(role, service.stamp), role.handle, role.color)
-          )}
-        </CommandGroup>
-      ) : null}
-      {addableGroups.length > 0 && service.groupsHeading ? (
-        <CommandGroup heading={service.groupsHeading}>
-          {addableGroups.map((group) => pickRow(foundAsMember(group, service.stamp), group.handle))}
-        </CommandGroup>
-      ) : null}
-      {addablePeople.length > 0 ? (
-        <CommandGroup heading={service.peopleHeading}>
-          {addablePeople.map((person) =>
-            pickRow(foundAsMember(person, service.stamp), person.handle, person.color)
-          )}
-        </CommandGroup>
-      ) : null}
-      {failedRow}
-    </>
-  ) : failedRow || withAccess.length > 0 || (needle === '' && !complete) ? (
-    failedRow
-  ) : (
-    <PickerNote
-      {...service.noMatch(query.trim(), findsColleagues)}
-      {...(needle === '' ? { title: t('bots.whoCanAsk.nobodyLeft', 'No one to add') } : {})}
-    />
-  )
-
-  const accessGroup =
-    withAccess.length > 0 ? (
-      <CommandGroup>
-        {withAccess.map((member) => (
-          <CommandItem key={member.id} value={`listed:${member.id}`} disabled>
-            <span className="size-4 shrink-0" />
-            <span className="size-6 shrink-0">
-              <BotMemberAvatar
-                member={member}
-                roleColor={colors.get(member.id) ?? service.roleMeta?.(member.id)?.color}
-                muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
-              />
-            </span>
-            <PersonLabel
-              name={member.name || member.id}
-              handle={handles.get(member.id)}
-              wrap={member.source === 'lark'}
-            />
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {t('bots.whoCanAsk.canAsk', 'Can ask')}
-            </span>
-          </CommandItem>
-        ))}
-      </CommandGroup>
-    ) : null
+  const note = (): React.JSX.Element | null => {
+    if (needle === '' && service.idleHint) {
+      return <PickerNote {...service.idleHint} />
+    }
+    if (search.status === 'loading') {
+      return (
+        <p role="status" className="p-3 text-sm text-muted-foreground">
+          {t('bots.whoCanAsk.searching', 'Searching…')}
+        </p>
+      )
+    }
+    if (searchError) {
+      return <SearchFailedRow error={searchError} onRetry={retry} />
+    }
+    // Only the owner was found, who isn't in the list.
+    if (shown.length === 0 && found.length > 0) {
+      return <PickerNote title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
+    }
+    // One that finds only exact usernames says so, whoever else a part of a name fits.
+    if (shown.length > 0 && (found.length > 0 || !service.idleHint)) {
+      return null
+    }
+    const { title, detail } = service.noMatch(query.trim(), findsColleagues)
+    return <PickerNote title={needle === '' ? undefined : title} detail={detail} />
+  }
 
   return (
     <div className="flex min-h-0 flex-col overflow-y-auto bg-popover scrollbar-sleek">
@@ -319,54 +274,34 @@ export function BotWhoCanAskPicker({
         />
         {/* Keep at least a heading and one row readable on short windows; the wrapper scrolls past that. */}
         <CommandList className="min-h-[72px]">
-          {selectedGroup}
-          {selectedGroup && peopleGroup ? <CommandSeparator className="mx-0" /> : null}
-          {peopleGroup}
-          {(selectedGroup || peopleGroup) && accessGroup ? (
-            <CommandSeparator className="mx-0" />
-          ) : null}
-          {accessGroup}
+          {groups.map(({ heading, members }) =>
+            members.length > 0 ? (
+              <CommandGroup key={heading} heading={heading}>
+                {members.map(pickRow)}
+              </CommandGroup>
+            ) : null
+          )}
+          {note()}
         </CommandList>
-        <div className="shrink-0 space-y-0.5 px-3 py-2">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
-              count: added.size + picked.length,
-              max: service.max
-            })}
-          </p>
+        <div className="shrink-0 space-y-0.5 px-3 py-2 empty:hidden">
+          {full ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
+            </p>
+          ) : null}
           {search.status === 'ready' ? (
             <FoundNotes found={search.found} findColleaguesUrl={service.findColleaguesUrl} />
           ) : null}
         </div>
-        {picked.length > 0 ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border p-2 pl-3">
-            <span className="text-xs text-muted-foreground">
-              {t('bots.whoCanAsk.selected', '{{count}} selected', {
-                count: picked.length
-              })}
-            </span>
-            <Button size="sm" onClick={() => onPicked(picked)}>
-              {picked.some((m) => m.kind === 'role')
-                ? picked.length === 1
-                  ? t('bots.discord.whoCanAsk.addOneRole', 'Add 1 role')
-                  : t('bots.discord.whoCanAsk.addSelected', 'Add {{count}}', {
-                      count: picked.length
-                    })
-                : picked.some((m) => m.kind === 'group')
-                  ? picked.length === 1
-                    ? t('bots.lark.whoCanAsk.addOneGroup', 'Add 1 group')
-                    : picked.every((m) => m.kind === 'group')
-                      ? t('bots.lark.whoCanAsk.addManyGroups', 'Add {{count}} groups', {
-                          count: picked.length
-                        })
-                      : t('bots.whoCanAsk.addSelected', 'Add {{count}}', {
-                          count: picked.length
-                        })
-                  : picked.length === 1
-                    ? t('bots.whoCanAsk.addOne', 'Add 1 person')
-                    : t('bots.whoCanAsk.addMany', 'Add {{count}} people', {
-                        count: picked.length
-                      })}
+        {changes.added.length + changes.removed.length > 0 ? (
+          <div className="flex shrink-0 justify-end border-t border-border p-2">
+            <Button
+              size="sm"
+              onClick={() =>
+                onSave({ ...changes, added: tellNamesakesApart(changes.added, everyone) })
+              }
+            >
+              {t('common.save', 'Save')}
             </Button>
           </div>
         ) : null}
