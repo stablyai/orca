@@ -58,7 +58,6 @@ export function MobileAutomationsScreen() {
     hostCapabilities,
     authority
   })
-  const selected = automationServer.server
   const selectedClient = authority === 'paired' ? client : automationServer.client
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -81,7 +80,7 @@ export function MobileAutomationsScreen() {
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* A selected server is named in its update notices; its computer updates it. */}
       <HostUpdateServerContext.Provider
-        value={authority === 'paired' ? undefined : selected?.label}
+        value={authority === 'paired' ? undefined : automationServer.name}
       >
         <AutomationManager
           key={`${hostId}:${authority}`}
@@ -93,23 +92,18 @@ export function MobileAutomationsScreen() {
           startOnRun={(opening && firstParam(params.run)) || undefined}
           leaveGuard={leaveGuard}
           startOnRuns={runs}
-          rooted={
-            rooted && hostId
-              ? {
-                  leave: () => router.back(),
-                  // Pushed, not navigated: navigating to this same screen would only update its params.
-                  openRuns: (automation) =>
-                    router.push(
-                      hostStackRouteHref(
-                        automationsPageRoute(hostId, {
-                          runs: true,
-                          automation,
-                          ...(authority === 'paired' ? {} : { server: authority })
-                        })
-                      )
-                    )
-                }
-              : undefined
+          leave={rooted ? () => router.back() : undefined}
+          onOpenRuns={(automation) =>
+            // Pushed, not navigated: navigating to this same screen would only update its params.
+            router.push(
+              hostStackRouteHref(
+                automationsPageRoute(hostId, {
+                  runs: true,
+                  automation,
+                  ...(authority === 'paired' ? {} : { server: authority })
+                })
+              )
+            )
           }
           executionHost={
             authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)

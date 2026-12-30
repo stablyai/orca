@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native'
+import { shortRefLabel } from '../../../../src/shared/source-control/short-ref-label'
 import { SectionHeader } from '../../components/list/ListGroup'
 import {
   BranchFileRow,
@@ -22,7 +23,7 @@ import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
-  return typeof entry.stageActionId === 'string'
+  return typeof entry.discardActionId === 'string'
 }
 
 type FileSection = {
@@ -38,7 +39,7 @@ function fileEntryKey(item: FileEntry): string {
   return `${isWorkingTreeEntry(item) ? item.area : 'committed'}:${item.path}:${item.oldPath ?? ''}`
 }
 
-export type FileListState = FileRowState &
+type FileListState = FileRowState &
   Pick<
     MobileSourceControlState,
     | 'sections'
@@ -135,15 +136,14 @@ export function MobileSourceControlFileList({
   const compare = state.branchCompareResult
   if (state.shouldShowBranchCompareSection) {
     const ready = state.branchCompareState.kind === 'ready' && compare?.summary.status === 'ready'
+    const onThisBranch = t('sourceControl.fileList.onThisBranchHeading', 'On this branch')
     sections.push({
       key: 'committed',
-      title: t('sourceControl.fileList.onThisBranch', 'On this branch {{count}}', {
-        count: state.branchEntries.length
-      }),
+      title: ready ? `${onThisBranch} ${state.branchEntries.length}` : onThisBranch,
       trailing: compare?.summary.baseRef ? (
         <Text style={styles.sectionMeta}>
           {t('sourceControl.fileList.versusBase', 'vs {{base}}', {
-            base: compare.summary.baseRef.replace(/^origin\//, '')
+            base: shortRefLabel(compare.summary.baseRef).replace(/^origin\//, '')
           })}
         </Text>
       ) : undefined,

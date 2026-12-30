@@ -3,7 +3,7 @@ import {
   WSL_HOST_STATUS_DETAIL_COPY as DETAIL,
   type WslHostCopyParams,
   type WslHostStatusDetailCode
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   WSL_HOST_ADD_REFUSAL_TRANSLATIONS as ADD_COPY,
   type WslHostCopyValues as Values
@@ -33,6 +33,16 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
   },
   serviceUnconfirmed: () =>
     translate('sidebar.wslHosts.statusDetails.serviceUnconfirmed', DETAIL.serviceUnconfirmed),
+  distroStoppedMeanwhile: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.distroStoppedMeanwhile',
+          DETAIL.distroStoppedMeanwhile,
+          { distro }
+        )
+  },
   peerCheckFailed: ({ text }) => {
     const detail = text('detail')
     return detail === null
@@ -209,6 +219,26 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       : translate('sidebar.wslHosts.statusDetails.setAsideUnfinished', DETAIL.setAsideUnfinished, {
           distro
         })
+  },
+  unrecordedServer: ({ text }) => {
+    const distro = text('distro')
+    const command = text('command')
+    return distro === null || command === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.unrecordedServer', DETAIL.unrecordedServer, {
+          distro,
+          command
+        })
+  },
+  unrecordedServerBusy: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.unrecordedServerBusy',
+          DETAIL.unrecordedServerBusy,
+          { distro }
+        )
   }
 }
 

@@ -3,7 +3,7 @@
  * its progress reaches this window. The dialog follows it, and a run that reaches `done` committed,
  * so it gets the same reload prompt as one started here.
  */
-import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveProgressEvent } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   getWslMoveDialog,
   refreshWslMoveUnfinished,

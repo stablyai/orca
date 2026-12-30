@@ -192,7 +192,7 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
   return Boolean(readFlags && rest.some((arg) => readFlags.has(arg.split('=')[0])))
 }
 
-export type GitCommandClass = 'network' | 'read' | 'other'
+type GitCommandClass = 'network' | 'read' | 'other'
 
 const NETWORK_SUBCOMMANDS = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote'])
 

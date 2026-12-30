@@ -18,7 +18,8 @@ function escapeLiteral(value: string, inLink: boolean): string {
 function escapeBlockMarkers(value: string, lineStart: boolean): string {
   return value
     .replace(
-      /^([ \t]*)([#>+=-]|\d+[.)])/gm,
+      // A literal GFM table delimiter can hide fields beyond the header width.
+      /^([ \t]*)([#>+=-]|\d+[.)]|[|:](?=[ \t:]*-[ \t:|-]*$))/gm,
       (_match, indent: string, marker: string, offset: number) =>
         offset === 0 && !lineStart ? _match : `${indent}${marker.slice(0, -1)}\\${marker.at(-1)}`
     )

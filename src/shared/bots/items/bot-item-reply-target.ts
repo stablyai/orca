@@ -9,7 +9,7 @@ import type { BotItem } from './bot-items'
 /** The box's "Replying to" on its line: closed (×), and how to close or reopen it. */
 export type BotItemReplyMarkState = Pick<BotItemReplyTarget, 'hidden' | 'hide' | 'show'>
 
-export type BotItemReplyTarget = {
+type BotItemReplyTarget = {
   /** The line the box names; null: what it sends answers nothing. */
   line: BotItemWaitingLine | null
   /** The owner chose this line (a line's edit, Type your answer, a step): it holds in an empty box too,

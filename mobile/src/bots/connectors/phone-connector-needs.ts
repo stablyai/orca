@@ -54,13 +54,14 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'telegram':
     case 'imessage':
     case 'lark':
+    case 'plugin':
     case 'webhooks':
       return null
   }
 }
 
 /** The entries that need the owner; Google only once read, as Connectors lists it before then. */
-export function phoneConnectorNeeds(
+function phoneConnectorNeeds(
   sources: PhoneConnectorSources,
   googleRead: boolean,
   t: Translate

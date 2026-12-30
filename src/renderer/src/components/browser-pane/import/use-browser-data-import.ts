@@ -11,6 +11,7 @@ import {
 } from '@/lib/browser/cookies/browser-data-import-model'
 import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import type {
+  BrowserDataImportRequest,
   BrowserDataImportSelection,
   BrowserImportCategory,
   BrowserImportFile
@@ -34,7 +35,11 @@ export function fileSource(file: BrowserImportFile): BrowserImportSourceOption {
   }
 }
 
-type Step = { source: BrowserImportSourceOption; categories: BrowserDataImportSelection }
+type Step = {
+  source: BrowserImportSourceOption
+  categories: BrowserDataImportSelection
+  sourceStep?: BrowserDataImportRequest['sourceStep']
+}
 
 function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): Step[] {
   const plan: Step[] = []
@@ -61,15 +66,26 @@ function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): St
   if (selection.history) {
     plan.push({ source, categories: { ...NO_CATEGORIES, history: true } })
   }
+  if (source.browserFamily !== 'folder' && source.browserFamily !== 'file') {
+    const installed = plan.filter((step) => step.source === source)
+    if (installed.length > 1) {
+      installed.forEach((step, index) => {
+        step.sourceStep = index === 0 ? 'first' : index === installed.length - 1 ? 'last' : 'next'
+      })
+    }
+  }
   return plan
 }
 
-type ImportProgress = RunBrowserDataImportResult & {
+type ImportFailure = { message: string; expired: boolean }
+
+export type ImportProgress = RunBrowserDataImportResult & {
   run: BrowserImportRun
   active: BrowserDataImportSelection | null
   preparing: boolean
-  errors: Partial<Record<BrowserImportCategory, { message: string; expired: boolean }>>
+  errors: Partial<Record<BrowserImportCategory, ImportFailure>>
   stopped: boolean
+  retrying: boolean
 }
 
 type Operation = {
@@ -160,6 +176,7 @@ export function useBrowserDataImport(
         active,
         preparing: Boolean(active?.extensions && !retry),
         errors: { ...errors },
+        retrying: Boolean(retry),
         stopped: op.cancel === 'stop'
       })
     }
@@ -173,10 +190,23 @@ export function useBrowserDataImport(
           setApproval(request)
         })
       : undefined
+    function recordFailure(categories: BrowserDataImportSelection, failure: ImportFailure) {
+      for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
+        if (categories[category]) {
+          errors[category] = failure
+        }
+      }
+    }
     async function runSteps() {
-      for (const { source, categories } of plan) {
+      let sourceFailure: ImportFailure | undefined
+      for (const { source, categories, sourceStep } of plan) {
         if (op.cancel || !mounted.current) {
           break
+        }
+        // A whole-source failure ends the installed run. Independent files can still import.
+        if (sourceStep && sourceFailure) {
+          recordFailure(categories, sourceFailure)
+          continue
         }
         paint(categories)
         try {
@@ -190,6 +220,7 @@ export function useBrowserDataImport(
             sshTargetId,
             cookiesOnlyRemote,
             runId: op.id,
+            sourceStep,
             extensionIds: categories.extensions ? run.extensionIds : undefined,
             sites: categories.cookies && source.browserFamily !== 'file' ? run.sites : undefined
           })
@@ -202,6 +233,7 @@ export function useBrowserDataImport(
           }
           if (op.approval && !op.cancel) {
             op.cancel = 'back'
+            void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
           }
           if (categories.extensions && op.skip) {
             currentRun = { ...run, categories: { ...run.categories, extensions: false } }
@@ -221,10 +253,11 @@ export function useBrowserDataImport(
             sourceChanged(message)
             return
           }
-          for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
-            if (categories[category]) {
-              errors[category] = { message, expired: error instanceof ImportSourceExpiredError }
-            }
+          const failure = { message, expired: error instanceof ImportSourceExpiredError }
+          recordFailure(categories, failure)
+          if (sourceStep) {
+            sourceFailure = failure
+            void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
           }
         }
       }
@@ -253,6 +286,7 @@ export function useBrowserDataImport(
     progress: progress?.preparing ? null : progress,
     approval,
     approve,
+    canStop: !cookiesOnlyRemote,
     stop,
     start,
     retry: (category: BrowserImportCategory) => {
@@ -263,3 +297,5 @@ export function useBrowserDataImport(
     reset: () => setProgress(null)
   }
 }
+
+export type DataImporter = ReturnType<typeof useBrowserDataImport>

@@ -130,6 +130,7 @@ function Viewer({
     <MobileImageViewer
       uri={uri ?? null}
       failed={uri === null}
+      occurrence={index}
       label={image.label}
       actions={MobileImageViewerActions}
       onClose={() => onIndex(null)}

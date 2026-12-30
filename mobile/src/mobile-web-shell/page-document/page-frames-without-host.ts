@@ -2,9 +2,9 @@ import { readBridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import { frameWithoutHostLine } from '../diagnostics/shell-bridge-log-lines'
 import { recordShellLifecycleLine } from '../diagnostics/shell-lifecycle-line-recorder'
 
-export type FrameWithoutHostFacts = { hostId: string; clientReady: boolean; snapshotReady: boolean }
+type FrameWithoutHostFacts = { hostId: string; clientReady: boolean; snapshotReady: boolean }
 
-export type PageFramesWithoutHost = {
+type PageFramesWithoutHost = {
   /** A frame no host serves yet. A retired session's mounted host gives null facts.
    *  Return the ID of a dropped settings write so the next refresh can resolve it. */
   receive: (

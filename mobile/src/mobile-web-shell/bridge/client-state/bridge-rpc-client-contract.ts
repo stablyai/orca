@@ -1,3 +1,4 @@
+import type { ThreadPutAside } from '../page-lifecycle/bridge-thread-put-aside'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import type { BridgeConnectionPathSource } from '../protocol/bridge-connection-snapshot'
@@ -43,6 +44,8 @@ export type BridgeRpcClient = RpcClient &
     notifyNavigateBack: () => boolean
     // False means missing externalLink grant or refused URL; callers must offer another outcome for the tap.
     notifyExternalLink: (url: string) => boolean
+    // False when the shell can't show it, so the session must say it itself.
+    notifyThreadPutAside: (thread: ThreadPutAside) => boolean
     // Use the existing request/id/cap lane but keep native methods inside the bridge’s typed surface; they are device verbs, not catalogued desktop RPCs.
     callNativeVerb: (
       verb: BridgeNativeVerb,
@@ -65,7 +68,7 @@ export type BridgeRpcClient = RpcClient &
     notifyStorageWrite: (key: string, value: string | null) => boolean
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.
-    notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
+    notifyPageFault: (error: unknown, componentStack?: string | null, contained?: true) => boolean
     // After applying a one-shot param, ask its holder to clear that value. A failed clear is repaired when init delivers the still-held request again.
     clearRouteParam: (param: BridgeClearableRouteParam, value: string) => boolean
   }

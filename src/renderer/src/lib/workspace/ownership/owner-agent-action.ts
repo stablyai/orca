@@ -1,9 +1,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { ForegroundAgentAction } from '../../../../../shared/window-ownership/window-ownership-agent-launch'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { ForegroundAgentAction } from '#shared/window-ownership/window-ownership-agent-launch'
 import * as windows from './window-ownership-client'
 
 /** Only local callers continue. Never replay a routed launch after a timeout. */

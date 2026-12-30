@@ -2,12 +2,12 @@ import {
   getActiveKeybindingsInContext,
   isKeybindingAllowedInTerminal,
   isKeybindingPotentialTerminalConflict
-} from '../../../../../shared/keybindings/effective'
+} from '#shared/keybindings/effective'
 import type {
   KeybindingDefinition,
   KeybindingOverrides,
   TerminalShortcutPolicy
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

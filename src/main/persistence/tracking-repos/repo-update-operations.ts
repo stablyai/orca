@@ -12,7 +12,11 @@ import { isGitHubAvatarOf } from '../../../shared/repository/appearance/repo-ico
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
-import { STORED_REPO_UPDATE_CHECKS, type StoredRepoUpdate } from './repo-sanitization'
+import {
+  expandWorktreeBasePathHome,
+  STORED_REPO_UPDATE_CHECKS,
+  type StoredRepoUpdate
+} from './repo-sanitization'
 import { sanitizeRepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
@@ -183,6 +187,11 @@ export class RepoUpdatePersistenceOperations {
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath
       delete sanitizedUpdates.worktreeBasePath
+    } else if ('worktreeBasePath' in sanitizedUpdates) {
+      sanitizedUpdates.worktreeBasePath = expandWorktreeBasePathHome({
+        ...repo,
+        ...sanitizedUpdates
+      })
     }
     if ('worktreeBaseRef' in sanitizedUpdates && sanitizedUpdates.worktreeBaseRef === undefined) {
       delete repo.worktreeBaseRef

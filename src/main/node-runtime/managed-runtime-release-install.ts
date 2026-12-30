@@ -7,11 +7,12 @@ import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
   stripAnsiControlSequences
-} from '../../shared/source-control/ai/generation/commit-message-agent-output'
-import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/source-control/ai/generation/commit-message-agent-output'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { errorMessage } from '../../shared/errors/error-message'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { errorMessage } from '#shared/errors/error-message'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
   ManagedRuntimeStartError,
   RUNTIME_RELEASE_RECEIPT,
@@ -145,7 +146,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
           (file) => file.size === pin.archiveBytes,
           () => false
         ))
-      const Failure = whole ? ArchiveHashMismatchError : Error
+      const Failure = whole ? ArchiveHashMismatchError : ArchiveDownloadError
       throw new Failure(downloadFailureMessage(label, error), { cause: error })
     })
     publish({ phase: 'extracting', downloadedBytes: pin.archiveBytes })
@@ -217,7 +218,7 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(
+      throw new DiskSpaceError(
         `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
       )
     }
@@ -238,6 +239,8 @@ function assertFreeSpace(
 
 /** The whole archive downloaded and its hash isn't the pinned one: the release itself differs. */
 class ArchiveHashMismatchError extends Error {}
+class ArchiveDownloadError extends Error {}
+class DiskSpaceError extends Error {}
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -257,6 +260,20 @@ export function isFinalInstallFailure(error: unknown): boolean {
     error instanceof ArchiveHashMismatchError ||
     (error instanceof RuntimeStartRefusedError && error.ranAndRefused)
   )
+}
+
+/** Only what the error's type proves; anything else is `other`. */
+export function installFailureKind(
+  error: unknown
+): 'checksum' | 'disk' | 'download_failed' | 'other' {
+  if (error instanceof DiskSpaceError || storageCapacityErrorCode(error) !== null) {
+    return 'disk'
+  }
+  return error instanceof ArchiveHashMismatchError
+    ? 'checksum'
+    : error instanceof ArchiveDownloadError
+      ? 'download_failed'
+      : 'other'
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {

@@ -52,6 +52,7 @@ import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
+import { SentWorkspaceVisit } from '../src/new-workspace/sent/SentWorkspaceVisit'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
@@ -60,7 +61,9 @@ import { HOME_BOT_PINS_KEY, seedHomeBotPins } from '../src/home/bots/home-bot-pi
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
+import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { recordNativeRenderError } from '../src/diagnostics/native-render-log'
 import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
@@ -69,7 +72,7 @@ import {
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   useEffect(() => {
-    if (Platform.OS === 'android' && Number(Platform.Version) >= 37) {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 35) {
       void liftLaunchCover().catch(() => {})
     }
   }, [])
@@ -116,6 +119,8 @@ void registerPushDismissalTask().catch(() => {})
 Notifications.setNotificationHandler({
   handleNotification: foregroundNotificationBehavior
 })
+
+publishContainedFaultReporter((error) => recordNativeRenderError(error, 'row'))
 
 // Survive root recovery, including shells without clearLastNotificationResponse.
 const handledNotificationIds = new Set<string>()
@@ -312,6 +317,8 @@ export default function RootLayout() {
                       headerTitleStyle: { fontSize: 16, fontWeight: '600' },
                       contentStyle: { backgroundColor: colors.bgBase },
                       headerShadowVisible: false,
+                      // iOS 26 also goes back from a swipe mid-screen, which fights whatever is dragged sideways there.
+                      fullScreenGestureEnabled: false,
                       // iOS takes the style from the top native screen, not from <StatusBar>.
                       statusBarStyle: Platform.OS === 'ios' ? statusBarStyle : undefined
                       // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
@@ -349,11 +356,7 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
                     <Stack.Screen name="open-computer" options={{ headerShown: false }} />
-                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
-                    <Stack.Screen
-                      name="h"
-                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
-                    />
+                    <Stack.Screen name="h" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="new-workspace"
                       options={{
@@ -368,6 +371,7 @@ export default function RootLayout() {
                 </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
+                <SentWorkspaceVisit />
               </SideRailProvider>
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}

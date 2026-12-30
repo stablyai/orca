@@ -1,5 +1,5 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
-import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/text/utf8-byte-limits'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import { useState } from 'react'
 import { Check, ListFilter, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
@@ -7,7 +7,7 @@ import {
   MAX_JIRA_SAVED_FILTER_NAME_LENGTH,
   MAX_JIRA_SAVED_FILTERS,
   type JiraSavedFilter
-} from '../../../../../../shared/jira/jira-saved-filters'
+} from '#shared/jira/jira-saved-filters'
 import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
@@ -254,6 +254,7 @@ export function TaskPageJiraSavedFilters({
       <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <DialogContent
           showCloseButton={false}
+          scrollable
           className="sm:max-w-md"
           onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         >

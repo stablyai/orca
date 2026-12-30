@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
+import { errorMessage } from '#shared/errors/error-message'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import {
   requestPairedServerHost,
