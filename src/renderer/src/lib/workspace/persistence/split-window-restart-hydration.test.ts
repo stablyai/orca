@@ -8,11 +8,11 @@ import {
 import type { WorkspaceShare } from '../../../../../shared/window-ownership/window-group-claims'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { windowViewSaveForMain } from '../../../../../main/persistence/window-save-view'
-import { projectWindowSessionForRead } from '../../../../../main/runtime/window-ownership/window-view-session-read-projection'
+import { projectWindowSessionForRead } from '../../../../../main/runtime/window-ownership/window-view/window-view-session-read-projection'
 import {
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from '../../../../../main/runtime/window-ownership/window-view-save-fence'
+} from '../../../../../main/runtime/window-ownership/window-view/window-view-save-fence'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
 import { makeTab } from '../../../store/terminals/testing/terminal-tab.test-fixture'
 import { makeWorktree } from '../../../store/slices/worktrees/worktree.test-fixture'
