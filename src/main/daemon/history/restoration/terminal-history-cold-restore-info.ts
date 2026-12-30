@@ -155,8 +155,8 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     if (!(await replayIncrementalLogBatches(replay, log.batches))) {
       return { restoreInfo: null, readFailed: true }
     }
-    // A cut batch lacks output, so the newest complete one is what the files hold.
-    const lastBatchSeq = log.batches.at(-1)!.seq - (log.truncatedTail ? 1 : 0)
+    // A cut log lacks output, so no number may prove it complete.
+    const lastBatchSeq = log.truncatedTail ? -1 : log.batches.at(-1)!.seq
     if (continueLogReplay) {
       continuing = true
       const continued = await continueLogReplay({
