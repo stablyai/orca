@@ -171,10 +171,11 @@ const CPP_MEMBER_WRAPPER_TYPES = new Set([
 ])
 const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
 
-/** Container members: class fields and TypeScript interface/type-literal members. */
+/** Container members: class fields, functions in an object literal, and TypeScript interface, type-literal and ambient class members. */
 export function isContainerMemberDeclarator(decl: Node): boolean {
   return (
     isClassFieldDeclarator(decl) ||
+    decl.type === 'pair' ||
     decl.type === 'method_signature' ||
     decl.type === 'property_signature'
   )

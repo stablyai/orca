@@ -105,6 +105,7 @@ export function useNativeChatHistoryRetention({
     resumeLive,
     returnToEnd,
     askForOlder,
+    selecting,
     /** What automatic paging still waits for. */
     autoLoadCatchUp: askedSource === sourceKey ? null : catchUp,
     reading: selecting || (history.sourceKey === sourceKey && history.mode === 'browsing'),

@@ -1,4 +1,6 @@
 import type { BrowserWindow, WebContents } from 'electron'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { installMainWindowPermissions } from './main-window-permissions'
 import { join } from 'node:path'
 import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
@@ -48,6 +50,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   host.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(host)
+  // Backend windows skip attachMainWindowServices, which installs the shared session policy.
+  if (isDesktopCoreOwnerBackend()) {
+    installMainWindowPermissions(host.session)
+  }
 
   let browserPolicy: BrowserWebviewHostPolicy | null = null
   const stopWaiting = whenBrowserHubLoaded((hub) => {

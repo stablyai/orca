@@ -152,7 +152,7 @@ export default function SkillsPage(): React.JSX.Element {
   }, [loadSkills])
 
   useEffect(() => {
-    const refresh = (): void => void loadSkills()
+    const refresh = (): void => void loadSkills(true)
     window.addEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
     return () => window.removeEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
   }, [loadSkills])
@@ -253,7 +253,8 @@ export default function SkillsPage(): React.JSX.Element {
   const refreshing = view === 'shared' ? ownedShares.loading : loading
   const refreshSkills = (): void => {
     deleteFlow.reprobe()
-    void loadSkills()
+    // After a failed scan, join the walk a slow host may still be running instead of starting another.
+    void loadSkills(!scanError)
   }
   const refresh = view === 'shared' ? ownedShares.refresh : refreshSkills
   const startSelection = (mode: 'share' | 'delete'): void => {
