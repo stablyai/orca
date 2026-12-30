@@ -1,4 +1,4 @@
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
@@ -14,9 +14,9 @@ import {
 import { readHistoryMetaAsync } from './terminal-history'
 import { resolveFishHistoryDir, sweepOrphanedFishHistoryFiles } from './fish-history-session'
 import { hashWorktreeId } from './terminal-history-id'
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isSessionFolderOfGoneWorktree,
   createStillGoneCheck,

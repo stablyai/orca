@@ -4,7 +4,7 @@ import {
   selectSharedSettings
 } from './claude-profile-private-settings'
 import { withoutCopiedServers } from './claude-profile-copied-servers'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Unknown state belongs to the profile; only deliberate user configuration is shared.
 const SHARED_CONFIG_KEYS = [

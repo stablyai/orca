@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'

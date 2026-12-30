@@ -4,12 +4,12 @@ import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
   GitStatusEntry,
   GitStatusResult
-} from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import { copyOwnsStatusSlot, refreshWorktreeCopyStatus } from './workspace-branch-switch-status'
 
 const NO_ENTRIES: GitStatusEntry[] = []

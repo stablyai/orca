@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
@@ -31,9 +32,9 @@ import {
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE,
   codexHomePathsEqual
@@ -205,7 +206,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const trustedHomes = systemOnly
       ? [systemHomePath]
       : trustedCodexResumeHomes(runtimeHome, systemHomePath)
-    const automaticSwitching = initialSettings.automaticAccountSwitching === true
+    const automaticSwitching = isAutomaticSwitchingOn(initialSettings, 'codex')
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
     const preserveSourceHome = args.useSelectedAccount === false
     const effectiveUseSelectedAccount =
@@ -302,6 +303,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         systemCodexHomePath: systemHomePath,
         expectedSelectedAccountId,
         requireSharing: requireCrossHomeSharing,
+        automaticRedirect:
+          requireCrossHomeSharing && args.useSelectedAccount === undefined && !args.accountRestart,
         settings: deps.getSettings(),
         observations: observations(),
         now: (deps.now ?? Date.now)()

@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import type { EmulatorTabsHost } from './emulator-tabs'
 import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 

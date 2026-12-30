@@ -1,8 +1,9 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { isTooOldToAnswer } from '../local-connectors/message-age'
+import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -38,6 +39,11 @@ const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
 const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
   chat.type === 'group' || chat.type === 'supergroup'
+
+/** An assistant's status line, which is gone once it has answered. A caption, a forward or a link
+ *  (its address is added) says more. */
+const isStatusLine = (msg: TelegramMessage): boolean =>
+  msg.text !== undefined && !msg.forward_origin && telegramTextWithLinks(msg) === WORKING_TEXT
 
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
@@ -196,7 +202,9 @@ export class TelegramRouter {
     if (!isGroup) {
       return IGNORE
     }
-    await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
+    if (!author.fromBot || author.asks) {
+      await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
+    }
     if (tooOld) {
       return IGNORE
     }
@@ -226,24 +234,29 @@ export class TelegramRouter {
         author,
         text: text || null,
         hasContent: Boolean(rawText || hasMedia),
-        mentioned: author.fromBot || isBotAddressed(msg, botId, botRef.botUsername),
+        mentioned: author.fromBot ? author.asks : isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
         // Each new message starts a chain of its own, so bots are capped by group and topic.
         conversationId: `${msg.chat.id}:${topicId ?? ''}`
       },
       now
     )
-    const hear = () =>
-      this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
+    const hear = (overheard = false) =>
+      this.deps.recentContext.pushMessage(
+        botId,
+        topicId,
+        msg,
+        { ...author, overheard },
+        bound?.rootMessageId
+      )
     if (decision.kind !== 'admit') {
-      // Another bot's starts no automation, and isn't kept: a group on Who can ask lets its people
-      // ask, not the bots in it.
+      // A paused bot keeps nothing, so no paused message reaches a later request's context.
+      if (!bot.paused && !(author.fromBot && isStatusLine(msg))) {
+        hear(author.fromBot)
+      }
+      // Another bot's is only context for a person's request: it starts and answers nothing.
       if (author.fromBot) {
         return IGNORE
-      }
-      // A paused bot keeps nothing, so no paused message reaches a later request's context.
-      if (!bot.paused) {
-        hear()
       }
       if (decision.kind === 'notice') {
         return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, topicId)
@@ -316,7 +329,7 @@ export class TelegramRouter {
     bot: Bot,
     msg: TelegramMessage,
     now: number
-  ): Promise<{ id: string; name: string; fromBot: boolean } | null> {
+  ): Promise<{ id: string; name: string; fromBot: boolean; asks: boolean } | null> {
     const from = msg.from
     if (!from) {
       return null
@@ -343,10 +356,8 @@ export class TelegramRouter {
     await this.deps.stateStore.recordPerson(botId, person, now)
     // A reply to this bot isn't enough from another one: assistants answer each other with replies.
     const namedInGroup = fromBot && senderMentionsTelegramBot(msg, botRef)
-    if (this.admission.isIgnoredSender(author, { botSenderId: botId, namedInGroup })) {
-      return null
-    }
-    return author
+    const ignored = this.admission.isIgnoredSender(author, { botSenderId: botId, namedInGroup })
+    return ignored && !fromBot ? null : { ...author, asks: !ignored }
   }
 
   /** The thread a group message continues; a run that failed to start leaves its thread to people. */

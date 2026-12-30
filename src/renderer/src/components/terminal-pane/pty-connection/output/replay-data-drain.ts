@@ -2,7 +2,7 @@ import {
   POST_REPLAY_REATTACH_RESET,
   POST_REPLAY_RUNNING_STREAM_RESET,
   RELEASE_SYNCHRONIZED_OUTPUT
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   flushTerminalOutput,
   waitForTerminalOutputParsed
@@ -21,11 +21,11 @@ import {
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
-import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import { CURSOR_SHOW_SEQUENCE } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   FOCUS_REPORTING_DISABLE_SEQUENCE
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
+} from '#shared/terminal/protocol/input-modes/terminal-focus-reports'
 import {
   parsedViewportShowsParkedCursorAgentScreen,
   terminalHasFocusReportingEnabled,

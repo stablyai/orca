@@ -1,7 +1,7 @@
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
-} from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { PublishedTerminalOutput } from '../../../terminal/output/terminal-published-output-ring'
 import {
   iterateTerminalOutputFrameChunks,

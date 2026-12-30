@@ -11,7 +11,7 @@ import {
   applyDeferredTrackingBaseFallbackIfAbsent,
   type RuntimeLocalWorktreeCreateBase
 } from './runtime-local-worktree-create-base'
-import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
+import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import {
   addLocalWorktreeCheckout,

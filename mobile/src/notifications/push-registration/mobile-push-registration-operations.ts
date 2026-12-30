@@ -13,7 +13,7 @@ import {
 
 // Skip reconciliation refusals under catch(() => null): preserve stored route state until retry, with no screen requiring a host error.
 
-export const pushRouteRegister = bindDeferredRpcOperation(
+const pushRouteRegister = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'notifications.register-push-or-skip',
     method: 'notifications.registerPush',
@@ -23,7 +23,7 @@ export const pushRouteRegister = bindDeferredRpcOperation(
   })
 )
 
-export const pushRouteUnregister = bindDeferredRpcOperation(
+const pushRouteUnregister = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'notifications.unregister-push-or-skip',
     method: 'notifications.unregisterPush',

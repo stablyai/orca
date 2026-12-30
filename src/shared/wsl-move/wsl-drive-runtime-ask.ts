@@ -11,7 +11,7 @@ import type { Project } from '../project/project-types'
 import type { Repo } from '../repository/repo-types'
 
 /** "Not now" holds every one of these asks back this long. */
-export const WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
+const WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** One snooze for all the asks, so a "Not now" never just reveals the next card. */
 export type WslDriveRuntimeAskState = {
@@ -29,7 +29,7 @@ export type WslDriveRuntimeAskSetting = {
   wslDriveRuntimeAsk?: WslDriveRuntimeAskState
 }
 
-export type WslDriveRuntimeAskSettings = WslDriveRuntimeAskSetting & {
+type WslDriveRuntimeAskSettings = WslDriveRuntimeAskSetting & {
   localWindowsRuntimeDefault?: GlobalWindowsRuntimeDefault
 }
 
@@ -61,7 +61,7 @@ export type DriveShares = Readonly<Record<string, string | null>>
 const DRIVE_PATH = /^([A-Za-z]):[\\/]/
 
 /** A local drive (not one mapped to a `\\wsl.localhost` or `\\wsl$` share), known without a read. */
-export function isKnownWindowsDrivePath(path: string, shares: DriveShares): boolean {
+function isKnownWindowsDrivePath(path: string, shares: DriveShares): boolean {
   const letter = DRIVE_PATH.exec(path)?.[1]?.toUpperCase()
   if (!letter) {
     return false
@@ -85,7 +85,7 @@ function isWslFolderPath(path: string, shares: DriveShares): boolean {
 }
 
 /** True while a "Not now" holds; a lapse further away than the snooze means the clock went back. */
-export function wslDriveRuntimeAskSnoozed(
+function wslDriveRuntimeAskSnoozed(
   settings: WslDriveRuntimeAskSettings | null | undefined,
   now: number
 ): boolean {

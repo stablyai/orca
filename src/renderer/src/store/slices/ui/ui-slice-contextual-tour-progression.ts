@@ -4,8 +4,8 @@ import {
   windowUsesUnifiedSidebar
 } from '@/lib/sidebar-section-visibility'
 import { windowSupportsWorkspaceHeader } from '@/lib/workspace/ownership/window-ownership-client'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import { getContextualTour } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
+import { getContextualTour } from '#shared/feature-education/contextual-tours/contextual-tours'
 import { isPausedActionTour } from './contextual-tour-start-gates'
 import {
   getNextVisibleContextualTourStepIndex,

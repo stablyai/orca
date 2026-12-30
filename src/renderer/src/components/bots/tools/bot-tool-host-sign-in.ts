@@ -13,12 +13,9 @@ import { translate } from '@/i18n/i18n'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { readBotHostStatus } from '@/lib/bot-host-status'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  botToolSignInPastedQuery,
-  type BotToolSignInAttemptView
-} from '../../../../../shared/bot-tool-sign-in'
-import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botToolSignInPastedQuery, type BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'
+import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { changed } from '@/lib/bots/settings/bot-tools-revision'
 import {
   begin,

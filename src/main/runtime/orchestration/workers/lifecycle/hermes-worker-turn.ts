@@ -3,7 +3,7 @@ import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { AgentWorkersPart } from '../agent-workers-part'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 

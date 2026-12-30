@@ -3,11 +3,11 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:f
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { composeWorktreeId } from '#shared/worktree/id'
-import '../../../shared/worktree/identity'
+import '#shared/worktree/identity'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import type { Store } from '../../persistence/loading-store/store'
 import {
