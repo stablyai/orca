@@ -19,41 +19,42 @@ type ShellStartupFiles = {
   syntax: StartupFileSyntax
 }
 
-/** Values that later startup lines can expand; `undefined` marks a variable whose value is uncertain. */
-type StartupVariables = Map<string, string | undefined>
+/** Values that later startup lines can expand: `null` is known to be unset, `undefined` is uncertain.
+ * A variable without an entry may still come from a file this parser doesn't read. */
+type StartupVariables = Map<string, string | null | undefined>
 
 export function startupVariables(home: string, configHome: string | undefined): StartupVariables {
-  const variables: StartupVariables = new Map([['HOME', home]])
-  if (configHome) {
-    variables.set('XDG_CONFIG_HOME', configHome)
-  }
-  return variables
+  return new Map([
+    ['HOME', home],
+    ['XDG_CONFIG_HOME', configHome || null]
+  ])
 }
 
 const SHELL_ASSIGNMENT = /^(export\s+)?([A-Za-z_]\w*)=(.+)$/
 const FISH_ASSIGNMENT = /^set\s+((?:-{1,2}[A-Za-z][\w-]*\s+)+)([A-Za-z_]\w*)\s+(.+)$/
-// `${NAME:-word}` keeps NAME's known value; otherwise NAME is assumed unset before startup, so it is `word`.
+// `${NAME:-word}` keeps NAME's known value; it is `word` in NAME's own assignment or when NAME is known to be unset.
 const WHOLE_DEFAULT = /^("?)\$\{([A-Za-z_]\w*):?[-=]((?:\$\{\w+\}|[^{}])*)\}\1$/
 
 // Repeated `X=$X$X` lines would otherwise double a value without limit.
 const MAX_KNOWN_VALUE_LENGTH = 4096
 
-/** Returns the last value assigned to `name`, or `previous`, and records what later lines can expand. */
-export function parseAssignedValue(
+/** Updates `lastValues` with the last value assigned to each of `names`, and `variables` with what later lines can expand. */
+export function parseAssignedValues(
   content: string,
-  name: string,
+  names: ReadonlySet<string>,
   syntax: StartupFileSyntax,
   variables: StartupVariables,
-  previous?: string
-): string | undefined {
+  lastValues: Map<string, string>
+): void {
   const assignment = syntax === 'fish-set' ? FISH_ASSIGNMENT : SHELL_ASSIGNMENT
   const openBlocks: string[] = []
-  let lastMatch = previous
+  let continuesLine = false
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = stripTrailingComment(rawLine.trim())
     // A function body or a branch may not run; an indented line usually sits in one.
-    const mayNotRun = openBlocks.length > 0 || /^\s/.test(rawLine)
+    const mayNotRun = openBlocks.length > 0 || continuesLine || /^\s/.test(rawLine)
+    continuesLine = line.endsWith('\\')
     trackBlocks(line, syntax, openBlocks)
     const [, prefix, assigned = '', rawValue = ''] = assignment.exec(line) ?? []
     const leading = syntax === 'fish-set' ? undefined : leadingShellWord(rawValue)
@@ -70,12 +71,12 @@ export function parseAssignedValue(
     }
 
     const whole = syntax === 'fish-set' ? null : WHOLE_DEFAULT.exec(value)
-    const isOwnDefault = assigned === name && whole?.[2] === name
+    const isOwnDefault = names.has(assigned) && whole?.[2] === assigned
     const expanded =
-      (isOwnDefault ? lastMatch : undefined) ??
+      (isOwnDefault ? lastValues.get(assigned) : undefined) ??
       expandValue(value, whole, isOwnDefault, variables, syntax)
-    if (expanded.length > 0 && assigned === name && (prefix || syntax === 'parameter')) {
-      lastMatch = expanded
+    if (expanded.length > 0 && names.has(assigned) && (prefix || syntax === 'parameter')) {
+      lastValues.set(assigned, expanded)
     }
     if (mayNotRun || expanded.length === 0) {
       markUncertain(line, variables)
@@ -84,8 +85,6 @@ export function parseAssignedValue(
       markUncertain(leading?.rest ?? '', variables)
     }
   }
-
-  return lastMatch
 }
 
 const GROUP_CLOSERS: [string, string][] = [
@@ -149,7 +148,7 @@ function markUncertain(line: string, variables: StartupVariables): void {
   if (!changesByName && !line.includes('=')) {
     return
   }
-  const names = changesByName ? /(?<![\w$-])[A-Za-z_]\w*/g : /(?<![\w$-])[A-Za-z_]\w*(?=\+?=)/g
+  const names = changesByName ? /(?<![\w$-])[A-Za-z_]\w*/g : /(?<![\w$-])[A-Za-z_]\w*(?=[+:]?=)/g
   for (const [name] of line.matchAll(names)) {
     setVariable(variables, name, undefined)
   }
@@ -164,11 +163,11 @@ function expandValue(
 ): string {
   const [, quote, name = '', word = ''] = whole ?? []
   const known = variables.get(name)
-  if (known !== undefined) {
+  if (typeof known === 'string') {
     return known
   }
-  // An uncertain variable keeps the raw text, except in its own default: there only certain assignments count.
-  if (!whole || (variables.has(name) && !isOwnDefault)) {
+  // Its own default is `word` even for an uncertain variable: there only certain assignments count.
+  if (!whole || (known !== null && !isOwnDefault)) {
     return expandShellWord(value, variables, syntax)
   }
   return quote
@@ -259,8 +258,10 @@ export function zshDirFromEnvFile(
   home: string,
   configHome: string | undefined
 ): string {
+  const lastValues = new Map<string, string>()
   const variables = startupVariables(home, configHome)
-  return parseAssignedValue(zshEnv ?? '', 'ZDOTDIR', 'parameter', variables) ?? home
+  parseAssignedValues(zshEnv ?? '', new Set(['ZDOTDIR']), 'parameter', variables, lastValues)
+  return lastValues.get('ZDOTDIR') ?? home
 }
 
 // Unterminated escapes/quotes and unquoted whitespace fall back to whole-value unquoting.
@@ -375,12 +376,17 @@ function expandTokens(
         return match === keptEscape ? match : escaped
       }
       const name = braced ?? bare ?? ''
-      // A default applies only to a variable these files never assign; other unknown values stay as written.
-      const useDefault = word !== undefined && !variables.has(name)
-      return (
-        variables.get(name) ??
-        (useDefault ? expandTokens(word, variables, token, keptEscape) : match)
-      )
+      const known = variables.get(name)
+      if (typeof known === 'string') {
+        return known
+      }
+      if (word === undefined) {
+        return match
+      }
+      // Only a variable known to be unset takes its default; any other stays written, with its default word expanded.
+      return known === null
+        ? expandTokens(word, variables, token, keptEscape)
+        : `\${${expandTokens(match.slice(2), variables, token, keptEscape)}`
     }
   )
 }
@@ -425,7 +431,7 @@ export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
 const cache = new Map<string, string | undefined>()
 
 /** Discover exported overlay sources before GUI-launched Orca's PTY rc files overwrite the overlay.
- * Static hint only: active-shell startup order, last assignment wins; no conditionals or sourcing; expands tilde, ${NAME:-word} and variables that earlier top-level lines assign.
+ * Static hint only: active-shell startup order, last assignment wins; no conditionals or sourcing; expands tilde, variables that earlier top-level lines assign, and ${NAME:-word} in NAME's own assignment or when NAME is known to be unset.
  * fish universal values require a config assignment; Windows defaults read nothing (Git Bash/PowerShell use separate probes).
  * Bounded memoization keys by name, home, shell and configHome. */
 export function readShellStartupEnvVar(
@@ -440,8 +446,12 @@ export function readShellStartupEnvVar(
 }
 
 /** The same probe over bash login files, for a Windows pane running Git Bash. */
-export function readBashStartupEnvVar(name: string, home: string): string | undefined {
-  return readStartupFilesEnvVar(name, home, 'bash', undefined)
+export function readBashStartupEnvVar(
+  name: string,
+  home: string,
+  configHome: string | undefined
+): string | undefined {
+  return readStartupFilesEnvVar(name, home, 'bash', configHome)
 }
 
 function readStartupFilesEnvVar(
@@ -467,17 +477,18 @@ function readStartupFilesEnvVar(
     return cached
   }
 
-  let lastMatch: string | undefined
-
+  const lastValues = new Map<string, string>()
   const { paths, syntax } = shellStartupFiles(home, shell, configHome)
   const contents = paths.map(readStartupFile).filter((content) => content !== null)
   if (contents.some((content) => content.includes(name))) {
     const variables = startupVariables(home, configHome)
+    const names = new Set([name])
     for (const content of contents) {
-      lastMatch = parseAssignedValue(content, name, syntax, variables, lastMatch)
+      parseAssignedValues(content, names, syntax, variables, lastValues)
     }
   }
 
+  const lastMatch = lastValues.get(name)
   cache.set(cacheKey, lastMatch)
   while (cache.size > SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES) {
     const oldest = cache.keys().next()

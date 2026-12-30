@@ -7,7 +7,7 @@ import {
   FISH_SNIPPET_SUFFIX,
   ZSH_AFTER_ENV_FILES,
   ZSH_ENV_FILE,
-  parseAssignedValue,
+  parseAssignedValues,
   startupVariables,
   zshDirFromEnvFile,
   type StartupFileSyntax
@@ -87,42 +87,38 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
   if (!loaded) {
     return {}
   }
-  const lastByName: Partial<Record<T, string>> = {}
-  const collected: Partial<Record<T, string[]>> = {}
-  const record = (name: T, value: string): void => {
-    const existing = collected[name]
-    if (!existing) {
-      collected[name] = [value]
-    } else if (!existing.includes(value)) {
-      existing.push(value)
-    }
+  if (!validNames.some((name) => loaded.contents.some((content) => content?.includes(name)))) {
+    return {}
   }
-  for (const name of validNames) {
-    if (!loaded.contents.some((content) => content?.includes(name))) {
-      continue
-    }
-    // Each name needs its own pass: a line only sees the assignments above it.
-    const variables = startupVariables(home, configHome)
-    for (const content of loaded.contents) {
-      if (content === null) {
+  const collected: Partial<Record<T, string[]>> = {}
+  const nameSet = new Set<string>(validNames)
+  const lastValues = new Map<string, string>()
+  const recordLastValues = (): void => {
+    for (const name of validNames) {
+      const value = lastValues.get(name)
+      if (value === undefined) {
         continue
       }
-      const parsed = parseAssignedValue(content, name, loaded.syntax, variables, lastByName[name])
-      if (parsed !== undefined) {
-        lastByName[name] = parsed
-        if (loaded.collectEachFile) {
-          record(name, parsed)
-        }
+      const existing = collected[name]
+      if (!existing) {
+        collected[name] = [value]
+      } else if (!existing.includes(value)) {
+        existing.push(value)
       }
+    }
+  }
+  const variables = startupVariables(home, configHome)
+  for (const content of loaded.contents) {
+    if (content === null) {
+      continue
+    }
+    parseAssignedValues(content, nameSet, loaded.syntax, variables, lastValues)
+    if (loaded.collectEachFile) {
+      recordLastValues()
     }
   }
   if (!loaded.collectEachFile) {
-    for (const name of validNames) {
-      const finalValue = lastByName[name]
-      if (finalValue !== undefined) {
-        record(name, finalValue)
-      }
-    }
+    recordLastValues()
   }
   return collected
 }

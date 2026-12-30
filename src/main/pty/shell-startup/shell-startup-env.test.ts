@@ -62,7 +62,7 @@ describe('readBashStartupEnvVar', () => {
     const resolved = values.map((value) => {
       __resetShellStartupEnvCache()
       writeFileSync(join(dir, '.bash_profile'), `export XDG_CONFIG_HOME=${value}\n`)
-      return readBashStartupEnvVar('XDG_CONFIG_HOME', dir)
+      return readBashStartupEnvVar('XDG_CONFIG_HOME', dir, '')
     })
     expect(resolved).toEqual(values.map(() => `${dir}/.config`))
   })
@@ -78,7 +78,7 @@ describe('readBashStartupEnvVar', () => {
     const resolved = lines.map((line) => {
       __resetShellStartupEnvCache()
       writeFileSync(join(dir, '.bash_profile'), `${line}\n`)
-      return readBashStartupEnvVar('CODEX_HOME', dir)
+      return readBashStartupEnvVar('CODEX_HOME', dir, '')
     })
     expect(resolved).toEqual(lines.map(() => `${dir}/.codex-work`))
   })
@@ -93,13 +93,14 @@ describe('readBashStartupEnvVar', () => {
       'if false; then\n:\nelif false; then\nCODEX_HOME=/no\nfi',
       'case x in\ny)\nCODEX_HOME=/no\n;;\nesac',
       'for x in; do\necho done\nCODEX_HOME=/no\ndone',
-      'while false\ndo\nCODEX_HOME=/no\ndone </dev/null'
+      'while false\ndo\nCODEX_HOME=/no\ndone </dev/null',
+      'false && \\\nCODEX_HOME=/no'
     ]
     const resolved = bodies.map((body) => {
       __resetShellStartupEnvCache()
       const after = 'XDG=~/xdg\nexport CODEX_HOME="${CODEX_HOME:-$XDG/codex}"'
       writeFileSync(join(dir, '.bash_profile'), `${body}\n${after}\n`)
-      return readBashStartupEnvVar('CODEX_HOME', dir)
+      return readBashStartupEnvVar('CODEX_HOME', dir, '')
     })
     expect(resolved).toEqual(bodies.map(() => `${dir}/xdg/codex`))
   })
@@ -112,7 +113,6 @@ describe('readBashStartupEnvVar', () => {
       ['XDG=~/.config\nexport CODEX_HOME=${XDG}/codex', `${dir}/.config/codex`],
       ['XDG=~/.config\nexport CODEX_HOME="$XDG"/codex', `${dir}/.config/codex`],
       ['N=2\nexport CODEX_HOME="$HOME"/codex$N', `${dir}/codex2`],
-      ['export CODEX_HOME="${XDG:-$HOME/.config}/codex"', `${dir}/.config/codex`],
       ['XDG=~/xdg\nexport CODEX_HOME=${XDG:-$HOME/.config}/codex', `${dir}/xdg/codex`],
       ['XDG=~/old\nexport CODEX_HOME=$XDG/codex\nXDG=~/new', `${dir}/old/codex`],
       // Values that can't be read keep the raw text and never fall back to a stale one.
@@ -123,13 +123,19 @@ describe('readBashStartupEnvVar', () => {
       ['XDG=~/old\n[ -d / ] && XDG=/new\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
       ['f() {\n  XDG=/fn\n}\nexport CODEX_HOME=${XDG:-/a}/codex', '${XDG:-/a}/codex'],
       ['f() {\n  CODEX_HOME=/fn\n}\nexport CODEX_HOME="${CODEX_HOME:-$HOME/a}"', `${dir}/a`],
+      // A variable these files never assign may come from a sourced file, so its default is only a guess.
+      ['export CODEX_HOME="${XDG:-$HOME/.config}/codex"', `\${XDG:-${dir}/.config}/codex`],
+      [
+        'source ~/.zshrc.local\nexport CODEX_HOME="${MY_CODEX_HOME:-$HOME/.codex}"',
+        `\${MY_CODEX_HOME:-${dir}/.codex}`
+      ],
       ["XDG=~/xdg\nexport CODEX_HOME='$XDG/codex'", '$XDG/codex'],
       ['XDG=~/xdg\nexport CODEX_HOME="\\$XDG/codex"', '$XDG/codex']
     ]
     const resolved = cases.map(([content]) => {
       __resetShellStartupEnvCache()
       writeFileSync(join(dir, '.bash_profile'), `${content}\n`)
-      return readBashStartupEnvVar('CODEX_HOME', dir)
+      return readBashStartupEnvVar('CODEX_HOME', dir, '')
     })
     expect(resolved).toEqual(cases.map(([, expected]) => expected))
   })
@@ -160,6 +166,26 @@ describe('readShellStartupEnvVar', () => {
       writeFileSync(join(dir, '.zshenv'), 'export XDG_CONFIG_HOME="$HOME/.config"\n')
       expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', '/session')).toBe(
         `${dir}/.config/codex`
+      )
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'uses the XDG_CONFIG_HOME default only while the session and earlier lines leave it unset',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      const codexHome = 'export CODEX_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/codex"\n'
+      const read = (before: string, configHome: string): string | undefined => {
+        __resetShellStartupEnvCache()
+        writeFileSync(join(dir, '.zshrc'), `${before}${codexHome}`)
+        return readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', configHome)
+      }
+      expect(read('', '')).toBe(`${dir}/.config/codex`)
+      expect(read('', '/session')).toBe('/session/codex')
+      expect(read('XDG_CONFIG_HOME=~/xdg\n', '')).toBe(`${dir}/xdg/codex`)
+      expect(read(': "${XDG_CONFIG_HOME:=$HOME/w}"\n', '')).toBe(
+        `\${XDG_CONFIG_HOME:-${dir}/.config}/codex`
       )
     }
   )
