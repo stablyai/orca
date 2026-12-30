@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { STEP_CODE_SEARCH_ALIASES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentCatalogEntry } from './agent-catalog'
 
 export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
@@ -165,7 +166,7 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       id: 'step',
       label: translate('auto.lib.agent.catalog.step_label', 'Step Code'),
       cmd: 'step',
-      searchAliases: ['stepfun', 'stepcode'],
+      searchAliases: STEP_CODE_SEARCH_ALIASES,
       homepageUrl: 'https://github.com/stepfun-ai/Step-Code'
     }
   ]
