@@ -10,6 +10,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { translate } from '@/i18n/i18n'
 import {
+  CELL_CHECKBOX_CLOSE_HISTORY_META,
   findInvalidCellCheckboxesInTransactions,
   isFirstParagraphInTableCell
 } from './rich-markdown-cell-checkbox-normalize'
@@ -22,7 +23,6 @@ const LEADING_SPACE = /^[ \t]/
 const CELL_CHECKBOX_INPUT_RULE = /^\[([ \u00a0xX]?)\][ \u00a0]$/
 const HTML_LINE_BREAK = /^<br\s*\/?>$/i
 export const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
-export const CELL_CHECKBOX_CLOSE_HISTORY_KEY = new PluginKey('richMarkdownCellCheckboxCloseHistory')
 
 const isCheckedChar = (ch: string | undefined): boolean => ch === 'x' || ch === 'X'
 const markerForChecked = (checked: unknown): '[x]' | '[ ]' => (checked ? '[x]' : '[ ]')
@@ -260,18 +260,15 @@ export const RichMarkdownCellCheckbox = Node.create({
       new Plugin({
         key: CELL_CHECKBOX_NORMALIZE_KEY,
         appendTransaction(transactions, _oldState, newState) {
-          const invalidNodes = findInvalidCellCheckboxesInTransactions(
-            transactions,
-            newState,
-            checkboxType,
-            CELL_CHECKBOX_NORMALIZE_KEY
-          )
-          if (invalidNodes.size === 0) {
-            return transactions.some(
-              (tr) => tr.docChanged && tr.getMeta(CELL_CHECKBOX_CLOSE_HISTORY_KEY) === true
+          const { invalid: invalidNodes, shouldCloseHistory } =
+            findInvalidCellCheckboxesInTransactions(
+              transactions,
+              newState,
+              checkboxType,
+              CELL_CHECKBOX_NORMALIZE_KEY
             )
-              ? closeHistory(newState.tr)
-              : null
+          if (invalidNodes.size === 0) {
+            return shouldCloseHistory ? closeHistory(newState.tr) : null
           }
           const tr = newState.tr
           for (const [pos, node] of [...invalidNodes.entries()].sort((a, b) => b[0] - a[0])) {
@@ -280,6 +277,9 @@ export const RichMarkdownCellCheckbox = Node.create({
               pos + 1,
               newState.schema.text(markerForChecked(node.attrs.checked), node.marks)
             )
+          }
+          if (shouldCloseHistory) {
+            tr.setMeta(CELL_CHECKBOX_NORMALIZE_KEY, CELL_CHECKBOX_CLOSE_HISTORY_META)
           }
           return tr
         }

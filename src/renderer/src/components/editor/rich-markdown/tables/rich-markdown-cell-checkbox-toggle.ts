@@ -4,10 +4,10 @@ import { Fragment, ResolvedPos, type Node as ProseMirrorNode } from '@tiptap/pm/
 import { SelectionRange, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { CellSelection, TableMap, isInTable, selectionCell } from '@tiptap/pm/tables'
 import {
-  CELL_CHECKBOX_CLOSE_HISTORY_KEY,
   CELL_CHECKBOX_NORMALIZE_KEY,
   TABLE_CELL_CHECKBOX_NODE
 } from './rich-markdown-cell-checkbox'
+import { CELL_CHECKBOX_CLOSE_HISTORY_META } from './rich-markdown-cell-checkbox-normalize'
 
 type SelectedCellPlacement = {
   rowIndex: number
@@ -385,8 +385,7 @@ export function toggleRichMarkdownChecklist(editor: Editor): boolean {
         tr.setMeta('preventDispatch', true)
         return false
       }
-      tr.setMeta(CELL_CHECKBOX_NORMALIZE_KEY, true)
-      tr.setMeta(CELL_CHECKBOX_CLOSE_HISTORY_KEY, true)
+      tr.setMeta(CELL_CHECKBOX_NORMALIZE_KEY, CELL_CHECKBOX_CLOSE_HISTORY_META)
       closeHistory(tr)
       return true
     })
