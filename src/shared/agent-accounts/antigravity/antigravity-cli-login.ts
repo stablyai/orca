@@ -58,3 +58,11 @@ export function antigravityCliLoginUsage<R extends Pick<ProviderRateLimits, 'usa
     lastRead && lastRead.usageMetadata?.account?.email === cli.login?.email ? lastRead : null
   return own ?? (cli.savedId ? (savedReading(cli.savedId) ?? null) : null)
 }
+
+/** A newer choice may have won while the host was asking for access to a login. */
+export function antigravitySwitchedAccountId(
+  state: { selectedAccountId: string | null; signedOutAccountIds?: readonly string[] },
+  requested: string | null
+) {
+  return state.signedOutAccountIds ? state.selectedAccountId : requested
+}

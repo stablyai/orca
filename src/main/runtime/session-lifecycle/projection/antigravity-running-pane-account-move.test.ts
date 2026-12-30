@@ -275,3 +275,12 @@ it('restarts a saved terminal on the computer login after Ask', async () => {
   expect((await runtime.parts.usageLimits.answerAntigravityAsk(''))?.restarting).toBe(1)
   await vi.waitFor(() => expect(events).toContain(`stop ${AGY}`))
 })
+
+it('announces the login actually chosen on private hosts and honors older hosts', async () => {
+  const { antigravitySwitchedAccountId } =
+    await import('#shared/agent-accounts/antigravity/antigravity-cli-login')
+  const state = { selectedAccountId: 'b', signedOutAccountIds: [] }
+  expect(antigravitySwitchedAccountId(state, 'a')).toBe('b')
+  expect(antigravitySwitchedAccountId({ ...state, selectedAccountId: null }, 'a')).toBeNull()
+  expect(antigravitySwitchedAccountId({ selectedAccountId: null }, 'a')).toBe('a')
+})

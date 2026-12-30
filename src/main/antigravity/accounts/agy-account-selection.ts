@@ -48,6 +48,22 @@ export class AgyAccountSelection {
     return key && key === this.selected ? !this.signedOut : undefined
   }
 
+  private hostPicks = 0
+  private chosenPick = 0
+
+  beginPick() {
+    return ++this.hostPicks
+  }
+
+  // A successful Add also chooses an account. Automatic switches never supersede a person's pick.
+  commitPick(pick = this.beginPick()) {
+    if (pick < this.chosenPick) {
+      return false
+    }
+    this.chosenPick = pick
+    return true
+  }
+
   private choice = 0
   get choiceRevision() {
     return this.choice

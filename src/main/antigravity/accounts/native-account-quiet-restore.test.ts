@@ -55,6 +55,8 @@ it('never reads a login only a keychain dialog could name when nobody asked for 
 
 const privateTest = it.skipIf(process.platform === 'win32')
 
+const changedEntry = () => ({ fingerprint: 'changed', stableFrom: 0, settled: true })
+
 async function privateAccounts(initial = credential('a')) {
   const dir = await mkdtemp(join(tmpdir(), 'agy-private-'))
   onTestFinished(() => rm(dir, { recursive: true, force: true }))
@@ -242,11 +244,7 @@ privateTest('unattended starts defer a changed Keychain login until a single cli
     vi.unstubAllEnvs()
   })
   h.setNative(credential('a', 8))
-  h.backend.readWithoutPrompt = async () => ({
-    fingerprint: 'changed',
-    stableFrom: 0,
-    settled: true
-  })
+  h.backend.readWithoutPrompt = async () => changedEntry()
   let questions = 0
   const read = async () => {
     questions++
@@ -279,11 +277,7 @@ privateTest.each(['select', 'show', 'save'])(
   'an open %s question never holds the launch queue',
   async (action) => {
     const { a, b, h, reopen, file } = await privateAccounts()
-    h.backend.readWithoutPrompt = async () => ({
-      fingerprint: 'changed',
-      stableFrom: 0,
-      settled: true
-    })
+    h.backend.readWithoutPrompt = async () => changedEntry()
     const service = reopen(async () => {
       await service.prepareProfile(b, 'chat')
       await service.selectAccount(b)
@@ -664,11 +658,7 @@ privateTest(
     const { bindAgyAccountResults } = await import('../../telemetry/agy-account-result')
     const { requireSavedAgyVersion } = await import('../antigravity-cli-version')
     const { a, b, h, reopen } = await privateAccounts()
-    h.backend.readWithoutPrompt = async () => ({
-      fingerprint: 'changed',
-      stableFrom: 0,
-      settled: true
-    })
+    h.backend.readWithoutPrompt = async () => changedEntry()
     let telemetry: TelemetrySettings = {
       installId: 'test',
       existedBeforeTelemetryRelease: false
@@ -709,29 +699,36 @@ privateTest(
 )
 
 vi.mock('../../runtime/rpc/methods/accounts/antigravity-chat-backend', () => ({
+  restartIdleAgyChats: () => {},
   hostAgyInput: async () => ({ command: 'agy', env: {} }),
   withAntigravityChatBackend: async (_runtime: unknown, _target: unknown, state: unknown) => state
 }))
-vi.mock('../../runtime/rpc/methods/accounts/agy-login-change', () => ({ forgetAgyLogin: () => {} }))
+vi.mock('../../runtime/rpc/methods/accounts/agy-login-change', () => ({
+  forgetAgyLogin: () => {},
+  refreshAntigravityUsageAfterSignIn: () => {}
+}))
 vi.mock('../antigravity-cli-version', async (original) => ({
   ...(await original<object>()),
-  checkAgyTerminalVersion: async () => '1.6.5'
+  checkAgyTerminalVersion: vi.fn(async () => '1.6.5')
 }))
 
 privateTest.each([
   ['saved', 'allow'],
   ['saved', 'deny'],
-  ['computer', 'timeout']
-])('a newer %s choice survives a late %s', async (choice, answer) => {
+  ['computer', 'timeout'],
+  ['removed', 'allow'],
+  ['automatic', 'allow'],
+  ['version', 'allow'],
+  ['quick', 'allow'],
+  ['add', 'allow']
+])('keeps the right account after %s and a late %s', async (choice, answer) => {
   const { selectAntigravityAccount } =
     await import('../../runtime/rpc/methods/accounts/antigravity-account-select')
   const host = await import('./native-account-host')
   const { a, b, h, reopen } = await privateAccounts()
-  h.backend.readWithoutPrompt = async () => ({
-    fingerprint: 'changed',
-    stableFrom: 0,
-    settled: true
-  })
+  const { AGY_HOST_SELECTION: selection } = await import('./agy-account-selection')
+  const pause = choice !== 'version' && choice !== 'quick'
+  h.backend.readWithoutPrompt = async () => (pause ? changedEntry() : { credential: null })
   const question = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const service = reopen(async () => {
@@ -758,11 +755,66 @@ privateTest.each([
   } as unknown as Parameters<typeof selectAntigravityAccount>[1]
   const pick = (accountId: string | null) =>
     selectAntigravityAccount({ target: { runtime: 'host' }, accountId }, runtime)
+  selection.note(h.getVault())
+  onTestFinished(() => selection.note({ accounts: [], selectedAccountId: null }))
+  if (choice === 'version') {
+    const version = await import('../antigravity-cli-version')
+    vi.mocked(version.checkAgyTerminalVersion).mockImplementationOnce(async () => {
+      question.resolve()
+      await release.promise
+      return '1.6.5'
+    })
+  }
+  if (choice === 'quick') {
+    const select = service.selectAccount.bind(service)
+    vi.spyOn(service, 'selectAccount').mockImplementationOnce(async (...args) => {
+      question.resolve()
+      const done = await select(...args)
+      selection.note(h.getVault())
+      return done
+    })
+  }
   const pending = pick(a)
   await question.promise
-  const latest = choice === 'computer' ? null : b
-  expect((await pick(latest)).selectedAccountId).toBe(latest)
+  let latest: string | null = b
+  if (choice === 'removed') {
+    await expect(pick('removed')).rejects.toThrow(/not found/)
+    latest = a
+  } else if (choice === 'automatic' || choice === 'version' || choice === 'add') {
+    const vault = h.getVault()
+    vault.accounts.push({
+      ...vault.accounts[0],
+      id: 'C',
+      subject: 'c',
+      email: 'c@example.invalid',
+      credentials: credential('c', 3)
+    })
+    await h.store.write(vault)
+    if (choice === 'add') {
+      await service.selectAccount('C')
+      const { createAgySignInHost } =
+        await import('../../runtime/rpc/methods/accounts/agy-sign-in-host')
+      const signIn = createAgySignInHost(
+        runtime,
+        { clear: () => {}, saveCurrent: async () => true, readReplacing: () => null },
+        'changeAccount',
+        service.profileLogin()
+      )
+      await signIn.signedIn('changeAccount')
+      latest = 'C'
+    } else {
+      await service.selectAccount('C', undefined, { source: b, prepare: async () => () => {} })
+      selection.note(h.getVault())
+      latest = a
+    }
+  } else {
+    latest = choice === 'computer' ? null : b
+    expect((await pick(latest)).selectedAccountId).toBe(latest)
+  }
   release.resolve()
-  expect((await pending).selectedAccountId).toBe(latest)
+  const state = await pending
+  if (choice !== 'quick') {
+    expect(state.selectedAccountId).toBe(latest)
+  }
   expect(h.getVault().selectedAccountId).toBe(latest)
 })

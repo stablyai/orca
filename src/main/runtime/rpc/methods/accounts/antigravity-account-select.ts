@@ -34,9 +34,6 @@ type SelectionRuntime = { getUsageRateLimits: RuntimeAccountController['usageRat
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 
-// Picking the current account again does not advance the vault's choice revision.
-let latestHostPick = 0
-
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
 export async function selectAntigravityAccount(
@@ -44,8 +41,7 @@ export async function selectAntigravityAccount(
   runtime: OrcaRuntimeService
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
-  const pick = target.runtime === 'host' && !answersAsk ? ++latestHostPick : latestHostPick
-  const revision = AGY_HOST_SELECTION.choiceRevision
+  const pick = AGY_HOST_SELECTION.beginPick()
   const service = await getAntigravityAccountService(target)
   if (accountId === null && !service.usesPrivateAccounts) {
     throw new Error('Antigravity account was not found.')
@@ -72,10 +68,7 @@ export async function selectAntigravityAccount(
     }
     await service.prepareProfile(accountId)
   }
-  if (
-    service.usesPrivateAccounts &&
-    (pick !== latestHostPick || revision !== AGY_HOST_SELECTION.choiceRevision)
-  ) {
+  if (service.usesPrivateAccounts && !AGY_HOST_SELECTION.commitPick(pick)) {
     const current = await service.listAccounts()
     return withAntigravityChatBackend(
       runtime,

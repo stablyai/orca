@@ -99,6 +99,9 @@ export function createAgySignInHost(
     },
     signedIn: async (completedIntent) => {
       if (profile) {
+        if (!profile.accountId) {
+          AGY_HOST_SELECTION.commitPick()
+        }
         const id = AGY_HOST_SELECTION.current()
         if (id && (!profile.accountId || profile.accountId === id)) {
           AGY_HOST_SELECTION.noteVerifiedLogin(id, { repaired: true })
