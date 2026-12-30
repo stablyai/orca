@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo } from 'react'
+import { BrowserWorkspaceInput } from './focus/browser-workspace-input'
+import { memo, useCallback, useContext, useEffect, useMemo } from 'react'
 import {
   listBrowserPageViewportIdsInSlot,
   registerBrowserOverlaySlotViewport
@@ -150,14 +151,13 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
 
 // Memoize the layer against unrelated parent props; focused-split state comes from its own selector.
 const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
-  inputEnabled = true,
   worktreeId,
   isWorktreeActive
 }: {
-  inputEnabled?: boolean
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
+  const inputEnabled = useContext(BrowserWorkspaceInput)
   const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStoreFields(
     [
       'browserTabsByWorktree',
@@ -352,11 +352,9 @@ export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPane
 }): React.JSX.Element | null {
   return (
     <DeferredBrowserContent mountEligible={mountEligible} retainMounted>
-      <BrowserPaneOverlayLayer
-        inputEnabled={inputEnabled}
-        worktreeId={worktreeId}
-        isWorktreeActive={isWorktreeActive}
-      />
+      <BrowserWorkspaceInput.Provider value={inputEnabled}>
+        <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
+      </BrowserWorkspaceInput.Provider>
     </DeferredBrowserContent>
   )
 })
