@@ -24,6 +24,7 @@ import type {
   PluginSurface
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
+import { getPluginPairedRuntimeHosts } from '../workers/host-api/plugin-paired-runtime-hosts'
 import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
@@ -132,6 +133,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             desktop: input.desktop,
             panels: input.panels,
             renderer: getPluginHostRendererActions(),
+            pairedRuntimes: getPluginPairedRuntimeHosts(),
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,

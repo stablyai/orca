@@ -17,6 +17,11 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { resolvePluginHostWorkspace, type PluginHostWorkspace } from './plugin-view-host-workspace'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
@@ -130,6 +135,48 @@ export function openWslHostWorkspace(
   if ('code' in workspace) {
     return fail(requestId, workspace.code, workspace.message)
   }
+  return showServerWorkspace(requestId, workspace)
+}
+
+/** A server's SSH rows keep their own SSH host and name the server as their owner. */
+export function openRuntimeWorktree(
+  request: Extract<PluginViewRequest, { kind: 'open-runtime-worktree' }>
+): PluginViewReply {
+  const { requestId, worktreeId, executionHostId } = request
+  const state = useAppStore.getState()
+  const scope = parseWorkspaceKey(worktreeId)
+  const missing = () => fail(requestId, 'workspace_not_found', 'no workspace has this id')
+  if (scope?.type === 'folder') {
+    const folder = selectFolderWorkspaces(state)?.find(
+      (entry) => entry.id === scope.folderWorkspaceId && entry.executionHostId === executionHostId
+    )
+    return folder
+      ? showFolderWorkspace(requestId, scope.folderWorkspaceId, {
+          id: worktreeId,
+          root: folder.folderPath,
+          hostId: executionHostId,
+          serverHostId: executionHostId
+        })
+      : missing()
+  }
+  const owner = findIndexedWorktreeOwnerForHost(
+    selectWorktreesByRepo(state),
+    worktreeId,
+    executionHostId
+  )
+  if (!owner) {
+    return missing()
+  }
+  const hostId = owner.hostId ?? executionHostId
+  return showServerWorkspace(requestId, {
+    id: worktreeId,
+    root: owner.path,
+    hostId,
+    serverHostId: hostId
+  })
+}
+
+function showServerWorkspace(requestId: string, workspace: PluginHostWorkspace): PluginViewReply {
   const { id, serverHostId } = workspace
   const scope = parseWorkspaceKey(id)
   if (scope?.type === 'folder') {

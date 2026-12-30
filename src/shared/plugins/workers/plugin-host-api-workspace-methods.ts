@@ -69,8 +69,7 @@ const workspaceListResult = lazyZodSchema(() =>
     workspaces: z
       .array(
         z.object({
-          /** What every other workspace method takes; it names the host too, so a workspace that two
-           *  hosts both have is never ambiguous. */
+          /** Pass this id unchanged to `workspace.open`. Paired-server ids are only valid there. */
           id: workspaceId,
           /** `folder`: a plain folder, with no Git branch. */
           kind: z.enum(['worktree', 'folder']),
@@ -90,7 +89,8 @@ const workspaceListResult = lazyZodSchema(() =>
            *  with the workspaces of this computer's running WSL hosts, whose host is
            *  `runtime:<environment>`, whose `path` is a Linux path, whose `projectId` is null and
            *  which never carry a `status`. Only `workspace.open` and `editor.open` take their id.
-           *  Workspaces on other paired computers are not listed. */
+           *  From host API 1.12 paired servers also contribute rows with a null `projectId`,
+           *  no status and their original path. Only `workspace.open` takes their `runtime:` id. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */
           status: workspaceStatus.optional()
@@ -103,7 +103,7 @@ const workspaceListResult = lazyZodSchema(() =>
     /** With `includeStatus`: Orca's status listing stopped short, so some rows lack a status they
      *  may have. Absent without `includeStatus` and before host API 1.7. */
     statusTruncated: z.boolean().optional(),
-    /** This computer's WSL hosts whose workspaces are missing: `offline` when the host is not
+    /** WSL hosts and paired servers (1.12) whose rows are missing. `offline` means unreachable or not
      *  running (it is not asked, so never started), `timeout` when it did not answer in time,
      *  `error` when it refused or answered something unreadable. Absent when none was skipped,
      *  and before host API 1.11. */
@@ -277,9 +277,9 @@ const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) })
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
   'workspace.list': spec({
     summary:
-      "Lists every workspace, Git worktrees and folders, on this machine and its SSH hosts, then (host API 1.11) those of this computer's running WSL hosts; `skippedHosts` names the WSL hosts that are not running or did not answer. Listing never starts a WSL host. Workspaces on other paired computers are not listed. `includeStatus` (host API 1.7) adds each one's agent status, except on WSL hosts. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
+      "Lists every workspace, Git worktrees and folders, on this machine and its SSH hosts, then on running WSL hosts (1.11) and paired Orca servers (1.12). `skippedHosts` names offline hosts and those that did not answer. Listing never starts a WSL host. Only `workspace.open` takes paired servers' `runtime:` ids. `includeStatus` (host API 1.7) adds each one's agent status, except on WSL hosts and paired servers. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
     since: 3,
-    extendedSince: { skippedHosts: 11 },
+    extendedSince: { skippedHosts: 11, workspaces: 12 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,
@@ -300,9 +300,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does; folder workspaces, WSL hosts (1.11) and paired Orca servers (1.12) need the desktop app. A paired-server id opens only on the server it names. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused.',
     since: 3,
-    extendedSince: { workspaceId: 11 },
+    extendedSince: { workspaceId: 12 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,
