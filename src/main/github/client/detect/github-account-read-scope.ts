@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path'
-import { mergeCommandEnvironment } from '../../../../shared/shell/launch/command-environment'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import type { GhExecOptions } from './../github-exec-scope'
 

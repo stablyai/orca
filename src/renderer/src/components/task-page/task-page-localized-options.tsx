@@ -21,7 +21,7 @@ import {
   GITHUB_PR_GROUP_BY_OPTIONS,
   type GitHubPRGroupBy
 } from './github/listing/github-pr-list-view-storage'
-import type { GitHubPRLane } from '../../../../shared/github/pull-requests/lanes/pull-request-lane'
+import type { GitHubPRLane } from '#shared/github/pull-requests/lanes/pull-request-lane'
 import type { TaskProvider } from '../../../../shared/work-items/task-providers'
 import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'

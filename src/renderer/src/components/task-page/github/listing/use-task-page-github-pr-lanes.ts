@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { GitHubTaskKind } from '../../../../../../shared/work-items/task-github-search'
-import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubTaskKind } from '#shared/work-items/task-github-search'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   GITHUB_PR_LANES,
   resolveGitHubPRLane,
   type GitHubPRLane
-} from '../../../../../../shared/github/pull-requests/lanes/pull-request-lane'
+} from '#shared/github/pull-requests/lanes/pull-request-lane'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { shouldSkipLocalViewerQualifiers } from '../mutations/useTaskPageGitHubWorkItemMutation'

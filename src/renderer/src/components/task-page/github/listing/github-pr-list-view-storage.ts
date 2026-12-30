@@ -1,7 +1,7 @@
 import {
   GITHUB_PR_LANES,
   type GitHubPRLane
-} from '../../../../../../shared/github/pull-requests/lanes/pull-request-lane'
+} from '#shared/github/pull-requests/lanes/pull-request-lane'
 
 export const GITHUB_PR_GROUP_BY_OPTIONS = ['none', 'lane'] as const
 export type GitHubPRGroupBy = (typeof GITHUB_PR_GROUP_BY_OPTIONS)[number]
