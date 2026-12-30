@@ -122,7 +122,10 @@ export function ActivityInboxMessageRow({
               )}
             </span>
             <span className="flex h-4 min-w-0 flex-1 flex-wrap content-start items-center overflow-hidden">
-              <span title={source} className="max-w-full min-w-0 truncate">
+              <span
+                title={computer ? `${source} · ${computer}` : source}
+                className="max-w-full min-w-0 truncate"
+              >
                 <span className="font-medium text-foreground/80">{source}</span>
                 {computer ? ` · ${computer}` : null}
               </span>
