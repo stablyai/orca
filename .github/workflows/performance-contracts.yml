@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify both local Git examples with the pinned package manager
+run-name: Measure file reads and warmed test discovery in both orders on fresh macOS runners
 on:
   workflow_dispatch:
 
@@ -9,22 +9,18 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Agent Git examples on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Test discovery on fresh macOS with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
-            order: parent-first
           - os: macos-15
             order: head-first
-          - os: windows-2022
+          - os: macos-15
             order: parent-first
-    timeout-minutes: 13
+    timeout-minutes: 17
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,182 +35,178 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 2544df840902778b3cf84e6154cb664033df7ab1
-          fetch-depth: 6
-      - uses: actions/setup-node@v6
+          ref: 54feca68ebad2be7ea26d82de45c1ad7e3b198e6
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
           node-version: '24'
-          package-manager-cache: false
-      - uses: ./.github/actions/setup-pnpm
-      - name: Compare all six file lists with Git and time a one-file push from a linked worktree
+      - name: Track initial file I/O and compare time CPU and peak RSS in opposite orders
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2544df840902778b3cf84e6154cb664033df7ab1
-          test "$(git rev-parse HEAD~5)" = 353d2cdb41775219cfba6550ce2a24745a04ba7b
+          test "$(git rev-parse HEAD)" = 54feca68ebad2be7ea26d82de45c1ad7e3b198e6
+          test "$(git rev-parse HEAD~1)" = 35229a43939ab289852752ee80d8c53d0fba41c5
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/fixture.py" <<'PROBE'
-          from pathlib import Path
-          import tempfile,shutil,subprocess as sp,sys,time,os,random,hashlib,json,statistics as st
-          d=Path(__file__).resolve().parent
-          dry=len(sys.argv)>1 and sys.argv[1]=='pilot'
-          seed=random.Random(141)
-          linux=sys.platform=='linux'
-          count=192 if dry or not linux else 1536
-          work=Path(tempfile.mkdtemp(dir=d,prefix='fixture-'))
-          os.environ.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull,GIT_ALLOW_PROTOCOL='file',GIT_TERMINAL_PROMPT='0',GIT_AUTHOR_NAME='Local benchmark',GIT_COMMITTER_NAME='Local benchmark',GIT_AUTHOR_EMAIL='bench@localhost',GIT_COMMITTER_EMAIL='bench@localhost')
-          for v in ['GIT_WORK_TREE','GIT_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES']:os.environ.pop(v,None)
-          cmd=['git','-c','gc.auto=0','-c','pack.threads=2','-c','pack.indexThreads=2','-c','index.threads=2','-c','core.preloadIndex=false','-c','core.autocrlf=false']
-          def git(cwd,*args,binary=False,**opts):
-           raw=sp.check_output([*cmd,*map(str,args)],cwd=cwd,timeout=95,**opts)
-           return raw if binary else raw.decode('utf8').strip()
-          def prepare(repo):
-           git(work,'init','-q','--bare','--initial-branch=main',repo)
-           small=''.join(f'export const key{i} = "{seed.getrandbits(64):016x}"\n' for i in range(110)).encode()
-
-           stream=bytearray()
-           def blob(mark,contents):
-            stream.extend(f'blob\nmark :{mark}\ndata {len(contents)}\n'.encode()+contents+b'\n')
-           def commit(ref,mark,parent=''):
-            stream.extend(f'commit refs/heads/{ref}\nmark :{mark}\ncommitter Bench <bench@localhost> {1700000000+mark} +0000\ndata 1\nx\n'.encode())
-            if parent:stream.extend(f'from :{parent}\n'.encode())
-           blob(1,small);blob(3,b'placeholder\n')
-           commit('main',4)
-           stream.extend(b'M 100644 :1 src/edited.ts\n')
-           def name(k):return f'src/tree{k//256:03}/pkg{k//12:04}/file{k:05}.ts'
-           for k in range(49152):stream.extend(f'M 100644 :3 {name(k)}\n'.encode())
-           stream.extend(b'\n')
-           commit('main',5,4);stream.extend(b'M 100644 :3 added.ts\n\n')
-           for k in range(count):
-            blob(20+2*k,f'branch {k}\n'.encode())
-            commit(f'b{k:05}',21+2*k,5)
-            for pos in seed.sample(range(49152),16):stream.extend(f'M 100644 :{20+2*k} {name(pos)}\n'.encode())
-            stream.extend(b'\n')
-           stream.extend(b'done\n')
-           git(repo,'fast-import','--quiet',input=stream)
-           return ('src/edited.ts',small+b'export const other = true\n')
-          def edited(client,base,target,source):
-           git(client,'read-tree',base)
-           oid=git(client,'hash-object','-w','--stdin',input=source)
-           git(client,'update-index','--add','--cacheinfo','100644,'+oid+','+target)
-           tree=git(client,'write-tree')
-           tip=git(client,'commit-tree',tree,'-p',base,'-m','Example change')
-           return tip
-          def measure(repo,client,head,target,content,run,case):
-           args=['push','--quiet',repo.as_uri(),head+':refs/heads/received']
-           assert not git(repo,'for-each-ref','--format=%(objectname)','refs/heads/received')
-           trace=work/'trace.jsonl'
-           if trace.exists():trace.unlink()
-           env={**os.environ,'GIT_TRACE2_EVENT':trace.as_posix()}
-           start=time.monotonic()
-           if linux:
-            p=sp.Popen([*cmd,*args],env=env,cwd=client)
-            pid,status,usage=os.wait4(p.pid,0)
-            p.returncode=os.waitstatus_to_exitcode(status)
-            assert p.returncode==0
-            cpu=usage.ru_utime+usage.ru_stime;peak=usage.ru_maxrss/1024
-           else:
-            git(client,*args,env=env);cpu=peak=None
-           wall=time.monotonic()-start
-           assert git(repo,'rev-parse','refs/heads/received')==head
-           assert git(repo,'show','refs/heads/received:'+target,binary=True)==content
-           assert git(repo,'rev-parse','refs/heads/main')==git(client,'rev-parse',head+'^')
-           git(repo,'update-ref','-d','refs/heads/received',head)
-           events=[json.loads(l)for l in trace.read_text(encoding='utf8',errors='replace').splitlines()if l.startswith('{')] if trace.exists() else []
-           packs=[e for e in events if e.get('event')=='child_start'and e.get('argv',[None])[0]in ('git','pack-objects')and 'pack-objects'in e['argv'][:2]]
-           if linux:
-            assert len(packs)==1
-            assert '--thin'in packs[0]['argv']
-            assert ('--shallow'in packs[0]['argv'])==case.startswith('shallow')
-           enum=sum(e.get('t_rel',0)for e in events if e.get('event')=='region_leave'and e.get('label')=='enumerate-objects')
-           return dict(case=case,run=run,wall=wall,cpu=cpu,peak=peak,enumerate=enum)
-
-          def main():
-           repo=work/'origin.git'
-           target,content=prepare(repo)
-           print(git(work,'--version'),count,'branch tips and main. Local file transport only.',flush=True)
-           clients={}
-           results=[]
-           sender={}
-           for label in ['shallow','complete']:
-            client=work/label
-            linked=work/('linked-'+label)
-            git(work,'clone','--quiet','--no-checkout','--no-single-branch',repo.as_uri(),client)
-            git(client,'worktree','add','-q','--no-checkout','--detach',linked,'HEAD')
-            base=git(client,'rev-parse','HEAD')
-            assert git(client,'rev-parse','--is-shallow-repository')=='false'
-            assert git(client,'rev-list','--first-parent','--count','--max-count=5',base)=='2'
-            deep=label=='shallow'
-            git(linked,'fetch','-q','--no-tags',*(['--depth=1']if deep else[]),'origin','main')
-            assert git(linked,'rev-parse','FETCH_HEAD')==base
-            for root in [client,linked]:
-             assert git(root,'rev-parse','--is-shallow-repository')==('true'if deep else 'false')
-             assert git(root,'rev-list','--first-parent','--count','--max-count=5',base)==('1'if deep else '2')
-            refs=git(client,'for-each-ref','--format=%(objectname)','refs/remotes/origin/').splitlines()
-            assert len(set(refs))==count+1,len(refs)
-            os.environ.update(GIT_AUTHOR_DATE='1745555555 +0000',GIT_COMMITTER_DATE='1745555555 +0000')
-            head=edited(client,base,target,content)
-            flags=['--shallow']if deep else[]
-            negatives=['^'+x for x in sorted(set(refs))]
-            args=['pack-objects','--quiet','--revs','--stdout',*flags,'--thin','--delta-base-offset']
-            raw=git(client,*args,input=('\n'.join(negatives+[head])+'\n').encode(),binary=True)
-            assert raw[:4]==b'PACK'
-            sender[label]=raw
-            clients[label]=(client,head)
-            print('PASS linked fetch',label,'ancestor count',git(client,'rev-list','--first-parent','--count','--max-count=5',base),'pack bytes',len(raw),flush=True)
-           assert clients['shallow'][1]==clients['complete'][1]
-           print('Same pack bytes',sender['shallow']==sender['complete'])
-           modes=list(clients)
-           if os.environ.get('PAIR')=='head-first':modes.reverse()
-           for i in range(1 if dry or not linux else 4):
-            for which in modes:
-             rec=measure(repo,*clients[which],target,content,i,which)
-             rec['bytes']=len(sender[which]);results.append(rec)
-             print('PASS',json.dumps(rec),flush=True)
-            modes.reverse()
-           print('PASS receiver verified every commit and complete file')
-           if linux:
-            out=['### Git push through an isolated file remote','','Each trial checks the received commit, exact file bytes and unchanged default branch. CPU includes both sides. Peak is the largest process RSS in the Git command tree. Bytes come from the equivalent sender pack generated separately.','','| Linked fetch | Trials | Wall s | CPU s | Enumerate s | Peak MiB | Pack bytes |','|---|---:|---:|---:|---:|---:|---:|']
-            for case in clients:
-             data=[r for r in results if r['case']==case]
-             out.append('| '+case+' | '+str(len(data))+' | '+' | '.join(f'{st.mean(r[k]for r in data):.4f}'for k in ('wall','cpu','enumerate','peak'))+' | '+str(data[0]['bytes'])+' |')
-            print(*out,sep='\n')
-            if os.environ.get('GITHUB_STEP_SUMMARY'):
-             with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          try:main()
-          finally:shutil.rmtree(work,ignore_errors=True)
-          PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          git rev-list --max-count=6 HEAD | pnpm -s history:grep 'runtime-electron-ratchet' config/scripts >"$RUNDIR/paths.jsonl"
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict'
+          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          import { fileURLToPath, pathToFileURL } from 'node:url'
           import fs from 'node:fs'
           import path from 'node:path'
-          import {execFileSync} from 'node:child_process'
-          const git=(...args)=>execFileSync('git',args,{encoding:'utf8',timeout:12000})
-          const ids=git('rev-list','--max-count=6','HEAD').trim().split('\n')
-          const rows=fs.readFileSync(path.join(process.env.RUNDIR,'paths.jsonl'),'utf8').trim().split('\n').map(JSON.parse)
-          assert.equal(rows.length,6)
-          assert.deepEqual(rows.map(row=>row.commit),ids)
-          for(const row of rows){
-           const matches=git('grep','--no-recurse-submodules','-lEaz','-e','runtime-electron-ratchet',row.commit,'--','config/scripts').split('\0').filter(Boolean).map(file=>file.slice(row.commit.length+1)).sort()
-           assert.deepEqual(row.files,matches)
+          import {execFileSync,spawnSync} from 'node:child_process'
+          import {strict as assert} from 'node:assert'
+          import {createHash} from 'node:crypto'
+          import {performance} from 'node:perf_hooks'
+          const root=process.cwd()
+          const d=path.dirname(fileURLToPath(import.meta.url))
+          const relative='config/scripts/ci/unit-selection/check-test-file-runners.mjs'
+          const entry=path.join(root,relative)
+          const original=path.join(path.dirname(entry),'.runner-reference-'+process.pid+'.mjs')
+          const local=process.argv.includes('local')
+          const fixture=process.argv.includes('fixture')
+          const {createTreeSnapshot}=await import(pathToFileURL(path.join(root,'config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs')))
+          const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',maxBuffer:32*1024*1024,timeout:18000})
+          const tools={parent:original,head:entry}
+          const log=(kind,v)=>console.log(kind,JSON.stringify(v))
+          const envNoSnapshot={...process.env}
+          delete envNoSnapshot.ORCA_RATCHET_TREE_SNAPSHOT
+          let tracing=false
+          const call=(kind,cwd,env,profile=false)=>{
+           const start=performance.now()
+           const wrapper=profile
+           const metrics=path.join(d,'resource-'+process.pid)
+           const args=[process.execPath,...(tracing?['--require',path.join(d,'trace.cjs')]:[]),tools[kind]]
+           const result=spawnSync(wrapper?'python3':args.shift(),wrapper?[path.join(d,'measure.py'),metrics,...args]:args,{cwd,env:{...env,ORCA_BACKGROUND_LAUNCH:'1',ORCA_TEST_RUNNER_IMPORTS_CACHE:'0'},encoding:'utf8',windowsHide:true,timeout:95000,maxBuffer:2**20})
+           const cost={wall:(performance.now()-start)/1000}
+           if(wrapper){
+            Object.assign(cost,JSON.parse(fs.readFileSync(metrics,'utf8')))
+            if(tracing) Object.assign(cost,JSON.parse(fs.readFileSync(path.join(d,'reads.json'),'utf8')))
+            fs.unlinkSync(metrics)
+           }
+           assert.ifError(result.error)
+           assert.equal(result.signal,null)
+           return {cost,code:result.status,out:result.stdout,err:result.stderr}
           }
-          assert(fs.readFileSync('AGENTS.md','utf8').includes("git rev-list --max-count=6 HEAD | pnpm -s history:grep 'runtime-electron-ratchet' config/scripts"))
-          console.log('PASS six history queries',rows.map(r=>r.files.length))
-          JS
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            python -u "$RUNDIR/fixture.py"
-          else
-            python3 -u "$RUNDIR/fixture.py"
-          fi
+          const compare=(a,b)=>{
+           assert.equal(a.code,b.code)
+           assert.equal(a.out,b.out)
+           assert.equal(a.err,b.err)
+          }
+          const ci='config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
+          const sqlite='config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs'
+          const save=(file,originalName)=>{
+           const ref=path.join(path.dirname(path.join(root,file)),'.runner-parent-'+process.pid+'-'+path.basename(file))
+           let old=local ? fs.readFileSync(path.join(d,originalName),'utf8') : git(root,'show','HEAD^:'+file)
+           if(file!==ci)old=old.replace('/dependency-graph/ci-unit-files.mjs', '/dependency-graph/'+path.basename(ciRef))
+           fs.writeFileSync(ref,old,{flag:'wx'})
+           return ref
+          }
+          let refs=[]
+          const include=abs=>import(pathToFileURL(abs))
+          const runParity=async(ciRef,sqlRef)=>{
+           const a=await include(ciRef)
+           const b=await include(path.resolve(ci))
+           for(const name of Object.keys(a)) assert.deepEqual(b[name],a[name],name)
+           const prior=await include(original)
+           const current=await include(entry)
+           assert.deepEqual(current.TEST_RUNNERS,prior.TEST_RUNNERS)
+           const former=await include(sqlRef)
+           const next=await include(path.resolve(sqlite))
+           const old=former.listUnitTestFiles()
+           const now=next.listUnitTestFiles()
+           assert.deepEqual(now,old)
+           assert(now.length>100)
+           const uses=(file,runner)=>{
+            const matches=g=>path.matchesGlob(file,g)
+            return runner.include.some(matches)&&(!runner.within||runner.within.some(matches))&&!runner.exclude?.some(matches)
+           }
+           const list=git(root,'ls-files','-z').split('\0').filter(Boolean).concat([
+            'src/node_modules/test/test-name.test.ts','src/.git/foo.test.ts','tests/e2e/cross-version-wire/x.unit.test.ts',
+            'src/packages/xterm/fixture.test.ts','src/one.test.ts','src/nested/config/node_modules/test.test.tsx'
+           ])
+           const count=new Map()
+           for(const file of list){
+            let x=prior.TEST_RUNNERS.filter(t=>uses(file,t)).map(x=>x.name)
+            let y=current.TEST_RUNNERS.filter(t=>uses(file,t)).map(x=>x.name)
+            assert.deepEqual(y,x,file)
+            for(const v of y)count.set(v,(count.get(v)||0)+1)
+           }
+           const f=new Map([['src/foo.test.ts',"import './helper'"],['src/helper.ts',"import './other.case.spec'"],['src/other.case.spec.ts',"test('works',()=>{})"],['src/absent.bench.ts',"bench('never',()=>{})"]])
+           const missing=current.findUncollectedTestFiles(f,current.TEST_RUNNERS)
+           assert.deepEqual(missing,['src/absent.bench.ts'])
+           assert.deepEqual(missing,prior.findUncollectedTestFiles(f,prior.TEST_RUNNERS))
+           const results=JSON.stringify({old,count:[...count]})
+           console.log('PASS exports, runner definitions, missing helper fixture, all',list.length,'path decisions and',old.length,'walked unit tests match',createHash('sha256').update(results).digest('hex'))
+          }
+          let ciRef
+          try{
+           ciRef=save(ci,'old-ci.mjs');refs.push(ciRef)
+           const sqlRef=save(sqlite,'old-sqlite.mjs');refs.push(sqlRef)
+           const previous=save(relative,'before.mjs');refs.push(previous)
+           fs.renameSync(previous,original)
+           refs.pop();refs.push(original)
+           await runParity(ciRef,sqlRef)
+           let baseline
+           let steps=6
+           let order=process.env.PAIR==='head-first'?['head','parent']:['parent','head']
+           if(process.argv.includes('verify-only'))steps=0
+           for(let i=0;i<steps;i++){
+            for(const kind of order){
+             tracing=i<2
+             const result=call(kind,root,envNoSnapshot,true)
+             assert.equal(result.code,0,(result.err||result.out).slice(0,400))
+             assert(result.out.includes('Every checked-in test file is collected'))
+             baseline??=result
+             compare(baseline,result)
+             log('METRIC',{kind,step:i,...result.cost})
+            }
+            order.reverse()
+           }
+           if(steps)console.log('PASS identical exit codes and full output',createHash('sha256').update(baseline.out).digest('hex'))
+          }finally{
+           for(const file of refs)fs.rmSync(file,{force:true})
+          }
+          PROBE
+          cat > "$RUNDIR/measure.py" <<'PROBE'
+          import sys,subprocess,os,time,json
+          from pathlib import Path
+          t=time.monotonic()
+          p=subprocess.Popen(sys.argv[2:])
+          _,status,u=os.wait4(p.pid,0)
+          p.returncode=os.waitstatus_to_exitcode(status)
+          Path(sys.argv[1]).write_text(json.dumps(dict(wall=time.monotonic()-t,cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(1048576 if sys.platform=="darwin" else 1024),blocks=u.ru_inblock,writes=u.ru_oublock/2048)))
+          sys.exit(p.returncode)
+          PROBE
+          cat > "$RUNDIR/trace.cjs" <<'PROBE'
+          const fs=require('node:fs')
+          const path=require('node:path')
+          const {syncBuiltinESMExports}=require('node:module')
+          const original=fs.readFileSync
+          const t0=performance.now()
+          const root=process.cwd()+path.sep
+          let reads=0,io=0,first=0,chars=0
+          fs.readFileSync=function(p,...args){
+           if(typeof p!=='string'||!p.startsWith(root)||p.includes('node_modules'))return original.call(fs,p,...args)
+           const t=performance.now()
+           const result=original.call(fs,p,...args)
+           io+=performance.now()-t
+           if(!reads)first=t-t0
+           chars+=result.length
+           reads++
+           return result
+          }
+          syncBuiltinESMExports()
+          process.on('exit',()=>{fs.writeFileSync(path.join(__dirname,'reads.json'),JSON.stringify({reads,chars,fsSec:io/1000,init:first/1000}))})
+          PROBE
+          cat > "$RUNDIR/paired.sh" <<'PROBE'
+          set -eu
+          node "$RUNDIR/check.mjs"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 560s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 800s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
