@@ -72,7 +72,7 @@ jobs:
           TO: ${{ steps.hourly.outputs.to }}
         run: |
           set -euo pipefail
-          release="$(gh api 'repos/stablyai/orca-hourly/releases?per_page=100' | jq -c --arg from "$FROM" --arg to "$TO" '
+          release="$(gh api --paginate 'repos/stablyai/orca-hourly/releases?per_page=100' | jq -c --arg from "$FROM" --arg to "$TO" '
             .[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-hourly\\.[0-9]{12}$"))
             | (.tag_name | split(".") | last) as $minute
             | select($from <= $minute and $minute <= $to) | { tag_name, body }')"
