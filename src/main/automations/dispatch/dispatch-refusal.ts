@@ -15,12 +15,11 @@ import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gat
 import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { automationRunPlaces, runsOnThisComputer } from './automation-run-place'
 import {
-  AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 
-export const MISSED_RUN = AUTOMATION_RUN_FAILURE_COPY.missedGraceWindow
+const MISSED_RUN = automationRunFailure('missedGraceWindow')
 
 function targetFailure({
   ok: _ok,
@@ -201,10 +200,11 @@ export async function recordMissedRun(input: {
   automation: Automation
   scheduledFor: number
   event?: AutomationRunEvent
+  failure?: AutomationRunFailure
 }): Promise<AutomationRun> {
-  const { runs, automation, scheduledFor, event } = input
+  const { runs, automation, scheduledFor, event, failure = MISSED_RUN } = input
   const repeated = event
-    ? await runs.repeatSkip(automation.id, MISSED_RUN, scheduledFor, event)
+    ? await runs.repeatSkip(automation.id, failure.error, scheduledFor, event)
     : null
   if (repeated) {
     return repeated
@@ -222,6 +222,6 @@ export async function recordMissedRun(input: {
     runId: missed.id,
     status: 'skipped_missed',
     workspaceId: automation.workspaceId,
-    ...automationRunFailure('missedGraceWindow')
+    ...failure
   })
 }

@@ -136,7 +136,7 @@ export function RemoteBrowserPageToolbar({
         canGoForward: history.canGoForward,
         goBack: onBack,
         goForward: onForward,
-        reload: () => onReload(false),
+        reload: () => (stopHardReloadSupported ? runReloadTrigger('button') : onReload(false)),
         navigate: onNavigateToUrl,
         focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
       }}

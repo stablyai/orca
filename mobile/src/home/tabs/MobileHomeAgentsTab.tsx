@@ -1,6 +1,7 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { RefreshControl, View, type HostInstance } from 'react-native'
+import { View, type HostInstance } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import {
   agentListRowsIn,
   buildAgentList,
@@ -27,11 +28,6 @@ import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { recomputeOn } from '../../hooks/recompute-on'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
-import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
-import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
-import { useHomeWorkspaceSheets } from '../workspaces/use-home-workspace-sheets'
-import type { HomeSessionsSegment } from './use-home-sessions-segment'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -47,14 +43,12 @@ import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useHomeTabSearch } from './use-home-tab-search'
 import { useWhileActive } from './use-while-active'
-
-// The field answers every keystroke; the list filters once typing pauses.
-const SEARCH_DEBOUNCE_MS = 250
 
 const NO_GROUPS: ReadonlySet<string> = new Set()
 
-/** The Sessions tab: every agent's session, or every workspace, on every paired computer. */
+/** The Threads tab: every agent's session on every paired computer. */
 export function MobileHomeAgentsTab(props: {
   data: MobileHomeData
   handlers: AgentListRowHandlers
@@ -64,8 +58,6 @@ export function MobileHomeAgentsTab(props: {
   onBarHeightChange: (height: number) => void
   /** Absent while no computer is connected to start one on. */
   onNewWorkspace?: () => void
-  segment: HomeSessionsSegment
-  onSegmentChange: (segment: HomeSessionsSegment) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -81,29 +73,12 @@ export function MobileHomeAgentsTab(props: {
   const { refresh } = stored
   useEffect(() => refresh(), [refresh])
   const view = stored.value
-  const workspaceView = useHomeWorkspaceView()
-  const { segment } = props
-  const [query, setQuery] = useState('')
+  const { query, filterQuery, onQueryChange } = useHomeTabSearch()
   const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
-  const listShown = props.active && props.segment === 'workspaces'
-  const { sheets, ...rowPresses } = useHomeWorkspaceSheets(data, listShown, barHeight)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
-  const [settledQuery, setSettledQuery] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => setSettledQuery(query), SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [query])
-  // Clearing the field restores the list at once; only typing waits.
-  const filterQuery = query.trim() ? settledQuery : ''
-  const onQueryChange = (next: string) => {
-    setQuery(next)
-    if (!next.trim()) {
-      setSettledQuery('')
-    }
-  }
   const moreRef = useRef<HostInstance>(null)
   const { onBarHeightChange } = props
   const onBarHeight = useCallback(
@@ -115,11 +90,10 @@ export function MobileHomeAgentsTab(props: {
   )
   // An unpaired computer's filter falls back to every computer.
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
-  const activeAgentList = useWhileActive(data.agentList, props.active && segment === 'sessions')
-  const sessionQuery = useWhileActive(filterQuery, segment === 'sessions')
+  const activeAgentList = useWhileActive(data.agentList, props.active)
   const list = useMemo(
-    () => buildAgentList(activeAgentList, { view, hostFilter, query: sessionQuery }),
-    [activeAgentList, view, hostFilter, sessionQuery]
+    () => buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery }),
+    [activeAgentList, view, hostFilter, filterQuery]
   )
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
@@ -206,9 +180,7 @@ export function MobileHomeAgentsTab(props: {
   const pullToRefresh = () => {
     setRefreshing(true)
     setRefreshes((count) => count + 1)
-    void data
-      .refreshAgents(segment === 'sessions' ? hostFilter : null)
-      .finally(() => setRefreshing(false))
+    void data.refreshAgents(hostFilter).finally(() => setRefreshing(false))
   }
   const setView = (next: typeof view) => {
     stored.setValue(next)
@@ -282,10 +254,6 @@ export function MobileHomeAgentsTab(props: {
 
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.sessions', 'Threads')
-  const segments = [
-    { value: 'sessions' as const, label: t('home.tabs.sessions', 'Threads') },
-    { value: 'workspaces' as const, label: t('homeSessions.segments.workspaces', 'Workspaces') }
-  ]
   const listContentStyle = [
     { paddingBottom: barHeight + spacing.sm },
     isWideLayout && {
@@ -321,8 +289,7 @@ export function MobileHomeAgentsTab(props: {
     })
   })
   // One computer has nothing to choose between, and its agents need no name.
-  // Workspaces chooses its computers in Workspace options, as a desktop's list chooses hosts.
-  const shownComputer = hosts.length > 1 && segment === 'sessions' ? computer : null
+  const shownComputer = hosts.length > 1 ? computer : null
 
   return (
     <>
@@ -331,60 +298,29 @@ export function MobileHomeAgentsTab(props: {
         tabTitle={tabTitle}
         computer={shownComputer}
         trailing={
-          segment === 'sessions' ? (
-            <NavBarButton
-              ref={moreRef}
-              icon={Ellipsis}
-              accessibilityLabel={t('agents.options.more', 'More')}
-              active={menuOpen}
-              onPress={() => setMenuOpen(true)}
-            />
-          ) : null
+          <NavBarButton
+            ref={moreRef}
+            icon={Ellipsis}
+            accessibilityLabel={t('agents.options.more', 'More')}
+            active={menuOpen}
+            onPress={() => setMenuOpen(true)}
+          />
         }
       />
-      <View style={styles.segments}>
-        <MobileSegmentedControl
-          segments={segments}
-          selected={segment}
-          onSelect={props.onSegmentChange}
-          fill
-          tabs
-          testIDPrefix="sessions-segment-"
-        />
-      </View>
-      {segment === 'workspaces' && !workspaceView.ready ? (
-        <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
-      ) : segment === 'workspaces' ? (
-        <MobileHomeWorkspaces
-          data={data}
-          active={props.active}
-          query={query}
-          search={filterQuery}
-          onQueryChange={onQueryChange}
-          workspaceView={workspaceView}
-          tabTitle={tabTitle}
-          refreshControl={refreshControl}
-          contentContainerStyle={listContentStyle}
-          onCoveredHeightChange={onBarHeight}
-          onNewWorkspace={props.onNewWorkspace}
-          rowPresses={rowPresses}
-        />
-      ) : (
-        <MobileAgentSectionList
-          window={listWindow}
-          groupBy={view.groupBy}
-          hosts={hosts}
-          nameDesktop={list.nameDesktop}
-          handlers={props.handlers}
-          actions={sectionActions}
-          onClearDone={clearDone}
-          tabTitle={tabTitle}
-          empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
-          contentContainerStyle={listContentStyle}
-          refreshControl={refreshControl}
-        />
-      )}
-      {props.active && segment === 'sessions' ? (
+      <MobileAgentSectionList
+        window={listWindow}
+        groupBy={view.groupBy}
+        hosts={hosts}
+        nameDesktop={list.nameDesktop}
+        handlers={props.handlers}
+        actions={sectionActions}
+        onClearDone={clearDone}
+        tabTitle={tabTitle}
+        empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
+        contentContainerStyle={listContentStyle}
+        refreshControl={refreshControl}
+      />
+      {props.active ? (
         <MobileHomeAgentsBottomBar
           query={query}
           onQueryChange={onQueryChange}
@@ -402,7 +338,6 @@ export function MobileHomeAgentsTab(props: {
         onClose={() => setMenuOpen(false)}
       />
       {picker}
-      {sheets}
     </>
   )
 }
@@ -415,6 +350,5 @@ function AgentsEmpty(props: { title: string; message?: string }) {
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: spacing.lg },
-  segments: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }
+  content: { paddingHorizontal: spacing.lg }
 }))

@@ -1,4 +1,9 @@
 import {
+  insertDictationText,
+  type MobileDictationAnchor
+} from '../../dictation/mobile-dictation-text-insertion'
+
+import {
   durableDraftRow,
   durableDraftRowKey,
   pageDraftRowBackend,
@@ -8,9 +13,6 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 // Each item's unsent text and the open box showing it.
 export const botItemCommentDrafts = new Map<string, string>()
-// The open box of each item, so text set from outside it (a late photo's [Image #N]) shows in its field.
-export const shownBotItemCommentDrafts = new Map<string, (next: string) => void>()
-
 const rows = new Map<string, DurableDraftRow>()
 function rowFor(key: string): DurableDraftRow {
   const existing = rows.get(key)
@@ -23,7 +25,8 @@ function rowFor(key: string): DurableDraftRow {
     snapshot: () => botItemCommentDrafts.get(key) ?? null,
     restore: (text) => {
       if (typeof text === 'string' && !botItemCommentDrafts.has(key)) {
-        setBotItemCommentDraft(key, text)
+        botItemCommentDrafts.set(key, text)
+        listeners.get(key)?.forEach((listener) => listener())
       }
     }
   })
@@ -39,7 +42,7 @@ export const persistBotItemCommentDraft = (key: string) => rowFor(key).persist()
 
 const listeners = new Map<string, Set<() => void>>()
 
-/** Every write to an item's draft goes here, so whoever reads whether it is empty hears it. */
+/** A late photo, a refused comment or dictation can reach the same item in more than one box. */
 export function writeBotItemCommentDraft(key: string, text: string): void {
   if (text) {
     botItemCommentDrafts.set(key, text)
@@ -50,12 +53,15 @@ export function writeBotItemCommentDraft(key: string, text: string): void {
   rowFor(key).save(text ? 'deferred' : 'immediate')
 }
 
-/** Whether the item's draft holds no words, as the comment box's reply target reads it. */
-export function useBotItemCommentDraftEmpty(key: string): boolean {
+export function botItemCommentDraftKey(hostId: string, uid: string): string {
+  return `${hostId}\0${uid}`
+}
+
+function useDraftSubscription(key: string) {
   useEffect(() => {
     void loadBotItemCommentDraft(key)
   }, [key])
-  const subscribe = useCallback(
+  return useCallback(
     (listener: () => void) => {
       const set = listeners.get(key) ?? new Set()
       set.add(listener)
@@ -69,21 +75,38 @@ export function useBotItemCommentDraftEmpty(key: string): boolean {
     },
     [key]
   )
-  return useSyncExternalStore(subscribe, () => !botItemCommentDrafts.get(key)?.trim())
 }
 
-/** Keyed by host too: two hosts can hold the same item ids. */
-export function botItemCommentDraftKey(hostId: string, uid: string): string {
-  return `${hostId}\0${uid}`
+export function useBotItemCommentDraftEmpty(key: string): boolean {
+  return useSyncExternalStore(
+    useDraftSubscription(key),
+    () => !botItemCommentDrafts.get(key)?.trim()
+  )
 }
 
-/** Sets an item's draft, in its box when one shows. */
-function setBotItemCommentDraft(key: string, text: string): void {
-  const shown = shownBotItemCommentDrafts.get(key)
-  if (shown) {
-    shown(text)
-  } else {
-    writeBotItemCommentDraft(key, text)
+export function useBotItemCommentDraft(key: string): string {
+  return useSyncExternalStore(useDraftSubscription(key), () => botItemCommentDrafts.get(key) ?? '')
+}
+
+export function botItemCommentEditor(key: string) {
+  let latest: string | undefined
+  return {
+    write(text: string) {
+      latest = text || undefined
+      writeBotItemCommentDraft(key, text)
+    },
+    capture(anchor: MobileDictationAnchor | null) {
+      latest = botItemCommentDrafts.get(key)
+      return {
+        insert(text: string): boolean {
+          if (botItemCommentDrafts.get(key) !== latest) {
+            return false
+          }
+          writeBotItemCommentDraft(key, insertDictationText(latest ?? '', text, anchor).text)
+          return true
+        }
+      }
+    }
   }
 }
 
@@ -92,6 +115,6 @@ export function returnBotItemCommentDraft(key: string, text: string): void {
   const draft = botItemCommentDrafts.get(key) ?? ''
   // Whole lines only: a typed "Not yet" doesn't hold a refused "No".
   if (text.trim() && !`\n${draft}\n`.includes(`\n${text}\n`)) {
-    setBotItemCommentDraft(key, draft.trim() ? `${draft}\n${text}` : text)
+    writeBotItemCommentDraft(key, draft.trim() ? `${draft}\n${text}` : text)
   }
 }

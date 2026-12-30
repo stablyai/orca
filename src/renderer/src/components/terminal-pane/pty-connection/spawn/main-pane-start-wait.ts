@@ -210,6 +210,8 @@ export function showPaneHostIdleStopped(session: PaneSessionBase, waiting: boole
   }
   const { onPtyErrorRef, onPtyErrorClearedRef } = session.deps
   if (waiting) {
+    // The wait owns this pane's start now; a reattach refused before it must not be replayed too.
+    session.transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
     onPtyErrorRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
   } else {
     onPtyErrorClearedRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
