@@ -1,4 +1,4 @@
-import type { IssueCommandReadResult } from '../../../../shared/rpc-contract/repo-rpc-results'
+import type { IssueCommandReadResult } from '#shared/rpc-contract/repo-rpc-results'
 
 export function getIssueCommandTrustContent(result: IssueCommandReadResult): string {
   if (result.source === 'local') {

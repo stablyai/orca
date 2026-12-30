@@ -36,6 +36,7 @@ import type {
 import type {
   BrowserSitePermissionKey,
   BrowserSitePermissionDecision,
+  BrowserSitePermissionChange,
   BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 import type { BrowserGrabApi } from './browser-grab-api'
@@ -263,7 +264,7 @@ export type BrowserApi = {
     origin: string
     permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
-  }) => Promise<BrowserSitePermissionEntry[]>
+  }) => Promise<BrowserSitePermissionChange>
   notifyActiveTabChanged: (args: { browserPageId: string }) => Promise<boolean>
   extensionsList: (args: { profileId: string }) => Promise<BrowserExtensionListResult>
   extensionsSetEnabled: (args: {
