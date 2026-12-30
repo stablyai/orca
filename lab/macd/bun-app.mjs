@@ -395,7 +395,7 @@ async function panes() {
   const fix = process.env.FIX === '1'
   // A build of the PR has no Bun file: there the silent Bun service is v1.4.327's.
   for (const runtime of ['node', 'bun']) {
-    for (const how of ['silent', 'recovers']) {
+    for (const how of ['silent', 'recovers', ...(fix && runtime === 'node' ? ['dismissed'] : [])]) {
       const why = `${NEW} on ${runtime}, ${how}`
       const over = fix && runtime === 'bun'
       if (over) before()
@@ -447,6 +447,11 @@ async function panes() {
       if (fix) {
         verdict(/isn.t responding/.test(said) && /may still be running/.test(said) && !/Quit and reopen/i.test(said), `${why}: the message names the silent service and not "Quit and reopen"`)
       }
+      if (how === 'dismissed') {
+        await p.locator('div', { has: p.getByText('Terminal issue') }).getByRole('button', { name: /^dismiss$/i }).last().click({ timeout: 4000 }).catch(() => say('PANES no close button'))
+        await until(async () => !(await issue()), 5000, 200)
+        verdict(!(await issue()), `${why}: the pane's message is closed`)
+      }
       verdict(Boolean(box) && (await click(/^restart service$/i)), `${why}: Restart service is offered`, `${boxAt} s`)
       const pressed = Date.now()
       const dialog = p.locator('[role=dialog],[role=alertdialog]').last()
@@ -469,8 +474,11 @@ async function panes() {
         if (fix) {
           say(`PANES ${why}: services ${JSON.stringify(m.daemons())}, was ${d.pid}`)
           verdict(second && (alive(d.pid) || (over && m.daemons().length === 1)) && living() === `${shells().length} of ${shells().length}`, `${why}: a second question came and nothing had ended`, `${living()} ${alive(d.pid)}`)
-          if (await issue()) await click(/^retry$/i)
-          verdict((await typed('Retry')) === w2, `${why}: after Cancel, Retry brings back the same shell`)
+          await until(async () => !(await issue()), 15_000, 250)
+          const needed = Boolean(await issue())
+          if (needed) await click(/^retry$/i)
+          verdict((await typed('Retry')) === w2, `${why}: after Cancel the pane has its same shell again`)
+          verdict(!needed, `${why}: and that without Retry`)
         } else {
           say(`PANES ${why}: after Cancel the message is there: ${Boolean(await issue())}, service alive ${alive(d.pid)}, Retry pressed ${await click(/^retry$/i)}`)
           await typed('Retry')

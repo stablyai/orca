@@ -251,6 +251,9 @@ PANES 2 Added before any run, asked for by the coordinator: PANES again on a sig
           silent, Bun   the hang is counted once and marks v1.4.327, not the PR's version.
           recovers, Bun "nothing had ended" = both shells live. The service is the same, or its terminals were handed to the new version's service, as after an update;
                         recorded which.
+          Added with the review's fixes, before any run:
+          recovers      after Cancel the pane has its same shell WITHOUT a click on Retry.
+          dismissed     Node: as silent, but the pane's message is closed first and Restart pressed in the sidebar's box: the pane works by itself with a new shell.
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
           terminal A, protocol 75 is Orca's own with one terminal B. "missed" = the older service's socket file is moved away while the app starts, and put back later.
