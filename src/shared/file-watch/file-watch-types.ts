@@ -22,6 +22,7 @@ export type FileWatchResult = {
 
 /** Main -> renderer: a watched file changed, went missing, or can no longer be watched. */
 export type FileChangedPayload = {
+  watchIds: string[]
   /** The path as the renderer asked to watch it. */
   filePath: string
   kind: 'update' | 'delete' | 'unavailable'

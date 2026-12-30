@@ -322,7 +322,7 @@ export class VisibleFileWatches {
 
   private onFileChanged(payload: FileChangedPayload): void {
     for (const [key, held] of this.held) {
-      if (held.target.documentPath !== payload.filePath) {
+      if (held.target.documentPath !== payload.filePath || !payload.watchIds.includes(held.id)) {
         continue
       }
       if (payload.kind === 'unavailable') {
