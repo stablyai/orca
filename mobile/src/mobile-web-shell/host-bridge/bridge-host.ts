@@ -75,16 +75,14 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const verdict = createBridgeVerdictHold(
     readHostStatus,
     sendError,
-    () => !bypassesSettled || client.getState() === 'connected',
-    bypassesVerdict
+    () => client.getState() === 'connected',
+    bypassesVerdict,
+    () => bypassesSettled
   )
   void options.bypassesVerdictSettled?.then(() => {
     bypassesSettled = true
     if (!closed) {
       verdict.releaseBypassing(dispatch)
-      if (client.getState() !== 'connected') {
-        verdict.connectionLost()
-      }
     }
   })
   const subscriptions = new BridgeHostSubscriptions({
@@ -294,7 +292,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   }
 
   const unsubscribeState = client.onStateChange((state) => {
-    if (state !== 'connected' && bypassesSettled) {
+    if (state !== 'connected') {
       verdict.connectionLost()
     }
     if (deliverable()) {

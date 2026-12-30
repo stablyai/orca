@@ -52,7 +52,11 @@ export function useMobileBotGroupTurnRows({
   const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
   const expanded = expandedKey === fetchKey
   const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
-  const hasHeldRows = journalItems.length > 0
+  const heldRowsRef = useRef(false)
+
+  useEffect(() => {
+    heldRowsRef.current = journalItems.length > 0
+  }, [journalItems])
 
   useEffect(() => {
     if (!visible && abortRef.current) {
@@ -114,7 +118,7 @@ export function useMobileBotGroupTurnRows({
       })
       .catch((error: unknown) => {
         // Nothing to show: collapsed, so the next tap asks again.
-        if (!hasHeldRows && isHostNotConnectedError(error) && !controller.signal.aborted) {
+        if (!heldRowsRef.current && isHostNotConnectedError(error) && !controller.signal.aborted) {
           setExpandedKey((current) => (current === fetchKey ? null : current))
         }
       })
@@ -131,7 +135,6 @@ export function useMobileBotGroupTurnRows({
     fetched?.key,
     groupId,
     hasFrozenItems,
-    hasHeldRows,
     hasSettledJournal,
     operationId,
     threadId,
