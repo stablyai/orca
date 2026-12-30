@@ -52,7 +52,7 @@ export function normalizeBrowserPageReference(page: string): string {
   return copiedField(page, 'browserPageId') ?? copiedTabId(page) ?? page
 }
 
-export function findTerminalsForTabId(
+function findTerminalsForTabId(
   inventory: SessionTabsInventory,
   tabId: string
 ): { leafId: string; handle: string | null }[] {

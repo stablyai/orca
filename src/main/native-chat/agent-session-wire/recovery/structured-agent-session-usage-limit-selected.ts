@@ -8,7 +8,7 @@ import * as chain from './structured-agent-session-usage-limit-chain'
 type Send = Parameters<typeof send.sendUsageLimitContinue>[0]
 type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
   activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
-  available: (id: string) => boolean
+  available: (id: string, cut: chain.HostUsageLimitCut) => boolean
   tick: () => Promise<void>
 }
 type Selection = {
@@ -68,7 +68,7 @@ export class SelectedAccountChats {
       !read.turnEndedAt ||
       read.turnEndedAt > switchedAt ||
       (attempt && attempt.count >= 5 && attempt.identity === chain.attemptIdentity(read)) ||
-      !available(id)
+      !available(id, read)
     ) {
       return
     }

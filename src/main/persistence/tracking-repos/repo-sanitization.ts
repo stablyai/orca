@@ -5,10 +5,11 @@ import {
   REPO_UPDATE_CHECKS,
   type RepoUpdate
 } from '../../../shared/rpc-contract/projects/repo-update'
+import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
 
 /** What the store takes: a client's update plus the fields only this host sets. */
-export type StoredRepoUpdate = Omit<RepoUpdate, 'setupAgentStartupPolicy'> &
+export type StoredRepoUpdate = Omit<RepoUpdate, keyof HookSettingsChange> &
   Partial<
     Pick<
       Repo,

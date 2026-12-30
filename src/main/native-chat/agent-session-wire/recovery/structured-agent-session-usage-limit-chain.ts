@@ -70,12 +70,18 @@ export type HostUsageLimitFailedContinue = {
   resetsAt?: number
   /** Latest failed continuation turn id when the onward failure ended a turn. */
   turnItemId?: string
+  /** With `'signed-out'`: the login works, but its account has no plan. */
+  noSubscription?: NoSubscriptionStop
 }
+
+/** Names the account whose usage limit started the walk, when its turn recorded one. */
+export type NoSubscriptionStop = { limitedAccountId?: string }
 
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  retryStoppedCommands?: true
   refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
@@ -115,7 +121,7 @@ export function hostContinueRejectionCause(
 /** What an account hold reads of a cut with a known reset. */
 export type UsageLimitHoldCut = Pick<
   HostUsageLimitCut,
-  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers'
+  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers' | 'refused' | 'launchAccount'
 > & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
