@@ -14,7 +14,7 @@ import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   choiceHolds,
-  closedLook,
+  lastLook,
   findThreadRecord,
   threadKey,
   threadTurn,
@@ -43,13 +43,9 @@ import {
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { closedThreads } from './closed-thread-list'
-import {
-  openThreadIdentity,
-  openThreadState,
-  runningPanes,
-  withChatFacts
-} from './open-thread-states'
+import { openThreadState, runningPanes, withChatFacts } from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
+import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
 import type { Threads, ThreadsDeps } from './threads-contract'
 
 const MAX_TITLE_CHARS = 200
@@ -64,21 +60,24 @@ const loosePath = (workspace: string): string =>
     .replace('::/private/', '::/')
     .replace(/\/+$/, '')
 
-type NamedRow = Pick<
-  AgentStatusIpcPayload,
-  'paneKey' | 'worktreeId' | 'agentType' | 'providerSession'
->
-
 type LastRow = NamedRow &
   Pick<
     AgentStatusIpcPayload,
-    'prompt' | 'state' | 'stateStartedAt' | 'turnStartedAt' | 'commandOnly' | 'mainAgent'
+    | 'prompt'
+    | 'personSentAt'
+    | 'state'
+    | 'stateStartedAt'
+    | 'turnStartedAt'
+    | 'commandOnly'
+    | 'mainAgent'
   >
 
 export class ThreadsPart implements Threads {
   private readonly store: ThreadRecordStore
   /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
   private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
+  /** By pane: the key of its thread, whose saved look was taken while it was open there. */
+  private readonly openLooks = new Map<string, string>()
   private readonly waiting = new Map<string, NodeJS.Timeout>()
   /** By pane: the questions and faults that have yet to stand, and since when. */
   private readonly news = new Map<string, ReadonlyMap<string, number>>()
@@ -91,7 +90,9 @@ export class ThreadsPart implements Threads {
       store: this.store,
       locate: (id) => this.locate(id),
       close: (thread, options) => closeThreadPane(deps, thread, options),
+      forgetResumes: (thread) => this.forgetResumes(thread),
       markRead: (pane) => this.markRead(pane),
+      keepLook: (pane) => this.keepLook(pane),
       workerQuestions: (pane) =>
         workerQuestions(
           pane,
@@ -130,21 +131,26 @@ export class ThreadsPart implements Threads {
         : openThreadState(this.store, source, {
             running: running.has(source.paneKey),
             newsYetToStand: this.news.has(source.paneKey),
+            closedLook: (record) => this.closedLook(record, source.status),
             now
           })
   }
 
   agentRowChanged(row: AgentStatusIpcPayload): void {
-    const thread = this.identityOf(row)
+    const thread = threadOfRow(row)
     if (!this.deps.host.store || !thread) {
       return
     }
     this.changes.noteTurn(thread, threadTurn(row))
+    this.store.keepOther(row.paneKey, thread, true)
     const saved = this.store.savedSnooze(thread)
-    if (saved && saved.key !== row.paneKey && !('cleared' in saved.row)) {
-      // Resumed in a new pane, whose alerts it must hold now.
+    if (saved && saved.key !== row.paneKey) {
+      // Resumed in a new pane, whose alerts it must hold and whose reads count for it.
       this.store.moveSnooze(saved.key, row.paneKey, thread)
+      this.captureOpen(row)
     }
+    this.store.saveSeen(thread, row)
+    this.refreshLook(row)
     if (this.hasUnsettledNews(row)) {
       this.lookAgain(row.paneKey)
     }
@@ -197,14 +203,18 @@ export class ThreadsPart implements Threads {
     if (this.waiting.has(pane)) {
       return
     }
-    const timer = setTimeout(() => {
-      this.waiting.delete(pane)
-      const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
-      if (row) {
-        this.agentRowChanged(row)
-      }
-      // A timer can fire a little before the clock says so.
-    }, SNOOZE_NEWS_STANDS_MS + 50)
+    const oldest = Math.min(...(this.news.get(pane)?.values() ?? []), Date.now())
+    const timer = setTimeout(
+      () => {
+        this.waiting.delete(pane)
+        const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
+        if (row) {
+          this.agentRowChanged(row)
+        }
+        // A timer can fire a little before the clock says so.
+      },
+      oldest + SNOOZE_NEWS_STANDS_MS + 50 - Date.now()
+    )
     timer.unref()
     this.waiting.set(pane, timer)
   }
@@ -220,6 +230,53 @@ export class ThreadsPart implements Threads {
     return row && standingRequests(withChatFacts(row))
   }
 
+  /** Saves how an open thread looks, for the list to show should its agent not outlive this server. */
+  keepLook(paneKey: string): void {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
+    if (row) {
+      this.captureOpen(row)
+    }
+  }
+
+  /** A listed thread must not look as it did when it was last chosen for, some turns ago. */
+  private refreshLook(row: AgentStatusIpcPayload): void {
+    const thread = threadOfRow(row)
+    if (this.openLooks.has(row.paneKey) && !this.hasOpenLook(thread, row)) {
+      this.openLooks.delete(row.paneKey)
+    }
+    const record = thread && findThreadRecord(this.store.records(), thread)
+    if (
+      row.state === 'done' &&
+      record?.last &&
+      record.last.at !== row.stateStartedAt &&
+      !this.closedLook(record, row)
+    ) {
+      this.captureOpen(row)
+    }
+  }
+
+  private captureOpen(row: AgentStatusIpcPayload): void {
+    const thread = threadOfRow(row)
+    if (thread && !thread.chat && row.executionHost !== 'shared') {
+      const closed = this.closedLook(findThreadRecord(this.store.records(), thread), row)
+      this.noteSeen(row)
+      this.capture(row, row.state !== 'done')
+      if (!closed) {
+        this.openLooks.set(row.paneKey, threadKey(thread))
+      }
+    }
+  }
+
+  /** How a reopened thread looked when it closed. What was saved of an agent that still runs is no such look. */
+  private closedLook(record: ThreadRecord | undefined, row: LastRow): ThreadRecord['last'] {
+    return this.hasOpenLook(record, row) ? undefined : lastLook(record, row)
+  }
+
+  private hasOpenLook(thread: ThreadIdentity | undefined, { paneKey }: LastRow): boolean {
+    const key = this.openLooks.get(paneKey)
+    return key !== undefined && !!thread && threadKey(thread) === key
+  }
+
   /** Its row can outlive the tab, or go before this is told. */
   chatTabHidden(sessionId: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([chatPaneKey(sessionId)])
@@ -230,7 +287,7 @@ export class ThreadsPart implements Threads {
       saved &&
       isOwnerFiled(saved.workspace) &&
       !this.deps.bots.botOfWorkspace(saved.workspace) &&
-      !findThreadRecord(this.store.records(), saved)?.closed
+      (findThreadRecord(this.store.records(), saved)?.last?.at ?? 0) < (saved.last?.at ?? 0)
     ) {
       this.store.put(saved)
     }
@@ -244,20 +301,21 @@ export class ThreadsPart implements Threads {
     } else if (row.executionHost !== 'shared') {
       this.capture(row)
     }
+    this.openLooks.delete(row.paneKey)
     this.lastSeen.delete(row.paneKey)
     this.news.delete(row.paneKey)
   }
 
   async listClosed(revision?: string): Promise<ThreadsListResult> {
     const { host, catalog } = this.deps
-    const open = this.openKeys()
-    const quiet = this.chatsWithoutRow(open)
+    const tabs = readThreadTabs(this.deps)
+    const quiet = this.chatsWithoutRow().filter((chat) => !tabs.isShown(chat))
     const listed = new Set(quiet.map(threadKey))
     const closed = Object.values(this.store.records()).filter(
       (record) => !listed.has(threadKey(record))
     )
     const records = [...closed, ...quiet]
-    if (!records.some(({ closed }) => closed)) {
+    if (!records.some(({ last }) => last)) {
       return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
     }
     const named = new Set(records.map(({ workspace }) => loosePath(workspace)))
@@ -282,8 +340,12 @@ export class ThreadsPart implements Threads {
     const threads = closedThreads(records, {
       now,
       summaryOf: (workspace) => summaryOf(workspace) ?? undefined,
-      isOpen: (record) => open.has(threadKey(record)) || this.stillRuns(record),
+      isOpen: (record) =>
+        tabs.isShown(record) ||
+        (tabs.panesOf(record).length > 0 && !this.store.isChosen(record)) ||
+        this.stillRuns(record),
       titleOf: this.titles(),
+      paneOf: (record) => this.asleepIn(tabs, record)[0],
       snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
     })
     const next = contentSnapshotId(jsonWithoutCountdowns(threads))
@@ -304,7 +366,7 @@ export class ThreadsPart implements Threads {
     const orchestration = bots.agentOrchestrationByPaneKey()
     const named = threadWorkspace(id)
     for (const row of rows) {
-      const thread = this.identityOf(row)
+      const thread = threadOfRow(row)
       const workspace = named ?? thread?.workspace
       if (
         !thread ||
@@ -329,13 +391,18 @@ export class ThreadsPart implements Threads {
       const running = runningPanes(sources, orchestration, Date.now()).has(row.paneKey)
       return { thread, row: withChatFacts(row), running, hasTab: true }
     }
-    const quiet = this.chatsWithoutRow(new Set()).find((record) => threadKey(record) === id)
+    const quiet = this.chatsWithoutRow().find((record) => threadKey(record) === id)
     const record = quiet ?? this.store.records()[id]
-    if (!record?.closed || bots.botOfWorkspace(record.workspace)) {
+    if (!record?.last || bots.botOfWorkspace(record.workspace)) {
       return undefined
     }
-    const { choice: _choice, closed: _closed, ...thread } = record
-    return { thread, running: false, hasTab: !!quiet }
+    const { choice: _choice, last: _last, ...thread } = record
+    const [pane] = this.asleepIn(readThreadTabs(this.deps), record)
+    return {
+      thread: { ...thread, pane: pane ?? thread.pane },
+      running: false,
+      hasTab: !!(quiet ?? pane)
+    }
   }
 
   private markRead(pane: string): void {
@@ -347,38 +414,25 @@ export class ThreadsPart implements Threads {
     this.deps.events.agentList.noteFallback(patch)
   }
 
-  /** Threads with a row, and those a tab still holds to resume: reopening one would start it twice. */
-  private openKeys(): ReadonlySet<string> {
-    const { host, agents } = this.deps
-    const held = (host.store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) => {
-      const session = host.store?.getWorkspaceSession(hostId)
-      const tabs = new Set(
-        Object.values(session?.tabsByWorktree ?? {})
-          .flat()
-          .map(({ id }) => id)
-      )
-      return Object.values(session?.sleepingAgentSessionsByPaneKey ?? {}).filter((saved) =>
-        tabs.has(parsePaneKey(saved.paneKey)?.tabId ?? '')
-      )
-    })
-    const rows: NamedRow[] = [
-      ...agents.paneAgentStatuses.list(),
-      ...held.map(({ agent, ...saved }) => ({ ...saved, agentType: agent }))
-    ]
-    return new Set(
-      rows.flatMap((row) => {
-        const identity = this.identityOf(row)
-        return identity ? [threadKey(identity)] : []
-      })
-    )
+  /** A deleted thread must not come back once a tab that still holds it starts again. */
+  private forgetResumes(thread: ThreadIdentity): void {
+    for (const pane of readThreadTabs(this.deps).panesOf(thread)) {
+      this.deps.host.inputs.retireUserClosedPaneResume?.(pane)
+    }
+  }
+
+  /** The tabs that would resume it once opened, and show nothing until then. */
+  private asleepIn(tabs: ThreadTabs, thread: ThreadIdentity): readonly string[] {
+    const { records } = this.deps
+    return tabs.panesOf(thread).filter((pane) => !records.hasLiveTerminalForPaneKey(pane))
   }
 
   /** A restart gives a slept chat no row, though its tab is still there. Reopening it shows that tab. */
-  private chatsWithoutRow(open: ReadonlySet<string>): ThreadRecord[] {
+  private chatsWithoutRow(): ThreadRecord[] {
     const chats = getStructuredAgentSessionHost()?.deps.store
     return (chats?.listVisibleSessionIds() ?? []).flatMap((sessionId) => {
       const thread = this.savedChat(sessionId)
-      return thread && !open.has(threadKey(thread)) ? [thread] : []
+      return thread ? [thread] : []
     })
   }
 
@@ -396,7 +450,7 @@ export class ThreadsPart implements Threads {
     if (choice?.state === 'deleted') {
       return undefined
     }
-    return { ...thread, ...(choice ? { choice } : {}), closed: { title: prompt ?? '', at } }
+    return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
   }
 
   /** Its row can be gone from the lists while it still has its tab. */
@@ -429,10 +483,10 @@ export class ThreadsPart implements Threads {
     }
   }
 
-  private capture(row: LastRow): void {
+  private capture(row: LastRow, midTurn = false): void {
     const turn = threadTurn(row)
     const seen = this.lastSeen.get(row.paneKey)
-    const identity = this.identityOf(row)
+    const identity = threadOfRow(row)
     if (
       !identity ||
       !(identity.chat || identity.provider) ||
@@ -448,15 +502,19 @@ export class ThreadsPart implements Threads {
     if (record && deleted && !this.cameBack(record, prior, row, turn)) {
       return
     }
-    const unchanged = closedLook(record, row)
+    const unchanged = this.closedLook(record, row)
     const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
     this.store.put({
       ...identity,
       ...(prior && !deleted ? { choice: prior } : {}),
-      closed: unchanged ?? {
-        title: (title || formatAgentTypeLabel(identity.agent)).slice(0, MAX_TITLE_CHARS),
+      last: unchanged ?? {
+        title: (title || record?.last?.title || formatAgentTypeLabel(identity.agent)).slice(
+          0,
+          MAX_TITLE_CHARS
+        ),
         at: row.stateStartedAt,
-        ...(turn === undefined ? {} : { turn })
+        ...(turn === undefined ? {} : { turn }),
+        ...(midTurn ? { midTurn } : {})
       }
     })
   }
@@ -471,10 +529,6 @@ export class ThreadsPart implements Threads {
     return chat
       ? !choiceHolds(deleted, turn) || row.stateStartedAt > deleted.at
       : pane !== row.paneKey
-  }
-
-  private identityOf(row: NamedRow): ThreadIdentity | undefined {
-    return openThreadIdentity(row.paneKey, row.worktreeId, row.agentType, row.providerSession?.id)
   }
 
   private noteSeen(row: NamedRow): void {
@@ -495,7 +549,7 @@ export class ThreadsPart implements Threads {
   /** A chat can be renamed after it closed. */
   private titles(): (record: ThreadRecord) => string {
     const nameOf = this.deps.mail.orchestrationSenderNames.agentRowNamer()
-    return ({ chat, workspace, agent, pane, closed }) =>
+    return ({ chat, workspace, agent, pane, last }) =>
       (chat &&
         nameOf({
           paneKey: pane,
@@ -503,6 +557,6 @@ export class ThreadsPart implements Threads {
           worktreeId: workspace,
           agentType: agent
         })) ||
-      (closed?.title ?? '')
+      (last?.title ?? '')
   }
 }

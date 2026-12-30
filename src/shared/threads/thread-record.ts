@@ -25,8 +25,14 @@ export type ThreadChoice = {
 
 export type ThreadRecord = ThreadIdentity & {
   choice?: ThreadChoice
-  /** How it looked when its tab closed. */
-  closed?: { title: string; at: number; turn?: number }
+  /** How it last looked: saved when its tab closes, and when the person chooses for it while it is open. */
+  last?: {
+    title: string
+    at: number
+    turn?: number
+    /** Saved while a turn ran, so its time is only when that began. */
+    midTurn?: true
+  }
 }
 
 export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
@@ -94,8 +100,7 @@ function recordsInPane(records: ThreadRecords, pane: string): readonly ThreadRec
   return byPane.get(pane) ?? []
 }
 
-const stamp = ({ choice, closed }: ThreadRecord): number =>
-  Math.max(choice?.at ?? 0, closed?.at ?? 0)
+const stamp = ({ choice, last }: ThreadRecord): number => Math.max(choice?.at ?? 0, last?.at ?? 0)
 
 export function findThreadRecord(
   records: ThreadRecords,
@@ -107,39 +112,47 @@ export function findThreadRecord(
     .reduce((best, record) => (best && stamp(best) >= stamp(record) ? best : record), own)
 }
 
-/** Opened again, but nothing was said since: it still looks as it did when it closed. */
-export function closedLook(
+/** Opened again, but nothing was said since: it still looks as it last did. */
+export function lastLook(
   record: ThreadRecord | undefined,
-  row: TurnClock & Pick<AgentStatusEntry, 'prompt'>
-): ThreadRecord['closed'] {
-  const closed = record?.closed
-  const turn = threadTurn(row)
-  return closed && !row.prompt && !(turn !== undefined && turn > (closed.turn ?? closed.at))
-    ? closed
-    : undefined
+  row: TurnClock & Pick<AgentStatusEntry, 'prompt' | 'personSentAt'>
+): ThreadRecord['last'] {
+  const last = record?.last
+  if (!last || last.midTurn || row.prompt) {
+    return undefined
+  }
+  // After a restart of the server some agents report neither prompt nor turn, only the person's message.
+  const newTurn = (threadTurn(row) ?? 0) > (last.turn ?? last.at)
+  return newTurn || (row.personSentAt ?? 0) > last.at ? undefined : last
 }
 
-/** Saves a record under its final key, in place of the ones its pane had before. */
-export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): ThreadRecords {
-  const kept = Object.entries(records).filter(([, old]) => !sameThread(old, record))
-  kept.sort(([, a], [, b]) => stamp(b) - stamp(a))
+/** Saves a record under its final key, in place of the ones its pane had before. A snoozed one is never dropped. */
+export function putThreadRecord(
+  records: ThreadRecords,
+  record: ThreadRecord,
+  isSnoozed: (record: ThreadRecord) => boolean
+): ThreadRecords {
+  const others = Object.entries(records)
+    .filter(([key, old]) => key !== threadKey(record) && !sameThread(old, record))
+    .sort(([, a], [, b]) => stamp(b) - stamp(a))
   return Object.fromEntries([
     [threadKey(record), record],
-    ...kept.filter(([key]) => key !== threadKey(record)).slice(0, MAX_RECORDS - 1)
+    ...others.slice(0, MAX_RECORDS - 1),
+    ...others.slice(MAX_RECORDS - 1).filter(([, old]) => isSnoozed(old))
   ])
 }
 
 /** A closed thread nobody touched for a week counts as done. */
 export function closedThreadDoneAt(
-  { choice, closed }: ThreadRecord,
+  { choice, last }: ThreadRecord,
   now: number,
   returnedAt = 0
 ): number | undefined {
-  const held = choiceHolds(choice, closed?.turn) ? choice : undefined
+  const held = choiceHolds(choice, last?.turn) ? choice : undefined
   if (held?.state === 'done') {
     return held.doneAt ?? held.at
   }
-  const settledAt = Math.max(closed?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
+  const settledAt = Math.max(last?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
   return now >= settledAt ? settledAt : undefined
 }
 
@@ -157,7 +170,7 @@ function isThreadRecord(value: unknown): boolean {
   if (!isRecord(value)) {
     return false
   }
-  const { workspace, agent, pane, chat, provider, choice, closed } = value
+  const { workspace, agent, pane, chat, provider, choice, last } = value
   return (
     [workspace, agent, pane].every((text) => isText(text) && text) &&
     [chat, provider].every((text) => optional(text, isText)) &&
@@ -172,7 +185,7 @@ function isThreadRecord(value: unknown): boolean {
         optional(saved.returnedAt, isClock)
     ) &&
     optional(
-      closed,
+      last,
       (saved) =>
         isRecord(saved) && isText(saved.title) && isClock(saved.at) && optional(saved.turn, isClock)
     )

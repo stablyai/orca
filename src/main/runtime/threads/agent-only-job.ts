@@ -25,8 +25,16 @@ const isBareShell = ({ command }: ProcessTableRow): boolean =>
     .slice(1)
     .every((word) => word.startsWith('-') && !/^-\w*c$/.test(word))
 
-/** Programs that only start another one. An editor can start an agent too, and has files to lose. */
 const LAUNCHER = /^(node|nodejs|bunx?|deno|npm|p?npx|pnpm|yarn|uvx?|python[\d.]*|env|caffeinate)$/i
+
+/** Programs that only start another one. An editor or a language prompt can start an agent too, and has work to lose. */
+const isLauncher = ({ command }: ProcessTableRow): boolean =>
+  LAUNCHER.test(nameOf(command)) &&
+  command
+    .trim()
+    .split(/\s+/)
+    .slice(1)
+    .some((word) => !word.startsWith('-'))
 
 /**
  * Whether closing the terminal ends nothing but the agent, what it started and the shells around it. A close ends
@@ -52,8 +60,7 @@ export function runsOnlyAgent(
   const startsAgent = (row: ProcessTableRow, started: ProcessTableRow): boolean =>
     isAgent(row) ||
     isBareShell(row) ||
-    (row.pgid === started.pgid &&
-      (isShellProcess(nameOf(row.command)) || LAUNCHER.test(nameOf(row.command))))
+    (row.pgid === started.pgid && (isShellProcess(nameOf(row.command)) || isLauncher(row)))
   const agents = [...all.values()].filter(
     (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
   )
@@ -74,7 +81,8 @@ export function runsOnlyAgent(
   }
   // zsh prompts such as Pure keep a worker shell on a terminal of its own.
   for (const row of all.values()) {
-    if (shells.has(row.ppid) && !inTerminal(row) && isBareShell(row)) {
+    const isZsh = isBareShell(row) && nameOf(row.command) === 'zsh'
+    if (shells.has(row.ppid) && !inTerminal(row) && isZsh) {
       expected.add(row.pid)
       collectDescendantsFromIndex(index, row.pid).forEach((child) => expected.add(child.pid))
     }

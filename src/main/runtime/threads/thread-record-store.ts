@@ -12,6 +12,7 @@ import { activityMarkRegistryForStore } from '../client/activity-marks/activity-
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import {
   isSnoozeOf,
+  markThreadsSeen,
   threadSnoozes,
   threadSnoozeState,
   writeThreadSnooze,
@@ -39,7 +40,22 @@ export class ThreadRecordStore {
   }
 
   put(record: ThreadRecord): void {
-    this.host.store?.updateUI?.({ threadRecords: putThreadRecord(this.records(), record) })
+    const now = Date.now()
+    const isSnoozed = (old: ThreadRecord) =>
+      'until' in (this.snoozeState(old, undefined, now) ?? {})
+    this.host.store?.updateUI?.({
+      threadRecords: putThreadRecord(this.records(), record, isSnoozed)
+    })
+  }
+
+  /** The person marked or snoozed it, so it may not go missing with its agent. */
+  isChosen(record: ThreadRecord): boolean {
+    const { choice } = record
+    return (
+      choice?.state === 'done' ||
+      choice?.returnedAt !== undefined ||
+      this.savedSnooze(record) !== undefined
+    )
   }
 
   /**
@@ -82,10 +98,25 @@ export class ThreadRecordStore {
 
   /** Under the pane while the thread is open there, else under its own key. */
   saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
+    const store = this.host.requireStore()
     const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
-    const above = this.savedSnooze(thread)?.row.revision
+    const saved = this.savedSnooze(thread)
     this.keepOther(key, thread)
-    writeThreadSnooze(this.host.requireStore(), key, snooze, above)
+    writeThreadSnooze(store, key, snooze, saved?.row.revision)
+    if (saved && saved.key !== key && !('cleared' in saved.row)) {
+      // What it replaces must not go on muting the pane it was saved under.
+      const { until, revision, setAt, agent, provider } = saved.row
+      const ended = { cleared: true as const, until, revision, setAt, agent, provider }
+      const rows = { ...threadSnoozes(store), [saved.key]: ended }
+      store.updateUI?.({ threadNotificationSnoozes: rows })
+    }
+  }
+
+  private otherSnooze(
+    saved: ThreadNotificationSnooze | number | undefined,
+    thread: ThreadIdentity
+  ): ThreadNotificationSnooze | undefined {
+    return typeof saved === 'object' && !isSnoozeOf(saved, thread) ? saved : undefined
   }
 
   /** Under the same revision, so the desktop that set it can still wake it. */
@@ -103,13 +134,28 @@ export class ThreadRecordStore {
     store.updateUI?.({ threadNotificationSnoozes: rows })
   }
 
-  /** The session before this one in a pane keeps its own snooze. */
-  private keepOther(key: string, thread: ThreadIdentity): void {
-    const store = this.host.requireStore()
-    const other = threadSnoozes(store)?.[key]
-    if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
-      const { agent, provider } = other
-      writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
+  /**
+   * The session before this one in a pane keeps its own snooze, or its Woke mark that this one's reads would end.
+   * `endedOnly`: a snooze that still runs stays, for its last alert and for the desktop that may wake it there.
+   */
+  keepOther(pane: string, thread: ThreadIdentity, endedOnly = false): void {
+    const { store } = this.host
+    const rows = store ? threadSnoozes(store) : undefined
+    const other = this.otherSnooze(rows?.[pane], thread)
+    if (!store || !other) {
+      return
+    }
+    const ended = 'cleared' in other || other.until <= Date.now()
+    const isOver = other.seen || ('cleared' in other && other.returnedAt === undefined)
+    const { agent, provider, revision } = other
+    const key = threadKey({ ...thread, agent: agent ?? thread.agent, provider })
+    const own = rows?.[key]
+    if ((ended ? isOver : endedOnly) || (typeof own === 'object' && own.revision > revision)) {
+      return
+    }
+    writeThreadSnooze(store, key, other)
+    if (ended) {
+      markThreadsSeen(store, [pane])
     }
   }
 
@@ -128,7 +174,22 @@ export class ThreadRecordStore {
     return readAt >= state.returnedAt ? { ...state, seen: true } : state
   }
 
+  /** Saves that the person saw it come back, which its row will not say for long. */
+  saveSeen(thread: ThreadIdentity, row: ThreadRow | undefined): void {
+    const saved = this.savedSnooze(thread)
+    if (saved && !saved.row.seen) {
+      const state = this.snoozeState(thread, row, Date.now())
+      if (state && 'returnedAt' in state && state.seen) {
+        markThreadsSeen(this.host.requireStore(), [saved.key])
+      }
+    }
+  }
+
   onChanged(listener: () => void): void {
+    const marks = activityMarkRegistryForStore(this.host.store)
+    marks?.subscribe((paneKeys) => {
+      markThreadsSeen(this.host.requireStore(), paneKeys, marks.marks().acknowledgedAgentsByPaneKey)
+    })
     const read = () => {
       const { store } = this.host
       return [this.records(), store && threadSnoozes(store)]

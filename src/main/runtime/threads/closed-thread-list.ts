@@ -1,5 +1,6 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   closedThreadDoneAt,
   threadKey,
@@ -31,29 +32,33 @@ export function closedThreads(
     summaryOf,
     isOpen,
     titleOf,
+    paneOf,
     snoozeOf,
     now
   }: {
     summaryOf: (workspace: string) => RuntimeWorktreePsSummary | undefined
     isOpen: (record: ThreadRecord) => boolean
     titleOf: (record: ThreadRecord) => string
+    /** The pane of a tab that is still there and would resume it. */
+    paneOf: (record: ThreadRecord) => string | undefined
     snoozeOf: (record: ThreadRecord) => ThreadSnoozeState
     now: number
   }
 ): ClosedThread[] {
   return records
     .flatMap((record): ClosedThread[] => {
-      const { choice, closed, workspace, chat, provider, agent } = record
-      const summary = closed && summaryOf(workspace)
+      const { choice, last, workspace, chat, provider, agent } = record
+      const summary = last && summaryOf(workspace)
       if (!summary || !listsThreads(summary) || !canReopen(record) || isOpen(record)) {
         return []
       }
       const snooze = snoozeOf(record)
+      const leaf = parsePaneKey(paneOf(record) ?? '')
       const {
         state,
         returnedAt = 0,
         ...back
-      } = returnFields(snooze, choice, Math.max(closed.at, closed.turn ?? 0), now)
+      } = returnFields(snooze, choice, Math.max(last.at, last.turn ?? 0), now)
       const doneAt = state ? undefined : closedThreadDoneAt(record, now, returnedAt)
       return [
         {
@@ -66,8 +71,9 @@ export function closedThreads(
           ...(summary.repo ? { projectName: summary.repo } : {}),
           agent,
           ...(chat ? { chatSessionId: chat } : { providerSessionId: provider }),
+          ...(leaf ? { tabId: `${leaf.tabId}::${leaf.leafId}` } : {}),
           title: titleOf(record),
-          at: closed.at,
+          at: last.at,
           ...(summary.linkedPR
             ? { pullRequest: { number: summary.linkedPR.number, state: summary.linkedPR.state } }
             : {})
