@@ -62,6 +62,11 @@ describe('pullRequestsOpenedBy', () => {
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual(OPENED_PR)
   })
 
+  it('ignores an existing URL printed beside a background create', () => {
+    const script = `gh -R stablyai/orca pr create --fill & echo '${PR_URL}'`
+    expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
+  })
+
   it.each(['&&', '&'])('ignores a URL that a list after %s could have printed', (separator) => {
     const script = `gh pr create --fill ${separator} gh -R stablyai/orca pr list`
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
