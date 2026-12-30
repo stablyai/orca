@@ -6,7 +6,10 @@ import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { showsAgentDialog } from './claude-open-dialog-hold'
-import { claudeBackgroundShellsOnScreen } from './claude-model-wait-screen'
+import {
+  claudeBackgroundShellsOnScreen,
+  claudeFooterHidesShellCount
+} from './claude-model-wait-screen'
 import { showsOpenClaudeMenu } from './claude-open-menu'
 import {
   selectFreshExplicitAgentStatusRow,
@@ -94,6 +97,10 @@ export class RestoredAgentDialogs {
     if (claudeBackgroundShellsOnScreen(screen.lines, screen.tailRows)) {
       this.shellsListedAt.set(ptyId, now)
       return { listedAt: now }
+    }
+    // The `?` shortcut list or a narrow pane hides the count; it shows again once there is room.
+    if (claudeFooterHidesShellCount(screen.lines, screen.tailRows)) {
+      return { listedAt }
     }
     this.shellsListedAt.delete(ptyId)
     this.shellsRuledOut.add(ptyId)

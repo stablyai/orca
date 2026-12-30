@@ -224,3 +224,39 @@ it('judges a provider frame that lands after its capture gave up waiting', async
   expect(changed).toHaveBeenCalledExactlyOnceWith('pty-1')
   expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
 })
+
+// As Claude Code 2.1.358 paints them: `?` replaces the footer with its shortcuts, and a 36-column pane cuts the count.
+const shortcutsHelp = [
+  '  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo',
+  '  / for commands          shift+tab to cycle modes           ctrl+z to suspend',
+  '  @ for file paths        ctrl+x =/- to change effort        ctrl+v to paste images'
+]
+const narrowComposer = ['\u2500'.repeat(36), '\u276F', '\u2500'.repeat(36)]
+
+it.each([
+  ['the `?` shortcut list', [...composer, ...shortcutsHelp]],
+  [
+    'a pane too narrow for the count',
+    [...narrowComposer, '  \u23F5\u23F5 bypass permissions on \u00B7 1 she']
+  ],
+  [
+    'a pane that cuts the count off whole',
+    [...narrowComposer, '  \u23F5\u23F5 bypass permissions on \u00B7']
+  ]
+])('keeps a restored hold while %s hides the count', (_shown, hidden) => {
+  const screen: Screen = { lines: hidden }
+  const dialogs = dialogsShowing(screen)
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: null })
+  screen.lines = [...composer, footerWithShells]
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now })
+  vi.setSystemTime(now + 60_000)
+  screen.lines = hidden
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now })
+})
+
+it('still ends a hold on a narrow footer whose last row is not a cut count', () => {
+  const dialogs = dialogsShowing({
+    lines: [...narrowComposer, '  \u23F5\u23F5 bypass permissions on']
+  })
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
+})
