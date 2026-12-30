@@ -1,5 +1,10 @@
 import type { BigIntStats } from 'node:fs'
 
+export type InstalledHistoryRead = {
+  rendererId: number
+  purpose: 'preview' | 'import'
+}
+
 export type BrowserHistorySource = {
   database: string
   wal: string | null

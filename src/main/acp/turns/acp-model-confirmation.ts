@@ -71,13 +71,15 @@ export function acpTurnModelGuard(
   if (session.spec.dialect.requiresModelWrite) {
     return { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
   }
-  if (session.spec.agent === 'omp' && !input.body.from && !input.body.origin) {
+  if (session.spec.agent === 'omp') {
     const name = acpCommandName(input.body)
     const command = name ? session.options.readCommands()?.find((c) => c.name === name) : undefined
     if (!name || command?.kind === 'skill') {
       return { promptSelection: () => session.options.ompPromptSelection(expectedModel) }
     }
-    if (command?.kind === 'command' && session.turns.startsPromptNow) {
+    // Only a command the person sent selects a model, never one in mail or a chat app's message.
+    const personal = !input.body.from && !input.body.origin
+    if (command?.kind === 'command' && personal && session.turns.startsPromptNow) {
       return { commandSelection: watchCommandSelection(session.options, input.clientMessageId) }
     }
   }
