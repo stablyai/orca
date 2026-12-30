@@ -113,6 +113,8 @@ export type ExternalConversationLink = {
   /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
   teamsChannel?: true
   sessionId: string
+  /** `!new` was sent: the next message opens a new chat. */
+  startsOver?: true
   /** Chats `!new` replaced here, oldest first: what they still owe answers in this conversation. */
   earlierChats?: string[]
   /** `!compact`s whose end the conversation is still to be told: the message each is in the chat, and

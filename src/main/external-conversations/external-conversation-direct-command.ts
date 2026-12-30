@@ -8,14 +8,12 @@ import { readAwaitedQuestion } from './external-conversation-async-questions'
 import { chatHasWork, type ConversationChatHost } from './external-conversation-chat'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
 
-export const STARTED_OVER_NOTE =
-  'They sent `!new`, which starts over with you: this is a new chat, and nothing said before it is in it. Tell them in one short sentence that this is a new chat.'
-
 export const notStartedOver = () =>
   translateMain(
     'bots.chat.notStartedOver',
     'I’m still working on your last request or waiting for your answer. Send !new again after that.'
   )
+export const startedOver = () => translateMain('bots.chat.startedOver', 'New chat started.')
 export const cannotCompact = () =>
   translateMain(
     'bots.chat.cannotCompact',
@@ -115,7 +113,7 @@ export const answersNothing = async (
 /** Answers in Orca's own words, through the outbox every chat app posts from. */
 export const sayInOrcasWords = (
   { source, externalId }: ConversationKey,
-  sessionId: string,
+  sessionId: string | undefined,
   { account, bindingId, deliveryId }: { account: string; bindingId?: string; deliveryId: string },
   prose: string
 ): Promise<boolean> =>
@@ -124,7 +122,7 @@ export const sayInOrcasWords = (
     ...(bindingId ? { bindingId } : {}),
     deliveryId,
     conversation: { source, externalId },
-    sessionId,
+    sessionId: sessionId ?? `post:${externalId}`,
     prose,
     filledAt: Date.now(),
     // Before any turn, so the one still running keeps its working sign.

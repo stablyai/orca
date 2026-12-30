@@ -32066,7 +32066,8 @@
       "cannotCompact": "Mein Agent kann Chats nicht zusammenfassen. In einer Direktnachricht startet !new einen neuen.",
       "compacted": "Fertig. Ich habe diesen Chat zusammengefasst, jetzt ist wieder Platz.",
       "compactCut": "Ich wurde unterbrochen, bevor dieser Chat zusammengefasst war. Sende noch einmal !compact.",
-      "nothingToCompact": "Es gibt noch nichts zusammenzufassen."
+      "nothingToCompact": "Es gibt noch nichts zusammenzufassen.",
+      "startedOver": "Neuer Chat gestartet."
     },
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
     "avatar": {

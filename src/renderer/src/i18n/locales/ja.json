@@ -32259,7 +32259,8 @@
       "cannotCompact": "この Agent はチャットを要約できません。ダイレクトメッセージで !new を送信すると、新規チャットを始められます。",
       "compacted": "完了しました。このチャットを要約したので、余裕を持って続けられます。",
       "compactCut": "このチャットの要約が終わる前に停止しました。もう一度 !compact を送信してください。",
-      "nothingToCompact": "まだ要約する内容がありません。"
+      "nothingToCompact": "まだ要約する内容がありません。",
+      "startedOver": "新しいチャットを開始しました。"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
     "avatar": {

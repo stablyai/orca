@@ -5,7 +5,6 @@ import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { directCommandWord } from '#shared/connectors/direct-command-word'
 import { firstStructuredChatNamingPrompt } from '../../../../shared/native-chat/transcript/structured-chat-naming-eligibility'
 import { firstStructuredAgentSessionPrompt } from '../../../../shared/agent-session/requests/structured-agent-session-first-prompt'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -253,11 +252,10 @@ function namingPrompt(scope: JournalSqlScope, floor: number, hostStartedAt?: num
       INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
       AND kind='message' AND message_role='user' AND command_entry=0 AND sequence>?
       AND (sequence,sequence_index,ordinal)>(?,?,?) ORDER BY sequence,sequence_index,ordinal LIMIT ?`)
-      .all(...scope.prefix, floor, ...after, hostStartedAt === undefined ? 128 : 3)
-    // A chat that `!new` opened is named after what is asked in it next.
-    const items = rows
-      .map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))
-      .filter((item) => !directCommandWord(firstStructuredAgentSessionPrompt([item])))
+      .all(...scope.prefix, floor, ...after, hostStartedAt === undefined ? 128 : 2)
+    const items = rows.map((row) =>
+      scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+    )
     if (hostStartedAt !== undefined) {
       if (items.length !== 1) {
         return ''

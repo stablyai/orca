@@ -35999,7 +35999,8 @@
       "cannotCompact": "Meu agente não consegue resumir um chat. Em uma mensagem direta, !new inicia um novo.",
       "compacted": "Pronto. Resumi este chat e agora temos mais espaço para continuar.",
       "compactCut": "Parei antes de terminar de resumir este chat. Envie !compact de novo.",
-      "nothingToCompact": "Ainda não há nada para resumir."
+      "nothingToCompact": "Ainda não há nada para resumir.",
+      "startedOver": "Novo chat iniciado."
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
     "accessRequest": {

@@ -34739,7 +34739,8 @@
       "cannotCompact": "Ajanım sohbetleri özetleyemiyor. Doğrudan mesajda !new yeni bir sohbet başlatır.",
       "compacted": "Tamam. Bu sohbeti özetledim, artık devam etmek için daha fazla yerimiz var.",
       "compactCut": "Bu sohbeti özetlemeden önce durdum. !compact komutunu tekrar gönderin.",
-      "nothingToCompact": "Henüz özetlenecek bir şey yok."
+      "nothingToCompact": "Henüz özetlenecek bir şey yok.",
+      "startedOver": "Yeni sohbet başlatıldı."
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
     "avatar": {

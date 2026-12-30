@@ -33564,7 +33564,8 @@
       "cannotCompact": "我的智能体无法总结聊天。在私信中发送 !new 可以开始新的聊天。",
       "compacted": "已完成。我总结了这个聊天，现在有更多空间继续。",
       "compactCut": "我在总结完这个聊天之前停止了。请再次发送 !compact。",
-      "nothingToCompact": "目前还没有可总结的内容。"
+      "nothingToCompact": "目前还没有可总结的内容。",
+      "startedOver": "已开始新聊天。"
     },
     "accessRequest": {
       "toast": "{{person}} 请求访问 {{name}}",

@@ -32111,7 +32111,8 @@
       "cannotCompact": "我的代理程式無法總結聊天。在私訊中傳送 !new 可以開始新的聊天。",
       "compacted": "已完成。我總結了這個聊天，現在有更多空間繼續。",
       "compactCut": "我在總結完這個聊天之前停止了。請再次傳送 !compact。",
-      "nothingToCompact": "目前還沒有可總結的內容。"
+      "nothingToCompact": "目前還沒有可總結的內容。",
+      "startedOver": "已開始新聊天。"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
     "avatar": {

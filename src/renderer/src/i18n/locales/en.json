@@ -32635,7 +32635,8 @@
       "cannotCompact": "My agent can’t sum up a chat. In a direct message, !new starts a new one.",
       "compacted": "Done. I summed up this chat, so we can go on with more room.",
       "compactCut": "I stopped before this chat was summed up. Send !compact again.",
-      "nothingToCompact": "There is nothing to sum up yet."
+      "nothingToCompact": "There is nothing to sum up yet.",
+      "startedOver": "New chat started."
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {

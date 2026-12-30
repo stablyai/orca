@@ -14,8 +14,9 @@ import {
   compactOf,
   directCommandOf,
   notStartedOver,
+  nothingToCompact,
   sayInOrcasWords,
-  STARTED_OVER_NOTE
+  startedOver
 } from './external-conversation-direct-command'
 import { Compactions } from './external-conversation-compact'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
@@ -54,7 +55,8 @@ import {
   labelLink,
   noteOpaqueSlackPlace,
   readSlackPlace,
-  writeChatLink
+  writeChatLink,
+  writeLinkFact
 } from './external-conversation-link-writes'
 import {
   conversationId,
@@ -135,11 +137,11 @@ export class ExternalConversationSeam {
     const given = typeof answer === 'string' ? { optionId: answer } : answer
     if (given.text !== undefined && meta?.asker && meta.deliveryId) {
       const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
-      // A command answers nothing: its question stays open unless its chat was replaced.
+      // A command answers nothing: its question stays open unless its chat is left behind.
       const asked = this.linkedChat(key)?.sessionId
       if (await answersNothing(host.chat, key, asked, words)) {
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
+          sent.outcome === 'accepted' && !findLink(this.deps.store, key)?.link.startsOver
             ? refused('prompt_unsupported')
             : sent
         )
@@ -363,6 +365,11 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
+    if (findLink(this.deps.store, key)?.link.startsOver) {
+      // On disk before that chat hears anything, so after a restart people still write to it.
+      this.linkChat(key, chat, message.asker?.text ?? message.text, message.asker)
+      await this.deps.flush()
+    }
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     this.compactions.retry()
     const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
@@ -400,8 +407,8 @@ export class ExternalConversationSeam {
     return delivered
   }
 
-  /** `!new`: a new chat takes the conversation unless its chat is held; null for any other message.
-   *  The link is on disk before that chat hears anything, so after a restart people write to it. */
+  /** `!new`: the next message opens a new chat, unless this one is held. Null for any other message, but
+   *  a `!compact` in between finds nothing to sum up. */
   private async startOver(
     host: ExternalConversationHost,
     key: ConversationKey,
@@ -409,30 +416,33 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery | null> {
+    const old = this.linkedChat(key, botId)
+    const pending = findLink(this.deps.store, key)?.link.startsOver
+    if (old && pending && (await compactOf(host.chat, key, old.sessionId, message))) {
+      return this.say(key, old.sessionId, message, nothingToCompact())
+    }
     if (directCommandOf(key, message) !== 'new' || !host.bots || host.bots.refusal(botId)) {
       return null
     }
-    const old = this.linkedChat(key, botId)
-    if (old && (await chatIsHeld(host.chat, old.sessionId, signal))) {
-      return this.say(key, old.sessionId, message, notStartedOver())
-    }
-    const bot = { kind: 'bot' as const, botId }
-    const chat = { ...(await host.bots.open(bot, { key, ...message })), bot, account: host.account }
+    const held = old !== null && !pending && (await chatIsHeld(host.chat, old.sessionId, signal))
     if (signal.aborted) {
       return refused(refusalOf(signal))
     }
-    this.linkChat(key, { ...chat, startsOver: true }, '', message.asker)
+    if (old && !held) {
+      writeLinkFact(this.deps.store, key, { startsOver: true })
+    } else if (!old) {
+      // Whoever is told a message was taken sends the next one to its chat.
+      const bot = { kind: 'bot' as const, botId }
+      this.linkChat(key, { ...(await host.bots.open(bot, { key, ...message })), bot }, '')
+    }
     await this.deps.flush()
-    // Words it quotes or came with are the old chat's.
-    const asker = { ...message.asker!, context: [], earlierOwn: undefined }
-    const note = [message.note, STARTED_OVER_NOTE].filter(Boolean).join('\n\n')
-    return this.deliverToChat(host, key, chat, { ...message, asker, note }, signal)
+    return this.say(key, old?.sessionId, message, held ? notStartedOver() : startedOver())
   }
 
   /** Orca's own answer to a command that did not run. */
   private async say(
     key: ConversationKey,
-    sessionId: string,
+    sessionId: string | undefined,
     { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
     prose: string
   ): Promise<Delivery> {

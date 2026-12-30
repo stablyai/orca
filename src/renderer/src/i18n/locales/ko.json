@@ -32218,7 +32218,8 @@
       "cannotCompact": "제 에이전트는 채팅을 요약할 수 없습니다. 다이렉트 메시지에서 !new를 보내면 새 채팅이 시작됩니다.",
       "compacted": "완료했습니다. 이 채팅을 요약해서 여유 있게 이어갈 수 있습니다.",
       "compactCut": "이 채팅을 요약하기 전에 중단되었습니다. !compact를 다시 보내 주세요.",
-      "nothingToCompact": "아직 요약할 내용이 없습니다."
+      "nothingToCompact": "아직 요약할 내용이 없습니다.",
+      "startedOver": "새 채팅을 시작했습니다."
     },
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
     "avatar": {
