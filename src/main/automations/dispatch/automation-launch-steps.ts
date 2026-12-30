@@ -18,6 +18,14 @@ export const PRECHECK_EXIT_MARGIN_MS = 15_000
  *  terminal to reopen after a restart. */
 export const TERMINAL_AGENT_START_LIMIT_MS = 90_000
 
+/** A terminal already requested when its limit ran out may still open, so its answer gets as long again. */
+export function requestedTerminalStep(): AutomationLaunchStep {
+  return {
+    limitMs: TERMINAL_AGENT_START_LIMIT_MS,
+    failure: step('terminalDidNotStart', 2 * TERMINAL_AGENT_START_LIMIT_MS).failure
+  }
+}
+
 export type AutomationLaunchStep = { limitMs: number; failure: AutomationRunFailure }
 
 function step(code: AutomationLaunchStepTimeoutCode, limitMs: number): AutomationLaunchStep {

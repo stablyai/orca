@@ -155,6 +155,7 @@ export async function launchAutomationTerminalAgent(
             ...(run.trigger === 'scheduled' ? {} : { wslUserAct: true as const }),
             surfaceOwner: false,
             signal: gate.signal,
+            onBeforeProviderSpawn: gate.begin,
             onStartupPromptCarry: (carried) => {
               promptRodeLaunchCommand = carried
             }

@@ -27,6 +27,7 @@ export type AgentTerminalLaunchOptions = {
   surfaceOwner?: false
   /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
   signal?: AbortSignal
+  onBeforeProviderSpawn?: TerminalCreateOptions['onBeforeProviderSpawn']
   /** Reports whether `prompt` rode the launch line; when given, the caller delivers an uncarried prompt. */
   onStartupPromptCarry?: (carried: boolean) => void
 }
@@ -92,6 +93,9 @@ export class AgentTerminalLaunches {
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.signal ? { signal: opts.signal } : {}),
+        ...(opts.onBeforeProviderSpawn
+          ? { onBeforeProviderSpawn: opts.onBeforeProviderSpawn }
+          : {}),
         ...ownerSurfacing(opts.surfaceOwner !== false)
       },
       undefined,

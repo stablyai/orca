@@ -191,6 +191,7 @@ export async function sendToReusableSession(
     return null
   }
 
+  request.gate.begin()
   const delivered = await deliverTerminalAgentLaunchPrompt({
     signal: request.gate.signal,
     runtime,

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { AgentTerminalLaunches } from '../runtime/terminal/launch/agent-terminal-launches'
 import { botChatSessions, type BotChatHost } from '../bots/chats/bot-chat-session'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
@@ -226,5 +227,108 @@ describe('a launch step that timed out is withdrawn', () => {
     ).toEqual([true, true, true])
     expect(readinessReads).not.toHaveBeenCalled()
     service.stop()
+  })
+
+  describe("an existing workspace's terminal", () => {
+    async function slowTerminal(slowBefore: 'request' | 'answer') {
+      const { store, automation } = await storeWith()
+      const slow = hold(undefined)
+      const requested: string[] = []
+      const worktree = { id: 'r1::wt1', repoId: 'r1', path: '/repo', hostId: 'local' }
+      const terminalHost = {
+        getStore: () => store,
+        createTerminal: async (
+          _selector: string,
+          options: {
+            onBeforeProviderSpawn?: () => void
+            onStartupPromptCarry?: (carried: boolean) => void
+          }
+        ) => {
+          if (slowBefore === 'request') {
+            await slow.held
+          }
+          options.onBeforeProviderSpawn?.()
+          requested.push('claude')
+          options.onStartupPromptCarry?.(true)
+          await slow.held
+          return { handle: 'term-1', tabId: 'tab-1', paneKey: 'pane-1', ptyId: 'pty-1' }
+        }
+      }
+      type LaunchArgs = ConstructorParameters<typeof AgentTerminalLaunches>
+      const launches = new AgentTerminalLaunches(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch with a resolved workspace and a carried prompt reads only these
+        terminalHost as unknown as LaunchArgs[0],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run facts are read only for a typed follow-up
+        {} as LaunchArgs[1]
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch in an existing workspace reads only these parts
+      const runtime = {
+        parts: {
+          catalog: {
+            resolveManagedTerminalWorkspaceTarget: async () => ({
+              scope: { folderWorkspace: null },
+              managedWorktree: worktree
+            })
+          },
+          launches: {
+            launchAgentTerminal: (...args: Parameters<AgentTerminalLaunches['launch']>) =>
+              launches.launch(...args)
+          }
+        }
+      } as unknown as OrcaRuntimeService
+      const service = new AutomationService(store, {
+        terminalLauncher: {
+          launch: (request) => launchAutomationTerminalAgent(runtime, { ...request, runs: [] }),
+          available: () => true
+        }
+      })
+      const latest = () => store.listAutomationRuns(automation.id)[0]
+      const wakeAfter = (limitMs: number) =>
+        failThenWake(service, store, automation.id, limitMs, slow.release)
+      return { service, requested, latest, wakeAfter }
+    }
+
+    it('counts a run as started when a terminal requested in time opens after the limit', async () => {
+      const { service, requested, latest, wakeAfter } = await slowTerminal('answer')
+
+      await wakeAfter(TERMINAL_AGENT_START_LIMIT_MS)
+
+      expect(latest()).toMatchObject({
+        status: 'dispatched',
+        terminalPaneKey: 'pane-1',
+        error: null
+      })
+      expect(requested).toEqual(['claude'])
+      service.stop()
+    })
+
+    it('fails without a retry when a requested terminal never answers, since an agent may be in it', async () => {
+      const { service, latest, wakeAfter } = await slowTerminal('answer')
+
+      const failed = await wakeAfter(2 * TERMINAL_AGENT_START_LIMIT_MS)
+
+      expect(failed).toMatchObject({
+        status: 'dispatch_failed',
+        errorCode: 'terminalDidNotStart',
+        errorParams: { seconds: '180' }
+      })
+      expect(failed?.retryableStartFailure).toBeUndefined()
+      expect(latest()?.status).toBe('dispatch_failed')
+      service.stop()
+    })
+
+    it('leaves the run to be retried when no terminal was requested, and never requests it late', async () => {
+      const { service, requested, wakeAfter } = await slowTerminal('request')
+
+      const failed = await wakeAfter(TERMINAL_AGENT_START_LIMIT_MS)
+
+      expect(failed).toMatchObject({
+        status: 'dispatch_failed',
+        errorCode: 'terminalDidNotStart',
+        retryableStartFailure: true
+      })
+      expect(requested).toEqual([])
+      service.stop()
+    })
   })
 })
