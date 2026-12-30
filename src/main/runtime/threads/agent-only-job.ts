@@ -19,14 +19,14 @@ const nameOf = (command: string): string => commandExecutable(command).split('/'
 const isBareShell = ({ command }: ProcessTableRow): boolean =>
   isShellProcess(nameOf(command)) &&
   command
-    .trim()
     .replace(/--(rcfile|init-file)[ =]\S+/g, '')
+    .trim()
     .split(/\s+/)
     .slice(1)
     .every((word) => word.startsWith('-') && !/^-\w*c$/.test(word))
 
 /** Programs that only start another one. An editor can start an agent too, and has files to lose. */
-const LAUNCHER = /^(node|bun|deno|npm|npx|pnpm|yarn|python[\d.]*|env|caffeinate)$/
+const LAUNCHER = /^(node|nodejs|bunx?|deno|npm|p?npx|pnpm|yarn|uvx?|python[\d.]*|env|caffeinate)$/i
 
 /**
  * Whether closing the terminal ends nothing but the agent, what it started and the shells around it. A close ends
@@ -84,7 +84,7 @@ export function runsOnlyAgent(
       expected.has(row.pid) ||
       row.stat.startsWith('Z') ||
       isBareShell(row) ||
-      /(^|\/)gitstatusd[^/ ]*( -|$)/.test(row.command)
+      nameOf(row.command).startsWith('gitstatusd')
   )
 }
 

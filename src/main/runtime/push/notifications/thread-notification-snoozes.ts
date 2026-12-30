@@ -46,7 +46,8 @@ function validRow(
         (row.promptAt === undefined || Number.isFinite(row.promptAt)) &&
         validDigest(row.promptId) &&
         validDigest(row.promptInteractionId) &&
-        (row.requests === undefined || Array.isArray(row.requests)))
+        (row.requests === undefined || Array.isArray(row.requests)) &&
+        (row.standing === undefined || Array.isArray(row.standing)))
   )
 }
 
