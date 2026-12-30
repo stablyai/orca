@@ -4494,7 +4494,10 @@
       "titleOthers_other": "Fechar outras {{count}} abas?",
       "confirm_many": "Fechar {{count}} abas",
       "confirm_one": "Fechar {{count}} aba",
-      "confirm_other": "Fechar {{count}} abas"
+      "confirm_other": "Fechar {{count}} abas",
+      "stops_many": "{{count}} agentes ainda não terminaram. Fechar interrompe a execução.",
+      "stops_one": "{{count}} agente ainda não terminou. Fechar interrompe a execução.",
+      "stops_other": "{{count}} agentes ainda não terminaram. Fechar interrompe a execução."
     },
     "commandDock": {
       "liveInputHint": "O texto digitado é enviado diretamente ao terminal ativo.",

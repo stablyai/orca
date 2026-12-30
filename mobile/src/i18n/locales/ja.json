@@ -4366,7 +4366,9 @@
       "titleOthers_other": "他の {{count}} 個のタブを閉じますか？",
       "confirm_other": "{{count}} 個のタブを閉じる",
       "titleOthers_one": "他の {{count}} 個のタブを閉じますか？",
-      "confirm_one": "{{count}} 個のタブを閉じる"
+      "confirm_one": "{{count}} 個のタブを閉じる",
+      "stops_one": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。",
+      "stops_other": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。"
     },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",

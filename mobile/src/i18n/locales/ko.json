@@ -4372,7 +4372,9 @@
       "titleOthers_one": "다른 탭 {{count}}개를 닫을까요?",
       "titleOthers_other": "다른 탭 {{count}}개를 닫을까요?",
       "confirm_one": "탭 {{count}}개 닫기",
-      "confirm_other": "탭 {{count}}개 닫기"
+      "confirm_other": "탭 {{count}}개 닫기",
+      "stops_one": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다.",
+      "stops_other": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다."
     },
     "commandDock": {
       "liveInputHint": "입력한 텍스트가 활성 터미널로 바로 전송됩니다.",

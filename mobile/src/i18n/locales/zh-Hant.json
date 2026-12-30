@@ -4297,7 +4297,9 @@
       "titleOthers_other": "要關閉其他 {{count}} 個分頁嗎？",
       "confirm_other": "關閉 {{count}} 個分頁",
       "titleOthers_one": "要關閉其他 {{count}} 個分頁嗎？",
-      "confirm_one": "關閉 {{count}} 個分頁"
+      "confirm_one": "關閉 {{count}} 個分頁",
+      "stops_one": "{{count}} 個代理程式尚未完成。關閉後會停止。",
+      "stops_other": "{{count}} 個代理程式尚未完成。關閉後會停止。"
     },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",

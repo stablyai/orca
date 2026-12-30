@@ -4373,7 +4373,9 @@
       "titleOthers_one": "{{count}} anderen Tab schließen?",
       "titleOthers_other": "{{count}} andere Tabs schließen?",
       "confirm_one": "{{count}} Tab schließen",
-      "confirm_other": "{{count}} Tabs schließen"
+      "confirm_other": "{{count}} Tabs schließen",
+      "stops_one": "{{count}} Agent ist noch nicht fertig. Beim Schließen wird er gestoppt.",
+      "stops_other": "{{count}} Agenten sind noch nicht fertig. Beim Schließen werden sie gestoppt."
     },
     "commandDock": {
       "liveInputHint": "Eingegebener Text wird direkt an das aktive Terminal gesendet",

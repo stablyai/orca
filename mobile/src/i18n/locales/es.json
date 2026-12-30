@@ -4494,7 +4494,10 @@
       "titleOthers_other": "¿Cerrar las otras {{count}} pestañas?",
       "confirm_many": "Cerrar {{count}} pestañas",
       "confirm_one": "Cerrar {{count}} pestaña",
-      "confirm_other": "Cerrar {{count}} pestañas"
+      "confirm_other": "Cerrar {{count}} pestañas",
+      "stops_many": "{{count}} agentes aún no han terminado. Al cerrar, se detienen.",
+      "stops_one": "{{count}} agente aún no ha terminado. Al cerrar, se detiene.",
+      "stops_other": "{{count}} agentes aún no han terminado. Al cerrar, se detienen."
     },
     "commandDock": {
       "liveInputHint": "El texto que escribes se envía directamente a la terminal activa.",

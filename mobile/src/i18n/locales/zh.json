@@ -4297,7 +4297,9 @@
       "titleOthers_one": "要关闭其他 {{count}} 个标签页吗？",
       "titleOthers_other": "要关闭其他 {{count}} 个标签页吗？",
       "confirm_one": "关闭 {{count}} 个标签页",
-      "confirm_other": "关闭 {{count}} 个标签页"
+      "confirm_other": "关闭 {{count}} 个标签页",
+      "stops_one": "{{count}} 个智能体尚未完成，关闭后会停止",
+      "stops_other": "{{count}} 个智能体尚未完成，关闭后会停止"
     },
     "commandDock": {
       "liveInputHint": "输入的文本会直接发送到当前终端",

@@ -4494,7 +4494,10 @@
       "titleOthers_other": "Fermer {{count}} autres onglets ?",
       "confirm_many": "Fermer {{count}} onglets",
       "confirm_one": "Fermer {{count}} onglet",
-      "confirm_other": "Fermer {{count}} onglets"
+      "confirm_other": "Fermer {{count}} onglets",
+      "stops_many": "{{count}} agents n’ont pas terminé. Fermer les arrêtera.",
+      "stops_one": "{{count}} agent n’a pas terminé. Fermer l’arrêtera.",
+      "stops_other": "{{count}} agents n’ont pas terminé. Fermer les arrêtera."
     },
     "commandDock": {
       "liveInputHint": "Le texte saisi est envoyé directement au terminal actif.",
