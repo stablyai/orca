@@ -209,7 +209,7 @@ export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
   onlyDeletable: boolean,
-  inspectedBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
+  resolveBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
 ): WorkspaceSpaceWorktree[] {
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
@@ -223,7 +223,7 @@ export function filterWorkspaceSpaceRows(
     if (!composedQuery.lower) {
       return true
     }
-    const branch = row.isMainWorktree ? inspectedBranch?.(row) : undefined
+    const branch = resolveBranch?.(row)
     return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
   })
 }

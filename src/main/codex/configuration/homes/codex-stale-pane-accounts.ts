@@ -41,7 +41,7 @@ export function isStaleCodexPaneRecord(
   return record.accountId !== selectedAccountForPane(record, settings)
 }
 
-function selectedAccountForPane(
+export function selectedAccountForPane(
   record: CodexPaneAccountRecord,
   settings: CodexAccountSelectionSettings
 ): string | null {
