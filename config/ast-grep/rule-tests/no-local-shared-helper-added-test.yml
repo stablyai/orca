@@ -1,0 +1,51 @@
+id: no-local-shared-helper-added
+valid:
+  - "const isBody = (value: unknown): value is Body => typeof value === 'object' && value !== null"
+  - "function isTagged(value: unknown): boolean { return typeof value === 'object' && value !== null && 'tag' in value }"
+  - "function read(value: unknown): boolean { const seen = 1; return typeof value === 'object' && value !== null }"
+  - 'const width = Math.min(max, Math.max(min, value))'
+  - 'const clampRow = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(value)))'
+  - 'function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 }'
+  - 'function select(a: string, b: string) { function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 } return compareRanks(Number(a), Number(b)) }'
+  - 'const clampPercent = (value: number): number => Math.min(100, Math.max(0, value))'
+  - 'ranks.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))'
+  - "function isAutoMergeEnabled(value: unknown): boolean { return typeof value === 'object' && value !== null }"
+  - 'const clampZoom = (value: number): number => Math.min(ceiling, Math.max(floor, value))'
+  - 'rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))'
+invalid:
+  - "function isObject(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null }"
+  - "const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)"
+  - 'const isHigh = (code: number) => code >= 0xd800 && code <= 0xdbff'
+  - 'const isHigh = (code: number) => code >= 0xD800 && code <= 0xDBFF'
+  - 'function isLow(code: number): boolean { return code >= 0xdc00 && code <= 0xdfff }'
+  - 'function compareIds(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0 }'
+  - 'export const compareIds = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1)'
+  - 'function clamp(value: number, min: number, max: number): number { return Math.min(max, Math.max(min, value)) }'
+  - 'const clamp = (value: number, min: number, max: number): number => { return Math.min(max, Math.max(min, value)) }'
+  - 'const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max)'
+---
+id: no-local-shared-helper-added-tsx
+valid:
+  - "const isBody = (value: unknown): value is Body => typeof value === 'object' && value !== null"
+  - "function isTagged(value: unknown): boolean { return typeof value === 'object' && value !== null && 'tag' in value }"
+  - "function read(value: unknown): boolean { const seen = 1; return typeof value === 'object' && value !== null }"
+  - 'const width = Math.min(max, Math.max(min, value))'
+  - 'const clampRow = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(value)))'
+  - 'function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 }'
+  - 'function select(a: string, b: string) { function compareRanks(a: number, b: number): number { return a === b ? 0 : a < b ? -1 : 1 } return compareRanks(Number(a), Number(b)) }'
+  - 'const clampPercent = (value: number): number => Math.min(100, Math.max(0, value))'
+  - 'ranks.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))'
+  - "function isAutoMergeEnabled(value: unknown): boolean { return typeof value === 'object' && value !== null }"
+  - 'const clampZoom = (value: number): number => Math.min(ceiling, Math.max(floor, value))'
+  - 'rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))'
+invalid:
+  - "function isObject(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null }"
+  - "const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)"
+  - 'const isHigh = (code: number) => code >= 0xd800 && code <= 0xdbff'
+  - 'const isHigh = (code: number) => code >= 0xD800 && code <= 0xDBFF'
+  - 'function isLow(code: number): boolean { return code >= 0xdc00 && code <= 0xdfff }'
+  - 'function compareIds(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0 }'
+  - 'export const compareIds = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1)'
+  - 'function clamp(value: number, min: number, max: number): number { return Math.min(max, Math.max(min, value)) }'
+  - 'const clamp = (value: number, min: number, max: number): number => { return Math.min(max, Math.max(min, value)) }'
+  - 'const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max)'

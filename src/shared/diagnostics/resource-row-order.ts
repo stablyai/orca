@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '../text/compare-code-units'
+
 /** The resource lists' sort: heaviest first by memory or CPU, or by name. */
 export type ResourceSortOption = 'memory' | 'cpu' | 'name'
 
@@ -23,11 +25,6 @@ function compareMetricDesc(a: ResourceMetric, b: ResourceMetric): number {
     return -1
   }
   return b - a
-}
-
-// Locale order can call distinct ids equal; code units never do.
-function compareCodeUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
 }
 
 /** A sorted copy of `list`; ties keep a fixed order, whichever source a row came from. */
