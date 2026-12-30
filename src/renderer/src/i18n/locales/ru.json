@@ -39208,5 +39208,12 @@
     "menuItem": "Переместить в рабочее пространство…",
     "title": "Переместить вкладку в рабочее пространство",
     "description": "Выберите рабочее пространство на том же хосте."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} пройдено",
+    "couldNotLoadChecks": "Не удалось загрузить проверки",
+    "loadingChecks": "Загрузка проверок",
+    "noChecksYet": "Проверок пока нет",
+    "openOnProvider": "Открыть в {{provider}}"
   }
 }

@@ -37828,5 +37828,12 @@
     "menuItem": "워크스페이스로 이동…",
     "title": "탭을 워크스페이스로 이동",
     "description": "같은 호스트의 워크스페이스를 선택하세요."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}}개 통과",
+    "couldNotLoadChecks": "체크를 불러오지 못했습니다",
+    "loadingChecks": "체크 불러오는 중",
+    "noChecksYet": "아직 체크가 없습니다",
+    "openOnProvider": "{{provider}}에서 열기"
   }
 }
