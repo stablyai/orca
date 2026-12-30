@@ -6,6 +6,7 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import type {
   HiddenOutputRestore,
@@ -31,6 +32,19 @@ type HiddenOutputRestoreDrainSession = PaneSessionBase &
     'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
   >
 
+/** What an image shows of `chunk` never gets to the terminal. */
+export function settleShownPart(
+  session: Pick<ConnectPanePtySession, 'settleCoveredOutput'>,
+  { seq, coveredThroughSeq = 0 }: PendingHiddenOutputRestoreChunk,
+  snapshotSeq = 0
+): void {
+  if (seq !== undefined) {
+    session.settleCoveredOutput(Math.min(seq, Math.max(snapshotSeq, coveredThroughSeq)), {
+      hasColors: snapshotSeq >= coveredThroughSeq
+    })
+  }
+}
+
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'refetch' = only a fresher snapshot can show what is missing.
   session.drainPendingLiveChunksAfterSnapshot = function (
@@ -46,19 +60,17 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
     while (session.hiddenRestoreQueue.chunks.length > 0) {
       const chunks = session.hiddenRestoreQueue.takeAll()
       for (const [index, chunk] of chunks.entries()) {
-        const { data, delivered } = session.getLastCopyAfterSnapshot(chunk, snapshotSeq)
-        if (delivered === chunk && session.getChunkDataAfterSnapshot(chunk, snapshotSeq) === null) {
+        const uncovered = session.getChunkAfterSnapshot(chunk, snapshotSeq)
+        if (uncovered === null) {
           // Without the text as it arrived there is no place to cut at; refetch instead of risking duplicate output.
           for (const discarded of chunks.slice(index)) {
-            session.salvageRendererQueriesFromDiscardedRestoreData(discarded.data)
+            salvageQueries(discarded)
           }
           discardPendingLiveChunksSalvagingQueries()
           return 'refetch'
         }
-        session.answerSnapshotCoveredQueries(
-          chunk,
-          Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0) || undefined
-        )
+        const { data, delivered } = uncovered
+        settleShownPart(session, chunk, snapshotSeq)
         // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
         if (typeof chunk.seq === 'number') {
           session.restoredSnapshot.advanceTo(chunk.seq)
@@ -77,9 +89,14 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
     return skippedAfterGap ? 'refetch' : 'drained'
   }
 
+  function salvageQueries({ data, seq }: PendingHiddenOutputRestoreChunk): void {
+    session.salvageRendererQueriesFromDiscardedRestoreData(data)
+    session.unwrittenOutput.noteAnswered(seq)
+  }
+
   function discardPendingLiveChunksSalvagingQueries(): void {
     for (const chunk of session.hiddenRestoreQueue.takeAll()) {
-      session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
+      salvageQueries(chunk)
     }
   }
 
@@ -119,9 +136,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           session.hiddenRestoreQueue.lostOutputAfter(replayed.seq) ||
           session.hiddenRestore.needsSnapshotAfter(replayed.seq) ||
           session.hiddenRestoreQueue.chunks.some(
-            (chunk) =>
-              chunk.unstrippedData === undefined &&
-              session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null
+            (chunk) => session.getChunkAfterSnapshot(chunk, replayed.seq) === null
           )
         preserveReplayState = !needsRepaint
         if (needsRepaint) {

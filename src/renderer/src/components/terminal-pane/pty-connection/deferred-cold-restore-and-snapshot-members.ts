@@ -15,6 +15,8 @@ type PendingReplayData = PtyReplayDataMeta & {
   streamGeneration: number
   /** The repaint request that was newest when this image arrived. */
   restoreRequest: number
+  /** How far the output had arrived before this image. */
+  arrivedSeq: number
 }
 
 export type DeferredColdRestoreAndSnapshot = {

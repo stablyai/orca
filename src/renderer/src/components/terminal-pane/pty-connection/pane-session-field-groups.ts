@@ -85,7 +85,7 @@ export type PaneStreamAdmission = Pick<
   ConnectPanePtySession,
   | 'transportStreamGeneration'
   | 'streamPosition'
-  | 'shownImageEscape'
+  | 'unwrittenOutput'
   | 'skippedQueryCarry'
   | 'admitStreamBytes'
   | 'writePtyOutputToXterm'
@@ -99,7 +99,8 @@ export type PaneSnapshotReplay = Pick<
   | 'kittyKeyboardModes'
   | 'applySnapshotKittyKeyboardModes'
   | 'restoredSnapshot'
-  | 'shownImageEscape'
+  | 'unwrittenOutput'
+  | 'settleCoveredOutput'
   | 'streamPosition'
   | 'rendererSequence'
   | 'isPaneOnAlternateScreen'

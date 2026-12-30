@@ -15,7 +15,6 @@ import {
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import {
   flushTerminalOutput,
@@ -40,7 +39,6 @@ import {
 } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
-import { signalsOfDiscardedOutput } from './hidden-output-image-signals'
 import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
@@ -58,6 +56,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
   session.writeAbandonedRestoreGap = function (): void {
     // The CAN-led reset moves xterm's parser off the stream.
     session.streamPosition.invalidate({ grounded: true })
+    session.unwrittenOutput.noteLeftEscape()
     session.writePtyOutputToXterm(
       `${RESET_AFTER_BYTE_GAP}${buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
       true
@@ -125,7 +124,6 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
     let newerImageSeq: number | undefined
-    let discardedSignals = ''
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
@@ -155,15 +153,18 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
           if (snapshotCarriesNoImage(snapshot)) {
             flushTerminalOutput(session.pane.terminal)
+            session.settleCoveredOutput(undefined, { isPaint: true })
           } else {
             // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
             const discardedOutput = discardTerminalOutput(session.pane.terminal)
             for (const discarded of discardedOutput) {
               session.respondToDiscardedPixelSizeQueries(discarded.data)
             }
-            discardedSignals = signalsOfDiscardedOutput(
-              discardedOutput.map(({ data }) => data).join('')
-            )
+            session.settleCoveredOutput(snapshot.seq, {
+              isPaint: true,
+              hasColors: true,
+              discarded: discardedOutput.map(({ data }) => data).join('')
+            })
           }
           if (
             hasSnapshotDimensions &&
@@ -224,9 +225,9 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
-          const escapeTail = session.shownImageEscape.noteAnswerPainted(
-            snapshot.pendingEscapeTailAnsi,
-            snapshot.seq
+          const escapeTail = session.unwrittenOutput.notePainted(
+            snapshot.seq,
+            snapshot.pendingEscapeTailAnsi
           )
           if (escapeTail) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
@@ -244,14 +245,6 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
-          if (
-            discardedSignals &&
-            !session.disposed &&
-            session.transport.getPtyId() === restorePtyId
-          ) {
-            const { tail } = session.shownImageEscape
-            session.writePtyOutputToXterm(`${LEAVE_SEQUENCE}${discardedSignals}${tail}`, true)
-          }
           if (session.deps.isVisibleRef.current) {
             presentPaneViewport(session.pane)
             recordTerminalFreezeBreadcrumb('stale-pixel-restore-present', {

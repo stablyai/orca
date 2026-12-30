@@ -7,10 +7,7 @@ import {
 import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 import { hermesNativeTitleStatus } from '#shared/agent-status/title/providers/hermes-terminal-title'
 import { jcodePaneTitleStatus } from '#shared/agent-status/title/providers/jcode-terminal-title'
-import type {
-  ProcessedAgentStatusChunk,
-  createAgentStatusOscProcessor
-} from '#shared/agent-status/transport/agent-status-osc'
+import type { ProcessedAgentStatusChunk } from '#shared/agent-status/transport/agent-status-osc'
 import { createTerminalAgentStatusProcessor } from '#shared/program-status/terminal-agent-status-processor'
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalTitleFactMeta } from '#shared/terminal/output/terminal-output-side-effects'
@@ -34,7 +31,8 @@ import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-fact
 import type { TerminalOutput, TerminalOutputDeps } from './terminal-output-contract'
 import { createTerminalOutputPublishers } from './terminal-output-publishers'
 import { TerminalPublishedOutputRings } from './terminal-published-output-ring'
-import { PtyUnreadOutputs, type UnreadOutputReader } from './pty-unread-output'
+import { PtyUnreadOutputs } from './pty-unread-output'
+import type { UnreadOutputReader } from '#shared/terminal/output/unread-terminal-output'
 import type { TerminalSideEffects } from './terminal-side-effects'
 
 export class TerminalOutputPart implements TerminalOutput {
@@ -54,7 +52,7 @@ export class TerminalOutputPart implements TerminalOutput {
   // OSC 9999 status frames can span PTY chunks.
   private readonly agentStatusOscProcessorsByPtyId = new Map<
     string,
-    ReturnType<typeof createAgentStatusOscProcessor>
+    (data: string) => ProcessedAgentStatusChunk
   >()
   // Every title is tracked in order, so a coalesced working-to-idle change is still seen (#1083).
   private readonly ptyTitleTrackersByPtyId = new Map<string, RuntimePtyTitleTrackerEntry>()

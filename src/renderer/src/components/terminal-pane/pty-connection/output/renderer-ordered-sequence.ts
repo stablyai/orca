@@ -7,7 +7,7 @@ type RendererOrderedSequenceSession = Pick<
   | 'restoredSnapshot'
   | 'streamPosition'
   | 'skippedQueryCarry'
-  | 'getChunkDataAfterSnapshot'
+  | 'getChunkAfterSnapshot'
 >
 
 type PtySeqMark = { ptyId: string; seq: number }
@@ -69,10 +69,8 @@ export class RendererOrderedSequence {
     if (ordered === null || session.transport.getPtyId() !== ordered.ptyId) {
       return data
     }
-    return session.getChunkDataAfterSnapshot(
-      { data, seq: meta?.seq, rawLength: meta?.rawLength },
-      ordered.seq
-    )
+    const chunk = { data, seq: meta?.seq, rawLength: meta?.rawLength }
+    return session.getChunkAfterSnapshot(chunk, ordered.seq)?.data ?? null
   }
 
   private forgetPosition(ptyId: string): void {

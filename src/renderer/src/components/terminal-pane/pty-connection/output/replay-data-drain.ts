@@ -165,6 +165,15 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       if (!isCurrentPayload()) {
         continue
       }
+      // Only what the pane shows later counts. An image that proves nothing, such as a blank one, also undoes an earlier proof.
+      const shownSeq = restoredSnapshotPaintsPrintableContent({ data })
+        ? payload.snapshotSeq
+        : undefined
+      session.settleCoveredOutput(shownSeq, {
+        isPaint: true,
+        arrivedSeq: payload.arrivedSeq,
+        image: payload.generation
+      })
       // Replay may overlap painted output; clear before source-grid resize to avoid reflowing history that replay immediately discards.
       let replayPayload = data
       if (carriesNormalBuffer) {
@@ -218,21 +227,16 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       }
       session.sendFocusedReattachFocusInAfterReplay(payload.ptyId, payload.streamGeneration)
       // Write dangling escapes last, after reset ESCs, so live tails complete them instead of printing literally; guard cancellation (#7329).
-      if (pendingEscapeTailAnsi) {
-        await session.writeReplayDataAsync(pendingEscapeTailAnsi)
-      }
-      session.shownImageEscape.notePushedPainted(
-        pendingEscapeTailAnsi,
-        payload.generation,
-        payload.snapshotSeq
+      const escapeTail = session.unwrittenOutput.notePainted(
+        payload.snapshotSeq,
+        pendingEscapeTailAnsi
       )
+      if (escapeTail) {
+        await session.writeReplayDataAsync(escapeTail)
+      }
       if (!isCurrentPayload()) {
         continue
       }
-      // Only now does the pane show it. An image that proves nothing, such as a blank one, also undoes an earlier proof.
-      const shownSeq = restoredSnapshotPaintsPrintableContent({ data })
-        ? payload.snapshotSeq
-        : undefined
       session.hiddenRestore.notePaintedImage(shownSeq, payload.restoreRequest)
       session.reattachDeferral.setCovered(shownSeq, payload.generation)
       session.hiddenRestoreQueue.setCovered(shownSeq, payload.generation)

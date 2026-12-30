@@ -51,14 +51,20 @@ function findAgentStatusTerminator(
   return { index: next.stIndex, length: 2 }
 }
 
+export type AgentStatusOscProcessor = {
+  (data: string): ProcessedAgentStatusChunk
+  /** The end of what it read that is not in any `cleanData` yet. */
+  heldBack: () => string
+}
+
 /** Parse OSC 9999 for hidden/model-owned terminals as well as mounted views. */
-export function createAgentStatusOscProcessor(): (data: string) => ProcessedAgentStatusChunk {
+export function createAgentStatusOscProcessor(): AgentStatusOscProcessor {
   const MAX_PENDING = 64 * 1024
   let pending = ''
   // Track searched pending bytes so split frames scan new bytes instead of the whole accumulation.
   let pendingSearched = 0
 
-  return (data: string): ProcessedAgentStatusChunk => {
+  const process = (data: string): ProcessedAgentStatusChunk => {
     // Keep ordinary output on the identity path unless it ends in a split marker, avoiding clean-string rebuilds per PTY chunk.
     if (pending.length === 0 && !data.includes(OSC_AGENT_STATUS_PREFIX)) {
       const carry = findAgentStatusPrefixCarry(data)
@@ -130,4 +136,5 @@ export function createAgentStatusOscProcessor(): (data: string) => ProcessedAgen
       ...(payloads.length > 0 ? { payloadCleanOffsets } : {})
     }
   }
+  return Object.assign(process, { heldBack: () => pending })
 }

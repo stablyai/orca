@@ -25,11 +25,7 @@ export type DeferredReattachLiveDataChunk = {
 }
 
 function heldChars({ data, meta }: DeferredReattachLiveDataChunk): number {
-  return (
-    (meta?.unstrippedData ?? data).length +
-    (meta?.escapeBefore?.length ?? 0) +
-    (meta?.coveredOutput?.length ?? 0)
-  )
+  return (meta?.unstrippedData ?? data).length + (meta?.coveredOutput?.length ?? 0)
 }
 
 /** Only detectors read the covered text, so a cut there loses no output. */
@@ -118,14 +114,12 @@ export class DeferredReattachLiveDataQueue {
     }
   }
 
+  get heldChunks(): DeferredReattachLiveDataChunk[] {
+    return this.chunks.slice(this.head).filter((chunk) => chunk !== undefined)
+  }
+
   takeAll(): DeferredReattachLiveDataChunk[] {
-    const retained: DeferredReattachLiveDataChunk[] = []
-    for (let index = this.head; index < this.chunks.length; index += 1) {
-      const chunk = this.chunks[index]
-      if (chunk) {
-        retained.push(chunk)
-      }
-    }
+    const retained = this.heldChunks
     this.reset()
     return retained
   }

@@ -7,6 +7,7 @@ import {
   type DeferredReattachLiveDataChunk
 } from './deferred-reattach-live-data-queue'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
+import { settleShownPart } from '../output-restore/hidden-output-restore-drain'
 import { paneShowsPty } from '../lifecycle/pane-shows-pty'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
@@ -19,8 +20,8 @@ type ReattachLiveDataDeferralSession = PaneSessionBase &
     | 'transportStreamGeneration'
     | 'dataCallback'
     | 'handledExitPtyId'
-    | 'answerArrivedCoveredQueries'
-    | 'getLastCopyAfterSnapshot'
+    | 'settleCoveredOutput'
+    | 'getChunkAfterSnapshot'
     | 'writePtyOutputToXterm'
     | 'hiddenRestore'
     | 'queueLiveChunkDuringRestore'
@@ -41,6 +42,10 @@ export class ReattachLiveDataDeferral {
 
   get active(): boolean {
     return this.queue !== null
+  }
+
+  get chunks(): readonly DeferredReattachLiveDataChunk[] {
+    return this.queue?.heldChunks ?? []
   }
 
   begin(ownerGeneration: number): void {
@@ -171,18 +176,14 @@ export class ReattachLiveDataDeferral {
       meta?.coveredThroughSeq ??
       session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)?.seq
     const held = { data, ...meta, coveredThroughSeq }
-    session.answerArrivedCoveredQueries(held, coveredThroughSeq)
-    const { data: uncovered, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
+    settleShownPart(session, held)
+    const { data: uncovered, delivered } = session.getChunkAfterSnapshot(held, undefined) ?? {
+      data,
+      delivered: held
+    }
     if (!uncovered) {
       return
     }
-    const { data: _data, ...cut } = delivered
-    const shown =
-      uncovered === data
-        ? meta
-        : delivered === held
-          ? { seq: meta?.seq, rawLength: uncovered.length }
-          : cut
     const { hiddenRestore } = session
     // After the PTY ended no repaint comes that this could wait for.
     const awaitsRepaint =
@@ -190,7 +191,7 @@ export class ReattachLiveDataDeferral {
       ptyId === hiddenRestore.ptyId &&
       (hiddenRestore.needed || hiddenRestore.inFlight !== null)
     if (awaitsRepaint) {
-      session.queueLiveChunkDuringRestore(uncovered, shown)
+      session.queueLiveChunkDuringRestore(uncovered, delivered)
       return
     }
     const startSeq = (meta?.seq ?? 0) - (meta?.rawLength ?? data.length)
@@ -202,11 +203,7 @@ export class ReattachLiveDataDeferral {
       // No repaint comes for what was dropped, and the image can end in an escape whose end went with it.
       session.writeAbandonedRestoreGap()
     }
-    const admitted = session.admitStreamBytes(
-      uncovered,
-      { data: uncovered, ...shown },
-      { repairsOwnSkips: true }
-    )
+    const admitted = session.admitStreamBytes(uncovered, delivered, { repairsOwnSkips: true })
     if (admitted) {
       session.writePtyOutputToXterm(admitted, true)
     }

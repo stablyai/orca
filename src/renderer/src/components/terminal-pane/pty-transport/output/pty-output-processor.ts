@@ -257,7 +257,6 @@ export function createPtyOutputProcessor({
       meta.seq - rawLength >= shown.hiddenEscapeAt
     const escapeBefore = partialEscapeTail
     const followsOutput = meta?.seq !== undefined && meta.seq - rawLength === outputSeq
-    const continuesEscapeBehindImage = shown !== null && escapeBefore !== ''
     if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
       outputBeforeImage ??= {
         seq: outputSeq,
@@ -315,6 +314,7 @@ export function createPtyOutputProcessor({
       }
       ignoresOpenStatusRecord = rest !== null && rest[1] === ''
     }
+    const heldBefore = processAgentStatusChunk.heldBack()
     const processed = processAgentStatusChunk(data)
     if (meta?.seq !== undefined) {
       processed.payloads.unshift(...imageStatusRecord.readRest(data, meta.seq - rawLength))
@@ -364,11 +364,9 @@ export function createPtyOutputProcessor({
       callbacks.onData?.(data, {
         ...meta,
         rawLength,
-        ...((data !== arrived || continuesEscapeBehindImage) && rawLength === arrived.length
-          ? { unstrippedData: escapeBefore + arrived }
-          : followsOutput && escapeBefore
-            ? { escapeBefore }
-            : {}),
+        ...(data !== arrived && rawLength === arrived.length ? { unstrippedData: arrived } : {}),
+        ...((followsOutput || shown) && escapeBefore ? { escapeBefore } : {}),
+        ...(heldBefore ? { heldBefore } : {}),
         ...(escapeUnknown ? { escapeUnknown } : {})
       })
     } else {

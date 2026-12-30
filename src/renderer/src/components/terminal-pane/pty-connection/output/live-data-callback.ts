@@ -2,7 +2,6 @@ import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pa
 import { useAppStore } from '@/store/index'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
 import { recordAgentHibernationPaneOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
-import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { sendTerminalOscColorQueryReplies } from '../../emulation/terminal-capability-replies'
@@ -23,6 +22,7 @@ import {
 } from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
+import { settleShownPart } from '../output-restore/hidden-output-restore-drain'
 import { noteOutputLostAgain } from '../output-restore/hidden-output-flood-repaint'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
@@ -81,16 +81,6 @@ function isStandIn(meta: PtyDataMeta | undefined): meta is PtyDataMeta {
   return meta?.coveredOutput !== undefined && meta.seq === undefined
 }
 
-/** Noted on arrival, as images can be painted before it is written. */
-function withStandInPlace(
-  session: LiveDataCallbackSession,
-  meta: PtyDataMeta | undefined
-): PtyDataMeta | undefined {
-  return isStandIn(meta) && meta.standInAfterImages === undefined
-    ? { ...meta, standInAfterImages: session.replayPayloadGeneration }
-    : meta
-}
-
 function newerImageShowsAll(meta: PtyDataMeta): boolean {
   return meta.seq !== undefined && meta.seq <= (meta.coveredThroughSeq ?? 0)
 }
@@ -107,33 +97,26 @@ function cutToOutputAfterNewerImage(
     return null
   }
   const held = { data, ...meta, coveredThroughSeq }
-  const { data: newer, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
-  if (newer === data && delivered === held) {
-    // Whole, as the image ends inside its first character; or it has no place to cut at.
-    const isWhole = session.getChunkDataAfterSnapshot(held, undefined) !== null
-    if (pushedImageEnd === undefined || !isWhole) {
-      return null
-    }
+  const uncovered = session.getChunkAfterSnapshot(held, undefined)
+  // Whole, as the image ends inside its first character; or it has no place to cut at.
+  const isWhole = uncovered?.data === data && uncovered.delivered === held
+  if (uncovered === null || (isWhole && pushedImageEnd === undefined)) {
+    return null
   }
-  session.answerArrivedCoveredQueries(held, coveredThroughSeq)
+  settleShownPart(session, held)
+  const { data: newer, delivered } = uncovered
+  const { data: _data, coveredThroughSeq: _covered, ...rest } = delivered
+  const rawLength = newer ? (rest.rawLength ?? newer.length) : 0
   // Nothing to draw can still be more output, such as a status report.
   const doneThroughSeq = newer ? coveredThroughSeq : Math.max(coveredThroughSeq, meta.seq ?? 0)
   session.restoredSnapshot.advanceTo(doneThroughSeq)
   if (meta.seq !== undefined) {
-    session.restoredSnapshot.noteCoveredArrival(
-      session.transport.getPtyId(),
-      Math.min(meta.seq, doneThroughSeq)
-    )
+    session.restoredSnapshot.noteCoveredArrival(session.transport.getPtyId(), meta.seq - rawLength)
   }
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
   return {
     data: newer,
-    meta: {
-      seq: meta.seq,
-      rawLength: delivered === held ? newer.length : delivered.rawLength,
-      background: meta.background,
-      unstrippedData: delivered === held ? undefined : delivered.unstrippedData
-    }
+    meta: { ...rest, rawLength, midEscape: undefined, background: meta.background }
   }
 }
 
@@ -148,7 +131,34 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       return
     }
     const ptyId = session.transport.getPtyId()
-    meta = withStandInPlace(session, meta)
+    if (meta && !meta.isNoted) {
+      session.unwrittenOutput.noteArrival(ptyId, streamGeneration, data, meta)
+      meta = { ...meta, isNoted: true }
+    }
+    if (session.reattachDeferral.active) {
+      const ackCredit = takeCurrentTerminalDeliveryCredit()
+      session.reattachDeferral.defer({
+        data,
+        ptyId,
+        streamGeneration,
+        imagesBefore: session.replayPayloadGeneration,
+        ...(meta ? { meta } : {}),
+        ...(ackCredit ? { ackCredit } : {})
+      })
+      return
+    }
+    const lastWaiting = session.hiddenRestoreQueue.chunks.at(-1)
+    showLiveData(data, meta, ptyId, streamGeneration)
+    if (session.hiddenRestoreQueue.chunks.at(-1) === lastWaiting) {
+      session.unwrittenOutput.drop(meta?.seq, lastWaiting !== undefined)
+    }
+  }
+  const showLiveData = (
+    data: string,
+    meta: PtyDataMeta | undefined,
+    ptyId: string | null,
+    streamGeneration: number
+  ): void => {
     let arrivedData = data
     let arrivedMeta = meta
     const admitLiveStreamBytes = (
@@ -174,18 +184,6 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       }
       // A hidden ordering slice is a suffix of the chunk.
       return session.admitStreamBytes(bytes, { ...streamChunk, data: carvedRemainder })
-    }
-    if (session.reattachDeferral.active) {
-      const ackCredit = takeCurrentTerminalDeliveryCredit()
-      session.reattachDeferral.defer({
-        data,
-        ptyId: session.transport.getPtyId(),
-        streamGeneration,
-        imagesBefore: session.replayPayloadGeneration,
-        ...(meta ? { meta } : {}),
-        ...(ackCredit ? { ackCredit } : {})
-      })
-      return
     }
     // Only against the snapshot it was placed for: an exit clears that and restarts the numbering.
     if (
@@ -286,15 +284,18 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         // Why: capture in-flight BEFORE the mark — on a visible pane the mark starts the restore synchronously and must not flag itself.
         const restoreWasInFlight = session.hiddenRestore.inFlight !== null
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
+        const isKept = pushedImageEnd !== undefined || session.unwrittenOutput.isRemote
         if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
           salvageDiscardedDeliveryQueries(session, ptyId, data, meta)
-        } else {
+          session.unwrittenOutput.noteAnswered(meta?.seq)
+        } else if (!isKept || !foreground) {
           session.respondToDiscardedPixelSizeQueries(data)
+          session.unwrittenOutput.noteAnswered(meta?.seq)
         }
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
         }
-        if (pushedImageEnd !== undefined || isRemoteRuntimePtyId(ptyId)) {
+        if (isKept) {
           if (reconciliation.gapEndSeq !== undefined) {
             session.hiddenRestoreQueue.noteLostOutput(
               reconciliation.gapEndSeq,
@@ -323,9 +324,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       data,
       seq: meta?.seq,
       rawLength: meta?.rawLength,
-      unstrippedData: meta?.unstrippedData,
-      midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape,
-      standInAfterImages: meta?.standInAfterImages
+      heldBefore: meta?.heldBefore,
+      isCut: meta?.isCut,
+      midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape
     }
     // Why: a hidden Codex query can split just before visibility flips; hand xterm the completed query while other bytes still follow restore.
     const pendingForegroundQuery = foreground

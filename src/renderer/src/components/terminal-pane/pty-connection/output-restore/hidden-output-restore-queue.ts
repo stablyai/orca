@@ -4,12 +4,8 @@ import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-re
 // Making room in steps keeps a flood of tiny chunks from shifting the whole queue for each one.
 const KEPT_CHARS_WHEN_FULL = HIDDEN_OUTPUT_RESTORE_PENDING_CHARS * 0.875
 
-function heldChars({
-  data,
-  unstrippedData,
-  escapeBefore = ''
-}: PendingHiddenOutputRestoreChunk): number {
-  return (unstrippedData ?? data).length + escapeBefore.length
+function heldChars({ data, unstrippedData }: PendingHiddenOutputRestoreChunk): number {
+  return (unstrippedData ?? data).length
 }
 
 /** Live output held back while a restore repaints the pane, bounded by a character cap. */
@@ -55,8 +51,8 @@ export class HiddenOutputRestoreQueue {
       count += 1
     }
     const dropped = this.queued.splice(0, count)
-    for (const { seq, imagesBefore, coveredThroughSeq, isShownPart } of dropped) {
-      if (isShownPart || (seq !== undefined && seq <= (coveredThroughSeq ?? 0))) {
+    for (const { seq, imagesBefore, coveredThroughSeq } of dropped) {
+      if (seq !== undefined && seq <= (coveredThroughSeq ?? 0)) {
         continue
       }
       this.noteLostOutput(seq, imagesBefore)

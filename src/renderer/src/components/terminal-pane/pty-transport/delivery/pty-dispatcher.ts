@@ -50,15 +50,16 @@ export type PtyDataMeta = {
    * look for text read it: never the terminal, the history, or what acts on bells, titles and the like.
    */
   coveredOutput?: string
-  /** For text that the host sent in place of output which an image shows: how many images it had pushed by then. */
-  standInAfterImages?: number
-  /**
-   * The bytes as they arrived, when this app took status reports out of them; places an image's end in the rest.
-   * The unfinished escape that the output before them ended in comes first.
-   */
+  /** The bytes as they arrived, when this app took status reports out of them; places an image's end in them. */
   unstrippedData?: string
-  /** Without `unstrippedData`: the unfinished escape that the output before this ended in. */
+  /** The unfinished escape that the output, or an image of it, ended in before this. */
   escapeBefore?: string
+  /** The end of that escape, when it was kept back until now and `data` starts with it. */
+  heldBefore?: string
+  /** The rest of a block behind the end of an image; status reports are taken out of the rest on its own. */
+  isCut?: true
+  /** The pane noted its arrival; it comes again after it was held back. */
+  isNoted?: true
   /** An older host's image comes before this, and nothing tells which unfinished escape that image ends in. */
   escapeUnknown?: true
 }

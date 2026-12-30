@@ -1,5 +1,6 @@
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
+import { settleShownPart } from './hidden-output-restore-drain'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
   HiddenOutputRestore,
@@ -72,9 +73,6 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
         snapshotPending: opts.snapshotPending === true
       })
     const { replayingSnapshot } = session.hiddenRestore
-    if (session.hiddenRestoreQueue.lostOutputAfter(replayingSnapshot?.seq)) {
-      session.shownImageEscape.noteContinued()
-    }
     session.hiddenRestoreQueue.forgetLostOutput()
     const pendingChunks = session.hiddenRestoreQueue.takeAll()
     session.hiddenRestore.abandon()
@@ -131,12 +129,13 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     const replayedSeq = replayingSnapshot?.seq ?? null
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
-      session.answerSnapshotCoveredQueries(
-        chunk,
-        Math.max(replayedSeq ?? 0, chunk.coveredThroughSeq ?? 0) || null
-      )
-      const { data, delivered } = session.getLastCopyAfterSnapshot(chunk, replayedSeq ?? undefined)
-      pendingWrites.push({ data, chunk: delivered })
+      settleShownPart(session, chunk, replayedSeq ?? undefined)
+      // Without a place to cut at, doubled lines beat lost ones.
+      const uncovered = session.getChunkAfterSnapshot(chunk, replayedSeq ?? undefined)
+      pendingWrites.push({
+        data: uncovered?.data ?? chunk.data,
+        chunk: uncovered?.delivered ?? chunk
+      })
     }
     if (replayingSnapshot) {
       session.restoredSnapshot.set(

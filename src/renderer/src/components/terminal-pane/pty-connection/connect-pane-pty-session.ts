@@ -117,10 +117,7 @@ type PaneSessionCore = {
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
   admitStreamBytes: (
     data: string,
-    delivered: Pick<
-      PtyDataMeta,
-      'seq' | 'rawLength' | 'midEscape' | 'standInAfterImages' | 'unstrippedData'
-    > & {
+    delivered: Pick<PtyDataMeta, 'seq' | 'rawLength' | 'midEscape' | 'heldBefore' | 'isCut'> & {
       data: string
     },
     /** The caller (a restore drain) repairs or has already disclosed what it skips. */

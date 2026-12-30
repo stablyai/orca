@@ -1,5 +1,5 @@
-import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
+import type { UncoveredOutput } from './hidden-output-restore-chunk'
 
 export type RestoredSnapshotReconciliation =
   // `isCut` when `data` continues the snapshot exactly.
@@ -140,21 +140,11 @@ export class RestoredSnapshotBaseline {
     }
   }
 
-  /** Output arrived, and the pushed image that ends at `imageSeq` shows its start. */
-  noteCoveredArrival(ptyId: string | null, imageSeq: number): void {
+  /** Output arrived up to `seq`; the pane goes on with what follows that. */
+  noteCoveredArrival(ptyId: string | null, seq: number): void {
     if (ptyId !== null) {
-      this.lastArrival = { ptyId, seq: imageSeq }
+      this.lastArrival = { ptyId, seq }
     }
-  }
-
-  /** Once: whether the pushed image that ends at `seq` came without an escape tail. */
-  takeOmittedEscapeTailAt(seq: number): boolean {
-    const image = this.pushedImage
-    if (image?.seq !== seq || image.isEscapeRestored) {
-      return false
-    }
-    image.isEscapeRestored = true
-    return true
   }
 
   /** Whether nothing is missing between the last pushed image and output that starts at `startSeq`. */
@@ -198,8 +188,8 @@ export class RestoredSnapshotBaseline {
     ptyId: string | null,
     data: string,
     meta: PtyDataMeta | undefined,
-    answerCoveredQueries: (snapshotSeq: number) => void,
-    cutArrivedOutput: (snapshotSeq: number) => { data: string; meta: PtyDataMeta } | null
+    settleCoveredOutput: (snapshotSeq: number) => void,
+    cutArrivedOutput: (snapshotSeq: number) => UncoveredOutput | null
   ): RestoredSnapshotReconciliation {
     const { baseline } = this
     const arrivedThroughSeq = this.noteArrival(ptyId, meta)
@@ -249,28 +239,28 @@ export class RestoredSnapshotBaseline {
       return { action: 'force-fresh-restore', gapEndSeq: startSeq }
     }
     if (meta.seq <= baseline.seq) {
-      answerCoveredQueries(baseline.seq)
+      settleCoveredOutput(baseline.seq)
       return { action: 'drop-duplicate' }
     }
     if (startSeq >= baseline.seq) {
       return { action: 'write', data, meta }
     }
-    const rest = isRemoteRuntimePtyId(ptyId) ? cutArrivedOutput(baseline.seq) : null
-    if (rest !== null) {
-      answerCoveredQueries(baseline.seq)
-      return { action: 'write', ...rest, isCut: true }
-    }
-    if (rawLength !== data.length || meta.unstrippedData !== undefined) {
+    const rest = cutArrivedOutput(baseline.seq)
+    if (rest === null) {
       // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.
       return { action: 'force-fresh-restore' }
     }
-    const sliced = data.slice(baseline.seq - startSeq)
-    answerCoveredQueries(baseline.seq)
+    settleCoveredOutput(baseline.seq)
+    const { data: _data, ...cut } = rest.delivered
+    const isWhole = rest.data === data
     return {
       action: 'write',
-      data: sliced,
+      data: rest.data,
       // Why: keep seq metadata consistent with the sliced payload so a later queue drain slices against accurate offsets.
-      meta: { ...meta, rawLength: sliced.length, escapeBefore: undefined }
+      meta: cut.isCut
+        ? { ...cut, background: meta.background }
+        : { ...meta, rawLength: isWhole ? rawLength : rest.data.length },
+      ...(cut.isCut || isWhole ? { isCut: true } : {})
     }
   }
 

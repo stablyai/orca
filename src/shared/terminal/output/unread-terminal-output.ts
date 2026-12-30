@@ -1,0 +1,228 @@
+import { advanceWholeEscapeTail } from '../protocol/escape/terminal-partial-escape-tail'
+import { CoveredOutputSignals } from './terminal-covered-output-signals'
+
+// More than a viewer queues, and short enough to read at once.
+const MAX_CHARS = 320 * 1024
+const BLOCK_CHARS = 32
+
+/** How far a viewer has the output, or at least its signals. */
+export type UnreadOutputReader = { settledSeq: number }
+
+type Block = {
+  startSeq: number
+  seq: number
+  data: string
+  startsInEscape: boolean
+  /** Rewritten output has no position for each character. */
+  isRewritten: boolean
+  /** The viewer dropped it while it still waits for output before it. */
+  isSkipped?: boolean
+}
+
+/** The output of one PTY from where its slowest viewer is, for what an image does not show of it. */
+export class UnreadTerminalOutput {
+  /** The first one starts outside of any escape. */
+  private blocks: Block[] = []
+  private chars = 0
+  private openEscape = ''
+  private numbering: number
+  readonly readers = new Set<UnreadOutputReader>()
+
+  /** @param openEscape the unfinished escape that the output up to `seq` ends in */
+  constructor(
+    openEscape: string,
+    seq: number,
+    private readonly currentNumbering: () => number
+  ) {
+    this.numbering = currentNumbering()
+    this.startIn(openEscape, seq)
+  }
+
+  append = (
+    data: string,
+    meta?: { seq?: number; rawLength?: number; transformed?: boolean },
+    escapeTail?: { after: string }
+  ): void => {
+    if (typeof meta?.seq !== 'number') {
+      return
+    }
+    const rawLength = meta.rawLength ?? data.length
+    const startSeq = meta.seq - rawLength
+    this.noteNumbering(startSeq)
+    this.trim()
+    this.blocks.push({
+      startSeq,
+      seq: meta.seq,
+      data,
+      startsInEscape: this.openEscape !== '',
+      isRewritten: meta.transformed === true || rawLength !== data.length
+    })
+    this.openEscape = escapeTail ? escapeTail.after : advanceWholeEscapeTail(this.openEscape, data)
+    this.chars += data.length + BLOCK_CHARS
+    if (this.chars > MAX_CHARS) {
+      this.trim()
+    }
+  }
+
+  /** What the output up to `seq` ends in, for a viewer that never got that output. */
+  noteEscapeAt(seq: number, openEscape: string): void {
+    this.noteNumbering(seq)
+    const { blocks } = this
+    const next = blocks.findIndex(({ startSeq }) => startSeq >= seq)
+    const index = next === -1 ? blocks.length : next
+    const followsGap = blocks.every((block) => block.seq < seq || block.startSeq >= seq)
+    if (
+      !followsGap ||
+      blocks.some((block) => block.seq === seq) ||
+      (blocks[index]?.startSeq ?? seq) > seq
+    ) {
+      return
+    }
+    this.openEscape = openEscape
+    for (const block of blocks.slice(index)) {
+      block.startsInEscape = this.openEscape !== ''
+      this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)
+    }
+    if (openEscape) {
+      blocks.splice(index, 0, escapeBlock(openEscape, seq))
+      this.chars += openEscape.length + BLOCK_CHARS
+    }
+  }
+
+  /** For one viewer that dropped the newest output, but has yet to get output before it. */
+  skipLast(): void {
+    const last = this.blocks.at(-1)
+    if (last) {
+      last.isSkipped = true
+    }
+  }
+
+  settle(reader: UnreadOutputReader, seq: number): void {
+    if (seq > reader.settledSeq) {
+      reader.settledSeq = seq
+      this.trim()
+    }
+  }
+
+  /** Reads what `reader` has yet to get. */
+  readFor(reader: UnreadOutputReader): UnreadOutputScan {
+    const scan = new UnreadOutputScan(this.blocks)
+    scan.readTo(reader.settledSeq)
+    return scan
+  }
+
+  release(reader: UnreadOutputReader): void {
+    this.readers.delete(reader)
+    this.trim()
+  }
+
+  private noteNumbering(startSeq: number): void {
+    if (this.numbering !== this.currentNumbering()) {
+      this.numbering = this.currentNumbering()
+      this.startIn('', startSeq)
+      for (const reader of this.readers) {
+        reader.settledSeq = startSeq
+      }
+    }
+  }
+
+  private startIn(openEscape: string, seq: number): void {
+    this.blocks = openEscape ? [escapeBlock(openEscape, seq)] : []
+    this.chars = this.blocks.length * (openEscape.length + BLOCK_CHARS)
+    this.openEscape = openEscape
+  }
+
+  private trim(): void {
+    const { blocks } = this
+    const last = blocks.at(-1)
+    let settledSeq = Infinity
+    for (const reader of this.readers) {
+      settledSeq = Math.min(settledSeq, reader.settledSeq)
+    }
+    if (!last || (settledSeq >= last.seq && !this.openEscape)) {
+      this.startIn('', 0)
+      return
+    }
+    // A viewer can stop inside an escape, so the text stays from where that one began.
+    let count = 0
+    let chars = this.chars
+    for (let index = 0; index < blocks.length; index += 1) {
+      const { startSeq, startsInEscape, data } = blocks[index]!
+      if (startSeq > settledSeq && this.chars <= MAX_CHARS) {
+        break
+      }
+      if (!startsInEscape) {
+        count = index
+        this.chars = chars
+      }
+      chars -= data.length + BLOCK_CHARS
+    }
+    blocks.splice(0, count)
+    if (this.chars > MAX_CHARS) {
+      // One endless escape or block: what follows only needs to know whether an escape is open.
+      this.startIn(this.openEscape, last.seq)
+    }
+  }
+}
+
+function escapeBlock(data: string, seq: number): Block {
+  return { startSeq: seq, seq, data, startsInEscape: false, isRewritten: true }
+}
+
+/** The unfinished escape that `text` ends in, long clipboard writes included. */
+export function openEscapeOf(text: string): string {
+  const signals = new CoveredOutputSignals()
+  signals.read(text)
+  return signals.openSequence || advanceWholeEscapeTail('', text) || signals.resumeSequence
+}
+
+export class UnreadOutputScan {
+  /** All that this read, with a CAN for output that never came. */
+  text = ''
+  private scan = new CoveredOutputSignals()
+  private textTail = ''
+  private index = 0
+  private readChars = 0
+
+  constructor(private readonly blocks: readonly Block[]) {}
+
+  /** The signals from where this stopped up to `seq`. */
+  readTo(seq: number): string {
+    let signals = ''
+    for (; this.index < this.blocks.length; this.index += 1, this.readChars = 0) {
+      const { startSeq, data, isRewritten, isSkipped, seq: endSeq } = this.blocks[this.index]!
+      if (startSeq > seq) {
+        break
+      }
+      const isWhole = endSeq <= seq
+      const end = isWhole ? data.length : isRewritten ? 0 : seq - startSeq
+      if (this.readChars === 0 && this.isAfterGap()) {
+        this.scan = new CoveredOutputSignals()
+        this.textTail = ''
+        this.text += '\x18'
+      }
+      if (end > this.readChars) {
+        const text = data.slice(this.readChars, end)
+        const found = this.scan.read(text)
+        signals += isSkipped ? '' : found
+        this.text += isSkipped ? '\x18' : text
+        this.textTail = advanceWholeEscapeTail(this.textTail, text)
+        this.readChars = end
+      }
+      if (!isWhole) {
+        break
+      }
+    }
+    return signals
+  }
+
+  /** The unfinished escape at the place that this has read to. */
+  get openEscape(): string {
+    return this.scan.openSequence || this.textTail || this.scan.resumeSequence
+  }
+
+  private isAfterGap(): boolean {
+    const before = this.blocks[this.index - 1]
+    return before !== undefined && before.seq !== this.blocks[this.index]!.startSeq
+  }
+}
