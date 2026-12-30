@@ -132,6 +132,13 @@ describe.each([
     expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
   })
 
+  it('keeps the project that project settings linked meanwhile', async () => {
+    const linkedFolderProjectId = 'github:acme/app'
+    duringMetadata = async () => store.updateRepo(store.getRepos()[0], { linkedFolderProjectId })
+    await expect(setUp('other')).rejects.toThrow()
+    expect(store.getRepos()).toMatchObject([{ path: folder, linkedFolderProjectId }])
+  })
+
   it('removes its own project, also after saving the link', async () => {
     await expect(setUp('other')).rejects.toThrow('does not match the selected project')
     expect(store.getRepos()).toEqual([])
