@@ -26,6 +26,9 @@ import {
 import { writeRemoteFileIfUnchanged } from './runtime-file-write-disk-precondition'
 import { writeRemoteFileStaged } from './runtime-staged-file-save'
 
+// Why: the host replies once the last file is gone or copied; a big folder takes minutes.
+const DELETE_OR_COPY_TIMEOUT = { timeoutMs: 15_000, responseTimeoutMs: 5 * 60_000 }
+
 /** Null when the content fits one request; otherwise the refusal an older host's frame cap needs. */
 function remoteWriteTooLargeError(content: string): Error | null {
   // Why: one UTF-16 unit escapes to at most 6 bytes, so most saves skip encoding.
@@ -57,7 +60,7 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   options?: {
     /**
      * A staged save whose commit reply is lost reads the file back and counts as written when the
@@ -113,7 +116,8 @@ export async function writeRuntimeFile(
       params,
       15_000,
       undefined,
-      beforeSend
+      beforeSend,
+      context.expectedEnvironmentRuntimeId
     )
     return FILE_WRITE_OK
   }
@@ -223,7 +227,7 @@ export async function copyRuntimePath(
       sourceRelativePath: sourceArgs.relativePath,
       destinationRelativePath: destinationArgs.relativePath
     }),
-    15_000
+    DELETE_OR_COPY_TIMEOUT
   )
 }
 
@@ -254,7 +258,7 @@ export async function deleteRuntimePath(
       relativePath: remoteArgs.relativePath,
       recursive
     }),
-    15_000
+    recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )
 }
 
@@ -295,7 +299,7 @@ export async function deleteRuntimeRelativePath(
       relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
-    15_000
+    recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )
   return true
 }

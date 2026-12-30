@@ -51,7 +51,7 @@ export async function adoptCodexThreadNames(
         (!!sourceThreadId &&
           normalizeAgentSessionConversationName(titles.get(sourceThreadId)) === title)
       if (!inherited) {
-        await conversationNaming.setProviderName(sessionId, title)
+        await conversationNaming.setProviderName(sessionId, title, { mayBeUserRename: true })
       }
       await store.updateRecord(sessionId, {
         kind: 'provider-title',

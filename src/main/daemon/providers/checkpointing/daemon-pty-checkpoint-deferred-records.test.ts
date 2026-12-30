@@ -93,6 +93,27 @@ it('keeps the full history depth, each line once, when a burst overflowed the pe
   expect(lines).toEqual(lines.map((_, index) => 40_000 - lines.length + 1 + index))
 })
 
+it.each([
+  ['keeps the saved rows, with a note at the gap,', '', true],
+  ['does not bring cleared rows back', '\x1b[2J\x1b[3J\x1b[H', false]
+])('%s when a burst of wide rows overflowed the pending queue', async (_name, clear, keeps) => {
+  const session = await spawnCoolingDownSession(900)
+  await session.emitSettled(markedRows('OLD', 300), 'SAVED')
+  expect(await session.writeSessionCheckpoint()).toBe('done')
+
+  await session.emitSettled(clear + markedRows('NEW', 3000, 'x'.repeat(850)), 'AFTER_WIDE')
+  harness.adapter['parts'].needs.lastFullAt.clear()
+  expect(await session.writeSessionCheckpoint()).toBe('done')
+
+  const old = rowMarks('OLD', 300)
+  const rows = await savedRows(session.id)
+  expect(rows.slice(0, old.length).join() === old.join()).toBe(keeps)
+  expect(rows.filter((row) => row.startsWith('OLD'))).toHaveLength(keeps ? 300 : 0)
+  expect(rows.at(-1)).toBe('NEW-2999-')
+  const saved = await new HistoryReader(harness.options.historyPath).detectColdRestore(session.id)
+  expect(saved?.snapshotAnsi.includes('missing here]')).toBe(keeps)
+})
+
 it('still saves the screen when the kept burst would not fit one reply with it', async () => {
   const session = await spawnCoolingDownSession(350)
 

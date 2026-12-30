@@ -1,10 +1,10 @@
 // Mail a bot-request card already shows (its answer, or Orca's word that none came): the chat folds
 // the "Message from" notice for it into the card rather than drawing the mailbox pointer.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { mailNoticeMessageIds } from '../../../../shared/bots/requests/bot-request-card-view'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { mailNoticeMessageIds } from '#shared/bots/requests/bot-request-card-view'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const folded = new Set<string>()

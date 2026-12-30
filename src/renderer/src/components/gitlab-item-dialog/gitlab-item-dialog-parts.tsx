@@ -11,7 +11,7 @@ import type {
   GitLabPipelineJob,
   GitLabWorkItem,
   MRComment
-} from '../../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'

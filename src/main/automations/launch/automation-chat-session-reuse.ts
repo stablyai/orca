@@ -17,6 +17,7 @@ import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
 } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AutomationRunLaunchError } from './automation-launch'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
 import {
   publishChatTabInBackground,
@@ -24,14 +25,18 @@ import {
 } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 
-/** How reuse treats an earlier run's chat: passes over it, fails on it, or sends to it. */
+/** How reuse treats an earlier run's chat: passes over it, fails on it or its move, or sends to it. */
 export function reusableChatRecord(
   store: AgentSessionRecordStore,
   id: string,
   automation: Pick<Automation, 'agentId' | 'workspaceId'>
 ) {
   const selected = store.selectWritableRecord(id)
-  if (selected.kind === 'missing' && !store.readOnly) {
+  const move = selected.kind === 'unreadable' ? store.chatMove(id) : undefined
+  if (move?.state === 'locked') {
+    return 'locked' as const
+  }
+  if ((selected.kind === 'missing' || move?.state === 'moved') && !store.readOnly) {
     return 'skip' as const
   }
   const current =
@@ -90,6 +95,9 @@ export async function reuseAutomationChat(
         throw preparationError?.error
       }
       const current = reusableChatRecord(store, id, automation)
+      if (current === 'locked') {
+        throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
+      }
       if (current === 'skip') {
         continue
       }
@@ -137,6 +145,9 @@ export async function reuseAutomationChat(
       throw new Error('send refused')
     } catch (error) {
       gate.check()
+      if (error instanceof AutomationRunLaunchError) {
+        throw error
+      }
       const accepted = await automationRunAcceptedTarget(
         runtime,
         run,
