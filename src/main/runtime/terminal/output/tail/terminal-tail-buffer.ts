@@ -1,6 +1,5 @@
 import { containsTerminalVerticalLineControl } from '../terminal-ansi-normalization'
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import {
   createTerminalLineRing,
   type TerminalLineRing,
@@ -12,11 +11,14 @@ import {
   consumeTerminalTailCompleteSegments,
   isDefaultTailCursor,
   retainPartialLineBlanks,
-  splitRetainedTerminalTailSegments,
-  trimTerminalLineRight
+  splitRetainedTerminalTailSegments
 } from './terminal-tail-line-controls'
-import { RetainedTerminalPartial, type TerminalPartialLine } from './terminal-tail-partial-line'
-import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
+import {
+  RetainedTerminalPartial,
+  trimTerminalPartialLine,
+  type TerminalPartialLine
+} from './terminal-tail-partial-line'
+import { MAX_TAIL_CHARS, MAX_TAIL_LINES } from './terminal-tail-limits'
 import { maxUpwardCursorReach } from './terminal-tail-redraw-reach'
 import {
   appendNormalizedToMultilineTailBufferUnwindowed,
@@ -108,70 +110,74 @@ export function appendNormalizedToTailBuffer(
         owner
       )
     }
-    return appendTailSegments(targetLines, '', previousText + normalizedChunk, false, owner)
+    return appendTailSegments(
+      targetLines,
+      startsWithReset ? '' : previousPartialLine,
+      normalizedChunk,
+      owner,
+      previousText
+    )
   }
 
-  return appendTailSegments(targetLines, previousPartialLine, normalizedChunk, true, owner)
+  return appendTailSegments(targetLines, previousPartialLine, normalizedChunk, owner)
 }
 
 function appendTailSegments(
   lines: TerminalLineRing,
   previousPartialLine: TerminalPartialLine,
   chunk: string,
-  plain: boolean,
-  owner?: TerminalLineRingOwner
+  owner?: TerminalLineRingOwner,
+  controlPrefix?: string
 ): TailBufferAppendResult {
-  const { completeSegments, partialSegment, completeLineCount } =
-    splitRetainedTerminalTailSegments(chunk)
+  const plain = controlPrefix === undefined
+  const { completeSegments, partialSegment, completeLineCount } = splitRetainedTerminalTailSegments(
+    plain ? chunk : controlPrefix + chunk
+  )
   let segments = completeSegments
-  let partialLine: TerminalPartialLine
-  let partialChars: number
-  let clipped: boolean
+  let partial: RetainedTerminalPartial
   let redrawCursor: RetainedTailRedrawCursor | null = null
 
+  const keepsFirstLine = completeLineCount === segments.length
+  const previousClipped = typeof previousPartialLine !== 'string' && previousPartialLine.clipped
   if (plain) {
-    if (
-      completeLineCount === segments.length &&
-      segments.length > 0 &&
-      previousPartialLine !== ''
-    ) {
-      const firstLine = RetainedTerminalPartial.append(previousPartialLine, segments[0]!)
-      if (firstLine.exceedsTailBudget) {
+    if (keepsFirstLine && segments.length > 0 && previousPartialLine !== '') {
+      const firstLine = RetainedTerminalPartial.complete(previousPartialLine, segments[0]!)
+      if (firstLine === null) {
         segments = segments.slice(1)
       } else {
-        segments[0] = firstLine.trimmedText()
+        segments[0] = firstLine
       }
     }
-    const partial = RetainedTerminalPartial.append(
+    partial = RetainedTerminalPartial.append(
       completeLineCount === 0 ? previousPartialLine : '',
       partialSegment
     )
-    partialLine = partial.isEmptyPlain ? '' : partial
-    partialChars = partial.contentLength
-    clipped = partial.clipped
   } else {
-    const result = applyTerminalLineControls(partialSegment)
+    const result = applyTerminalLineControls(
+      partialSegment,
+      completeLineCount === 0 && previousClipped
+    )
     const retained = result.hadControl ? retainPartialLineBlanks(result.text) : result.text
-    if (result.hadControl && !isDefaultTailCursor(retained, result.cursorColumn)) {
-      partialLine = ownRetainedString(sliceTailAtCodeUnitLimit(retained, MAX_TAIL_PARTIAL_CHARS))
-      partialChars = trimTerminalLineRight(partialLine).length
-      clipped = retained.length > MAX_TAIL_PARTIAL_CHARS
-      redrawCursor = { rowFromEnd: 0, column: result.cursorColumn }
+    if (result.hadControl) {
+      partial = RetainedTerminalPartial.fromRedraw(retained, result.clipped)
+      if (!isDefaultTailCursor(retained, result.cursorColumn)) {
+        redrawCursor = { rowFromEnd: 0, column: result.cursorColumn }
+      }
     } else {
-      const partial = result.hadControl
-        ? RetainedTerminalPartial.fromRedraw(retained)
-        : RetainedTerminalPartial.append('', retained)
-      partialLine = partial.isEmptyPlain ? '' : partial
-      partialChars = partial.contentLength
-      clipped = partial.clipped
+      partial = RetainedTerminalPartial.append('', retained)
     }
   }
 
-  const newlyCompletedLines = consumeTerminalTailCompleteSegments(segments, plain)
+  const newlyCompletedLines = consumeTerminalTailCompleteSegments(
+    segments,
+    plain,
+    keepsFirstLine && previousClipped
+  )
   for (let index = 0; index < newlyCompletedLines.length; index += 1) {
     newlyCompletedLines[index] = ownRetainedString(newlyCompletedLines[index]!)
   }
   const omittedCompleteLines = completeLineCount > newlyCompletedLines.length
+  const partialChars = partial.contentLength
   if (lines.isReadonlyEmpty && newlyCompletedLines.length > 0) {
     lines = createTerminalLineRing({ trackSentinels: true, owner })
   }
@@ -184,9 +190,9 @@ function appendTailSegments(
 
   return {
     lines,
-    partialLine,
+    partialLine: partial.isEmptyPlain ? '' : partial,
     redrawCursor,
-    truncated: clipped || omittedCompleteLines || evicted,
+    truncated: partial.clipped || omittedCompleteLines || evicted,
     newCompleteLines: completeLineCount,
     newlyCompletedLines
   }
@@ -204,7 +210,7 @@ function appendNormalizedToMultilineTailBuffer(
   owner?: TerminalLineRingOwner
 ): {
   lines: TerminalLineRing
-  partialLine: string
+  partialLine: TerminalPartialLine
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   newCompleteLines: number
@@ -262,7 +268,7 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        trimTerminalLineRight(windowed.partialLine).length
+        trimTerminalPartialLine(windowed.partialLine).length
       )
   return {
     lines: nextLines,

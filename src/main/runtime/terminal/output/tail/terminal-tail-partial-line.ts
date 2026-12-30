@@ -77,21 +77,31 @@ export class RetainedTerminalPartial {
   ) {}
 
   static append(previous: TerminalPartialLine, text: string): RetainedTerminalPartial {
-    const partial =
-      typeof previous === 'string' ? RetainedTerminalPartial.plain.append(previous) : previous
-    return partial.append(text)
+    return RetainedTerminalPartial.from(previous).append(text)
   }
 
-  static fromRedraw(text: string): RetainedTerminalPartial {
-    return RetainedTerminalPartial.redraw.append(text)
+  static complete(previous: TerminalPartialLine, text: string): string | null {
+    const partial = RetainedTerminalPartial.from(previous)
+    const end = terminalLineContentEnd(text)
+    if (partial.clipped || (end > 0 && partial.wouldClipContent(end, MAX_TAIL_CHARS))) {
+      return null
+    }
+    return end === 0 ? partial.trimmedText() : partial.text() + text.slice(0, end)
+  }
+
+  static fromRedraw(text: string, clipped = false): RetainedTerminalPartial {
+    const redraw = clipped
+      ? new RetainedTerminalPartial(EMPTY_TEXT, EMPTY_TEXT, MAX_TAIL_PARTIAL_CHARS, true, false)
+      : RetainedTerminalPartial.redraw
+    return redraw.append(text)
+  }
+
+  private static from(previous: TerminalPartialLine): RetainedTerminalPartial {
+    return typeof previous === 'string' ? RetainedTerminalPartial.plain.append(previous) : previous
   }
 
   get isEmptyPlain(): boolean {
     return this.limit === MAX_TAIL_CHARS && this.length === 0
-  }
-
-  get exceedsTailBudget(): boolean {
-    return this.limit === MAX_TAIL_CHARS && this.clipped
   }
 
   get length(): number {
@@ -100,6 +110,10 @@ export class RetainedTerminalPartial {
 
   get contentLength(): number {
     return this.content.length
+  }
+
+  private wouldClipContent(end: number, limit: number): boolean {
+    return this.paddingClipped || this.length + end > limit
   }
 
   private append(text: string): RetainedTerminalPartial {
@@ -117,7 +131,7 @@ export class RetainedTerminalPartial {
       )
     }
     // A blank suffix becomes chargeable only when followed by a nonblank code unit.
-    const clipped = this.clipped || this.paddingClipped || this.length + end > this.limit
+    const clipped = this.clipped || this.wouldClipContent(end, this.limit)
     // Clipped padding already fills the suffix. Unclipped padding owns all its pieces.
     const beforeText = this.paddingClipped
       ? this.padding

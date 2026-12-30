@@ -2,15 +2,18 @@ import {
   hasCanonicalNumericCsiParams,
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import {
   clampTerminalPreviewCursor,
-  isDefaultTailCursor,
   retainPartialLineBlanks,
   trimTerminalLineRight
 } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
+import {
+  RetainedTerminalPartial,
+  trimTerminalPartialLine,
+  type TerminalPartialLine
+} from './terminal-tail-partial-line'
 import {
   eraseRetainedRow,
   retainedRow,
@@ -27,7 +30,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   previousRedrawCursor: RetainedTailRedrawCursor | null
 ): {
   lines: string[]
-  partialLine: string
+  partialLine: TerminalPartialLine
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   droppedLeadingRows: boolean
@@ -38,6 +41,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     ...previousLines.map((line) => retainedRow(line, true)),
     retainedRow(boundedPreviousPartialLine, false)
   ]
+  let clippedRow = previousPartialWasCapped ? rows.at(-1) : undefined
   let cursorRow = previousRedrawCursor
     ? Math.max(0, rows.length - 1 - previousRedrawCursor.rowFromEnd)
     : rows.length - 1
@@ -105,7 +109,11 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     cursorColumn += end - start
   }
   const eraseLine = (mode: number): void => {
-    eraseRetainedRow(cursorRowForEdit(), mode, cursorColumn)
+    const row = cursorRowForEdit()
+    if (row === clippedRow && (mode === 2 || (mode === 0 && cursorColumn === 0))) {
+      clippedRow = undefined
+    }
+    eraseRetainedRow(row, mode, cursorColumn)
   }
 
   for (let index = 0; index < normalizedChunk.length; index += 1) {
@@ -115,7 +123,13 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
       const row = rows[cursorRow]!
       row.completed = true
       newCompleteLines += 1
-      retainNewlyCompletedLine(retainedRowSnapshot(row))
+      if (row === clippedRow) {
+        // Cursor offsets require a contiguous suffix after the omitted line.
+        newlyCompletedLineStart = newlyCompletedLines.length
+        newlyCompletedLineCharacters = 0
+      } else {
+        retainNewlyCompletedLine(retainedRowSnapshot(row))
+      }
       cursorRow += 1
       cursorColumn = 0
       ensureCursorRow()
@@ -172,6 +186,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     cursorColumn,
     truncated,
     droppedLeadingRows,
+    clippedRow,
     newCompleteLines,
     newlyCompletedLineStart > 0
       ? newlyCompletedLines.slice(newlyCompletedLineStart)
@@ -194,11 +209,12 @@ function finalizeRetainedTerminalRows(
   cursorColumn: number,
   initialTruncated: boolean,
   initialDroppedLeadingRows: boolean,
+  clippedRow: RetainedTerminalRow | undefined,
   newCompleteLines: number,
   newlyCompletedLines: string[]
 ): {
   lines: string[]
-  partialLine: string
+  partialLine: TerminalPartialLine
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   droppedLeadingRows: boolean
@@ -238,6 +254,7 @@ function finalizeRetainedTerminalRows(
     truncated = true
     droppedLeadingRows = true
   }
+  let lastRowIndex = rows.length - 1
   while (
     retainedRows.length > 1 &&
     cursorRow < retainedRows.length - 1 &&
@@ -245,18 +262,21 @@ function finalizeRetainedTerminalRows(
     retainedRows.at(-1)?.text.length === 0
   ) {
     retainedRows.pop()
+    lastRowIndex -= 1
   }
 
   const lastRow = retainedRows.at(-1)
-  let partialLine = lastRow && !lastRow.completed ? lastRow.text : ''
+  const lastRowClipped = rows[lastRowIndex] === clippedRow && lastRow?.completed === false
+  const partialText = lastRow && !lastRow.completed ? lastRow.text : ''
+  const partialClipped = lastRowClipped || partialText.length > MAX_TAIL_PARTIAL_CHARS
+  // Only partial lines accumulate backing slices across frames.
+  const partialLine = partialClipped
+    ? RetainedTerminalPartial.fromRedraw(partialText, lastRowClipped)
+    : ownRetainedString(partialText)
   let lines = (lastRow && !lastRow.completed ? retainedRows.slice(0, -1) : retainedRows).map(
     (row) => row.text
   )
 
-  if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
-    partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
-    truncated = true
-  }
   if (lines.length > MAX_TAIL_LINES) {
     lines = lines.slice(lines.length - MAX_TAIL_LINES)
     truncated = true
@@ -265,7 +285,9 @@ function finalizeRetainedTerminalRows(
   const outputRowCount = lines.length + 1
   const defaultCursorRow = outputRowCount - 1
   const redrawCursor =
-    cursorRow === defaultCursorRow && isDefaultTailCursor(partialLine, cursorColumn)
+    cursorRow === defaultCursorRow &&
+    cursorColumn === partialLine.length &&
+    trimTerminalPartialLine(partialLine).length === cursorColumn
       ? null
       : {
           rowFromEnd: Math.max(0, outputRowCount - 1 - cursorRow),
@@ -274,10 +296,9 @@ function finalizeRetainedTerminalRows(
 
   return {
     lines,
-    // Only partial lines accumulate backing slices across frames; written runs already own storage, and owning rows adds 20–36% TUI cost.
-    partialLine: ownRetainedString(partialLine),
+    partialLine,
     redrawCursor,
-    truncated,
+    truncated: truncated || partialClipped,
     droppedLeadingRows,
     newCompleteLines,
     newlyCompletedLines

@@ -2,10 +2,7 @@ import {
   hasCanonicalNumericCsiParams,
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
-import {
-  isHighSurrogate,
-  isLowSurrogate
-} from '../../../../../shared/text/surrogate-safe-text-slice'
+import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
 export function terminalLineContentEnd(line: string): number {
@@ -101,11 +98,21 @@ export function splitRetainedTerminalTailSegments(value: string): {
 }
 
 // The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
-export function consumeTerminalTailCompleteSegments(segments: string[], plain: boolean): string[] {
+export function consumeTerminalTailCompleteSegments(
+  segments: string[],
+  plain: boolean,
+  firstLineClipped: boolean
+): string[] {
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const segment = segments[index]!
-    const line = trimTerminalLineRight(plain ? segment : applyTerminalLineControls(segment).text)
+    const result = plain
+      ? null
+      : applyTerminalLineControls(segment, index === 0 && firstLineClipped)
+    if (result?.clipped) {
+      return segments.slice(index + 1)
+    }
+    const line = trimTerminalLineRight(result?.text ?? segment)
     segments[index] = line
     totalChars += line.length
     if (totalChars > MAX_TAIL_CHARS) {
@@ -160,40 +167,46 @@ export function breakZshUnfinishedLines(text: string): string {
   })
 }
 
-export function applyTerminalLineControls(line: string): {
+export function applyTerminalLineControls(
+  line: string,
+  clipped = false
+): {
   text: string
   cursorColumn: number
   hadControl: boolean
+  clipped: boolean
 } {
   const carriageIndex = line.lastIndexOf('\r')
   const latestRedraw = carriageIndex !== -1 ? line.slice(carriageIndex + 1) : line
+  clipped = clipped && carriageIndex === -1
   const firstEsc = latestRedraw.indexOf('\u001b')
   const firstBs = latestRedraw.indexOf('\u0008')
   if (firstEsc === -1 && firstBs === -1) {
     return {
       text: latestRedraw,
       cursorColumn: latestRedraw.length,
-      hadControl: carriageIndex !== -1
+      hadControl: carriageIndex !== -1,
+      clipped
     }
   }
   // Fast path for spinner/status redraws (\r\x1b[2K..., optional trailing \x1b[K): avoid per-char array allocation.
   if (firstBs === -1) {
-    if (firstEsc === 0) {
+    if (firstEsc === 0 && !clipped) {
       const skip = leadingEraseLineSkip(latestRedraw)
       if (skip > 0) {
         const nextEsc = latestRedraw.indexOf('\u001b', skip)
         if (nextEsc === -1) {
           const text = latestRedraw.slice(skip)
-          return { text, cursorColumn: text.length, hadControl: true }
+          return { text, cursorColumn: text.length, hadControl: true, clipped }
         }
         if (isTrailingEraseToLineEnd(latestRedraw, nextEsc)) {
           const text = latestRedraw.slice(skip, nextEsc)
-          return { text, cursorColumn: text.length, hadControl: true }
+          return { text, cursorColumn: text.length, hadControl: true, clipped }
         }
       }
-    } else if (isTrailingEraseToLineEnd(latestRedraw, firstEsc)) {
+    } else if (firstEsc > 0 && isTrailingEraseToLineEnd(latestRedraw, firstEsc)) {
       const text = latestRedraw.slice(0, firstEsc)
-      return { text, cursorColumn: text.length, hadControl: true }
+      return { text, cursorColumn: text.length, hadControl: true, clipped }
     }
   }
 
@@ -237,7 +250,10 @@ export function applyTerminalLineControls(line: string): {
       }
       if (parsed.final === 'K') {
         const mode = parsed.firstParam ?? 0
-        if (mode === 0 && cursor < chars.length) {
+        if (mode === 2 || (mode === 0 && cursor === 0)) {
+          chars.length = 0
+          clipped = false
+        } else if (mode === 0 && cursor < chars.length) {
           chars.length = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
         } else if (mode === 1) {
           const deleteCount = Math.min(cursor + 1, chars.length)
@@ -246,8 +262,6 @@ export function applyTerminalLineControls(line: string): {
             0,
             isLowSurrogate(codeAt(chars, deleteCount)) ? deleteCount + 1 : deleteCount
           )
-        } else if (mode === 2) {
-          chars.length = 0
         }
       } else if (parsed.final === 'G' || parsed.final === '`') {
         moveCursorTo((parsed.firstParam ?? 1) - 1)
@@ -260,7 +274,7 @@ export function applyTerminalLineControls(line: string): {
       writeChar(char)
     }
   }
-  return { text: chars.join(''), cursorColumn: cursor, hadControl: true }
+  return { text: chars.join(''), cursorColumn: cursor, hadControl: true, clipped }
 }
 
 function codeAt(chars: string[], index: number): number {

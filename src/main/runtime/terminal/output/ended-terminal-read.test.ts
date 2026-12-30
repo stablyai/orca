@@ -111,6 +111,92 @@ it('does not mark a whole 6k line truncated when a cursor-up redraw follows its 
   })
 })
 
+it('keeps the full redraw line when the next chunk completes it', async () => {
+  const { runtime, handle } = await terminalThatPrinted('\rhi')
+  const suffix = 'x'.repeat(6_000)
+  runtime.parts.ingestion.onPtyData('pty-1', `${suffix}\n`, 2)
+
+  const expected = { tail: [`hi${suffix}`], truncated: false, limited: false, nextCursor: '1' }
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject(expected)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject(expected)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject(expected)
+})
+
+it('reports a clipped redraw completed by split CRLF and keeps a subsequent CR reset', async () => {
+  const { runtime, handle } = await terminalThatPrinted(`\r${'x'.repeat(6_000)}\r`)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n', 2)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: [],
+    truncated: true,
+    oldestCursor: '1',
+    nextCursor: '1'
+  })
+
+  runtime.parts.ingestion.onPtyData('pty-1', `\r${'y'.repeat(6_000)}\r`, 3)
+  runtime.parts.ingestion.onPtyData('pty-1', 'replacement\n', 4)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['replacement'],
+    truncated: false,
+    nextCursor: '2'
+  })
+})
+
+it('reports only the clipped completion when erasing to the end of a line', async () => {
+  const whole = 'w'.repeat(6_000)
+  const { runtime, handle } = await terminalThatPrinted(whole)
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K\n', 2)
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: [whole],
+    truncated: false
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: [whole],
+    truncated: false,
+    nextCursor: '1'
+  })
+
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(300_001), 3)
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K\n', 4)
+  const expected = { tail: [], truncated: true, oldestCursor: '2', nextCursor: '2' }
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject(expected)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject(expected)
+})
+
+it('keeps a clipped line out of cursor reads when erase and newline arrive separately', async () => {
+  const { runtime, handle } = await terminalThatPrinted('x'.repeat(300_001))
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K', 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\nnext\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['next'],
+    truncated: true,
+    oldestCursor: '1',
+    nextCursor: '2'
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['next'],
+    truncated: false,
+    nextCursor: '2'
+  })
+})
+
+it('reports a clipped completion when the same chunk moves the cursor up', async () => {
+  const { runtime, handle } = await terminalThatPrinted('x'.repeat(300_001))
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K\n\x1b[A', 2)
+  const read = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(read).toMatchObject({ truncated: true, oldestCursor: '1', nextCursor: '1' })
+  expect(read.tail).toEqual([])
+
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[2K\x1b[1Greplacement\n', 3)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['replacement'],
+    truncated: false,
+    nextCursor: '2'
+  })
+})
+
 it('keeps single-line carriage-return redraw partials capped at 4,000 characters', async () => {
   const { runtime, handle } = await terminalThatPrinted('')
   runtime.parts.ingestion.onPtyData('pty-1', `\r${'a'.repeat(30_000)}${'b'.repeat(30_000)}`, 2)
