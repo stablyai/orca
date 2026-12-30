@@ -31,6 +31,8 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 
 // First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
 const DRAINED_RECORDS_PROTOCOL_VERSION = 34
+// 60 s of periodic saves. Counting them, not the clock, leaves out a computer's sleep.
+const MAX_UNREADABLE_SAVES = 12
 
 type CheckpointPersistenceParts = {
   client: Pick<DaemonClient, 'protocolVersion' | 'request'>
@@ -104,6 +106,7 @@ export class DaemonPtyCheckpointPersistence {
     if (kept === 'needs-checkpoint') {
       return await this.replaceFullLog(sessionId)
     }
+    this.parts.needs.unreadableFiles.delete(sessionId)
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
       {
@@ -238,12 +241,19 @@ export class DaemonPtyCheckpointPersistence {
     let files: ColdRestoreInfo | null = null
     try {
       files = wasUnsaved ? await this.readFilesForHeldScreen(sessionId) : null
+      this.parts.needs.unreadableFiles.delete(sessionId)
     } catch (error) {
       if (!(error instanceof TerminalHistoryLockedError)) {
         throw error
       }
-      this.parts.markSessionDirty(sessionId)
-      return { checkpoint: 'not-written', snapshot: null }
+      const periodic = !opts.teardown && !opts.tryOnce
+      const tries = (this.parts.needs.unreadableFiles.get(sessionId) ?? 0) + (periodic ? 1 : 0)
+      this.parts.needs.unreadableFiles.set(sessionId, tries)
+      if (tries <= MAX_UNREADABLE_SAVES) {
+        this.parts.markSessionDirty(sessionId)
+        return { checkpoint: 'not-written', snapshot: null }
+      }
+      console.warn('[history] saved files stayed unreadable; replacing them:', sessionId)
     }
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',

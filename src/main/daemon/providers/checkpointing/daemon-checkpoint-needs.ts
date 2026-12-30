@@ -14,6 +14,8 @@ export class CheckpointNeeds {
   readonly lastFullAt = new Map<string, number>()
   /** Damaged tabs whose files a save has not replaced yet. */
   readonly sleptScreens = new Map<string, SleptScreen>()
+  /** Periodic saves in a row that could not read the files they would replace. */
+  readonly unreadableFiles = new Map<string, number>()
 
   // A session without a checkpoint must write its first snapshot immediately.
   isCoolingDown(sessionId: string): boolean {
@@ -34,6 +36,7 @@ export class CheckpointNeeds {
     this.seeded.delete(sessionId)
     this.lastFullAt.delete(sessionId)
     this.sleptScreens.delete(sessionId)
+    this.unreadableFiles.delete(sessionId)
   }
 
   clearDirty(): void {
@@ -47,5 +50,6 @@ export class CheckpointNeeds {
     this.continuity.clear()
     this.seeded.clear()
     this.sleptScreens.clear()
+    this.unreadableFiles.clear()
   }
 }

@@ -252,7 +252,8 @@ export class TerminalHistorySessionWriter {
       })
       this.logBytes = LOG_HEADER_BYTES
     } catch {
-      // The old log no longer counts beside this checkpoint; the next append writes the header.
+      // The old log no longer counts beside this checkpoint; the next append starts a new one.
+      await fsPromises.rm(this.logPath, { force: true }).catch(() => {})
     }
     this.lastRecordedCwd = effectiveCwd
     if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
