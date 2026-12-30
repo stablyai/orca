@@ -190,7 +190,16 @@ export class TerminalHandleClose {
     if (!records.terminalRunFacts.commitClose(ptyId, claim)) {
       return { handle, tabId, ptyKilled: false, refused: true }
     }
-    return this.stops.describe(handle, tabId, ptyId, await this.stops.stop([ptyId], ptyId))
+    let stopped = false
+    try {
+      const stop = await this.stops.stop([ptyId], ptyId)
+      stopped = stop.stopped
+      return this.stops.describe(handle, tabId, ptyId, stop)
+    } finally {
+      if (!stopped) {
+        records.terminalRunFacts.releaseClose(ptyId, claim.id)
+      }
+    }
   }
 
   async closeTab(handle: string): Promise<RuntimeTerminalClose> {

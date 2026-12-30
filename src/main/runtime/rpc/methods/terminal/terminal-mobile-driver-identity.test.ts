@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
+  LEAF_A,
+  LEAF_B,
   PTY_A,
+  PTY_B,
   TAB_ID,
   WORKTREE_ID,
   setupMainOwnedWorkspace
@@ -258,6 +261,61 @@ describe('mobile terminal driver identity boundary', () => {
     }
   })
 
+  it('rejects a sibling handle mismatch in the same parent tab without closing either leaf or locking the sibling', async () => {
+    const { runtime, handleOf } = await setupMainOwnedWorkspace({ split: true })
+    const facts = runtime.parts.records.terminalRunFacts
+    const killed: string[] = []
+    const writes: { ptyId: string; data: string }[] = []
+    const handleB = handleOf(PTY_B)
+    runtime.parts.ptyHost.setPtyController({
+      write: (ptyId, data) =>
+        !facts.refusesInput(ptyId, 'driving') && writes.push({ ptyId, data }) > 0,
+      kill: (ptyId) => {
+        killed.push(ptyId)
+        return true
+      },
+      getForegroundProcess: async () => 'bash'
+    })
+    const dispatcher = new RpcDispatcher({
+      runtime,
+      methods: [...SESSION_TAB_CLOSE_METHODS, ...TERMINAL_SEND_METHODS]
+    })
+    try {
+      const closed = await dispatcher.dispatch({
+        id: 'close-sibling-mismatch',
+        authToken: '',
+        method: 'session.tabs.close',
+        params: {
+          worktree: `id:${WORKTREE_ID}`,
+          tabId: `${TAB_ID}::${LEAF_A}`,
+          reason: 'user',
+          terminal: handleB,
+          typed: 0
+        }
+      })
+      expect(closed).toMatchObject({
+        ok: true,
+        result: { closed: true, refused: true, refusalReason: 'stale-terminal' }
+      })
+      expect(killed).toEqual([])
+      expect(
+        runtime.parts.tabs.mobileSessionTabsByWorktree.get(WORKTREE_ID)?.tabs.map((t) => t.id)
+      ).toEqual([`${TAB_ID}::${LEAF_A}`, `${TAB_ID}::${LEAF_B}`])
+      expect(facts.refusesInput(PTY_B, 'driving', Date.now() + 180_000)).toBe(false)
+      const sent = await dispatcher.dispatch({
+        id: 'send-b',
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal: handleB, text: 'still writable' }
+      })
+      expect(sent).toMatchObject({ ok: true, result: { send: { accepted: true } } })
+      expect(writes).toEqual([{ ptyId: PTY_B, data: 'still writable' }])
+    } finally {
+      await runtime.parts.exits.onPtyExit(PTY_A, 0)
+      await runtime.parts.exits.onPtyExit(PTY_B, 0)
+    }
+  })
+
   it('does not stop a terminal that took typing after its close attempt lapsed', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const runtime = new OrcaRuntimeService()
@@ -305,6 +363,60 @@ describe('mobile terminal driver identity boundary', () => {
     } finally {
       vi.useRealTimers()
       await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('releases the close claim when a claimed stop fails, cannot be verified, or throws', async () => {
+    for (const mode of ['live', 'timeout', 'throw'] as const) {
+      const runtime = new OrcaRuntimeService()
+      const { records } = runtime.parts
+      const facts = records.terminalRunFacts
+      runtime.parts.ptyHost.setPtyController({
+        write: (ptyId, data) => {
+          const taken = !facts.refusesInput(ptyId, 'driving')
+          if (taken) {
+            facts.recordInput(ptyId, 'driving', data)
+          }
+          return taken
+        },
+        ...(mode === 'live' ? {} : { stopAndWait: async () => false }),
+        kill: () => {
+          if (mode === 'throw') {
+            throw new Error('failed kill')
+          }
+          return false
+        },
+        getForegroundProcess: async () => 'bash'
+      })
+      runtime.parts.registry.registerPty('pty-1', 'wt-1')
+      const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+      const dispatcher = new RpcDispatcher({
+        runtime,
+        methods: [
+          ...TERMINAL_QUERY_METHODS,
+          ...TERMINAL_LIFECYCLE_METHODS,
+          ...TERMINAL_SEND_METHODS
+        ]
+      })
+      const call = (method: string, params: object) =>
+        dispatcher.dispatch({ id: 'r', authToken: '', method, params: { terminal, ...params } })
+      try {
+        expect(await call('terminal.read', { closing: { id: 'desk', typed: 0 } })).toMatchObject({
+          result: { terminal: { closing: { typed: 0, claimed: true } } }
+        })
+        const stopped = await call('terminal.close', { closing: { id: 'desk', typed: 0 } })
+        if (mode === 'throw') {
+          expect(stopped).toMatchObject({ ok: false })
+        } else {
+          expect(stopped).toMatchObject({ result: { close: { ptyKilled: false } } })
+        }
+        expect(facts.refusesInput('pty-1', 'driving', Date.now() + 60_000)).toBe(false)
+        expect(await call('terminal.send', { text: 'still writable' })).toMatchObject({
+          result: { send: { accepted: true } }
+        })
+      } finally {
+        await runtime.parts.exits.onPtyExit('pty-1', 0)
+      }
     }
   })
 

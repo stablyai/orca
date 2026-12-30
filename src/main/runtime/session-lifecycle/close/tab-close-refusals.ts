@@ -111,18 +111,23 @@ export class TabCloseRefusals {
     })
   }
 
-  holdsExpectedTerminal({ worktreeId, options, snapshot, tab }: ListedAsk): boolean {
+  holdsExpectedTerminal({ worktreeId, tabId, options, snapshot, tab }: ListedAsk): boolean {
     const { sessionRowTerminals } = this.deps.tabEdits
     const { expectedTerminalHandle } = options
-    return (
-      expectedTerminalHandle === undefined ||
-      (tab.type === 'terminal' &&
-        snapshot.tabs.some(
-          (row) =>
-            row.type === 'terminal' &&
-            row.parentTabId === tab.parentTabId &&
-            sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
-        ))
+    if (expectedTerminalHandle === undefined) {
+      return true
+    }
+    if (tab.type !== 'terminal') {
+      return false
+    }
+    if (tab.id === tabId) {
+      return sessionRowTerminals.handleOf(worktreeId, tab) === expectedTerminalHandle
+    }
+    return snapshot.tabs.some(
+      (row) =>
+        row.type === 'terminal' &&
+        row.parentTabId === tab.parentTabId &&
+        sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
     )
   }
 
