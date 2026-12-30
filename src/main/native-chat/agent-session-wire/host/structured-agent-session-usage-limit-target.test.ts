@@ -1,4 +1,7 @@
-import { latestNativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  isNativeChatUsageLimitContinue,
+  latestNativeChatUsageLimitCut
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { join } from 'node:path'
 import * as readiness from '../delivery/structured-agent-session-input-readiness'
 import { expect, it, vi } from 'vitest'
@@ -305,5 +308,13 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
       expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe('b')
       expect(rig.dispatch.mock.calls[1]?.[0].sessionId).toBe(id)
     })
+    const { body } = rig.dispatch.mock.calls[1][0]
+    expect(body.blocks).toEqual([
+      {
+        type: 'text',
+        text: 'Continue where you left off. Retry with the same models you were using, including for subagents. Your background commands were stopped, so restart any you still need.'
+      }
+    ])
+    expect(isNativeChatUsageLimitContinue(body)).toBe(true)
   }
 )

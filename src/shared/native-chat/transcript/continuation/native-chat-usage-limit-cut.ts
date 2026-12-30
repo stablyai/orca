@@ -18,13 +18,19 @@ import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native
 export const NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE =
   'Continue where you left off. Retry with the same models you were using, including for subagents.'
 
+const CONTINUE_AFTER_COMMANDS_STOPPED = `${NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE} Your background commands were stopped, so restart any you still need.`
+
+export const nativeChatUsageLimitContinueMessage = (commandsStopped: boolean): string =>
+  commandsStopped ? CONTINUE_AFTER_COMMANDS_STOPPED : NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+
 /** Orca's own continue or a Continue button's: once accepted, only its words tell them from others. */
 export const isNativeChatUsageLimitContinue = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' &&
   body.role === 'user' &&
   body.blocks.length === 1 &&
   body.blocks[0].type === 'text' &&
-  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+  (body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE ||
+    body.blocks[0].text === CONTINUE_AFTER_COMMANDS_STOPPED)
 
 /** The limit a row reports, when it is a usage-limit row. */
 export function nativeChatUsageLimitOfRow(

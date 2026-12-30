@@ -7,6 +7,7 @@ import type { UsageLimitSweepDeps } from './structured-agent-session-host-backgr
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
+  atQuota,
   attemptIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -121,18 +122,25 @@ export async function sendUsageLimitContinue(args: {
   }
   let supersededGate: HeldReason = 'send_refused'
   try {
-    const record =
-      deps.moveTarget && holds.movesAccount(id, cut) ? deps.host.store.getRecord(id) : undefined
+    const record = holds.movesAccount(id, cut) ? deps.host.store.getRecord(id) : undefined
+    const provider = record?.provider
+    const supported = provider === 'claude' || provider === 'codex'
     const choice =
-      record && (record.provider === 'claude' || record.provider === 'codex')
-        ? deps.moveTarget?.({ record, provider: record.provider, cut, binding })
-        : undefined
+      record && supported ? deps.moveTarget?.({ record, provider, cut, binding }) : undefined
     const targetAccount = choice?.kind === 'move' ? new UsageLimitTarget(choice.target) : undefined
     if (choice?.kind === 'wait' || (targetAccount && !targetAccount.current())) {
       supersededGate = 'binding'
       throw new RestartContinuationSupersededError()
     }
+    // Delivery retires the spent child before dispatch. Recheck after the asynchronous admission gates.
+    const willStopCommands = () =>
+      supported &&
+      atQuota(cut) &&
+      holds.movesAccount(id, cut) &&
+      deps.hasRunningCommands?.(id) === true
+    const stopsCommands = willStopCommands()
     const mutation = await usageLimitContinueMutation({
+      stopsCommands,
       sessionId: id,
       cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
       at,
@@ -157,8 +165,8 @@ export async function sendUsageLimitContinue(args: {
                       (!holds.movesAccount(id, current) || !targetAccount.current()))
                   ? 'binding'
                   : check(current)
-        if (gate !== 'ready') {
-          supersededGate = gate
+        if (gate !== 'ready' || stopsCommands !== willStopCommands()) {
+          supersededGate = gate === 'ready' ? 'queue_or_busy' : gate
           throw new RestartContinuationSupersededError()
         }
       }
