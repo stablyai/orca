@@ -25,6 +25,8 @@ import type { ClaudeStructuredLaunch } from '../../../claude/structured/launch/c
 import { claudeProviderHandleLink } from '../../../claude/structured/lifecycle/claude-structured-owner-identity'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { readDeletedChats } from '../records/agent-session-record-forgets'
+import { notifyAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
+import { createClaudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
 import {
   createPendingWritesDrainer,
@@ -458,6 +460,23 @@ describe('tearDownRuntime pending write drain', () => {
     expect(fastHandles).toHaveLength(1)
     expect(clearTimeoutSpy).toHaveBeenCalledWith(fastHandles[0])
     expect(fastLogging.entries).toEqual([])
+  })
+
+  it('stops following Claude updates once closed', async () => {
+    const { store } = await openRealStore(root)
+    const noteCliUpdateFinished = vi.fn()
+    const adapter = createStructuredClaudeRuntimeAdapter({
+      store,
+      resolveWorkspacePath: async () => root,
+      resolveLaunch: async () => makeFakeClaudeLaunch('unused', null),
+      claudeCliFlags: { ...createClaudeCliFlagSupport(), prewarm: () => {}, noteCliUpdateFinished },
+      onLifecycleEvent: () => {}
+    })
+    notifyAgentCliUpdateFinished('claude')
+    expect(noteCliUpdateFinished).toHaveBeenCalledTimes(1)
+    await adapter.closeAll()
+    notifyAgentCliUpdateFinished('claude')
+    expect(noteCliUpdateFinished).toHaveBeenCalledTimes(1)
   })
 
   it('persists a Claude handle when closed after open() before recordStartedHandle commits, and skips once committed', async () => {
