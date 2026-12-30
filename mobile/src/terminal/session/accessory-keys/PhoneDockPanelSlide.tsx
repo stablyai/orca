@@ -27,7 +27,8 @@ export function PhoneDockPanelSlide({
     if (open) {
       return undefined
     }
-    const gone = setTimeout(() => setDrawn(null), DOCK_KEYS_CLOSE_MS)
+    // The slide starts a frame after this, so give it a little longer.
+    const gone = setTimeout(() => setDrawn(null), DOCK_KEYS_CLOSE_MS + 50)
     return () => clearTimeout(gone)
   }, [open])
   return drawn === null ? null : (
