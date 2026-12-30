@@ -185,13 +185,10 @@ export function useSetupScript({
       if (!commit) {
         return null
       }
-      // Only the answer of another repo selected by now stays; one left from before must not block this.
-      const selectedKey = readSelectedKey()
-      setAnswer((stored) =>
-        selectedKey !== repoKey && stored?.repoKey === selectedKey
-          ? stored
-          : { repoKey, hooks: commit.hooks }
-      )
+      // Another repo selected by now keeps its own answer and choice; coming back checks again.
+      if (readSelectedKey() === repoKey) {
+        setAnswer({ repoKey, hooks: commit.hooks })
+      }
       const setup = deriveWorkspaceSetupState(
         selectedRepo,
         getSetupConfig(selectedRepo, commit.hooks),
