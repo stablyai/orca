@@ -20,9 +20,13 @@ const isBareShell = ({ command }: ProcessTableRow): boolean =>
   isShellProcess(nameOf(command)) &&
   command
     .trim()
+    .replace(/--(rcfile|init-file)[ =]\S+/g, '')
     .split(/\s+/)
     .slice(1)
-    .every((word) => word.startsWith('-') && word !== '-c')
+    .every((word) => word.startsWith('-') && !/^-\w*c$/.test(word))
+
+/** Programs that only start another one. An editor can start an agent too, and has files to lose. */
+const LAUNCHER = /^(node|bun|deno|npm|npx|pnpm|yarn|python[\d.]*|env|caffeinate)$/
 
 /**
  * Whether closing the terminal ends nothing but the agent, what it started and the shells around it. A close ends
@@ -45,6 +49,11 @@ export function runsOnlyAgent(
   const isAgent = ({ command }: ProcessTableRow): boolean =>
     recognizeAgentProcessFromCommandLine(command, { ownsForegroundGroup: () => true })?.agent ===
       agent || isNamedAgentForeground(nameOf(command), agent)
+  const startsAgent = (row: ProcessTableRow, started: ProcessTableRow): boolean =>
+    isAgent(row) ||
+    isBareShell(row) ||
+    (row.pgid === started.pgid &&
+      (isShellProcess(nameOf(row.command)) || LAUNCHER.test(nameOf(row.command))))
   const agents = [...all.values()].filter(
     (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
   )
@@ -57,7 +66,7 @@ export function runsOnlyAgent(
     collectDescendantsFromIndex(index, agentRow.pid).forEach(({ pid }) => expected.add(pid))
     // Its launcher and the shells around it, but not an editor whose shell it runs in.
     let up: ProcessTableRow | undefined = agentRow
-    while (up && all.has(up.pid) && (up.pgid === agentRow.pgid || isBareShell(up))) {
+    while (up && all.has(up.pid) && startsAgent(up, agentRow)) {
       expected.add(up.pid)
       shells.add(up.pid)
       up = index.byPid.get(up.ppid)
@@ -75,7 +84,7 @@ export function runsOnlyAgent(
       expected.has(row.pid) ||
       row.stat.startsWith('Z') ||
       isBareShell(row) ||
-      /(^|\/)gitstatusd/.test(row.command)
+      /(^|\/)gitstatusd[^/ ]*( -|$)/.test(row.command)
   )
 }
 
