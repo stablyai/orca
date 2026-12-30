@@ -1,4 +1,4 @@
-import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advanceWholeEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PtyDataMeta } from './pty-dispatcher'
 
 const CAN = '\x18'
@@ -205,10 +205,7 @@ export function escapeTailBeforeCut(
   if (from === -1 || /[\u0080-\u009f]/.test(cutOff)) {
     return ''
   }
-  const text = cutOff.slice(from)
-  const tail = advancePartialEscapeTail('', text)
-  // This escape can be the first half of a string's end.
-  return tail === '\x1b' ? `${advancePartialEscapeTail('', text.slice(0, -1))}\x1b` : tail
+  return advanceWholeEscapeTail('', cutOff.slice(from))
 }
 
 /** `text` from `start` on. An image cannot show half a character, so one that it ends inside stays whole. */
@@ -227,7 +224,7 @@ export function cutsAtGround(
   }
   const cutOff = delivered.data.slice(0, delivered.data.length - data.length)
   return (
-    !/[\u0080-\u009f]|[\ud800-\udbff]$/.test(cutOff) && advancePartialEscapeTail('', cutOff) === ''
+    !/[\u0080-\u009f]|[\ud800-\udbff]$/.test(cutOff) && advanceWholeEscapeTail('', cutOff) === ''
   )
 }
 

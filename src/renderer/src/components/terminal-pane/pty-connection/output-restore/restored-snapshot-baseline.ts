@@ -1,7 +1,9 @@
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 
 export type RestoredSnapshotReconciliation =
-  | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
+  // `isCut` when `data` continues the snapshot exactly.
+  | { action: 'write'; data: string; meta: PtyDataMeta | undefined; isCut?: true }
   | { action: 'drop-duplicate' }
   // With `gapEndSeq` the output waits for that snapshot, which must reach the start of the output.
   | { action: 'force-fresh-restore'; gapEndSeq?: number }
@@ -184,7 +186,8 @@ export class RestoredSnapshotBaseline {
     ptyId: string | null,
     data: string,
     meta: PtyDataMeta | undefined,
-    answerCoveredQueries: (snapshotSeq: number) => void
+    answerCoveredQueries: (snapshotSeq: number) => void,
+    cutArrivedOutput: (snapshotSeq: number) => { data: string; meta: PtyDataMeta }
   ): RestoredSnapshotReconciliation {
     const { baseline } = this
     const arrivedThroughSeq = this.noteArrival(ptyId, meta)
@@ -239,6 +242,10 @@ export class RestoredSnapshotBaseline {
     }
     if (startSeq >= baseline.seq) {
       return { action: 'write', data, meta }
+    }
+    if (meta.unstrippedData !== undefined && isRemoteRuntimePtyId(ptyId)) {
+      answerCoveredQueries(baseline.seq)
+      return { action: 'write', ...cutArrivedOutput(baseline.seq), isCut: true }
     }
     if (rawLength !== data.length || meta.unstrippedData !== undefined) {
       // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.

@@ -22,7 +22,7 @@ import {
 } from './pty-output-side-effect-queue'
 import { ImageStatusRecord, mayStartStatusRecord, STATUS_RECORD_START } from './image-status-record'
 import { createPtyOutputTitleObserver } from './pty-output-title-observer'
-import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advanceWholeEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
 
 // A record holds no other control characters.
@@ -282,7 +282,7 @@ export function createPtyOutputProcessor({
       }
     }
     outputSeq = meta?.seq ?? (followsImage ? outputSeq : undefined)
-    partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
+    partialEscapeTail = advanceWholeEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
     }

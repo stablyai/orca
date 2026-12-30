@@ -289,6 +289,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     } else {
       data = reconciliation.data
       meta = reconciliation.meta
+      if (reconciliation.isCut) {
+        arrivedData = data
+        arrivedMeta = meta
+      }
     }
     // Where these bytes sit in the stream. Main's boundary flags describe the arrival's first byte,
     // so a chunk reconciliation cut down to a suffix starts at an unknown boundary unless the cut-off part proves it.

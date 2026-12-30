@@ -265,6 +265,15 @@ export function advancePartialEscapeTail(pendingTail: string, chunk: string): st
   return advancePartialEscapeTailWithState(pendingTail, chunk).tail
 }
 
+/** The same, but an ESC that can be the first half of a string's end keeps the string before it. */
+export function advanceWholeEscapeTail(pendingTail: string, chunk: string): string {
+  if (!chunk) {
+    return pendingTail
+  }
+  const tail = advancePartialEscapeTail(pendingTail, chunk)
+  return tail === '\x1b' ? `${advancePartialEscapeTail(pendingTail, chunk.slice(0, -1))}\x1b` : tail
+}
+
 /** Reuse a pre-computed tail transition when `before` still matches `pendingTail`. */
 export function advancePreScannedPartialEscapeTail(
   pendingTail: string,

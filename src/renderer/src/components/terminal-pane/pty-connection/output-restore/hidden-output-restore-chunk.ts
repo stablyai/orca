@@ -69,7 +69,7 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
 
 /** The last `restLength` characters of what a chunk arrived as, and the unfinished escape that the part before them ends in. */
 function cutSentOutput(
-  { midEscape }: Pick<PendingHiddenOutputRestoreChunk, 'midEscape'>,
+  { data: shownToPane, midEscape }: PendingHiddenOutputRestoreChunk,
   sent: string,
   restLength: number
 ): { rest: string; escapeTail: string; statusTail: string; data: string } {
@@ -81,10 +81,19 @@ function cutSentOutput(
   const unfinished = shown.slice(shown.lastIndexOf('\x1b'))
   const isStatusReport = tail !== '' && !stripStatusReports(shown).cleanData.endsWith(unfinished)
   const { cleanData } = stripStatusReports(rest)
+  if (isStatusReport) {
+    // Behind an image that ends in the report, the app leaves the rest to xterm, which then needs the start.
+    const unread = createAgentStatusOscProcessor()(rest).cleanData
+    const isLeftToXterm = unread !== '' && shownToPane.endsWith(unread)
+    return {
+      rest,
+      escapeTail: '',
+      statusTail: tail,
+      data: isLeftToXterm ? unread : `\x18${cleanData}`
+    }
+  }
   // The app reads the rest of a status report, so its end never reaches xterm, which may hold the start.
-  return isStatusReport
-    ? { rest, escapeTail: '', statusTail: tail, data: `\x18${cleanData}` }
-    : { rest, escapeTail: tail, statusTail: '', data: cleanData }
+  return { rest, escapeTail: tail, statusTail: '', data: cleanData }
 }
 
 export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSession): void {
@@ -325,7 +334,15 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
             escapeBefore: meta?.escapeBefore
           },
           snapshotSeq
-        )
+        ),
+      (snapshotSeq) => {
+        const cut = session.getLastCopyAfterSnapshot({ data, ...meta }, snapshotSeq)
+        const { seq, rawLength, unstrippedData } = cut.delivered
+        return {
+          data: cut.data,
+          meta: { seq, rawLength, unstrippedData, background: meta?.background }
+        }
+      }
     )
   }
 }
