@@ -35,6 +35,8 @@ export type CodexDispatchEchoes = Pick<
   arm: (clientMessageId: string, requestedAt?: number) => boolean
   /** True once, for a send this session armed and has not yet settled. */
   settle: (clientMessageId: string) => boolean
+  /** Runs when the armed send's echo admits it, even after its reply timed out. */
+  whenEchoed: (clientMessageId: string, admitted: () => void) => void
   /** Drops an armed send whose write never reached the provider. */
   disarm: (clientMessageId: string) => void
   /** Return an already-recorded turn end and settle the send if that end requires it. */
@@ -90,6 +92,7 @@ export function createCodexDispatchEchoes(
       answeredAt?: number
       turnEnded?: true
       expected?: CodexExpectedDispatchReceipt
+      onEchoed?: () => void
     }
   >()
   let clock = 0
@@ -132,6 +135,7 @@ export function createCodexDispatchEchoes(
     for (const { id, identity } of receiptCorrelation.takeReady()) {
       // The callback reads how the request was written before forgetting it.
       onReceipt?.(id, identity)
+      armed.get(id)?.onEchoed?.()
       forgetReceipt(id)
     }
   }
@@ -199,10 +203,17 @@ export function createCodexDispatchEchoes(
     mayHaveOpened: receiptCorrelation.mayHaveOpened,
     settle: (clientMessageId) =>
       reporting(() => {
+        armed.get(clientMessageId)?.onEchoed?.()
         const removed = forgetReceipt(clientMessageId)
         settleReadyReceipts()
         return removed
       }),
+    whenEchoed: (clientMessageId, admitted) => {
+      const entry = armed.get(clientMessageId)
+      if (entry) {
+        entry.onEchoed = admitted
+      }
+    },
     disarm: (clientMessageId) =>
       reporting(() => {
         forgetReceipt(clientMessageId)
