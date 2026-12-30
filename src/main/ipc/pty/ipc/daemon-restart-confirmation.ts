@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DaemonRestartResult } from '#shared/terminal/daemon/daemon-restart-result'
+import { noteOlderDaemonsKept } from '../../../daemon/observability/daemon-lifecycle-event'
 import { DaemonEndpointOwnershipError } from '../../../daemon/launch/daemon-endpoint-adoption'
 import {
   getDaemonLifecycleEpoch,
@@ -38,10 +39,19 @@ export function createDaemonRestartHandler(awaitStartupLaunch?: () => Promise<vo
           confirmedRetired: result.retired,
           confirmedRelay: result.adoptedRelay
         }
-        return { success: false, reason: 'confirmation-required', adoptedNonce: pending.token }
+        return {
+          success: false,
+          reason: 'confirmation-required',
+          adoptedNonce: pending.token,
+          ...(result.retired?.some(({ kept }) => kept) ? { olderServiceKept: true } : {})
+        }
       }
       pending = undefined
-      return result.status === 'restarted' ? { success: true } : relayRecovery()
+      const kept = result.preserved?.length ? { olderServiceKept: true } : {}
+      if (result.preserved?.length) {
+        noteOlderDaemonsKept(result.preserved)
+      }
+      return { ...(result.status === 'restarted' ? { success: true } : relayRecovery()), ...kept }
     } catch (err) {
       if (confirmation?.relayOnly) {
         return relayRecovery()
