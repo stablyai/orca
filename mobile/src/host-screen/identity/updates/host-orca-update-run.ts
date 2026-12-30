@@ -11,20 +11,19 @@ import { createKeyedUpdateListeners } from './keyed-update-listeners'
 
 const QUIET_LOOK_MS = 15_000
 
+/** The list on screen when the wait was chosen: all that Restart now may stop without asking again. */
+type QuietWait = { accepted: HostOrcaRestartImpact | null }
+
 /** Updates whose restart waits until nothing it would stop is running. */
-const waiting = new Set<string>()
+const waiting = new Map<string, QuietWait>()
 const listeners = createKeyedUpdateListeners()
 
 export const subscribeHostOrcaUpdateWaiting = listeners.subscribeKey
-export const isHostOrcaUpdateWaiting = (key: string): boolean => waiting.has(key)
+export const isHostOrcaUpdateWaiting = (key: string): boolean =>
+  waiting.has(key) && readHostOrcaUpdateState(key).entry?.phase === 'downloaded'
 
-function setWaiting(key: string, on: boolean): void {
-  if (waiting.has(key) !== on) {
-    if (on) {
-      waiting.add(key)
-    } else {
-      waiting.delete(key)
-    }
+function stopWaiting(key: string): void {
+  if (waiting.delete(key)) {
     listeners.notify([key])
   }
 }
@@ -41,8 +40,7 @@ function stopsNothing(impact: HostOrcaRestartImpact | null): boolean {
 async function restartIfQuiet(connections: RpcClientContextValue, key: string): Promise<void> {
   const { entry, impact } = readHostOrcaUpdateState(key)
   if (entry?.phase === 'downloaded' && stopsNothing(impact)) {
-    setWaiting(key, false)
-    await restartHostOrcaUpdate(connections, key)
+    await restartHostOrcaUpdate(connections, key, impact)
   }
 }
 
@@ -79,25 +77,35 @@ async function restartHostOrcaUpdateWhenQuiet(
   if (waiting.has(key)) {
     return
   }
-  setWaiting(key, true)
-  while (waiting.has(key)) {
+  const wait: QuietWait = { accepted: readHostOrcaUpdateState(key).impact }
+  const stillWaiting = (): boolean => waiting.get(key) === wait
+  waiting.set(key, wait)
+  listeners.notify([key])
+  while (isHostOrcaUpdateWaiting(key)) {
     await new Promise((resolve) => setTimeout(resolve, QUIET_LOOK_MS))
-    if (!waiting.has(key)) {
-      return
-    }
-    if (readHostOrcaUpdateState(key).entry?.phase !== 'downloaded') {
-      setWaiting(key, false)
+    if (!stillWaiting()) {
       return
     }
     await refreshHostOrcaRestartImpact(connections, key)
+    if (!stillWaiting()) {
+      return
+    }
+    // Work that starts at the last moment refuses the restart, and the wait goes on.
     await restartIfQuiet(connections, key)
+    if (!stillWaiting()) {
+      return
+    }
   }
+  stopWaiting(key)
 }
 
-/** Restarts now, over whatever the sheet named. */
+/** Restarts now, over what the sheet named; anything newer is named first. */
 function restartHostOrcaUpdateNow(connections: RpcClientContextValue, key: string): void {
-  setWaiting(key, false)
-  void restartHostOrcaUpdate(connections, key)
+  const wait = waiting.get(key)
+  stopWaiting(key)
+  void (wait
+    ? restartHostOrcaUpdate(connections, key, wait.accepted)
+    : restartHostOrcaUpdate(connections, key))
 }
 
 /** What an update sheet's buttons do, for whichever screen shows it. */
@@ -108,7 +116,10 @@ export function hostOrcaUpdateSheetActions(
 ) {
   return {
     onUpdate: () => void runHostOrcaUpdate(connections, key, name),
-    onRecheck: () => void recheckHostOrcaUpdate(connections, key, name),
+    onRecheck: () =>
+      void recheckHostOrcaUpdate(connections, key, name).then(() =>
+        restartIfQuiet(connections, key)
+      ),
     onRestartNow: () => restartHostOrcaUpdateNow(connections, key),
     onRestartWhenQuiet: () => void restartHostOrcaUpdateWhenQuiet(connections, key)
   }

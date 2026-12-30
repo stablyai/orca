@@ -1105,7 +1105,7 @@
     "computers": {
       "pairComputer": "Pair a computer",
       "updateLabel": "{{state}}, Orca on {{computer}}",
-      "updateAllNote": "Each computer is away for a moment while it restarts. Open terminals keep running."
+      "updateAllNote": "Each computer is away for a moment while it restarts. You’re asked first if that would stop a chat or terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} active",

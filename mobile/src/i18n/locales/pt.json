@@ -3468,7 +3468,7 @@
     "computers": {
       "pairComputer": "Emparelhe um computador",
       "updateLabel": "{{state}}, Orca em {{computer}}",
-      "updateAllNote": "Cada computador fica indisponível por um momento enquanto reinicia. Os terminais abertos continuam em execução."
+      "updateAllNote": "Cada computador fica indisponível por um momento enquanto reinicia. Você será consultado antes se isso for interromper um chat ou terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} em atividade",

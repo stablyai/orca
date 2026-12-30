@@ -3377,7 +3377,7 @@
     "computers": {
       "pairComputer": "コンピュータをペアリング",
       "updateLabel": "{{state}}、{{computer}} の Orca",
-      "updateAllNote": "各コンピューターは再起動中、一時的に接続できなくなります。開いているターミナルは動き続けます。"
+      "updateAllNote": "各コンピューターは再起動中、一時的に接続できなくなります。チャットやターミナルが停止する場合は、先に確認します。"
     },
     "hostCard": {
       "activeCount": "{{count}} 件アクティブ",

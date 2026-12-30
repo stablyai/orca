@@ -3384,7 +3384,7 @@
     "computers": {
       "pairComputer": "Computer koppeln",
       "updateLabel": "{{state}}, Orca auf {{computer}}",
-      "updateAllNote": "Jeder Computer ist beim Neustart kurz nicht erreichbar. Offene Terminals laufen weiter."
+      "updateAllNote": "Jeder Computer ist beim Neustart kurz nicht erreichbar. Du wirst vorher gefragt, wenn dadurch ein Chat oder Terminal beendet würde."
     },
     "hostCard": {
       "activeCount": "{{count}} aktiv",

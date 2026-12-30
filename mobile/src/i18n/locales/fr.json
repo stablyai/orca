@@ -3468,7 +3468,7 @@
     "computers": {
       "pairComputer": "Appairer un ordinateur",
       "updateLabel": "{{state}}, Orca sur {{computer}}",
-      "updateAllNote": "Chaque ordinateur est indisponible un instant pendant son redémarrage. Les terminaux ouverts restent actifs."
+      "updateAllNote": "Chaque ordinateur est indisponible un instant pendant son redémarrage. Une confirmation est demandée si cela doit arrêter un chat ou un terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} actif(s)",

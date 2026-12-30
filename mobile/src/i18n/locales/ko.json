@@ -3307,7 +3307,7 @@
     "computers": {
       "pairComputer": "컴퓨터 페어링",
       "updateLabel": "{{state}}, {{computer}}의 Orca",
-      "updateAllNote": "각 컴퓨터는 다시 시작하는 동안 잠시 연결할 수 없습니다. 열린 터미널은 계속 실행됩니다."
+      "updateAllNote": "각 컴퓨터는 다시 시작하는 동안 잠시 연결할 수 없습니다. 채팅이나 터미널이 중지될 수 있으면 먼저 묻습니다."
     },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Orca {{version}} 업데이트 알림 닫기",

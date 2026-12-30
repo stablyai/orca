@@ -3312,7 +3312,7 @@
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir",
       "updateLabel": "{{state}}, {{computer}} üzerinde Orca",
-      "updateAllNote": "Her bilgisayar yeniden başlarken kısa bir süre erişilemez olur. Açık terminaller çalışmaya devam eder."
+      "updateAllNote": "Her bilgisayar yeniden başlarken kısa bir süre erişilemez olur. Bu bir sohbeti veya terminali durduracaksa önce size sorulur."
     },
     "hostCard": {
       "activeCount": "{{count}} etkin",

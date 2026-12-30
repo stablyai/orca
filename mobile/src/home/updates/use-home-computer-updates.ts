@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { hasReachedAppVersion } from '../../../../src/shared/app-lifecycle/identity/app-version'
 import {
   checkHostOrcaUpdate,
+  discardHostOrcaUpdate,
   readHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
@@ -23,14 +24,17 @@ import type { HomeComputerUpdate } from './HomeComputerUpdateButton'
 const READ_EVERY_MS = 30 * 60_000
 const DONE_SHOWN_MS = 4_000
 
+/** It failed here, but the computer has reached that version since. */
+const hasPassedFailure = ({ entry, snapshot }: HostOrcaUpdate): boolean =>
+  entry?.phase === 'failed' &&
+  entry.targetVersion !== null &&
+  hasReachedAppVersion(snapshot?.appVersion ?? '', entry.targetVersion)
+
 /** The computer offers an update the phone can install, or this phone is running one. */
-function hasUpdate({ entry, snapshot }: HostOrcaUpdate): boolean {
+export function hasHomeComputerUpdate(update: HostOrcaUpdate): boolean {
+  const { entry, snapshot } = update
   if (entry) {
-    const passed =
-      entry.phase === 'failed' &&
-      entry.targetVersion !== null &&
-      hasReachedAppVersion(snapshot?.appVersion ?? '', entry.targetVersion)
-    return entry.phase !== 'current' && !passed
+    return entry.phase !== 'current' && !hasPassedFailure(update)
   }
   const offered = offeredOrcaVersion(snapshot)
   return (
@@ -39,7 +43,8 @@ function hasUpdate({ entry, snapshot }: HostOrcaUpdate): boolean {
 }
 
 /** Offered and not started: what Update all runs. */
-const isUnstarted = (update: HostOrcaUpdate): boolean => !update.entry && hasUpdate(update)
+const isUnstarted = (update: HostOrcaUpdate): boolean =>
+  !update.entry && hasHomeComputerUpdate(update)
 
 /** Asks each connected computer once per connection, and now and then while Home stays open. */
 export function useReadHomeComputerUpdates(
@@ -105,7 +110,13 @@ export function useHomeComputerUpdate(
     const timer = setTimeout(() => settleHostOrcaUpdate(hostId), DONE_SHOWN_MS)
     return () => clearTimeout(timer)
   }, [settles, sheetOpen, hostId])
-  if (!hasUpdate(update)) {
+  const passed = hasPassedFailure(update)
+  useEffect(() => {
+    if (passed && !sheetOpen) {
+      discardHostOrcaUpdate(hostId)
+    }
+  }, [passed, sheetOpen, hostId])
+  if (!hasHomeComputerUpdate(update)) {
     return undefined
   }
   const words = done

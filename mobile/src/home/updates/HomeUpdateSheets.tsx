@@ -18,6 +18,7 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../../transport/connection/client-context'
+import { hasHomeComputerUpdate } from './use-home-computer-updates'
 
 type UpdatingComputer = { id: string; name: string }
 
@@ -95,7 +96,7 @@ function UpdateAllSheet(props: {
       <Text style={styles.note}>
         {t(
           'home.computers.updateAllNote',
-          'Each computer is away for a moment while it restarts. Open terminals keep running.'
+          'Each computer is away for a moment while it restarts. You’re asked first if that would stop a chat or terminal.'
         )}
       </Text>
     </BottomDrawer>
@@ -110,12 +111,15 @@ function UpdateAllRow(props: {
   const colors = useMobileColors()
   const update = useHostOrcaUpdate(props.computer.id)
   const waiting = useHostOrcaUpdateWaiting(props.computer.id)
+  // A computer removed meanwhile has nothing left to say.
+  if (!update.snapshot && !update.entry && !update.busy) {
+    return null
+  }
   // Settled updates are forgotten once their row on the Feed has said so.
-  const done = !update.entry || update.entry.phase === 'updated' || update.entry.phase === 'current'
-  const words =
-    done && !update.busy
-      ? { value: t('host.updates.updated', 'Updated'), valueColor: colors.textSecondary }
-      : hostOrcaUpdateRowValue(update, t, colors, waiting)
+  const done = !update.busy && (update.entry?.phase === 'updated' || !hasHomeComputerUpdate(update))
+  const words = done
+    ? { value: t('host.updates.updated', 'Updated'), valueColor: colors.textSecondary }
+    : hostOrcaUpdateRowValue(update, t, colors, waiting)
   return (
     <ListRow
       title={props.computer.name}

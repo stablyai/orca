@@ -3308,7 +3308,7 @@
     "computers": {
       "pairComputer": "配对电脑",
       "updateLabel": "{{state}}，{{computer}} 上的 Orca",
-      "updateAllNote": "每台电脑在重启时会暂时无法连接。打开的终端会继续运行。"
+      "updateAllNote": "每台电脑在重启时会暂时无法连接。如果重启会停止聊天或终端，会先询问你。"
     },
     "hostCard": {
       "activeCount": "{{count}} 个活跃",

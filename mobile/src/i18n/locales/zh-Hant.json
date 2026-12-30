@@ -3308,7 +3308,7 @@
     "computers": {
       "pairComputer": "配對電腦",
       "updateLabel": "{{state}}，{{computer}} 上的 Orca",
-      "updateAllNote": "每台電腦在重新啟動時會暫時無法連線。開啟的終端機會繼續執行。"
+      "updateAllNote": "每台電腦在重新啟動時會暫時無法連線。如果重新啟動會停止聊天或終端機，會先詢問你。"
     },
     "hostCard": {
       "activeCount": "{{count}} 個使用中",
