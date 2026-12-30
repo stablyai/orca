@@ -33,6 +33,7 @@ import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions
 import { translate } from '@/i18n/i18n'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 import { isLocalEditorFile } from './local-editor-file-alias'
+import { explorerFilePlacement } from '@/store/slices/tabs/agent-file-placement'
 
 export type OpenFileApplyScratch = {
   editorItemFileId: string
@@ -154,9 +155,10 @@ export function applyOpenFileToState(
           runtimeEnvironmentId,
           reusableOpenFileModes
         )
-  const linkPlacement =
-    linkIntent && resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)
-  if (linkPlacement?.kind === 'refused') {
+  const placement = linkIntent
+    ? resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)
+    : explorerFilePlacement(s, worktreeId, id, options)
+  if (placement?.kind === 'refused') {
     scratch.refused = true
     return s
   }
@@ -167,10 +169,10 @@ export function applyOpenFileToState(
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
   const splitGroup =
-    linkPlacement?.kind === 'split' ? emptySplitGroup(worktreeId, createBrowserUuid()) : undefined
+    placement?.kind === 'split' ? emptySplitGroup(worktreeId, createBrowserUuid()) : undefined
   const splitState =
-    splitGroup && linkPlacement?.kind === 'split'
-      ? insertSplitGroup(s, worktreeId, linkPlacement.split, splitGroup)
+    splitGroup && placement?.kind === 'split'
+      ? insertSplitGroup(s, worktreeId, placement.split, splitGroup)
       : undefined
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
   // The split group lives only in splitState until this update lands, so it bypasses the live-group check.
@@ -179,7 +181,7 @@ export function applyOpenFileToState(
     resolveEditorOpenTargetGroupId(
       s,
       placementId,
-      linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
+      placement?.kind === 'group' ? placement.groupId : options?.targetGroupId
     )
   scratch.editorItemTargetGroupId = targetGroupId
   scratch.splitGroupId = splitGroup?.id

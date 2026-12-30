@@ -17,6 +17,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   focusIntent?: NativeChatComposerFocusIntent
   /** Tab group the user launched from; keeps split-group launches in that pane instead of the active group. */
   groupId?: string
+  /** A workspace action, where groupId is only the focus captured before detection. */
+  preferAgentGroup?: boolean
   /** Optional initial prompt; delivery depends on `promptDelivery` and the agent's prompt mode. */
   prompt?: string
   /** Images the prompt points at; a terminal launch names their files in its text instead. */

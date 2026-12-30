@@ -6,6 +6,7 @@ import {
 } from '@/lib/agent-session/launch/new-tab/launch-agent-new-tab-host-route'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { useAppStore } from '@/store/index'
+import { newAgentPlacement } from '@/store/slices/tabs/agent-file-placement'
 import { toast } from 'sonner'
 import { invalidTerminalArgsMessage } from '../../../workspace/creation/work-item/launch-work-item-direct-messages'
 import {
@@ -129,6 +130,7 @@ function openAgentInNewTab(
     const structured = launchStructuredAgentFromNewTab({
       plan,
       worktreeId,
+      preferAgentGroup: args.preferAgentGroup,
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
@@ -281,7 +283,14 @@ function openAgentInNewTab(
       promptDeliveryResult: launched.promptDeliveryResult
     }
   }
-  const tab = store.createTab(worktreeId, groupId, undefined, {
+  const { targetGroupId, split } = newAgentPlacement(
+    useAppStore.getState(),
+    worktreeId,
+    groupId,
+    args.preferAgentGroup && activate !== false
+  )
+  const tab = store.createTab(worktreeId, targetGroupId, undefined, {
+    ...(split ? { split } : {}),
     launchAgent: agent,
     quickCommandLabel,
     ...(initialCwd?.trim() ? { startupCwd: initialCwd } : {}),

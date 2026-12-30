@@ -25,6 +25,7 @@ type UseFileExplorerHandlersParams = {
     },
     options?: {
       preview?: boolean
+      fromExplorer?: true
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
     }
@@ -138,6 +139,7 @@ export async function activateFileExplorerNode(args: {
     },
     {
       preview: args.preview ?? true,
+      fromExplorer: true,
       // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
       focusEditor: true,
       // Suppress runtime fallback for explicit local opens.

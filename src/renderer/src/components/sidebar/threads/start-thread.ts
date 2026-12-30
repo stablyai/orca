@@ -322,6 +322,7 @@ export async function startThread(
       requestId: createNonSecureContextUuid(),
       agent,
       worktreeId,
+      preferAgentGroup: !inBackground,
       workspaceExecutionHostId: host.id,
       ...(inBackground ? { activate: false, opensChatBehind: true as const } : {}),
       // The launcher may still be waiting for the host to choose chat or terminal.

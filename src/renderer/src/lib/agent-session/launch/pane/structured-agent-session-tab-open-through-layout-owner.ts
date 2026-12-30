@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { hasPendingEntityTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { contentTabOpenPlacement } from '@/store/slices/tabs/content-tab-open-placement'
+import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type AgentSessionTabOpen = {
   worktreeId: string
@@ -18,6 +19,7 @@ export type AgentSessionTabOpen = {
   tabId: string
   agent: string
   targetGroupId?: string
+  split?: TabSplitTarget
   afterTabId?: string
   activate: boolean
   /** Today's draw, for a twin main may route to a paired server. */
@@ -38,6 +40,7 @@ export function openAgentSessionTabThroughLayoutOwner(
     : getAgentLabel(open.agent)
   const placement = contentTabOpenPlacement(state, worktreeId, tabId, {
     targetGroupId: open.targetGroupId,
+    split: open.split,
     afterTabId: open.afterTabId,
     executionHostId: open.executionHostId
   })

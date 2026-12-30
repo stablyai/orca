@@ -15,6 +15,7 @@ import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view
 import { structuredLaunchSlotTabId } from './structured-agent-session-launch-slot'
 import { useAppStore } from '@/store/index'
 import { resolveUnifiedTabCreatePlacement } from '@/store/slices/tabs/tabs-create-placement'
+import { newAgentPlacement } from '@/store/slices/tabs/agent-file-placement'
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
 import {
   readStructuredAgentLaunchRecord,
@@ -159,6 +160,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   sessionId: string
   agent: string
   targetGroupId?: string
+  preferAgentGroup?: boolean
   /** The tab the chat opens right after, in that tab's group. */
   afterTabId?: string
   activate?: boolean
@@ -181,9 +183,13 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   const group = state.groupsByWorktree?.[args.worktreeId]?.find((entry) =>
     entry.tabOrder.includes(tabId)
   )
-  const targetGroupId =
+  const { targetGroupId, split } = newAgentPlacement(
+    state,
+    args.worktreeId,
     group?.id ??
-    (address?.worktreeId === args.worktreeId ? address.targetGroupId : args.targetGroupId)
+      (address?.worktreeId === args.worktreeId ? address.targetGroupId : args.targetGroupId),
+    args.preferAgentGroup && args.activate !== false && !group && !address && !args.afterTabId
+  )
   const drawHere = (): Tab => {
     const tab = state.createUnifiedTab(args.worktreeId, 'agent-session', {
       id: tabId,
@@ -192,6 +198,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
       agentSessionAgent: args.agent,
       label: defaultAgentChatLabel(args.agent),
       targetGroupId,
+      split,
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
       activate: args.activate !== false
     })
@@ -209,6 +216,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     sessionId: args.sessionId,
     tabId,
     agent: args.agent,
+    split,
     ...(targetGroupId ? { targetGroupId } : {}),
     // A reserved slot names where the chat goes: after the tab before it.
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : slotAnchor(address, args.worktreeId)),

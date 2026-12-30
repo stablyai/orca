@@ -71,6 +71,7 @@ export type ProvisionalLaunchArgs = {
   focusIntent?: NativeChatComposerFocusIntent
   target?: AgentSessionLaunchTarget
   targetGroupId?: string
+  preferAgentGroup?: boolean
   afterTabId?: string
   activate?: boolean
   /** Identity-only resumes publish on commit; unknown outcomes keep their recovery tab. */
@@ -225,6 +226,7 @@ function beginLocalProvisionalLaunch(
       executionHostId: handle.executionHostId,
       sessionId: handle.sessionId,
       agent: args.plan.agent,
+      preferAgentGroup: args.preferAgentGroup,
       ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
       ...(args.activate !== undefined ? { activate: args.activate } : {})

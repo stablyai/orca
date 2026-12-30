@@ -217,6 +217,7 @@ const PORTABLE_SETTINGS = {
   ),
   confirmClosePinnedTab: setting('confirm.closePinnedTab', bool),
   tabAutoGenerateTitle: setting('tab.autoName', bool),
+  separateAgentAndFileTabs: setting('tab.splitAgentsAndFiles', bool),
   openLinksInApp: setting('links.openInOrca', bool),
   openLinksInAppInBackground: setting('links.openInBackground', bool),
   openLinksInAppModifierInverts: setting('links.invertWithShift', bool),

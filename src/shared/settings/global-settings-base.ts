@@ -74,6 +74,7 @@ import type { CustomAcpAgentsSettings } from '../acp/custom-acp-agents'
 import type { CustomCliAgentsSettings } from '../agent-launch/custom-cli-agents'
 
 type DesktopWindowSettings = {
+  separateAgentAndFileTabs?: boolean
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
   minimizeToTrayOnClose?: boolean
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
