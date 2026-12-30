@@ -81,7 +81,7 @@ function HomeBotListRowComponent(props: {
         ]
           .filter(Boolean)
           .join(', ')}
-        onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        onPress={() => props.onOpen(row, previewPaneKey)}
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
@@ -107,11 +107,26 @@ function HomeBotListRowComponent(props: {
             {props.marksPin && props.place ? <Pin size={14} color={colors.textMuted} /> : null}
           </View>
           <View style={styles.subLine}>
-            <Text numberOfLines={1} style={styles.sub}>
-              {line}
-            </Text>
+            {ask ? (
+              // The row opens the bot; its ask line opens what it asks.
+              <Pressable
+                onPress={ask.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={[ask.text, more, ask.age].filter(Boolean).join(', ')}
+                hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                style={styles.ask}
+              >
+                <Text numberOfLines={1} style={styles.sub}>
+                  {line}
+                </Text>
+                {more ? <Text style={styles.more}>{more}</Text> : null}
+              </Pressable>
+            ) : (
+              <Text numberOfLines={1} style={styles.sub}>
+                {line}
+              </Text>
+            )}
             {pending ? <View style={styles.pendingLine} /> : null}
-            {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
             {age ? <Text style={styles.age}>{age}</Text> : null}
           </View>
@@ -160,6 +175,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: 6,
     backgroundColor: colors.translucentFill
   },
+  ask: { flexShrink: 1, flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   fill: { flex: 1 },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
