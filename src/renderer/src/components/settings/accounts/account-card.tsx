@@ -84,7 +84,7 @@ export function AccountCard({
   notes?: readonly (string | null | undefined)[]
   info?: ReactNode
   usage?: ReactNode
-  /** Something this account can also do, always in view beside its usage; its email is cut first. */
+  /** Something this account can also do, always in view right after its name, whose email is cut first. */
   offer?: ReactNode
   /** The one thing to do about this row, always in view; it stands where usage would. */
   action?: ReactNode
@@ -123,8 +123,8 @@ export function AccountCard({
   const name = (
     <span
       className={cn(
-        'flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5',
-        offer && '@min-[460px]:flex-nowrap'
+        'flex min-w-0 max-w-full items-center gap-x-1.5 gap-y-0.5',
+        !offer && 'flex-wrap'
       )}
     >
       <span
@@ -162,8 +162,20 @@ export function AccountCard({
       <span role="status" className="sr-only">
         {active ? `${currentText} · ${identity}` : null}
       </span>
-      <div className="flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto] @max-[460px]:gap-y-1">
-        <div className="flex min-w-0 flex-1 flex-col items-start @max-[460px]:contents">
+      <div
+        className={cn(
+          'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:gap-y-1',
+          offer
+            ? '@max-[460px]:grid-cols-[minmax(0,max-content)_auto_minmax(0,1fr)_auto] @max-[460px]:gap-x-2'
+            : '@max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto]'
+        )}
+      >
+        <div
+          className={cn(
+            'flex min-w-0 flex-col items-start @max-[460px]:contents',
+            !offer && 'flex-1'
+          )}
+        >
           {(info || problem) && !editing ? (
             <Popover>
               <AccountTextTooltip text={hover}>
@@ -235,9 +247,17 @@ export function AccountCard({
             </div>
           ) : null}
         </div>
+        {offer && (
+          <div className="mr-auto flex shrink-0 @max-[460px]:col-start-2 @max-[460px]:row-start-1 @max-[460px]:-my-1">
+            {offer}
+          </div>
+        )}
         <div
           className={cn(
-            'flex shrink-0 items-center gap-2 empty:hidden @max-[460px]:col-start-2 @max-[460px]:row-start-1',
+            'flex shrink-0 items-center gap-2 empty:hidden @max-[460px]:row-start-1',
+            offer
+              ? '@max-[460px]:col-start-3 @max-[460px]:justify-self-end'
+              : '@max-[460px]:col-start-2',
             // In the narrowest rows the button goes under the name, in view, before the name is cut away.
             action && !shortAction
               ? '@max-[400px]:col-span-full @max-[400px]:flex-wrap @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
@@ -281,7 +301,7 @@ export function AccountCard({
               </Button>
             </span>
           ) : null}
-          {action || offer}
+          {action}
         </div>
         {usage && !action ? (
           <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-full @max-[460px]:justify-start">
@@ -290,7 +310,8 @@ export function AccountCard({
         ) : null}
         <div
           className={cn(
-            'flex w-7 shrink-0 justify-end @max-[460px]:col-start-3 @max-[460px]:row-start-1',
+            'flex w-7 shrink-0 justify-end @max-[460px]:row-start-1',
+            offer ? '@max-[460px]:col-start-4' : '@max-[460px]:col-start-3',
             ACCOUNT_ROW_REVEAL_CLASS
           )}
         >
