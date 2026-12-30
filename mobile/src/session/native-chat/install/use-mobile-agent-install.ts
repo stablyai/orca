@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { AppState } from 'react-native'
 import * as z from 'zod'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -10,7 +9,12 @@ import {
   agentSessionInstallPage
 } from '../../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isAgentSessionHandleProvider } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  agentInstallerProgress,
+  type AgentInstallerProgress
+} from '../../../../../src/shared/terminal/pty/lifecycle/agent-installer-progress'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
+import { useAppActive } from '../../../hooks/use-now'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { triggerError } from '../../../platform/haptics/haptics'
 import { terminalProcessInspect } from '../../../terminal/host-operations/mobile-terminal-operations'
@@ -47,6 +51,7 @@ export type MobileAgentInstall = {
 type TerminalInstall = { phase: 'running'; tabId: string; at: number } | { phase: 'failed' }
 
 const LOOK_INTERVAL_MS = 3_000
+const AGENT_IN_FRONT_RECHECK_MS = 15_000
 const PUBLISH_TIMEOUT_MS = 10_000
 
 const managedInstallWrite = (method: 'managedRuntime.install' | 'managedRuntime.cancel') =>
@@ -138,18 +143,18 @@ export function useMobileAgentInstall(
     setInstall(undefined)
   }
 
-  const terminalEnded = async (tabId: string): Promise<boolean> => {
+  const installerProgress = async (tabId: string): Promise<AgentInstallerProgress> => {
     const tab = controller.tabState.sessionTabs.find((entry) => entry.id === tabId)
     if (!tab || !client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
-      return !tab
+      return tab ? 'running' : 'ended'
     }
     const reply = await terminalProcessInspect.request(client, {
       terminal: tab.terminal,
       scanChildProcesses: true
     })
-    const seen = terminalProcessInspect.interpret(reply)
-    return seen?.idleShellProven === true || seen?.childProcessEvidence === 'no-children'
+    return agentInstallerProgress(terminalProcessInspect.interpret(reply), agent)
   }
+  const agentSoughtAt = useRef(0)
   const lookNow = async (): Promise<void> => {
     if (!client || !missing) {
       return
@@ -158,11 +163,19 @@ export function useMobileAgentInstall(
       await refreshHostAgents(client, worktreeId)
       return
     }
-    if (
-      Date.now() - install.at < LOOK_INTERVAL_MS ||
-      !(await terminalEnded(install.tabId)) ||
-      !(await refreshHostAgents(client, worktreeId))
-    ) {
+    if (Date.now() - install.at < LOOK_INTERVAL_MS) {
+      return
+    }
+    const progress = await installerProgress(install.tabId)
+    if (progress === 'agentInFront') {
+      // Found, its frame ends the install; not found says nothing yet, so the install goes on.
+      if (Date.now() - agentSoughtAt.current >= AGENT_IN_FRONT_RECHECK_MS) {
+        agentSoughtAt.current = Date.now()
+        await refreshHostAgents(client, worktreeId)
+      }
+      return
+    }
+    if (progress === 'running' || !(await refreshHostAgents(client, worktreeId))) {
       return
     }
     // The frame that ends the wait clears a found agent; still missing here, the install failed.
@@ -183,25 +196,19 @@ export function useMobileAgentInstall(
     }
   })
   const installing = install?.phase === 'running'
+  const watching = useAppActive() && shown
   useEffect(() => {
-    if (!shown || !installing) {
+    if (watching) {
+      look()
+    }
+  }, [watching, agent])
+  useEffect(() => {
+    if (!watching || !installing) {
       return
     }
     const timer = setInterval(() => look(), LOOK_INTERVAL_MS)
     return () => clearInterval(timer)
-  }, [shown, installing])
-  useEffect(() => {
-    if (!shown) {
-      return
-    }
-    look()
-    const foreground = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        look()
-      }
-    })
-    return () => foreground.remove()
-  }, [shown, agent])
+  }, [watching, installing])
 
   if (managedState && client) {
     const card = mobileManagedInstallCard(name, managedState, t)
