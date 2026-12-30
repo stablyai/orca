@@ -6,7 +6,7 @@ import {
   isAutosaveSuspendedForFile
 } from '@/lib/editor/autosave/editor-autosave'
 
-export type EditorAutoSaveDue = { file: OpenFile; draft: string }
+type EditorAutoSaveDue = { file: OpenFile; draft: string }
 
 /** Choose the first autosave-capable view per record; read-only/preview siblings must not cancel that record’s timer. */
 export function editorAutoSaveDueRecords(
