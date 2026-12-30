@@ -1,5 +1,3 @@
-import type React from 'react'
-import { AlertCircle, CheckCircle2, Clock3, Download, Loader2 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
@@ -18,8 +16,6 @@ export type AttentionUpdateId = 'app' | 'servers' | 'outdated-servers' | 'wsl-ru
 /** One pending update as a popover row; the pill counts these and opens them with their own actions. */
 export type AttentionUpdateNotice = Readonly<{
   id: AttentionUpdateId
-  /** The app's own state, for the sidebar; the panel shows each product's icon. */
-  icon?: React.ReactNode
   name: string
   status: string
   tooltip: string
@@ -42,10 +38,7 @@ export type AppUpdateState = Readonly<{
   opensCard: boolean
 }>
 
-const ICON = 'size-3.5 shrink-0'
-
-/** The app update card's states the status bar has always surfaced: downloading, ready, failed. */
-export function appUpdateNotice(
+function appUpdateNotice(
   status: AppState['updateStatus'],
   t: Translate
 ): AttentionUpdateNotice | null {
@@ -80,7 +73,6 @@ export function appUpdateNotice(
     return {
       id: 'app',
       name,
-      icon: <Download className={`${ICON} text-muted-foreground`} />,
       status: `${pct}%`,
       tooltip: t(
         'auto.components.status.bar.UpdateStatusSegment.248ee5d8ef',
@@ -95,7 +87,6 @@ export function appUpdateNotice(
     return {
       id: 'app',
       name,
-      icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
       status: t('updates.installBlock.waitingLabel', 'Update waiting'),
       tooltip: getUpdateInstallBlockGuidance(status.installBlock, t).explainer,
       attention: true,
@@ -106,11 +97,6 @@ export function appUpdateNotice(
     return {
       id: 'app',
       name,
-      icon: (
-        <Loader2
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
-      ),
       status: t('updates.installBlock.preparingLabel', 'Preparing update'),
       tooltip: t(
         'updates.installBlock.preparingSummary',
@@ -130,7 +116,6 @@ export function appUpdateNotice(
     return {
       id: 'app',
       name,
-      icon: <CheckCircle2 className={`${ICON} text-status-success`} />,
       status: updateOfferTitle(true, t),
       tooltip: t(
         'auto.components.status.bar.UpdateStatusSegment.9d13213a56',
@@ -144,7 +129,6 @@ export function appUpdateNotice(
   return {
     id: 'app',
     name,
-    icon: <AlertCircle className={`${ICON} text-status-warning-text`} />,
     status: t('auto.components.status.bar.UpdateStatusSegment.8533c12c3c', 'Update failed'),
     tooltip: t(
       'auto.components.status.bar.UpdateStatusSegment.2201df6987',

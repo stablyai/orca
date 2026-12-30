@@ -37255,15 +37255,6 @@
     "openAction": "Open pull request",
     "title": "Pull Request"
   },
-  "sidebarPill": {
-    "avail": "Orca update",
-    "details": "Details",
-    "dl": "Downloading {{p}}%",
-    "orcaFail": "Orca failed",
-    "prep": "Preparing…",
-    "ready": "Orca ready",
-    "readyTitle": "Orca v{{v}} ready"
-  },
   "agentOptions": {
     "modelDescription": {
       "claudeFable": "Most capable for the hardest, longest-running tasks",

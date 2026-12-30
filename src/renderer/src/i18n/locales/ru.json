@@ -38597,15 +38597,6 @@
     "restart": "Перезапустить Orca",
     "later": "Позже"
   },
-  "sidebarPill": {
-    "avail": "Обновление Orca",
-    "details": "Подробности",
-    "dl": "Загрузка {{p}} %",
-    "orcaFail": "Ошибка обновления Orca",
-    "prep": "Подготовка…",
-    "ready": "Orca готова",
-    "readyTitle": "Orca v{{v}} готова"
-  },
   "agentOptions": {
     "modelDescription": {
       "claudeFable": "Самая мощная модель для сложнейших и длительных задач",

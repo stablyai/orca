@@ -37858,15 +37858,6 @@
     "restart": "Redémarrer Orca",
     "later": "Plus tard"
   },
-  "sidebarPill": {
-    "avail": "Mise à jour d’Orca",
-    "details": "Détails",
-    "dl": "Téléchargement à {{p}} %",
-    "orcaFail": "Échec de la mise à jour d’Orca",
-    "prep": "Préparation…",
-    "ready": "Orca prêt",
-    "readyTitle": "Orca v{{v}} prêt"
-  },
   "window": {
     "workspaceHeader": {
       "moveBack": "Ramener",

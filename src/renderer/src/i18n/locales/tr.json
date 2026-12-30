@@ -37188,15 +37188,6 @@
     "restart": "Orca’yı yeniden başlat",
     "later": "Daha sonra"
   },
-  "sidebarPill": {
-    "avail": "Orca güncellemesi",
-    "details": "Ayrıntılar",
-    "dl": "İndiriliyor %{{p}}",
-    "orcaFail": "Orca güncellenemedi",
-    "prep": "Hazırlanıyor…",
-    "ready": "Orca hazır",
-    "readyTitle": "Orca v{{v}} hazır"
-  },
   "window": {
     "workspaceHeader": {
       "moveBack": "Geri taşı",
