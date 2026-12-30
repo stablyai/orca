@@ -11,8 +11,15 @@ export const PENDING_DIRECTORY_NAME = 'pending'
 export const UPDATE_INFO_FILE_NAME = 'update-info.json'
 export const UPDATE_INFO_MAX_BYTES = 16 * 1024
 
-const NOFOLLOW_DIR_FLAGS =
-  fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0) | (fs.constants.O_NOFOLLOW ?? 0)
+const HAS_NOFOLLOW_DIR_FLAGS =
+  typeof fs.constants.O_DIRECTORY === 'number' &&
+  fs.constants.O_DIRECTORY !== 0 &&
+  typeof fs.constants.O_NOFOLLOW === 'number' &&
+  fs.constants.O_NOFOLLOW !== 0
+
+const NOFOLLOW_DIR_FLAGS = HAS_NOFOLLOW_DIR_FLAGS
+  ? fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+  : 0
 
 export type CachedEntryIdentity = {
   dev: number
@@ -28,14 +35,35 @@ export type RemoveCachedLinuxPackageOptions = {
   expectedEntry?: CachedEntryIdentity
 }
 
-export type PinnedPendingDirectory = {
+type PinnedPendingDirectory = {
   updaterPath: string
   updaterDev: number
   updaterIno: number
   pendingPath: string
   pendingDev: number
   pendingIno: number
+  pendingFd: number
+  leafPath: (fileName: string) => string
   close: () => Promise<void>
+}
+
+function codedError(message: string, code: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code })
+}
+
+function resolveDirectCacheChild(realCacheRoot: string, updaterDirName: string): string {
+  if (!isValidDirectorySegment(updaterDirName)) {
+    throw codedError('Invalid updater cache directory name', 'EINVAL')
+  }
+  const updaterPath = path.join(realCacheRoot, updaterDirName)
+  if (path.dirname(updaterPath) !== realCacheRoot) {
+    throw codedError('Invalid updater cache directory path', 'EINVAL')
+  }
+  return updaterPath
+}
+
+function isNonSymlinkDirectory(stats: fs.Stats): boolean {
+  return !stats.isSymbolicLink() && stats.isDirectory()
 }
 
 // Serialize cache mutations across recovery actions and download preparation.
@@ -147,30 +175,22 @@ export function streamSha512(filePath: string, signal?: AbortSignal): Promise<Bu
     const hash = createHash('sha512')
     const stream = createReadStream(filePath)
     let settled = false
+    const settle = (fn: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      fn()
+    }
     const onAbort = (): void => {
       stream.destroy()
-      finishReject(createAbortError())
-    }
-    const finishResolve = (digest: Buffer): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      signal?.removeEventListener('abort', onAbort)
-      resolve(digest)
-    }
-    const finishReject = (error: unknown): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      signal?.removeEventListener('abort', onAbort)
-      reject(error)
+      settle(() => reject(createAbortError()))
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    stream.on('error', finishReject)
+    stream.on('error', (error) => settle(() => reject(error)))
     stream.on('data', (chunk) => hash.update(chunk))
-    stream.on('end', () => finishResolve(hash.digest()))
+    stream.on('end', () => settle(() => resolve(hash.digest())))
   })
 }
 
@@ -204,7 +224,12 @@ export async function resolveReadOnlyPendingCacheEntryPath(
   ) {
     return null
   }
-  const realParent = path.resolve(await fsp.realpath(path.dirname(resolvedFilePath)))
+  const parentDir = path.dirname(resolvedFilePath)
+  const parentStat = await fsp.lstat(parentDir)
+  if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+    return null
+  }
+  const realParent = path.resolve(await fsp.realpath(parentDir))
   if (
     path.basename(realParent) !== PENDING_DIRECTORY_NAME ||
     path.dirname(path.dirname(realParent)) !== realCacheRoot
@@ -221,11 +246,98 @@ export async function resolveReadOnlyPendingCacheEntryPath(
   return canonicalPath
 }
 
+async function lstatOrNull(targetPath: string): Promise<fs.Stats | null> {
+  try {
+    return await fsp.lstat(targetPath)
+  } catch (error) {
+    if (isRecord(error) && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+
+/** Read-only pending directory resolution; allows an in-root updater-directory alias while rejecting symlinked `pending` or escapes. */
+export async function resolveReadOnlyPendingDirectory(
+  realCacheRoot: string,
+  updaterDirName: string
+): Promise<string | null> {
+  const configuredUpdaterPath = resolveDirectCacheChild(realCacheRoot, updaterDirName)
+  const updaterStat = await lstatOrNull(configuredUpdaterPath)
+  if (!updaterStat) {
+    return null
+  }
+  let realUpdaterPath: string
+  if (updaterStat.isSymbolicLink()) {
+    try {
+      realUpdaterPath = path.resolve(await fsp.realpath(configuredUpdaterPath))
+    } catch {
+      throw codedError('Unsafe cache directory alias', 'ELOOP')
+    }
+    if (
+      path.dirname(realUpdaterPath) !== realCacheRoot ||
+      !isValidDirectorySegment(path.basename(realUpdaterPath))
+    ) {
+      throw codedError('Cache directory alias escapes cache root', 'ELOOP')
+    }
+    if (!isNonSymlinkDirectory(await fsp.lstat(realUpdaterPath))) {
+      throw codedError('Unsafe cache directory', 'ENOTDIR')
+    }
+  } else if (updaterStat.isDirectory()) {
+    realUpdaterPath = configuredUpdaterPath
+  } else {
+    throw codedError('Unsafe cache directory', 'ENOTDIR')
+  }
+
+  const pendingPath = path.join(realUpdaterPath, PENDING_DIRECTORY_NAME)
+  const pendingStat = await lstatOrNull(pendingPath)
+  if (!pendingStat) {
+    return null
+  }
+  if (
+    !isNonSymlinkDirectory(pendingStat) ||
+    path.resolve(await fsp.realpath(pendingPath)) !== pendingPath ||
+    path.dirname(path.dirname(pendingPath)) !== realCacheRoot
+  ) {
+    throw codedError('Unsafe pending cache directory', 'ELOOP')
+  }
+  return pendingPath
+}
+
+function procFdChildPath(fd: number, segment: string): string {
+  if (!Number.isInteger(fd) || fd < 0 || !isValidDirectorySegment(segment)) {
+    throw codedError('Invalid descriptor-relative path', 'EINVAL')
+  }
+  return `/proc/self/fd/${fd}/${segment}`
+}
+
+async function verifyProcSelfFdDirectory(
+  fd: number,
+  expectedDev: number,
+  expectedIno: number
+): Promise<void> {
+  if (!Number.isInteger(fd) || fd < 0) {
+    throw codedError('Invalid directory file descriptor', 'EBADF')
+  }
+  const fdStat = await fsp.stat(`/proc/self/fd/${fd}`).catch(() => null)
+  if (
+    !fdStat ||
+    !fdStat.isDirectory() ||
+    fdStat.dev !== expectedDev ||
+    fdStat.ino !== expectedIno
+  ) {
+    throw codedError('Descriptor-relative path resolution is unavailable', 'ENOTSUP')
+  }
+}
+
 async function openNoFollowDirectory(dirPath: string): Promise<{
   handle: fsp.FileHandle
   dev: number
   ino: number
 }> {
+  if (!HAS_NOFOLLOW_DIR_FLAGS) {
+    throw codedError('No-follow directory open is unavailable', 'ENOTSUP')
+  }
   const handle = await fsp.open(dirPath, NOFOLLOW_DIR_FLAGS)
   try {
     const [handleStat, pathStat] = await Promise.all([handle.stat(), fsp.lstat(dirPath)])
@@ -236,7 +348,7 @@ async function openNoFollowDirectory(dirPath: string): Promise<{
       pathStat.dev !== handleStat.dev ||
       pathStat.ino !== handleStat.ino
     ) {
-      throw Object.assign(new Error('Unsafe cache directory'), { code: 'ELOOP' })
+      throw codedError('Unsafe cache directory', 'ELOOP')
     }
     return { handle, dev: handleStat.dev, ino: handleStat.ino }
   } catch (error) {
@@ -245,29 +357,28 @@ async function openNoFollowDirectory(dirPath: string): Promise<{
   }
 }
 
-export async function openPinnedPendingDirectory(
+async function openPinnedPendingDirectory(
   realCacheRoot: string,
   updaterDirName: string
 ): Promise<PinnedPendingDirectory> {
-  if (!isValidDirectorySegment(updaterDirName)) {
-    throw Object.assign(new Error('Invalid updater cache directory name'), { code: 'EINVAL' })
-  }
-  const updaterPath = path.join(realCacheRoot, updaterDirName)
-  if (path.dirname(updaterPath) !== realCacheRoot) {
-    throw Object.assign(new Error('Invalid updater cache directory path'), { code: 'EINVAL' })
-  }
+  const updaterPath = resolveDirectCacheChild(realCacheRoot, updaterDirName)
   const updater = await openNoFollowDirectory(updaterPath)
   const pendingPath = path.join(updaterPath, PENDING_DIRECTORY_NAME)
   try {
-    const pending = await openNoFollowDirectory(pendingPath)
+    await verifyProcSelfFdDirectory(updater.handle.fd, updater.dev, updater.ino)
+    const pending = await openNoFollowDirectory(
+      procFdChildPath(updater.handle.fd, PENDING_DIRECTORY_NAME)
+    )
     try {
+      await verifyProcSelfFdDirectory(pending.handle.fd, pending.dev, pending.ino)
       if (path.resolve(await fsp.realpath(pendingPath)) !== pendingPath) {
-        throw Object.assign(new Error('Pending cache directory path mismatch'), { code: 'ELOOP' })
+        throw codedError('Pending cache directory path mismatch', 'ELOOP')
       }
     } catch (error) {
       await pending.handle.close().catch(() => {})
       throw error
     }
+    let closed = false
     return {
       updaterPath,
       updaterDev: updater.dev,
@@ -275,7 +386,18 @@ export async function openPinnedPendingDirectory(
       pendingPath,
       pendingDev: pending.dev,
       pendingIno: pending.ino,
+      pendingFd: pending.handle.fd,
+      leafPath: (fileName: string) => {
+        if (closed) {
+          throw codedError('Pinned pending directory handle is closed', 'EBADF')
+        }
+        return procFdChildPath(pending.handle.fd, fileName)
+      },
       close: async () => {
+        if (closed) {
+          return
+        }
+        closed = true
         await pending.handle.close().catch(() => {})
         await updater.handle.close().catch(() => {})
       }
@@ -288,9 +410,10 @@ export async function openPinnedPendingDirectory(
 
 async function verifyPinnedPendingDirectory(pinned: PinnedPendingDirectory): Promise<boolean> {
   try {
-    const [updaterStat, pendingStat] = await Promise.all([
+    const [updaterStat, pendingStat, pendingFdStat] = await Promise.all([
       fsp.lstat(pinned.updaterPath),
-      fsp.lstat(pinned.pendingPath)
+      fsp.lstat(pinned.pendingPath),
+      fsp.stat(`/proc/self/fd/${pinned.pendingFd}`)
     ])
     return (
       !updaterStat.isSymbolicLink() &&
@@ -300,7 +423,10 @@ async function verifyPinnedPendingDirectory(pinned: PinnedPendingDirectory): Pro
       !pendingStat.isSymbolicLink() &&
       pendingStat.isDirectory() &&
       pendingStat.dev === pinned.pendingDev &&
-      pendingStat.ino === pinned.pendingIno
+      pendingStat.ino === pinned.pendingIno &&
+      pendingFdStat.isDirectory() &&
+      pendingFdStat.dev === pinned.pendingDev &&
+      pendingFdStat.ino === pinned.pendingIno
     )
   } catch {
     return false
@@ -376,15 +502,16 @@ export async function removeCachedLinuxPackageArtifact(
       if (path.resolve(await fsp.realpath(target.resolvedParent)) !== pinned.pendingPath) {
         return false
       }
-      const targetPath = path.join(pinned.pendingPath, target.fileName)
-      if (path.dirname(targetPath) !== pinned.pendingPath) {
+      if (!(await verifyPinnedPendingDirectory(pinned))) {
         return false
       }
-      let stats: fs.Stats
-      try {
-        stats = await fsp.lstat(targetPath)
-      } catch (error) {
-        return isRecord(error) && error.code === 'ENOENT'
+      const fdLeafPath = pinned.leafPath(target.fileName)
+      const stats = await lstatOrNull(fdLeafPath).catch(() => undefined)
+      if (stats === null) {
+        return true
+      }
+      if (!stats) {
+        return false
       }
       if (
         options?.expectedEntry &&
@@ -392,15 +519,14 @@ export async function removeCachedLinuxPackageArtifact(
       ) {
         return false
       }
-      if (
-        (options?.canMutate && !options.canMutate()) ||
-        !(await verifyPinnedPendingDirectory(pinned))
-      ) {
+      if (options?.canMutate && !options.canMutate()) {
         return false
       }
+      // Submit descriptor-relative mutation synchronously with zero await after canMutate().
+      const mutation = stats.isDirectory() ? fsp.rmdir(fdLeafPath) : fsp.unlink(fdLeafPath)
       try {
         // Non-recursive only: never delete a non-empty obstructing directory.
-        await (stats.isDirectory() ? fsp.rmdir(targetPath) : fsp.unlink(targetPath))
+        await mutation
         return true
       } catch (error) {
         return isRecord(error) && error.code === 'ENOENT'

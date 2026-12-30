@@ -16,13 +16,12 @@ import {
   isRecord,
   isValidDirectorySegment,
   isValidPendingPackageFileName,
-  openPinnedPendingDirectory,
   removeCachedLinuxPackageArtifact,
   resolveReadOnlyPendingCacheEntryPath,
+  resolveReadOnlyPendingDirectory,
   safeGet,
   streamSha512,
-  type CachedEntryIdentity,
-  type PinnedPendingDirectory
+  type CachedEntryIdentity
 } from './linux-package-cache-containment'
 
 export type PrepareLinuxPackageCacheOptions = {
@@ -423,23 +422,16 @@ export async function prepareLinuxPackageCacheForDownloadWithRetained(params: {
     throw new Error('Could not access updater cache directory before downloading.')
   }
   const updaterDirName = resolveConfiguredUpdaterDirName(helper, cacheRoot, realCacheRoot)
-  let pinned: PinnedPendingDirectory
+  let pendingPath: string | null
   try {
-    pinned = await openPinnedPendingDirectory(realCacheRoot, updaterDirName)
-  } catch (error) {
-    if (isRecord(error) && error.code === 'ENOENT') {
-      return
-    }
+    pendingPath = await resolveReadOnlyPendingDirectory(realCacheRoot, updaterDirName)
+  } catch {
     throw new Error('Updater cache directory is not a valid directory.')
   }
-  let pendingPath: string
-  let pendingInfo: { fileName: string; sha512: string | null } | null
-  try {
-    pendingPath = pinned.pendingPath
-    pendingInfo = await readPendingUpdateInfo(pendingPath, packageType)
-  } finally {
-    await pinned.close()
+  if (!pendingPath || signal?.aborted) {
+    return
   }
+  const pendingInfo = await readPendingUpdateInfo(pendingPath, packageType)
   if (signal?.aborted) {
     return
   }

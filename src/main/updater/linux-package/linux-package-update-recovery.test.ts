@@ -36,6 +36,8 @@ vi.mock('node:fs', async (importOriginal) => {
 
 // These fixtures require POSIX modes, symlinks, and XDG cache paths.
 const describePosix = describe.skipIf(process.platform === 'win32')
+// Descriptor-relative cache mutation requires Linux /proc/self/fd.
+const describeLinux = describe.skipIf(process.platform !== 'linux')
 
 const VERSION = '1.2.3'
 const PAYLOAD = 'orca package payload'
@@ -191,7 +193,7 @@ describePosix('pending-directory anchoring', () => {
   })
 })
 
-describePosix('cached package eviction safety', () => {
+describeLinux('cached package eviction safety', () => {
   it('never unlinks outside the configured updater pending directory or deletes non-empty directories', async () => {
     const outsideDeb = path.join(outsideDir, 'outside.deb')
     await fsp.writeFile(outsideDeb, 'do not delete')
@@ -359,6 +361,99 @@ describePosix('cached package eviction safety', () => {
 
       await fsp.rm(filePath, { force: true })
       await fsp.rm(infoPath, { force: true })
+    }
+  })
+
+  it('reuses intact packages under an in-root updater-directory alias with 1 stream while rejecting symlinked pending and unsafe mutations', async () => {
+    const realUpdaterDir = path.join(cacheRoot, 'real-updater')
+    const realPendingDir = path.join(realUpdaterDir, 'pending')
+    await fsp.rm(updaterDir, { recursive: true, force: true })
+    await fsp.mkdir(realPendingDir, { recursive: true })
+    await fsp.symlink(realUpdaterDir, updaterDir)
+
+    for (const byteSize of [1024, 10240]) {
+      const payload = Buffer.alloc(byteSize, byteSize === 1024 ? 0x61 : 0x62)
+      const digest = createHash('sha512').update(payload).digest('base64')
+      const fileName = `orca-${byteSize}.deb`
+      const realFilePath = path.join(realPendingDir, fileName)
+      const aliasFilePath = path.join(updaterDir, 'pending', fileName)
+      await fsp.writeFile(realFilePath, payload)
+      await fsp.writeFile(
+        path.join(realPendingDir, 'update-info.json'),
+        JSON.stringify({ fileName, sha512: digest })
+      )
+      capture({ downloadedFile: aliasFilePath, files: [{ url: fileName, sha512: digest }] })
+      hashPasses.count = 0
+
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION, {
+        updateInfoAndProvider: {
+          info: { version: VERSION, files: [{ url: fileName, sha512: digest }] }
+        },
+        downloadedUpdateHelper: {
+          cacheDir: updaterDir,
+          cacheDirForPendingUpdate: path.join(updaterDir, 'pending'),
+          file: aliasFilePath,
+          versionInfo: { version: VERSION },
+          fileInfo: { info: { sha512: digest } }
+        }
+      })
+
+      expect(hashPasses.count).toBe(1)
+      const actualPayload = await fsp.readFile(realFilePath)
+      expect(actualPayload.byteLength).toBe(payload.byteLength)
+      expect(actualPayload.equals(payload)).toBe(true)
+    }
+
+    // Corrupt entry under a symlinked updater directory rejects mutation and preserves the file.
+    const corruptName = 'orca-1024.deb'
+    const corruptRealPath = path.join(realPendingDir, corruptName)
+    await fsp.writeFile(corruptRealPath, 'corrupt-bytes')
+    const validDigest = createHash('sha512').update(Buffer.alloc(1024, 0x61)).digest('base64')
+    await fsp.writeFile(
+      path.join(realPendingDir, 'update-info.json'),
+      JSON.stringify({ fileName: corruptName, sha512: validDigest })
+    )
+    capture({
+      downloadedFile: path.join(updaterDir, 'pending', corruptName),
+      files: [{ url: corruptName, sha512: validDigest }]
+    })
+    await expect(recovery.prepareLinuxPackageCacheForDownload(VERSION)).rejects.toBeInstanceOf(
+      Error
+    )
+    expect(await fsp.readFile(corruptRealPath, 'utf8')).toBe('corrupt-bytes')
+
+    // Symlinked pending inside the alias target is rejected even for read-only inspection.
+    const siblingPending = path.join(cacheRoot, 'other', 'pending')
+    await fsp.mkdir(siblingPending, { recursive: true })
+    await fsp.rm(realPendingDir, { recursive: true, force: true })
+    await fsp.symlink(siblingPending, realPendingDir)
+    await expect(recovery.prepareLinuxPackageCacheForDownload(VERSION)).rejects.toBeInstanceOf(
+      Error
+    )
+  })
+
+  it('aborts mutation synchronously when ownership is lost during final verification', async () => {
+    const filePath = await writePackage('orca.deb', 'corrupt')
+    let owned = true
+    const originalLstat = fsp.lstat.bind(fsp)
+    const lstatSpy = vi.spyOn(fsp, 'lstat').mockImplementation(async (...args) => {
+      const target = String(args[0])
+      const result = await originalLstat(...args)
+      if (target.startsWith('/proc/self/fd/')) {
+        owned = false
+      }
+      return result
+    })
+    try {
+      await expect(
+        recovery.removeCachedLinuxPackageArtifact(
+          { packageType: 'deb', path: filePath },
+          { canMutate: () => owned }
+        )
+      ).resolves.toBe(false)
+      expect(await fsp.readFile(filePath, 'utf8')).toBe('corrupt')
+    } finally {
+      lstatSpy.mockRestore()
     }
   })
 })

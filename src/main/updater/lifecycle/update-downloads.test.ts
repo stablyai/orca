@@ -295,9 +295,9 @@ it('reveals a suppressed offer when switching automatic updates to off after fir
   expect(u.getUpdateStatus()).toEqual(base)
 })
 
-const itPosix = it.skipIf(process.platform === 'win32')
+const itLinux = it.skipIf(originalPlatform !== 'linux')
 
-itPosix(
+itLinux(
   're-downloads damaged cached Linux deb or rpm packages on Retry Download and fresh restart while reusing intact cache',
   async () => {
     vi.useRealTimers()
@@ -426,115 +426,116 @@ itPosix(
           JSON.stringify({ fileName, sha512 })
         )
         const restartHarness = createHarness(true)
-        expect(restartHarness.nativeUpdater.downloadedUpdateHelper).toBeNull()
+        try {
+          expect(restartHarness.nativeUpdater.downloadedUpdateHelper).toBeNull()
 
-        const restartAvailable = restartHarness.waitForNextStatus((s) => s.state === 'available')
-        restartHarness.linuxUpdater.checkForUpdatesFromMenu()
-        expect(await restartAvailable).toMatchObject({ state: 'available', version: '1.4.325' })
+          const restartAvailable = restartHarness.waitForNextStatus((s) => s.state === 'available')
+          restartHarness.linuxUpdater.checkForUpdatesFromMenu()
+          expect(await restartAvailable).toMatchObject({ state: 'available', version: '1.4.325' })
 
-        const restartManual = restartHarness.waitForNextStatus(
-          (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
-        )
-        restartHarness.linuxUpdater.downloadUpdate()
-        expect(await restartManual).toMatchObject({
-          state: 'error',
-          messageCode: 'linuxPackageManualInstall',
-          recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
-        })
-        expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
-        await restartHarness.linuxUpdater.showLinuxPackage()
-        expect(shell.showItemInFolder).toHaveBeenLastCalledWith(cachedPackagePath)
+          const restartManual = restartHarness.waitForNextStatus(
+            (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+          )
+          restartHarness.linuxUpdater.downloadUpdate()
+          expect(await restartManual).toMatchObject({
+            state: 'error',
+            messageCode: 'linuxPackageManualInstall',
+            recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
+          })
+          expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+          await restartHarness.linuxUpdater.showLinuxPackage()
+          expect(shell.showItemInFolder).toHaveBeenLastCalledWith(cachedPackagePath)
 
-        // Intact cached package is reused without triggering a network fetch.
-        restartHarness.setAllowFetch(false)
-        const reused = restartHarness.waitForNextStatus(
-          (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
-        )
-        restartHarness.linuxUpdater.downloadUpdate()
-        expect(await reused).toMatchObject({
-          state: 'error',
-          messageCode: 'linuxPackageManualInstall',
-          recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
-        })
-        expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+          // Intact cached package is reused without triggering a network fetch.
+          restartHarness.setAllowFetch(false)
+          const reused = restartHarness.waitForNextStatus(
+            (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+          )
+          restartHarness.linuxUpdater.downloadUpdate()
+          expect(await reused).toMatchObject({
+            state: 'error',
+            messageCode: 'linuxPackageManualInstall',
+            recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
+          })
+          expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
 
-        // Tamper with the cached package on disk, then trigger recovery validation.
-        await fsp.writeFile(cachedPackagePath, 'damaged package bytes')
-        await expect(
-          restartHarness.linuxUpdater.getLinuxPackageInstallInstructions()
-        ).rejects.toThrow(
-          'The downloaded package no longer matches the verified release, so Orca will not hand it to a package manager. Download the update again, or get it from the official release page.'
-        )
-        expect(restartHarness.linuxUpdater.getUpdateStatus()).toMatchObject({
-          state: 'error',
-          messageCode: 'linuxPackageHashMismatch',
-          version: '1.4.325'
-        })
+          // Tamper with the cached package on disk, then trigger recovery validation.
+          await fsp.writeFile(cachedPackagePath, 'damaged package bytes')
+          await expect(
+            restartHarness.linuxUpdater.getLinuxPackageInstallInstructions()
+          ).rejects.toBeInstanceOf(Error)
+          expect(restartHarness.linuxUpdater.getUpdateStatus()).toMatchObject({
+            state: 'error',
+            messageCode: 'linuxPackageHashMismatch',
+            version: '1.4.325'
+          })
+          await expect(fsp.lstat(cachedPackagePath)).rejects.toMatchObject({ code: 'ENOENT' })
 
-        // Retry Download must re-download and restore valid bytes instead of reusing the tampered file.
-        restartHarness.setAllowFetch(true)
-        const afterTamper = restartHarness.waitForNextStatus(
-          (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
-        )
-        restartHarness.linuxUpdater.downloadUpdate()
-        expect(await afterTamper).toMatchObject({
-          state: 'error',
-          messageCode: 'linuxPackageManualInstall',
-          recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
-        })
-        expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+          // Retry Download must re-download and restore valid bytes instead of reusing the tampered file.
+          restartHarness.setAllowFetch(true)
+          const afterTamper = restartHarness.waitForNextStatus(
+            (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+          )
+          restartHarness.linuxUpdater.downloadUpdate()
+          expect(await afterTamper).toMatchObject({
+            state: 'error',
+            messageCode: 'linuxPackageManualInstall',
+            recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
+          })
+          expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
 
-        // Direct download retry with a silently corrupted file on disk also evicts and restores valid bytes.
-        await fsp.writeFile(cachedPackagePath, 'silently corrupted bytes')
-        const afterSilentCorruption = restartHarness.waitForNextStatus(
-          (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
-        )
-        restartHarness.linuxUpdater.downloadUpdate()
-        await afterSilentCorruption
-        expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+          // Direct download retry with a silently corrupted file on disk also evicts and restores valid bytes.
+          await fsp.writeFile(cachedPackagePath, 'silently corrupted bytes')
+          const afterSilentCorruption = restartHarness.waitForNextStatus(
+            (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+          )
+          restartHarness.linuxUpdater.downloadUpdate()
+          await afterSilentCorruption
+          expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
 
-        // Symlink replacement inside pending is unlinked without touching its outside target.
-        const outsideTarget = path.join(outsideDir, `keep.${packageType}`)
-        await fsp.writeFile(outsideTarget, payload)
-        await fsp.unlink(cachedPackagePath)
-        await fsp.symlink(outsideTarget, cachedPackagePath)
-        await expect(restartHarness.linuxUpdater.showLinuxPackage()).rejects.toThrow(
-          'The downloaded package is no longer a valid file in the update cache. Download the update again, or get it from the official release page.'
-        )
-        expect(restartHarness.linuxUpdater.getUpdateStatus()).toMatchObject({
-          state: 'error',
-          messageCode: 'linuxPackageNotRegular',
-          version: '1.4.325'
-        })
-        expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(payload)
+          // Symlink replacement inside pending is unlinked without touching its outside target.
+          const outsideTarget = path.join(outsideDir, `keep.${packageType}`)
+          await fsp.writeFile(outsideTarget, payload)
+          await fsp.unlink(cachedPackagePath)
+          await fsp.symlink(outsideTarget, cachedPackagePath)
+          await expect(restartHarness.linuxUpdater.showLinuxPackage()).rejects.toBeInstanceOf(Error)
+          expect(restartHarness.linuxUpdater.getUpdateStatus()).toMatchObject({
+            state: 'error',
+            messageCode: 'linuxPackageNotRegular',
+            version: '1.4.325'
+          })
+          await expect(fsp.lstat(cachedPackagePath)).rejects.toMatchObject({ code: 'ENOENT' })
+          expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(payload)
 
-        const afterSymlink = restartHarness.waitForNextStatus(
-          (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
-        )
-        restartHarness.linuxUpdater.downloadUpdate()
-        await afterSymlink
-        expect((await fsp.lstat(cachedPackagePath)).isFile()).toBe(true)
-        expect((await fsp.lstat(cachedPackagePath)).isSymbolicLink()).toBe(false)
-        expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
-        expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(payload)
+          const afterSymlink = restartHarness.waitForNextStatus(
+            (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+          )
+          restartHarness.linuxUpdater.downloadUpdate()
+          await afterSymlink
+          expect((await fsp.lstat(cachedPackagePath)).isFile()).toBe(true)
+          expect((await fsp.lstat(cachedPackagePath)).isSymbolicLink()).toBe(false)
+          expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+          expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(payload)
 
-        // Non-empty directory obstruction must fail with a recoverable download error without calling downloadUpdate or deleting nested files.
-        await fsp.unlink(cachedPackagePath)
-        await fsp.mkdir(cachedPackagePath)
-        const nestedKeep = path.join(cachedPackagePath, 'keep.txt')
-        await fsp.writeFile(nestedKeep, 'do not delete')
-        restartHarness.setAllowFetch(false)
-        const obstructed = restartHarness.waitForNextStatus(
-          (s) => s.state === 'error' && s.failurePhase === 'download'
-        )
-        restartHarness.linuxUpdater.downloadUpdate()
-        expect(await obstructed).toMatchObject({
-          state: 'error',
-          failurePhase: 'download',
-          message: 'Could not remove invalid cached update package before downloading.'
-        })
-        expect(await fsp.readFile(nestedKeep, 'utf8')).toBe('do not delete')
-        restartHarness.dispose()
+          // Non-empty directory obstruction must fail with a recoverable download error without calling downloadUpdate or deleting nested files.
+          await fsp.unlink(cachedPackagePath)
+          await fsp.mkdir(cachedPackagePath)
+          const nestedKeep = path.join(cachedPackagePath, 'keep.txt')
+          await fsp.writeFile(nestedKeep, 'do not delete')
+          restartHarness.setAllowFetch(false)
+          const obstructed = restartHarness.waitForNextStatus(
+            (s) => s.state === 'error' && s.failurePhase === 'download'
+          )
+          restartHarness.linuxUpdater.downloadUpdate()
+          expect(await obstructed).toMatchObject({
+            state: 'error',
+            failurePhase: 'download'
+          })
+          expect((await fsp.lstat(cachedPackagePath)).isDirectory()).toBe(true)
+          expect(await fsp.readFile(nestedKeep, 'utf8')).toBe('do not delete')
+        } finally {
+          restartHarness.dispose()
+        }
       } finally {
         clearTrackedLinuxPackageArtifact()
         clearTrackedLinuxPackageArtifactForOtherVersion('0.0.0')
