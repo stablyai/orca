@@ -24,6 +24,7 @@ import {
   type MobileSourceControlPanelProps
 } from './MobileSourceControlPanel'
 import { MobileSourceControlHeader } from './panel/MobileSourceControlHeader'
+import { taskFolderPatchLines } from './task-folder-patch-lines'
 
 const snapshot = z.object({
   repositories: z.array(
@@ -364,6 +365,12 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
 
 function Patch({ text }: { text: string }) {
   const colors = useMobileColors()
+  const lineColors = {
+    header: colors.textSecondary,
+    added: colors.statusGreen,
+    removed: colors.statusRed,
+    plain: colors.textPrimary
+  }
   return (
     <ScrollView horizontal>
       <Text
@@ -374,27 +381,12 @@ function Patch({ text }: { text: string }) {
           fontSize: typography.metaSize
         }}
       >
-        {Array.from(text.trimEnd().matchAll(/^.*$/gm), (match) => {
-          const line = match[0]
-          const color =
-            line.startsWith('+++ ') ||
-            line.startsWith('--- ') ||
-            line.startsWith('diff ') ||
-            line.startsWith('index ') ||
-            line.startsWith('@@')
-              ? colors.textSecondary
-              : line.startsWith('+')
-                ? colors.statusGreen
-                : line.startsWith('-')
-                  ? colors.statusRed
-                  : colors.textPrimary
-          return (
-            <Text key={match.index} style={{ color }}>
-              {line}
-              {'\n'}
-            </Text>
-          )
-        })}
+        {taskFolderPatchLines(text).map((line) => (
+          <Text key={line.lineNumber} style={{ color: lineColors[line.kind] }}>
+            {line.text}
+            {'\n'}
+          </Text>
+        ))}
       </Text>
     </ScrollView>
   )
