@@ -81,15 +81,14 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   const error = actions.error ?? tab.unlinkError
   const errorLine = error ? <Text style={styles.errorText}>{error}</Text> : null
   if (prState === 'merged') {
-    const base = pr.baseRefName ?? state.data.details?.item.baseRefName
     return (
       <View style={footerStyle}>
         {errorLine}
         <View style={styles.mergedNote}>
           <GitMerge size={16} color={colors.statusPurple} strokeWidth={2.2} />
           <Text style={styles.reason}>
-            {base
-              ? t('pullRequest.tab.mergedInto', 'Merged into {{base}}', { base })
+            {pr.baseRefName
+              ? t('pullRequest.tab.mergedInto', 'Merged into {{base}}', { base: pr.baseRefName })
               : t('pullRequest.tab.merged', 'Merged')}
           </Text>
         </View>

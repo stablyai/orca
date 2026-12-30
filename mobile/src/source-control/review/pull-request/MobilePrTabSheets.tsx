@@ -127,8 +127,8 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   }
   const pr = data.pr
   const provider = data.provider ?? 'github'
-  // Text only: the PR's own answer leaves its base out, so nothing that picks a ref can take it.
-  const base = pr.stack?.baseRefName ?? pr.baseRefName ?? data.details?.item.baseRefName ?? 'main'
+  // Shown only: the GitHub PR schema drops its base, so no ref is picked from it; details still name it.
+  const base = pr.stack?.baseRefName || pr.baseRefName || data.details?.item.baseRefName || 'main'
   const merge = presentPrMerge(
     { ...pr, state: tab.actions.resolveState(pr.state) },
     method,
