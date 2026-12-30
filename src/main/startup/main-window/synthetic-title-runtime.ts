@@ -1,5 +1,9 @@
 import { onPtyDeliveryChanged, type DeliveryChange } from '../../pty/pane/delivery-changed'
-import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import {
+  registerPaneKeyTeardownListener,
+  getPtyIdForPaneKey,
+  ptyPaneKey
+} from '../../pty/pane/key-state'
 import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecycle/agent-transitions'
@@ -181,6 +185,11 @@ function sendQuestion(paneKey: string, question: Question, label: string): void 
     bell?.lastPromptKey !== question.promptKey &&
     !(question.asyncQuestion && bell?.rungAsyncQuestionKeys.has(question.promptKey))
   const title = `\x1b]0;${label}\x07`
+  if (ptyId && host?.deliverBell && !windowHearsPty(ptyId)) {
+    pendingBells.delete(paneKey)
+    sendSyntheticTitle(ptyId, title, { force: true })
+    return
+  }
   if (rings && host?.deliverBell) {
     if (!ptyId || !host.windowFor(ptyId)) {
       pendingBells.set(paneKey, { question, label })
@@ -202,24 +211,41 @@ function sendQuestion(paneKey: string, question: Question, label: string): void 
   rememberQuestion(paneKey, question)
 }
 
+function retryPendingBell(paneKey: string): void {
+  const pending = pendingBells.get(paneKey)
+  if (pending) {
+    sendQuestion(paneKey, pending.question, pending.label)
+  }
+}
+
 function resumeSyntheticTitles(change: DeliveryChange): void {
-  if (typeof change === 'object') {
-    const pending = pendingBells.get(change.paneKey)
-    if (pending) {
-      sendQuestion(change.paneKey, pending.question, pending.label)
-    }
+  if (change === 'visible') {
+    ensureSyntheticTitleSpinnerTimer()
+    return
+  }
+  if ('paneKey' in change) {
+    retryPendingBell(change.paneKey)
     return
   }
   // The new holder never saw the last frame. Paint it immediately when resuming a paused turn.
   const paused = !syntheticTitleSpinnerTimer
   ensureSyntheticTitleSpinnerTimer()
-  if (change === 'holder' && paused && syntheticTitleSpinnerTimer) {
+  if (paused && syntheticTitleSpinnerTimer) {
     tickSyntheticTitleSpinners()
   }
-  for (const [paneKey, { question, label }] of pendingBells) {
+  if ('ptyIds' in change) {
+    for (const id of change.ptyIds) {
+      const paneKey = ptyPaneKey.get(id)
+      if (paneKey && getPtyIdForPaneKey(paneKey) === id) {
+        retryPendingBell(paneKey)
+      }
+    }
+    return
+  }
+  for (const paneKey of pendingBells.keys()) {
     const id = getPtyIdForPaneKey(paneKey)
-    if (id && host?.windowFor(id)) {
-      sendQuestion(paneKey, question, label)
+    if (id && host?.windowFor(id)?.webContents.id === change.defaultWindowId) {
+      retryPendingBell(paneKey)
     }
   }
 }
