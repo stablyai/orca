@@ -42,6 +42,12 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('opens a Git config error at the line printed before the path', () => {
+    expect(extractTerminalFileLinks('fatal: bad config line 4 in file .git/config')).toMatchObject([
+      { pathText: '.git/config', line: 4, column: null }
+    ])
+  })
+
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
     const pathText = 'D:\\demo\\check.ps1'
     const links = (text: string) => extractTerminalFileLinks(text, true)
