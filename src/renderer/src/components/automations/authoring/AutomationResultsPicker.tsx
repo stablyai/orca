@@ -121,7 +121,7 @@ function plainRows({
     title: t('automations.botTarget.resultsToNone', 'Nowhere'),
     onPick: () => pick('none')
   })
-  return plain
+  return plain.map((row) => ({ ...row, fixed: true }))
 }
 
 /** What the list says under its channels: why there are none, or not all. */
@@ -283,25 +283,26 @@ function typedRows({
   pick: PickPlace
   t: Translate
 }): PickerRow[] {
+  const rows: PickerRow[] = []
   const key = linear && typedIssueKey(typed, asksIssue)
   if (key) {
     // The saved issue has its row among the places. Saved as typed, since a link also says which workspace.
     const hasRow = !asksIssue && !isResultsLink(typed) && issue && key === botResultsPlace(issue)
     const onPick = (): void => pick({ linearIssue: typed, label: key })
-    return hasRow ? [] : [{ ...linear, id: 'typed-issue', title: key, onPick }]
-  }
-  if (asksIssue || !mayType || !mayBeChannel(typed)) {
-    return []
+    if (!hasRow) {
+      rows.push({ ...linear, id: 'typed-issue', title: key, onPick })
+    }
   }
   // Always there: a list may lack a place, and the bot's computer looks the words up at saving.
-  return [
-    {
+  if (!asksIssue && mayType && mayBeChannel(typed)) {
+    rows.push({
       id: 'typed-channel',
       icon: <CornerDownLeft className={ICON} />,
       title: t('automations.results.useTyped', 'Use “{{place}}”', { place: typed }),
       onPick: () => pick({ channel: typed })
-    }
-  ]
+    })
+  }
+  return rows
 }
 
 function appsThatFailed(places: Places, apps: readonly ChatAppSource[]): readonly ChatAppSource[] {

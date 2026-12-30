@@ -39,13 +39,16 @@ export const isSavedPlace = (ref: string, saved: string): boolean =>
 
 const nameOf = (text: string): string => text.trim().replace(/^#/, '').toLowerCase()
 
-/** The row Enter picks for what is typed: the one of that very name, else the first. None while an answer may
- *  still change that, and none where several have the name. */
+/** The row Enter picks for what is typed: the one of that very name, else the first place. None while an
+ *  answer may still change that, where several have the name, or for "Nowhere" while it may be a channel. */
 export function rowForTyped(
-  rows: readonly { id: string; title: string }[],
+  rows: readonly { id: string; title: string; fixed?: true }[],
   typed: string,
   waiting: boolean
 ): string {
   const exact = rows.filter(({ title }) => nameOf(title) === nameOf(typed))
-  return waiting || exact.length > 1 ? '' : ((exact[0] ?? rows[0])?.id ?? '')
+  const places = rows.filter(({ fixed }) => !fixed)
+  const picked = exact[0] ?? places[0] ?? rows[0]
+  const isUnsure = waiting || exact.length > 1 || (picked?.fixed && places.length > 0)
+  return isUnsure ? '' : (picked?.id ?? '')
 }

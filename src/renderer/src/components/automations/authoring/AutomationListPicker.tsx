@@ -22,6 +22,8 @@ export type PickerRow = {
   icon: React.ReactNode
   title: string
   detail?: string
+  /** No place in an app, so typing may name a channel the list lacks instead. */
+  fixed?: true
   /** Picking it leaves the list open. */
   staysOpen?: boolean
   onPick: () => void
@@ -73,8 +75,8 @@ export function AutomationListPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = React.useState(false)
-  // The row a person moved to, for as long as the search stays.
-  const [moved, setMoved] = React.useState({ id: '', search: '' })
+  // The row a person moved to since the last edit of the search.
+  const [moved, setMoved] = React.useState('')
   const [side, setSide] = React.useState<'top' | 'bottom'>('bottom')
   const [list, setList] = React.useState<HTMLDivElement | null>(null)
   const trigger = React.useRef<HTMLButtonElement>(null)
@@ -84,22 +86,21 @@ export function AutomationListPicker({
   const sections = allSections.filter(({ rows, note }) => rows.length > 0 || note)
   const rows = sections.flatMap((section) => section.rows)
   const ids = [...rows.map(rowKey), ...(failure ? [RETRY] : [])]
-  const highlighted =
-    moved.search === search.value && ids.includes(moved.id)
-      ? moved.id
-      : search.value.trim()
-        ? rowForTyped(rows, search.value, waiting)
-        : selectedId
+  const highlighted = ids.includes(moved)
+    ? moved
+    : search.value.trim()
+      ? rowForTyped(rows, search.value, waiting)
+      : selectedId
   const { commandProps, moveByKey } = useWindowedCommandKeys({
     ids,
     highlighted,
-    onHighlight: (id) => setMoved({ id, search: search.value }),
+    onHighlight: setMoved,
     list
   })
   const changeOpen = (next: boolean): void => {
     setOpen(next)
     search.onChange('')
-    setMoved({ id: '', search: '' })
+    setMoved('')
     if (next) {
       const bottom = trigger.current?.getBoundingClientRect().bottom ?? 0
       setSide(window.innerHeight - bottom >= MIN_SPACE_BELOW ? 'bottom' : 'top')
@@ -172,6 +173,7 @@ export function AutomationListPicker({
             value={search.value}
             onValueChange={(next) => {
               search.onChange(next)
+              setMoved('')
               list?.scrollTo({ top: 0 })
             }}
             placeholder={search.placeholder}

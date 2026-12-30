@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { createElement, useState } from 'react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BotResultPlace, BotResultPlaces } from '#shared/bots/connectors/bot-result-places'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -10,6 +11,7 @@ import {
   rowForTyped,
   typedIssueKey
 } from './automation-results-choices'
+import { AutomationListPicker } from './AutomationListPicker'
 import { useBotResultPlaces } from './use-bot-result-places'
 
 const slack = (id: string, name: string): BotResultPlace => ({
@@ -26,6 +28,11 @@ it('sends results only to the row a person could see picked', () => {
   // An answer on its way may change the first row, or bring one of the very name.
   expect(rowForTyped(rows, '#ops', true)).toBe('')
   expect(rowForTyped([row('Nowhere'), row('#nowhere')], 'nowhere', false)).toBe('')
+  // A group of that name may be missing from the list, and "Nowhere" would turn the delivery off.
+  const nowhere = { ...row('Nowhere'), fixed: true as const }
+  expect(rowForTyped([nowhere, row('Use “nowhere”')], 'nowhere', false)).toBe('')
+  expect(rowForTyped([nowhere, row('Use “now”')], 'now', false)).toBe('Use “now”')
+  expect(rowForTyped([nowhere], 'nowhere', false)).toBe('Nowhere')
   expect(rowForTyped([row('#eng-123'), row('ENG-123')], 'ENG-123', false)).toBe('')
 })
 
@@ -147,4 +154,44 @@ it('calls a place gone only by an answer about it, once its computer can answer'
   await pass(0)
   await waiting.shift()!.answer(null)
   expect(result.current).toMatchObject({ saved: undefined, failed: true })
+})
+
+it('forgets the row a person moved to as soon as the search is edited', async () => {
+  const picked: string[] = []
+  const rows = ['#devops', '#ops'].map((title) => ({
+    ...row(title),
+    icon: null,
+    onPick: () => picked.push(title)
+  }))
+  function Form() {
+    const [value, onChange] = useState('')
+    return createElement(AutomationListPicker, {
+      label: 'Send results to',
+      chosen: undefined,
+      selectedId: '',
+      sections: [{ key: 'joined', rows }],
+      search: { value, placeholder: '', onChange },
+      waiting: value !== '',
+      failure: null,
+      onRetry: () => {},
+      error: null,
+      onOpen: () => {}
+    })
+  }
+  const { getByRole } = render(createElement(Form))
+  fireEvent.click(getByRole('combobox'))
+  await pass(0)
+  const input = document.querySelector('[cmdk-input]')!
+  const lit = () =>
+    [...document.querySelectorAll('[cmdk-item][aria-selected="true"]')].map((x) => x.textContent)
+  fireEvent.change(input, { target: { value: 'op' } })
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  await pass(0)
+  expect(lit()).toEqual(['#devops'])
+  fireEvent.change(input, { target: { value: 'ops' } })
+  fireEvent.change(input, { target: { value: 'op' } })
+  await pass(0)
+  expect(lit()).toEqual([])
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(picked).toEqual([])
 })
