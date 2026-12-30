@@ -2,10 +2,9 @@
 // linked wait's run woke), which is never taken for the Home chat unless it is the item's own.
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 
-export function itemChatTarget(
-  item: BotItem,
-  chatId?: string
-): { chatId: string | null; home: boolean } {
+export type BotChatTarget = { chatId: string | null; home: boolean }
+
+export function itemChatTarget(item: BotItem, chatId?: string): BotChatTarget {
   return !chatId || chatId === item.chat.id
     ? {
         chatId: item.chat.gone === true ? null : item.chat.id,

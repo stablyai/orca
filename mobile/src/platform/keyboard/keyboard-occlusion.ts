@@ -3,9 +3,7 @@ import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
-type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
-
-const CLOSED: SoftKeyboardState = { height: 0, visible: false }
+const IOS_KEYBOARD_MOTION_MS = 250
 
 // iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
 function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetrics): number {
@@ -19,21 +17,18 @@ function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetr
   return Math.max(0, Math.min(window.height, screenY + height) - Math.max(0, screenY))
 }
 
-// Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist. Share one subscription for height and visibility.
-export function useSoftKeyboard(): SoftKeyboardState {
-  const [keyboard, setKeyboard] = useState<SoftKeyboardState>(CLOSED)
-
+// Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist.
+export function useKeyboardOcclusion(): number {
+  const [height, setHeight] = useState(0)
   useEffect(
     () =>
-      // Keep visibility independent of height: a reported zero-height keyboard must still suppress terminal refits.
       subscribeSoftKeyboard(
-        (height) => setKeyboard({ height: Math.max(0, height), visible: true }),
-        () => setKeyboard(CLOSED)
+        (next) => setHeight(Math.max(0, next)),
+        () => setHeight(0)
       ),
     []
   )
-
-  return keyboard
+  return height
 }
 
 /**
@@ -153,6 +148,7 @@ export function measuredSoftKeyboardHeight(): number | null {
   return Keyboard.metrics()?.height ?? 0
 }
 
-export function useKeyboardOcclusion(): number {
-  return useSoftKeyboard().height
+// Android's did-events come once the keyboard has stopped.
+export function keyboardMotionMs(): number {
+  return hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0
 }

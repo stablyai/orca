@@ -98,10 +98,23 @@ export function useChangesBranchCompare({
       error === null ? compareQuery.data : { kind: 'failed', message: error },
     [compareQuery.data, error]
   )
-  const attempt = useLastShownData(outcome, statusIdentityKey)
+  // A status that could not be read has not moved the branch.
+  const branch = useLastShownData(
+    status && status.readError === undefined ? (status.branch ?? '') : undefined,
+    statusIdentityKey
+  )
+  const branchScope = [statusIdentityKey, branch, compareAgainstUpstream].join('\0')
+  const shownBases = useLastShownData(compareBases ?? undefined, branchScope)
+  // Files of another branch or base would open as this checkout's.
+  const compareScope = [
+    branchScope,
+    shownBases?.compareBaseRef,
+    shownBases?.missingReviewBaseFallback
+  ].join('\0')
+  const attempt = useLastShownData(outcome, compareScope)
   const compared = compareQuery.data?.kind === 'ready' ? compareQuery.data.result : undefined
   // Clearing ready state on a failed or unsupported compare would claim No Changes despite retained branch commits.
-  const readyCompare = useLastShownData(compared, statusIdentityKey)
+  const readyCompare = useLastShownData(compared, compareScope)
   const branchCompareState = useMemo((): MobileBranchCompareState => {
     if (folderProject) {
       return { kind: 'idle' }

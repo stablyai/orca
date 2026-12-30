@@ -252,8 +252,12 @@ export function callDocument(
 
 // Queue behind a pending connect on the same port, never behind its snapshot reply.
 export function unsubscribePreview(ptyId: string): Promise<void> {
+  return unsubscribeStream({ t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
+}
+
+export function unsubscribeStream(frame: BackendStreamFrame): Promise<void> {
   const send = (): void => {
-    sendStream({ t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
+    sendStream(frame)
   }
   if (connecting) {
     return connecting.promise.then(

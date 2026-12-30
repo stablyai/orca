@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Agenteneigene Anmeldung verwenden",
-      "connecting": "Verbindung zum Host wird hergestellt…",
       "connectingTo": "Verbindung zu {{name}} wird hergestellt…",
       "default": "Systemstandard",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "{{count}} Transkripte übersprungen",
       "title": "Agentenverlauf",
       "unknownHostPlatform": "Die Host-Plattform konnte nicht ermittelt werden.",
-      "waitingForHost": "Warten auf Host…",
       "workspace": "Arbeitsbereich"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Host nicht erreichbar",
-      "loadFailed": "Agenten-Threads konnten nicht geladen werden",
-      "waitingForHost": "Warten auf Host…"
+      "loadFailed": "Agenten-Threads konnten nicht geladen werden"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Agentenverlauf",
@@ -255,9 +252,7 @@
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
-      "connecting": "Verbindung wird hergestellt…",
       "pairButton": "Koppeln",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Schlüssel-Fingerabdruck"
     },
@@ -266,7 +261,6 @@
       "invalidPairingCode": "Kein gültiger Kopplungscode – vom Computer kopieren und erneut einfügen",
       "invalidQrCode": "Kein gültiger Orca-QR-Code",
       "openSettings": "Einstellungen öffnen",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
       "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
       "pasteCodeTitle": "Kopplungscode einfügen",
@@ -279,7 +273,8 @@
       "allowCamera": "Kamera zulassen",
       "pointAtCode": "Kamera auf den Code in Orca auf dem Computer richten",
       "scanCode": "Code scannen",
-      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen."
+      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen.",
+      "nothingToPaste": "Nichts zum Einfügen. Kopiere zuerst den Code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Beim Verlassen der App",
@@ -307,11 +302,13 @@
       "systemMono": "System (festbreit)",
       "defaultFont": "Standard",
       "resetFont": "Schrifteinstellungen zurücksetzen",
-      "phoneSize": "Smartphone-Größe",
+      "fontReset": "Schrifteinstellungen zurückgesetzt",
+      "phoneSize": "Nie",
       "offline": "Offline",
       "fontAndSize": "Schriftart und Größe",
       "keyRow": "Tastenleiste",
-      "leaveAppFooter": "Timer stellen die Desktopgröße wieder her.",
+      "leaveAppFooter": "Wann Terminals wieder die Größe deines Computers annehmen. Bei „Nie“ bleibt die Smartphone-Größe.",
+      "leaveAppSaveFailed": "Deine Auswahl für {{name}} wurde nicht gespeichert. Versuche es erneut.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -332,8 +329,10 @@
       "predictiveEchoStyle": "Stil für vorausgesagten Text"
     },
     "pairing": {
-      "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
-      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen."
+      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
+      "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
+      "looking": "Dein Computer wird gesucht…",
+      "stillTrying": "Versuch läuft noch. Lass Orca auf deinem Computer geöffnet."
     }
   },
   "appMove": {
@@ -1945,15 +1944,21 @@
   },
   "common": {
     "details": "Details",
+    "undo": "Rückgängig",
     "loadError": {
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
-      "unreachable": "Der Desktop konnte nicht erreicht werden. Erneut versuchen."
+      "unreachable": "Dein Computer konnte nicht erreicht werden. Versuche es erneut.",
+      "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
+      "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
+      "missing": "Das befindet sich nicht mehr auf deinem Computer.",
+      "diskFull": "Die Festplatte deines Computers ist voll."
     },
     "offline": {
       "waitingFor": "Warten auf {{host}}",
       "waiting": "Warten auf deinen Computer",
-      "reconnect": "Erneut verbinden"
+      "reconnect": "Erneut verbinden",
+      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert."
     },
     "noMatch": {
       "title": "Keine Treffer",
@@ -1978,12 +1983,13 @@
     "save": "Speichern",
     "settings": "Einstellungen",
     "unknown": "Unbekannt",
-    "waitingForHost": "Warten auf Host…",
-    "connectingToHost": "Verbindung zum Host wird hergestellt…",
+    "waitingForHost": "Warten auf deinen Computer…",
+    "connectingToHost": "Verbindung mit deinem Computer wird hergestellt…",
     "loading": "Wird geladen…",
     "listSeparator": ", ",
     "listAnd": "{{head}} und {{last}}",
-    "listOr": "{{head}} oder {{last}}"
+    "listOr": "{{head}} oder {{last}}",
+    "slowWait": "Das dauert länger als sonst"
   },
   "components": {
     "accountsSnapshot": {
@@ -2390,7 +2396,9 @@
       "delete": "Löschen",
       "deleteKey": "{{label}} löschen",
       "yourKeys": "Deine Tasten",
-      "resetKeys": "Tasten zurücksetzen"
+      "resetKeys": "Tasten zurücksetzen",
+      "resetTitle": "Tastenleiste zurücksetzen?",
+      "resetMessage": "Symbolleiste, Tasten und Reihenfolge werden auf die Standardwerte zurückgesetzt. Deine eigenen Tasten bleiben."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Ratenlimit-Zurücksetzung verwenden?",
@@ -2413,7 +2421,8 @@
       "modelExtracting": "{{size}} · wird entpackt…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
-      "recommended": "Empfohlen"
+      "recommended": "Empfohlen",
+      "needsKey": "Benötigt einen OpenAI-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu."
     },
     "workspaceDetailPlaceholder": {
       "description": "Einen Arbeitsbereich in der Seitenleiste auswählen, um dessen Terminal hier zu öffnen.",
@@ -2435,6 +2444,10 @@
       "title": "Etwas ist schiefgelaufen",
       "tryAgain": "Erneut versuchen",
       "home": "Startseite"
+    },
+    "rowBoundary": {
+      "item": "Dieser Eintrag kann nicht angezeigt werden",
+      "message": "Diese Nachricht kann nicht angezeigt werden"
     },
     "pullDownMenu": {
       "close": "Menü schließen"
@@ -2791,8 +2804,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Bericht kopieren",
-      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, diesen Host zu erreichen.",
-      "noHosts": "Keine gekoppelten Hosts.",
+      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, sich mit diesem Computer zu verbinden.",
+      "noHosts": "Noch keine Computer gekoppelt.",
       "status": {
         "connecting": "Verbindung wird hergestellt",
         "handshaking": "Verbindung wird abgesichert",
@@ -2806,9 +2819,11 @@
       "connectionLog": "Verbindungsprotokoll",
       "pickComputer": "Verbindungsprotokoll für {{name}}, Computer auswählen",
       "more": "Weitere Aktionen",
-      "retrySending": "Erneut senden",
+      "sendFailed": "Bericht konnte nicht gesendet werden",
+      "copied": "Bericht kopiert",
+      "copyFailed": "Bericht konnte nicht kopiert werden",
       "sending": "Wird gesendet…",
-      "sent": "Diagnosedaten gesendet",
+      "sent": "Bericht an Orca gesendet",
       "stateWithAttempt": "{{state}} · Versuch {{attempts}}"
     },
     "mobileWebBundleProbeRow": {
@@ -2821,8 +2836,8 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Mobiles Webpaket abrufen",
       "fetching": "Paket wird abgerufen…",
-      "host": "Host",
-      "unknownHost": "Unbekannter Host"
+      "host": "Computer",
+      "unknownHost": "Unbekannter Computer"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Arbeitsbereichsaktualisierungen"
@@ -2839,19 +2854,20 @@
       "vpnIssue": "Ein anderes VPN ist aktiv",
       "firewallIssue": "Port {{port}} ist blockiert",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Host-Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale – Tailscale eingeschaltet lassen.",
+      "keepTailscaleOn": "Adressen wie 100.x.x.x oder *.ts.net nutzen Tailscale. Lass es eingeschaltet.",
       "macosFirewall": "macOS: Systemeinstellungen → Netzwerk → Firewall – Orca zulassen.",
       "notificationNetwork": "Mobilfunk oder ein anderes WLAN ausprobieren. Treffen Benachrichtigungen nach dem Wechsel ein, verzögert das ursprüngliche Netzwerk möglicherweise die Zustellung.",
       "openDesktop": "Orca muss auf dem Computer geöffnet sein, um Verbindungen anzunehmen.",
       "pairAfterUpdate": "Nach einem Update ist möglicherweise eine erneute Kopplung per QR-Code nötig.",
       "reconnectWifi": "Die WLAN-Verbindung auf beiden Geräten erneut herstellen.",
+      "getRelay": "Um Relay zu nutzen, auf dem Computer bei Orca anmelden und erneut koppeln.",
       "restartBothApps": "Bei anhaltenden Zeitüberschreitungen beide Apps neu starten.",
       "restartDesktop": "Orca neu starten – der Server für die mobile App startet mit Orca.",
       "restartTailscale": "Unter iOS/Android kann der Tunnel unbemerkt hängen bleiben: Tailscale in der Tailscale-App aus- und wieder einschalten.",
-      "restrictedNetwork": "Firmen- und Schulnetzwerke können P2P blockieren – einen persönlichen Hotspot ausprobieren.",
-      "retryHost": "Zur Host-Liste zurückkehren und den Host antippen, um es erneut zu versuchen.",
-      "sameNetwork": "Beide Geräte müssen sich im selben LAN befinden (außer bei einer Verbindung über Tailscale).",
-      "sameSubnet": "Ethernet und WLAN müssen dasselbe Subnetz nutzen.",
+      "restrictedNetwork": "Firmen- und Schulnetzwerke können direkte Verbindungen blockieren. Einen persönlichen Hotspot ausprobieren.",
+      "retryHost": "Geh zurück zu deinen Computern und tippe einen an, um es erneut zu versuchen.",
+      "relayAnywhere": "Mit Orca Relay ist kein gemeinsames WLAN nötig. Es verbindet von überall.",
+      "sameNetwork": "Ohne Relay müssen Smartphone und Computer im selben Netzwerk oder beide in Tailscale sein.",
       "updateTailscale": "Die Tailscale-App aktualisieren – neuere Versionen beheben Fehler beim Wiederverbinden.",
       "vpnRouting": "Andere VPNs als Tailscale können lokalen Datenverkehr über einen entfernten Server leiten.",
       "wifiSignal": "Die WLAN-Signalstärke auf dem Smartphone prüfen.",
@@ -2869,16 +2885,15 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Verbunden",
-      "hostDataFailed": "Host-Daten konnten nicht gelesen werden",
+      "hostDataFailed": "Die Daten deiner Computer konnten nicht gelesen werden",
       "hostTestFailed": "Test nicht möglich",
       "hosts": "Computer",
       "internet": "Internet",
       "noConnection": "Keine Verbindung",
       "noPairedHosts": "Keine – zum Koppeln einen QR-Code scannen",
       "pairedCount": "{{count}} gekoppelt",
-      "pairedHosts": "Gekoppelte Hosts",
+      "pairedHosts": "Gekoppelte Computer",
       "platform": "Plattform",
-      "reachable": "Unter {{endpoint}} erreichbar",
       "unexpectedResponse": "Unerwartete Antwort"
     },
     "webShellUpdateFailureCopy": {
@@ -3277,7 +3292,8 @@
     },
     "emptyState": {
       "connectComputer": "Computer verbinden",
-      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte."
+      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte.",
+      "getOrca": "Noch kein Orca auf deinem Computer? Hol es dir auf orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Verbinde dich mit {{desktop}}, um Automatisierungen anzuzeigen und auszuführen.",
@@ -3476,7 +3492,8 @@
       "save": "Speichern",
       "removeComputer": "Computer entfernen",
       "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen.",
-      "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
+      "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren.",
+      "discardMessage": "Deine Änderungen an Name oder Adresse dieses Computers sind nicht gespeichert."
     },
     "updates": {
       "cliFailedTitle": "{{product}}: Update fehlgeschlagen",
@@ -3798,7 +3815,9 @@
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
       "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
-      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein.",
+      "noBase": "Der Ausgangsbranch wurde nicht gefunden. Wähle einen anderen und versuche es erneut.",
+      "noGitAccess": "Dein Computer konnte sich nicht beim Git-Server dieses Projekts anmelden."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -3808,7 +3827,7 @@
       "taskUnconfirmed": "Orca konnte nicht bestätigen, dass die Aufgabe gesendet wurde. Vor dem erneuten Senden den Arbeitsbereich prüfen.",
       "draftSaveFailed": "Änderungen am Entwurf konnten nicht gespeichert werden. Prüfe vor dem erneuten Senden den Arbeitsbereich.",
       "draftKept": "Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
-      "promptNeedsUpdate": "Aktualisiere Orca auf diesem Computer, um beim Start eine Aufgabe zu senden.",
+      "promptNeedsNewerOrca": "Zum Starten mit einer Aufgabe wird eine neuere Version benötigt.",
       "taskNotSent": "Die Aufgabe wurde nicht gesendet. Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
       "newWorkspace": "Neuer Arbeitsbereich",
       "messageBot": "Nachricht an {{name}}",
@@ -3855,8 +3874,7 @@
       "noProject": "Kein Projekt",
       "noProjectNeedsNewerOrca": "Zum Starten ohne Projekt wird eine neuere Version benötigt.",
       "noProjectNeedsUpdate": "Orca aktualisieren",
-      "startWithoutProject": "Ohne Projekt starten",
-      "updateForNoProject": "Aktualisiere Orca auf diesem Computer, um ohne Projekt zu starten."
+      "startWithoutProject": "Ohne Projekt starten"
     }
   },
   "notifications": {
@@ -4982,9 +5000,6 @@
     "usePrCommentActions": {
       "actionFailed": "Kommentaraktion fehlgeschlagen"
     },
-    "usePrTitleAction": {
-      "disconnected": "Keine Verbindung zum Desktop."
-    },
     "useQuickCommands": {
       "loadFailed": "Schnellbefehle konnten nicht geladen werden",
       "saveFailed": "Schnellbefehl konnte nicht gespeichert werden"
@@ -5179,7 +5194,6 @@
     "contentState": {
       "connectingTo": "Verbindung zu {{host}} wird hergestellt…",
       "connecting": "Verbindung wird hergestellt…",
-      "tabsStalled": "Tabs brauchen länger als erwartet",
       "tabsAsOf": "Tabs, Stand {{time}}"
     },
     "presentation": {
@@ -5442,7 +5456,9 @@
       "spacingCompact": "Kompakt",
       "spacingDefault": "Standard",
       "spacingRelaxed": "Weit",
-      "reset": "Texteinstellungen zurücksetzen"
+      "reset": "Texteinstellungen zurücksetzen",
+      "resetDone": "Texteinstellungen zurückgesetzt",
+      "sample": "Der Test schlug fehl, weil er die Antwort **zu früh** las. Jetzt wartet er.\n\n- Alle 42 Tests bestehen\n- Prüfen mit `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",
@@ -5498,16 +5514,13 @@
       "pseudoLanguage": "Pseudosprache (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Mit einem Desktop verbinden, um die Einstellungen für die Spracheingabe zu verwalten.",
       "deleteFailed": "Löschen fehlgeschlagen",
       "autoMode": "Automatisch",
       "downloadFailed": "Download fehlgeschlagen",
       "holdMode": "Gedrückt halten",
       "loadFailed": "Einstellungen für die Spracheingabe konnten nicht geladen werden.",
-      "loadFailedMessage": "Die Einstellungen für die Spracheingabe konnten nicht geladen werden.",
       "noneSelected": "Keines ausgewählt",
       "selectModelFailed": "Modell konnte nicht ausgewählt werden",
-      "loading": "Einstellungen für die Spracheingabe werden geladen…",
       "toggleModeHint": "Zum Starten tippen, zum Stoppen erneut tippen",
       "holdModeHint": "Sprechen, solange du gedrückt hältst",
       "autoModeHint": "Zum Starten und Stoppen tippen; auf dem Computer das Tastenkürzel gedrückt halten",
@@ -5534,7 +5547,9 @@
       "download": "Für dieses Telefon herunterladen",
       "downloadSize": "Etwa {{size}} MB",
       "phoneChecking": "Wird geprüft…",
-      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon."
+      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon.",
+      "saveFailed": "Deine Auswahl wurde nicht gespeichert. Versuche es erneut.",
+      "downloadFailed": "Die Sprache wurde nicht geladen. Prüfe deine Verbindung und versuche es erneut."
     },
     "bots": {
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
@@ -5694,7 +5709,6 @@
       "commitMessageDisabled": "Commit-Nachricht deaktiviert. Keine vorgemerkten Dateien.",
       "commitMessagePlaceholder": "Commit-Nachricht",
       "generateMessage": "Commit-Nachricht mit KI generieren",
-      "reconnectingToComputer": "Verbindung wird wiederhergestellt…",
       "noChanges": "Keine Änderungen",
       "regenerateHint": "Nachricht leeren, um sie neu zu generieren.",
       "stageAllNeedsNewerOrca": "Zum Vormerken aller Änderungen ist eine neuere Version nötig. Nichts wurde vorgemerkt."
@@ -6148,7 +6162,25 @@
       "commits_other": "{{count}} Commits",
       "conflictsMayRemain": "Nicht alle Dateien werden aufgelistet, daher können noch Konflikte bestehen. Auf dem Computer prüfen.",
       "pausedToResolve": "{{operation}} · {{count}} zu lösen",
-      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren."
+      "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren.",
+      "fetching": "Fetch läuft…",
+      "pulling": "Pull läuft…",
+      "pushing": "Push läuft…",
+      "syncing": "Wird synchronisiert…",
+      "switchingTo": "Wechsel zu {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "Der Branch hat sich auf deinem Computer geändert.",
+      "stageFailed": "{{name}} konnte nicht vorgemerkt werden.",
+      "stageSomeFailed": "Einige Dateien konnten nicht vorgemerkt werden.",
+      "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
+      "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
+    },
+    "gitErrors": {
+      "busy": "Git ist auf deinem Computer gerade beschäftigt. Versuche es gleich noch einmal.",
+      "changesInTheWay": "Einige deiner Änderungen sind im Weg. Committe oder verwirf sie zuerst.",
+      "pullFirst": "Das Remote hat neuere Commits. Führe zuerst einen Pull aus.",
+      "remoteUnreachable": "Dein Computer konnte das Git-Remote nicht erreichen. Versuche es noch einmal."
     },
     "fileList": {
       "stageAll": "Alle vormerken",
@@ -6427,7 +6459,6 @@
       "linearCreatedDescription": "Von dir erstellte Issues",
       "mergedState": "Gemergt",
       "myIssues": "Meine Issues",
-      "noGrouping": "Keine Gruppierung",
       "openState": "Offen",
       "priority": "Priorität",
       "repository": "Repository",
@@ -6457,7 +6488,6 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} Kommentar",
       "comments_other": "{{count}} Kommentare",
@@ -6490,13 +6520,11 @@
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Beschreibung",
       "noDescription": "Keine Beschreibung.",
       "title": "Titel"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
       "upstreamSource": "Upstream · {{slug}}",
@@ -6513,7 +6541,6 @@
       "workspace": "Arbeitsbereich"
     },
     "reviewerLinear": {
-      "issues": "Issues",
       "unassigned": "Nicht zugewiesen"
     },
     "screenChrome": {
@@ -6697,23 +6724,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Dringend",
-      "closePullRequestTitle": "Pull Request schließen",
-      "closePrConfirm": "PR #{{number}} schließen?",
-      "closePrLabel": "PR schließen",
-      "reopenPullRequestTitle": "Pull Request wieder öffnen",
-      "reopenPrConfirm": "PR #{{number}} wieder öffnen?",
-      "reopenPrLabel": "PR wieder öffnen",
-      "closeMergeRequestTitle": "Merge Request schließen",
-      "closeMrConfirm": "MR #{{number}} schließen?",
-      "closeMrLabel": "MR schließen",
-      "reopenMergeRequestTitle": "Merge Request wieder öffnen",
-      "reopenMrConfirm": "MR #{{number}} wieder öffnen?",
-      "reopenMrLabel": "MR wieder öffnen",
-      "closeIssueTitle": "Issue schließen",
-      "closeIssueConfirm": "Issue #{{number}} schließen?",
-      "reopenIssueTitle": "Issue wieder öffnen",
-      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?",
-      "detailsNotLoaded": "Details sind noch nicht geladen."
+      "detailsNotLoaded": "Details sind noch nicht geladen.",
+      "closeConfirm": "{{item}} schließen?",
+      "reopenConfirm": "{{item}} wieder öffnen?"
     },
     "repositories": {
       "count_one": "{{count}} Repository",
@@ -6750,10 +6763,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Installiere glab auf deinem Computer und melde dich dort an."
+      "gitlabHint": "Installiere glab auf deinem Computer und melde dich dort an.",
+      "githubHint": "Installiere gh auf deinem Computer und melde dich dort an."
     },
     "tabs": {
       "forYou": "Für dich"
+    },
+    "setUpGitHub": {
+      "title": "GitHub auf {{computer}} einrichten",
+      "steps": "Installiere dort die GitHub CLI und führe dann gh auth login aus."
     }
   },
   "terminal": {
@@ -7025,7 +7043,6 @@
       "hostUnavailable": "Automatisierungen sind auf diesem Host nicht verfügbar. Aktualisiere Orca auf diesem Host und verbinde dich erneut.",
       "hostUnreachable": "Dieser Host ist nicht erreichbar. Verbinde dich erneut und aktualisiere, um seinen aktuellen Status zu prüfen.",
       "actionFailed": "Diese Aktion konnte auf dem Host nicht abgeschlossen werden. Aktualisiere und versuche es erneut.",
-      "dispatched": "Übermittelt",
       "skippedPrecheck": "Übersprungen · Vorprüfung",
       "skippedHostUnavailable": "Übersprungen · Host nicht verfügbar",
       "skippedSignInNeeded": "Übersprungen · Anmeldung erforderlich",
@@ -7071,7 +7088,6 @@
       "notSet": "Nicht festgelegt",
       "catchUpHours": "Innerhalb von {{count}} Stunden",
       "catchUpMinutes": "Innerhalb von {{count}} Minuten",
-      "offlineSaved": "Offline. Gespeicherte Automatisierungen werden angezeigt.",
       "noAutomations": "Noch keine Automatisierungen",
       "noAutomationsHint": "Agentenarbeit auf diesem Computer planen.",
       "runNoLongerRetained": "Diese Ausführung ist nicht mehr im Verlauf des Hosts.",
@@ -7088,7 +7104,8 @@
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
       "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
       "once": "Einmalig",
-      "automationGone": "Diese Automatisierung existiert nicht mehr"
+      "automationGone": "Diese Automatisierung existiert nicht mehr",
+      "runsWhenBack": "Ausführungen erscheinen, sobald {{host}} wieder erreichbar ist"
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",
@@ -7838,7 +7855,6 @@
       "replyToValue": "{{value0}} antworten",
       "create": "Erstellen",
       "removingDefault": "Wenn du {{name}} entfernst, wechselt die Einstellung „Antworten“ zu „Nur bei Erwähnung“.",
-      "loadEarlierMessages": "Frühere Nachrichten laden",
       "memberRemoved": "Mitglied entfernt",
       "composerPlaceholder": "Nachricht an die Gruppe, mit @ einen Bot erwähnen",
       "repliesValue": "Antworten: {{value0}}",
@@ -8580,7 +8596,7 @@
         "done": "Als erledigt markieren",
         "changeStatus": "Status ändern",
         "openChat": "{{chat}} öffnen",
-        "cancelShort": "Abbrechen"
+        "cancelItem": "Eintrag abbrechen"
       },
       "stale": {
         "confirm_one": "{{count}} veralteten Eintrag abbrechen?",

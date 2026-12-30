@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   View,
   Pressable,
@@ -6,6 +14,7 @@ import {
   ScrollView,
   Keyboard,
   Platform,
+  type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -26,10 +35,15 @@ import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
+  RevealInDrawerContext,
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
-import { PagerScrollContext, type PagerScroll } from '../nav-bar/sheet-page-scroll'
+import {
+  PagerScrollContext,
+  SheetFillContext,
+  type PagerScroll
+} from '../nav-bar/sheet-page-scroll'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
@@ -68,6 +82,8 @@ export type MountedBottomDrawerProps = {
   interactive?: boolean
   /** False holds the sheet up while it works: Back, the backdrop and drags leave it in place. */
   dismissible?: boolean
+  /** Told of a close `dismissible` held back; a pulled sheet springs back as it is. */
+  onDismissBlocked?: () => void
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
@@ -92,6 +108,7 @@ export function MountedBottomDrawer({
   fillAvailable = false,
   interactive = true,
   dismissible = true,
+  onDismissBlocked,
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
@@ -123,6 +140,13 @@ export function MountedBottomDrawer({
     }),
     [scrollOffsetY]
   )
+  // Counted: one page that fills the sheet can still be leaving as the next takes its place.
+  const [fillPages, setFillPages] = useState(0)
+  const holdFill = useCallback(() => {
+    setFillPages((count) => count + 1)
+    return () => setFillPages((count) => count - 1)
+  }, [])
+  const contentDrags = fillPages === 0
   useEffect(() => {
     if (scrollResetKey !== null) {
       pagerScroll.scrollTo(0)
@@ -241,13 +265,17 @@ export function MountedBottomDrawer({
   const dismissal = useDrawerDismissal(visible, onDismissChange)
   const dismiss = useCallback(() => {
     // Never restart hide mid-close: cancellation prevents onHidden and leaves invisible Modal swallowing taps (Android Back).
-    if (!visible || !dismissible) {
+    if (!visible) {
+      return
+    }
+    if (!dismissible) {
+      onDismissBlocked?.()
       return
     }
     Keyboard.dismiss()
     dismissal?.begin()
     hideDrawer(motion, onClose)
-  }, [dismissible, onClose, dismissal, motion, visible])
+  }, [dismissible, onDismissBlocked, onClose, dismissal, motion, visible])
 
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
@@ -266,16 +294,22 @@ export function MountedBottomDrawer({
       sheetHeight,
       screenHeight: stageHeight,
       scrollOffsetY,
+      contentDrags,
       onDismiss: onClose,
       onDragDismissChange: dismissal?.onDrag,
       // A gesture in progress must not cancel the committed hide and strand its Modal.
-      dismissible: visible && dismissible
+      dismissible: visible && dismissible,
+      onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
     }
   )
 
   useSheetContentPullDown(
     scrollRef,
-    contentScrollable && dragContentToDismiss && interactive && dismissible
+    contentScrollable &&
+      dragContentToDismiss &&
+      contentDrags &&
+      interactive &&
+      (dismissible || onDismissBlocked !== undefined)
   )
 
   const drawerStyle = useAnimatedStyle(() => {
@@ -324,6 +358,7 @@ export function MountedBottomDrawer({
             ref={scrollRef}
             style={overflows && styles.overflows}
             contentContainerStyle={contentInset}
+            scrollEnabled={contentDrags}
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
@@ -360,12 +395,41 @@ export function MountedBottomDrawer({
     0,
     sheetMaxHeight - belowContent - (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
   )
+  const fill = useMemo(() => ({ height: contentCap, hold: holdFill }), [contentCap, holdFill])
+  const viewport = useRef(contentCap)
+  useLayoutEffect(() => {
+    viewport.current = contentCap
+  })
+  const reveal = useCallback((row: HostInstance | null, header?: HostInstance | null) => {
+    if (!row) {
+      scrollRef.current?.scrollTo({ y: 0, animated: false })
+      return
+    }
+    const content = scrollRef.current?.getInnerViewRef()
+    if (!content) {
+      return
+    }
+    const place = (covered: number) =>
+      row.measureLayout(content, (_x, y, _width, height) => {
+        if (y + height > viewport.current) {
+          const middle = (covered + viewport.current) / 2
+          scrollRef.current?.scrollTo({ y: y + height / 2 - middle, animated: false })
+        }
+      })
+    if (header) {
+      header.measure((_x, _y, _width, height) => place(height))
+    } else {
+      place(0)
+    }
+  }, [])
   const body = (
     <>
       {handle}
-      <PagerScrollContext.Provider value={contentScrollable ? pagerScroll : null}>
-        {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
-      </PagerScrollContext.Provider>
+      <SheetFillContext.Provider value={fill}>
+        <PagerScrollContext.Provider value={contentScrollable ? pagerScroll : null}>
+          {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+        </PagerScrollContext.Provider>
+      </SheetFillContext.Provider>
     </>
   )
 
@@ -458,9 +522,13 @@ export function MountedBottomDrawer({
     </Animated.View>
   )
 
+  const drawn = (
+    <RevealInDrawerContext.Provider value={reveal}>{overlay}</RevealInDrawerContext.Provider>
+  )
+
   // Shared host owns sole Modal/Android Back; nested Modal would restore iOS presentation race.
   if (insideModalHost) {
-    return overlay
+    return drawn
   }
 
   return (
@@ -471,7 +539,7 @@ export function MountedBottomDrawer({
       statusBarTranslucent
       onRequestClose={dismiss}
     >
-      {overlay}
+      {drawn}
     </RouteModal>
   )
 }

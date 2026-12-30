@@ -13,7 +13,7 @@ import {
 } from './diff-comment-persistence'
 
 /** The host answered without removing a delivered note it still holds unchanged. */
-export class DeliveredCleanupNotAppliedError extends Error {
+class DeliveredCleanupNotAppliedError extends Error {
   constructor() {
     super('The workspace host kept the delivered review notes; it may not support removing them.')
   }

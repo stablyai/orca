@@ -17,7 +17,7 @@ import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
-export type ImportSpecifierAtCursor = {
+type ImportSpecifierAtCursor = {
   specifier: string
   packageMode?: PackageSubpathMode
   /** 1-based start column of the specifier text inside the line. */
