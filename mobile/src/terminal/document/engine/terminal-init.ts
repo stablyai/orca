@@ -291,6 +291,7 @@ export function init(
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
       notify(scope, { type: 'ready', cols, rows })
+      scope.onInitShown?.()
     })
   })
 }

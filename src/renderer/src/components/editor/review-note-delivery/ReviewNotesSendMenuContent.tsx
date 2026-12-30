@@ -25,7 +25,7 @@ import { track } from '@/diagnostics/telemetry/telemetry'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
@@ -416,12 +416,8 @@ function formatAgentRelativeTime(
   now: number,
   t?: Translate
 ): string | null {
-  const doneAt = lastEnteredDoneAt(agent)
-  if (doneAt !== null) {
-    return `${formatTimeAgo(doneAt, now, t)}`
-  }
-  const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
-  return startedAt > 0 ? `${formatTimeAgo(startedAt, now, t)}` : null
+  const at = agentRowTimeAt(agent)
+  return at === null ? null : formatTimeAgo(at, now, t)
 }
 
 function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {

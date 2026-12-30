@@ -10,6 +10,7 @@ import type {
   BrowserStreamedPagePromptKind
 } from '../../../../src/shared/browser/prompts/browser-page-prompt'
 import { browserPagePromptAnswer } from './mobile-browser-command-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type MobileBrowserPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 
@@ -167,7 +168,8 @@ export function useMobileBrowserPagePrompts(args: {
       }
       // A streamed page's link opens here, never on the host. Answered first: leaving for the other app ends the stream the host takes answers from.
       if (!opensHere || !(await openExternalLink(link))) {
-        onToastRef.current(
+        failToast(
+          onToastRef.current,
           translate(
             'browser.pagePrompt.openFailed',
             "Couldn't open an app for this {{scheme}} link.",
