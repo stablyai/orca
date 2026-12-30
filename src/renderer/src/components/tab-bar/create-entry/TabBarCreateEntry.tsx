@@ -393,6 +393,7 @@ function TabBarCreateEntrySession({
         hasResultRows={hasResultRows}
         activeOptions={activeOptions}
         activeSelectedIndex={activeSelectedIndex}
+        pinnedOptionId={pinnedOptionId}
         statusOption={statusOption}
         statusMessage={statusMessage}
         fileListLoading={fileList.loading}

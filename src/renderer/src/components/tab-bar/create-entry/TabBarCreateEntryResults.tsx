@@ -19,6 +19,7 @@ export function TabBarCreateEntryResults({
   hasResultRows,
   activeOptions,
   activeSelectedIndex,
+  pinnedOptionId,
   statusOption,
   statusMessage,
   fileListLoading,
@@ -36,6 +37,7 @@ export function TabBarCreateEntryResults({
   hasResultRows: boolean
   activeOptions: ActiveOption[]
   activeSelectedIndex: number | null
+  pinnedOptionId: string | null
   statusOption: TabEntryOption | undefined
   statusMessage: string
   fileListLoading: boolean
@@ -48,29 +50,18 @@ export function TabBarCreateEntryResults({
 }): React.JSX.Element {
   const statusLoading = fileListLoading || statusOption?.id === 'domain-loading'
   const listboxRef = useRef<HTMLDivElement>(null)
-  const selectedOption =
-    activeSelectedIndex === null ? undefined : activeOptions[activeSelectedIndex]
-  const selectedId = selectedOption ? getActiveOptionId(selectedOption) : null
-  const selectionKey = activeSelectedIndex === null ? null : `${activeSelectedIndex}:${selectedId}`
-  const scrolledSelectionKeyRef = useRef(selectionKey)
-  // Why: the search box keeps focus, so arrow keys never scroll the menu to the Enter target. Opening the menu is not a selection change, so it does not scroll.
+  // Why: focus stays in the search box, so arrow keys never scroll the menu. Only they pin an option; late results must not steal the user's scroll.
   useLayoutEffect(() => {
-    if (scrolledSelectionKeyRef.current === selectionKey) {
+    const selected = listboxRef.current?.querySelector('[role="option"][aria-selected="true"]')
+    if (pinnedOptionId === null || !selected) {
       return
     }
-    scrolledSelectionKeyRef.current = selectionKey
-    const listbox = listboxRef.current
-    if (!listbox || activeSelectedIndex === null) {
-      return
+    // Why: the search box scrolls with the rows; wrapping to the first row must bring it back so typing is not blind.
+    if (selected.id === resultOptionDomId(0)) {
+      selected.closest('form')?.querySelector('input')?.scrollIntoView({ block: 'nearest' })
     }
-    // Why: the omnibox scrolls with the rows; wrapping to row 0 must bring it back so typing is not blind.
-    if (activeSelectedIndex === 0) {
-      listbox.closest('form')?.querySelector('input')?.scrollIntoView({ block: 'nearest' })
-    }
-    listbox.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({
-      block: 'nearest'
-    })
-  }, [activeSelectedIndex, selectionKey])
+    selected.scrollIntoView({ block: 'nearest' })
+  }, [pinnedOptionId])
   return (
     <>
       {/* Keep a mounted live region above usable rows so stale-target failures announce without removing other choices. */}
