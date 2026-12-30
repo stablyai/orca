@@ -609,6 +609,9 @@
       "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}.",
       "folder": {
         "expired": "Sélectionnez à nouveau le dossier du profil pour continuer."
+      },
+      "files": {
+        "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       }
     },
     "passkey": {
@@ -21207,13 +21210,7 @@
             "4d2f9f13a7": "Échec de la création du profil.",
             "3ccd29d771": "Profil {{value0}} activé",
             "569bce8eb1": "Créer",
-            "bf648471c5": "Création…",
-            "c5f0e4d3b2a1_one": "{{value0}} cookie importé depuis {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "{{value0}} cookies importés depuis {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "{{value0}} cookie importé depuis {{value1}}.",
-            "d6a1f5e4c3b2_many": "{{value0}} cookies importés depuis {{value1}}.",
-            "d6a1f5e4c3b2_other": "{{value0}} cookies importés depuis {{value1}}."
+            "bf648471c5": "Création…"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Joindre à l'IA",
