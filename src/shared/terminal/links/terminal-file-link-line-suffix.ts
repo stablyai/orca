@@ -41,6 +41,18 @@ function withLineBeforePath(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// Read Git's prefix last so a path position such as src/foo.ts(9): still takes precedence.
+const GIT_CONFIG_LINE_PREFIX_REGEX = /(?<=fatal: bad config line (\d+) in file )/y
+
+function withGitConfigLine(link: ParsedTerminalFileLink, lineText: string): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  GIT_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const location = parseLineColumn(GIT_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
@@ -401,6 +413,7 @@ export function createTerminalLineSuffixReader(
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
-    return withTrailingColumnSuffix(resolved, lineText)
+    resolved = withTrailingColumnSuffix(resolved, lineText)
+    return withGitConfigLine(resolved, lineText)
   }
 }
