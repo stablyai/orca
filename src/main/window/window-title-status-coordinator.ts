@@ -67,7 +67,7 @@ export function shouldInvalidateWindowBaseTitles(
   if (options?.onlyExternalConversationLinks === true) {
     return false
   }
-  if (savedWorkspaceCatalog(domains)) {
+  if (savedWorkspaceCatalog(domains) || domains?.includes('hostRepoCatalogSnapshots')) {
     return true
   }
   if (hasTabWindows && domains?.some(isWorkspaceSessionDomain)) {
