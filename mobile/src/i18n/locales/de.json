@@ -4190,7 +4190,10 @@
       "noConflicts": "Keine Konflikte"
     },
     "checkStatus": {
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "actionRequired": "Aktion erforderlich",
+      "checksNeedAction_one": "{{count}} Check erfordert eine Aktion",
+      "checksNeedAction_other": "{{count}} Checks erfordern eine Aktion"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Vor dem Erstellen eines Pull Requests einen Branch auschecken.",
@@ -6915,6 +6918,7 @@
       "schedule": "Zeitplan",
       "project": "Projekt",
       "unavailable": "Nicht verfügbar",
+      "updateNeeded": "Update erforderlich",
       "workspace": "Arbeitsbereich",
       "edit": "Bearbeiten",
       "deleteAutomation": "Automatisierung löschen",
@@ -10768,6 +10772,19 @@
       "resolved": "Kommentar von {{author}} als erledigt markiert",
       "spam": "Kommentar von {{author}} als Spam markiert",
       "hidden": "Ausgeblendeter Kommentar von {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Verbindung wird hergestellt",
+      "disconnected": "Getrennt",
+      "error": "Aufmerksamkeit erforderlich",
+      "provisioning": "Wird bereitgestellt",
+      "resumeFailed": "Fortsetzen fehlgeschlagen",
+      "setupFailed": "Einrichtung fehlgeschlagen",
+      "suspended": "Angehalten",
+      "update": "Update erforderlich",
+      "waking": "Wird aufgeweckt"
     }
   }
 }

@@ -1,12 +1,16 @@
 // The record this host wrote beside a bot request when it admitted it.
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
+import type {
+  DispatchContextRow,
+  MessageRow
+} from '../../../../orchestration/db/orchestration-records'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { passedOn, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { sendsAsDispatchWorker } from '../../../../orchestration/mailbox/senders/agent-message-relation'
@@ -62,17 +66,13 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
  *  another computer. */
 export function dispatchOfWorkerMail(
   db: OrchestrationDb,
-  messageId: string
+  mail: MessageRow
 ): DispatchContextRow | null {
-  const mail = db.inbox.getMessageById(messageId)
-  if (!mail) {
-    return null
-  }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
   const named =
     /^dispatch:(.+)$/.exec(sender.address)?.[1] ??
     parsePayload(mail.payload)?.dispatchId ??
-    db.dispatchBriefs.dispatchThatMailed(messageId)
+    db.dispatchBriefs.dispatchThatMailed(mail.id)
   const dispatch =
     typeof named === 'string'
       ? db.dispatches.getDispatchContextById(named)
@@ -84,9 +84,24 @@ export function dispatchOfWorkerMail(
 }
 
 /** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. */
+ *  else, of a worker on another computer, or of one whose stamp names nobody. An answer to
+ *  a request, or Orca's word of one, is for whom the request was. Orca's own mail of an item says itself whom it is for, or adds nobody
+ *  (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
-  const actsFor = dispatchOfWorkerMail(db, messageId)?.acts_for
+  const mail = db.inbox.getMessageById(messageId)
+  if (!mail) {
+    return null
+  }
+  if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
+    const isFor = parsePayload(mail.payload)?.isFor
+    return Array.isArray(isFor) ? isFor : []
+  }
+  const about = parsePayload(mail.payload)?.aboutRequest
+  if (typeof about === 'string') {
+    const isFor = botRequestActsFor(db, about)?.isFor
+    return isFor ? passedOn(isFor) : null
+  }
+  const actsFor = dispatchOfWorkerMail(db, mail)?.acts_for
   return actsFor ? stampedActsFor(actsFor) : null
 }
 

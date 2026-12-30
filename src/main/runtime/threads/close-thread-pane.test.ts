@@ -19,6 +19,7 @@ async function closing(inspection: HostProcessInspection) {
       getPtyRecordForPaneKey: () => ({ ptyId: 'pty-1' })
     },
     queries: { inspectTerminalProcess: async () => inspection },
+    host: { store: null },
     ptyHost: { ptyController: { listProcesses: async () => [] } },
     tabClose: {
       closeTerminal: async () => {

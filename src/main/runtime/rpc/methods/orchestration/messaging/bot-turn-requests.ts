@@ -29,7 +29,8 @@ function handoffOfWorkerReport(
   chat: readonly string[],
   messageId: string
 ): string | null {
-  const dispatch = dispatchOfWorkerMail(db, messageId)
+  const mail = db.inbox.getMessageById(messageId)
+  const dispatch = mail && dispatchOfWorkerMail(db, mail)
   const handoffId = dispatch?.handoff_message_id
   const startedBy = dispatch?.creator_orca_session_id
   if (!handoffId || !startedBy || !chat.includes(`orca_session_id:${startedBy}`)) {

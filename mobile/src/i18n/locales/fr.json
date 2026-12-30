@@ -4302,7 +4302,11 @@
       "noConflicts": "Aucun conflit"
     },
     "checkStatus": {
-      "cancelled": "Annulé"
+      "cancelled": "Annulé",
+      "actionRequired": "Action requise",
+      "checksNeedAction_one": "{{count}} vérification nécessite une action",
+      "checksNeedAction_other": "{{count}} vérifications nécessitent une action",
+      "checksNeedAction_many": "{{count}} vérifications nécessitent une action"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Effectuez un checkout d'une branche avant de créer une pull request.",
@@ -7080,6 +7084,7 @@
       "schedule": "Planification",
       "project": "Projet",
       "unavailable": "Indisponible",
+      "updateNeeded": "Mise à jour requise",
       "workspace": "Espace de travail",
       "edit": "Modifier",
       "deleteAutomation": "Supprimer l'automatisation",
@@ -10980,6 +10985,19 @@
       "resolved": "Commentaire de {{author}} marqué comme résolu",
       "spam": "Commentaire de {{author}} marqué comme spam",
       "hidden": "Commentaire masqué de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connexion",
+      "disconnected": "Déconnecté",
+      "error": "Demande votre attention",
+      "provisioning": "Provisionnement",
+      "resumeFailed": "Échec de la reprise",
+      "setupFailed": "Échec de la configuration",
+      "suspended": "Suspendu",
+      "update": "Mise à jour requise",
+      "waking": "Réveil"
     }
   }
 }

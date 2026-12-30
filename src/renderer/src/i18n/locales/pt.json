@@ -1066,13 +1066,6 @@
       "workspaces": "Espaços de trabalho"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Os agentes agora são mais fáceis de encontrar",
-      "description": "Sua visualização de Agentes agora é uma aba dedicada na barra lateral. Sua atividade e seus filtros foram preservados.",
-      "dismiss": "Entendi"
-    }
-  },
   "featureTips": {
     "voice": {
       "unassignedInstruction": "Atribua um atalho de ditado antes de iniciar o ditado por voz em um painel em foco.",
@@ -7196,13 +7189,6 @@
             "remaining": "{{value0}}% restante",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "O uso agora mostra % usado",
-            "body": "Prefere ver o restante? Altere isso em Configurações.",
-            "dismiss": "Descartar",
-            "openSettings": "Abrir Configurações",
-            "gotIt": "Entendi"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "O uso do WSL ainda não é exibido",
             "title": "Uso",
@@ -7321,10 +7307,6 @@
             "checkLabelCount_one": "{{count}} agente para verificar",
             "checkLabelCount_other": "{{count}} agentes para verificar",
             "checkLabelCount_many": "{{count}} agentes para verificar"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "A exibição de uso agora é compacta",
-            "compactBody": "Uma métrica principal por provedor. Escolha <detailed>Detalhado</detailed> no menu Uso para mostrar mais limites."
           },
           "usageUnitLabel": {
             "used": "Usado",
@@ -13511,7 +13493,8 @@
           "uncompared": "O Orca não conseguiu comparar esta versão com a que você aprovou. Confira o que ela pode acessar antes de atualizar.",
           "newInVersion": "Novidades nesta versão:",
           "titleMany": "Revisar {{value0}} atualizações",
-          "history": "Ver as alterações no {{value0}}"
+          "history": "Ver as alterações no {{value0}}",
+          "chatApp": "Não pede nada novo. O Orca pergunta antes de cada atualização de um plugin que conecta um app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "quem o publicou",
@@ -13628,7 +13611,8 @@
           "failed": "Não foi possível atualizar {{value0}}",
           "morePlugins": "e mais {{value0}} plugins",
           "uncompared": "O Orca não conseguiu compará-la com a versão que você aprovou.",
-          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins."
+          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} precisa da sua aprovação"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Confirme que você confia nesta pasta",
@@ -16236,7 +16220,6 @@
         "SidebarNav": {
           "80611a8b10": "Buscar",
           "0c3395fd32": "Buscar worktrees e abas do navegador",
-          "c86d83b5c3": "Novo",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automações",
           "e7ad3c540d": "Abrir tarefas do Jira",
@@ -16726,7 +16709,6 @@
           "workspacesMatch_many": "Espaços de trabalho correspondentes: {{matchCount}} de {{count}}"
         },
         "SidebarToolbar": {
-          "87d0064026": "O quadro do espaço de trabalho foi movido para a barra inferior",
           "a30e34eb5c": "Fechar o quadro do espaço de trabalho",
           "49f62c5665": "Quadro do espaço de trabalho"
         },
@@ -24107,10 +24089,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Gerenciar agentes",
           "986f946354": "Terminal em Branco",
           "579c768bde": "Nenhum agente corresponde à sua busca.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Definir como padrão",
           "1b0d6965fa": "Padrão atual"
         },
@@ -24636,6 +24616,7 @@
         "close": "Fechar",
         "listLabel": "Agentes",
         "untitled": "Agente sem título",
+        "dismiss": "Descartar",
         "dismissAll": "Descartar tudo",
         "retry": "Tentar novamente",
         "stateStopped": "Parado",
@@ -27725,7 +27706,6 @@
     "agentSessionContinuation": {
       "untitledSession": "Sessão atual",
       "agent": "Agente",
-      "selectAgent": "Selecionar um Agente",
       "detectingAgents": "Detectando Agentes neste host do espaço de trabalho…",
       "detectionFailed": "Não foi possível detectar Agentes neste host do espaço de trabalho.",
       "noAgents": "Nenhum agente habilitado foi detectado no host deste espaço de trabalho.",
@@ -28667,10 +28647,6 @@
       "runChatUnavailable": "O chat da execução está indisponível. O espaço de trabalho está aberto; a saída salva continua nos detalhes da execução.",
       "runTerminalUnavailable": "O terminal da execução está indisponível."
     },
-    "agentCombobox": {
-      "clearSelection": "Limpar seleção de agente",
-      "startInTerminal": "Iniciar {{value0}} em um terminal"
-    },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
       "createDescription": "Escolha o projeto e o nome do espaço de trabalho. Selecione um agente se quiser iniciar um.",
@@ -29354,10 +29330,7 @@
       "failedDescription": "Ative-a nas Configurações."
     },
     "attentionDeprecated": {
-      "badge": "Experimental",
-      "title": "Atenção do terminal descontinuada",
-      "body": "Os alertas de aba e notificação continuam funcionando.",
-      "gotIt": "Entendi"
+      "badge": "Experimental"
     },
     "inputAriaLabel": "Entrada do terminal",
     "close": {
@@ -31456,7 +31429,11 @@
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots e modelos",
-    "countMore": "mais {{count}}"
+    "countMore": "mais {{count}}",
+    "showFewer": "Mostrar menos",
+    "jumpTo": "Ir para",
+    "runsOn": "Funciona com",
+    "botOwnSettings": "O modelo e o raciocínio são definidos nas configurações de cada bot."
   },
   "wslMove": {
     "leftOut": {
@@ -35755,6 +35732,12 @@
       "sessionRefused": "\"{{automation}}\" não pôde começar.",
       "askedYou": "{{bot}} perguntou a você",
       "accessAsked": "{{person}} pediu para usar {{bot}}",
+      "answerNotSent": "A resposta de {{bot}} não chegou ao {{app}}",
+      "answerRefused": "{{app}} a recusou. A resposta está no Orca.",
+      "answerLate": "{{app}} ainda não a aceita. O Orca continuará tentando por um dia.",
+      "answerTooOld": "{{app}} não a aceitou em um dia. A resposta está no Orca.",
+      "answerMayMiss": "Parte da resposta de {{bot}} pode estar faltando no {{app}}",
+      "answerUnsure": "{{app}} não confirmou esta parte:",
       "webhookNeedsLook": "O webhook de {{bot}} precisa de atenção",
       "webhookRefusals": "\"{{automation}}\" recusou {{refused}} chamadas nos últimos 10 minutos. Se você não as espera, pause-a.",
       "webhookHourlyCap": "\"{{automation}}\" atingiu o limite de {{limit}} execuções por hora; as demais chamadas aguardam. Para interrompê-las, pause-a.",
@@ -36474,7 +36457,16 @@
       "removeConfirm": "Remover",
       "removeFailed": "Não foi possível remover {{app}}.",
       "through": "Pelo plugin {{plugin}}",
-      "removeAction": "Remover {{app}}…"
+      "removeAction": "Remover {{app}}…",
+      "notRunning": "O plugin {{plugin}} não está em execução.",
+      "loginRejected": "{{service}} não aceitou esse login.",
+      "otherAccount": "Esse login pertence a outra conta.",
+      "signedOut": "{{app}} desconectou {{name}}. Reconecte para continuar.",
+      "blocked": "{{app}} não permite o acesso de {{name}}.",
+      "loginLost": "O login salvo não existe mais. Reconecte para continuar.",
+      "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Se você configurar novamente, todos terão de ser informados de novo, para cada agente deste computador.",
+      "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar.",
+      "says": "{{app}} diz: {{text}}"
     },
     "lark": {
       "setup": {
@@ -36763,23 +36755,6 @@
       "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
       "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
-    },
-    "followUpsChangeNotice": {
-      "title": "Novo: bots leem mais cedo",
-      "details": "Detalhes"
-    },
-    "followUpsChangeDialog": {
-      "title": "Mensagens para um bot ocupado",
-      "description": "O que acontece quando você envia uma mensagem enquanto o bot trabalha?",
-      "steerTitle": "Ler na próxima etapa",
-      "steerTag": "Novo padrão",
-      "steerDescription": "As correções chegam mais cedo. O bot pode mudar de rumo durante a tarefa.",
-      "queueTitle": "Esperar até terminar",
-      "queueTag": "Anterior",
-      "queueDescription": "O trabalho atual continua sem interrupções e sua mensagem aguarda na fila.",
-      "footnote": "As mensagens do Slack não são afetadas. Você pode alterar isso a qualquer momento em Configurações › Bots.",
-      "usePrevious": "Usar opção anterior",
-      "keepNew": "Manter novo padrão"
     },
     "pins": {
       "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",

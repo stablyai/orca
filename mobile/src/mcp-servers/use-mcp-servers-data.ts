@@ -13,6 +13,10 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '../../../src/shared/mcp-servers/mcp-servers'
+import {
+  getRepoDisplayLabelKey,
+  getRepoDisplayLabelsByPath
+} from '../../../src/shared/repository/appearance/repo-display-labels'
 import { hostRepoCatalogQuery, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { hostQueryKey } from '../query/host-query-key'
@@ -241,8 +245,18 @@ export function useMcpServersData(
     const local = (repos.data?.catalog ?? []).filter(
       (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
+    const labelled = local.map(({ id, displayName, path }) => ({
+      id,
+      displayName,
+      path: path ?? id
+    }))
+    const labels = getRepoDisplayLabelsByPath(labelled)
     return [
-      ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
+      ...labelled.map((repo) => ({
+        key: repo.id,
+        name: labels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName,
+        folder: false
+      })),
       ...(folders.data ?? [])
         .filter(
           (folder) =>

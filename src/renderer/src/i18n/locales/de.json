@@ -8306,13 +8306,6 @@
             "remaining": "{{value0}}% verbleibend",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "Nutzung zeigt jetzt den Verbrauch in %",
-            "body": "Lieber den verbleibenden Anteil anzeigen? In den Einstellungen ändern.",
-            "dismiss": "Ausblenden",
-            "openSettings": "Einstellungen öffnen",
-            "gotIt": "Verstanden"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL-Nutzung wird noch nicht angezeigt",
             "title": "Nutzung",
@@ -8414,10 +8407,6 @@
             "labelCount_other": "{{count}} Agenten zum Fortsetzen",
             "checkLabelCount_one": "{{count}} Agent zu prüfen",
             "checkLabelCount_other": "{{count}} Agenten zu prüfen"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Nutzungsanzeige ist jetzt kompakt",
-            "compactBody": "Eine Hauptkennzahl pro Anbieter. Im Menü „Nutzung“ <detailed>Detailliert</detailed> auswählen, um weitere Limits anzuzeigen."
           },
           "usageUnitLabel": {
             "used": "Verbraucht",
@@ -9823,7 +9812,6 @@
         "SidebarNav": {
           "80611a8b10": "Suchen",
           "0c3395fd32": "Worktrees und Browser-Tabs durchsuchen",
-          "c86d83b5c3": "Neu",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automatisierungen",
           "e7ad3c540d": "Jira-Aufgaben öffnen",
@@ -9866,7 +9854,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Arbeitsbereichsübersicht in die untere Leiste verschoben",
           "a30e34eb5c": "Arbeitsbereichsübersicht schließen",
           "49f62c5665": "Arbeitsbereichsübersicht"
         },
@@ -16857,7 +16844,8 @@
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
-          "history": "Änderungen auf {{value0}} ansehen"
+          "history": "Änderungen auf {{value0}} ansehen",
+          "chatApp": "Verlangt nichts Neues. Orca fragt vor jedem Update eines Plugins, das eine Chat-App verbindet."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seinem Herausgeber",
@@ -17100,7 +17088,8 @@
           "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
-          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
+          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung.",
+          "chatAppTitle": "{{value0}} {{value1}} braucht deine Zustimmung"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} als helles Design festgelegt",
@@ -22260,10 +22249,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agenten verwalten",
           "986f946354": "Leeres Terminal",
           "579c768bde": "Keine Agenten entsprechen der Suche.",
-          "48c6a5a9b4": "Agenten suchen…",
           "9c6b59fe58": "Als Standard festlegen",
           "1b0d6965fa": "Aktueller Standard"
         },
@@ -23224,6 +23211,7 @@
         "close": "Schließen",
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
+        "dismiss": "Verwerfen",
         "dismissAll": "Alle verwerfen",
         "retry": "Wiederholen",
         "stateStopped": "Angehalten",
@@ -26374,7 +26362,6 @@
       "handOffToAnotherAgent": "An Agenten übergeben",
       "untitledSession": "Aktuelle Sitzung",
       "agent": "Agent",
-      "selectAgent": "Agenten auswählen",
       "detectingAgents": "Agenten auf dem Host dieses Arbeitsbereichs werden erkannt…",
       "detectionFailed": "Agenten auf dem Host dieses Arbeitsbereichs konnten nicht erkannt werden.",
       "noAgents": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
@@ -27293,10 +27280,6 @@
       "chat": "Chat",
       "terminal": "Terminal",
       "runChatUnavailable": "Der Ausführungschat ist nicht verfügbar. Der Arbeitsbereich wird angezeigt; gespeicherte Ausgaben bleiben in den Ausführungsdetails."
-    },
-    "agentCombobox": {
-      "clearSelection": "Agentenauswahl aufheben",
-      "startInTerminal": "{{value0}} in einem Terminal starten"
     },
     "newWorkspace": {
       "agentOptional": "Agent [optional]",
@@ -28395,13 +28378,6 @@
       "configure": "Konfigurieren"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Agenten sind leichter zu finden",
-      "description": "Die Agentenansicht hat jetzt einen eigenen Tab in der Seitenleiste. Aktivitäten und Filter bleiben erhalten.",
-      "dismiss": "Verstanden"
-    }
-  },
   "rendererRecovery": {
     "restart": "Orca neu starten",
     "restartDetail": "Wenn ein weiterer Versuch nicht hilft, starte Orca neu. Dabei werden alle Orca-Fenster geschlossen.",
@@ -28810,10 +28786,7 @@
       "failedDescription": "Aktiviere sie in den Einstellungen."
     },
     "attentionDeprecated": {
-      "badge": "Experimentell",
-      "title": "Terminal-Aufmerksamkeit veraltet",
-      "body": "Tab- und Benachrichtigungshinweise funktionieren weiterhin.",
-      "gotIt": "Verstanden"
+      "badge": "Experimentell"
     },
     "inputAriaLabel": "Terminal-Eingabe",
     "close": {
@@ -35458,6 +35431,12 @@
       "sessionRefused": "„{{automation}}“ konnte nicht starten.",
       "askedYou": "{{bot}} hat dich gefragt",
       "accessAsked": "{{person}} möchte {{bot}} nutzen",
+      "answerNotSent": "Die Antwort von {{bot}} ist nicht in {{app}} angekommen",
+      "answerRefused": "{{app}} hat sie abgelehnt. Die Antwort steht in Orca.",
+      "answerLate": "{{app}} nimmt sie noch nicht an. Orca versucht es einen Tag lang weiter.",
+      "answerTooOld": "{{app}} hat sie innerhalb eines Tages nicht angenommen. Die Antwort steht in Orca.",
+      "answerMayMiss": "In {{app}} fehlt möglicherweise ein Teil der Antwort von {{bot}}",
+      "answerUnsure": "{{app}} hat diesen Teil nicht bestätigt:",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
       "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
       "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Ausführungen pro Stunde erreicht; weitere Aufrufe warten. Um sie zu stoppen, pausiere die Automatisierung.",
@@ -35782,7 +35761,16 @@
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
       "through": "Über das Plugin {{plugin}}",
-      "removeAction": "{{app}} entfernen…"
+      "removeAction": "{{app}} entfernen…",
+      "notRunning": "Das Plugin {{plugin}} läuft nicht.",
+      "loginRejected": "{{service}} hat diese Anmeldung nicht akzeptiert.",
+      "otherAccount": "Diese Anmeldung gehört zu einem anderen Konto.",
+      "signedOut": "{{app}} hat {{name}} abgemeldet. Verbinde es erneut, um fortzufahren.",
+      "blocked": "{{app}} lässt {{name}} nicht zu.",
+      "loginLost": "Die gespeicherte Anmeldung fehlt. Verbinde es erneut, um fortzufahren.",
+      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Wenn du es erneut einrichtest, müssen sie alle neu eingegeben werden, für jeden Agenten auf diesem Computer.",
+      "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe. Antworte auf seine Nachrichten, um fortzufahren.",
+      "says": "{{app}} meldet: {{text}}"
     },
     "lark": {
       "setup": {
@@ -36065,23 +36053,6 @@
       "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
       "action": "Zu {{agent}} wechseln",
       "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
-    },
-    "followUpsChangeNotice": {
-      "title": "Neu: Bots lesen Folgenachrichten früher",
-      "details": "Details"
-    },
-    "followUpsChangeDialog": {
-      "title": "Nachrichten an einen beschäftigten Bot",
-      "description": "Was passiert, wenn du einem Bot während der Arbeit schreibst?",
-      "steerTitle": "Beim nächsten Schritt lesen",
-      "steerTag": "Neuer Standard",
-      "steerDescription": "Der Bot reagiert schneller, und Korrekturen kommen früher an. Er kann sein Vorgehen während der Arbeit ändern.",
-      "queueTitle": "Bis zum Abschluss warten",
-      "queueTag": "Bisher",
-      "queueDescription": "Die aktuelle Arbeit läuft ungestört weiter. Deine Nachricht wartet, bis sie an der Reihe ist.",
-      "footnote": "Slack-Nachrichten sind davon ausgenommen. Du kannst dies jederzeit unter Einstellungen › Bots ändern.",
-      "usePrevious": "Bisherige Option verwenden",
-      "keepNew": "Neuen Standard behalten"
     },
     "pins": {
       "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
@@ -36425,7 +36396,11 @@
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
-    "countMore": "{{count}} weitere"
+    "countMore": "{{count}} weitere",
+    "showFewer": "Weniger anzeigen",
+    "jumpTo": "Springen zu",
+    "runsOn": "Läuft mit",
+    "botOwnSettings": "Modell und Denkprozess werden in den Einstellungen des jeweiligen Bots festgelegt."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
