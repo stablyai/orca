@@ -1,8 +1,14 @@
-const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]\s*/g
+// Only skip recognizable diagnostics. A quoted or bare value may legitimately wrap after its label.
+export const NEXT_LINE = String.raw`[^\S\r\n\u2028\u2029]*[\r\n\u2028\u2029]\s*`
+export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:Error:[ \t]+|at[ \t]+\S+[ \t]+\()`
+const CREDENTIAL_ASSIGNMENT = new RegExp(
+  String.raw`(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=](?!${NEXT_DIAGNOSTIC})\s*`,
+  'g'
+)
 // An assignment that opens its line. `=` cannot start its value, so base64 padding is not one.
 // Quotes must close around the name: `"secret=a b"` is the outer label's value.
 const LINE_ASSIGNMENT =
-  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(\\?["']|)([\w-]+)\1[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=])/y
+  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(\\?["']|)([\w-]+)\1[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=]|[\r\n\u2028\u2029]\s*[^\s=])/y
 const LINE_START_MARKER =
   /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(["']?)\[redacted:[\w-]+\]\1[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))/y
 const CREDENTIAL_NAME =
@@ -59,7 +65,9 @@ function startsRedactedAssignment(input: string, start: number): boolean {
   const next = LINE_ASSIGNMENT.exec(input)
   return (
     next !== null &&
-    (isCredentialName(next[2]!) || isShortPasswordName(next[2]!) || ENV_LABEL.test(next[0]))
+    (isCredentialName(next[2]!) ||
+      isShortPasswordName(next[2]!) ||
+      (ENV_LABEL.test(next[0]) && !LINE_END.test(input[LINE_ASSIGNMENT.lastIndex]!)))
   )
 }
 
@@ -85,6 +93,7 @@ export function redactCredentialAssignments(
 ): string {
   const parts: string[] = []
   let copiedThrough = 0
+  let nextLabelAt = -1
   CREDENTIAL_ASSIGNMENT.lastIndex = 0
   for (
     let match = CREDENTIAL_ASSIGNMENT.exec(input);
@@ -92,17 +101,19 @@ export function redactCredentialAssignments(
     match = CREDENTIAL_ASSIGNMENT.exec(input)
   ) {
     const start = CREDENTIAL_ASSIGNMENT.lastIndex
-    if (
-      !isCredential(match[1]!, start) ||
-      startsRedactedAssignment(input, start) ||
-      startsLineMarker(input, start)
-    ) {
+    if (!isCredential(match[1]!, start) || startsLineMarker(input, start)) {
+      continue
+    }
+    if (startsRedactedAssignment(input, start)) {
+      nextLabelAt = start
       continue
     }
     const span = credentialValueSpan(input, start)
     const quote = input.slice(start, start + span.quoteSize)
-    // Compound labels retain quotes and .env ownership across repeated sink passes.
-    const preserveLabel = !BARE_CREDENTIAL_NAME.test(match[1]!)
+    // A marker followed by more fields cannot stand alone on the next pass.
+    const preserveLabel =
+      !BARE_CREDENTIAL_NAME.test(match[1]!) ||
+      (match.index === nextLabelAt && span.end < input.length && !LINE_END.test(input[span.end]!))
     parts.push(
       input.slice(copiedThrough, match.index),
       preserveLabel ? input.slice(match.index, start) + quote : '',

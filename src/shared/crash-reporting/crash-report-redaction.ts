@@ -8,6 +8,7 @@ import {
   redactStackFramePaths,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
+import { NEXT_DIAGNOSTIC, NEXT_LINE } from '../observability/credential-assignment-redaction'
 import { holdsSecretKey, replaceSecretKeys } from '../observability/secret-key-shapes'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
@@ -44,8 +45,13 @@ const BEFORE_NEXT_SECRET = String.raw`(?!${NEXT_SECRET})`
 const BEFORE_NEXT_QUOTED_SECRET = String.raw`(?!${NEXT_SECRET}[ \t]*")`
 // Unclosed quotes cut at EOL/EOF still redact through line end without eating the newline.
 const QUOTED_VALUE_END = String.raw`(?=\r|\n|$)`
+const NEXT_LABEL = String.raw`${NEXT_LINE}${SECRET_KEY}[ \t]*[:=]\s*(?=[^\s=,;&])`
+const NEXT_QUOTED_LABEL = String.raw`${NEXT_LINE}(?<quote>\\?["'])${SECRET_KEY}\k<quote>[ \t]*[:=]\s*(?=[^\s=,;&])`
+// Let an independent label match on its own. Keep a wrapped JSON key intact for the next pass.
 const SECRET_ASSIGNMENT_PATTERN = new RegExp(
-  String.raw`\b(${SECRET_KEY})${SECRET_KEY_END}\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_QUOTED_SECRET}(?:\\.|[^"\\\r\n]))*"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?:Bearer[ \t]+)?[^&\s,;]+)`,
+  String.raw`(\b(${SECRET_KEY})${SECRET_KEY_END})(?!${NEXT_DIAGNOSTIC}|${NEXT_LABEL})` +
+    String.raw`(?:(${NEXT_LINE}[a-z_]\w*[ \t]*=)[ \t]*[^\s=].*|(${NEXT_QUOTED_LABEL})?` +
+    String.raw`\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_QUOTED_SECRET}(?:\\.|[^"\\\r\n]))*"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?:Bearer[ \t]+)?[^&\s,;]+))`,
   'gi'
 )
 
@@ -132,7 +138,10 @@ export function redactSecretLike(value: string): string {
   redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
-    (_match, key: string) => `${key}=[redacted]`
+    (_match, label: string, key: string, env: string | undefined, quoted: string | undefined) => {
+      const next = quoted ?? (env && env === env.toUpperCase() ? env : undefined)
+      return next ? `${label}${next}[redacted]` : `${key}=[redacted]`
+    }
   )
   // After assignments and Bearer values, which a marker inside would cut short.
   redacted = replaceSecretKeys(

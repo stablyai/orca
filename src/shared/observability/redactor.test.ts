@@ -87,7 +87,17 @@ describe('redactor — labeled key-value', () => {
       'request client_token=\n  auth_token="[redacted:labeled-kv]"'
     ],
     ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
+    ['GITHUB_TOKEN=   \nError: ECONNREFUSED', 'GITHUB_TOKEN=   \nError: ECONNREFUSED'],
+    [
+      'Error: missing token:\n  at checkAuth (/app/auth.ts:12)',
+      'Error: missing token:\n  at checkAuth (/app/auth.ts:12)'
+    ],
     ['token:\npassword: hunter2', 'token:\n[redacted:labeled-kv]'],
+    ['token:\npassword:\n  "my private words"', 'token:\n[redacted:labeled-kv]'],
+    [
+      'token:\n  "token": "my secret words", "keep": 1',
+      'token:\n  "token": "[redacted:labeled-kv]", "keep": 1'
+    ],
     ['{"refresh_token":\n "my value"}', '{"refresh_token":\n "[redacted:labeled-kv]"}'],
     ['password:\n  hunter2abc', '[redacted:labeled-kv]'],
     ['token:\r\n  "my secret words"', '[redacted:labeled-kv]'],

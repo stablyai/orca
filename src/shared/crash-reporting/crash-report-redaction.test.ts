@@ -15,6 +15,35 @@ it('redacts env-style secret assignments whose key word has a prefix', () => {
   )
 })
 
+it.each([
+  [
+    'GITHUB_TOKEN=\nCLIENT_SECRET="my top secret phrase"',
+    'GITHUB_TOKEN=\nCLIENT_SECRET=[redacted]'
+  ],
+  ['API_KEY=\r\nAUTH_TOKEN=Bearer synthetic-key', 'API_KEY=\r\nAUTH_TOKEN=[redacted]'],
+  [
+    'API_KEY=\nDATABASE_URL="postgres://internal secret words"',
+    'API_KEY=\nDATABASE_URL=[redacted]'
+  ],
+  ['token:\n  password: "my private words"', 'token:\n  password=[redacted]'],
+  ['token:\npassword:\n  "my private words"', 'token:\npassword=[redacted]'],
+  [
+    'token:\n  "secret": "my private words", "keep": 1',
+    'token:\n  "secret": [redacted], "keep": 1'
+  ],
+  ['token:\n  "my private words"', 'token=[redacted]'],
+  ['password:\n  QUJDREVG==', 'password=[redacted]'],
+  ['token:\n  "secret=my private words"', 'token=[redacted]'],
+  ['GITHUB_TOKEN=   \nError: ECONNREFUSED', 'GITHUB_TOKEN=   \nError: ECONNREFUSED'],
+  [
+    'Error: missing token:\n  at checkAuth (/app/auth.ts:12)',
+    'Error: missing token:\n  at checkAuth ([redacted-path])'
+  ]
+])('protects a credential across a line break in crash details %#', (input, expected) => {
+  expect(sanitizeCrashReportString(input)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+})
+
 it('leaves prose and non-secret assignments alone', () => {
   const text =
     'max_tokens=4096 used; MY_TOKEN_COUNT is 3; sort_key=name; mytoken=abc; the secret is out'
