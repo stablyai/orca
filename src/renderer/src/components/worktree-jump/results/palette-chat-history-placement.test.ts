@@ -28,7 +28,7 @@ const chat = (id: string): ExtraPaletteItem => ({
   }
 })
 /** Paints `first` for one search, then lists `next` for the same search. */
-const arrive = (first: string[], next: string[], slotIsBelowSelection: boolean) => {
+const arrive = (first: string[], next: string[], slotMayGrow: boolean) => {
   const paint = createChatHistoryPaint()
   const search = {}
   const place = (ids: string[]) =>
@@ -42,9 +42,9 @@ const arrive = (first: string[], next: string[], slotIsBelowSelection: boolean) 
         messages: 'off',
         hasMore: false
       },
-      { sections: 2, bestQualityRank: 2 }
+      { sections: 2, bestQualityRank: 2, hasSectionBelow: false }
     )
-  paint.record({ ...place(first), search, expanded: 0, slotIsBelowSelection })
+  paint.record({ ...place(first), search, expanded: 0, slotMayGrow })
   const late = place(next)
   return { ...late, rows: [late.slot, late.end].map((part) => part.visible.map((row) => row.id)) }
 }
@@ -97,11 +97,11 @@ describe('names that arrive after the list was painted', () => {
     const place = (messages: 'waiting' | 'settled', items: ExtraPaletteItem[]) =>
       placeChatHistory(
         { search, paint, items, count: items.length, expanded: 0, messages, hasMore: false },
-        { sections: 2, bestQualityRank: 2 }
+        { sections: 2, bestQualityRank: 2, hasSectionBelow: false }
       )
     const first = place('waiting', names)
     expect(first.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 1 })
-    paint.record({ ...first, search, expanded: 0, slotIsBelowSelection: false })
+    paint.record({ ...first, search, expanded: 0, slotMayGrow: false })
     const late = place('settled', [...names, inMessages])
     expect(late.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 1 })
     expect(late.end.visible).toEqual([inMessages])

@@ -194,8 +194,9 @@ export function useWorktreeJumpPaletteController({
     chatHistory.chatHistory,
     sections.chatPlacement,
     visible && worktrees.hasQuery && storeState.resultsReady,
-    listEntries.listEntryRenderKeys.indexOf(selectionLifecycle.commandSelectedItemId) <
-      listEntries.chatSlotEnd
+    !sections.chatPlacement.isAboveSections &&
+      listEntries.listEntryRenderKeys.indexOf(selectionLifecycle.commandSelectedItemId) <
+        listEntries.chatSlotEnd
   )
   const botScope = useWorktreeJumpPaletteBotScope({
     ...localState,
