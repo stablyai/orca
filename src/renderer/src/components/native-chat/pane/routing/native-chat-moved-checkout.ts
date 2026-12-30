@@ -46,14 +46,17 @@ export function findNativeChatMovedCheckout(
     path && createNormalizedPathInsideOrEqualMatcher(path)(folder)
       ? normalizeRuntimePathForComparison(path).length
       : 0
+  let deepest = depthOf(own.path)
   const candidates = [
     ...Object.values(worktreesByRepo).flat(),
-    ...folderWorkspaces.map(({ id, folderPath }) => ({
-      id: folderWorkspaceKey(id),
-      path: folderPath
-    }))
+    // A folder workspace nested in the chat's own workspace shows the same tree, not another checkout.
+    ...(deepest > 0
+      ? []
+      : folderWorkspaces.map(({ id, folderPath }) => ({
+          id: folderWorkspaceKey(id),
+          path: folderPath
+        })))
   ]
-  let deepest = depthOf(own.path)
   let holder: typeof own | null = null
   for (const { id, path } of candidates) {
     const depth = depthOf(path)

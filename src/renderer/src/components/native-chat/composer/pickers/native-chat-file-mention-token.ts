@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { chatFolderFileReference } from '../../../../../../shared/native-chat/input/composer/native-chat-mention-folder'
 import { findNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import {
@@ -17,12 +18,14 @@ export function nativeChatFileMentionToken(tabId: string, path: string): string 
   // The list shows the files of the workspace that holds a moved chat's folder.
   const root =
     folder &&
-    (findNativeChatMovedCheckout(
-      state,
-      tabId,
-      worktreeId,
-      getKnownExecutionHostIdForWorktree(state, worktreeId)
-    )?.path ??
+    (workspaceFileRoot(
+      findNativeChatMovedCheckout(
+        state,
+        tabId,
+        worktreeId,
+        getKnownExecutionHostIdForWorktree(state, worktreeId)
+      )
+    ) ??
       resolveNativeChatTabDirectory(state, tabId, worktreeId))
   return folder && root ? chatFolderFileReference(path, root, folder) : undefined
 }
