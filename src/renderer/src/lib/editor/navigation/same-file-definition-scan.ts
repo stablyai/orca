@@ -312,7 +312,9 @@ function findLocalBinding(
   const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
   // `<label>` is an HTML tag, whatever `label` means here.
   const isHtmlTag = /^jsx_\w+_element$/.test(user?.parent?.type ?? '') && /^[a-z]/.test(symbolName)
-  if (!user || !isPlainName(user) || isHtmlTag) {
+  // The `ts` in the type `ts.Node` is a namespace, never a parameter.
+  const isTypeQualifier = user?.parent?.type === 'nested_type_identifier'
+  if (!user || !isPlainName(user) || isHtmlTag || isTypeQualifier) {
     return null
   }
   const bindings = pickInnermostBindings(findNameBindings(sourceText, symbolName, user), user)
