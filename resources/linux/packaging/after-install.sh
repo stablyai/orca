@@ -180,18 +180,6 @@ has_existing_rpm_repo() {
   return 1
 }
 
-has_conflicting_existing_key() {
-  local key_src="$1"
-  local key_dest="$2"
-  if [ ! -e "$key_dest" ] && [ ! -L "$key_dest" ]; then
-    return 1
-  fi
-  if [ ! -f "$key_dest" ] || [ -L "$key_dest" ]; then
-    return 0
-  fi
-  ! cmp -s "$key_src" "$key_dest" 2>/dev/null
-}
-
 register_deb_repo() {
   local pkg_dir="$1"
   local action="$2"
@@ -234,7 +222,7 @@ register_deb_repo() {
   if has_existing_apt_source "$apt_source_parts" "$apt_sources_list" "$keyring"; then
     return 0
   fi
-  if has_conflicting_existing_key "$key_src" "$keyring"; then
+  if [ -e "$keyring" ] || [ -L "$keyring" ]; then
     return 0
   fi
 
@@ -314,7 +302,7 @@ register_rpm_repo() {
   if has_existing_rpm_repo "$keyring"; then
     return 0
   fi
-  if has_conflicting_existing_key "$key_src" "$keyring"; then
+  if [ -e "$keyring" ] || [ -L "$keyring" ]; then
     return 0
   fi
 

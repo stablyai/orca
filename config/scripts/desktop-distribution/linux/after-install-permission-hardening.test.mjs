@@ -419,5 +419,55 @@ describe.skipIf(process.platform === 'win32')(
       execRelocated(removeScriptSource, 'after-remove.sh', symAncestorRoot, ['0'])
       expect(existsSync(victimRepo)).toBe(true)
     })
+
+    it('preserves a pre-existing unmanaged key with matching bytes on first install and through purge/erase', () => {
+      // Debian: pre-provisioned key with identical bytes and mode 0640 must stay untouched and skip registration.
+      const debRoot = createRepoTestRoot('deb')
+      mkdirSync(join(debRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      mkdirSync(join(debRoot, 'usr/share/keyrings'), { recursive: true })
+      const debFixtureBytes = readFileSync(
+        join(debRoot, 'opt/Orca/resources/linux/packaging/orca-archive-keyring.gpg')
+      )
+      const debKey = join(debRoot, 'usr/share/keyrings/orca-ide.gpg')
+      writeFileSync(debKey, debFixtureBytes)
+      chmodSync(debKey, 0o640)
+      const debBefore = lstatSync(debKey)
+
+      execRelocated(scriptSource, 'after-install.sh', debRoot, ['configure'])
+      expect(lstatSync(debKey).ino).toBe(debBefore.ino)
+      expect(mode(debKey)).toBe(0o640)
+      expect(readFileSync(debKey)).toEqual(debFixtureBytes)
+      expect(existsSync(join(debRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
+
+      execRelocated(removeScriptSource, 'after-remove.sh', debRoot, ['purge'])
+      expect(existsSync(debKey)).toBe(true)
+      expect(lstatSync(debKey).ino).toBe(debBefore.ino)
+      expect(mode(debKey)).toBe(0o640)
+      expect(readFileSync(debKey)).toEqual(debFixtureBytes)
+
+      // RPM: pre-provisioned key with identical bytes and mode 0640 must stay untouched and skip registration.
+      const rpmRoot = createRepoTestRoot('rpm')
+      mkdirSync(join(rpmRoot, 'etc/yum.repos.d'), { recursive: true })
+      mkdirSync(join(rpmRoot, 'etc/pki/rpm-gpg'), { recursive: true })
+      const rpmFixtureBytes = readFileSync(
+        join(rpmRoot, 'opt/Orca/resources/linux/packaging/orca-archive-keyring.asc')
+      )
+      const rpmKey = join(rpmRoot, 'etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide')
+      writeFileSync(rpmKey, rpmFixtureBytes)
+      chmodSync(rpmKey, 0o640)
+      const rpmBefore = lstatSync(rpmKey)
+
+      execRelocated(scriptSource, 'after-install.sh', rpmRoot, ['1'])
+      expect(lstatSync(rpmKey).ino).toBe(rpmBefore.ino)
+      expect(mode(rpmKey)).toBe(0o640)
+      expect(readFileSync(rpmKey)).toEqual(rpmFixtureBytes)
+      expect(existsSync(join(rpmRoot, 'etc/yum.repos.d/orca-ide.repo'))).toBe(false)
+
+      execRelocated(removeScriptSource, 'after-remove.sh', rpmRoot, ['0'])
+      expect(existsSync(rpmKey)).toBe(true)
+      expect(lstatSync(rpmKey).ino).toBe(rpmBefore.ino)
+      expect(mode(rpmKey)).toBe(0o640)
+      expect(readFileSync(rpmKey)).toEqual(rpmFixtureBytes)
+    })
   }
 )
