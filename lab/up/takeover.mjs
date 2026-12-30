@@ -1,4 +1,4 @@
-// LAB ONLY. node takeover.mjs <round> <main|fix|same>:<terminals> ...  See "Output kept through a takeover" in RULE.md.
+// LAB ONLY. node takeover.mjs <round> <main|fix|same>:<terminals>[:nolook] ...  See "Output kept through a takeover" in RULE.md.
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
@@ -19,12 +19,19 @@ const mib = (pid) => {
   return Math.round(v * 10) / 10
 }
 async function session(spec) {
-  const [side, size] = spec.split(':'),
+  const [side, size, nolook] = spec.split(':'),
     build = side === 'fix' ? 'fix' : 'main'
   const from = `1.4.327-lab.${build}`,
     to = side === 'same' ? from : `${from}2`
-  const id = `${round}-${side}-${size}`,
-    r = { id, round: +round, side, size: +size, os: `${process.platform}-${process.arch}` }
+  const id = [round, side, size, nolook].filter(Boolean).join('-'),
+    r = {
+      id,
+      round: +round,
+      side,
+      size: +size,
+      look: !nolook,
+      os: `${process.platform}-${process.arch}`
+    }
   const o = new L.Orca(L.newProfile(id)),
     T = []
   const f = (t, x) => join(o.x, `${t.name}.${x}`)
@@ -57,7 +64,9 @@ async function session(spec) {
     await sleep(10000)
     r.closedBefore = mib(r.old.pid)
     // After the measurement, because looking collects garbage; before the second version starts, because its first read clears the flag.
-    r.held = await serviceState(r.old.pid)
+    if (r.look) {
+      r.held = await serviceState(r.old.pid)
+    }
     if (to !== from) {
       L.install(to)
     }

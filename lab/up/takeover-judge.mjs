@@ -1,11 +1,11 @@
-// node takeover-judge.mjs [--trial] <dir...>: the numbers of "Output kept through a takeover" in RULE.md
+// node takeover-judge.mjs [--trial=<sessions expected>] <dir...>: the numbers of "Output kept through a takeover" in RULE.md
 import * as fs from 'node:fs'
 import { join } from 'node:path'
-const trial = process.argv[2] === '--trial'
+const trial = +(/^--trial=(\d+)$/.exec(process.argv[2])?.[1] ?? 0)
 const all = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
-    .filter((f) => /\d+-(main|fix|same)-\d+\.json$/.test(f))
+    .filter((f) => /\d+-(main|fix|same)-\d+(-nolook)?\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
 )
 const med = (a) => {
@@ -22,8 +22,10 @@ const bad = (r) =>
 const lacks = (r) =>
   r.done
     ? [
-        flagged(r) !== r.size && `flag of ${r.size - flagged(r)} terminal(s)`,
-        r.held?.length !== r.size && `one session per terminal (${r.held?.length})`,
+        r.look !== false && flagged(r) !== r.size && `flag of ${r.size - flagged(r)} terminal(s)`,
+        r.look !== false &&
+          r.held?.length !== r.size &&
+          `one session per terminal (${r.held?.length})`,
         r.lines?.length !== r.size && 'lines of every terminal',
         r.lines?.some((l) => !(l.kept > 0) || !(l.written >= 90000)) && 'line counts',
         ...['drawnMs', 'closedBefore', 'openAfterTakeover', 'closedAfter'].map(
@@ -40,16 +42,27 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
       all
         .filter((r) => r.os === os && r.size === size && r.side === side)
         .sort((a, b) => a.round - b.round)
-    const whole = (side) => of(side).filter((r) => !lacks(r).length)
+    const whole = (side, look = true) =>
+      of(side).filter((r) => !lacks(r).length && (r.look !== false) === look)
     for (const side of ['same', 'main', 'fix']) {
       for (const r of of(side)) {
         console.log(
           r.done
-            ? `${r.id}: overflowed ${flagged(r)}/${size}, moved ${r.moved}, kept ${Math.min(...r.lines.map((l) => l.kept))} to ${Math.max(...r.lines.map((l) => l.kept))}, bad ${bad(r)}, dead ${r.deadShells}, drawn ${r.drawnMs} ms, MiB closed ${r.closedBefore}, after opening ${r.openAfterTakeover}, closed again ${r.closedAfter}`
+            ? `${r.id}: overflowed ${r.look === false ? 'not looked' : `${flagged(r)}/${size}`}, moved ${r.moved}, kept ${Math.min(...r.lines.map((l) => l.kept))} to ${Math.max(...r.lines.map((l) => l.kept))}, bad ${bad(r)}, dead ${r.deadShells}, drawn ${r.drawnMs} ms, MiB closed ${r.closedBefore}, after opening ${r.openAfterTakeover}, closed again ${r.closedAfter}`
             : `${r.id}: STOPPED ${r.stopped}`
         )
         if (lacks(r).length) {
           console.log(`  INCOMPLETE, not counted: lacks ${lacks(r).join('; ')}`)
+        }
+      }
+    }
+    for (const side of ['main', 'fix']) {
+      for (const r of whole(side, false)) {
+        const seen = whole(side).find((x) => x.round === r.round)
+        if (seen) {
+          console.log(
+            `${side} round ${r.round}: drawn without the look minus with it ${r.drawnMs - seen.drawnMs} ms`
+          )
         }
       }
     }
@@ -72,5 +85,5 @@ if (trial) {
   // Only whether every value was measured; not whether the fix works.
   const broken = all.filter((r) => lacks(r).length)
   console.log(`trial: ${all.length} sessions, ${broken.length} unusable ${broken.map((r) => r.id)}`)
-  process.exit(all.length === 6 && !broken.length ? 0 : 1)
+  process.exit(all.length === trial && !broken.length ? 0 : 1)
 }

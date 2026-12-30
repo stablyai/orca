@@ -341,3 +341,9 @@ Checked beforehand on Linux with the packaged service of both builds, 20 termina
 the service then still gave its flag and unbroken lines.
 
 Next is a trial alone, with the packages of run 52666882720, whose commits are compared before use. Counted rounds start only after it is complete and only by a separate push.
+
+Written while run 52672706257 was still going and before any of its values was read. The look makes the old service collect garbage just before the takeover, in main and fix
+alike. That may make the takeover, and so the reopening, look faster than it is for users. Run 2 of the trial (round 7001, arm64 Mac, Linux, Windows) therefore takes, on one
+machine per system, 20 terminals with and without the look: main, main without, fix without, fix. It is also the first time this script runs on a Mac.
+If in either build on any system the two reopen times differ by more than 500 ms (half the limit), the counted reopen times on every system come from sessions without the look
+and the flag from separate sessions with it. One pair can miss a shift smaller than the noise between sessions; if the noise is that large, the separate sessions are used too.

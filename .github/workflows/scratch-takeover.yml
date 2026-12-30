@@ -133,15 +133,18 @@ jobs:
           (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Run
         shell: bash
-        env: { ROUNDS: '${{ matrix.job.rounds }}', SAME: '${{ matrix.job.same }}' }
+        env:
+          {
+            ROUNDS: '${{ matrix.job.rounds }}',
+            SESSIONS: '${{ matrix.job.sessions }}',
+            EXPECT: '${{ matrix.job.expect }}'
+          }
         run: |
           cd "$LAB/tool"
           for r in $ROUNDS; do
-            set -- main:1 fix:1 main:20 fix:20; [ $((r % 2)) = 1 ] && set -- fix:20 main:20 fix:1 main:1
-            [ "$r" = "$SAME" ] && set -- "$@" same:1 same:20
-            node takeover.mjs $r "$@" < /dev/null || true
+            node takeover.mjs $r $SESSIONS < /dev/null || true
           done
-          node takeover-judge.mjs --trial "$OUT"
+          node takeover-judge.mjs --trial=$EXPECT "$OUT"
       - if: always()
         uses: actions/upload-artifact@v7
         with:

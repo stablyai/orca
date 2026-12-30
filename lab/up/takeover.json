@@ -1,5 +1,5 @@
 {
-  "note": "trial only, with the packages of run 52666882720; the flag is read from the service itself",
+  "note": "trial only, with the packages of run 52666882720: first Mac sessions, and reopening without the look into the service",
   "run": "trial",
   "packages": "52666882720",
   "main": "c5c172e05bcd970c56dd5c9294e4990e1112a4b5",
@@ -7,14 +7,22 @@
   "os": ["ubuntu-24.04", "windows-2025", "macos-15"],
   "trial": [
     {
+      "os": "macos-15",
+      "rounds": "7001",
+      "sessions": "main:20 main:20:nolook fix:20:nolook fix:20",
+      "expect": 4
+    },
+    {
       "os": "ubuntu-24.04",
-      "rounds": "7000",
-      "same": "7000"
+      "rounds": "7001",
+      "sessions": "main:20 main:20:nolook fix:20:nolook fix:20",
+      "expect": 4
     },
     {
       "os": "windows-2025",
-      "rounds": "7000",
-      "same": "7000"
+      "rounds": "7001",
+      "sessions": "main:20 main:20:nolook fix:20:nolook fix:20",
+      "expect": 4
     }
   ],
   "counted": [
