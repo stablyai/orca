@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
+import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { createRemotePane, createSnapshotRequests } from './hidden-output-restore-pane-fixture'
 
 beforeEach(() => {
@@ -411,6 +412,28 @@ it.each([
     expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}${requestedTail}`)
   }
 )
+
+it('stays in the escape of an image when the image shows a status report that waited', async () => {
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  bindWritePtyOutputToXterm(session)
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const processor = createPtyOutputProcessor({})
+  let seq = 0
+  session.replayDataCallback('', { snapshotSeq: 0 })
+  for (const block of [STATUS, `${CLIPBOARD}\x1b]52`]) {
+    seq += block.length
+    processor.processData(block, { onData: session.dataCallback }, undefined, {
+      seq,
+      rawLength: block.length
+    })
+  }
+  session.replayDataCallback('one', { snapshotSeq: seq, pendingEscapeTailAnsi: '\x1b]52' })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}\x1b]52`)
+})
 
 it('answers a query that an image shows when its block also held a status report', async () => {
   const { session } = createRemotePane(async () => null)
