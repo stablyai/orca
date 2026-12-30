@@ -87,6 +87,8 @@ export function createUnconfirmedPost(
 export type MobileNativeChatSavedDraft = {
   // Finds the chat again when it was reopened under a new tab id.
   sessionId?: string
+  // Its tab is gone; it waits for the chat to be opened again.
+  closedAt?: number
   text: string
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
@@ -256,6 +258,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
       ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
+      ...(typeof draft.closedAt === 'number' ? { closedAt: draft.closedAt } : {}),
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,

@@ -7,7 +7,7 @@ import {
   isCodexMethodNotFoundError,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
-import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import type { CodexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 
 /** Bound local setup requests so optional visuals do not delay the first prompt indefinitely. */
 export const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
