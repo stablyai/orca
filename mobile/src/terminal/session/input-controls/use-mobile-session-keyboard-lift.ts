@@ -38,11 +38,11 @@ export function useMobileSessionContentKeyboardLift({
 }: Pick<MobileSessionGroups, 'tabState' | 'terminalState' | 'panes' | 'presentation'>) {
   const { activeHandle } = tabState
   const { terminalKeyboardMetrics } = terminalState
-  const keyboardLift =
-    useMobileSessionKeyboardLift(
-      presentation.dockBottomInset,
-      useContext(MobileSessionColumnContext)
-    ) + useContext(MobileSessionDockOverlapContext)
+  const keyboard = useMobileSessionKeyboardLift(
+    presentation.dockBottomInset,
+    useContext(MobileSessionColumnContext)
+  )
+  const keyboardLift = keyboard + useContext(MobileSessionDockOverlapContext)
   const activeTerminalKeyboardLift = computeActiveTerminalKeyboardLift({
     keyboardLift,
     metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined,
@@ -53,5 +53,5 @@ export function useMobileSessionContentKeyboardLift({
       panes.terminalFrameRef.current?.height ??
       0
   })
-  return { keyboardLift, activeTerminalKeyboardLift }
+  return { keyboard, keyboardLift, activeTerminalKeyboardLift }
 }
