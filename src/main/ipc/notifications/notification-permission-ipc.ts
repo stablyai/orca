@@ -17,7 +17,7 @@ import {
 type NotificationPermissionIpc = Pick<typeof ipcMain, 'handle'>
 
 export function registerNotificationPermissionHandlers(
-  store: Store,
+  store: Pick<Store, 'getUI' | 'updateUI'>,
   ipc: NotificationPermissionIpc = ipcMain
 ): void {
   resetNotificationPermissionEvidence()
