@@ -189,11 +189,6 @@ export function parseWindowsGuardedCmdHookCommandDetails(
   return null
 }
 
-/** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */
-export function parseWindowsGuardedCmdHookCommand(command: string): string | null {
-  return parseWindowsGuardedCmdHookCommandDetails(command)?.scriptPath ?? null
-}
-
 /**
  * True when an already-matched managed Windows command points into Orca's `.orca/agent-hooks`
  * directory and lacks a non-hanging missing-script guard that agy can launch (so startup refresh
