@@ -119,34 +119,6 @@ it('makes who signed in the owner of an account that has none, and of no other',
   const ben = { id: 'ben', name: 'Ben' }
   expect(await connect('second', id, ben)).toMatchObject({ status: 'claimed', owner: MAYA })
   expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
-  // Cancelled while it connects: the old login stays.
-  const input = { ...BOT, login: { token: 'cancelled' } }
-  expect(await keeper.connectListed(input, id, { signal: AbortSignal.abort() })).toEqual(GONE)
-  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
-  // Cancelled at the last moment, while the new one is written: the old one goes on.
-  const change = store.change.bind(store)
-  const cancelledIn = (nth: number) => {
-    const over = new AbortController()
-    let calls = 0
-    const spy = vi.spyOn(store, 'change').mockImplementation(async (edit) => {
-      await change(edit)
-      calls += 1
-      if (calls === nth) {
-        over.abort()
-        spy.mockRestore()
-      }
-    })
-    return over.signal
-  }
-  expect(await keeper.connectListed(input, id, { signal: cancelledIn(1) })).toEqual(GONE)
-  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
-  await expect.poll(() => world.plugin.tries.at(-1)?.input.login).toEqual({ token: 'second' })
-  await expect.poll(() => keeper.list().map(({ state }) => state)).toEqual(['connected'])
-  // Of a new account nothing stays.
-  world.plugin.me = { id: 'other', name: 'Other' }
-  expect(await keeper.connectListed(input, undefined, { signal: cancelledIn(2) })).toEqual(GONE)
-  await expect.poll(() => Object.keys(store.rows)).toHaveLength(1)
-  world.plugin.me = SCOUT
   // The login of an account is for its own plugin and its own bot.
   expect(keeper.isListed({ ...BOT, pluginKey: 'acme.other' }, id)).toBe(false)
   expect(keeper.isListed({ ...BOT, app: 'other' }, id)).toBe(false)
@@ -164,6 +136,73 @@ it('makes who signed in the owner of an account that has none, and of no other',
   await expect.poll(() => keeper.accounts()).toEqual([])
   // Added as if it were new, it is still hers.
   expect(await connect('fourth', undefined, ben)).toMatchObject({ status: 'claimed', owner: MAYA })
+})
+
+// Else somebody who may no longer change the assistant signs it in, or stays its owner.
+it('saves nothing of a sign-in whose right was taken away, at whatever point', async () => {
+  world.bot = makeTestBot({ id: 'bot-1' })
+  const { keeper, store } = await start()
+  const ben = { id: 'ben', name: 'Ben' }
+  const connect = (token: string, id?: string, by = MAYA, signal?: AbortSignal) =>
+    keeper.connectListed({ ...BOT, login: { token } }, id, { by, signal })
+  const first = await connect('first', undefined, ben)
+  const id = first.status === 'claimed' ? first.accountId : ''
+  const change = store.change.bind(store)
+  /** In the write after the new login connected, right before or right after Orca looks. */
+  const inWrite = (when: 'before' | 'after') => (end: () => void) =>
+    vi.spyOn(store, 'change').mockImplementation((edit) =>
+      change((rows) => {
+        const isLast = world.plugin.last.input.login.token?.startsWith('taken')
+        if (isLast && when === 'before') {
+          end()
+        }
+        const next = edit(rows)
+        if (isLast && when === 'after') {
+          end()
+        }
+        return next
+      })
+    )
+  const points: Record<string, (end: () => void) => unknown> = {
+    'at the start': (end) => end(),
+    'while it connects': (end) => (world.plugin.onConnect = end),
+    'in the last look': inWrite('before')
+  }
+  let tried = 0
+  const tryAt = async (point: (end: () => void) => unknown, target?: string) => {
+    const over = new AbortController()
+    point(() => over.abort())
+    const end = await connect(`taken-${(tried += 1)}`, target, MAYA, over.signal)
+    vi.restoreAllMocks()
+    world.plugin.onConnect = () => undefined
+    world.onListed = () => undefined
+    expect(over.signal.aborted).toBe(true)
+    return end
+  }
+  const kept = () => structuredClone([store.rows, world.bot])
+  const before = kept()
+  for (const target of [id, undefined]) {
+    world.plugin.me = target ? SCOUT : { id: 'other', name: 'Other' }
+    for (const [name, point] of Object.entries(points)) {
+      expect(await tryAt(point, target), name).toEqual(GONE)
+      await expect.poll(kept, { message: name }).toEqual(before)
+      await expect.poll(() => keeper.list().map(({ state }) => state)).toEqual(['connected'])
+      expect(world.plugin.tries.find(({ closed }) => !closed)?.input.login).toEqual({
+        token: 'first'
+      })
+    }
+  }
+  // The other account was never known, so whoever comes next is its owner.
+  expect(await connect('next', undefined, ben)).toMatchObject({ status: 'claimed', owner: ben })
+
+  // Taken away once it is being saved is taken away afterwards: all of it stands.
+  const late = [inWrite('after'), (end: () => void) => (world.onListed = end)]
+  for (const [nth, point] of late.entries()) {
+    world.plugin.me = { id: `late-${nth}`, name: 'Late' }
+    expect(await tryAt(point)).toMatchObject({ status: 'claimed', owner: MAYA })
+    await expect.poll(() => keeper.list().at(-1)?.state).toBe('connected')
+    expect(world.bot?.pluginAccounts?.at(-1)?.owner).toEqual(MAYA)
+  }
 })
 
 // Its own messages count for nothing, so nobody could ask any more.
