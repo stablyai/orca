@@ -1,4 +1,4 @@
-import { advanceWholeEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PtyDataMeta } from './pty-dispatcher'
 
 const CAN = '\x18'
@@ -126,8 +126,7 @@ export class TerminalStreamPosition {
     }
     const releaseUnknown =
       delivery.boundaryUnknown && this.skippedUnknown >= MAX_SKIPPED_UNKNOWN_DELIVERIES
-    const cutEscape = delivery.boundaryUnknown ? '' : (delivery.cutEscapeTail ?? '')
-    if (!delivery.startsAtGround && !releaseUnknown && !cutEscape) {
+    if (!delivery.startsAtGround && !releaseUnknown) {
       if (delivery.boundaryUnknown) {
         this.skippedUnknown += 1
       }
@@ -141,7 +140,7 @@ export class TerminalStreamPosition {
       this.anchor(ptyId, endSeq)
     }
     // Ground whatever xterm holds, including escapes a mirror cannot see (C1 controls).
-    return `${wasGrounded ? '' : CAN}${cutEscape}${data}`
+    return wasGrounded ? data : `${CAN}${data}`
   }
 }
 
@@ -156,7 +155,6 @@ export function streamDeliveryOf(
     seq?: number
     rawLength?: number
     midEscape?: true | 'unknown'
-    cutEscapeTail?: string
   },
   options: { seqCountsChars: boolean }
 ): StreamDelivery {
@@ -176,7 +174,7 @@ export function streamDeliveryOf(
     // A suffix of a transformed chunk has no exact raw position; never fabricate one.
     return { startSeq: undefined, endSeq: undefined, startsAtGround: false, boundaryUnknown: true }
   }
-  const cutEscapeTail = whole ? delivered.cutEscapeTail : escapeTailBeforeCut(data, delivered)
+  const cutEscapeTail = whole ? '' : escapeTailBeforeCut(data, delivered)
   return {
     startSeq: endSeq - (whole ? rawLength : data.length),
     endSeq,
@@ -193,7 +191,7 @@ export function streamDeliveryOf(
  * Cut-off bytes holding an 8-bit C1 control are not scanned; main's boundary tracking does not
  * follow C1 either.
  */
-export function escapeTailBeforeCut(
+function escapeTailBeforeCut(
   data: string,
   delivered: { data: string; midEscape?: true | 'unknown' }
 ): string {
@@ -205,7 +203,7 @@ export function escapeTailBeforeCut(
   if (from === -1 || /[\u0080-\u009f]/.test(cutOff)) {
     return ''
   }
-  return advanceWholeEscapeTail('', cutOff.slice(from))
+  return advancePartialEscapeTail('', cutOff.slice(from))
 }
 
 /** `text` from `start` on. An image cannot show half a character, so one that it ends inside stays whole. */
@@ -224,7 +222,7 @@ export function cutsAtGround(
   }
   const cutOff = delivered.data.slice(0, delivered.data.length - data.length)
   return (
-    !/[\u0080-\u009f]|[\ud800-\udbff]$/.test(cutOff) && advanceWholeEscapeTail('', cutOff) === ''
+    !/[\u0080-\u009f]|[\ud800-\udbff]$/.test(cutOff) && advancePartialEscapeTail('', cutOff) === ''
   )
 }
 
