@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 import { writeSheet } from './google-sheets'
 
 it('never writes to the first tab in place of the tab named by a link', async () => {

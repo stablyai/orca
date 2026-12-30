@@ -2,8 +2,8 @@
 // on one occurrence of a repeating event unless --series; invitees get Google's normal emails
 // unless --no-notify.
 import { randomUUID } from 'node:crypto'
-import type { CalendarWriteView } from '../../shared/google/google-write-types'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import type { CalendarWriteView } from '#shared/google/google-write-types'
+import { GoogleToolError, parseGoogleJson, type GoogleApi } from '../google-api-client'
 import { attendeeEmails } from './google-calendar-attendees'
 import { eventLength, targetEvent } from './google-calendar-event-target'
 import {

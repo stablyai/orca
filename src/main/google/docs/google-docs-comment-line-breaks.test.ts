@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 import { commentOnDoc } from './google-docs'
 import { DocumentSchema, renderDocument } from './google-docs-text'
 

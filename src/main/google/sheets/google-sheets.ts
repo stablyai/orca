@@ -2,15 +2,11 @@
 // person typing them would (numbers and dates understood), but text that would start a formula is
 // kept as text unless formulas were asked for.
 import { z } from 'zod'
-import type {
-  SheetsReadView,
-  SheetsTab,
-  SheetsWriteView
-} from '../../shared/google/google-files-types'
-import { columnLetters, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
-import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
-import { requireDriveId } from './google-drive-files'
+import type { SheetsReadView, SheetsTab, SheetsWriteView } from '#shared/google/google-files-types'
+import { columnLetters, quotedTab, splitA1 } from '#shared/google/sheets-a1'
+import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
+import { GoogleToolError, parseGoogleJson, type GoogleApi } from '../google-api-client'
+import { requireDriveId } from '../google-drive-files'
 import { pickTab } from './google-sheets-tab'
 import {
   createUpsertRowIndex,

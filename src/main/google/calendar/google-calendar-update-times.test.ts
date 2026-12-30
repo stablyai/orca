@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { CalendarUpdateParams } from '#shared/rpc-contract/google-write-params'
-import type { GoogleApi, GoogleWrite } from './google-api-client'
+import type { GoogleApi, GoogleWrite } from '../google-api-client'
 import { updateCalendarEvent } from './google-calendar-write'
 
 type Time = { date?: string; dateTime?: string; timeZone?: string }

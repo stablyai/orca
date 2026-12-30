@@ -1,5 +1,5 @@
-import { columnLetters, columnNumber } from '../../shared/google/sheets-a1'
-import { GoogleToolError } from './google-api-client'
+import { columnLetters, columnNumber } from '#shared/google/sheets-a1'
+import { GoogleToolError } from '../google-api-client'
 
 /** Sheets `USER_ENTERED` strips one leading apostrophe (the force-text prefix) on write. */
 export function normalizeUpsertInputKey(rawText: string): string {
