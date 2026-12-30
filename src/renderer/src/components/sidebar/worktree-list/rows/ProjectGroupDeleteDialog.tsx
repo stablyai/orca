@@ -2,7 +2,6 @@ import React, { useCallback, useId, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -21,8 +20,6 @@ const NO_UNSAVED_TARGETS: readonly WorktreePurgeTarget[] = []
 type ProjectGroupDeleteDialogProps = {
   open: boolean
   groupName: string
-  /** Workspaces of the group itself, deleted with it. */
-  workspaceCount: number
   projectCount: number
   projectNames: string[]
   /** Removing a contained project can destroy a recipe VM, or that is not known yet. */
@@ -38,7 +35,6 @@ type ProjectGroupDeleteDialogProps = {
 export function ProjectGroupDeleteDialog({
   open,
   groupName,
-  workspaceCount,
   projectCount,
   projectNames,
   touchesRecipeVm,
@@ -55,7 +51,6 @@ export function ProjectGroupDeleteDialog({
   const [shownName, setShownName] = useState(groupName)
   const mountedRef = useRef(true)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
-  const workspacesId = useId()
   const removeProjectsId = useId()
   const unsavedWarningId = useId()
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, open)
@@ -120,15 +115,11 @@ export function ProjectGroupDeleteDialog({
         size="confirm"
         scrollable
         busy={deleting}
-        // What goes with the group, without the project and file lists.
+        // What removing the projects does, without the project and file lists.
         aria-describedby={
-          [
-            workspaceCount > 0 && workspacesId,
-            removeContainedProjects && projectCount > 0 && `${removeProjectsId}-description`,
-            removeContainedProjects && unsavedFiles.length > 0 && unsavedWarningId
-          ]
-            .filter(Boolean)
-            .join(' ') || undefined
+          removeContainedProjects && projectCount > 0
+            ? `${removeProjectsId}-description${unsavedFiles.length > 0 ? ` ${unsavedWarningId}` : ''}`
+            : undefined
         }
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -140,18 +131,6 @@ export function ProjectGroupDeleteDialog({
             {t('common.deleteNamed', 'Delete “{{name}}”?', { name: shownName })}
           </DialogTitle>
         </DialogHeader>
-        {workspaceCount > 0 && (
-          <DialogDescription id={workspacesId}>
-            {t(
-              'auto.components.sidebar.DeleteWorktreeDialog.alsoDeletesChildren',
-              'Also deletes {{count}} child workspaces.',
-              {
-                count: workspaceCount,
-                defaultValue_one: 'Also deletes {{count}} child workspace.'
-              }
-            )}
-          </DialogDescription>
-        )}
         {projectCount > 0 && (
           <div className="space-y-2 text-[13px]">
             {projectNames.length > 0 && (

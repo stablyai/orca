@@ -339,6 +339,9 @@ export class RuntimeProjectGroupController {
     folderWorkspaceId: string,
     options: FolderWorkspaceDeleteOptions = {}
   ): ReturnType<typeof deleteFolderWorkspaceRow> {
+    if (options.deletingGroupId) {
+      this.assertGroupHasNoLiveChildWorker(options.deletingGroupId)
+    }
     return import('./folder-workspace-deletion').then(({ deleteFolderWorkspaceRow: removeRow }) =>
       removeRow(this.deps, folderWorkspaceId, options)
     )

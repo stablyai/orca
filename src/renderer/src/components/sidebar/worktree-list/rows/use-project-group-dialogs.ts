@@ -99,7 +99,7 @@ const GROUP_DELETE_FAILED = {
 
 /** Deleting the group only drops their rows; each workspace's own delete also stops its terminals and agents. Null when refused, with the reason shown. */
 async function deleteGroupWorkspaces(
-  groupName: string,
+  { groupId, groupName }: ProjectGroupDeleteDialogState,
   workspaces: readonly { id: string; hostId: ExecutionHostId }[]
 ): Promise<boolean | null> {
   const getState = useAppStore.getState
@@ -112,7 +112,9 @@ async function deleteGroupWorkspaces(
     return null
   }
   for (const { id, hostId } of workspaces) {
-    const deleted = await deleteFolderWorkspaceUnlessUnsaved(getState, id, hostId)
+    const deleted = await deleteFolderWorkspaceUnlessUnsaved(getState, id, hostId, {
+      deletingGroupId: groupId
+    })
     if (!deleted) {
       return deleted
     }
@@ -323,7 +325,7 @@ export function useProjectGroupDialogs(args: {
     const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, deleteUnsavedTargets)
     await runWithFinally(
       async () => {
-        const deleted = await deleteGroupWorkspaces(deleteDialog.groupName, deleteWorkspaces)
+        const deleted = await deleteGroupWorkspaces(deleteDialog, deleteWorkspaces)
         if (deleted === null) {
           return
         }
@@ -353,7 +355,6 @@ export function useProjectGroupDialogs(args: {
     setNameDialog,
     deleteDialog,
     setDeleteDialog,
-    deleteWorkspaceCount: deleteWorkspaces.length,
     deleteProjectCount,
     deleteProjectNames,
     deleteTouchesRecipeVm,
