@@ -37,9 +37,9 @@ import { scheduleAgentHibernationTicks } from './agent-hibernation-schedule'
 import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
 import type { AgentHibernationPlannerSnapshot } from './agent-hibernation-planner-snapshot'
 import type { AppState } from '@/store/types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { toRuntimePtyId } from './agent-hibernation-pane-eligibility'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { ReplacedListLookup } from './replaced-list-lookup'
 
 export const AGENT_HIBERNATION_TICK_MS = 60 * 1000

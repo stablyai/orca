@@ -31,6 +31,7 @@ export const UI_STATE_DISPOSITIONS = {
   ),
   threadRecords: notApplicableDisposition(38, 'Threads belong to the host that ran them.'),
   agentQuestions: notApplicableDisposition(38, 'Questions belong to the host whose agent asked.'),
+  mobileAnnouncementsSeen: notApplicableDisposition(38, 'Names no workspace.'),
   filterRepoIds: moveDisposition(38),
   agentsFilterRepoIds: moveDisposition(38),
   setupScriptPromptDismissedRepoIds: moveDisposition(38),

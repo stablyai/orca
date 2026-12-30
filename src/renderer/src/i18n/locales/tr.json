@@ -11033,9 +11033,7 @@
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
-          "589eba1eee": "Yeniden kimlik doğrulama gerekli",
           "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, varsayılan Codex oturumunu kullanır.",
-          "93c47b333a": "Giriş gerekli",
           "f2a265f8c7": "Sistem varsayılanı",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
@@ -11053,10 +11051,7 @@
           "0b4591ff93": "Claude ve Codex hesaplarını nerede görüntüleyip ekleyeceğinizi seçin.",
           "0c67a2a1aa": "WSL bu makinede kullanılamıyor.",
           "2cd197025c": "Hesapları {{value0}} veya WSL'de görüntüleyip ekleyin.",
-          "fd62f37c24": "{{value0}} üzerindeki Codex oturumu güncel değil.",
           "e4a28e8894": "Yeni oturumlar başlatmadan önce {{value0}} üzerinde Codex’te yeniden oturum açın.",
-          "75ca9b718e": "Codex, etkin hesabın yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce yeniden kimlik doğrulaması yapın.",
-          "e05d0ff737": "{{value0}} üzerindeki Claude oturumunu kullanın.",
           "8e6f0cb1d8": "MiniMax çerezi kaydedilmedi.",
           "8d61637a77": "MiniMax çerezi kaydedildi.",
           "b43e761fe5": "MiniMax çerezi güncellemesi başarısız oldu.",
@@ -28991,7 +28986,6 @@
       "adcTitle": "gcloud kimlik bilgileri",
       "environment": "Ortam",
       "googleLogin": "Google oturumu",
-      "expired": "Süresi doldu",
       "expiredUnused": "{{date}} tarihinde süresi doldu · kaydedilmedi",
       "expiredOn": "{{date}} tarihinde süresi doldu",
       "signInAgain": "Yeniden oturum aç",
@@ -29085,18 +29079,14 @@
       "nextLaunch": "{{value0}} → {{value1}}. Başlatacağınız bir sonraki Claude terminali bu hesabı kullanır. Çalışan Claude terminalleri mevcut hesaplarını korur.",
       "systemDefault": "Sistem varsayılanı",
       "unnamedAccount": "Claude hesabı",
-      "systemDefaultNamed": "Sistem varsayılanı: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
       "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor.",
-      "systemDefaultSignInHelp": "{{value0}} üzerinde yeni bir terminalde claude auth login komutunu çalıştırın, ardından kullanımı yenileyin.",
       "systemDefaultIsSaved": "Sistem varsayılanında, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile oturum açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Sistem varsayılanı seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",
-      "signInAgain": "Yeniden oturum aç",
       "usageSignInLabel": "Yeniden oturum aç",
       "usageSignInMessage": "Bu hesapta yeniden oturum açmanız gerekiyor.",
       "signIn": "Oturum aç",
-      "moreSignInOptions": "Diğer oturum açma seçenekleri",
       "copySignInLink": "Bunun yerine oturum açma bağlantısını kopyala",
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
@@ -29168,14 +29158,15 @@
       "organizationSuffix": "Kuruluş ···{{suffix}}",
       "personalOrganization": "Kişisel",
       "signedInAsOther": "Bunun yerine {{value0}} olarak oturum açıldı. Bu hesabı kullanmak için yeniden oturum açın",
-      "signedInAsOtherInfo": "Dikkat gerekiyor · Bunun yerine {{value0}} olarak oturum açıldı",
-      "signedInAsOtherShort": "Bunun yerine {{value0}} olarak oturum açıldı"
+      "signedInAsOtherShort": "Bunun yerine {{value0}} olarak oturum açıldı",
+      "systemDefaultSignInSteps": "Bunu {{value0}} üzerinde yeni bir terminalde çalıştırın, ardından kullanımı yenileyin."
     },
     "codex": {
       "usageSignInLabel": "Oturum kapalı",
       "usageSignInMessage": "Kullanımı görmek için oturum açın.",
       "usageSignInSettingsMessage": "Oturum açmak için Ayarlar → Hesaplar bölümünü açın.",
-      "signInAgain": "Yeniden oturum aç"
+      "signInAgain": "Yeniden oturum aç",
+      "signInBeforeSessions": "Yeni Codex oturumları başlatmadan önce yeniden oturum açın."
     },
     "managedData": {
       "description": "Bu komutu Orca ana makinesinde çalıştırın. Seçiminiz orada doğrudan başlattığınız yeni ajanlar için geçerlidir. Doğrudan SSH aktarması ve Windows'ta barındırılan WSL başlatmaları kendi kimlik bilgilerini kullanır.",
@@ -29183,7 +29174,6 @@
       "add": "Kurulum komutunu kopyala",
       "refresh": "Hesapları yenile",
       "upgrade": "Hesaplar görünmüyorsa Orca ana makinesini güncelleyin veya yeniden başlatın.",
-      "system": "Sistem varsayılanı",
       "remove": "Kaldır",
       "removeTitle": "Yönetilen hesap kaldırılsın mı?",
       "removeFilesInUse": "Başka bir program hâlâ bu hesabın dosyalarını kullanıyor. Programı kapatıp tekrar deneyin.",
@@ -29237,7 +29227,8 @@
       "handle": "{{account}} hesabının sırasını değiştir",
       "moveDown": "Aşağı taşı",
       "moveUp": "Yukarı taşı",
-      "saveFailed": "Hesap sırası kaydedilemedi"
+      "saveFailed": "Hesap sırası kaydedilemedi",
+      "drag": "Önceliği ayarlamak için sürükleyin"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
@@ -29255,13 +29246,17 @@
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
       "title": "Hesapları otomatik değiştir",
-      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
+      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır.",
+      "offForOne": "{{value0}} için kapalı",
+      "offForTwo": "{{value0}} ve {{value1}} için kapalı",
+      "offForMany": "{{value0}} sağlayıcı için kapalı"
     },
     "pause": {
-      "pause": "Hesabı otomatik geçişten duraklat",
-      "resume": "Hesabı otomatik geçiş için sürdür",
       "badge": "Duraklatıldı",
-      "badgeTooltip": "Otomatik geçişin dışında bırakıldı"
+      "badgeTooltip": "Otomatik geçişin dışında bırakıldı",
+      "pauseSwitching": "Otomatik geçişte duraklat",
+      "resumeSwitching": "Otomatik geçişi sürdür",
+      "inUse": "Kullanımda, otomatik geçişte duraklatıldı"
     },
     "rowMenu": {
       "moreActions": "Diğer işlemler",
@@ -29292,14 +29287,12 @@
       "codexSessions": "Yalnızca yeni Codex oturumları seçili hesabı kullanır.",
       "details": "Ayrıntılar",
       "done": "Bitti",
-      "include": "Otomatik geçişe dahil et",
       "keep": "Çalışan oturumlar önceki hesapta kalır.",
       "loadError": "Hesaplar yüklenemedi",
       "loading": "Hesaplar yükleniyor…",
       "more": "Diğer sağlayıcılar",
       "multiple": "{{value0}} etkin",
       "noWsl": "Bu ana bilgisayarda WSL kullanılamıyor.",
-      "order": "Claude, Codex veya Antigravity için iki veya daha fazla kayıtlı hesap olduğunda öncelik belirlemek için sürükleyin. Duraklatılmış hesaplara yine elle geçebilirsiniz.",
       "pending": "Önce geçerli oturum açma işlemini tamamlayın veya iptal edin.",
       "refresh": "Claude ve Codex kullanımını yenile",
       "restart": "Uygun oturumlar yeni hesapla yeniden başlatılır ve devam eden işler kesintiye uğrar.",
@@ -29343,6 +29336,10 @@
     },
     "usage": {
       "otherAccount": "Başka bir hesap"
+    },
+    "cliLogin": {
+      "add": "Orca'ya ekle",
+      "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın."
     }
   },
   "fileSearch": {

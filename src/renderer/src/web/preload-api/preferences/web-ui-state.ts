@@ -105,6 +105,7 @@ export function mergeHostWebUIState(
     threadNotificationSnoozes: local.threadNotificationSnoozes,
     threadRecords: local.threadRecords,
     agentQuestions: local.agentQuestions,
+    mobileAnnouncementsSeen: local.mobileAnnouncementsSeen,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
     hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
     usageMachine: local.usageMachine

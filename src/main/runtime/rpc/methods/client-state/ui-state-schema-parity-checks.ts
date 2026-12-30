@@ -43,6 +43,8 @@ type MainOwnedUIState =
   | 'threadRecords'
   // Written only through agentQuestions.add and agentQuestions.clear.
   | 'agentQuestions'
+  // Written only through mobileAnnouncements.seen.
+  | 'mobileAnnouncementsSeen'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

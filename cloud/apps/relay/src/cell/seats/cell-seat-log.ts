@@ -1,6 +1,6 @@
 // v1 feed: ignore unknown fields. since=<incarnation>:<seq> returns changes or full for absent/stale/wrong-incarnation cursors; reply seq continues and more signals paging. Apply generations >= current so late superseded closes cannot erase successors. Full seats obey the same rules/counts. Reserve is a booking, reservedBy identifies join’s booker, and recentlyLeft spans ten minutes.
 
-export type CellSeatState = 'active' | 'drain-only'
+type CellSeatState = 'active' | 'drain-only'
 
 export type CellSeatChange = {
   seq: number
@@ -36,7 +36,7 @@ export type RecentlyLeftCellSeat = {
   at: number
 }
 
-export type CellSeatPage =
+type CellSeatPage =
   | { seq: number; changes: CellSeatChange[]; more: boolean }
   | { seq: number; full: CellSeat[]; recentlyLeft: RecentlyLeftCellSeat[] }
 
@@ -44,10 +44,10 @@ export type CellSeatPage =
 export type CellSeatFeedPage = CellSeatPage & { seats: number }
 
 // ~10 minutes of a full-cell drain's joins and leaves (inferred), at ~130 B each.
-export const CELL_SEAT_LOG_CAPACITY = 20_000
-export const CELL_SEAT_FEED_PAGE_MAX = 2_000
+const CELL_SEAT_LOG_CAPACITY = 20_000
+const CELL_SEAT_FEED_PAGE_MAX = 2_000
 // How long a leaver may rejoin here at the same epoch without the database.
-export const CELL_RECENT_SEAT_MS = 10 * 60_000
+const CELL_RECENT_SEAT_MS = 10 * 60_000
 const CELL_RECENT_SEAT_MAX = 20_000
 
 export class CellSeatLog {
