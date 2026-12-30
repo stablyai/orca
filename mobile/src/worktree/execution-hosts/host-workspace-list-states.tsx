@@ -29,7 +29,8 @@ export function HostWorkspaceListStates(
     canCreate: boolean
     /** The computer has no project to start one in. */
     noProjects: boolean
-    onAddProject: () => void
+    /** Null when the computer can't take one from a phone. */
+    onAddProject: (() => void) | null
     onClearFilters: () => void
     onRetryLoad: () => void
     onRepair: () => void
@@ -114,10 +115,14 @@ export function HostWorkspaceListStates(
         <MobileStateView
           icon={FolderTree}
           title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
-          action={{
-            label: t('projectAdmission.addProject', 'Add project'),
-            onPress: props.onAddProject
-          }}
+          action={
+            props.onAddProject
+              ? {
+                  label: t('projectAdmission.addProject', 'Add project'),
+                  onPress: props.onAddProject
+                }
+              : null
+          }
           bottomInset={bottomInset}
         />
       )

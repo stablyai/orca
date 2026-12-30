@@ -23,6 +23,7 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
+import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
@@ -322,7 +323,11 @@ export function HostWorkspaceList({
         // The Bots heading shows even with nothing to work in, but a search's match there is a match.
         sectionCount={sections.filter((s) => isSearching || !s.botPreview).length}
         noProjects={state.servedProjectSections?.repos.length === 0}
-        onAddProject={actions.openNewWorktreeModal}
+        onAddProject={
+          controller.hostCapabilities.includes(MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY)
+            ? actions.openNewWorktreeModal
+            : null
+        }
         catalogError={state.catalogError}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}
