@@ -285,7 +285,7 @@ it('checks MCP skills against the latest root plugin list when a SessionStart ho
   expect(refresh.mock.lastCall?.[0].launch?.plugins).toEqual([{ name: 'kit', path: '/later' }])
 })
 
-it('withdraws the reported model once Claude accepts a switch, until Claude names one again', async () => {
+async function openAfterFirstTurn() {
   const h = openHarness()
   await h.startSession()
   const send = async (id: string, executionOptions: { model: string; effort?: string }) => {
@@ -304,6 +304,11 @@ it('withdraws the reported model once Claude accepts a switch, until Claude name
   h.finishTurn(await h.startFirstTurn())
   await settle()
   expect(h.reported.at(0)).toBe('claude-sonnet-4-6')
+  return { h, send, settle, init }
+}
+
+it('withdraws the reported model once Claude accepts a switch, until Claude names one again', async () => {
+  const { h, send, settle, init } = await openAfterFirstTurn()
 
   h.setModel.mockRejectedValueOnce(new Error('refused'))
   expect((await send('refused', { model: 'opus' })).state).toBe('rejected')
@@ -314,7 +319,8 @@ it('withdraws the reported model once Claude accepts a switch, until Claude name
     throw new Error('effort refused')
   })
   expect((await send('late failure', { model: 'opus', effort: 'high' })).state).toBe('rejected')
-  expect(h.reported).toEqual(['default', 'effort write'])
+  await settle()
+  expect(h.reported.toSorted()).toEqual(['default', 'effort write'])
 
   expect((await send('unchanged', { model: 'opus' })).state).toBe('admitted')
   expect(h.reported).toEqual([])
@@ -335,6 +341,7 @@ it('withdraws the reported model once Claude accepts a switch, until Claude name
   const pick = async (value: string) => {
     h.reported.length = 0
     await h.adapter.setOption({ sessionId: 'chat-1', fence: 1, key: 'model', value })
+    await settle()
     return h.reported
   }
   expect(await pick('claude-haiku-4-5')).toEqual([])
@@ -347,4 +354,73 @@ it('withdraws the reported model once Claude accepts a switch, until Claude name
   expect(h.reported).toEqual(['default', 'claude-sonnet-4-6'])
   h.setModel.mockImplementationOnce(async () => void h.adapter.closeSession('chat-1'))
   expect(await pick('opus')).toEqual([])
+})
+
+it("shows the model Claude's settings name after a switch, never a late or older answer", async () => {
+  const { h, send, settle, init } = await openAfterFirstTurn()
+  const runs = (model: string) => ({ applied: { model } })
+  h.getSettings.mockClear()
+
+  expect((await send('same', { model: 'claude-sonnet-4-6' })).state).toBe('admitted')
+  expect(h.getSettings).not.toHaveBeenCalled()
+  h.finishTurn(String(h.sent.at(-1)?.uuid))
+  await settle()
+
+  h.getSettings.mockResolvedValueOnce(runs('claude-sonnet-4-6'))
+  expect((await send('alias', { model: 'sonnet' })).state).toBe('admitted')
+  await settle()
+  expect(h.reported).toEqual([])
+  h.finishTurn(String(h.sent.at(-1)?.uuid))
+  await settle()
+
+  const unanswered = Promise.withResolvers<Record<string, unknown>>()
+  h.getSettings.mockReturnValueOnce(unanswered.promise)
+  expect((await send('newer version', { model: 'opus' })).state).toBe('admitted')
+  expect(h.reported).toEqual([])
+  unanswered.resolve(runs('claude-opus-5-5[1m]'))
+  await settle()
+  expect(h.reported).toEqual(['claude-opus-5-5[1m]'])
+
+  const pick = (value: string) =>
+    h.adapter.setOption({ sessionId: 'chat-1', fence: 1, key: 'model', value })
+  h.reported.length = 0
+  const older = Promise.withResolvers<Record<string, unknown>>()
+  h.getSettings.mockReturnValueOnce(older.promise)
+  await pick('sonnet')
+  h.getSettings.mockRejectedValueOnce(new Error('timed out'))
+  await pick('haiku')
+  await settle()
+  older.resolve(runs('claude-sonnet-4-6'))
+  await settle()
+  expect(h.reported).toEqual(['default'])
+
+  h.reported.length = 0
+  const outrun = Promise.withResolvers<Record<string, unknown>>()
+  h.getSettings.mockReturnValueOnce(outrun.promise)
+  await pick('opus')
+  init('claude-opus-5-5')
+  outrun.reject(new Error('timed out'))
+  await settle()
+  expect(h.reported).toEqual(['claude-opus-5-5'])
+
+  h.emit(20_010, {
+    type: 'system',
+    subtype: 'model_refusal_fallback',
+    fallback_model: 'claude-haiku-4-5',
+    original_model: 'claude-opus-5-5'
+  })
+  h.reported.length = 0
+  h.getSettings.mockResolvedValueOnce(runs('claude-opus-5-5'))
+  await pick('opus')
+  await settle()
+  expect(h.reported).toEqual(['claude-opus-5-5'])
+
+  h.reported.length = 0
+  h.getSettings.mockImplementationOnce(async () => {
+    void h.adapter.closeSession('chat-1')
+    return runs('claude-haiku-4-5')
+  })
+  await pick('haiku')
+  await settle()
+  expect(h.reported).toEqual([])
 })

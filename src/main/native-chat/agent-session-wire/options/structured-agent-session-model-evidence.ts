@@ -15,14 +15,19 @@ export class StructuredAgentSessionModelEvidence {
     }
   }
 
-  /** Call before the switch is sent, and the result only once the agent accepted it; that says
-   *  whether the switch changed `value`. */
-  beginSwitch(): (picked: string) => boolean {
-    const valueBefore = this.current
+  /** Call before the switch is sent, and the result only once the agent accepted it, with the
+   *  model the agent then named, if asked. That says whether the switch changed `value`. */
+  beginSwitch(): (picked: string, named?: string) => boolean {
     const reportsBefore = this.reports
-    return (picked) => {
+    return (picked, named) => {
       // Any report meanwhile stands, even one naming the same model again.
-      if (this.reports === reportsBefore && picked !== this.current) {
+      if (this.reports !== reportsBefore) {
+        return false
+      }
+      const valueBefore = this.current
+      if (named) {
+        this.report(named)
+      } else if (picked !== this.current) {
         this.current = 'default'
       }
       return this.current !== valueBefore

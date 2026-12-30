@@ -132,6 +132,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   /** What the host was told Claude reported. A refused write keeps it, though it retires the
    *  execution proof `reportedModelMutation` guards. */
   modelEvidence: StructuredAgentSessionModelEvidence
+  /** The latest accepted model switch, whose settings read alone may settle `modelEvidence`. */
+  modelSwitch?: symbol
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
   /** The latest `/model` message, until Claude's settings answer after it ends. */

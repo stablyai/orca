@@ -8,6 +8,7 @@ import {
   observeClaudeSettingsApplied,
   observeClaudeSettingsEffort,
   observeClaudeSettingsUltracode,
+  readClaudeSettingsApplied,
   readClaudeSettingsFastMode
 } from './claude-structured-session-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -21,6 +22,9 @@ import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_ULTRACODE_ANY_LEVEL
 } from '../../cli-capabilities/claude-cli-flag-support'
+
+/** Claude answers within milliseconds; past this the old report is withdrawn unanswered. */
+const MODEL_SWITCH_READ_TIMEOUT_MS = 1_000
 
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
@@ -161,7 +165,7 @@ export function noteClaudeModelPick(
   })
 }
 
-/** Tells the host at once that an accepted switch outdated the model it shows. */
+/** Tells the host that an accepted switch changed the model Claude reports. */
 export function claudeModelSwitchReport(
   sessions: ReadonlyMap<string, ClaudeSession>,
   sessionId: string,
@@ -248,7 +252,6 @@ export async function setClaudeStructuredOption(
     throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
   }
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
-  const switched = input.key === 'model' ? session.modelEvidence.beginSwitch() : null
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)
   if (ultracode === true || (input.key === 'effort' && input.value === 'ultracode')) {
@@ -274,9 +277,7 @@ export async function setClaudeStructuredOption(
       if (session.commandedModel?.model !== input.value) {
         delete session.commandedModel
       }
-      if (switched?.(input.value)) {
-        onModelSwitched?.()
-      }
+      void settleClaudeModelSwitch(session, input.value, onModelSwitched).catch(() => {})
     }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {
@@ -303,6 +304,31 @@ export async function setClaudeStructuredOption(
     void confirmClaudeOption(session, input, mutationSequence, timeoutMs).catch(() => {})
   }
   return Object.fromEntries(session.options)
+}
+
+/** Claude's settings name the model a pick resolves to, which its next init repeats; the catalog
+ *  lacks some names Claude accepts, such as `opus[1m]`. No answer withdraws the last report. */
+async function settleClaudeModelSwitch(
+  session: ClaudeSession,
+  picked: string,
+  onModelSwitched?: () => void
+): Promise<void> {
+  const current = Symbol('model switch')
+  session.modelSwitch = current
+  // Begun after the accept: a frame Claude sent before it named the model it was leaving.
+  const switched = session.modelEvidence.beginSwitch()
+  const settings =
+    picked === session.modelEvidence.value
+      ? null
+      : await session.connection
+          .getSettings({ timeoutMs: MODEL_SWITCH_READ_TIMEOUT_MS })
+          .catch(() => null)
+  if (
+    session.modelSwitch === current &&
+    switched(picked, readClaudeSettingsApplied(settings)?.model)
+  ) {
+    onModelSwitched?.()
+  }
 }
 
 async function confirmClaudeOption(
