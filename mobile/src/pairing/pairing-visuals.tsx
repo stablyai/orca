@@ -18,8 +18,8 @@ import { radii, spacing, type, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-/** The reticle's squeeze on a decoded QR, before the screen turns to Connecting. */
-export const SCAN_DECODE_BEAT_MS = 160
+/** The reticle's squeeze on a decoded QR, as the camera dims behind Connecting. */
+const SCAN_DECODE_BEAT_MS = 160
 /** How long the check stays up before pairing moves on, so the success registers. */
 export const PAIRING_SUCCESS_HOLD_MS = 450
 const REDUCED_MOTION_MS = 150

@@ -265,7 +265,6 @@
       "invalidPairingCode": "No es un código de emparejamiento válido; cópialo de tu ordenador y vuelve a pegarlo.",
       "invalidQrCode": "No es un código QR de Orca válido",
       "openSettings": "Abrir Ajustes",
-      "pairingFailed": "Error de emparejamiento: {{error}}",
       "pasteCodeMessage": "Copia el código que aparece debajo del QR en tu ordenador.",
       "pasteCodePlaceholder": "orca://pair?code=... o pega el código",
       "pasteCodeTitle": "Pegar código de emparejamiento",
@@ -337,7 +336,6 @@
       "predictiveEchoStyle": "Estilo del texto predicho"
     },
     "pairing": {
-      "connectTimedOut": "Tu equipo no respondió en {{seconds}} segundos.",
       "codeExpired": "Este código caducó o ya se usó. Muestra uno nuevo en tu equipo.",
       "noAnswer": "Tu equipo no respondió. Comprueba que esté activo y con Orca abierto, y vuelve a intentarlo.",
       "looking": "Buscando tu equipo…",
@@ -3374,7 +3372,8 @@
     },
     "emptyState": {
       "connectComputer": "Conecta tu equipo",
-      "openSettingsMobile": "Abre Orca en tu equipo y ve a Ajustes → Móvil."
+      "openSettingsMobile": "Abre Orca en tu equipo y ve a Ajustes → Móvil.",
+      "getOrca": "¿Aún no tienes Orca en tu equipo? Consíguelo en orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Conecta {{desktop}} para ver y ejecutar automatizaciones.",
@@ -3908,7 +3907,9 @@
       "projectUnavailableOnHost": "El proyecto de este elemento no está disponible en este host.",
       "searchFailed": "Error en la búsqueda",
       "selectedAgentDisabled": "El agente seleccionado está desactivado. Elige un agente habilitado antes de crear.",
-      "jiraLinkFailed": "No se pudo cargar este enlace de Jira. Borra el contenido del campo y vuelve a pegar el enlace."
+      "jiraLinkFailed": "No se pudo cargar este enlace de Jira. Borra el contenido del campo y vuelve a pegar el enlace.",
+      "noBase": "No se encontró la rama de partida. Elige otra e inténtalo de nuevo.",
+      "noGitAccess": "Tu equipo no pudo iniciar sesión en el servidor Git de este proyecto."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
@@ -3918,7 +3919,7 @@
       "taskUnconfirmed": "Orca no pudo confirmar el envío de la tarea. Revisa el espacio de trabajo antes de volver a enviarla.",
       "draftSaveFailed": "No se pudieron guardar los cambios del borrador. Revisa el espacio de trabajo antes de volver a enviar.",
       "draftKept": "Vuelve a abrir «Nuevo espacio de trabajo» para encontrar tu borrador.",
-      "promptNeedsUpdate": "Actualiza Orca en ese equipo para enviar una tarea al iniciar.",
+      "promptNeedsNewerOrca": "Para empezar con una tarea se necesita una versión más reciente.",
       "taskNotSent": "La tarea no se envió. Vuelve a abrir «Nuevo espacio de trabajo» para encontrar tu borrador.",
       "newWorkspace": "Nuevo espacio de trabajo",
       "messageBot": "Escribe a {{name}}",
@@ -3965,8 +3966,7 @@
       "noProject": "Sin proyecto",
       "noProjectNeedsNewerOrca": "Para empezar sin proyecto se necesita una versión más reciente.",
       "noProjectNeedsUpdate": "Actualiza Orca",
-      "startWithoutProject": "Empezar sin proyecto",
-      "updateForNoProject": "Actualiza Orca en ese equipo para empezar sin proyecto."
+      "startWithoutProject": "Empezar sin proyecto"
     }
   },
   "notifications": {

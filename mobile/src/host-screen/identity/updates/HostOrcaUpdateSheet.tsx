@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { CircleAlert, CircleCheck, Info, SquareTerminal, WifiOff } from 'lucide-react-native'
 import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
@@ -24,6 +24,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { HostOrcaRestartImpact, HostOrcaUpdate } from './host-orca-update'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 // Many running agents would push Restart off the screen; the rest fold into one "N more" row.
 const RESTART_ROWS_SHOWN = 4
@@ -260,11 +261,7 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   if (!props.impact || props.impact.state === 'loading') {
-    return (
-      <View style={styles.impactLoading}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      </View>
-    )
+    return <WaitSpinner style={styles.impactLoading} />
   }
   if (props.impact.state === 'unknown') {
     return (

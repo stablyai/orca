@@ -16,6 +16,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
+import type { ScrollableList } from '../list/list-place'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
@@ -30,7 +31,7 @@ const HAIRLINE_FADE_PX = 12
 const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 export type NavBarScrollProps = {
-  ref: (node: unknown) => void
+  ref: (node: ScrollableList | null) => void
   onScroll: ReturnType<typeof Animated.event>
   scrollEventThrottle: number
 }
@@ -55,8 +56,10 @@ export function useNavBarScrollDivider() {
     [scrollY]
   )
   const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
+  const list = useRef<ScrollableList>(null)
   const ref = useCallback(
-    (node: unknown) => {
+    (node: ScrollableList | null) => {
+      list.current = node
       if (!node) {
         scrollY.setValue(0)
       }
@@ -66,6 +69,7 @@ export function useNavBarScrollDivider() {
   return useMemo(
     () => ({
       dividerOpacity,
+      list,
       scrollProps: {
         ref,
         onScroll,

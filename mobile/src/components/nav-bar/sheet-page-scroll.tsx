@@ -11,6 +11,7 @@ import {
 } from 'react'
 import {
   Animated,
+  Keyboard,
   Platform,
   ScrollView,
   View,
@@ -19,6 +20,8 @@ import {
   type ViewStyle
 } from 'react-native'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../list/SearchScroll'
 import { navBarDividerOpacity } from './NavBar'
 
 /** One scroll view whose pages swap in place: each new page header starts it at the top. Drawers reset it. */
@@ -35,6 +38,22 @@ export type PagerScroll = {
 }
 export const PagerScrollContext = createContext<PagerScroll | null>(null)
 
+/** As tall as a content-sized sheet may be, and a hold on its own scroll and content drag. */
+type SheetFill = { height: number; hold: () => () => void }
+export const SheetFillContext = createContext<SheetFill | null>(null)
+
+/** A page of a content-sized sheet that fills it and scrolls its own list; the sheet eases to it and back. */
+export function SheetFillPage({ children }: { children: ReactNode }) {
+  const fill = useContext(SheetFillContext)
+  const hold = fill?.hold
+  useLayoutEffect(() => {
+    // The field left under it keeps the keyboard up otherwise.
+    Keyboard.dismiss()
+    return hold?.()
+  }, [hold])
+  return <View style={{ height: fill?.height }}>{children}</View>
+}
+
 /** Keeps a page's SheetHeader, and so its Back, at the top of that scroll view over what scrolls under it. */
 type SheetPageBar = { inset: number; dividerOpacity: Animated.AnimatedInterpolation<number> }
 export const SheetPageBarContext = createContext<SheetPageBar | null>(null)
@@ -44,6 +63,12 @@ export function useSheetPageTop(title: string): void {
   useLayoutEffect(() => {
     scroll?.current?.scrollTo({ y: 0, animated: false })
   }, [scroll, title])
+}
+
+/** For a page with a search: its matches start at the top of the sheet. */
+export function SheetPageSearchScroll({ query }: { query: string }) {
+  const scroll = useContext(SheetPageScrollContext)
+  return scroll ? <SearchScroll query={query} list={scroll} /> : null
 }
 
 /** A bar the current page pins under that scroll view, e.g. its BottomSearchBar. */
@@ -143,6 +168,7 @@ export function SheetPageScroll({
         showsVerticalScrollIndicator={false}
         // A search page's first tap on a result selects it, not just closes the keyboard.
         keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
       >
         <SheetPageScrollContext.Provider value={scroll}>
           <SheetPageFooterContext.Provider value={footer}>
