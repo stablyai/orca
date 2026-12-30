@@ -45,6 +45,7 @@ import {
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
+import { readWslFoldersAbsent } from '../../ipc/wsl/wsl-move-new-host-folders'
 import { isWslDistroWitnessedRunning } from '../execution/wsl-running-witness'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
@@ -170,6 +171,20 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     expect(spawned).toEqual([])
   })
 
+  it('never starts a distro for the move’s folder check once it stopped unreported', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    const paths = [tmpdir(), join(tmpdir(), `${distro}-gone`)]
+    // As in a user's Retry of the move, whose reads may start the distro.
+    const check = () =>
+      runAsWslUserAct(distro, () => readWslFoldersAbsent(target.id, distro, paths, createTransport))
+    expect(await check()).toEqual(new Set([paths[1]]))
+    expect(spawned).toHaveLength(1)
+    // `wsl --terminate` after the move's Git listings, with no note to Orca.
+    wsl.listed = []
+    await expect(check()).rejects.toThrow(WslDistroNotRunningError)
+    expect(spawned).toHaveLength(1)
+  })
+
   it('re-proves running after a user act that failed across a terminate', async () => {
     const { target, spawned, createTransport } = wslStandIn(distro)
     // The act starts, `wsl --terminate` is noted, the act throws: its settle still stamps a wake.
@@ -236,5 +251,26 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
       outer.dispose()
       await rm(tempDir, { recursive: true, force: true })
     }
+  })
+
+  it('never starts a distro stopped from outside 30 s after a reconnect', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    // The past is faked, not the present: test files share one process, and its list cache.
+    const now = performance.now.bind(performance)
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() - 30_000)
+    try {
+      await runAsWslUserAct(distro, () => readSettledConfirmedRunningWslDistros(distro))
+    } finally {
+      clock.mockRestore()
+    }
+    wsl.listed = []
+    const identity = await withStopFencedWslLivenessTransport(
+      target,
+      (transport) => readWslGuestIdentity(transport, 1234),
+      () => null,
+      createTransport
+    )
+    expect(identity).toBeNull()
+    expect(spawned).toEqual([])
   })
 })
