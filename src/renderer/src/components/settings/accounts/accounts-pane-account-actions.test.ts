@@ -9,6 +9,7 @@ import {
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -18,6 +19,7 @@ import {
   createCodexAccountActionRunner,
   createRetryTarget
 } from './accounts-pane-account-actions'
+import { readingShowsLogin } from './account-provider'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
 
 const mocks = vi.hoisted(() => ({
@@ -351,5 +353,54 @@ describe('stale sign-in retry toasts', () => {
       container.remove()
       unmountPane()
     }
+  })
+})
+
+// Losing this either buries a broken provider under More providers or lists ones nobody uses.
+describe('readingShowsLogin', () => {
+  const read = (over: Partial<ProviderRateLimits>): ProviderRateLimits => ({
+    provider: 'grok',
+    session: null,
+    weekly: null,
+    updatedAt: 1_700_000_000_000,
+    error: null,
+    status: 'unavailable',
+    ...over
+  })
+  const week = { usedPercent: 0, windowMinutes: 10_080, resetsAt: null, resetDescription: null }
+
+  it.each([
+    ['no read yet', null, false],
+    ['first read running', read({ status: 'fetching', updatedAt: 0 }), false],
+    ['signed out, by text', read({ error: 'Not signed in to Grok — run grok login' }), false],
+    [
+      'no key saved',
+      read({ provider: 'deepseek', usageMetadata: { failureKind: 'missing-credentials' } }),
+      false
+    ],
+    [
+      'skipped without a key',
+      read({ provider: 'opencode-go', usageMetadata: { apiKeyBilling: true } }),
+      false
+    ],
+    ['usage turned off', read({ status: 'idle' }), false],
+    ['numbers', read({ status: 'ok', weekly: week }), true],
+    [
+      'network error',
+      read({ status: 'error', error: 'offline', usageMetadata: { failureKind: 'network' } }),
+      true
+    ],
+    [
+      'expired login',
+      read({ status: 'error', error: 'expired', usageMetadata: { failureKind: 'stale-token' } }),
+      true
+    ],
+    [
+      'signed in without a usage number',
+      read({ error: 'Grok did not report a usage percentage for this account' }),
+      true
+    ]
+  ])('%s', (_name, limits, expected) => {
+    expect(readingShowsLogin(limits)).toBe(expected)
   })
 })

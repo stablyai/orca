@@ -7,6 +7,8 @@ import { Collapse } from '../../ui/collapse'
 import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { SettingsGroup, SETTINGS_GROUP_BLEED_CLASS } from '../section-layout/SettingsGroup'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { isConfirmedSignedOut } from '../../status-bar/usage/usage-roster-row-state'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountUsageSummary } from './account-card-usage'
@@ -29,6 +31,22 @@ export const ProviderDirectory = createContext<{
   signIn: (id: string) => ReactNode
   revealAddition: (id: string) => void
 } | null>(null)
+
+/** Whether a usage read found a login: numbers, or a failure other than finding nobody signed in.
+ *  That finding is a settled read too, so its time says nothing. */
+export function readingShowsLogin(limits: ProviderRateLimits | null | undefined): boolean {
+  if (!limits) {
+    return false
+  }
+  return (
+    hasUsageData(limits) ||
+    Boolean(limits.apiSpend) ||
+    limits.status === 'ok' ||
+    limits.status === 'error' ||
+    // Turned off or skipped usage is unavailable without a reason.
+    (limits.status === 'unavailable' && Boolean(limits.error) && !isConfirmedSignedOut(limits))
+  )
+}
 
 /** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank. */
 const PROVIDER_ACTIONS_OWN_LINE_CLASS =
@@ -100,7 +118,7 @@ export function AccountProvider({
   }
   const searching = Boolean(query || directory.searchingSettings)
   const open = searching || directory.expanded === id
-  const setup = !configured && !limits?.updatedAt
+  const setup = !configured && !readingShowsLogin(limits)
   const visible = !query || Boolean(matchedCount) || (matches ?? match())
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
