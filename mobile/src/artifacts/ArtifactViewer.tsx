@@ -123,7 +123,11 @@ export function ArtifactViewer({ item, onBack }: { item: MobileArtifact; onBack:
           />
           {state === 'loading' ? (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgBase }]}>
-              <MobileStateView loading title={t('artifacts.previewLoading', 'Opening artifact…')} />
+              <MobileStateView
+                loading
+                onRetry={null}
+                title={t('artifacts.previewLoading', 'Opening artifact…')}
+              />
             </View>
           ) : null}
         </View>

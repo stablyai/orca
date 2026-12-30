@@ -70,7 +70,7 @@ export const pairedServerOpenText = {
 }
 
 /** The opener's notices for an open on a paired server: what can't be reached or is gone names that server. */
-export function pairedServerOpenFeedback(
+function pairedServerOpenFeedback(
   base: StructuredSessionOpenFeedback,
   server: string,
   agent: string | undefined
