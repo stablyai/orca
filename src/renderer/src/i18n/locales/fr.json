@@ -593,7 +593,8 @@
         "installCanceled": "L'installation a été annulée",
         "manifestV2Unsupported": "Les extensions Manifest V2 ne sont plus prises en charge",
         "onlyChromeWebStore": "Seules les extensions du Chrome Web Store peuvent être importées",
-        "turnedOff": "Les extensions de navigateur sont désactivées dans les Paramètres."
+        "turnedOff": "Les extensions de navigateur sont désactivées dans les Paramètres.",
+        "alreadyDisabled": "Déjà installée. Activez-la dans Extensions."
       },
       "historyNotFound": "Aucun historique de navigation trouvé dans {{browser}}.",
       "historyPermissionDenied": "macOS a refusé l'accès à l'historique de {{browser}}. Accordez l'accès complet au disque à Orca dans les Réglages Système.",
@@ -3290,17 +3291,6 @@
           "memory": "mémoire",
           "performance": "performance",
           "startup": "démarrage"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Cartes de questions Slack pour Bots",
-        "description": "Lorsqu’un élément nécessite une réponse de votre part, les bots vous posent la question dans une carte Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "question",
-          "cards": "cartes",
-          "bots": "bots",
-          "items": "éléments"
         }
       },
       "shallowCloneRepack": {
