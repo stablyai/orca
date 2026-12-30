@@ -18,6 +18,31 @@ export type PromptCardOps<C> = {
   onShown?: (promptId: string) => void
 }
 
+/** A prompt in words. `masked`: raised in Orca, so that a group reads neither its text nor its
+ *  options. `how`: where a prompt without buttons is answered. */
+export function connectorPromptText(
+  prompt: ConnectorPrompt,
+  isDirect: boolean
+): { masked: boolean; text: string; how: string } {
+  const masked = prompt.raisedBy === 'orca' && !isDirect
+  const text = masked
+    ? 'Needs attention in Orca.'
+    : prompt.kind === 'approval'
+      ? prompt.summary
+        ? `${prompt.tool}\n\n${prompt.summary}`
+        : `Approve ${prompt.tool}?`
+      : prompt.kind === 'unsupported'
+        ? (prompt.text ?? 'Needs attention in Orca.')
+        : prompt.header
+          ? `${prompt.header}\n\n${prompt.question}`
+          : prompt.question
+  // In a group a message that is no reply may never reach the assistant.
+  const typed = isDirect ? 'Type your answer here.' : 'Reply to this message to answer.'
+  const how =
+    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
+  return { masked, text, how }
+}
+
 type Slot<C> = {
   externalId: string
   promptId: string

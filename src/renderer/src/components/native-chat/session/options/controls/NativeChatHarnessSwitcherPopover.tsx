@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -97,6 +100,40 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
   onClose: () => void
   onNotePick: () => void
+}
+
+function ClaudeUpdateSettingsButton({
+  target,
+  onClose
+}: {
+  target: NonNullable<NativeChatHarnessSwitchControl['target']>
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const settings = openAgentSettingsAction(target, t)
+  const product = agentCliProductName('claude', t)
+  return (
+    <Button
+      type="button"
+      variant="ghost-muted-inset"
+      size="xs"
+      className="h-auto min-h-6 w-full flex-wrap justify-between text-left whitespace-normal"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.stopPropagation()
+        }
+      }}
+      onClick={() => {
+        onClose()
+        settings.onClick()
+      }}
+    >
+      <span>
+        {product} · {t('agentCliUpdate.updateAvailable', 'Update available')}
+      </span>
+      <span className="text-foreground">{settings.label}</span>
+    </Button>
+  )
 }
 
 function HarnessSwitcherBody({
@@ -235,6 +272,12 @@ function HarnessSwitcherBody({
     () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
+  const showUpdateSettings =
+    !unavailable &&
+    !searchQuery.trim() &&
+    paneCliUpdateView?.update?.agent === 'claude' &&
+    paneCliUpdateView.update.runnable &&
+    !paneCliUpdateView.run
   const value = useMemo(
     () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
     [pickedTargetSelection, activeAgent, live]
@@ -334,6 +377,8 @@ function HarnessSwitcherBody({
             cliUpdate={displayedCliUpdate}
             density="switcher"
           />
+        ) : target && showUpdateSettings ? (
+          <ClaudeUpdateSettingsButton target={target} onClose={onClose} />
         ) : null
       }
       onPick={pick}

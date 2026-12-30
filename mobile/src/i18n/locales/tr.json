@@ -4153,7 +4153,10 @@
       "noConflicts": "Çakışma yok"
     },
     "checkStatus": {
-      "cancelled": "İptal edildi"
+      "cancelled": "İptal edildi",
+      "actionRequired": "Eylem gerekli",
+      "checksNeedAction_other": "{{count}} kontrol işlem gerektiriyor",
+      "checksNeedAction_one": "{{count}} kontrol işlem gerektiriyor"
     },
     "gitlabMergeState": {
       "mergedHint": "Bu merge request zaten merge edilmiş",
@@ -6844,6 +6847,7 @@
       "agent": "Ajan",
       "project": "Proje",
       "unavailable": "Kullanılamıyor",
+      "updateNeeded": "Güncelleme gerekiyor",
       "workspace": "Çalışma Alanı",
       "edit": "Düzenle",
       "deleteAutomation": "Otomasyonu sil",

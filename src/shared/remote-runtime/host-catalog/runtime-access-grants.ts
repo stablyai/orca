@@ -8,3 +8,8 @@ export type RuntimeAccessGrant = {
   // Signed in with the link but never swapped it for its own credential (an older Orca).
   olderPairingMethod?: true
 }
+
+/** The host names each link "Runtime <date>" until something better is known. */
+export function isPlaceholderRuntimeLinkName(name: string): boolean {
+  return /^Runtime \d/.test(name)
+}

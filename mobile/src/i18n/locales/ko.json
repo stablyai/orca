@@ -4224,7 +4224,10 @@
       "noConflicts": "충돌 없음"
     },
     "checkStatus": {
-      "cancelled": "취소됨"
+      "cancelled": "취소됨",
+      "actionRequired": "조치 필요",
+      "checksNeedAction_one": "체크 {{count}}개 조치 필요",
+      "checksNeedAction_other": "체크 {{count}}개에 조치 필요"
     },
     "gitlabMergeState": {
       "mergedHint": "이 MR은 이미 병합되었습니다",
@@ -6915,6 +6918,7 @@
       "agent": "에이전트",
       "project": "프로젝트",
       "unavailable": "사용할 수 없음",
+      "updateNeeded": "업데이트 필요",
       "workspace": "워크스페이스",
       "edit": "편집",
       "deleteAutomation": "자동화 삭제",

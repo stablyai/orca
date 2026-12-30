@@ -155,6 +155,11 @@ export function createPluginWorkerChatConnections(
         : result
     } catch (error) {
       log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
+      if (errorCode(error) === 'timeout') {
+        // Its process may be stuck, and then every other post would be lost the same way. Closing
+        // shows it, and ends the process if need be.
+        end(live, 'a post got no answer')
+      }
       return { kind: 'unknown' }
     }
   }

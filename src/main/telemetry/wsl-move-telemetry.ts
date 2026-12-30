@@ -118,6 +118,13 @@ export function wslMoveLargestPartProps(
     : {}
 }
 
+/** What stopped a `scope_changed` move after its pause; nothing for any other refusal. */
+export function wslMoveChangedPartProps(refusal: WslMoveRefusal): Pick<Props, 'changed_part'> {
+  return refusal.code === 'wsl_move_scope_changed' && refusal.changedPart
+    ? { changed_part: refusal.changedPart }
+    : {}
+}
+
 /** Which saved state an `export_incomplete` move could not take; nothing for any other refusal. */
 export function wslMoveExportReasonProps(refusal: WslMoveRefusal): Pick<Props, 'export_reason'> {
   return refusal.code === 'wsl_move_export_incomplete'
@@ -184,6 +191,7 @@ export function wslMoveOutcomeProps(
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
+        ...wslMoveChangedPartProps(result),
         ...wslMoveExportReasonProps(result),
         ...wslMoveUnverifiableReasonProps(result.blockers),
         ...wslMovePathConflictProps(result.refused),

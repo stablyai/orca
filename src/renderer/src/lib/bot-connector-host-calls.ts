@@ -16,6 +16,7 @@ import {
   type SlackPostAs
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+import { CHAT_CONNECT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource,
@@ -332,10 +333,27 @@ export function teamsSetupStart(
   }
 }
 
+/** Past the time a plugin has to connect, after its last connection was closed. */
+const PLUGIN_CONNECT_TIMEOUT_MS = CHAT_CONNECT_TIMEOUT_MS + 30_000
+
 export function botPluginCalls(hostId: ExecutionHostId) {
   return {
+    state: () => call(hostId, 'bots.plugin.state'),
+    connect: (args: {
+      botId: string
+      pluginKey: string
+      app: string
+      login: Record<string, string>
+      accountId?: string
+      replaceUnreadable?: true
+    }) => call(hostId, 'bots.plugin.connect', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    claimState: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.claimState', args),
+    retry: (args: { botId: string; accountId: string }) => call(hostId, 'bots.plugin.retry', args),
     disconnect: (args: { botId: string; accountId: string }) =>
-      call(hostId, 'bots.plugin.disconnect', args)
+      call(hostId, 'bots.plugin.disconnect', args),
+    people: (args: { botId: string; accountId: string; query: string }) =>
+      call(hostId, 'bots.plugin.people', args)
   }
 }
 

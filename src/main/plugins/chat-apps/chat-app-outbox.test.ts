@@ -1,0 +1,359 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/journal-connector-reply'
+import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
+import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
+import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
+import { ChatAppQuestions } from './chat-app-questions'
+import { ChatAppStateStore } from './chat-app-state-store'
+
+const ID = 'acme.my-app/my-app/chat.example.com/scout'
+const ACCOUNT = {
+  id: ID,
+  binding: 'binding-1',
+  botId: 'bot-1',
+  appName: 'My App',
+  me: 'scout',
+  owner: 'maya'
+}
+const HOUR = 60 * 60_000
+
+let folder: string
+let clock: number
+let saved: ReturnType<typeof makeFakeJournal>
+/** What the chat app was asked to post, and what it says to each. */
+let asked: ChatOutgoing[]
+let app: (message: ChatOutgoing) => ChatSendResult | Promise<ChatSendResult>
+let told: ChatAppOwnerNotice[]
+let quit: () => void
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  folder = mkdtempSync(join(tmpdir(), 'orca-chat-outbox-'))
+  clock = 1_800_000_000_000
+  saved = makeFakeJournal()
+  asked = []
+  app = () => ({ kind: 'done' })
+  told = []
+  quit = () => undefined
+})
+afterEach(() => {
+  quit()
+  vi.useRealTimers()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+/** Orca starting on this folder, with the account connected. */
+function startOrca(max = 4_000) {
+  quit()
+  const state = new ChatAppStateStore(join(folder, 'state.json'))
+  const outbox = new ChatAppOutbox({
+    state,
+    bot: () => undefined,
+    journal: async () => saved.journal,
+    tellOwner: (notice) => told.push(notice),
+    now: () => clock
+  })
+  quit = () => {
+    outbox.close()
+    state.close()
+  }
+  outbox.connected(ACCOUNT, {
+    me: { id: 'scout' },
+    server: 'chat.example.com',
+    limits: { text: { max, countIn: 'characters' } },
+    start: () => undefined,
+    close: async () => undefined,
+    send: async (message) => {
+      asked.push(message)
+      return app(message)
+    }
+  })
+  return { outbox, state }
+}
+
+/** An answer that waits in the shared outbox. */
+function owe(
+  prose: string,
+  { place = 'dm:direct', message = `m${saved.rows.length}`, ...more }: Record<string, string> = {},
+  fill: Partial<JournalConnectorReplyFill & { filledAt: number }> = {}
+): void {
+  const deliveryId = `${place.split(':')[0]}/${message}`
+  saved.rows.push({
+    account: `plugin:${ID}`,
+    deliveryId,
+    conversation: { source: 'plugin', externalId: `${ID}:${place}` },
+    sessionId: 'chat-1',
+    epoch: 'epoch',
+    messageId: message,
+    queued: false,
+    ...more,
+    fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose, filledAt: clock, ...fill }
+  })
+}
+const texts = () => asked.map(({ text }) => text)
+const codes = () => told.map(({ code }) => code)
+const waiting = () => saved.rows.length
+/** Three posts of at most 12 characters. */
+const LONG = 'first part.\n\nsecond one.\n\nthird post.'
+const PARTS = ['first part.', 'second one.', 'third post.']
+
+it('does not repeat a post that nobody knows about, goes on, and names it to the owner', async () => {
+  app = ({ text }) => ({ kind: text === PARTS[1] ? 'unknown' : 'done' })
+  owe(LONG, { message: 'q1' })
+  owe('later one', { message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual([...PARTS, 'later one'])
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
+})
+
+// Orca connects again after such a post, and then shows what is still to be answered.
+it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
+  const conversation = { source: 'plugin', externalId: `${ID}:dm:direct` }
+  const prompt = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+  const seam = {
+    watch: (_target: unknown, listener: ConversationWatchListener) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
+      listener({ kind: 'prompt', conversation, prompt } as never)
+      return () => undefined
+    },
+    linkedChat: () => ({ sessionId: 'chat-1' })
+  }
+  app = () => ({ kind: 'unknown' })
+  const { outbox } = startOrca()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
+  const questions = new ChatAppQuestions({ seam: () => seam, host: () => ({}), outbox } as never)
+  questions.watch()
+  await expect.poll(() => asked.length).toBe(1)
+  await new Promise((resolve) => setImmediate(resolve))
+  questions.watch(true)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(asked).toHaveLength(1)
+  expect(told).toMatchObject([{ code: 'answerUnsure', sessionId: 'chat-1' }])
+  expect(told[0]!.detail).toContain('Which one?')
+})
+
+it('sends no part twice when Orca quits in the middle of a long answer', async () => {
+  const hangs = Promise.withResolvers<ChatSendResult>()
+  app = ({ text }) => (text === PARTS[1] ? hangs.promise : { kind: 'done' })
+  owe(LONG)
+  startOrca(12)
+  await expect.poll(() => asked.length).toBe(2)
+  quit()
+  app = () => ({ kind: 'done' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(PARTS)
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
+  hangs.resolve({ kind: 'done' })
+})
+
+it('goes on with the next part when Orca quits during a pause between two', async () => {
+  app = ({ text }) => (text === PARTS[1] ? { kind: 'later', afterMs: 60_000 } : { kind: 'done' })
+  owe(LONG)
+  startOrca(12)
+  await expect.poll(() => asked.length).toBe(2)
+  await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
+  app = () => ({ kind: 'done' })
+  // Until then it counts as one that may have arrived.
+  await expect.poll(() => readFile(join(folder, 'state.json'), 'utf8')).not.toMatch(/tried/)
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual([PARTS[0], PARTS[1], PARTS[1], PARTS[2]])
+  // The same post keeps its id, so that the app can tell a repeated one.
+  expect(asked[2]!.id).toBe(asked[1]!.id)
+})
+
+it('does not send an answer again that was read once more while it was on its way', async () => {
+  const arrives = Promise.withResolvers<ChatSendResult>()
+  const slowRead = Promise.withResolvers<void>()
+  const { readOwed } = saved.journal
+  let reads = 0
+  vi.spyOn(saved.journal, 'readOwed').mockImplementation(async (...where) => {
+    const page = [...(await readOwed(...where))]
+    await (++reads > 1 ? slowRead.promise : undefined)
+    return page
+  })
+  app = () => arrives.promise
+  owe('hello')
+  const { outbox } = startOrca()
+  await expect.poll(texts).toEqual(['hello'])
+  outbox.repliesFilled()
+  await expect
+    .poll(() => reads, { timeout: 200 })
+    .toBe(2)
+    .catch(() => undefined)
+  arrives.resolve({ kind: 'done' })
+  await expect.poll(waiting).toBe(0)
+  slowRead.resolve()
+  await expect(expect.poll(() => asked.length, { timeout: 300 }).toBe(2)).rejects.toThrow()
+})
+
+it('keeps the thread that the app opens in a chat of two for that one answer', async () => {
+  app = ({ text }) => ({ kind: 'done', ...(text === PARTS[0] ? { thread: 't1' } : {}) })
+  owe(LONG, { message: 'q1' })
+  owe('later one', { message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(asked.map(({ thread }) => thread)).toEqual([undefined, 't1', 't1', undefined])
+})
+
+it('knows that a post did not go which still waited for another one of the chat', async () => {
+  app = () => new Promise(() => undefined)
+  owe('one', { place: 'room:thread/t1', message: 'q1' })
+  owe('two', { place: 'room:thread/t2', message: 'q2' })
+  const { state } = startOrca()
+  await expect.poll(texts).toEqual(['one'])
+  await state.saved()
+  quit()
+  app = () => ({ kind: 'done' })
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(['one', 'two'])
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: 'one' }])
+})
+
+it('does not send what became too old while it waited for another post of the chat', async () => {
+  const arrives = Promise.withResolvers<ChatSendResult>()
+  app = () => arrives.promise
+  owe('one', { place: 'room:thread/t1', message: 'q1' })
+  owe('two', { place: 'room:thread/t2', message: 'q2' })
+  startOrca()
+  await expect.poll(texts).toEqual(['one'])
+  clock += 25 * HOUR
+  arrives.resolve({ kind: 'done' })
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(['one'])
+  expect(codes()).toEqual(['answerTooOld'])
+})
+
+it('tells of two answers in a row, each on its own', async () => {
+  app = ({ text }) => (text === 'first' ? { kind: 'never', why: 'refused' } : { kind: 'unknown' })
+  owe('first', { message: 'q1' })
+  owe('second', { message: 'q2' })
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  expect(codes()).toEqual(['answerRefused', 'answerUnsure'])
+  // The same key twice within five seconds shows only the first notice.
+  expect(new Set(told.map(({ about }) => about)).size).toBe(2)
+})
+
+it('gives up an answer that the app refuses, with its reason, and goes on', async () => {
+  app = ({ text }) =>
+    text === PARTS[1]
+      ? { kind: 'never', why: 'refused', text: 'You may not post here.' }
+      : { kind: 'done' }
+  owe(LONG, { message: 'q1' })
+  owe('next', { message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual([PARTS[0], PARTS[1], 'next'])
+  expect(told).toMatchObject([{ code: 'answerRefused', detail: 'You may not post here.' }])
+})
+
+it('waits as long as the app asks, tells the owner after an hour and stops after a day', async () => {
+  let afterMs = 50 * 60_000
+  app = () => ({ kind: 'later', afterMs })
+  owe('first', { message: 'q1' })
+  owe('second', { message: 'q2' })
+  const { outbox } = startOrca()
+  const passes = async (ms: number) => {
+    clock += ms
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+  await expect.poll(() => vi.getTimerCount()).toBe(1)
+  outbox.repliesFilled()
+  await passes(afterMs - 1)
+  expect(texts()).toEqual(['first'])
+  expect(told).toEqual([])
+  await passes(1)
+  await expect.poll(texts).toEqual(['first', 'first'])
+  await expect.poll(codes).toEqual(['answerLate'])
+  await expect.poll(() => vi.getTimerCount()).toBe(1)
+  afterMs = 30 * HOUR
+  await passes(50 * 60_000)
+  await expect.poll(texts).toEqual(['first', 'first', 'first'])
+  await expect.poll(() => vi.getTimerCount()).toBe(1)
+  await passes(24 * HOUR)
+  await expect.poll(waiting).toBe(0)
+  expect(asked).toHaveLength(3)
+  expect(codes()).toEqual(['answerLate', 'answerTooOld', 'answerTooOld'])
+})
+
+it('sends in one thread while another one waits, and one post at a time in a chat', async () => {
+  let open = 0
+  let most = 0
+  app = async ({ thread }) => {
+    most = Math.max(most, ++open)
+    for (let turn = 0; turn < 200; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    open -= 1
+    return thread === 't1' ? { kind: 'later', afterMs: HOUR / 2 } : { kind: 'done' }
+  }
+  owe('one', { place: 'room:thread/t1', message: 'q1' })
+  owe('two', { place: 'room:thread/t2', message: 'q2' })
+  owe('two more', { place: 'room:thread/t2', message: 'q3' })
+  startOrca()
+  await expect.poll(waiting).toBe(1)
+  expect(asked.filter(({ thread }) => thread === 't2')).toMatchObject([
+    { text: 'two', replyTo: 'q2' },
+    { text: 'two more', replyTo: 'q3' }
+  ])
+  expect(saved.rows[0]).toMatchObject({ messageId: 'q1' })
+  expect(most).toBe(1)
+})
+
+it('leaves out what is older than a day or of an earlier connection', async () => {
+  owe('of last week', { message: 'q1' }, { filledAt: clock - 7 * 24 * HOUR })
+  owe('of an account signed out since', { message: 'q2', bindingId: 'binding-0' })
+  owe('of today', { message: 'q3', bindingId: 'binding-1' }, { filledAt: clock - HOUR })
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(['of today'])
+  expect(codes()).toEqual(['answerTooOld'])
+})
+
+it('cuts a post again that is too long in the format of the app', async () => {
+  app = ({ text }) =>
+    text.length > 12 ? { kind: 'never', why: 'too-long' } : { kind: 'done', id: text }
+  owe(LONG)
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  const sent = asked.filter(({ text }) => text.length <= 12)
+  expect(sent.map(({ text }) => text).join(' ')).toBe(PARTS.join(' '))
+  expect(new Set(asked.map(({ id }) => id)).size).toBe(asked.length)
+  expect(told).toEqual([])
+})
+
+it('tells of a post that nobody knows about also when that cannot be written down', async () => {
+  app = () => ({ kind: 'unknown' })
+  owe('hello')
+  const { state } = startOrca()
+  const { saved: write } = state
+  vi.spyOn(state, 'saved').mockImplementation(async () => {
+    if (asked.length > 0) {
+      throw new Error('the disk is full')
+    }
+    await write.call(state)
+  })
+  await expect.poll(codes).toEqual(['answerUnsure'])
+  expect(texts()).toEqual(['hello'])
+})
+
+it('sends nothing before it is written down that it goes', async () => {
+  owe('hello')
+  const { state } = startOrca()
+  const write = vi.spyOn(state, 'saved').mockRejectedValue(new Error('the disk is full'))
+  await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
+  expect(asked).toEqual([])
+  write.mockRestore()
+  await vi.advanceTimersByTimeAsync(15_000)
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(['hello'])
+})

@@ -8,14 +8,15 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderPanel } from './provider-usage-panel'
-import { UsageRefreshButton } from './UsageRefreshButton'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
-import { UsageDisplayToggle } from './usage-meter'
+import { ProviderUsageHeader } from '../accounts/ProviderUsageHeader'
+import { InlineUsageSkeleton } from './InlineProviderUsage'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useUsageAfterReset } from './useResetCountdownClock'
@@ -97,37 +98,41 @@ export function ProviderDetailsMenu({
   const panelBody = (
     <>
       {topContent}
-      {provider ? (
+      {provider && variant === 'account' ? (
         <div className="p-2">
-          {variant === 'account' ? (
-            <ProviderIdentityCard
-              p={provider}
-              accountLabel={accountLabel}
-              footer={panelFooter}
-              usageSignInHint={usageSignInHint}
-              statusContent={accountStatus}
-              usagePercentageDisplay={usagePercentageDisplay}
-              onRefresh={providerRefresh}
-              isRefreshing={isRefreshing}
-              inMenu
-            />
-          ) : (
-            <ProviderPanel
-              p={provider}
-              usagePercentageDisplay={usagePercentageDisplay}
-              headerAction={<UsageDisplayToggle asMenuItem />}
-              refreshButton={
-                providerRefresh ? (
-                  <UsageRefreshButton
-                    providerName={getProviderDisplayName(provider.provider)}
-                    isRefreshing={isRefreshing}
-                    onRefresh={providerRefresh}
-                  />
-                ) : undefined
-              }
-            />
-          )}
+          <ProviderIdentityCard
+            p={provider}
+            accountLabel={accountLabel}
+            footer={panelFooter}
+            usageSignInHint={usageSignInHint}
+            statusContent={accountStatus}
+            usagePercentageDisplay={usagePercentageDisplay}
+            onRefresh={providerRefresh}
+            isRefreshing={isRefreshing}
+            inMenu
+          />
         </div>
+      ) : provider ? (
+        <>
+          <ProviderUsageHeader
+            p={provider}
+            onRefresh={providerRefresh}
+            isRefreshing={isRefreshing}
+          />
+          <div className="@container max-h-[min(400px,50vh)] min-h-0 overflow-y-auto px-2.5 py-1 scrollbar-sleek">
+            {provider.status === 'fetching' && !hasUsageData(provider) ? (
+              <InlineUsageSkeleton />
+            ) : (
+              <ProviderPanel
+                p={provider}
+                compact
+                usagePercentageDisplay={usagePercentageDisplay}
+                usageSignInHint={usageSignInHint}
+                className={isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined}
+              />
+            )}
+          </div>
+        </>
       ) : null}
       {children ? (
         <>
@@ -149,7 +154,10 @@ export function ProviderDetailsMenu({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
-          className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
+          className={cn(
+            'max-w-(--radix-dropdown-menu-content-available-width)',
+            variant === 'account' ? 'w-[440px]' : 'flex w-[392px] flex-col'
+          )}
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {
               event.preventDefault()
