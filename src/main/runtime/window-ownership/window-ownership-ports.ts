@@ -21,7 +21,7 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../terminal/pty/pty-window-holder-bridge'
 import type { ReportedEditorFile } from '../../../shared/workspace-layout/workspace-layout-reported-view'
 import type {
   OtherWindowTabOverview,
@@ -100,6 +100,8 @@ export type WindowOwnershipPtyPort = {
   bindPtyToWindow(ptyId: string, ownerWindowKey: string): void
   /** Clear explicit holder on PTY exit. */
   clearPtyHolder(ptyId: string): void
+  /** Called once restored window ownership (including any project rows) has settled. */
+  onOwnersSettled?(): void
 }
 
 /** Layout stream port for synchronous atomic publication of ownership changes. */
@@ -157,6 +159,8 @@ export type WindowOwnershipPersistencePort = {
 
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
 export type WindowMembershipInput = ProjectMembershipInput & {
+  readonly initialRowsAvailable?: boolean
+  readonly isListed?: (workspace: WorkspaceIdentity) => boolean
   readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
   /** Workspaces a paired server's layouts name; main may have no rows for them. */
   readonly listServerWorkspaces?: () => readonly WindowWorkspaceRef[]

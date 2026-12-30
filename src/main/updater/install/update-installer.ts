@@ -1,12 +1,16 @@
+import { app } from 'electron'
 import { withUpdaterSpan } from '../../observability/instrumentation'
-import { runWithLaunchPath } from '../../startup/shell-environment/hydrate-shell-path'
+import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import {
   getPreCommitInstallFailure,
   withInstallFailureCause
 } from '../lifecycle/install-failure-message'
-import { commitServeSupervisorPark } from '../lifecycle/serve-supervisor-install-park'
+import {
+  commitServeSupervisorPark,
+  refreshDesktopRestartCommit
+} from '../lifecycle/serve-supervisor-install-park'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import * as installerSessionRelease from '../lifecycle/updater-installer-session-release'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
@@ -138,7 +142,29 @@ export class UpdateInstaller {
         if (!canProceed()) {
           return
         }
-        await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
+        const desktopRestart =
+          process.platform === 'darwin' && app.isPackaged && settings.installMode === 'interactive'
+            ? (() => {
+                const sourceVersion = app.getVersion().trim()
+                const targetVersion = pendingVersion.trim()
+                return sourceVersion.length > 0 &&
+                  targetVersion.length > 0 &&
+                  sourceVersion !== targetVersion
+                  ? {
+                      sourceVersion,
+                      targetVersion,
+                      ...(app.commandLine.getSwitchValue('user-data-dir')
+                        ? { userDataDir: app.getPath('userData') }
+                        : {})
+                    }
+                  : undefined
+              })()
+            : undefined
+        await commitServeSupervisorPark(
+          () => getMacUpdateRunningInstances(),
+          Date.now,
+          desktopRestart
+        )
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
@@ -274,6 +300,7 @@ export class UpdateInstaller {
     handoff.clearMacStagingTimer()
     // Commit before fallible cleanup inside Squirrel's event so the watchdog and native quit listener still run.
     handoff.commit()
+    void refreshDesktopRestartCommit()
     recordUpdaterLifecycle('macos_deferred_staging_committed', {
       version: status.pendingInstallVersion() || null
     })

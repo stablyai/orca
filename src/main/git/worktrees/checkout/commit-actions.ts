@@ -7,16 +7,14 @@ import {
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
-import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import {
   readGitCommandFailureStderr,
   readGitCommandFailureText
-} from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
+import { runSequencerCommand } from './sequencer-command'
 import { isShallowCloneBoundary } from './shallow-clone-boundary'
 import {
   gitOptionsForWorktree,
@@ -255,7 +253,7 @@ export async function applyCommit(
         stderr
       )
         ? 'Commit or stash your changes, then try again.'
-        : NO_COMMIT_CREATED
+        : (gitFailureLine(stderr) ?? NO_COMMIT_CREATED)
     }
   })
 }
@@ -294,12 +292,7 @@ export async function recoverSequencer(
       )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
-    return runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, `--${action}`], {
-        ...execution,
-        ...(action === 'continue' ? { env: { ...process.env, GIT_EDITOR: 'true' } } : {})
-      })
-    )
+    return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
       .catch(async (error: unknown) => {
         const empty =

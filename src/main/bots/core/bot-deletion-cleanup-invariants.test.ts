@@ -2,14 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
-import { createBotOwnerMatcher } from '../../../shared/bots/workspaces/bot-homes'
-import type { Bot } from '../../../shared/bot-types'
-import { normalizeFolderWorkspaces } from '../../../shared/folder-workspaces/folder-workspaces'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import { createBotOwnerMatcher } from '#shared/bots/workspaces/bot-homes'
+import type { Bot } from '#shared/bot-types'
+import { normalizeFolderWorkspaces } from '#shared/folder-workspaces/folder-workspaces'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { releaseBotHomeOwners } from '../../runtime/workspaces/metadata/release-bot-home-owners'
@@ -34,6 +34,7 @@ import {
 } from '../soul-memory/bot-memory-salvage-store'
 import { botOwnerOf } from '../workspaces/bot-workspace-place'
 import { teammateTabListKey } from '../team-share/teammate-rules'
+import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs supply only fields read by the unit under test.
 const stub = <T>(value: unknown): T => value as T
@@ -155,7 +156,15 @@ describe('bot deletion & group cleanup invariants', () => {
     )
     expect(rejected).toEqual([false, false, false])
     await removeBotGroupHome(
-      { deleteFolderWorkspace: () => Promise.resolve(), requireStore: boom, botHomeDeps: homeFs },
+      {
+        deleteFolderWorkspace: () => Promise.resolve(),
+        parts: {
+          host: {
+            requireStore: boom
+          }
+        },
+        botHomeDeps: homeFs
+      },
       { folderWorkspaceId: 'fw-deleted', folder: 'group-shared' }
     )
     expect(dirs.every((d) => existsSync(d))).toBe(true)
@@ -208,9 +217,13 @@ describe('bot deletion & group cleanup invariants', () => {
       createdAt: 1
     })
     const runtime = {
-      bots: controller,
       deleteFolderWorkspace,
-      requireStore: () => ctrlStore,
+      parts: {
+        bots: { records: controller },
+        host: {
+          requireStore: () => ctrlStore
+        }
+      },
       botHomeDeps: homeFs
     }
     const groupsRuntime = stub<BotGroupRuntime>({
@@ -262,16 +275,18 @@ describe('bot deletion & group cleanup invariants', () => {
       connectionId: null,
       botOwner: deadH
     })
-    const store = stub<RuntimeStore>({
-      getBots: () => [{ id: 'b-live', folderWorkspaceId: 'fw-live' }],
-      getAllWorktreeMeta: () => metas,
-      getWorktreeMeta: (id: string) => metas[id],
-      setWorktreeMeta: (t: { id: string }, u: Partial<WorktreeMeta>) =>
-        (metas[t.id] = { ...metas[t.id], ...u }),
-      getFolderWorkspaces: () => [f0],
-      updateFolderWorkspace: (_id: string, u: { botOwner?: WorkspaceBotOwner }) =>
-        Object.assign(f0, { botOwner: u.botOwner })
-    })
+    const store = withCatalogReads(
+      stub<RuntimeStore>({
+        getBots: () => [{ id: 'b-live', folderWorkspaceId: 'fw-live' }],
+        getAllWorktreeMeta: () => metas,
+        getWorktreeMeta: (id: string) => metas[id],
+        setWorktreeMeta: (t: { id: string }, u: Partial<WorktreeMeta>) =>
+          (metas[t.id] = { ...metas[t.id], ...u }),
+        getFolderWorkspaces: () => [f0],
+        updateFolderWorkspace: (_id: string, u: { botOwner?: WorkspaceBotOwner }) =>
+          Object.assign(f0, { botOwner: u.botOwner })
+      })
+    )
     const loc = { ownInstallationId: 'i-loc' }
     expect(releaseBotHomeOwners({ store, ...loc })).toEqual([])
     expect(releaseBotHomeOwners({ store, botId: 'b-dead', remote: true, ...loc })).toEqual([])

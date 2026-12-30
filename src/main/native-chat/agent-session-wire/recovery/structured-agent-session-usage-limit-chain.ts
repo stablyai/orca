@@ -2,12 +2,18 @@ import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
@@ -33,18 +39,33 @@ export const usageLimitContinueTag = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ) => createHash('sha256').update(usageLimitContinueIdentity(cut)).digest('hex').slice(0, 16)
 
+export const hostUsageLimitContinueTag = (
+  input?: Pick<AgentJournalSubmission, 'origin' | 'clientMessageId'>
+) =>
+  input?.origin === 'host'
+    ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
+    : undefined
+
+export const atQuota = (cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>) =>
+  cut.signedOut ? cut.signedOut.cause === 'quota' : !cut.switchOnly
+
 /** `<13-digit time>-<tag><16 random hex>`, as the sweep writes it. */
 export function usageLimitContinueMessageId(at: number, tag: string, random: string): string {
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`
 }
 
-export type HostUsageLimitOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+export type HostUsageLimitOnwardCause =
+  | 'signed-out'
+  | 'quota'
+  | 'prediction-denied'
+  | 'model-unavailable'
 
 export type HostUsageLimitFailedContinue = {
   at: number
   fence?: number
   /** Defaults to `'signed-out'` when omitted. */
   cause?: HostUsageLimitOnwardCause
+  model?: string
   /** Latest failure's quota reset time when `cause === 'quota'` reported one. */
   resetsAt?: number
   /** Latest failed continuation turn id when the onward failure ended a turn. */
@@ -55,6 +76,7 @@ export type HostUsageLimitFailedContinue = {
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
@@ -63,6 +85,38 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
   signedOut?: HostUsageLimitFailedContinue
 }
+
+export function hostContinueRejectionCause(
+  input: AgentJournalSubmission
+): HostUsageLimitOnwardCause | undefined {
+  if (input.dispatchState !== 'rejected' || input.origin !== 'host') {
+    return undefined
+  }
+  const fact = readWholeAgentSessionFailureFact(input.rejection)
+  if (
+    fact?.kind === 'providerRejected' &&
+    fact.predictionPermissionDenied &&
+    !fact.neverReachedAgent
+  ) {
+    return 'prediction-denied'
+  }
+  if (
+    fact?.kind === 'modelUnavailable' &&
+    fact.modelConfirmedGone === true &&
+    input.options?.model &&
+    !input.answeredInTurn &&
+    agentJournalSubmissionProvenUnwritten(input)
+  ) {
+    return 'model-unavailable'
+  }
+  return fact?.kind === 'notSignedIn' ? 'signed-out' : undefined
+}
+
+/** What an account hold reads of a cut with a known reset. */
+export type UsageLimitHoldCut = Pick<
+  HostUsageLimitCut,
+  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers' | 'refused' | 'launchAccount'
+> & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(

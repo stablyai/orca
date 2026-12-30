@@ -1,7 +1,7 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { isPaneSleepRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { CrewRelevance } from './crew-changes'
 import { locateCrewWorktrees, type CrewWorktreeLocations } from './crew-workspace-names'
 

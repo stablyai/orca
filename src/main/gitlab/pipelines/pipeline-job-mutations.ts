@@ -1,32 +1,29 @@
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import type {
   GitLabJobTraceResult,
   GitLabPipelineJob,
   GitLabRetryJobResult
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import {
   classifyGlabError,
   classifyJobLogError,
   isMissingJobLogError
 } from '../requests/glab-error-classification'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { gitLabRunTimes } from './gitlab-run-times'
 import { withProjectRef } from '../merge-requests/merge-request-project-resolution'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Large traces need more than the runner default; the renderer also bounds the call.
 const JOB_TRACE_EXEC_TIMEOUT_MS = 60_000
-const OMITTED_TRACE_HEAD =
-  '[Earlier log output omitted: this job log is too large to load in full.]'
+const OMITTED_TRACE_HEAD = HOST_COPY.gitLabJobTraceHeadOmitted
 
 /** Drops the line the capture cut in half, unless that line is all the tail holds. */
 function markOmittedTraceHead(tail: string): string {
@@ -84,17 +81,23 @@ export async function getJobTrace(
         const { stdout, stdoutTruncated } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/trace`
           ],
           {
-            ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+            ...glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
             timeout: JOB_TRACE_EXEC_TIMEOUT_MS,
             // Why: a failing job's cause sits at the end of its log; keep that tail, not an error.
             allowTruncatedOutput: true
           }
         )
-        return { ok: true, trace: stdoutTruncated ? markOmittedTraceHead(stdout) : stdout }
+        return stdoutTruncated
+          ? {
+              ok: true,
+              trace: markOmittedTraceHead(stdout),
+              traceHeadCode: 'gitLabJobTraceHeadOmitted'
+            }
+          : { ok: true, trace: stdout }
       } catch (err) {
         const msg = errorMessage(err)
         // Jobs canceled before starting can 404 with no trace; present an empty log.
@@ -130,12 +133,12 @@ export async function retryJob(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'POST',
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/retry`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const trimmed = stdout.trim()
         return {

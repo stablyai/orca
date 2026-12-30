@@ -2,9 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   closeTestAgentSessionRecordStores,
   openTestAgentSessionDatabase,
@@ -537,4 +539,68 @@ describe('journal stop cache and waiting-card gate edge transitions', () => {
     expect(cached.unsentRejection).toBe('chatClosed')
     expect(cached.reopenRejection).toBe('hostRestarted')
   })
+})
+
+it('gives the next message a stopped one the agent dropped, once, and never one in doubt or sent mid-turn', async () => {
+  const { record, journal, clock } = await openFreshJournal('stopped-carry', 'chat-stopped-carry')
+  const fence = record.lease.runtimeFence
+  const send = async (clientMessageId: string, text: string) => {
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text }]
+    }
+    clock.tick()
+    await journal.appendSubmission({
+      clientMessageId,
+      fence,
+      origin: 'client',
+      source: { kind: 'user' },
+      handoverRecorded: true,
+      body,
+      payloadFingerprint: agentSessionSendBodyFingerprint('chat-stopped-carry', body)
+    })
+    const { carried } = await journal.prepareHandover({
+      clientMessageId,
+      fence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+      body
+    })
+    return carried?.messages.map(({ words }) => words) ?? []
+  }
+
+  const drop = (clientMessageId: string) =>
+    journal.settleLateDispatch({
+      clientMessageId,
+      state: 'rejected',
+      unrun: true,
+      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' }),
+      fence
+    })
+
+  await send('dropped', 'roadmap')
+  await drop('dropped')
+  expect(await send('carrier', 'An example.')).toEqual(['roadmap'])
+  await drop('carrier')
+  expect(await send('next', 'Also this.')).toEqual(['roadmap', 'An example.'])
+  expect(await send('later', 'And this.')).toEqual([])
+
+  await send('in-doubt', 'maybe received')
+  await journal.settleLateDispatch({
+    clientMessageId: 'in-doubt',
+    state: 'unknown',
+    reason: 'connection lost',
+    fence,
+    recovered: true
+  })
+  expect(await send('last', 'Last one.')).toEqual([])
+
+  await journal.appendItem(
+    { provider: 'claude', sessionId: 'thread-1', uuid: 'turn-1' },
+    { kind: 'turn', turnId: 'turn-1', state: 'running' },
+    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await send('mid-turn', 'maybe in the turn')
+  await drop('mid-turn')
+  expect(await send('after', 'One more.')).toEqual([])
 })

@@ -3,7 +3,7 @@
 // Newline-delimited JSON-RPC 2.0; stdout carries protocol frames only.
 import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
-import { callFixtureServer, ensureFixtureServer } from './fixture-server-client.mjs'
+import { listSourceFixtures } from './fixture-source-list.mjs'
 
 const MAX_INLINE_IMAGES = 6
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
@@ -12,7 +12,7 @@ const TOOLS = [
   {
     name: 'list_fixtures',
     description:
-      'List Orca renderer component fixtures (*.fixture.tsx). Ids look like "sidebar/DeleteWorktreeDirtyChangeHint:dirty".',
+      'List Orca renderer component fixtures (*.fixture.tsx). Ids look like "bots/items/list/BotItemsList:waiting".',
     inputSchema: {
       type: 'object',
       properties: {
@@ -47,11 +47,9 @@ function textResult(text, isError = false) {
   return { content: [{ type: 'text', text }], isError }
 }
 
-async function listFixturesTool(args) {
-  const { url } = await ensureFixtureServer()
-  const { fixtures } = await callFixtureServer(url, 'list')
+function listFixturesTool(args) {
   const filter = typeof args.filter === 'string' ? args.filter : ''
-  const lines = fixtures
+  const lines = listSourceFixtures()
     .filter((fixture) => fixture.id.includes(filter))
     .map((fixture) => `${fixture.id}\t${fixture.file}`)
   return textResult(lines.join('\n') || 'No fixtures match.')
@@ -61,6 +59,7 @@ async function screenshotFixtureTool(args) {
   if (typeof args.id !== 'string' || !args.id) {
     return textResult('`id` is required.', true)
   }
+  const { callFixtureServer, ensureFixtureServer } = await import('./fixture-server-client.mjs')
   const { url } = await ensureFixtureServer()
   const payload = await callFixtureServer(url, 'shot', {
     ids: [args.id],
@@ -68,7 +67,7 @@ async function screenshotFixtureTool(args) {
     scale: args.scale ?? 1
   })
   if (payload.error) {
-    return textResult(`${payload.error}\nKnown fixtures: ${payload.knownIds?.join(', ')}`, true)
+    return textResult(payload.error, true)
   }
   const content = []
   let inlined = 0
@@ -116,7 +115,7 @@ async function handleRequest(message) {
       const args = message.params?.arguments ?? {}
       try {
         if (message.params?.name === 'list_fixtures') {
-          return await listFixturesTool(args)
+          return listFixturesTool(args)
         }
         if (message.params?.name === 'screenshot_fixture') {
           return await screenshotFixtureTool(args)

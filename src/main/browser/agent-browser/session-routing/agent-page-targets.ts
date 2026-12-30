@@ -1,4 +1,4 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import { BrowserError } from '../../browser-error'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { ResolvedBrowserCommandTarget } from './agent-browser-command-target'

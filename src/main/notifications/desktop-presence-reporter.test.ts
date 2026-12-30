@@ -5,7 +5,7 @@ import {
   startDesktopPresenceReporter
 } from './desktop-presence-reporter'
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
-import type { ReadySharedControlSocket } from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+import type { ReadySharedControlSocket } from '../runtime/environments/connections/runtime-environment-shared-control-answers'
 
 type RecordedCall = { method: string; params: unknown; timeoutMs: number }
 

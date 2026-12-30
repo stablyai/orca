@@ -86,11 +86,15 @@ export function TaskPageGitHubReviewerPicker({
           aria-label={t('auto.components.TaskPage.0b9b04f4b5', 'Type or choose a user')}
           aria-autocomplete="list"
           onKeyDown={(event) =>
-            handleReviewerPickerKeyDown(event, rows, {
-              onSelect: (reviewer) => void requestReviewer(reviewer),
-              onSubmitInput: () => void handleRequestReview(),
-              onClose: () => handleReviewerPickerOpenChange(false)
-            })
+            handleReviewerPickerKeyDown(
+              event,
+              { ...rows, loading: reviewerMetadataLoading },
+              {
+                onSelect: (reviewer) => void requestReviewer(reviewer),
+                onSubmitInput: () => void handleRequestReview(),
+                onClose: () => handleReviewerPickerOpenChange(false)
+              }
+            )
           }
         />
         {reviewerField.hint}
