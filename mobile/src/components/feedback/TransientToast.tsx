@@ -5,6 +5,7 @@ import { toastContent, type ToastContent, type TransientToastAction } from './to
 import { useToastAnnouncer } from './use-toast-announcer'
 import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
+import { useKeyboardFollow } from '../motion/keyboard-follow'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { spacing } from '../../theme/mobile-theme'
@@ -115,11 +116,12 @@ type ShownToast = { message: string; action: TransientToastAction | null }
 
 /**
  * The app's one toast: it rises 8 pt from the bottom as it fades in (250 ms) and fades out in
- * 150 ms, on the compositor on pages. `lift` raises it at once, e.g. above the keyboard.
+ * 150 ms, on the compositor on pages. It rides the keyboard by `lift`; what else is in it moves at once.
  */
 export function TransientToast({
   bottomInset,
   lift = 0,
+  keyboard = lift,
   ...props
 }: {
   /** Words alone, or the shared toast shape with its action. */
@@ -127,6 +129,8 @@ export function TransientToast({
   bottomInset: number
   action?: TransientToastAction | null
   lift?: number
+  /** The keyboard's own part of `lift`. */
+  keyboard?: number
 }) {
   const content = props.message === null ? null : toastContent(props.message)
   const message = content?.message ?? null
@@ -166,18 +170,16 @@ export function TransientToast({
       : { opacity: 0, translateY: phase === 'out' ? 0 : toastIn.fromTranslateY },
     { duration: phase === 'in' ? toastIn.ms : toastOut.opacityMs, curve: EASE_OUT }
   )
+  const follow = useKeyboardFollow(lift, keyboard)
   const drawn = phase === 'hidden' ? null : shown
   // Only a shown toast with an action takes taps; text alone never covers what's under it.
   const pointerEvents = phase === 'in' && drawn?.action ? 'box-none' : 'none'
   // The live region stays mounted so a screen reader hears the message appear; VoiceOver ignores it in a page.
   return (
-    <View
+    <MotionView
       accessibilityLiveRegion="polite"
       pointerEvents={pointerEvents}
-      style={[
-        transientToastStyles.toast,
-        { bottom: bottomInset + spacing.lg, transform: [{ translateY: -lift }] }
-      ]}
+      style={[transientToastStyles.toast, { bottom: bottomInset + spacing.lg }, follow]}
     >
       <MotionView ref={motion.ref} style={motion.style} pointerEvents={pointerEvents}>
         {drawn?.action ? (
@@ -201,6 +203,6 @@ export function TransientToast({
           <Text style={transientToastStyles.toastText}>{drawn.message}</Text>
         ) : null}
       </MotionView>
-    </View>
+    </MotionView>
   )
 }
