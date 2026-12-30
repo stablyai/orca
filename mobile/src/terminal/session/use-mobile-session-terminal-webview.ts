@@ -1,16 +1,13 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useAppActive } from '../../hooks/use-now'
-import { onPageLeaving } from '../../mobile-web-shell/bridge/page-lifecycle/page-leaving'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
-import { useEffect, useCallback, useLayoutEffect, useRef } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
 import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
 import { useMobileSessionTerminalInputSenders } from './use-mobile-session-terminal-input-senders'
-
-// A full screen in many colours runs to a few tens of thousands; past this it costs more than it helps.
-const MAX_KEPT_SCREEN_CHARS = 64 * 1024
+import { useTerminalLastRows } from './use-terminal-last-rows'
 
 export function useMobileSessionTerminalWebview(
   scope: Pick<
@@ -68,8 +65,7 @@ export function useMobileSessionTerminalWebview(
   } = scope.panes
   const { visibleTerminalHandles } = scope.visiblePanes
   const { terminalTextScale } = scope.terminalPreferences
-  const { showNativeChat, showNativeChatRef } = scope.nativeChat
-  const { terminalLastRows, rememberTerminalLastRows } = scope.tabReconciliation
+  const { showNativeChat } = scope.nativeChat
   const { switchTab } = scope.tabSwitching
   const { focusTerminalTap } = scope.liveInput
   const { subscribeToTerminal } = scope.terminalSubscriber
@@ -128,49 +124,13 @@ export function useMobileSessionTerminalWebview(
     }
   }, [terminals, terminalPaneViewportsRef])
 
-  const keepTerminalLastRows = useCallback(
-    (handle: string) => {
-      const screen = terminalResume.hasDrawn(handle)
-        ? terminalRefs.current.get(handle)?.screenRows?.()
-        : null
-      if (screen && screen.data.length <= MAX_KEPT_SCREEN_CHARS) {
-        rememberTerminalLastRows({ handle, savedAt: Date.now(), ...screen })
-      }
-    },
-    [rememberTerminalLastRows, terminalRefs, terminalResume]
-  )
-  // A layout cleanup: it still finds the terminals, which the screen's root clears as it goes.
-  useLayoutEffect(() => {
-    const keepAll = () =>
-      terminalRefs.current.forEach((_ref, handle) => keepTerminalLastRows(handle))
-    const stopWatching = onPageLeaving(keepAll)
-    return () => {
-      stopWatching()
-      keepAll()
-    }
-  }, [keepTerminalLastRows, terminalRefs])
-  const drawTerminalLastRows = (handle: string) => {
-    const last = terminalLastRows.find((rows) => rows.handle === handle)
-    const ref = terminalRefs.current.get(handle)
-    const chatCovers = showNativeChatRef.current && handle === activeHandleRef.current
-    if (last && ref && !chatCovers && !terminalResume.hasDrawn(handle)) {
-      terminalResume.setShowsLastRows(handle, true)
-      const { cols, rows, data: initialData } = last
-      const frame = getTerminalPaneViewport(handle).terminalFrameRef.current
-      ref.init({ cols, rows, initialData, frame })
-    }
-  }
-  const drawTerminalLastRowsRef = useRef(drawTerminalLastRows)
-  useLayoutEffect(() => {
-    drawTerminalLastRowsRef.current = drawTerminalLastRows
-  })
-
+  const { keepTerminalLastRows, drawTerminalLastRows } = useTerminalLastRows(scope)
   const handleTerminalWebReady = useCallback(
     (handle: string) => {
       const wasAlreadyReady = webReadyHandlesRef.current.has(handle)
       webReadyHandlesRef.current.add(handle)
       if (!wasAlreadyReady) {
-        drawTerminalLastRowsRef.current(handle)
+        drawTerminalLastRows(handle)
       }
       nativeChatStream.notifyWebReady(handle, wasAlreadyReady)
       terminalDiagnosticsRef.current.webViewReady(
@@ -203,7 +163,13 @@ export function useMobileSessionTerminalWebview(
         subscribeToTerminal(handle)
       }
     },
-    [nativeChatStream, subscribeToTerminal, terminalResume, unsubscribeTerminal]
+    [
+      drawTerminalLastRows,
+      nativeChatStream,
+      subscribeToTerminal,
+      terminalResume,
+      unsubscribeTerminal
+    ]
   )
 
   const notifyTerminalFrame = useCallback(

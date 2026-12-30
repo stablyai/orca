@@ -25,7 +25,7 @@ import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
-import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
 import { storedSessionTabForPane } from './tabs/notification-pane-tab'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
@@ -138,6 +138,19 @@ function AgentViewButton({
   )
 }
 
+/** The tab the remembered strip says this opens on, named before the computer confirms it. */
+function useOpeningTab(
+  { bulkClose, terminalState }: MobileSessionHeaderController,
+  tabs: readonly MobileSessionTabSummary[]
+): MobileSessionTabSummary | undefined {
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  if (terminalState.terminalsLoaded) {
+    return undefined
+  }
+  const tab = storedSessionTabForPane(bulkClose.visibleTabs, paneRequest?.value)
+  return tabs.find((row) => row.tab.id === tab?.id)
+}
+
 /** The open tab and workspace share one bar with navigation and session actions. */
 export function MobileSessionHeader({
   controller,
@@ -210,14 +223,9 @@ export function MobileSessionHeader({
     controller.nativeChat.nativeChatController.nativeChatPreWorkAgent
   )
   usePublishTabSummaries(summaries, tabs)
-  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
-  // The remembered strip already names the tab this opens on; its actions wait for the computer.
-  const opening =
-    active || controller.terminalState.terminalsLoaded
-      ? null
-      : storedSessionTabForPane(controller.bulkClose.visibleTabs, paneRequest?.value)
-  const titled = active ?? tabs.find((row) => row.tab.id === opening?.id)
+  const opening = useOpeningTab(controller, tabs)
+  const titled = active ?? opening
   const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
     motion,
