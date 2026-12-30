@@ -86,7 +86,7 @@ export function NotificationStep({
       force: true,
       volume: getCustomSoundVolume()
     })
-    if (!result.played && mountedRef.current) {
+    if (!result.played && result.reason !== 'deduped' && mountedRef.current) {
       toast.error(
         t(
           'auto.components.onboarding.NotificationStep.b6a994e36e',

@@ -87,7 +87,10 @@ function parseManifest(bundleDir) {
   if (!Array.isArray(manifest.assets) || manifest.assets.length === 0) {
     throw failure('manifest lists no assets')
   }
-  for (const asset of manifest.assets) {
+  if (manifest.app !== undefined && !Array.isArray(manifest.app?.assets)) {
+    throw failure('manifest app pages list no assets')
+  }
+  for (const asset of phoneAssets(manifest)) {
     if (typeof asset !== 'object' || asset === null) {
       throw failure('manifest asset entry is not an object')
     }
@@ -139,9 +142,14 @@ function parseManifest(bundleDir) {
   return manifest
 }
 
+// The app's own screens list their files apart; see MobileWebBundleAppPagesSchema.
+function phoneAssets(manifest) {
+  return [...manifest.assets, ...(manifest.app?.assets ?? [])]
+}
+
 // Assets go to the phone; catalogs stay on the host, which serves one on request.
 function servedFiles(manifest) {
-  return [...manifest.assets, ...(manifest.catalogs ?? [])]
+  return [...phoneAssets(manifest), ...(manifest.catalogs ?? [])]
 }
 
 function listBundleFiles(directory, prefix = '') {
@@ -163,7 +171,7 @@ function brotliPath(asset) {
 }
 
 function brotliCopies(manifest) {
-  return manifest.assets.filter((asset) => asset.brotliByteLength !== undefined)
+  return phoneAssets(manifest).filter((asset) => asset.brotliByteLength !== undefined)
 }
 
 function statSize(bundleDir, path) {
@@ -246,7 +254,7 @@ function assertMobileWebBundleBuilt(bundleDir = MOBILE_WEB_BUNDLE_DIR) {
   }
   console.log(
     `[verify-packaged-mobile-web-bundle] OK — buildId ${manifest.buildId}, ` +
-      `${String(manifest.assets.length)} asset(s), ${String(manifest.totalBytes)} bytes`
+      `${String(phoneAssets(manifest).length)} asset(s), ${String(manifest.totalBytes)} bytes`
   )
   return manifest
 }

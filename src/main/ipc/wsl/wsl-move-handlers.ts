@@ -15,6 +15,8 @@ import type {
   WslMoveResult,
   WslMoveUnfinished
 } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { parseWslMoveRequest } from '#shared/wsl-move/wsl-move-request'
 import {
   listPendingWslMoveRendererRewrites,
@@ -30,7 +32,7 @@ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/ex
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
 import { notingLeftBehind } from './wsl-move-left-behind-hold'
-import { noteUserMoveResult } from './wsl-move-user-failed-hold'
+import { holdingForOpenWork, noteUserMoveResult } from './wsl-move-user-failed-hold'
 import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
@@ -143,7 +145,10 @@ function registerWslMoveDriverHandlers(
       currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
       notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
       noteUserMoveResult(parsed.distro, preview, false)
-      return offerReplacedDistro(parsed.distro, preview)
+      return offerReplacedDistro(
+        parsed.distro,
+        await holdingForOpenWork(parsed.distro, preview, recordOf(parsed.distro))
+      )
     }
   )
   ipcMain.handle(
@@ -163,7 +168,10 @@ function registerWslMoveDriverHandlers(
       if (result.outcome === 'moved') {
         currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, 'moved')
       }
-      return offerReplacedDistro(parsed.distro, result)
+      return offerReplacedDistro(
+        parsed.distro,
+        await holdingForOpenWork(parsed.distro, result, recordOf(parsed.distro))
+      )
     }
   )
   ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
@@ -191,6 +199,13 @@ function registerWslMoveDriverHandlers(
       typeof distro === 'string' &&
       cancelWslMove(distro)
   )
+}
+
+function recordOf(distro: string): WslMoveOrchestratorRecord | undefined {
+  const key = wslMoveJournalKey(distro)
+  return currentWslMoveOrchestrator()
+    ?.list()
+    .find((record) => wslMoveJournalKey(record.distro) === key)
 }
 
 /** The dialog says why it refused; the host's row must then show Move to host. */
