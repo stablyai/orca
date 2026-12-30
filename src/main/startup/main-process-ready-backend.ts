@@ -11,6 +11,7 @@ import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/prox
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
+import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
   registerLazyPetWindowHandlers,
@@ -135,7 +136,12 @@ export async function initializeBackendOwnedMainProcessReady(
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
   void startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile)
-  await initializeBrowserClientHostId(profile.profileDirectory)
+  // The backend can serve paired layout writes before the primary window opens.
+  const windowListReady = appWindowList.initialize(profile.profileDirectory)
+  await Promise.all([initializeBrowserClientHostId(profile.profileDirectory), windowListReady])
+  if (quitTeardownStartGate.hasStarted()) {
+    return
+  }
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -198,7 +204,6 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   readWindowRestore = windowHostBridge.readWindowRestore
-  const windowListReady = appWindowList.initialize(profile.profileDirectory)
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())

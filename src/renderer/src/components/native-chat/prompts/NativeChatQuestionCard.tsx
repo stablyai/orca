@@ -53,6 +53,7 @@ export function NativeChatQuestionCard({
   requiresEveryAnswer = false,
   onCollapse,
   shouldFocus = false,
+  takesFocusedKeys = false,
   answerInputRef,
   look,
   draft,
@@ -278,7 +279,7 @@ export function NativeChatQuestionCard({
   }
   useNativeChatQuestionKeys(
     cardRef,
-    shouldFocus && !isSubmitting,
+    isSubmitting ? 'none' : shouldFocus ? 'pane' : takesFocusedKeys ? 'card' : 'none',
     q.options.length,
     pickOption,
     (delta) => {
@@ -339,6 +340,7 @@ export function NativeChatQuestionCard({
       ref={cardRef}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       data-native-chat-question-card
+      data-native-chat-question-takes-keys={takesFocusedKeys || undefined}
       data-native-chat-composer-scope={attachments?.dropScope}
       // How many choices its digit keys pick, for a surface that sends other typing elsewhere.
       data-native-chat-question-options={q.options.length}

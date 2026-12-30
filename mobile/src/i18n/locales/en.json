@@ -10731,7 +10731,8 @@
       "tryAgain": "Try again",
       "companyRule": "Can’t open {{name}}",
       "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
-      "online": "Online"
+      "online": "Online",
+      "updateNeeded": "Some computers need an Orca update to show up here."
     }
   },
   "github": {

@@ -2575,17 +2575,6 @@
           "startup": "起動"
         }
       },
-      "slackQuestionCards": {
-        "title": "Bots 用の Slack 質問カード",
-        "description": "項目への回答が必要なときに、Bots が Slack のカードで質問します。",
-        "kw": {
-          "slack": "slack",
-          "question": "質問",
-          "cards": "カード",
-          "bots": "ボット",
-          "items": "アイテム"
-        }
-      },
       "shallowCloneRepack": {
         "title": "シャロークローン内の Git ストレージを整理",
         "description": "部分的な履歴を持つクローンに Git のパックファイルがたまりすぎたときにまとめて、Git の速度を保ちます。Orca は完全なクローンではすでにこれを行っています。Git 2.56 以降が必要です。",
@@ -9008,6 +8997,9 @@
               "8bc3fc0671": "ワークスペースのスリープに失敗しました",
               "legacy": {
                 "unverified": "古いホストランタイムでは、ターミナルの終了を確認できませんでした。ワークスペースは開いたままです。ホストを更新してから、もう一度お試しください。"
+              },
+              "output": {
+                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクの空き容量を確認してから、もう一度お試しください。"
               },
               "twin": {
                 "unattributed": "Orca は、どのホストがこのワークスペースのターミナルを実行しているかを認識できなかったため、ワークスペースは開いたままになりました。ホストを再接続して、再試行してください。"
@@ -27043,7 +27035,8 @@
         "installCanceled": "インストールがキャンセルされました",
         "manifestV2Unsupported": "Manifest V2 の拡張機能はサポートが終了しています",
         "onlyChromeWebStore": "Chrome ウェブストアの拡張機能のみインポートできます",
-        "turnedOff": "設定でブラウザ拡張機能がオフになっています。"
+        "turnedOff": "設定でブラウザ拡張機能がオフになっています。",
+        "alreadyDisabled": "インストール済みです。「拡張機能」で有効にしてください。"
       },
       "historyNotFound": "{{browser}} に閲覧履歴が見つかりませんでした。",
       "historyPermissionDenied": "macOS によって {{browser}} の履歴へのアクセスが拒否されました。システム設定で Orca にフルディスクアクセスを許可してください。",
@@ -27053,7 +27046,10 @@
       "passwordsFailedShort": "パスワードをインポートできませんでした",
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
-      "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。"
+      "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。",
+      "folder": {
+        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。"
+      }
     },
     "passkey": {
       "notice": {
@@ -28949,6 +28945,7 @@
       "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
       "keepOld": "以前のまま",
+      "unavailable": "ここでは再起動できません。新しいアカウントを使うには、新しいターミナルを開いて Codex を起動してください。このターミナルで続けるには「{{keepOld}}」を選んでください。",
       "heldProgram": "{{workspace}} のターミナルで {{program}} が実行中です。何も停止していません。",
       "heldShell": "{{workspace}} のターミナルで別のプログラムまたはシェルがまだ実行中です。何も停止していません。",
       "heldTitleMany": "{{count}} 個のターミナルは再起動されませんでした",
@@ -30606,7 +30603,8 @@
       "importGhosttyConfig": "Ghostty 設定のインポート",
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
-      "appIconImage": "アプリアイコン画像"
+      "appIconImage": "アプリアイコン画像",
+      "browserProfileFolder": "ブラウザのプロファイルフォルダを選択"
     },
     "pet": {
       "openOrca": "Orca を開く",
@@ -36237,7 +36235,8 @@
       },
       "published": {
         "add": "{{name}} が公開されました。チームに追加するか、直接メッセージを送ってください。",
-        "cantAdd": "見つからない、または追加できない場合は、Teams の管理者が {{name}} を使えるようにする必要があります。チームの所有者だけがアプリを追加できる会社もあります。"
+        "cantAdd": "見つからない、または追加できない場合は、Teams の管理者が {{name}} を使えるようにする必要があります。チームの所有者だけがアプリを追加できる会社もあります。",
+        "wait": "{{name}} はすぐに返信しないことがあります。Teams で新しいアプリが全員に使えるようになるまで、最大 1 日かかる場合があります。"
       },
       "openInTeams": "Teams で開く",
       "unknown": "Orca は Teams の {{name}} を確認できません。",
