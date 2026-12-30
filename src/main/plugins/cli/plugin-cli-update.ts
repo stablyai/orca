@@ -230,7 +230,9 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
   return new PluginCliError(PLUGIN_APPROVAL_REQUIRED_CODE, lines.join('\n'), {
     ...result,
     nextSteps: [
-      'Each update below grows access or comes from a different repository. Confirm with your user first.',
+      result.approvals.some((request) => request.update?.growth?.chatApp)
+        ? 'Each update below grows access, comes from a different repository or replaces a plugin that connects a chat app. Confirm with your user first.'
+        : 'Each update below grows access or comes from a different repository. Confirm with your user first.',
       ...result.approvals.map(
         (request) =>
           `To approve ${request.pluginKey}, run: orca plugin update ${request.pluginKey} ${request.approveFlag}`
