@@ -1,18 +1,19 @@
 // The one Share dialog every Share opens: the bot as the link shows it, then by the bot's state either
 // its contents and Publish link, or its live link, what Update link would send, and Stop sharing.
 import { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
+import type { Bot } from '#shared/bot-types'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { botShareFlagPage } from './bot-share-flags'
 import {
   candidateFlagSpots,
   type BotShareFlagSpot
-} from '../../../../../shared/bots/sharing/bot-share-flag-spots'
+} from '#shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
 import type { BotShareContext, BotSharePage } from './bot-share-pages'
 import { publishBotShare, settleBotShare, stopBotShare, updateBotShare } from './bot-share-rpc'
@@ -27,7 +28,7 @@ import {
 import { BODY, Contents, Footer, type Phase } from './BotShareFooter'
 import { pageTitle } from './BotShareOverview'
 import { useBotShareCandidate } from './use-bot-share-candidate'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
+import type { BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
 import { useBotShareLink, type BotShareLink, type BotShareStart } from './use-bot-share-link'
 
 type BotShareFlowProps = {
@@ -142,7 +143,8 @@ function ShareBody({
     if (!shown) {
       return
     }
-    setPhase({ kind: 'busy' })
+    // At once, so a second click finds the button off.
+    flushSync(() => setPhase({ kind: 'busy' }))
     setError(null)
     const result = await settleBotShare(
       link
@@ -240,7 +242,7 @@ function ShareBody({
   if (page && ctx) {
     return (
       <>
-        <div className={BODY}>
+        <div className={BODY} inert={phase.kind === 'busy'}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
             key={`${nav.length} ${pageTitle(page, t)}`}
@@ -268,7 +270,7 @@ function ShareBody({
   const done = phase.kind === 'done'
   return (
     <>
-      <div className={BODY}>
+      <div className={BODY} inert={phase.kind === 'busy'}>
         <BotShareHero
           bot={bot}
           purpose={candidate ? candidate.bot.purpose : state.error ? null : undefined}

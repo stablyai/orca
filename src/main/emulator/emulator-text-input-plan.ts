@@ -1,4 +1,4 @@
-import { isUSKeyboardText } from '../../shared/emulator/emulator-keyboard-frame'
+import { isUSKeyboardText } from '#shared/emulator/emulator-keyboard-frame'
 
 export type EmulatorTextInputPlan =
   | { kind: 'keys' }

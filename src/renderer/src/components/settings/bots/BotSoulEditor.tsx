@@ -8,10 +8,11 @@ import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-w
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { countWords } from '#shared/text/word-count'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
 import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
 
@@ -66,7 +67,7 @@ export function BotSoulEditor({
       conflictStoppedClose.current = false
     }
   }, [changedOnDisk])
-  useSaveBeforeWindowClose(draft, async () => {
+  useSaveBeforeWindowClose(draft, async (automatic) => {
     if (!dirty && !unsaved) {
       return true
     }
@@ -77,6 +78,10 @@ export function BotSoulEditor({
       if ((await lastWrite.current) !== 'changed-on-disk') {
         return true
       }
+    }
+    // Nobody saw this stop, so it must not let the owner's next close through.
+    if (automatic) {
+      return false
     }
     const stoppedBefore = conflictStoppedClose.current
     conflictStoppedClose.current = true
@@ -102,7 +107,7 @@ export function BotSoulEditor({
   const confirm = useConfirmationDialog()
   useBotSettingsLeaveGuard(
     changedOnDisk
-      ? async () => {
+      ? async (gone) => {
           let theirs = false
           const mine = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
@@ -116,9 +121,10 @@ export function BotSoulEditor({
             cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
             onCancelClicked: () => {
               theirs = true
-            }
+            },
+            signal: gone
           })
-          if (mine) {
+          if (mine && !gone.aborted) {
             return (await file.write(draft, file.disk)) === 'saved'
           }
           if (theirs) {
@@ -130,7 +136,7 @@ export function BotSoulEditor({
   )
 
   const lines = draft ? draft.split('\n').length : 0
-  const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
+  const words = countWords(draft)
   const openAsFileLabel = t('bots.settingsView.openAsFile', 'Open as file')
 
   return (

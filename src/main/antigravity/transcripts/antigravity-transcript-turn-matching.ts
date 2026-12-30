@@ -1,14 +1,14 @@
 // Turn matching, ownership classification, and journal-position ordering for Antigravity reconciliation.
 
-import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { StaleHistoryError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import {
@@ -27,6 +27,8 @@ export type DecodedAntigravityStep = {
   boundedText: string
   /** Bounded unstripped raw text when stripping shrunk a >16 KiB user prompt, preserving pre-fix imported rows. */
   rawBoundedText?: string
+  /** Bounded text without leading indentation, matching >16 KiB rows imported before indentation was kept. */
+  trimmedBoundedText?: string
   /** True when leading Orca context blocks were stripped from this user step. */
   contextStripped?: true
   altFullText?: string

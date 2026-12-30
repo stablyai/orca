@@ -41,7 +41,7 @@ import {
   getAppEnvironment,
   setAppEnvironment,
   type AppEnvironment
-} from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { isWindowsAccessOnlyStat } from './bot-own-skills-watch'
 import { createBotSkillsWatchEntry } from './bot-own-skills-watch-store'

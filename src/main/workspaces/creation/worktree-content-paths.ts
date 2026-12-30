@@ -1,4 +1,4 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { excludeSharedDirectoryLinks } from '../../git/worktrees/content-paths/shared-link-excludes'
 import { resolveWorktreeIncludePaths } from '../../git/worktrees/content-paths/worktree-include-file'

@@ -1,4 +1,5 @@
 // What the launch withdrawal and acceptance tests share: an automation store, holds, and an agent identity's dispatcher.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { createStore } from '../persistence/persistence-test-harness'
 import { expect, vi, type Mock } from 'vitest'
 import type { AutomationService } from './automation-service'
@@ -10,9 +11,9 @@ import type { BotGroupRuntime } from '../bots/groups/bot-group-runtime'
 import type { BotTurnEnd, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { AutomationBotLauncher } from './launch/automation-launch'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { AutomationCreateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Store } from '../persistence/loading-store/store'
 
 export const bot = makeTestBot({ folderWorkspaceId: 'f1', chatSessionId: 'home-chat' })
@@ -110,5 +111,13 @@ export function agentIdentityDispatcher(
     deliver: vi.fn<BotRunResults['deliver']>(async () => ({ status: 'completed' })),
     couldNotStart: vi.fn()
   }
-  return { dispatcher: createBotAutomationDispatcher(sessions, results), results }
+  return {
+    dispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
+    results
+  }
 }

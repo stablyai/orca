@@ -7,6 +7,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import {
   ADMIN_JTI_KEY,
+  LOOKUP_JTI_KEY,
   admitJti,
   type AdminReplayGuard,
   type ReplayRefusal,
@@ -129,15 +130,16 @@ export class UserHosts extends DurableObject<Env> {
     if (!replay) {
       return null
     }
+    const key = replay.lookup ? LOOKUP_JTI_KEY : ADMIN_JTI_KEY
     const { outcome, seen } = admitJti(
-      await this.ctx.storage.get<SeenJtis>(ADMIN_JTI_KEY),
+      await this.ctx.storage.get<SeenJtis>(key),
       replay,
       Date.now()
     )
     if (outcome !== 'fresh') {
       return { outcome }
     }
-    await this.ctx.storage.put(ADMIN_JTI_KEY, seen)
+    await this.ctx.storage.put(key, seen)
     return null
   }
 }

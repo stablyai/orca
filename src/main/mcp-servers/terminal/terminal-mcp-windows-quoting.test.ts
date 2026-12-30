@@ -3,12 +3,12 @@ import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
   withArgsAfterAgentExecutable
-} from '../../../shared/agent-launch/startup/agent-executable-args'
+} from '#shared/agent-launch/startup/agent-executable-args'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 const splice = (
   command: string,

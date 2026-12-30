@@ -3,11 +3,11 @@ import type {
   GetRateLimitResult,
   GitHubRateLimitBucket,
   GitHubRateLimitSnapshot
-} from '../../../shared/github/api/rate-limit-types'
-import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/github/api/rate-limit-types'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { errorMessage } from '#shared/errors/error-message'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   clearGhRateLimitBlock,

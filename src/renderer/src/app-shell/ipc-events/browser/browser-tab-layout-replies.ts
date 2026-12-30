@@ -1,9 +1,13 @@
-// A windowed server's answers to a paired desktop's browser create or close: each waits for main's layout, so the frame main's reply names shows it.
+// Answer remote browser requests once main's layout reflects the change.
 
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  afterPendingTab,
+  isTabClosePending
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { appStoreActions } from '@/store/actions'
+import type { AppState } from '@/store/types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** The code main answers when its layout refused the tab, as a paired desktop reads it. */
 const REFUSED_CODE = 'browser_tab_not_found'
@@ -34,32 +38,39 @@ export function browserCreatePageNaming(requestedPageId: string | undefined): {
 /** The code a refused close answers, as a paired desktop reads it. */
 const CLOSE_REFUSED_CODE = 'browser_tab_close_refused'
 
-/**
- * Closes the tab, or one page of it, and answers once main's layout dropped it, so the frame
- * main's reply names no longer shows it; a close main refused answers an error.
- */
 export function closeAndReply(
-  state: {
-    unifiedTabsByWorktree: Record<string, readonly Pick<Tab, 'id' | 'contentType' | 'entityId'>[]>
-    closeBrowserPage: (pageId: string) => void
-    closeBrowserTab: (browserTabId: string) => void
-  },
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
   requestId: string,
   workspaceId: string,
   pageId?: string
 ): void {
+  const reply = (closed: boolean): void => {
+    window.api.ui.replyTabClose(closed ? { requestId } : { requestId, error: CLOSE_REFUSED_CODE })
+  }
+  if (pageId) {
+    appStoreActions.closeBrowserPage(pageId)
+    afterPendingTab(pageId, (outcome) => reply(outcome !== null))
+    return
+  }
+  closeBrowserTabInLayout(state, workspaceId, reply)
+}
+
+export function closeBrowserTabInLayout(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  workspaceId: string,
+  reply: (closed: boolean) => void
+): void {
   const tabBarId = ownWorkspaceValues(state.unifiedTabsByWorktree)
     .flat()
     .find((tab) => tab.contentType === 'browser' && tab.entityId === workspaceId)?.id
-  if (pageId) {
-    state.closeBrowserPage(pageId)
-  } else {
-    state.closeBrowserTab(workspaceId)
-  }
-  // Not pending (today's path, or no tab-bar entry): it closed as it was asked.
-  afterPendingTab(pageId ?? tabBarId ?? workspaceId, (outcome) =>
-    window.api.ui.replyTabClose(
-      outcome === null ? { requestId, error: CLOSE_REFUSED_CODE } : { requestId }
-    )
-  )
+  const pendingId = tabBarId ?? workspaceId
+  appStoreActions.closeBrowserTab(workspaceId)
+  afterPendingTab(pendingId, (outcome) => {
+    // A close queued behind an open starts when the open settles.
+    if (isTabClosePending(pendingId)) {
+      afterPendingTab(pendingId, (closed) => reply(closed !== null))
+    } else {
+      reply(outcome !== null)
+    }
+  })
 }

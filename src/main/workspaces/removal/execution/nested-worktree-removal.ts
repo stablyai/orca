@@ -5,7 +5,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
+import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
 import { resolveWorktreeRemovalHomeForHost } from '../worktree-removal-execution-host-route'
 import {
   getNestedWorktreeRemovalPlan,
@@ -28,7 +28,7 @@ export async function previewNestedWorktreeRemoval(
   assertLocalWorktreeRemovalServed(repo, repo.id, hostId)
   const worktrees = await listWorktreesStrict(
     repo.path,
-    getLocalProjectWorktreeGitOptions(context.store, repo)
+    getWorktreeRemovalGitOptions(context.store, repo, worktreePath)
   )
   return getNestedWorktreeRemovalPlan({
     repoPath: repo.path,
@@ -52,7 +52,7 @@ export async function removeApprovedNestedWorktrees(args: {
   }
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
-  context.runtime.assertNoLiveChildWorker(
+  context.runtime.parts.workspaces.assertNoLiveChildWorker(
     plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
     hostId
   )

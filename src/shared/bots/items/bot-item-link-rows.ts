@@ -19,7 +19,7 @@ import {
   botItemUrlHost
 } from './bot-item-link-names'
 
-export type BotItemLinkBrand = 'github' | 'linear' | 'slack'
+type BotItemLinkBrand = 'github' | 'linear' | 'slack'
 
 export type BotItemLinkRow =
   | { kind: 'worker'; key: string; link: Extract<BotItemLinkView, { kind: 'dispatch' }> }
@@ -328,6 +328,7 @@ export function botItemWorkerRow(
     key: link.ref,
     title: link.title ?? link.ref,
     state: botItemWorkerState(link.state),
+    ...(link.state === 'working' && link.idle === true ? { idle: true as const } : {}),
     startedAt: link.startedAt ?? 0,
     ...(link.settledAt !== null ? { settledAt: link.settledAt } : {}),
     dispatchId: link.latest ?? link.ref,

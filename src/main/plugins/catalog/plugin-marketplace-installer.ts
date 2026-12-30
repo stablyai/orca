@@ -1,16 +1,17 @@
 import { join } from 'node:path'
 import { PluginPreviewLoads, inspectPreviewFiles } from './plugin-preview-loads'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
-import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginCatalogReleaseCompatibilityError } from '#shared/plugins/manifest/plugin-manifest-compatibility'
+import { isQualifiedPluginKey } from '#shared/plugins/manifest/plugin-manifest'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import type { PluginInstallResult } from '../installation/plugin-install'
 import type {
   PluginMarketplaceListing,
   PluginMarketplaceService
 } from './plugin-marketplace-service'
-import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
-import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
+import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
+import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
+import { releaseAuthorRepository } from '#shared/plugins/catalog/plugin-repository-link'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
 import {
   marketplaceInstallMoved,
@@ -20,7 +21,7 @@ import {
 import type {
   PluginLockEntry,
   PluginLockfile
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/installation/plugin-install-lockfile'
 import type { PluginInstallTrigger } from '../../telemetry/plugin-install-telemetry'
 import type {
   PluginMarketplaceInstallPreview,
@@ -119,7 +120,12 @@ export class PluginMarketplaceInstaller {
     if (incompatible) {
       return { ok: false, error: incompatible }
     }
-    if (listing.marketplaceCommit !== preview.marketplaceCommit) {
+    // A newer catalog commit that still pins the previewed release did not change this plugin.
+    if (
+      listing.marketplaceCommit !== preview.marketplaceCommit &&
+      (listing.release?.commit !== preview.resolvedCommit ||
+        !isSamePluginSource(listing.source, preview.source))
+    ) {
       return { ok: false, error: 'marketplace changed after preview; review the plugin again' }
     }
     const registeredCatalogs = await this.marketplace.listSources()
@@ -144,7 +150,7 @@ export class PluginMarketplaceInstaller {
         marketplace: {
           url: sourceState.source.url,
           ref: sourceState.source.ref,
-          resolvedCommit: preview.marketplaceCommit
+          resolvedCommit: listing.marketplaceCommit
         },
         registeredCatalogs,
         plugin: {

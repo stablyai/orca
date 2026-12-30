@@ -1,14 +1,14 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWorkspaceSessionSalvaging } from '../../../../shared/workspace-session/workspace-session-salvage'
-import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
-import { withoutRedundantGlobalFields } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
+import { withoutRedundantGlobalFields } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   isExecutionHostPartition,
   normalizeWorkspaceSessionPartitionId,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { isTeammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { isTeammateViewHostId } from '#shared/workspace/identity/teammate-view-owner-name'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
 
 export function workspaceSessionSalvageLogDetails(result: {

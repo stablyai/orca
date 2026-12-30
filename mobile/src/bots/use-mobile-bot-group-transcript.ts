@@ -11,6 +11,7 @@ import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
+import { withCurrentBotGroupLooks } from '../../../src/shared/bots/groups/bot-group-roster'
 import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
 import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
@@ -267,9 +268,13 @@ export function useMobileBotGroupTranscript(
   }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError])
   const refresh = useCallback(() => refreshRef.current(), [])
   const loadEarlier = useCallback(() => earlier.current?.(data), [data])
+  const saved = useMemo(
+    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies, data?.hasEarlier),
+    [data?.messages, data?.replies, data?.hasEarlier]
+  )
   const timeline = useMemo(
-    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies),
-    [data?.messages, data?.replies]
+    () => withCurrentBotGroupLooks(saved, data?.group.hostId, bots),
+    [saved, data?.group.hostId, bots]
   )
   // The members' sessions the room reads its turns from.
   const turns = useMemo(

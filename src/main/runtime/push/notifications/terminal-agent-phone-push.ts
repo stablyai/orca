@@ -25,15 +25,19 @@ import {
   type BotWorkspacePlace
 } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
-import { agentPushTurnId } from '../mobile-push-delivery-policy'
-import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
+import { PhoneAlertFanout } from '../mobile-push-delivery-policy'
+import {
+  terminalNotificationRequests,
+  threadMessageIdentity,
+  type ThreadNotification
+} from '#shared/notifications/thread-snooze'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { buildNotificationOptions } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from './runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-hookless-news'
@@ -59,6 +63,7 @@ type TurnNews = PaneNews & {
 }
 
 export type TerminalAgentPhonePushDeps = {
+  isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   /** A desktop window owns this host and pushes its phones itself. */
   hasWindow: () => boolean
   readNotificationSettings: () => NotificationSettings | undefined
@@ -84,8 +89,7 @@ export type TerminalAgentPhonePushDeps = {
 }
 
 export class TerminalAgentPhonePush {
-  // The burst gate the window's fan-out applies, per workspace.
-  private readonly recentDispatches = new Map<string, number>()
+  private readonly mobileFanout = new PhoneAlertFanout()
   private readonly turnNews: TerminalAgentTurnNews<TurnNews>
   private readonly hooklessNews: TerminalHooklessNews
   isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
@@ -240,13 +244,31 @@ export class TerminalAgentPhonePush {
     }
     // The gate, alert kind and wording follow the state the mutes used, as the window's request does.
     const request = this.buildRequest(news, turnState, liveTitle)
+    if (
+      source === 'agent-task-complete' &&
+      this.deps.isFinishSnoozed?.(paneKey, {
+        state: turnState,
+        dispatch:
+          turnState === 'waiting' || turnState === 'blocked'
+            ? readOrchestration()?.dispatchId
+            : undefined,
+        outcome: request.agentTurnOutcome,
+        agent: request.agentType,
+        provider: row?.providerSession?.id,
+        ...threadMessageIdentity(row, row?.receivedAt, true),
+        faultAt: row?.turnEndedAt ?? row?.mainAgent?.stateStartedAt ?? row?.stateStartedAt,
+        requests: terminalNotificationRequests(turnState, row)
+      })
+    ) {
+      return
+    }
     const { agentState } = request
     const settings = this.deps.readNotificationSettings()
     // The window's own fan-out gates the phone on these same preferences.
     const desktopAllowed = !settings || isNotificationSourceEnabled(settings, source, agentState)
     const now = this.deps.now()
-    const burstKey = JSON.stringify([desktopAllowed, source, agentState, worktreeId])
-    if (!reserveNotificationCooldown(this.recentDispatches, burstKey, now)) {
+    const mobile = this.mobileFanout.prepare(worktreeId, request, desktopAllowed, now)
+    if (!mobile) {
       return
     }
     const { title, body } = buildNotificationOptions(request, this.deps.translate)
@@ -264,7 +286,7 @@ export class TerminalAgentPhonePush {
       paneKey,
       ...(notificationId ? { notificationId } : {}),
       ...(agentState ? { agentState } : {}),
-      ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
+      ...mobile,
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

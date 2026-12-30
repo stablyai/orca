@@ -5,7 +5,10 @@ import type {
   ExecutionHostVmState
 } from '../../../../../shared/execution-host/execution-host-health'
 import type { RuntimeHostBlockedReason } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeCompatVerdict } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+import {
+  OLDEST_ACCEPTED_SERVER,
+  type RuntimeCompatVerdict
+} from '../../../../../shared/remote-runtime/protocol/protocol-compat'
 
 export function getExecutionHostHealthLabel(
   health: ExecutionHostHealth,
@@ -48,7 +51,8 @@ export function getExecutionHostHealthLabel(
 
 export function describeRuntimeCompatBlock(
   verdict: RuntimeCompatVerdict,
-  t: Translate = translate
+  t: Translate,
+  host: string
 ): string {
   if (verdict.kind === 'ok') {
     return t('runtime.compat.compatible', 'Runtime client and server are compatible.')
@@ -63,12 +67,24 @@ export function describeRuntimeCompatBlock(
       }
     )
   }
+  return describeServerTooOld(host, t, verdict.updatableFromHere)
+}
+
+export function describeServerTooOld(
+  host: string,
+  t: Translate = translate,
+  updatableFromHere = false
+): string {
+  if (updatableFromHere) {
+    return t(
+      'runtime.compat.serverTooOldOpenUpdates',
+      'This app needs Orca {{version}} or newer on {{host}}. Open Updates in the status bar to update it or see how. Until then, anything running there keeps running.',
+      { host, version: OLDEST_ACCEPTED_SERVER }
+    )
+  }
   return t(
     'runtime.compat.serverTooOld',
-    'The selected Orca server is too old for this client. Update Orca on the server. Server protocol {{serverProtocol}}, client requires server protocol {{requiredProtocol}}.',
-    {
-      serverProtocol: verdict.serverProtocolVersion,
-      requiredProtocol: verdict.requiredServerProtocolVersion
-    }
+    'This app needs Orca {{version}} or newer on {{host}}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.',
+    { host, version: OLDEST_ACCEPTED_SERVER }
   )
 }

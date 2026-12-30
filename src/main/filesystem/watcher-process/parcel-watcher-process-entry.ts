@@ -21,7 +21,7 @@ import type {
   WatcherProcessSubscribeOptions,
   WatcherToHostMessage
 } from './parcel-watcher-process-protocol'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { WATCHER_ROOT_DELETED } from './parcel-watcher-process-failure'
 
 type WatcherSubscription = {

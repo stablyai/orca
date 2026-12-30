@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { RemoteServerUpdaterStatusError } from '../../../../shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type {
@@ -20,13 +21,13 @@ function readCode(e: unknown) {
   return undefined
 }
 const SENTINELS: Record<string, Reason> = {
-  method_not_found: 'status_unavailable',
   remote_update_status_unavailable: 'status_unavailable',
   remote_update_runtime_changed: 'runtime_changed',
   remote_update_version_mismatch: 'version_mismatch',
   remote_update_updater_timeout: 'updater_timeout',
   remote_update_download_incomplete: 'download_incomplete',
-  remote_update_reconnect_timeout: 'reconnect_timeout'
+  remote_update_reconnect_timeout: 'reconnect_timeout',
+  remote_update_requested_version_unavailable: 'requested_version_unavailable'
 }
 const STAGE_REASON = new Map<Phase, Reason>([
   ['checking-update', 'check_failed'],
@@ -50,14 +51,23 @@ export function classifyRemoteServerUpdateErrorReason(e: unknown, p: Phase, mgd:
     return 'managed_check_failed'
   }
   try {
-    if (e instanceof RemoteServerUpdaterStatusError && e.status.failurePhase) {
-      return e.status.failurePhase === 'download' ? 'download_failed' : 'install_failed'
+    if (e instanceof RemoteServerUpdaterStatusError) {
+      if (e.status.messageCode === 'releaseNotReady') {
+        return 'release_not_ready'
+      }
+      if (e.status.failurePhase) {
+        return e.status.failurePhase === 'download' ? 'download_failed' : 'install_failed'
+      }
     }
-    if (readCode(e) === 'method_not_found') {
+    if (isMethodMissing(e, HOSTS_BEFORE.v1_4_153)) {
       return 'status_unavailable'
     }
+    const code = readCode(e)
+    if (typeof code === 'string' && Object.hasOwn(SENTINELS, code)) {
+      return SENTINELS[code]
+    }
     const msg = e instanceof Error && typeof e.message === 'string' ? e.message : ''
-    if (msg.startsWith('remote_update_') || msg === 'method_not_found') {
+    if (msg.startsWith('remote_update_')) {
       return Object.hasOwn(SENTINELS, msg) ? SENTINELS[msg] : 'other'
     }
   } catch {}

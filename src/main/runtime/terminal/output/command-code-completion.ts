@@ -1,12 +1,12 @@
 import type { RuntimeTerminalAgentStatusEvent } from './terminal-agent-status-events'
 import type { TerminalAgentStatusTarget } from './terminal-pane-attribution'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalSideEffectFact } from '#shared/terminal/output/terminal-side-effect-facts'
 import type {
   RuntimePtyTitleTrackerEntry,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
-import { createCommandCodeOutputStatusDetector } from '../../../../shared/agent-status/output/command-code-output-status'
+import { createCommandCodeOutputStatusDetector } from '#shared/agent-status/output/command-code-output-status'
 
 type DoneCandidate = {
   prompt: string

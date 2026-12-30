@@ -25,8 +25,6 @@ export type ExecutionHostRegistryEntry = {
   vmState?: ExecutionHostVmState
   capabilities?: readonly string[]
   appVersion?: string | null
-  protocolVersion?: number | null
-  minCompatibleClientVersion?: number | null
   platform?: NodeJS.Platform | null
   remoteControlState?: RuntimeStatus['remoteControl']
   source?: RuntimeEnvironmentSource

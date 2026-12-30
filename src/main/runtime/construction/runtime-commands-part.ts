@@ -14,7 +14,7 @@ import type { MobileMarkdownTabs } from '../files/paths/runtime-markdown-tab-ope
 import type { RuntimeFileCommands } from '../files/runtime-file-commands'
 import { AdvertisedRuntimeCapabilities } from '../hosts/advertised-runtime-capabilities'
 import { createRuntimeAutomations } from '../integrations/automations/create-runtime-automations'
-import type { RuntimeAutomationCommandSurface } from '../integrations/automations/runtime-automation-command-surface'
+import type { RuntimeAutomationCommands } from '../integrations/automations/runtime-automation-commands'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { createRuntimeGitCommands } from '../integrations/git/create-runtime-git-commands'
 import type { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
@@ -40,7 +40,6 @@ import { RuntimeWorkspacePortCommands } from '../workspaces/ports/runtime-worksp
 import { createRuntimeFileWatcherRemoval } from '../workspaces/removal/runtime-file-watcher-removal'
 import type { RuntimeWorkspaceFileTargets } from '../workspaces/workspace-file-session-targets'
 import { LazyRuntimeAiVaultCommands } from './lazy-runtime-host-controllers'
-import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
 import type { RuntimeCommands, RuntimeCommandsDeps } from './runtime-commands-contract'
 
 export class RuntimeCommandsPart implements RuntimeCommands {
@@ -61,15 +60,14 @@ export class RuntimeCommandsPart implements RuntimeCommands {
 
   readonly clientSettings: RuntimeClientSettingsController
   readonly skillCommands: RuntimeSkillCommandOwner
-  readonly automation: RuntimeAutomationController
-  readonly automations: RuntimeAutomationCommandSurface
+  readonly automationController: RuntimeAutomationController
+  readonly automations: RuntimeAutomationCommands
 
   readonly artifacts = new RuntimeArtifactController(() => this.deps.host.store?.getSettings?.())
   readonly mobileSpeechOwners = createLazyMobileSpeechOwners(() => this.deps.host.store)
   readonly aiVault = new LazyRuntimeAiVaultCommands(
     () => this.deps.host.inputs.prepareAiVaultSessionResume
   )
-  readonly agentCliAutoUpdate = agentCliAutoUpdate
   readonly advertisedCapabilities = new AdvertisedRuntimeCapabilities()
   readonly clientUi = new RuntimeClientUi({
     getStore: () => this.deps.host.store,
@@ -120,8 +118,8 @@ export class RuntimeCommandsPart implements RuntimeCommands {
       },
       () => deps.window.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
     )
-    const { automation, automations } = createRuntimeAutomations(deps)
-    this.automation = automation
+    const { automationController, automations } = createRuntimeAutomations(deps)
+    this.automationController = automationController
     this.automations = automations
   }
 
@@ -173,7 +171,7 @@ export class RuntimeCommandsPart implements RuntimeCommands {
         startRuntimePullRequestWatches(
           {
             legacySessionTabIds: host.inputs.legacyStructuredSessionTabIds,
-            teammateHomeBots: () => host.store?.getBots?.() ?? [],
+            teammateHomeBots: () => host.store?.getBots() ?? [],
             resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
             store: () => host.requireStore()
           },

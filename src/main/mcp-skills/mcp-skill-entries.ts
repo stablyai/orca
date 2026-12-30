@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { parse as parseYaml } from 'yaml'
-import { asPlainRecord } from '../../shared/validation/plain-record'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const MCP_SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
 const MAX_SKILL_BYTES = 16 * 1024 * 1024

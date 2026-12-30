@@ -1,4 +1,4 @@
-import type { FrameMainWindowState } from '../../shared/diagnostics/frame-window-state'
+import type { FrameMainWindowState } from '#shared/diagnostics/frame-window-state'
 
 type GpuProcessActivity = FrameMainWindowState['gpu']
 

@@ -3,14 +3,14 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MessageSquareText } from 'lucide-react-native'
-import type { BotMemoryFact } from '../../../../src/shared/bot-memory-lines'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
+import { useMemoryDrafts } from '../settings/use-bot-draft-back'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
+import { countWords } from '../../../../src/shared/text/word-count'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -101,7 +101,7 @@ export function MobileBotSoulPage(
       >
         {(text) => {
           const lines = text ? text.split('\n').length : 0
-          const words = text.trim() ? text.trim().split(/\s+/).length : 0
+          const words = countWords(text)
           return (
             <>
               <SectionHeader
@@ -151,22 +151,23 @@ export function MobileBotMemoryPage(
     onOpenFile: ((path: string) => void) | null
   }
 ) {
-  const t = useMobileTranslation()
   const { client, bot } = props
   const memory = useBotHomeFile(client, bot.folderWorkspaceId, MEMORY_FILE, props.reads)
   const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames)
+  return <MemoryEditor {...props} memory={memory} topics={topics} />
+}
+
+function MemoryEditor(
+  props: SoulAndMemoryPageProps & {
+    memory: ReturnType<typeof useBotHomeFile>
+    topics: ReturnType<typeof useBotMemoryTopics>
+    onOpenFile: ((path: string) => void) | null
+  }
+) {
+  const t = useMobileTranslation()
+  const { client, bot, memory, topics } = props
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<BotMemoryFact | null>(null)
-  const [quickAdd, setQuickAdd] = useState('')
-  // Settings' own Back closes the page; this one closes the open fact first.
-  useBackClaim(
-    editing
-      ? () => {
-          setEditing(null)
-          return true
-        }
-      : null
-  )
+  const { editing, setEditing, quickAdd, setQuickAdd, guard } = useMemoryDrafts(busy)
   const actions: MemoryActions = {
     busy,
     showToast: (message) => props.showToast(message, 2400),
@@ -197,19 +198,28 @@ export function MobileBotMemoryPage(
   const disabled = !props.online
   if (editing && memory.read.status === 'ready') {
     return (
-      <MobileBotMemoryEditPage
-        botId={bot.id}
-        fact={editing}
-        text={memory.read.text}
-        disabled={disabled}
-        actions={actions}
-        onClose={() => setEditing(null)}
-      />
+      <>
+        <MobileBotMemoryEditPage
+          botId={bot.id}
+          fact={editing.fact}
+          draft={editing.draft}
+          onChange={(draft) => setEditing({ ...editing, draft })}
+          text={memory.read.text}
+          disabled={disabled}
+          actions={actions}
+          onClose={() => setEditing(null)}
+        />
+        {guard.prompt}
+      </>
     )
   }
   return (
     <>
-      <SheetHeader title={t('bots.memory.title', 'Memory')} onBack={props.onBack} />
+      <SheetHeader
+        title={t('bots.memory.title', 'Memory')}
+        onBack={{ ...props.onBack, onPress: () => guard.back() || props.onBack.onPress() }}
+      />
+      {guard.prompt}
       {props.banner}
       <HomeFileBody
         read={memory.read}
@@ -227,7 +237,7 @@ export function MobileBotMemoryPage(
             disabled={disabled}
             actions={actions}
             onOpenFile={props.onOpenFile}
-            onEdit={setEditing}
+            onEdit={(fact) => setEditing({ fact, draft: fact.text })}
             quickAdd={quickAdd}
             setQuickAdd={setQuickAdd}
           />

@@ -26,6 +26,21 @@ import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
+/** The effort carried from `last` to `model`: another model without it runs its own default, if listed. */
+function carriedEffort(
+  last: { model?: string; effort?: string } | undefined,
+  model: string | undefined,
+  models: ReturnType<typeof captureCodexMessageCompilerInputs>['models']
+): string | undefined {
+  if (!last?.effort || last.effort === 'none' || !last.model || last.model === model) {
+    return last?.effort
+  }
+  const listed = models.find((entry) => entry.id === model)
+  return !listed?.efforts?.length || listed.efforts.includes(last.effort)
+    ? last.effort
+    : listed.efforts.find((effort) => effort === listed.defaultEffort)
+}
+
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
@@ -98,25 +113,27 @@ export async function startCodexTurn(
         host.options.set(key, value)
       }
     }
+    const compilerInputs = captureCodexMessageCompilerInputs(host, kickoffModels)
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host, kickoffModels),
+        compilerInputs,
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }
     const { interactionMode, ...nativeOptions } = requested
+    const model = nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const last = previousApplied?.effort ? previousApplied : host.reportedOptions
+    const carried =
+      inputChoices.effort === undefined
+        ? carriedEffort(last, model, compilerInputs.models)
+        : undefined
     const collaborationMode = {
       mode: interactionMode,
       settings: {
-        model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
+        model,
         // A pick dropped as unsupported must not bring back the thread's earlier effort.
-        reasoning_effort:
-          nativeOptions.effort ??
-          (inputChoices.effort === undefined
-            ? (previousApplied?.effort ?? host.reportedOptions?.effort)
-            : undefined) ??
-          null,
+        reasoning_effort: nativeOptions.effort ?? carried ?? null,
         developer_instructions: null
       }
     }
@@ -128,6 +145,11 @@ export async function startCodexTurn(
         : {})
     }
     retainedApplied = { ...previousApplied }
+    if (retainedApplied.effort && carried) {
+      retainedApplied.effort = carried
+    } else {
+      delete retainedApplied.effort
+    }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
       delete retainedApplied[key]

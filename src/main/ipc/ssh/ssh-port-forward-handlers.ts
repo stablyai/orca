@@ -1,4 +1,4 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { RegisterSshRequest } from '../../ssh/application/ssh-application-requests'
 import {
   enrichSshForwardEntries,
@@ -19,7 +19,7 @@ import {
 import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
 import { addForwardOnFreeLocalPort } from '../../ssh/port-forwarding/forward-local-port-choice'
 import { savedForwardLocalPorts } from '../../ports/paired-forwards/paired-port-forward-saved'
-import { sshLoopbackPortForwardHost } from '../../../shared/workspace/ports/port-forward-loopback-host'
+import { sshLoopbackPortForwardHost } from '#shared/workspace/ports/port-forward-loopback-host'
 import { broadcastPortForwards, enrichDetected } from '../../ssh/application/ssh-renderer-broadcast'
 
 // Covers a fresh OpenSSH login through a jump host; past it the click reports a failure.
@@ -151,10 +151,10 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
             // The caller opens the address next; a slow SSH login must not hand it a port nothing answers yet.
             listening: {
               timeoutMs: FORWARD_LISTENER_TIMEOUT_MS,
-              isOpen: (started) =>
+              isOpen: async (started) =>
                 connectionManager!.getConnection(targetId) === conn &&
                 !conn.isDisposed() &&
-                portForwardManager!.isForwardServing(started.id, conn)
+                portForwardManager!.isForwardOpen(started.id, conn)
             }
           })
         } catch (error) {

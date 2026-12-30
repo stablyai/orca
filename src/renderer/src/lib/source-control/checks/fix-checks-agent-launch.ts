@@ -1,9 +1,6 @@
 import type { StartFixChecksAgentArgs } from './fix-checks-agent-launch-request'
-import {
-  fixChecksAgentPlacement,
-  isActiveWorkspaceCopy,
-  startFixChecksAgentInBackground
-} from './fix-checks-agent-placement'
+import { fixChecksAgentPlacement, isActiveWorkspaceCopy } from './fix-checks-agent-placement'
+import { startAgentLaunchInBackground } from '@/lib/agent-session/launch/new-tab/background-agent-launch'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -63,7 +60,9 @@ async function resolveSavedAgentOverride(
   if (!savedAgentId()) {
     return { kind: 'launch-default' }
   }
-  const pendingAgents = ensureDetectedAgentsForRepo(useAppStore.getState(), repo ?? {})
+  const pendingAgents = ensureDetectedAgentsForRepo(useAppStore.getState(), repo ?? {}, {
+    wakeWslDistro: true
+  })
   // Paired installation can only be checked after its workspace exists.
   const [choices, preferences] = await Promise.all([
     pendingAgents ? acquireAgentLaunchChoices(workspace, () => pendingAgents) : null,
@@ -111,7 +110,8 @@ async function pickExistingWorktreeAgent(
       ? state
       : agentTabLaunchStore(state, { worktreeId, workspaceExecutionHostId })
   }
-  const detect = () => ensureDetectedAgentsForWorktree(getState(), worktreeId)
+  const detect = () =>
+    ensureDetectedAgentsForWorktree(getState(), worktreeId, { wakeWslDistro: true })
   const [choices, preferences] = await Promise.all([
     acquireAgentLaunchChoices(workspace, detect, undefined, false, getState),
     ensureAgentLaunchPreferences(getState(), workspace)
@@ -240,8 +240,9 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       agent,
       { renderedPrompt: prompt, settings: store.settings }
     )
-    const inBackground =
-      args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
+    const inBackground = args.isStillOnPage
+      ? !args.isStillOnPage()
+      : args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
     const result = launchAgentInNewTabWithOutcome({
       requestId: args.requestId ?? createNonSecureContextUuid(),
       workspaceExecutionHostId: hostId,
@@ -259,7 +260,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       return false
     }
     if (inBackground) {
-      return startFixChecksAgentInBackground(result, targetWorktreeId)
+      return startAgentLaunchInBackground(result, targetWorktreeId)
     }
     if (result.surface.kind === 'local-terminal') {
       focusTerminalTabSurface(result.surface.tabId)

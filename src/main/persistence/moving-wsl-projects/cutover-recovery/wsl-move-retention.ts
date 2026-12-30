@@ -23,7 +23,7 @@ import {
   runWslMovedRowPurgePass,
   type WslMovedRowPurgeStore
 } from './wsl-move-moved-row-purge-pass'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Bounded like a desktop rewrite store: a busy profile must not hold every later pass.
 export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000

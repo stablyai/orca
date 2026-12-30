@@ -1,7 +1,7 @@
 // #9827: a host that lost its own record of a pane's agent resumes what the opening client saved.
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { PaneResumeHint } from '#shared/agent-session/lifecycle/resume/pane-resume-hint'
 import {
   ProvisioningRuntime,
   REPO,
@@ -41,7 +41,7 @@ function startHost(runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'
       return { id }
     }
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,

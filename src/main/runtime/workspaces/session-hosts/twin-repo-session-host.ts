@@ -3,15 +3,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   contestedPartitionHosts,
   pickPrimaryHostForClaims
-} from '../../../../shared/workspace-session/workspace-session-contested-primary-host'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-session/workspace-session-contested-primary-host'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   cachedWorktreeHostId,

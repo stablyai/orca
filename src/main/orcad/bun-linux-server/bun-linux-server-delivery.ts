@@ -1,4 +1,4 @@
-/** Keeps this app version's Bun server for x64 Linux hosts on the desktop, packed as it was downloaded. */
+/** Keeps this app version's Bun servers for Linux hosts on the desktop, packed as they were downloaded. */
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -16,8 +16,6 @@ import {
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
 import { inspectAndExtractTar } from '../updates/orcad-release-tar'
 
-export const BUN_LINUX_SERVER_TARGET = 'linux-x64-glibc' satisfies NodeRuntimeTarget
-const ASSET = 'orca-server-bun-linux-x64.tar.zst'
 const PACKED = 'server.tar.zst'
 const SLOT = 'slot'
 const RECORD = 'server.json'
@@ -51,18 +49,41 @@ export type BunLinuxServer = {
   packed: PackedOrcadSlot
 }
 
-const store = createReleaseFileStore({
-  dirName: 'bun-linux-server',
-  asset: ASSET,
-  urlEnv: 'ORCA_BUN_LINUX_SERVER_URL',
-  limits: LIMITS,
-  isWanted: () => linuxServerSelection() === 'on',
-  packedName: PACKED,
-  describe
-})
+const storeFor = (
+  target: NodeRuntimeTarget,
+  names: { dirName: string; asset: string; urlEnv: string }
+) =>
+  createReleaseFileStore({
+    ...names,
+    limits: LIMITS,
+    isWanted: () => linuxServerSelection(target) === 'on',
+    packedName: PACKED,
+    describe: (file) => describe(target, file)
+  })
 
-export async function findBunLinuxServer(): Promise<BunLinuxServer | null> {
-  const dir = store.versionDir()
+const STORES = {
+  'linux-x64-glibc': storeFor('linux-x64-glibc', {
+    dirName: 'bun-linux-server',
+    asset: 'orca-server-bun-linux-x64.tar.zst',
+    urlEnv: 'ORCA_BUN_LINUX_SERVER_URL'
+  }),
+  'linux-arm64-glibc': storeFor('linux-arm64-glibc', {
+    dirName: 'bun-linux-server-arm64',
+    asset: 'orca-server-bun-linux-arm64.tar.zst',
+    urlEnv: 'ORCA_BUN_LINUX_SERVER_ARM64_URL'
+  })
+}
+
+/** The hosts a Bun server is published for. */
+export type BunLinuxServerTarget = keyof typeof STORES
+
+export const isBunLinuxServerTarget = (target: NodeRuntimeTarget): target is BunLinuxServerTarget =>
+  target in STORES
+
+export async function findBunLinuxServer(
+  target: BunLinuxServerTarget
+): Promise<BunLinuxServer | null> {
+  const dir = STORES[target].versionDir()
   try {
     const { version, bunVersion, ...packed } = RecordSchema.parse(
       JSON.parse(await readFile(join(dir, RECORD), 'utf8'))
@@ -77,13 +98,13 @@ export async function findBunLinuxServer(): Promise<BunLinuxServer | null> {
 }
 
 /** For a copy whose bytes a host refused; the next connect downloads it again. */
-export const removeBunLinuxServer = store.remove
+export const removeBunLinuxServer = (target: BunLinuxServerTarget) => STORES[target].remove()
 /** For an install whose switch is off. A download still running stops by itself. */
-export const removeAllBunLinuxServers = store.removeAll
-export const downloadBunLinuxServer = store.download
+export const removeAllBunLinuxServers = (target: BunLinuxServerTarget) => STORES[target].removeAll()
+export const downloadBunLinuxServer = (target: BunLinuxServerTarget) => STORES[target].download()
 
 /** Unpacks once to prove which build this is, then keeps only the slot's marker files. */
-async function describe(options: DownloadedReleaseFile): Promise<void> {
+async function describe(target: NodeRuntimeTarget, options: DownloadedReleaseFile): Promise<void> {
   const { staging, unpackedPath: tarPath, appVersion, signal } = options
   const extracted = join(staging, 'extracted')
   const unpackedBytes = (await stat(tarPath)).size
@@ -98,7 +119,7 @@ async function describe(options: DownloadedReleaseFile): Promise<void> {
     others.length > 0 ||
     manifest?.runtime !== 'standalone-bun' ||
     !manifest.bunVersion ||
-    manifest.target !== BUN_LINUX_SERVER_TARGET ||
+    manifest.target !== target ||
     normalizeTagToVersion(manifest.appVersion) !== appVersion ||
     manifest.orcadVersion !== (await readOrcadArtifactIdentity(orcadDir))
   ) {

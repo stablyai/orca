@@ -4,7 +4,7 @@ import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import {
   mcpAppToolCallableByApp,
   mcpAppToolResourceUri
-} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
 
 // A name no listing has shown is looked for again no more often than this.

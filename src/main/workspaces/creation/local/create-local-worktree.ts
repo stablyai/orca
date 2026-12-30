@@ -140,7 +140,7 @@ async function performLocalWorktreeCreate(
     base: startedBase.base,
     reusedBranch
   })
-  const { base, name, staleBaseWarning } = await settleLocalCreateBaseAndName(
+  const { base, name, staleBase } = await settleLocalCreateBaseAndName(
     create,
     startedBase,
     startedName,
@@ -252,7 +252,7 @@ async function performLocalWorktreeCreate(
   })
 
   // Startup resolves the new id before lifecycle notifications invalidate runtime caches.
-  runtime.invalidateWorktreeCatalog(repo.id)
+  runtime.parts.catalog.invalidateWorktreeCatalog(repo.id)
   const stagedStartup = await startLocalCreateTerminals(create, worktree, preparedSetup)
 
   extendOrcaWorktreeSettle(repo.id)
@@ -270,7 +270,7 @@ async function performLocalWorktreeCreate(
     lineage,
     addResult: checkout.addResult,
     baseFallback: base.baseFallback,
-    staleBaseWarning,
+    staleBase,
     taskFolder,
     includeCopyWarning,
     preparedSetup,

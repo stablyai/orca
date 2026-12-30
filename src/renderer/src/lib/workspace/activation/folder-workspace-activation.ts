@@ -1,3 +1,4 @@
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStore } from '@/store/index'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -104,7 +105,8 @@ function activateAndRevealFolderWorkspaceInternal(
     !opts?.backendStartupTerminalSpawned &&
     state.activeWorktreeId === workspaceKey &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
-    state.activeView === 'terminal'
+    state.activeView === 'terminal' &&
+    !selectStartPageShown(state)
   if (
     state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
       ...(structuredChatTab
@@ -131,7 +133,7 @@ function activateAndRevealFolderWorkspaceInternal(
   } else {
     markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
     if (!state.isNavigatingHistory) {
-      state.recordWorktreeVisit(workspaceKey)
+      state.recordWorktreeVisit(workspaceKey, opts?.executionHostId)
     }
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.

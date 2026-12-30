@@ -1,6 +1,6 @@
 // Real Git: git-annex replaces a linked worktree's `.git` file with a symlink to its admin directory (#59428).
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, open, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rm, symlink, truncate, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../../../shared/worktree/removal/nested-removal'
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
+import { removeUnregisteredHostCheckout } from '../../filesystem/host-tree-removal'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
 import {
@@ -68,6 +69,17 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
 
     await expect(guard.verify()).resolves.toBeUndefined()
     await expect(captureAcceptedCheckoutGuard(worktreePath, {}, guard)).resolves.toBeDefined()
+  })
+
+  it('refuses removal if the same marker grows beyond Git’s limit after acceptance', async () => {
+    const worktreePath = await addWorktree('growing')
+    const guard = await captureAcceptedCheckoutGuard(worktreePath)
+    await truncate(join(worktreePath, '.git'), 1_048_577)
+
+    await expect(guard.verify()).rejects.toBeInstanceOf(CheckoutIdentityRefusal)
+    await expect(
+      removeUnregisteredHostCheckout(worktreePath, undefined, guard.markerOptions)
+    ).rejects.toBeInstanceOf(CheckoutIdentityRefusal)
   })
 
   it('refuses a .git symlink to anything but this checkout’s own admin directory', async () => {
@@ -173,6 +185,8 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
     await git(['add', 'work.txt'], worktreePath)
     await git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'work'], worktreePath)
 
+    await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
+    await unlink(join(worktreePath, '.git'))
     await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
   })
 

@@ -1,7 +1,7 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import { journalInputCardPauseInputs, journalInputCardPauses } from './journal-input-card-pauses'
 import type { JournalSubmissionRow } from '../durable-rows/journal-row-schema'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalInputOrderResolver } from './journal-input-order-registry'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'

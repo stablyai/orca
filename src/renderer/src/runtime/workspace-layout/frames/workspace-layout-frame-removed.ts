@@ -18,6 +18,7 @@ import {
   editorTabShowsFile,
   sameEditorFile
 } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { marksWorkspaceMissing } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
@@ -26,7 +27,7 @@ import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** Another client can close a tab right after typing here: its editor hands its text over first. */
-function flushTabsClosedOnServer(
+function flushTabsClosedElsewhere(
   state: AppState,
   changed: readonly string[],
   cache: WorkspaceLayoutCache
@@ -37,7 +38,6 @@ function flushTabsClosedOnServer(
   }
   const closed = state.openFiles.filter(
     (file) =>
-      file.runtimeEnvironmentId &&
       changed.includes(file.worktreeId) &&
       views.includes(file.id) &&
       !cache[file.worktreeId]?.tabs.some(({ entityId }) =>
@@ -62,10 +62,8 @@ export function keepMissingTexts(
   cache: WorkspaceLayoutCache
 ): AppState {
   const keys = [...changed]
-  flushTabsClosedOnServer(store.getState(), keys, cache)
-  const missing = keys.filter((key) =>
-    Object.values(cache[key]?.editorDrafts ?? {}).some((draft) => draft.workspaceMissing)
-  )
+  flushTabsClosedElsewhere(store.getState(), keys, cache)
+  const missing = keys.filter((key) => marksWorkspaceMissing(cache[key]))
   // A text recovered already has a tab there, while the waiting copies still carry the mark.
   const isDropped = ({ id, worktreeId, ...file }: OpenFile): boolean =>
     missing.includes(worktreeId) &&

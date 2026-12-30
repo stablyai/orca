@@ -1,5 +1,8 @@
 import { buildProcessBoundaryGround } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { serializeWithAbsoluteCursor } from '../../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+import {
+  readSavedCursorRegister,
+  serializeWithAbsoluteCursor
+} from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import {
   registerPtySerializer,
@@ -53,7 +56,8 @@ export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSessio
           const serialized = serializeWithAbsoluteCursor(
             session.pane.serializeAddon,
             session.pane.terminal,
-            { scrollback: opts?.scrollbackRows }
+            { scrollback: opts?.scrollbackRows },
+            readSavedCursorRegister(session.pane.terminal)
           )
           // Why non-empty only: '' means nothing to restore to its readers.
           const data = serialized

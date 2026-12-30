@@ -1,7 +1,7 @@
 import {
   leadingJsonEnvelope,
   type LeadingProperty
-} from '../../../shared/json-stream/json-rpc-record-prefix'
+} from '#shared/json-stream/json-rpc-record-prefix'
 
 /**
  * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every

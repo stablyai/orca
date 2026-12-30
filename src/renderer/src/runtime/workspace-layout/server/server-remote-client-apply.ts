@@ -16,6 +16,7 @@ import {
   reownedDiffEditorFileId
 } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
+import { movesWholeTab } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
 import {
   createDesktopEditorEntityIdResolver,
@@ -248,6 +249,13 @@ export function translateRemoteClientLayoutCommand(
     if (!isSamePairedEnvironment(route.environmentId, command.toWorkspace, drawn)) {
       return null
     }
+    const placed = serverPlacement(command, route)
+    if (!placed) {
+      return null
+    }
+    if (movesWholeTab(command) && !parseOwnedEditorFileId(command.tabs[0]?.newEntityId ?? '')) {
+      return translateWholeTabMove(command, route, placed)
+    }
     const tabs: CommandOf<'moveTabToWorkspace'>['tabs'] = []
     for (const entry of command.tabs) {
       const tabId = route.serverTabId(entry.tabId)
@@ -276,11 +284,53 @@ export function translateRemoteClientLayoutCommand(
       type: 'moveTabToWorkspace',
       toWorkspace: command.toWorkspace,
       tabs,
-      groupId: command.groupId,
+      ...placed,
       ...(command.file ? { file: stripDesktopOwner(command.file) } : {})
     }
   }
   return null
+}
+
+type ServerPlacement = Pick<CommandOf<'moveTabToWorkspace'>, 'groupId' | 'afterTabId' | 'splitSide'>
+
+function translateWholeTabMove(
+  command: Omit<CommandOf<'moveTabToWorkspace'>, 'workspace'>,
+  route: ServerLayoutApplyRoute,
+  placed: ServerPlacement
+): WindowLayoutCommand | null {
+  const tabId = route.serverTabId(command.tabs[0]?.tabId ?? '')
+  const tab = route.serverLayout?.()?.tabs.find((entry) => entry.id === tabId)
+  return tab && route.movesTabsToWorkspaces
+    ? {
+        type: 'moveTabToWorkspace',
+        toWorkspace: command.toWorkspace,
+        tabs: [{ tabId: tab.id, newTabId: tab.id, newEntityId: tab.entityId }],
+        ...placed
+      }
+    : null
+}
+
+/** Group ids are the server's own; the tab it lands after is not. Null when the server has yet to hear of that tab. */
+function serverPlacement(
+  {
+    toWorkspace,
+    groupId,
+    afterTabId,
+    splitSide
+  }: Omit<CommandOf<'moveTabToWorkspace'>, 'workspace'>,
+  route: ServerLayoutApplyRoute
+): ServerPlacement | null {
+  const after = afterTabId
+    ? serverLayoutApplyRoute(route.environmentId, toWorkspace)?.serverTabId(afterTabId)
+    : afterTabId
+  if (afterTabId && !after) {
+    return null
+  }
+  return {
+    ...(groupId ? { groupId } : {}),
+    ...(after !== undefined ? { afterTabId: after } : {}),
+    ...(splitSide ? { splitSide } : {})
+  }
 }
 
 /** Translate a server command's result back to desktop IDs, resolving target workspace IDs for moveTabToWorkspace. */

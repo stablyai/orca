@@ -49,6 +49,10 @@ export function utf32ToString(data: Uint32Array, start: number = 0, end: number 
 export class StringToUtf32 {
   private _interim: number = 0;
 
+  public get hasPendingHighSurrogate(): boolean {
+    return this._interim !== 0;
+  }
+
   /**
    * Clears interim and resets decoder to clean state.
    */

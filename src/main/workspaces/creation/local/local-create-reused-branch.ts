@@ -1,4 +1,4 @@
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import {
   BranchNamespaceConflictError,
   getBranchConflictKind,

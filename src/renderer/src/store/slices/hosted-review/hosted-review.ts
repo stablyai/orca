@@ -77,7 +77,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       const { repoOwnerExecutionHostId: _ownerHostId, ...requestArgs } = args
       const { repoPath: _repoPath, worktreePath, ...runtimeArgs } = requestArgs
       void _repoPath
-      return callRuntimeRpc<HostedReviewCreationEligibility>(
+      return callRuntimeRpc(
         target,
         'hostedReview.getCreationEligibility',
         {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveOrchestratorEventProps } from '../../../telemetry/wsl-move-orchestrator-telemetry'
 import { wslMoveOutcomeProps } from '../../../telemetry/wsl-move-telemetry'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
@@ -80,7 +80,7 @@ describe('journalSleptWslMove', () => {
       prepared as WslMovePrepared,
       'move-1',
       new Date('2026-10-13T00:00:00.000Z'),
-      { buffers: new Map(), problems: [], dispose: () => {} },
+      { buffers: new Map(), problems: [], rereadChanged: async () => {}, dispose: () => {} },
       FOCUS
     )
   }

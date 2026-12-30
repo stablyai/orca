@@ -11,7 +11,7 @@ import type {
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { AgentProviderKey } from './agent-provider-key'
 import {
   isReverseLookupUnavailable,
@@ -20,7 +20,7 @@ import {
   type AgentIdentityWorkerResponse,
   type ReverseLookupUnavailable
 } from './agent-identity-worker-protocol'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WORKER_ENTRY_FILENAME = 'agent-identity-worker-entry.js'
 // One operation's budget from dispatch: a cold open (version read, WAL setup, DDL) plus a lock wait.

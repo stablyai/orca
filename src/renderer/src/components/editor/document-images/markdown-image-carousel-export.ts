@@ -1,5 +1,5 @@
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
-import type { MarkdownCarouselImage } from '../../../../../shared/markdown/markdown-carousel'
+import type { MarkdownCarouselImage } from '#shared/markdown/markdown-carousel'
 import {
   acquireLocalImageSrcLease,
   loadLocalImageSrc,

@@ -62,6 +62,7 @@ export class TerminalRunFactsRegister {
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
+  private readonly personTypingByPtyId = new Set<string>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
@@ -119,6 +120,7 @@ export class TerminalRunFactsRegister {
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
+      this.personTypingByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
@@ -149,6 +151,12 @@ export class TerminalRunFactsRegister {
     const isPointerReport = isTerminalPointerReportOnly(data)
     if (!isPointerReport) {
       this.lastTextInputAtByPtyId.set(ptyId, now)
+      // ESC CR is Shift+Enter, which starts a new line in the draft.
+      if (inputKind === 'driving' && (!data.endsWith('\r') || data.endsWith('\x1b\r'))) {
+        this.personTypingByPtyId.add(ptyId)
+      } else {
+        this.personTypingByPtyId.delete(ptyId)
+      }
     }
     const run = this.runsByPtyId.get(ptyId)
     if (isDrivingInputKind(inputKind)) {
@@ -182,6 +190,16 @@ export class TerminalRunFactsRegister {
         run.firstClientInputAt ??= clientInputAt
       }
     }
+  }
+
+  /** The `driving` text just recorded came from a program such as the CLI, not from a person. */
+  noteProgramInput(ptyId: string): void {
+    this.personTypingByPtyId.delete(ptyId)
+  }
+
+  /** Whether a person typed the last text, and no Enter followed it. */
+  isPersonTyping(ptyId: string): boolean {
+    return this.personTypingByPtyId.has(ptyId)
   }
 
   /** Attaches the launch options to the run main just committed for this incarnation. */
@@ -318,6 +336,7 @@ export class TerminalRunFactsRegister {
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
+    this.personTypingByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)

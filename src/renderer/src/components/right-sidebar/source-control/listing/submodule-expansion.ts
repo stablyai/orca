@@ -29,8 +29,10 @@ export type SubmoduleStatusState =
   | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean }
   | { status: 'error'; error: string }
 
-export function getSubmoduleExpansionKey(entry: Pick<GitStatusEntry, 'area' | 'path'>): string {
-  return `${entry.area}::${entry.path}`
+export function getSubmoduleExpansionKey(
+  entry: Pick<GitStatusEntry, 'area' | 'path' | 'stagedInSubmodule'>
+): string {
+  return `${entry.stagedInSubmodule ? 'submodule-index' : entry.area}::${entry.path}`
 }
 
 export function parseSubmoduleExpansionKey(
@@ -69,7 +71,8 @@ export function buildSubmoduleChildEntry(
     path: `${submodulePath}/${innerEntry.path}`,
     ...(innerEntry.oldPath ? { oldPath: `${submodulePath}/${innerEntry.oldPath}` } : {}),
     area,
-    submoduleRoot: submodulePath
+    submoduleRoot: submodulePath,
+    ...(parentArea !== 'staged' && innerEntry.area === 'staged' ? { stagedInSubmodule: true } : {})
   }
 }
 
@@ -98,7 +101,7 @@ export function buildSubmoduleChildNodes(
     const childEntry = buildSubmoduleChildEntry(submodulePath, node.entry, area)
     return {
       type: 'file',
-      key: `${childEntry.area}::${childEntry.path}`,
+      key: getSubmoduleExpansionKey(childEntry),
       name: node.name,
       path: childEntry.path,
       entry: childEntry,

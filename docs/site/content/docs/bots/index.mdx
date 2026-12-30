@@ -53,7 +53,9 @@ A bot you start from scratch greets you and asks what to work on first. Answer w
 
 The bot looks at what that task needs, does one small piece of it right away and shows you the result. Then it writes down what it's for, so every later chat starts from the same place. It keeps what it learns in its memory, so you can start a new chat for each job without repeating yourself.
 
-For code changes, the bot hands the work to a worker: a Claude Code or Codex session in its own new workspace (a git worktree), so its changes stay out of your checkout. Workers show up under the bot in the sidebar, and their pull requests come back to the bot.
+By default, the bot hands code work to a worker: a Claude Code or Codex session in its own new workspace (a git worktree), so its changes stay out of your checkout. Workers show up under the bot in the sidebar, and their pull requests come back to the bot.
+
+In **Settings → Bots**, turn off **Use worker agents** if you want bots on that computer to do code work themselves. Turn off **Track tasks and questions** to keep tasks and questions in chat instead of listing them under **Needs you** and **In progress**. You can also change either choice in an individual bot's settings, including from your phone. A bot's own choice overrides its computer's default.
 
 A template comes with a purpose and, for some, abilities and schedules. Its schedules start turned off. Its automations and connectors are set up in the bot's first chat, once you pick the repo or channel.
 
@@ -121,6 +123,12 @@ A bot's work stays in Orca, so you can pick it up at any point:
 - **A worker's workspace:** select the worker under the bot in the sidebar. You get its worktree with the editor, terminal and browser, where the worker left off.
 - **A conversation from Slack, GitHub or Linear:** it has its own chat under the bot. In Slack, look for the **Open this thread in Orca** link in the thread. In Linear, open the bot's agent session on the issue and select **Open in Orca**.
 - **Its pull requests:** review them like any other. They come from a worker's branch, not from your checkout.
+
+## Start from a task
+
+In **Tasks**, open the menu beside **Start** on a GitHub issue, pull request or project row, or a GitLab, Linear or Jira task, and choose **Send to bot…**. Pick an available bot and optionally add what it should do. Orca opens a new bot chat with the task link and your note. You can also send a task to a bot from your phone. Paused bots and bots on offline hosts cannot take the task.
+
+Files and images a bot sends to Slack, Telegram, Feishu / Lark or iMessage appear in its Orca chat after the service accepts them.
 
 ## Reach it from Slack, GitHub and Linear
 

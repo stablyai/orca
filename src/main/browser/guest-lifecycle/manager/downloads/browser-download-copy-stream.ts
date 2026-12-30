@@ -5,7 +5,7 @@ import {
   BROWSER_DOWNLOAD_COPY_WINDOW_BYTES,
   decodeBrowserDownloadCopyAck,
   type BrowserDownloadCopyStreamEvent
-} from '../../../../../shared/browser/downloads/browser-download-copy-stream'
+} from '#shared/browser/downloads/browser-download-copy-stream'
 import type { RpcBinarySender } from '../../../../runtime/rpc/transports/rpc-binary-sender'
 import { BrowserError } from '../../../browser-error'
 

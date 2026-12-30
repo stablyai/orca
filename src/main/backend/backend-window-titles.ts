@@ -36,7 +36,7 @@ export function createBackendWindowTitles(
   deps: BackendWindowTitlesDeps
 ): BackendWindowTitlesPublisher {
   const { runtime, store, send } = deps
-  const own = runtime.windowOwnership
+  const own = runtime.parts.window.windowOwnership
   const needsYouByKey = new Map<string, WorkspaceIdentity>()
   let labels: BackendWindowLabels = {
     mainWindow: 'Main Window',

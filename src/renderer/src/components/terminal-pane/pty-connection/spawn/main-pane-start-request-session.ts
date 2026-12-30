@@ -12,6 +12,7 @@ export type MainPaneStartSession = PaneSessionBase &
     | 'startFreshSpawn'
     | 'deferredSpawn'
     | 'transportStreamGeneration'
+    | 'paneStartup'
     | 'writeReplayData'
   >
 

@@ -1,4 +1,4 @@
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import { memoryJournalMap, memoryJournalSet } from './journal-memory-collections'
 import type {

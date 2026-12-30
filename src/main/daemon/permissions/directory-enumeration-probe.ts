@@ -1,4 +1,4 @@
-import { openDirectory, type DirectoryHandle } from '../../../shared/open-directory'
+import { openDirectory, type DirectoryHandle } from '#shared/open-directory'
 
 /** `denied` is the only outcome that proves a permission refusal; `other` keeps unknown errors apart. */
 export type DirectoryEnumerationOutcome = 'ok' | 'denied' | 'missing' | 'other'

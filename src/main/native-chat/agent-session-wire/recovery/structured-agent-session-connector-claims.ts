@@ -1,5 +1,5 @@
-import type { AgentJournalConnectorClaim } from '../../../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import type { JournalConnectorReplyCut } from '../../../../shared/agent-session/journal/journal-connector-reply'
+import type { AgentJournalConnectorClaim } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { JournalConnectorReplyCut } from '#shared/agent-session/journal/journal-connector-reply'
 
 /** What a continuation about to be sent for a cut claims of the connector requests the cut owed:
  *  the reply outbox's recovery answers it, when connectors run. */

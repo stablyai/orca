@@ -15,7 +15,7 @@ import { mobileBotAccessCopy } from '../access/mobile-bot-access-copy'
 import type { PhoneBot } from '../core/host-bots-operations'
 import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import {
-  MobileWhoCanAskOwnerFace,
+  MobileWhoCanAskOwnerRow,
   MobileWhoCanAskPersonRow,
   MobileWhoCanAskRequestRow,
   MobileWhoCanAskReview,
@@ -33,6 +33,8 @@ export function useConnectorPeople(props: {
   bot: PhoneBot
   accessBot: Parameters<typeof MobileBotAccessDecisionContent>[0]['bot']
   people: readonly BotMember[]
+  /** The owner's own account there, where the connector knows it. */
+  owner?: Parameters<typeof MobileWhoCanAskOwnerRow>[0]['account']
   requests: readonly ConnectorAccessRequest[]
   access: BotAccessRequests | null
   online: boolean
@@ -79,7 +81,7 @@ export function useConnectorPeople(props: {
   const deciding = access?.deciding === true || !props.online
   const section = (
     <>
-      {props.requests.length > 0 && access ? (
+      {props.requests.length > 0 && access && !bot.shareViewer ? (
         <SettingsSection title={mobileBotAccessCopy(t, 'heading')} separatorInset={WHO_FACE_INSET}>
           {props.requests.map((request) => (
             <MobileWhoCanAskRequestRow
@@ -96,17 +98,13 @@ export function useConnectorPeople(props: {
         title={t('bots.settings.whoCanAskName', 'Who can ask {{name}}', { name: bot.name })}
         separatorInset={WHO_FACE_INSET}
       >
-        <ListRow
-          leading={<MobileWhoCanAskOwnerFace />}
-          title={t('bots.settings.you', 'You')}
-          value={t('bots.settings.owner', 'Owner')}
-        />
+        <MobileWhoCanAskOwnerRow bot={bot} account={props.owner} />
         {props.people.map((member) => (
           <MobileWhoCanAskPersonRow
             key={`${member.id}:${member.workspaceId ?? ''}`}
             member={member}
             busy={!props.online}
-            onRemove={() => setRemoving(member)}
+            onRemove={bot.shareViewer ? undefined : () => setRemoving(member)}
           />
         ))}
       </SettingsSection>

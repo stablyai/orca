@@ -1,5 +1,5 @@
-import type { GitPushTarget } from '../../../shared/worktree/types'
-import { assertValidGitPushTarget } from '../../../shared/git/remotes/git-push-target-validation'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { assertValidGitPushTarget } from '#shared/git/remotes/git-push-target-validation'
 import { formatRejectedPushTargetMessage } from '#shared/git/remotes/git-push-target-resolution'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { readOwnedFormerBranchTip } from '../source-control/upstream/former-branch-name'

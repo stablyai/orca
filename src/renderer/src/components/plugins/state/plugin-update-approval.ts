@@ -58,7 +58,8 @@ async function installOne({ preview, reviewed }: UpdateToInstall): Promise<Updat
       marketplaceSourceId: preview.marketplaceSourceId,
       marketplaceCommit: preview.marketplaceCommit,
       pluginKey: preview.pluginKey,
-      resolvedCommit: preview.resolvedCommit
+      resolvedCommit: preview.resolvedCommit,
+      source: preview.source
     })
     if (!result.ok) {
       return 'failed'

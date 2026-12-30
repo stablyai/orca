@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'

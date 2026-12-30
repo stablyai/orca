@@ -10,7 +10,7 @@ import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,
@@ -103,7 +103,12 @@ export class ReaderSlot {
         this.admission.creditWaitExpired()
       }
       const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
-      reportSlowReaderReply(reply, pending?.operation.kind)
+      if (reply.snapshotMs !== undefined) {
+        reportSlowReaderReply(
+          reply,
+          pending ? describeJournalReaderOperation(pending.operation).operation : undefined
+        )
+      }
       if (reply.id !== undefined) {
         this.deletePending(reply.id, false)
       }

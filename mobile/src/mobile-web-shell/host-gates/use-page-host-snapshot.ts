@@ -11,6 +11,7 @@ import {
 } from '../../storage/mirrored-storage-keys'
 import {
   isHostWorkspaceStorageKey,
+  isPageStorageKey,
   isPageStorageKeyForRoute,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
@@ -123,7 +124,7 @@ export function usePageHostSnapshot(
 
   const readWorkspaceKey = useCallback(
     async (key: string): Promise<string | null> => {
-      if (!hostArea || !isHostWorkspaceStorageKey(key, hostId)) {
+      if (!hostArea || !isPageStorageKey(key) || !isHostWorkspaceStorageKey(key, hostId)) {
         throw new Error('this page may not read that key')
       }
       // Update the map before async persistence so init sees shell-side writes immediately.

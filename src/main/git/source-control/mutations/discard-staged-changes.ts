@@ -1,4 +1,4 @@
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -11,9 +11,9 @@ import { assertPathsWithinWorktree, bulkDiscardChanges } from './discard-changes
 import { bulkUnstageFiles } from './staging'
 import { ignoreAbsence, parentGitPaths, worktreeHostPaths } from './tracked-restore-guard'
 import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
-import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
-import { unmergedRecordPath } from '../../../../shared/git/status/git-status-conflict-entries'
-import type { DiscardStagedResult } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { StatusPorcelainParser } from '#shared/git/status/git-status-porcelain-parser'
+import { unmergedRecordPath } from '#shared/git/status/git-status-conflict-entries'
+import type { DiscardStagedResult } from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 // Full stat checks for the selected paths: WSL drive checkouts inject core.checkStat=minimal,
 // which can miss a same-size edit, and a missed edit here would be overwritten.

@@ -6,7 +6,9 @@ import {
 } from '../local-connectors/message-triggers'
 import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/message-trigger-refs'
 import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { resolveLarkHost } from './lark-action-context'
+import { formatLarkAttachmentLines, listLarkMessageAttachments } from './lark-attachments'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
@@ -14,8 +16,7 @@ import {
   formatLarkUserRef,
   formatLarkWorkspaceRef,
   mapLarkActionError,
-  parseLarkRef,
-  stripNothingSent
+  parseLarkRef
 } from './lark-action-refs'
 import { resolveLarkTarget } from './lark-action-target'
 import { larkChatHasMember } from './lark-chat-members'
@@ -49,9 +50,28 @@ export async function startLarkMessageRuns(
   const { client, stateStore } = deps
   const { appId, ownerOpenId } = app
   const { chatId, messageId, senderOpenId } = event
+  // A sticker has nothing a run can read or save, as at admission.
+  if (
+    !text &&
+    !listLarkMessageAttachments(event.msgType, event.content).some(
+      (item) => item.kind !== 'unsupported'
+    )
+  ) {
+    return
+  }
   // Its topic, or the thread a run's answer to it starts.
   const threadId = event.threadId ?? messageId
   const externalId = larkConversationExternalId(appId, threadId)
+  const messageRef = formatLarkMessageRef(appId, chatId, messageId, event.threadId)
+  const mayAsk = canIncludeLocalGroupAttachments(
+    bot,
+    'lark',
+    appId,
+    ownerOpenId,
+    chatId,
+    senderOpenId
+  )
+  const files = formatLarkAttachmentLines(event.msgType, event.content, mayAsk ? messageRef : null)
   await startHeardMessageRuns(
     deps.triggers,
     bot,
@@ -62,10 +82,11 @@ export async function startLarkMessageRuns(
       authorRef: formatLarkUserRef(appId, senderOpenId),
       key: `${chatId}:${messageId}`,
       threadRef: formatLarkThreadRef(appId, chatId, threadId),
-      messageRef: formatLarkMessageRef(appId, chatId, messageId, event.threadId),
+      messageRef,
       externalId,
       occurredAt: Number(event.createTime) || deps.now(),
-      text
+      text,
+      ...(files ? { files } : {})
     },
     {
       ownerIsInGroup: async () =>
@@ -114,9 +135,9 @@ export async function larkTriggerRef(
   if (!host) {
     throw new Error("Feishu / Lark isn't running on this computer. Try again in a moment.")
   }
-  const target = await resolveLarkTarget(host, bot, written)
+  const target = await resolveLarkTarget(host, bot, written, { forTrigger: true })
   if ('refusal' in target) {
-    throw new Error(stripNothingSent(target.refusal.message))
+    throw new Error(target.refusal.message)
   }
   const { dest } = target
   const client = host.getRestClient(dest.appId)
@@ -138,7 +159,7 @@ export async function larkTriggerRef(
   if (role === 'place' && dest.kind === 'chat') {
     const chat = await client.getChat(dest.chatId).catch((error: unknown) => {
       const refused = mapLarkActionError(error, { verb: 'read', label: `"${written}"` })
-      throw new Error(stripNothingSent(refused.message))
+      throw new Error(refused.message)
     })
     return {
       value: formatLarkChatRef(dest.appId, dest.chatId),

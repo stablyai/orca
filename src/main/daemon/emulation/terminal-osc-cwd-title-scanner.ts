@@ -14,7 +14,7 @@ export type TerminalOscCwdTitleScannerOptions = {
 }
 
 export class TerminalOscCwdTitleScanner {
-  private scanTail = ''
+  scanTail = ''
   private readonly parseOptions: TerminalOscCwdTitleScannerOptions
   cwd: string | null = null
   lastTitle: string | null = null
@@ -66,6 +66,9 @@ export class TerminalOscCwdTitleScanner {
         this.cwd = parsed
       }
     })
+    if (!input.includes('\x1b]0;') && !input.includes('\x1b]1;') && !input.includes('\x1b]2;')) {
+      return
+    }
     const lastTitle = extractLastOscTitle(input)
     if (lastTitle !== null) {
       this.lastTitle = lastTitle

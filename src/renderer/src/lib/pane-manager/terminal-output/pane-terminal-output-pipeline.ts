@@ -1,5 +1,5 @@
 import { writeForegroundTerminalChunk } from './pane-terminal-foreground-render-settle'
-import { runGuardedWriteCompletionStep } from './xterm-write-callback-guard'
+import { runGuardedWriteCompletionStep, submitTerminalWrite } from './xterm-write-callback-guard'
 import { registerTerminalOutputAckCredits } from './pane-terminal-output-ack-credit'
 import {
   armTerminalWriteStallWatch,
@@ -35,23 +35,22 @@ export function writeBackgroundTerminalChunk(
   onParsed?: TerminalOutputParsedCallback,
   onWriteFailure?: () => void
 ): boolean {
-  // Why guarded: these callbacks run inside xterm's WriteBuffer loop, where an escaping throw permanently wedges the terminal (see xterm-write-callback-guard.ts).
-  const runOnParsed = onParsed
-    ? (): void => runGuardedWriteCompletionStep('background-on-parsed', onParsed)
-    : undefined
-  const runOnWriteFailure = onWriteFailure
-    ? (): void => runGuardedWriteCompletionStep('background-on-write-failure', onWriteFailure)
-    : undefined
-  try {
-    if (!runOnParsed || terminal.write.length < 2) {
-      terminal.write(data)
-      runOnParsed?.()
-      return true
+  const runOnParsed = (): void => {
+    if (onParsed) {
+      runGuardedWriteCompletionStep('background-on-parsed', onParsed)
     }
-    terminal.write(data, runOnParsed)
+  }
+  if (terminal.write.length >= 2) {
+    return submitTerminalWrite(terminal, data, runOnParsed, onWriteFailure)
+  }
+  try {
+    terminal.write(data)
+    runOnParsed()
     return true
   } catch {
-    runOnWriteFailure?.()
+    if (onWriteFailure) {
+      runGuardedWriteCompletionStep('background-on-write-failure', onWriteFailure)
+    }
     return false
   }
 }
@@ -101,7 +100,7 @@ export function composeWriteFailureCallback(
       // A rejected write still consumed the main-owned delivery window.
       ackCreditsParsed?.()
     } finally {
-      // Why: a synchronous rejection proves undeliverability but nothing about parse progress; recover without extending replay guards.
+      // A rejected or partially parsed write leaves a gap even if a later probe succeeds.
       failTerminalWriteStallWatch(terminal)
     }
   }

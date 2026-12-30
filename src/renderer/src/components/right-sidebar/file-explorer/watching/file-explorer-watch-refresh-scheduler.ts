@@ -1,13 +1,17 @@
-import type { FileExplorerTreeRefreshOutcome } from '@/lib/files/explorer/file-explorer-types'
+import type {
+  FileExplorerTreeRefreshOutcome,
+  UseFileExplorerTreeResult
+} from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerFullRefreshSettlement } from './file-explorer-coverage-debt'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { createSubtreeMatcher } from './file-explorer-watcher-reconcile'
 
 export type FileExplorerWatchRefreshScheduler = {
   /** True when the request starts a new queued full refresh. */
   requestFullRefresh: () => boolean
-  requestDirRefresh: (dirPath: string) => void
+  /** `grouped` dirs of one wave are read together, after its other dirs. */
+  requestDirRefresh: (dirPath: string, grouped?: boolean) => void
   /** Drops dir reads under these roots that are queued or waiting in a running wave. */
   cancelSubtrees: (roots: ReadonlySet<string>) => void
   /** True when cancellation discarded a received refresh or interrupted one in flight. */
@@ -17,6 +21,7 @@ export type FileExplorerWatchRefreshScheduler = {
 export type CreateFileExplorerWatchRefreshSchedulerParams = {
   refreshTree: (options: { canStartRead: () => boolean }) => Promise<FileExplorerTreeRefreshOutcome>
   refreshDir: (dirPath: string) => Promise<void>
+  refreshDirGroup: UseFileExplorerTreeResult['refreshDirGroup']
   /** Dirs a full tree refresh already re-reads; the scheduler has no view of `expanded`. */
   isCoveredByFullRefresh: (dirPath: string) => boolean
   dirConcurrency: number
@@ -39,6 +44,7 @@ export type CreateFileExplorerWatchRefreshSchedulerParams = {
 export function createFileExplorerWatchRefreshScheduler({
   refreshTree,
   refreshDir,
+  refreshDirGroup,
   isCoveredByFullRefresh,
   dirConcurrency,
   getLoadSession,
@@ -48,7 +54,7 @@ export function createFileExplorerWatchRefreshScheduler({
 }: CreateFileExplorerWatchRefreshSchedulerParams): FileExplorerWatchRefreshScheduler {
   let pendingFull = false
   let pendingSession: number | null = null
-  const pendingDirs = new Map<string, string>()
+  const pendingDirs = new Map<string, { dirPath: string; grouped: boolean }>()
   let timer: ReturnType<typeof setTimeout> | null = null
   let inFlight: Promise<void> | null = null
   let disposed = false
@@ -69,7 +75,8 @@ export function createFileExplorerWatchRefreshScheduler({
 
   function run(): void {
     const full = pendingFull
-    const waitingDirs = new Set(pendingDirs.values())
+    const requests = Array.from(pendingDirs.values())
+    const waitingDirs = new Set(requests.map(({ dirPath }) => dirPath))
     const drainedSession = pendingSession
     pendingFull = false
     pendingDirs.clear()
@@ -113,9 +120,18 @@ export function createFileExplorerWatchRefreshScheduler({
         }
       }
       // Stop queued reads on dispose before live refreshDir refs bind them to another worktree.
-      await forEachWithConcurrency(Array.from(waitingDirs), dirConcurrency, (dirPath) =>
-        waitingDirs.delete(dirPath) && canStartRead() ? refreshDir(dirPath) : Promise.resolve()
+      await forEachWithConcurrency(
+        requests.filter(({ grouped }) => !grouped),
+        dirConcurrency,
+        ({ dirPath }) =>
+          waitingDirs.delete(dirPath) && canStartRead() ? refreshDir(dirPath) : Promise.resolve()
       )
+      // Only grouped dirs still wait here, less any that a deletion or the full refresh dropped.
+      const group = Array.from(waitingDirs)
+      waitingDirs.clear()
+      if (group.length > 0 && canStartRead()) {
+        await refreshDirGroup(group, canStartRead)
+      }
     })()
     inFlight = started
     void started
@@ -169,7 +185,7 @@ export function createFileExplorerWatchRefreshScheduler({
         return
       }
       const matches = createSubtreeMatcher(roots)
-      for (const [key, dirPath] of pendingDirs) {
+      for (const [key, { dirPath }] of pendingDirs) {
         if (matches(dirPath)) {
           pendingDirs.delete(key)
         }
@@ -182,11 +198,11 @@ export function createFileExplorerWatchRefreshScheduler({
         }
       }
     },
-    requestDirRefresh: (dirPath: string) => {
+    requestDirRefresh: (dirPath, grouped = false) => {
       if (!admit()) {
         return
       }
-      pendingDirs.set(normalizeRuntimePathForComparison(dirPath), dirPath)
+      pendingDirs.set(normalizeRuntimePathForComparison(dirPath), { dirPath, grouped })
       arm()
     },
     cancel: () => {

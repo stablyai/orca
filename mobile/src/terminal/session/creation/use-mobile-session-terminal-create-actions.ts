@@ -90,8 +90,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       showToast,
       options
     })
-    // A connected host without the fork method is too old: the shared update line names it.
-    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities)) {
+    // A connected host without fork support for this agent is too old: the shared update line names it.
+    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities, sourceFork.agent)) {
       reportFork(hostUpdate)
       return sourceOutcome('unavailable')
     }
@@ -136,7 +136,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       ) {
         return sourceOutcome('accepted')
       }
-      // COMPAT(agent.launch.v2): hosts before v1.4.206 keep the paths below; remove once none remain.
+      // COMPAT(agent.launch.v2): older hosts keep the paths below; remove once hosts before v1.4.206 are refused.
       // Bare structured-provider launches follow host createSupport; prompted launches keep their startup semantics.
       if (isAgentSessionHandleProvider(agent) && options === undefined) {
         // Arm before requesting so later user tab picks supersede the launch.

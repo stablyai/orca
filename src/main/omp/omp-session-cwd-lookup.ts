@@ -3,7 +3,7 @@ import { lstat, realpath } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PI_CWD_BUCKET_LAYOUT } from '../ai-vault/scope/session-cwd-bucket-layouts'
 import { SESSION_FILE_ID_LAYOUTS } from '../native-chat/transcript-discovery/session-file-id-layouts'
-import { openDirectory } from '../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 
 async function canonicalPath(path: string): Promise<string> {
   return realpath(path).catch(() => resolve(path))

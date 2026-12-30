@@ -1,18 +1,13 @@
 import type { AppState } from '../../../store/types'
 import { SESSION_RELEVANT_FIELDS, shouldPersistWorkspaceSession } from './workspace-session'
 import {
-  createBrowserSessionHistoryProjection,
-  createBrowserSessionTabsProjection,
-  createTerminalSessionTabsProjection,
-  createUnifiedSessionTabsProjection,
-  resolveSessionFieldChangeScope
+  resolveSessionFieldChangeScope,
+  type SessionWriteBaseline
 } from './session-write-tab-changes'
-import { createBrowserSessionHandlesProjection } from './browser-session-handles-projection'
 import {
-  createReposSessionOwnershipProjection,
-  createWorktreesSessionOwnershipProjection
-} from '../ownership/worktree-catalog-ownership-equality'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+  createSessionWriteBaselineReader,
+  hasStoredSessionFieldChange
+} from './session-write-baseline'
 import {
   createSessionWriteFlushRunner,
   type SessionWriteFlushRunnerDeps,
@@ -20,33 +15,25 @@ import {
 } from './session-write-flush-runner'
 import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
 import { onPureClientPartitionUnfrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import {
-  projectLastKnownRelayPtyIdForSession,
-  projectPtyIdsByTabIdForSession
-} from './main-owned-terminal-layout-keyed'
-import { UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 import { verifyUnifiedTabBaselineUpdateOracle } from './unified-tab-baseline-oracle'
 
 export type { WorkspaceSessionWrite }
 
-type TabsByWorktree = AppState['tabsByWorktree']
-type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
-
-const SEAM_PTY_IDS_SESSION_FIELDS = ['ptyIdsByTabId'] as const
-const [PTY_IDS_SESSION_FIELD] = SEAM_PTY_IDS_SESSION_FIELDS
-
 export type SessionWriteSubscriberDeps = Omit<
   SessionWriteFlushRunnerDeps,
-  'store' | 'debounceMs' | 'evaluateState'
+  'store' | 'debounceMs' | 'evaluateState' | 'unkeptFields'
 > & {
   store: {
     subscribe: (listener: (state: AppState) => void) => () => void
     getState: () => AppState
   }
+  /** Main dropped an unsaved text it was sent. */
+  hasUnkeptDrafts?: () => boolean
   onPureClientUnfrozen?: (environmentId: string) => void
   onReady?: (controls: {
     flushNow: () => Promise<void>
     flushNowOrThrow: () => Promise<void>
+    resendUnkept: () => Promise<void>
     resumeAfterHold: () => void
     runHydration: (apply: () => void) => void
     runUnifiedTabBaselineUpdate: (apply: () => void) => void
@@ -60,6 +47,7 @@ export function createSessionWriteSubscriber({
   persist,
   persistKeyed,
   onPersistError,
+  hasUnkeptDrafts,
   onPureClientUnfrozen,
   onReady,
   isWriteHeld,
@@ -67,162 +55,61 @@ export function createSessionWriteSubscriber({
   debounceMs = 150
 }: SessionWriteSubscriberDeps): () => void {
   let hydrating = false
-  // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms). Durable tab projections retain identity for display-only frames but refresh on real session changes; null permits the first write.
-  let prev: Record<string, unknown> | null = null
-  let prevTerminalTabs: TabsByWorktree | null = null
-  let prevUnifiedTabs: UnifiedTabsByWorktree | null = null
-  let prevPtyIds: AppState['ptyIdsByTabId'] | null = null
-  let prevLastKnownRelay: AppState['lastKnownRelayPtyIdByTabId'] | null = null
-  // prev holds projected maps; retain raw identities separately for the allocation-free scan.
-  let prevTabsSource: TabsByWorktree | null = null
-  let prevUnifiedTabsSource: UnifiedTabsByWorktree | null = null
-  let prevPtyIdsSource: AppState['ptyIdsByTabId'] | null = null
-  let prevLastKnownRelaySource: AppState['lastKnownRelayPtyIdByTabId'] | null = null
-  let prevSources: unknown[] = []
-  const terminalTabsProjection = createTerminalSessionTabsProjection()
-  const unifiedTabsProjection = createUnifiedSessionTabsProjection()
-  const browserHandlesProjection = createBrowserSessionHandlesProjection()
-  const browserTabsProjection = createBrowserSessionTabsProjection()
-  const browserPagesProjection = createBrowserSessionTabsProjection()
-  const browserHistoryProjection = createBrowserSessionHistoryProjection()
-  const reposOwnershipProjection = createReposSessionOwnershipProjection<AppState['repos']>()
-  const worktreesOwnershipProjection =
-    createWorktreesSessionOwnershipProjection<AppState['worktreesByRepo']>()
+  const baselineReader = createSessionWriteBaselineReader()
+  /** Null until the first save, which writes every field. */
+  let baseline: SessionWriteBaseline | null = null
 
-  /** Scan raw relevant identities without allocation. For projected maps, unchanged source implies unchanged projection; changed sources still pass through full projected comparison. */
-  const hasSessionFieldIdentityChange = (state: AppState): boolean => {
-    if (prev === null) {
-      return true
+  /** Unrelated updates may wake a deferred write but must never reset an armed debounce. */
+  const wakeDeferredWrite = (): void => {
+    if (runner.hasPending() && !runner.hasTimer()) {
+      runner.armFlushTimer()
     }
-    return SESSION_RELEVANT_FIELDS.some((key, index) => prevSources[index] !== state[key])
-  }
-
-  const projectState = (state: AppState) => {
-    const terminalTabs = terminalTabsProjection.project(state.tabsByWorktree)
-    const unifiedTabs = unifiedTabsProjection.project(state.unifiedTabsByWorktree)
-    const ptyIds = projectPtyIdsByTabIdForSession(prevPtyIdsSource, prevPtyIds, state.ptyIdsByTabId)
-    const lastKnownRelay = projectLastKnownRelayPtyIdForSession(
-      prevLastKnownRelaySource,
-      prevLastKnownRelay,
-      state.lastKnownRelayPtyIdByTabId,
-      prevTabsSource,
-      state.tabsByWorktree,
-      state.ptyIdsByTabId
-    )
-    const next: Record<string, unknown> = {}
-    for (const key of SESSION_RELEVANT_FIELDS) {
-      const value = state[key]
-      next[key] =
-        key === 'tabsByWorktree'
-          ? terminalTabs
-          : key === 'unifiedTabsByWorktree'
-            ? unifiedTabs
-            : key === PTY_IDS_SESSION_FIELD
-              ? ptyIds
-              : key === 'lastKnownRelayPtyIdByTabId'
-                ? lastKnownRelay
-                : key === 'remoteBrowserPageHandlesByPageId'
-                  ? browserHandlesProjection(state.remoteBrowserPageHandlesByPageId)
-                  : key === 'browserTabsByWorktree'
-                    ? browserTabsProjection.project(state.browserTabsByWorktree)
-                    : key === 'browserPagesByWorkspace'
-                      ? browserPagesProjection.project(state.browserPagesByWorkspace)
-                      : key === 'browserUrlHistory'
-                        ? browserHistoryProjection(state.browserUrlHistory)
-                        : key === 'repos'
-                          ? reposOwnershipProjection(state.repos)
-                          : key === 'worktreesByRepo'
-                            ? worktreesOwnershipProjection(selectWorktreesByRepo(state))
-                            : value
-    }
-    return { terminalTabs, unifiedTabs, ptyIds, lastKnownRelay, next }
-  }
-
-  const recordBaselineSources = (
-    state: AppState,
-    projected: ReturnType<typeof projectState>
-  ): void => {
-    prevTabsSource = state.tabsByWorktree
-    prevUnifiedTabsSource = state.unifiedTabsByWorktree
-    prevTerminalTabs = projected.terminalTabs
-    prevUnifiedTabs = projected.unifiedTabs
-    prevPtyIdsSource = state.ptyIdsByTabId
-    prevPtyIds = projected.ptyIds
-    prevLastKnownRelaySource = state.lastKnownRelayPtyIdByTabId
-    prevLastKnownRelay = projected.lastKnownRelay
-    prevSources = SESSION_RELEVANT_FIELDS.map((key) => state[key])
   }
 
   const evaluateSessionState = (state: AppState): void => {
     if (hydrating || !shouldPersistWorkspaceSession(state)) {
       return
     }
-    // Most store writes touch no session fields; scan identities before allocating snapshots/changed lists.
-    if (!hasSessionFieldIdentityChange(state)) {
-      if (!runner.hasPending()) {
-        return
-      }
-      // An unrelated update may wake a deferred write but must never reset an armed debounce.
-      if (runner.hasTimer()) {
-        return
-      }
-      runner.armFlushTimer()
+    const previous = baseline
+    // Every store write lands here and most touch no session field, so compare identities first.
+    if (previous && !hasStoredSessionFieldChange(previous, state)) {
+      wakeDeferredWrite()
       return
     }
-    const projected = projectState(state)
-    const rawChangedFields =
-      prev === null
-        ? [...SESSION_RELEVANT_FIELDS]
-        : SESSION_RELEVANT_FIELDS.filter((key) => prev?.[key] !== projected.next[key])
-    const changedFields =
-      prev === null
-        ? rawChangedFields
-        : rawChangedFields.filter(
-            (field) =>
-              !isFrozenPureClientOnlyFieldChange({
-                field,
-                prevFields: prev,
-                nextFields: projected.next,
-                prevTabsSource,
-                tabsSource: state.tabsByWorktree,
-                prevUnifiedTabsSource,
-                unifiedTabsSource: state.unifiedTabsByWorktree,
-                state
-              })
-          )
+    const next = baselineReader.read(state, previous)
+    const changedFields = SESSION_RELEVANT_FIELDS.filter(
+      (field) =>
+        !previous ||
+        (previous.saved[field] !== next.saved[field] &&
+          !isFrozenPureClientOnlyFieldChange({
+            field,
+            prevFields: previous.saved,
+            nextFields: next.saved,
+            prevTabsSource: previous.stored.tabsByWorktree,
+            tabsSource: next.stored.tabsByWorktree,
+            prevUnifiedTabsSource: previous.stored.unifiedTabsByWorktree,
+            unifiedTabsSource: next.stored.unifiedTabsByWorktree,
+            state
+          }))
+    )
     for (const field of changedFields) {
       runner.markPending(
         field,
         resolveSessionFieldChangeScope({
           field,
           persistKeyed: Boolean(persistKeyed),
-          prevFields: prev,
-          nextFields: projected.next,
-          prevTerminalTabs,
-          terminalTabs: projected.terminalTabs,
-          prevTabsSource,
-          tabsSource: state.tabsByWorktree,
-          prevUnifiedTabs,
-          unifiedTabs: projected.unifiedTabs,
-          prevUnifiedTabsSource,
-          unifiedTabsSource: state.unifiedTabsByWorktree
+          previous,
+          next
         })
       )
     }
-    // Equivalent projections still consume the new source identities.
-    recordBaselineSources(state, projected)
-    if (changedFields.length === 0 && !runner.hasPending()) {
-      prev = projected.next
+    // Also when nothing needs saving: the next comparison starts from the identities seen here.
+    baseline = next
+    if (changedFields.length === 0) {
+      wakeDeferredWrite()
       return
     }
-    prev = projected.next
-    if (changedFields.length > 0) {
-      runner.carryDeferredFields()
-    }
-    // Unrelated updates may wake deferred writes but must not reset an armed debounce and recreate reset storms.
-    if (runner.hasTimer() && changedFields.length === 0) {
-      return
-    }
+    runner.carryDeferredFields()
     runner.armFlushTimer()
   }
 
@@ -231,6 +118,7 @@ export function createSessionWriteSubscriber({
     persist,
     persistKeyed,
     onPersistError,
+    unkeptFields: () => (hasUnkeptDrafts?.() ? ['openFiles'] : []),
     isWriteHeld,
     waitForWriteHold,
     debounceMs,
@@ -242,10 +130,7 @@ export function createSessionWriteSubscriber({
     try {
       apply()
       if (!runner.isDisposed()) {
-        const fresh = store.getState()
-        const projected = projectState(fresh)
-        recordBaselineSources(fresh, projected)
-        prev = projected.next
+        baseline = baselineReader.read(store.getState(), baseline)
       }
     } finally {
       hydrating = false
@@ -254,20 +139,22 @@ export function createSessionWriteSubscriber({
 
   const runUnifiedTabBaselineUpdate = (apply: () => void): void => {
     const beforeTabs = store.getState().unifiedTabsByWorktree
-    const canAdvance = !runner.isDisposed() && prev !== null && beforeTabs === prevUnifiedTabsSource
+    const canAdvance = !runner.isDisposed() && beforeTabs === baseline?.stored.unifiedTabsByWorktree
     hydrating = true
     try {
       apply()
-      if (canAdvance && !runner.isDisposed() && prev !== null) {
-        const nextTabs = store.getState().unifiedTabsByWorktree
+      if (canAdvance && !runner.isDisposed() && baseline) {
+        const { unifiedTabsByWorktree } = store.getState()
         if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-          verifyUnifiedTabBaselineUpdateOracle(beforeTabs, nextTabs)
+          verifyUnifiedTabBaselineUpdateOracle(beforeTabs, unifiedTabsByWorktree)
         }
-        const unifiedTabs = unifiedTabsProjection.project(nextTabs)
-        prevUnifiedTabsSource = nextTabs
-        prevSources[SESSION_RELEVANT_FIELDS.indexOf(UNIFIED_TITLE_SCOPE)] = nextTabs
-        prevUnifiedTabs = unifiedTabs
-        prev = { ...prev, [UNIFIED_TITLE_SCOPE]: unifiedTabs }
+        baseline = {
+          stored: { ...baseline.stored, unifiedTabsByWorktree },
+          saved: {
+            ...baseline.saved,
+            unifiedTabsByWorktree: baselineReader.projectUnifiedTabs(unifiedTabsByWorktree)
+          }
+        }
       }
     } finally {
       hydrating = false
@@ -277,6 +164,7 @@ export function createSessionWriteSubscriber({
   onReady?.({
     flushNow: runner.flushNow,
     flushNowOrThrow: runner.flushNowOrThrow,
+    resendUnkept: runner.resendUnkept,
     resumeAfterHold: runner.resumeAfterHold,
     runHydration,
     runUnifiedTabBaselineUpdate

@@ -178,6 +178,19 @@ describe('worktree removal against the real Git binary', () => {
     expect(await isRegistered(worktreePath)).toBe(true)
   })
 
+  it('keeps a new file that status.showUntrackedFiles=no hides from Git', async () => {
+    await git(['config', 'status.showUntrackedFiles', 'no'], repoPath)
+    const file = join(worktreePath, 'notes.txt')
+    await writeFile(file, 'only copy\n')
+
+    await expect(removeWorktree(repoPath, worktreePath, false)).rejects.toThrow()
+    expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+    await unlink(file)
+    await removeWorktree(repoPath, worktreePath, false)
+    expect(existsSync(worktreePath)).toBe(false)
+  })
+
   it('checks identity only after a queued delete acquires its slot', async () => {
     let releaseSlots!: () => void
     const held = new Promise<void>((resolve) => {

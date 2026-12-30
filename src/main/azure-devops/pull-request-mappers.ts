@@ -1,9 +1,9 @@
-import { summarizeProviderChecks } from '../../shared/source-control/checks/provider-check-summary'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import type {
   CheckStatus,
   PRMergeableState,
   ProviderCheckSummary
-} from '../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 
 export type RawAzureDevOpsStatus = {
   id?: number

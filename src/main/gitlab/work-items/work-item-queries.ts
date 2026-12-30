@@ -16,6 +16,7 @@ import {
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import {
   getProjectRef,
   glabHostnameArgs,
@@ -37,18 +38,28 @@ export async function getWorkItemByProjectRef(
   iid: number,
   type: 'issue' | 'mr',
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  options: { stripSubfolder?: boolean } = {}
 ): Promise<GitLabWorkItem | null> {
-  const authorizedRef = await resolveAuthorizedGlabProjectRef(
+  const authorized = await resolveAuthorizedGlabProjectRef(
     repoPath,
     projectRef,
     connectionId,
     localGitOptions,
     { refreshOnMiss: true }
   )
-  if (!authorizedRef) {
+  if (!authorized) {
     return null
   }
+  const authorizedRef = options.stripSubfolder
+    ? resolveGitLabRemoteProjectPath(
+        authorized,
+        `https://${authorized.host}/${authorized.path}`,
+        repoPath,
+        connectionId,
+        localGitOptions
+      )
+    : authorized
   await acquire()
   try {
     const resource = type === 'mr' ? 'merge_requests' : 'issues'
@@ -198,7 +209,7 @@ export async function fetchIssuesAsWorkItems(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const searchParam = gitLabSearchParam(query, '#')
+    const searchParam = gitLabSearchParam(query, '#', projectRef)
     const { stdout } = await glabExecFileAsync(
       [
         'api',

@@ -2,7 +2,7 @@
 // inside one home, so the home can't tell; the selected saved account names it. A chat that
 // launched on another account moves to the selected one at its next send.
 
-import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
+import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
 
 type SelectionChangedListener = (committed: () => boolean) => void

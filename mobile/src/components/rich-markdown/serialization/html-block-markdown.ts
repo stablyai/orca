@@ -1,4 +1,5 @@
-import { isThematicBreak } from './markdown-list-parse'
+import { isThematicBreak, trimQuoteText } from './markdown-list-parse'
+import { quotedItemLines } from './markdown-quote-escape'
 import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
@@ -12,22 +13,41 @@ import type { BlockMarkdownCache } from './block-markdown-cache'
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
-function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
+function paragraphMarkdown(
+  nodes: Iterable<Node>,
+  escapeBlockStarts = true,
+  followsBlock = false
+): string {
   const indentOffsets: number[] = []
   let shift = 0
-  const text = inlineNodesMarkdown(nodes)
-    .trim()
-    .replace(/(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g, '$1')
-    .replace(
-      /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
-      (_, gap: string, indent: string, offset: number) => {
-        const entity = indent === '\t' ? '&#9;' : '&#32;'
-        indentOffsets.push(offset + shift + gap.length)
-        shift += entity.length - 1
-        return `${gap}${entity}`
+  let read = 0
+  let line = 0
+  const markdown = inlineNodesMarkdown(nodes)
+  const trimmed = escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown)
+  // Below another block an indented marker would nest or read as text on reload; once trimmed, the lines under it cannot be placed.
+  const losesIndent = followsBlock && trimmed.startsWith(' ')
+  const source = (losesIndent ? trimmed.trim() : trimmed).replace(
+    /(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g,
+    '$1'
+  )
+  const itemLines = escapeBlockStarts || losesIndent ? null : quotedItemLines(source)
+  const text = source.replace(
+    /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
+    (match, gap: string, indent: string, offset: number) => {
+      if (itemLines) {
+        line += source.slice(read, offset + gap.length).match(/\r\n?|\n/g)!.length
+        read = offset + gap.length
+        if (itemLines.has(line)) {
+          return match
+        }
       }
-    )
-  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets)
+      const entity = indent === '\t' ? '&#9;' : '&#32;'
+      indentOffsets.push(offset + shift + gap.length)
+      shift += entity.length - 1
+      return `${gap}${entity}`
+    }
+  )
+  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets, itemLines)
 }
 
 // A paste may nest a list under several spans. Index each wrapper once instead of rescanning its subtree.
@@ -132,7 +152,13 @@ export function blocksMarkdown(
     if (inline.length) {
       const nodes = inline
       const parent = nodes[0]!.parentElement
-      const write = () => paragraphMarkdown(nodes, context !== 'quote')
+      const write = () =>
+        // Text below a code block reloads on its own, so its indent stays readable.
+        paragraphMarkdown(
+          nodes,
+          context !== 'quote',
+          previous !== null && previous.localName !== 'pre'
+        )
       const wholeParagraph =
         cache &&
         parent?.localName === 'p' &&

@@ -6,23 +6,25 @@ import {
   type MutableRefObject,
   type SetStateAction
 } from 'react'
+import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { isFileTooLargeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
-import { isUncHostAccessCancelledMessage } from '../../../../../shared/file-access/local-file-access'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { isFileTooLargeMessage } from '#shared/file-write/file-write-disk-precondition'
+import { isUncHostAccessCancelledMessage } from '#shared/file-access/local-file-access'
 import {
   WORKTREE_HOST_SELECTOR_NOT_FOUND_CODE,
   WORKTREE_HOST_UNRESOLVED_CODE,
   WORKTREE_HOST_UNRESOLVED_ERROR,
   WORKTREE_OWNER_NOT_READY_ERROR,
   WORKTREE_OWNER_UNREACHABLE_ERROR,
+  type EditorPanelFileContentLoader,
   type FileContent
 } from './editor-panel-content-types'
 
@@ -50,12 +52,7 @@ type UseEditorPanelFileLoadRetryParams = {
   isVisible: boolean
   fileContents: Record<string, FileContent>
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
-  loadFileContent: (
-    filePath: string,
-    id: string,
-    worktreeId?: string,
-    relativePath?: string
-  ) => Promise<void>
+  loadFileContent: EditorPanelFileContentLoader
   openFilesRef: MutableRefObject<OpenFile[]>
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
 }
@@ -153,7 +150,9 @@ export function useEditorPanelFileLoadRetry({
         currentFile.filePath,
         currentFile.id,
         currentFile.worktreeId,
-        currentFile.relativePath
+        currentFile.relativePath,
+        // A click while the refused read still ran counts for its retry.
+        takeRecentFilePickWake(fileId, currentFile.worktreeId) ? { wakeWslDistro: true } : undefined
       )
     },
     [fileLoadRetryAttemptsRef, loadFileContent, openFilesRef, setFileContents]

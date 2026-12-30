@@ -111,7 +111,7 @@ export function useAgentHistorySessionResume({
         }
         if (!session.sessionId) {
           setResumeMessage(
-            t('agentHistory.panel.missingResumeId', 'This session is missing a resume id.')
+            t('agentHistory.panel.missingResumeId', 'This thread is missing a resume id.')
           )
           triggerError()
           return
@@ -165,7 +165,7 @@ export function useAgentHistorySessionResume({
         if (!isStillShown()) {
           return
         }
-        setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent session queued.'))
+        setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent thread queued.'))
         if (isTopRoute()) {
           openResumedTerminal({
             worktreeId: target.worktreeId,
@@ -178,7 +178,7 @@ export function useAgentHistorySessionResume({
         setResumeMessage(
           err instanceof Error
             ? (aiVaultResumeRefusalText(err.message, session.agent) ?? err.message)
-            : t('agentHistory.panel.resumeFailed', 'Failed to resume session.')
+            : t('agentHistory.panel.resumeFailed', 'Failed to resume thread.')
         )
       } finally {
         resumeLaunchInFlightRef.current = false

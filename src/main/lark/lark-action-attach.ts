@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { prepareAnswerDelivery } from './lark-cards'
@@ -185,6 +185,9 @@ export async function handleLarkAttach(
         // Fall back from image to file only on upload failure or a definite 4xx; never on 5xx/timeout after send.
         if (asImage && (phase === 'upload' || isLarkDefinite4xx(err))) {
           return sendAs(false)
+        }
+        if (phase === 'upload') {
+          return mapLarkActionError(err, { verb: 'attach', label })
         }
         throw err
       }

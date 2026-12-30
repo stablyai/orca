@@ -1,6 +1,6 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   ComputerListWindowsResult,
-  ComputerProviderCapabilities,
   ComputerSnapshotData,
   ComputerSnapshotResult,
   ComputerWindowListWindow
@@ -25,11 +25,11 @@ export type ComputerWaitCondition =
 
 type ComputerTreeWaitCondition = Exclude<ComputerWaitCondition, { kind: 'window-title' }>
 
-export type ComputerWaitSummary = ComputerWaitCondition & { elapsedMs: number }
+type ComputerWaitSummary = ComputerWaitCondition & { elapsedMs: number }
 
-export type ComputerWaitSnapshotResult = ComputerSnapshotResult & { wait: ComputerWaitSummary }
+type ComputerWaitSnapshotResult = ComputerSnapshotResult & { wait: ComputerWaitSummary }
 
-export type ComputerWaitWindowsResult = ComputerListWindowsResult & { wait: ComputerWaitSummary }
+type ComputerWaitWindowsResult = ComputerListWindowsResult & { wait: ComputerWaitSummary }
 
 const POLL_INTERVAL_MS = 250
 // Why: a read started near the deadline still gets long enough to answer for a large window.
@@ -60,7 +60,7 @@ export async function waitForComputerSnapshot(
     timeoutMs,
     {
       call: (readTimeoutMs) =>
-        client.call<ComputerSnapshotResult>(
+        client.call<RpcResultByMethod['computer.getAppState']>(
           'computer.getAppState',
           { ...params, noScreenshot: true },
           { timeoutMs: readTimeoutMs }
@@ -96,11 +96,7 @@ export async function waitForComputerWindowTitle(
     timeoutMs,
     {
       call: (readTimeoutMs) =>
-        client.call<ComputerListWindowsResult>(
-          'computer.listWindows',
-          { app },
-          { timeoutMs: readTimeoutMs }
-        ),
+        client.call('computer.listWindows', { app }, { timeoutMs: readTimeoutMs }),
       check: (result) => windowTitleMiss(result.windows, condition.value)
     },
     serverFlag
@@ -165,11 +161,7 @@ async function assertDisabledStateSupported(
   client: RuntimeClient,
   readTimeoutMs: number
 ): Promise<void> {
-  const { result } = await client.call<ComputerProviderCapabilities>(
-    'computer.capabilities',
-    {},
-    { timeoutMs: readTimeoutMs }
-  )
+  const { result } = await client.call('computer.capabilities', {}, { timeoutMs: readTimeoutMs })
   if (result.supports.observation.disabledState !== true) {
     // Why: without the trait every element reads as enabled, so the wait would pass at once.
     throw new RuntimeClientError(

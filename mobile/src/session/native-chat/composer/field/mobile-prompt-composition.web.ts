@@ -55,7 +55,7 @@ export function createPromptComposition() {
   let resetAt = 0
   let flush: 'reset' | 'capture' | undefined
   let confirmed = false
-  let imeKey = false
+  let enterKey = false
   let paragraph: number | undefined
   let inserted: { from: number; to: number } | undefined
   let guard: 'reset' | 'edited' | undefined
@@ -100,7 +100,7 @@ export function createPromptComposition() {
     },
     destroy: () => finishParagraph(),
     keyDown(event: KeyboardEvent) {
-      imeKey = event.keyCode === 229
+      enterKey = event.keyCode === 13
     },
     restore,
     start(view: EditorView) {
@@ -171,6 +171,8 @@ export function createPromptComposition() {
       }
     },
     beforeInput(view: EditorView, event: InputEvent) {
+      const typedEnter = enterKey
+      enterKey = false
       if (WEBKIT && (event.inputType === 'insertParagraph' || event.inputType === 'insertText')) {
         if (paragraph !== undefined) {
           return
@@ -178,7 +180,7 @@ export function createPromptComposition() {
         // WebKit can split one IME commit. Redrawing its first paragraph detaches the next insertion.
         const split =
           event.inputType === 'insertParagraph'
-            ? imeKey || text.includes('\n')
+            ? !typedEnter || text.includes('\n')
             : candidate &&
               event.data &&
               text[event.data.length] === '\n' &&

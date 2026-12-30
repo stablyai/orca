@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** What `orca plugin shot --editor` waits on, per open file: the frame's load and its document. */
 export type PluginEditorCaptureStatus = {

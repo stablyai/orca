@@ -8,7 +8,7 @@ import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread
 import {
   codexSubagentPathLabel,
   codexSubagentPathSegments
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-agent-path'
+} from '#shared/agent-hook-listener/providers/codex/codex-agent-path'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const CODEX_SUBAGENT_ITEM_TYPE = 'subAgentActivity'

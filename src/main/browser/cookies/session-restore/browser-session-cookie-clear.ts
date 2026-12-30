@@ -46,23 +46,6 @@ export async function clearBrowserProfileCookieJar(
   return clearBrowserCookieJar(target, snapshotPath(profile.id))
 }
 
-/** For a clear already made in the live jar: see `clearCookiesDurably`. */
-export async function persistBrowserCookieClear(
-  target: Session,
-  partial?: (cookie: CdpCookie) => boolean,
-  options?: ClearCookiesDurablyOptions
-): Promise<boolean> {
-  return (
-    await clearCookiesDurably(
-      target,
-      partial,
-      async () => undefined,
-      () => true,
-      options
-    )
-  ).persisted
-}
-
 /**
  * Runs a cookie clear so what it removed leaves Chromium's store and the saved session cookies now,
  * not at their next commit up to 30 s later, so a crash before then can't sign pages back in.
