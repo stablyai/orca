@@ -175,7 +175,7 @@ export default function TerminalSettingsScreen() {
         continue
       }
       void readConfirmed(host.id, client)
-        .catch(() => null)
+        .catch(() => confirmedMs.current.get(host.id) ?? null)
         .then((value) => {
           if (!cancelled) {
             // Preserve object identity on repeated reconnect/status values to avoid rerendering every row.
