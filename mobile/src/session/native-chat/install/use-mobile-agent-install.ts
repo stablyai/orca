@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import * as z from 'zod'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
@@ -154,7 +154,7 @@ export function useMobileAgentInstall(input: {
     })
     return terminalProcessInspect.interpret(reply)?.childProcessEvidence === 'no-children'
   }
-  const look = useEffectEvent(async (): Promise<void> => {
+  const lookNow = async (): Promise<void> => {
     if (!client || !missing) {
       return
     }
@@ -173,35 +173,38 @@ export function useMobileAgentInstall(input: {
     if (answer.state === 'received' && answer.byAgent.get(agent)?.chatProgram === 'missing') {
       setInstall({ phase: 'failed' })
     }
+  }
+  const looking = useRef(false)
+  const look = useEffectEvent((): void => {
+    if (!looking.current) {
+      looking.current = true
+      void lookNow()
+        .catch(() => {})
+        .finally(() => {
+          looking.current = false
+        })
+    }
   })
   const installing = install?.phase === 'running'
+  useEffect(() => {
+    if (!shown || !installing) {
+      return
+    }
+    const timer = setInterval(() => look(), LOOK_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [shown, installing])
   useEffect(() => {
     if (!shown) {
       return
     }
-    let looking = false
-    const lookOnce = (): void => {
-      if (!looking) {
-        looking = true
-        void look()
-          .catch(() => {})
-          .finally(() => {
-            looking = false
-          })
-      }
-    }
-    lookOnce()
-    const timer = installing ? setInterval(lookOnce, LOOK_INTERVAL_MS) : undefined
+    look()
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        lookOnce()
+        look()
       }
     })
-    return () => {
-      clearInterval(timer)
-      foreground.remove()
-    }
-  }, [shown, agent, installing])
+    return () => foreground.remove()
+  }, [shown, agent])
 
   if (managedState && client) {
     const card = mobileManagedInstallCard(displayName(agent), managedState, t)
