@@ -9,6 +9,7 @@ import { getTerminalRecordsFromSessionTabs } from '../terminal/session/inventory
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { opensBotItems, storedSessionTabForPane } from './tabs/notification-pane-tab'
+import { useNamedChatRead } from './use-named-chat-read'
 import { useSessionRouteRequest } from './use-session-route-request'
 
 /** An agent's tab in chat view opens on its chat, never on the terminal under it. */
@@ -23,13 +24,15 @@ type StoredTerminalTab = Extract<MobileSessionTab, { type: 'terminal' }> & { ter
 
 /**
  * A workspace opens on the chat or terminal the stored strip had active, or the one a notification names, when
- * the phone holds a copy of what it showed, until the host's first snapshot picks the tab. Other tabs wait for
- * that snapshot, so the body says connecting or offline.
+ * the phone holds a copy of what it showed, until the host's first snapshot picks the tab. While connected, a
+ * named chat needs no copy: it is read beside its tabs. Other tabs wait for that snapshot, so the body says
+ * connecting or offline.
  */
 export function useMobileSessionStoredTab(
   scope: Pick<
     MobileSessionGroups,
     | 'route'
+    | 'connection'
     | 'tabState'
     | 'terminalState'
     | 'streams'
@@ -39,6 +42,7 @@ export function useMobileSessionStoredTab(
   >
 ): void {
   const { hostId, worktreeId } = scope.route
+  const connected = scope.connection.connState === 'connected'
   const {
     sessionTabs,
     activeSessionTabId,
@@ -60,6 +64,7 @@ export function useMobileSessionStoredTab(
   const [openedOnPane] = useState(request !== null)
   const paneKey = opensBotItems(request?.value) ? '' : request?.value
   const opensActiveTab = request === null && !openedOnPane
+  useNamedChatRead(scope, paneKey)
   const restoredTabIdRef = useRef<string | null>(null)
   // Layout effect: a chat a newer request replaced is cleared before it can paint.
   useLayoutEffect(() => {
@@ -121,6 +126,10 @@ export function useMobileSessionStoredTab(
     if (!chat) {
       return
     }
+    if (paneKey && connected && tab?.type === 'agent-session') {
+      show(tab)
+      return
+    }
     let current = true
     const open = (held: unknown): void => {
       if (current && held && awaitsHost()) {
@@ -142,6 +151,7 @@ export function useMobileSessionStoredTab(
     activeSessionTabIdRef,
     activeSessionTabTypeRef,
     appliedSnapshotMarkerRef,
+    connected,
     hostId,
     isTabChatView,
     nativeChatTranscriptIsLocalReadable,

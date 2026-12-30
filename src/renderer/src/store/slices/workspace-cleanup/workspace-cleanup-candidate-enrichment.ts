@@ -26,7 +26,7 @@ import {
   getWorkspaceCleanupDismissal
 } from './workspace-cleanup-dismissal'
 
-export type WorkspaceCleanupEnrichOptions = {
+type WorkspaceCleanupEnrichOptions = {
   applyDismissals?: boolean
 }
 
@@ -42,7 +42,7 @@ type WorkspaceCleanupEnrichmentProjection = {
   agentEvidence: ReturnType<typeof getWorkspaceCleanupAgentEvidence>
 }
 
-export const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
+const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
 const RECENT_VISIBLE_CONTEXT_MS = 24 * 60 * 60 * 1000
 const LOCAL_ENRICHMENT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dismissed',

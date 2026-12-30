@@ -184,6 +184,7 @@ export function useMobileSessionTabGroups(
   })
   useMobileSessionStoredTab({
     route,
+    connection,
     tabState,
     terminalState,
     streams,

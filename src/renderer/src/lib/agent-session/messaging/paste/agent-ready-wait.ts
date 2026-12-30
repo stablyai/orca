@@ -6,9 +6,9 @@ import { useAppStore } from '@/store/index'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 
 // Prefer idle titles, then matching foreground process, then a non-shell child after grace; bound waiting so missing binaries cannot hang Use.
-export type AgentReadyReason = 'title-idle' | 'foreground-match' | 'child-process' | 'timeout'
+type AgentReadyReason = 'title-idle' | 'foreground-match' | 'child-process' | 'timeout'
 
-export type AgentReadyResult = {
+type AgentReadyResult = {
   ready: boolean
   reason: AgentReadyReason
 }

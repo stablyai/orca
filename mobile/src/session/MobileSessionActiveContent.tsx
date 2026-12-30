@@ -118,7 +118,7 @@ export function MobileSessionActiveContent(props: {
   } = controller.bulkClose
   const { retryPendingTerminalRecovery } = controller.tabReconciliation
   const { showLoadingState, showEmptyState } = controller.presentation
-  const { keyboardLift, activeTerminalKeyboardLift } =
+  const { keyboard, keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller)
   const openUrlInOrca = useOpenUrlInOrca(controller, true)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
@@ -162,7 +162,14 @@ export function MobileSessionActiveContent(props: {
     toastContent,
     !(showLoadingState || showEmptyState || showOfflineState || activePendingTerminalTab)
   )
-  const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
+  const toast = (
+    <TransientToast
+      message={toastContent}
+      bottomInset={0}
+      lift={keyboardLift}
+      keyboard={keyboard}
+    />
+  )
   const cover =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
@@ -257,6 +264,7 @@ export function MobileSessionActiveContent(props: {
       ) : (
         <MobileStateView
           loading
+          onRetry={() => void retryPendingTerminalRecovery()}
           title={
             activePendingTerminalTab.title ||
             t('session.activeContent.loadingTerminal', 'Loading terminal')

@@ -31,6 +31,7 @@ import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
+import { usePrimedNeighbourChats } from './tabs/use-primed-neighbour-chats'
 import {
   useMobileSessionTabSummaries,
   usePublishTabSummaries,
@@ -56,6 +57,7 @@ export type MobileSessionHeaderController = Pick<
   | 'workspace'
   | 'screenLayout'
   | 'tabState'
+  | 'terminalState'
   | 'sheets'
   | 'selection'
   | 'nativeChat'
@@ -223,6 +225,7 @@ export function MobileSessionHeader({
     activeSessionTabId,
     controller.tabSwitching.switchSessionTab
   )
+  usePrimedNeighbourChats(hostId, worktreeId, [swipe.previous?.tab, swipe.next?.tab])
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
   const press = (action: () => void) => () => {
     if (!swipe.tapIsDragEnd()) {

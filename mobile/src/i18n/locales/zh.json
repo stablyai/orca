@@ -1875,7 +1875,11 @@
     "loadError": {
       "title": "无法加载",
       "generic": "出了点问题，请重试",
-      "unreachable": "无法连接到桌面，请重试"
+      "unreachable": "无法连接到你的电脑，请重试",
+      "denied": "你的电脑未授予 Orca 此权限",
+      "exists": "已存在同名项目",
+      "missing": "此内容已不在你的电脑上",
+      "diskFull": "你的电脑磁盘已满"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
@@ -1910,7 +1914,8 @@
     "loading": "正在加载…",
     "listSeparator": "、",
     "listAnd": "{{head}}和{{last}}",
-    "listOr": "{{head}}或{{last}}"
+    "listOr": "{{head}}或{{last}}",
+    "slowWait": "所需时间比平时更长"
   },
   "components": {
     "accountsSnapshot": {
@@ -2342,7 +2347,8 @@
       "modelExtracting": "{{size}} · 解压中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推荐"
+      "recommended": "推荐",
+      "needsKey": "需要 OpenAI 密钥。请在电脑上的 Orca 中添加。"
     },
     "workspaceDetailPlaceholder": {
       "description": "从侧边栏选择一个工作区，即可在此处打开其终端",
@@ -5108,7 +5114,6 @@
     "contentState": {
       "connectingTo": "正在连接到 {{host}}…",
       "connecting": "正在连接…",
-      "tabsStalled": "标签页加载时间比预期更长",
       "tabsAsOf": "截至 {{time}} 的标签页"
     },
     "presentation": {
@@ -5429,16 +5434,13 @@
       "pseudoLanguage": "伪本地化（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "连接到桌面后即可管理语音设置",
       "deleteFailed": "删除失败",
       "autoMode": "自动",
       "downloadFailed": "下载失败",
       "holdMode": "按住",
       "loadFailed": "加载语音设置失败",
-      "loadFailedMessage": "加载语音设置失败",
       "noneSelected": "未选择",
       "selectModelFailed": "无法选择模型",
-      "loading": "正在加载语音设置…",
       "toggleModeHint": "轻按开始，再按一次停止",
       "holdModeHint": "按住时说话",
       "autoModeHint": "轻按开始和停止；在电脑上按住快捷键",
@@ -5465,7 +5467,9 @@
       "download": "下载到此手机",
       "downloadSize": "约 {{size}} MB",
       "phoneChecking": "正在检查…",
-      "footer": "选择“自动”时，会尽可能使用此手机"
+      "footer": "选择“自动”时，会尽可能使用此手机",
+      "saveFailed": "你的选择未保存。请重试。",
+      "downloadFailed": "语言未下载。请检查网络连接后重试。"
     },
     "bots": {
       "slackStatus": {
@@ -6260,7 +6264,6 @@
       "linearCreatedDescription": "你创建的议题",
       "mergedState": "已合并",
       "myIssues": "我的议题",
-      "noGrouping": "没有分组",
       "openState": "开放",
       "priority": "优先级",
       "repository": "仓库",
@@ -6444,7 +6447,6 @@
       "workspace": "工作区"
     },
     "reviewerLinear": {
-      "issues": "议题",
       "unassigned": "未分配"
     },
     "screenChrome": {
@@ -6628,23 +6630,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "紧急",
-      "closePullRequestTitle": "关闭拉取请求",
-      "closePrConfirm": "确定关闭 PR #{{number}}？",
-      "closePrLabel": "关闭 PR",
-      "reopenPullRequestTitle": "重新打开拉取请求",
-      "reopenPrConfirm": "确定重新打开 PR #{{number}}？",
-      "reopenPrLabel": "重新打开 PR",
-      "closeMergeRequestTitle": "关闭合并请求",
-      "closeMrConfirm": "确定关闭 MR #{{number}}？",
-      "closeMrLabel": "关闭 MR",
-      "reopenMergeRequestTitle": "重新打开合并请求",
-      "reopenMrConfirm": "确定重新打开 MR #{{number}}？",
-      "reopenMrLabel": "重新打开 MR",
-      "closeIssueTitle": "关闭议题",
-      "closeIssueConfirm": "确定关闭议题 #{{number}}？",
-      "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
-      "detailsNotLoaded": "详情尚未加载。"
+      "detailsNotLoaded": "详情尚未加载。",
+      "closeConfirm": "关闭 {{item}}？",
+      "reopenConfirm": "重新打开 {{item}}？"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
@@ -6681,10 +6669,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。"
+      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。",
+      "githubHint": "在你的电脑上安装 gh 并在那里登录。"
     },
     "tabs": {
       "forYou": "与你相关"
+    },
+    "setUpGitHub": {
+      "title": "在 {{computer}} 上设置 GitHub",
+      "steps": "在那台电脑上安装 GitHub CLI，然后运行 gh auth login。"
     }
   },
   "terminal": {
@@ -6956,7 +6949,6 @@
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
       "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
-      "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
