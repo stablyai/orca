@@ -20,6 +20,7 @@ type RouteOfflineProps = {
   asOf?: number | null
   /** The computer kept it current until the drop. */
   live?: boolean
+  resizesOnce?: boolean
   /** The view's own host: a relayed server can be out while the paired desktop it rides stays connected. */
   host?: { name: string; client: RpcClient | null; online: boolean }
 }
@@ -35,6 +36,7 @@ export function useRouteOffline({
   hasData = true,
   asOf = null,
   live = false,
+  resizesOnce,
   host
 }: RouteOfflineProps): Parameters<typeof HostOfflineBanner>[0] {
   const t = useMobileTranslation()
@@ -63,5 +65,5 @@ export function useRouteOffline({
     asOf,
     live
   })
-  return { hostName: host?.name || routeHostName, state }
+  return { hostName: host?.name || routeHostName, state, resizesOnce }
 }

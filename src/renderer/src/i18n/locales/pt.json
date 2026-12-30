@@ -29325,6 +29325,8 @@
       "count": "{{count}} terminais em execução"
     },
     "restartedInputNotSent": "O terminal reiniciou enquanto você digitava, então parte da entrada pode não ter chegado a ele. Verifique o novo shell antes de digitar novamente.",
+    "typedTextMayBeLost": "Parte do texto digitado pode não ter chegado ao terminal.",
+    "orcaReconnecting": "Reconectando…",
     "typingBeforeStartNotSent": "Algumas teclas digitadas enquanto o terminal iniciava não foram enviadas.",
     "windowsFontWeight": {
       "title": "O texto do terminal no Windows agora está mais leve",
