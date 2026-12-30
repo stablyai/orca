@@ -1,3 +1,4 @@
+import { BRIDGE_THREAD_PUT_ASIDE_GRANT } from '../page-lifecycle/bridge-thread-put-aside'
 import * as z from 'zod'
 import { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from '../app-page/bridge-app-page-names'
 import { BRIDGE_ALERT_VERB } from '../native-capabilities/bridge-alert-verb'
@@ -80,7 +81,8 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
   BRIDGE_ALERT_VERB,
   BRIDGE_NATIVE_LAUNCHER_GRANT,
-  BRIDGE_BACK_OR_HOME_GRANT
+  BRIDGE_BACK_OR_HOME_GRANT,
+  BRIDGE_THREAD_PUT_ASIDE_GRANT
 ]
 
 // The dismiss zone is granted only by a shell that consumes it (iOS); the app's own verb only to an app page.

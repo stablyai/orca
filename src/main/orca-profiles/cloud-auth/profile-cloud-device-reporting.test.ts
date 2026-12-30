@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { getOrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import {
@@ -8,7 +8,7 @@ import {
   uploadDesktopReportAfterCapabilityRefresh
 } from './profile-cloud-client'
 
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ getVersion: () => '4.2.0' })
 }))
