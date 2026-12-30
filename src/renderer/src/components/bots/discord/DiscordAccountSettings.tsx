@@ -12,13 +12,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
-import { botDiscordServers } from '../../../../../shared/bot-types'
+import { botDiscordServers } from '#shared/bot-types'
 import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGlobalDefaultBot,
   discordGuildDefaultBot
-} from '../../../../../shared/connector-bot-discord-contract'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/connector-bot-discord-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'

@@ -2,7 +2,7 @@
 // chats switch on their own and mark their divider "This chat only".
 import { createContext, useMemo } from 'react'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   useNativeChatHarnessSwitch,
   type NativeChatHarnessSwitchControl

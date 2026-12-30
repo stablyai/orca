@@ -1,14 +1,14 @@
 // A paired machine's own WSL host's client-event stream. Its status comes from that machine's
 // host list, never from a probe of its own, and a stopped host is never asked: only its machine
 // starts it.
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { subscribeRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { subscribeRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   refreshRelayedWslHostsFresh,
   relistRelayedWslHostAfterRefusal
 } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { canRelayWslHosts } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-contact-watch'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
 import {
