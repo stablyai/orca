@@ -9,6 +9,7 @@ import { SideRail, useSideRailStrip } from '../../layout/side-rail'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
+import { noteHomeTouched } from '../../whats-new/use-launch-announcement'
 import { WhatsNewSheet } from '../../whats-new/WhatsNewSheet'
 import { lastVisitedHostId } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { HOME_BAR_SLOTS, useHomeTabOrder, type HomeDestinationId } from './home-tab-order'
@@ -91,6 +92,8 @@ export function MobileHomeNavigation(props: {
   )
 
   const open = (id: HomeBarItemId | 'settings' | 'whatsNew') => {
+    // In a side strip the bar sits outside Home's own touches.
+    noteHomeTouched()
     const request = ++navigationRequest.current
     if (id === 'settings') {
       router.push('/settings')
@@ -150,6 +153,7 @@ export function MobileHomeNavigation(props: {
       moreOpen={moreOpen}
       onSelect={open}
       onMore={() => {
+        noteHomeTouched()
         navigationRequest.current++
         setMoreOpen(true)
       }}

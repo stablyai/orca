@@ -17,6 +17,11 @@ const SETTLE_MS = 900
 // One chance per launch, whichever way it goes.
 let launchSpent = ANNOUNCEMENTS.length === 0
 
+/** The person is using Home, so this launch has no quiet moment left. */
+export function noteHomeTouched(): void {
+  launchSpent = true
+}
+
 type Computer = { readonly hostId: string; readonly client: RpcClient | null }
 
 /**
@@ -29,7 +34,6 @@ export function useLaunchAnnouncement(home: {
   states: Readonly<Record<string, ConnectionState>>
 }): {
   entry: AnnouncementEntry | null
-  onTouchStart: () => void
   onClose: () => void
 } {
   const { focused, computers, states } = home
@@ -55,10 +59,11 @@ export function useLaunchAnnouncement(home: {
     if (connectedCount === 0) {
       return
     }
+    let stale = false
     const timer = setTimeout(() => {
       void askComputers(connected.current).then((answered) => {
         // None that keeps this has connected yet; the next one to connect is asked.
-        if (answered.length === 0 || launchSpent) {
+        if (stale || answered.length === 0 || launchSpent) {
           return
         }
         launchSpent = true
@@ -73,14 +78,15 @@ export function useLaunchAnnouncement(home: {
         settleSeen(answered, shows)
       })
     }, SETTLE_MS)
-    return () => clearTimeout(timer)
+    return () => {
+      // An answer that lands once Home is gone must not settle what nobody saw.
+      stale = true
+      clearTimeout(timer)
+    }
   }, [focused, connectedCount])
 
-  const onTouchStart = useCallback(() => {
-    launchSpent = true
-  }, [])
   const onClose = useCallback(() => setEntry(null), [])
-  return { entry, onTouchStart, onClose }
+  return { entry, onClose }
 }
 
 type Answered = { client: RpcClient; seen: SeenAnnouncements }

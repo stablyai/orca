@@ -3,7 +3,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import type { HomeTabId } from '../home/tabs/home-tabs'
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { AnnouncementSheet } from './AnnouncementSheet'
-import { useLaunchAnnouncement } from './use-launch-announcement'
+import { noteHomeTouched, useLaunchAnnouncement } from './use-launch-announcement'
 
 const style = { flex: 1 }
 
@@ -21,7 +21,7 @@ export function AnnouncingHome(props: {
     states: data.hostStates
   })
   return (
-    <GestureHandlerRootView style={style} onTouchStart={news.onTouchStart}>
+    <GestureHandlerRootView style={style} onTouchStart={noteHomeTouched}>
       {props.children}
       <AnnouncementSheet entry={news.entry} onClose={news.onClose} onOpenTab={onOpenTab} />
     </GestureHandlerRootView>

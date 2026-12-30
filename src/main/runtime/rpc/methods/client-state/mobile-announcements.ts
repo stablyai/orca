@@ -11,7 +11,7 @@ export const MOBILE_ANNOUNCEMENT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileAnnouncementsSeenParams,
-    handler: ({ add = [] }, { runtime, pairedDevicePairedAt }) => {
+    handler: ({ add = [] }, { runtime, pairedDeviceSince }) => {
       const { commands } = runtime.parts
       const saved = commands.getUIState().mobileAnnouncementsSeen ?? []
       const fresh = add.filter((id) => !saved.includes(id))
@@ -19,7 +19,7 @@ export const MOBILE_ANNOUNCEMENT_METHODS = [
       if (fresh.length > 0) {
         commands.updateUIState({ mobileAnnouncementsSeen: seen })
       }
-      return { seen, pairedAt: pairedDevicePairedAt ?? null }
+      return { seen, pairedAt: pairedDeviceSince?.() ?? null }
     }
   })
 ]

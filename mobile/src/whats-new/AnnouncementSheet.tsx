@@ -74,7 +74,7 @@ function AnnouncementBody(props: {
   )
   return (
     <GestureDetector gesture={turn}>
-      <View collapsable={false}>
+      <View collapsable={false} onTouchStart={onTouched}>
         <View style={[styles.hero, { height: hero.height }]}>
           <Image source={art} style={styles.art} resizeMode="cover" accessible={false} />
           {hero.scale > 0 ? (
