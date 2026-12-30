@@ -339,7 +339,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.cold,
       this.holds,
       this.attempts,
-      (sessionId, cut) => Boolean(this.switchHoldsEnd(sessionId, cut))
+      (sessionId, cut) =>
+        Boolean(this.deps.accountSwitch?.holdsEnd(sessionId, this.activeCut(sessionId, cut)))
     )
   }
 

@@ -116,6 +116,9 @@ describe('report turn continuation keeps its connector thread link', () => {
         sessions: new Map([[SESSION_ID, {}]]),
         readLoadedCut: async () => cut,
         host: {
+          adapter: {
+            usageLimitWork: () => (provider === 'antigravity' ? 'schedule-or-workflow' : undefined)
+          },
           store: {
             hostId: 'local',
             getRecord: () => ({ provider, location: { executionHostId: 'local' } }),
@@ -140,6 +143,10 @@ describe('report turn continuation keeps its connector thread link', () => {
         const first = await usageLimitContinue('a', NOW + 1100)
         const b = r.admitMessage(first.envelope.clientOperationId, first.body)
         r.startTurn(b, NOW + 1200)
+        if (provider === 'antigravity') {
+          expect(limit.switchHoldsEnd(SESSION_ID, cut)).toBe(false)
+          expect(await limit.disposition(SESSION_ID, 'a')).toBe('pending')
+        }
         r.setDisposition(await limit.disposition(SESSION_ID, 'b'))
         const ended = r.endTurn({
           turnItemId: 'b',
