@@ -2,17 +2,14 @@ import {
   activeWorkspaceRowFilterKeys,
   NO_WORKSPACE_ROW_FILTERS,
   type WorkspaceRowFilters
-} from '../../../../../shared/workspace-view/workspace-row-filters'
-import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
+} from '#shared/workspace-view/workspace-row-filters'
+import { resolveVisibleWorkspaceHostIds } from '#shared/workspace-view/workspace-host-visibility'
 import {
   withoutProjectAndHostFilters,
   type ProjectWindowScope
-} from '../../../../../shared/sidebar-list/project-window-scope'
+} from '#shared/sidebar-list/project-window-scope'
 import type { AppState } from '@/store/types'
-import type {
-  ExecutionHostId,
-  ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId, ExecutionHostScope } from '#shared/execution-host/execution-host'
 
 export type SidebarFilterState = {
   showSleepingWorkspaces: boolean

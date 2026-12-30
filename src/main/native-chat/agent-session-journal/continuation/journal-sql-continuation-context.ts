@@ -231,6 +231,8 @@ function readJournalDomainContinuationItemsPage(
 ): JournalContinuationItemsPage {
   const prefix = [target.sessionId, target.epoch] as const
   const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
+  // A second lower bound makes SQLite rescan from the clear on every forward page.
+  const clearParams = after.length && !budget ? [] : [clear]
   const boundaryParams = boundary
     ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
     : []
@@ -243,11 +245,12 @@ function readJournalDomainContinuationItemsPage(
       ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
       ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, kind, message_role, sequence, sequence_index, ordinal
     FROM journal_items INDEXED BY journal_items_visible_position
-    WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
+    WHERE session_id=? AND epoch=? AND hidden=0
+      ${clearParams.length ? 'AND sequence>?' : ''}
       ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
       ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
     ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
-    .iterate(...prefix, clear, ...boundaryParams, ...after, pageLimit)
+    .iterate(...prefix, ...clearParams, ...boundaryParams, ...after, pageLimit)
   let last: SqliteRow | undefined
   let count = 0
   const result = hydrateContinuationRows(db, prefix, rows, budget, prior, {
