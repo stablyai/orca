@@ -27410,6 +27410,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
+        "setUpCommandFailed": "Orca 未能完成 {{distro}} 的设置。请重试。",
+        "setUpCommandUnanswered": "{{distro}} 在 Orca 设置期间未及时响应。请重试。",
         "distroStoppedInSetUp": "{{distro}} 在 Orca 设置期间停止了。再次添加即可启动它。",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
@@ -27426,6 +27428,7 @@
         "guestUnanswered": "发行版正在运行，但未响应 Orca 的检查",
         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
+        "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
         "peerCheckFailed": "Orca 无法向 WSL 主机询问此电脑上的另一个 Orca 是否仍在使用该主机：{{detail}}",
         "removalUnrecorded": "Orca 无法记录此次移除后仍在运行的内容：{{detail}}",
