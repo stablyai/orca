@@ -1,21 +1,32 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
-import { sleptScreenSeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import type { KeptOutput } from '../../history/storage/terminal-history-session-writer'
+import {
+  getRecoveredHistorySeedSegments,
+  sleptScreenSeedSegments
+} from '../../history/seed-transfer/terminal-history-seed-segments'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
-import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+import type {
+  PendingOutputRecord,
+  TakePendingOutputResult
+} from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
 import {
   rebaseLiveOnReplay,
   rebaseOnOlderRows,
+  replayPendingRecords,
   restoreSegments
 } from './daemon-durable-history-snapshot'
 
-/** The text a damaged tab's save builds on: its files cannot supply it, and the daemon keeps only
- *  the newest rows. `seq` is the last output take already in it. */
+/** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
+ *  and joining them to older ones must lose neither. `seq` is the last output take already in it. */
 export type SleptScreen = {
   segments: readonly string[]
+  /** Output after the segments. */
+  records?: readonly PendingOutputRecord[]
   cols: number
   rows: number
   cwd: string | null
@@ -29,6 +40,31 @@ export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
     rows: payload.rows,
     cwd: payload.cwd,
     seq: 0
+  }
+}
+
+/** The files and the output an append could not add to them; undefined when both are empty. */
+export function sleptScreenOfFiles(
+  files: ColdRestoreInfo | null,
+  kept: KeptOutput | null,
+  take: { seq: number; snapshot: TerminalSnapshot }
+): SleptScreen | undefined {
+  if (!files && !kept) {
+    return undefined
+  }
+  const savedSeq = files?.pendingOutputSeq ?? 0
+  const isFirstTake = (kept?.seq ?? take.seq) === 1
+  return {
+    segments: !files
+      ? []
+      : isFirstTake
+        ? getRecoveredHistorySeedSegments(files, take.snapshot.historySeedShellPosition)
+        : restoreSegments(files),
+    records: kept?.records,
+    cols: files?.cols ?? take.snapshot.cols,
+    rows: files?.rows ?? take.snapshot.rows,
+    cwd: files?.cwd ?? null,
+    seq: kept?.seq ?? savedSeq
   }
 }
 
@@ -64,6 +100,9 @@ export async function foldOnSleptScreen(
       if (!(await replay.write(segment))) {
         return null
       }
+    }
+    if (slept.records && !(await replayPendingRecords(replay, slept.records))) {
+      return null
     }
     if (!take.overflowed && take.drainedRecords && take.seq === slept.seq + 1) {
       const folded = await rebaseLiveOnReplay(
