@@ -123,7 +123,7 @@ export function SourceControlPanelContent({
     statusReadError === undefined &&
     !hasUncommittedEntries &&
     branchSummary?.status === 'ready' &&
-    branchSummary.baseRef === compareBaseRef &&
+    (compareBaseRef === null || branchSummary.baseRef === compareBaseRef) &&
     branchEntries.length === 0
 
   return (
