@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/runtime/client/web-runtime-request-registry'
@@ -40,11 +41,16 @@ async function getRuntimeFileMutationStatus(
   expectedEnvironmentPairingRevision: number | undefined,
   wake?: true
 ): Promise<RuntimeStatus> {
-  const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, {
-    timeoutMs: 15_000,
-    expectedEnvironmentPairingRevision,
-    ...(wake ? { wake } : {})
-  })
+  const status = await callRuntimeRpc<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+    target,
+    'status.get',
+    undefined,
+    {
+      timeoutMs: 15_000,
+      expectedEnvironmentPairingRevision,
+      ...(wake ? { wake } : {})
+    }
+  )
   assertFileMutationOwnershipCapability(status)
   return status
 }
@@ -170,7 +176,7 @@ export async function callRuntimeFileMutation<TResult>(
   target: RuntimeFileMutationTarget,
   method: RpcMethodName,
   params: unknown,
-  timeoutMs: number,
+  timeout: number | { timeoutMs: number; responseTimeoutMs: number },
   expectedEnvironmentPairingRevision?: number,
   beforeSend?: () => void
 ): Promise<TResult> {
@@ -180,7 +186,7 @@ export async function callRuntimeFileMutation<TResult>(
   )
   await getRuntimeFileMutationStatus(target, requestRevision)
   return callRuntimeRpc<TResult>(target, method, params, {
-    timeoutMs,
+    ...(typeof timeout === 'number' ? { timeoutMs: timeout } : timeout),
     expectedEnvironmentPairingRevision: requestRevision,
     beforeSend
   })

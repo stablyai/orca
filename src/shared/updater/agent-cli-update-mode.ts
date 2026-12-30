@@ -1,8 +1,7 @@
 import { MAX_CLOCK_ROLLBACK_TOLERANCE_MS } from '../orca-profiles/orca-managed-auth-gate'
 import { getGoverningTeamCapabilities } from '../orca-profiles/orca-cloud-team-policy'
 import type { OrcaProfileAuthStatus } from '../orca-profiles/orca-profiles'
-
-export type AgentCliUpdateMode = 'off' | 'remind' | 'auto'
+import type { AgentCliAutoUpdateDefault, AgentCliUpdateMode } from './automatic-update-mode'
 
 export type AgentCliPolicy = AgentCliUpdateMode | 'member' | 'pending'
 
@@ -55,9 +54,6 @@ export function effectiveAgentCliUpdateMode(
       ? 'off'
       : policy
 }
-
-/** 'on' once an unset mode means auto-update; until then, when a new user's quiet first day ends. */
-export type AgentCliAutoUpdateDefault = 'on' | { installedVersion: string; startsAt: number }
 
 type AgentCliModeSettings = {
   checkAgentCliUpdates?: boolean

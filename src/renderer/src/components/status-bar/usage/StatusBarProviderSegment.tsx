@@ -20,7 +20,6 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  getProviderDisplayName,
   isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -36,7 +35,8 @@ import {
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
-import { formatUsageChipTitle } from './usage-chip-title'
+import { formatUsageChipReading } from './usage-chip-title'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { ApiSpendChip } from './ApiSpendChip'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
@@ -214,21 +214,34 @@ type ProviderSegmentProps = {
   mode?: StatusBarUsageMode
   /** The user's usage setting; the compact look follows it, not the width-driven `mode`. */
   barMode?: StatusBarUsageMode
-  /** Remote host the readings come from; the chip tooltip would otherwise hide the row's. */
-  hostLabel?: string
   countdownActive?: boolean
-  /** Off-layout copy read only for its width: tooltips can't change width, so it builds none. */
+  /** Off-layout copy read only for its width. */
   measuring?: boolean
 }
 
-/** A chip in the clipping status bar row: clipped chips stop their countdown wakes. */
-export function ClippedRowProviderSegment(props: ProviderSegmentProps): React.JSX.Element {
+/** A chip in the clipping status bar row, with its hover text: clipped chips stop their countdown wakes. */
+export function ClippedRowProviderSegment({
+  hostLabel,
+  ...props
+}: ProviderSegmentProps & {
+  p: ProviderRateLimits
+  /** Remote host the readings come from. */
+  hostLabel?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [ref, onScreen] = useSectionOnScreen('viewport')
-  return (
+  const { p, display, mode } = props
+  const read = (): string =>
+    [formatUsageChipReading(p, display, t, intlLocale, { groups: mode === 'verbose' }), hostLabel]
+      .filter(Boolean)
+      .join('\n')
+  const line = (
     <span ref={ref} className="inline-flex items-center">
       <ProviderSegment {...props} countdownActive={onScreen} />
     </span>
   )
+  return <UsageReadingTooltip read={read}>{line}</UsageReadingTooltip>
 }
 
 export function ProviderSegment({
@@ -237,7 +250,6 @@ export function ProviderSegment({
   display,
   mode = 'verbose',
   barMode = mode,
-  hostLabel,
   countdownActive = true,
   measuring = false
 }: ProviderSegmentProps): React.JSX.Element {
@@ -287,8 +299,6 @@ export function ProviderSegment({
   }
 
   const description = getUsageChipDescription(p, t)
-  const chipTitle =
-    description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
 
   // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
   if (p.apiSpend) {
@@ -299,17 +309,14 @@ export function ProviderSegment({
         className={chipClass}
         compact={compact}
         compactBar={compactBar}
-        hostLabel={hostLabel}
-        measuring={measuring}
       />
     )
   }
 
   const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
-    const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
     return (
-      <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
+      <span className={chipClass}>
         <ProviderIcon provider={provider} size={12} />
         <span>{compact ? chatBilling.short : chatBilling.name}</span>
       </span>
@@ -318,7 +325,7 @@ export function ProviderSegment({
 
   if (p.status === 'unavailable') {
     return (
-      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+      <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
         <span>--</span>
       </span>
@@ -329,14 +336,14 @@ export function ProviderSegment({
     // Why "--", not the alert: not set up, unavailable and similar states are not failures to fix.
     if (isUsageStatusNotice(p)) {
       return (
-        <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+        <span className={`${chipClass} text-muted-foreground`}>
           <ProviderIcon provider={provider} size={12} />
           <span>--</span>
         </span>
       )
     }
     return (
-      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+      <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
         <UsageErrorAlert label={description} />
       </span>
@@ -372,21 +379,13 @@ export function ProviderSegment({
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
 
-  // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
-  const compactTitle =
-    mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), earlierReading, hostLabel]
-          .filter(Boolean)
-          .join('\n')
-      : (!measuring && earlierReading) || undefined
-
   return (
-    <span className={chipClass} title={compactTitle}>
+    <span className={chipClass}>
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         // Why plain: usage is colored only inside a provider's details card, never in the status bar.
         <UsageBar
-          usedPercent={clampUsedPercent(tightest.window.usedPercent)}
+          usedPercent={tightest.window.usedPercent}
           display={display}
           trackClassName="bg-foreground/20"
           className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"

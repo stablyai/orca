@@ -192,7 +192,10 @@ function createMailHoldSweepHarness(
         reobserveTurnEnd: async () => {}
       },
       conversationDelivery: { hasPendingWake: (id: string) => busy.has(id) },
-      runtimeState: { hasDeliveryWork: () => false }
+      runtimeState: {
+        hasDeliveryWork: () => false,
+        hasDirectActivity: (id: string) => busy.has(id)
+      }
     }
   )
 

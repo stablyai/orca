@@ -7,6 +7,17 @@ import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RemoveManagedWorktreeOptions } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { PtyProcessInfo } from '../../providers/pty/process-info'
+import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import { worktreePtyOwnership } from '../../providers/pty/worktree-ownership'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -25,6 +36,8 @@ const tempDirs: string[] = []
 const openDbs: { close: () => void }[] = []
 
 export function disposeCleanupScenarios(): void {
+  readMovedPtysFrom(() => [])
+  setStructuredAgentSessionHost(null)
   while (openDbs.length > 0) {
     openDbs.pop()?.close()
   }
@@ -44,6 +57,8 @@ function createRepoWithSquashedFeature(
   repo: Repo
   worktreeId: string
   worktreePath: string
+  /** As Git lists it, like the path in the id. */
+  gitWorktreePath: string
   prHead: string
 } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-squash-')))
@@ -79,7 +94,8 @@ function createRepoWithSquashedFeature(
     addedAt: 1,
     kind: 'git'
   }
-  return { repo, worktreeId: composeWorktreeId(repo.id, gitWorktreePath), worktreePath, prHead }
+  const worktreeId = composeWorktreeId(repo.id, gitWorktreePath)
+  return { repo, worktreeId, worktreePath, gitWorktreePath, prHead }
 }
 
 export const NOW = 2_000_000_000_000
@@ -150,8 +166,89 @@ export type CleanupScenarioTerminal = {
   agents: () => RuntimeWorktreePsSummary['agents']
 }
 
+export const OTHER_WORKSPACE = 'other::/elsewhere'
+
+/** What is open in `OTHER_WORKSPACE`; `startedIn` is the workspace a terminal's id names. */
+export type CleanupScenarioElsewhere = {
+  tab?: { startupCwd?: string; startedIn?: string }
+  /** A live terminal with no saved tab. */
+  terminal?: { cwd: string }
+  /** `unreadable`: the tab is on record, but this build can't read the chat. */
+  chat?: { launchDirectory: string } | 'unreadable'
+}
+
+function sessionElsewhere({
+  tab
+}: CleanupScenarioElsewhere): Pick<
+  WorkspaceSessionState,
+  'tabsByWorktree' | 'terminalLayoutsByTabId'
+> {
+  if (!tab) {
+    return { tabsByWorktree: {}, terminalLayoutsByTabId: {} }
+  }
+  const leafId = '22222222-2222-4222-8222-222222222222'
+  const ptyId = tab.startedIn ? `${tab.startedIn}@@moved` : null
+  return {
+    tabsByWorktree: {
+      [OTHER_WORKSPACE]: [
+        {
+          id: 'moved-tab',
+          ptyId,
+          worktreeId: OTHER_WORKSPACE,
+          title: '',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0,
+          ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {})
+        }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      'moved-tab': {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null,
+        ...(ptyId
+          ? { ptyIdsByLeafId: { [leafId]: ptyId }, movedPtyIdsByLeafId: { [leafId]: ptyId } }
+          : {})
+      }
+    }
+  }
+}
+
+/** Reads `elsewhere` live, so a chat can move between two of cleanup's reads. */
+function installChatHost(elsewhere: () => CleanupScenarioElsewhere): void {
+  const fixture = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'moved-chat' }))
+  const hasChat = () => elsewhere().chat !== undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup reads only these store methods of a chat host.
+  setStructuredAgentSessionHost({
+    deps: {
+      store: {
+        listHeldSessionIds: () => (hasChat() ? ['moved-chat'] : []),
+        isSessionTabVisible: () => typeof elsewhere().chat === 'object',
+        isSessionInBackground: () => false,
+        getSessionTabId: () => (hasChat() ? 'moved-tab' : null),
+        workspaceChatStatus: () => 'unreadable',
+        getRecord: () => {
+          const { chat } = elsewhere()
+          return typeof chat === 'object'
+            ? {
+                ...fixture,
+                launchDirectory: chat.launchDirectory,
+                location: { ...fixture.location, workspaceId: OTHER_WORKSPACE }
+              }
+            : null
+        },
+        listWorkspaceSessions: () => ({ sessionIds: [], hasUnreadable: false }),
+        conversationsKeyedBy: () => []
+      }
+    }
+  } as unknown as StructuredAgentSessionHost)
+}
+
 /** A real Git checkout through the real cleanup runner; the stubbed runtime removal runs
- * `beforePtyStop`, then stops terminals, then lets Git delete, as the runtime does. */
+ * `beforePtyStop`, stops terminals, runs `afterPtyStop`, then lets Git delete, as the runtime does. */
 export async function runCleanupScenario(args: {
   branch: string
   /** Null: the bot has no review and has committed nothing yet. */
@@ -164,6 +261,12 @@ export async function runCleanupScenario(args: {
     runtime: OrcaRuntimeService
   }) => void
   terminals?: readonly CleanupScenarioTerminal[]
+  /** Read live, like the terminal: what is open in another workspace. */
+  elsewhere?: (checkout: {
+    worktreeId: string
+    worktreePath: string
+    ptysStopped: boolean
+  }) => CleanupScenarioElsewhere
   /** Read live, like the terminal: whether a window has the workspace open. */
   isActive?: () => boolean
   /** The bot's worker ran as this chat, released at this time. */
@@ -181,6 +284,7 @@ export async function runCleanupScenario(args: {
     repo: baseRepo,
     worktreeId,
     worktreePath,
+    gitWorktreePath,
     prHead
   } = createRepoWithSquashedFeature(args.branch, args.pr !== null)
   const repo: Repo = args.worktreeBaseRef
@@ -206,6 +310,23 @@ export async function runCleanupScenario(args: {
     unverifiableTerminalCount: 0,
     agents: []
   } as unknown as RuntimeWorktreePsSummary
+  let ptysStopped = false
+  const elsewhere = () =>
+    args.elsewhere?.({ worktreeId, worktreePath: gitWorktreePath, ptysStopped }) ?? {}
+  if (args.elsewhere) {
+    installChatHost(elsewhere)
+  }
+  readMovedPtysFrom(() => [sessionElsewhere(elsewhere())])
+  const listProcesses: IPtyProvider['listProcesses'] = async (opts) => {
+    const { tab, terminal } = elsewhere()
+    const filed = { title: '', worktreeId: OTHER_WORKSPACE }
+    const processes: PtyProcessInfo[] = [
+      ...(tab?.startedIn ? [{ ...filed, id: `${tab.startedIn}@@moved`, cwd: '' }] : []),
+      ...(terminal ? [{ ...filed, id: `${OTHER_WORKSPACE}@@live`, cwd: terminal.cwd }] : [])
+    ]
+    // As the daemon router does: a scoped list has only what the workspace owns now.
+    return opts?.worktreeId ? processes.filter(worktreePtyOwnership(opts.worktreeId)) : processes
+  }
   const prData = args.pr && { ...args.pr, headSha: args.pr.headSha ?? prHead }
   const store = partialRuntimeStore({
     getProjects: () => [],
@@ -214,6 +335,7 @@ export async function runCleanupScenario(args: {
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
       ...getDefaultWorkspaceSession(),
+      ...sessionElsewhere(elsewhere()),
       sleepingAgentSessionsByPaneKey: args.savedAgent
         ? { [args.savedAgent.paneKey]: { ...args.savedAgent, worktreeId } }
         : {}
@@ -246,7 +368,6 @@ export async function runCleanupScenario(args: {
     }
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
-  let ptysStopped = false
   const getWorktreePs = async () => ({
     truncated: false,
     worktrees: [
@@ -263,6 +384,15 @@ export async function runCleanupScenario(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
     parts: {
+      bots: {},
+      host: {
+        readStoreInstallationId: async () => undefined,
+        getLocalProvider: () => ({
+          listProcesses,
+          inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
+        })
+      },
+      orchestration: { getExistingOrchestrationDb: () => db },
       queries: {
         listTerminals: () =>
           Promise.resolve({ terminals, totalCount: terminals.length, truncated: false })
@@ -271,7 +401,11 @@ export async function runCleanupScenario(args: {
         hostPRCache: null,
         listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
       },
-      events: { notifyWorkspaceCleanupRunFinished: () => {} },
+      events: {
+        clientEvents: { on: () => () => {} },
+        subscriptions: { register: () => {} },
+        notifyWorkspaceCleanupRunFinished: () => {}
+      },
       overview: { getWorktreePs },
       workspaces: {
         workspaceLifecycle: new WorkspaceLifecycleQueue(),
@@ -283,6 +417,7 @@ export async function runCleanupScenario(args: {
           args.beforeRemove?.({ worktreeId, worktreePath, runtime })
           await options.beforePtyStop?.()
           ptysStopped = true
+          await options.afterPtyStop?.()
           return removeWorktree(
             repo.path,
             worktreePath,
@@ -294,14 +429,7 @@ export async function runCleanupScenario(args: {
         }
       }
     },
-    getExistingOrchestrationDb: () => db,
-    onClientEvent: () => () => {},
-    listConnectedClientSessions: () => [],
-    registerSubscriptionCleanup: () => {},
-    getLocalProvider: () => ({
-      listProcesses: () => Promise.resolve([]),
-      inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
-    })
+    listConnectedClientSessions: () => []
   } as unknown as OrcaRuntimeService
 
   if (args.trigger) {
