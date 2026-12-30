@@ -66,7 +66,8 @@ export function NewWorkspaceOverlay({
   const openSession = useOpenSessionHref()
 
   // No computer to start on would leave an invisible screen over Home.
-  const nowhere = loaded && !hostId
+  const [leavingSelection, setLeavingSelection] = useState(false)
+  const nowhere = loaded && !hostId && !leavingSelection
   useEffect(() => {
     if (nowhere) {
       router.back()
@@ -160,8 +161,12 @@ export function NewWorkspaceOverlay({
     () => ({ position, machine, project, source }),
     [machine, position, project, source]
   )
+  const selecting = !hostId || leavingSelection
   const pending = (
-    <LauncherHold onClose={() => router.back()}>
+    <LauncherHold
+      onClose={() => router.back()}
+      onDismissChange={selecting ? setLeavingSelection : undefined}
+    >
       <MobileStateView loading title={t('common.loading', 'Loading…')} />
     </LauncherHold>
   )
@@ -189,7 +194,7 @@ export function NewWorkspaceOverlay({
       <MobileDictationHostProvider>
         {/* One Modal for every computer: the sheet stays up as the launcher moves between them. */}
         <BottomDrawerModalHost visible>
-          {!hostId ? (
+          {selecting ? (
             pending
           ) : (
             <HostProtocolGate
@@ -261,7 +266,15 @@ function RememberHost({ hostId }: { hostId: string }) {
 }
 
 /** The sheet at the launcher's height, with the computer still there to change. */
-function LauncherHold({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function LauncherHold({
+  onClose,
+  onDismissChange,
+  children
+}: {
+  onClose: () => void
+  onDismissChange?: (dismissing: boolean) => void
+  children: ReactNode
+}) {
   const frame = useLauncherFrame()
   return (
     <>
@@ -270,6 +283,7 @@ function LauncherHold({ onClose, children }: { onClose: () => void; children: Re
         dismissible={!frame?.machine?.switching}
         interactive={!frame?.machine?.switching}
         onClose={onClose}
+        onDismissChange={onDismissChange}
         position={frame?.position}
       >
         <View style={{ minHeight: useLauncherOpenHeight() }}>

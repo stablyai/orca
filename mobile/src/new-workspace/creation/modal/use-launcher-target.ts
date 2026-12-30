@@ -61,7 +61,6 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const project = useLauncherFrame()?.project
   const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
   const restoredSource = useRestoredSource(saved.task.key)
-  const waitingForCheckout = useRef(false)
   const unassignedPrompt =
     saved.status === 'loaded' && !saved.project && !!saved.prompt.trim() && !restoredSource
   const unused = saved.knownEmpty && !restoredSource
@@ -120,14 +119,11 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const { lockAutoSelection } = repoCatalog
   useLayoutEffect(() => {
     currentCheckout.current = checkout
-    if (checkout && waitingForCheckout.current) {
-      waitingForCheckout.current = false
-      if (!saved.knownEmpty) {
-        setProject(checkout)
-        lockAutoSelection()
-      }
+    if (checkout && unassignedPrompt && !saved.botChoice) {
+      setProject(checkout)
+      lockAutoSelection()
     }
-  }, [checkout, saved.knownEmpty, setProject, lockAutoSelection])
+  }, [checkout, unassignedPrompt, saved.botChoice, setProject, lockAutoSelection])
   const groupChoice = {
     picked: group,
     setPicked: (next: DraftGroup | null) => {
@@ -167,12 +163,9 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     editPrompt: (text: string) => {
       if (checkout) {
         lockAutoSelection()
-      } else if (unused && text.trim()) {
+      } else if (unused && saved.project && text.trim()) {
         // Keep the normal default selection without reviving a previous empty draft's project.
-        if (saved.project) {
-          setProject('')
-        }
-        waitingForCheckout.current = true
+        setProject('')
       }
       edits.setPrompt(text)
     },

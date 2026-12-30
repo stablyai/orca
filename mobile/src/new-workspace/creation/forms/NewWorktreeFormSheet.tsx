@@ -30,7 +30,7 @@ import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField
 export function NewWorktreeFormSheet(props: {
   visible: boolean
   interactive: boolean
-  draft: Pick<ReturnType<typeof useLauncherDraft>, 'status' | 'retry' | 'prompt'>
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'status' | 'retry'>
   loading: boolean
   hasRepos: boolean
   loadError: string | null
@@ -106,12 +106,9 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       />
     </ListGroup>
   ) : null
-  const formShown =
-    props.draft.status === 'loaded' && (props.loading || props.hasRepos || !!props.draft.prompt)
-  const withDraft = (fallback: ReactNode) => (formShown ? props.children(fallback) : fallback)
   return (
     <>
-      {formShown ? null : <LauncherMachineLabel />}
+      {props.draft.status === 'loaded' ? null : <LauncherMachineLabel />}
       {props.draft.status === 'failed' ? (
         <View style={styles.formPlaceholder}>
           <MobileStateView
@@ -126,7 +123,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       ) : props.loading ? (
         props.children(null)
       ) : props.loadError !== null ? (
-        withDraft(
+        props.children(
           <>
             <View style={styles.formPlaceholder}>
               <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
@@ -135,7 +132,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
           </>
         )
       ) : !props.hasRepos ? (
-        withDraft(
+        props.children(
           <>
             <NoProjects onAddProject={props.onAddProject} />
             {props.onWithoutProject ? (
