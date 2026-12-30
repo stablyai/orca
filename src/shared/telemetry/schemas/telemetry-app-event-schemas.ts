@@ -164,7 +164,7 @@ export const appUpdateOutcomeSchema = lazyZodSchema(() =>
         'externally_managed',
         'signature_check_blocked',
         'blocked_by_process',
-        'install_dir_unwritable',
+        'restart_required',
         'running_instances',
         'prepare_failed',
         'mac_staging_slow',
