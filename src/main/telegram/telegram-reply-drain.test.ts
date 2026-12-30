@@ -370,6 +370,61 @@ describe('Telegram reply drain', () => {
     expect(h.posts().map((p) => p.text)).toEqual(['First answer', 'Second answer'])
   })
 
+  // Else the card changes or answers somebody else's message with that number in the new group.
+  it.each(['noted', 'only in the refusal'])(
+    'follows a moved group with an item card and leaves its old message: %s',
+    async (known) => {
+      const h = await harness()
+      const conversationId = `telegram:${BOT_ID}:-1001:chain:70`
+      const chain = { botId: bot.id, chatId: -1001, kind: 'chain' as const, rootMessageId: 70 }
+      const thread = { ...chain, conversationId, messageIds: [70], updatedAt: NOW }
+      await h.stateStore.bindThread(BOT_ID, thread)
+      const bridge = new TelegramBridge({
+        seam: () => null,
+        host: () => ({}),
+        stateStore: h.stateStore,
+        getClient: () => h.client,
+        listConnectedBotIds: () => [BOT_ID],
+        getBotForTelegramId: () => bot,
+        replyJournal: () => memoryJournal([]).journal,
+        now: () => NOW
+      })
+      const refuses = (method: string) =>
+        known === 'noted' ||
+        h.fake.injectNextError(TOKEN, method, {
+          status: 400,
+          errorCode: 400,
+          description: 'Bad Request: group chat was upgraded to a supergroup chat',
+          migrateToChatId: -100999
+        })
+      if (known === 'noted') {
+        await h.stateStore.migrateChat(BOT_ID, -1001, -100999)
+      }
+      const card = { key: 'k', title: 'Notes', body: 'Which week?', options: [] }
+      const closed = { ...card, closed: { how: 'answeredInOrca' as const } }
+      const edited = () =>
+        h.calls('editMessageText').map(({ body }) => [Number(body.chat_id), body.message_id])
+
+      refuses('sendMessage')
+      const ref = await bridge.putItemCard(conversationId, card)
+      expect(ref).toMatch(/^-100999\/\d+$/)
+      expect(h.posts().at(-1)).toMatchObject({ chatId: -100999, replyTo: undefined })
+      expect(h.stateStore.findThreadByReply(BOT_ID, -1001, 70)?.messageIds).toEqual([70])
+
+      refuses('editMessageText')
+      expect(await bridge.putItemCard(conversationId, closed, ref!)).toBe(ref)
+      expect(edited().at(-1)).toEqual([-100999, Number(ref!.split('/')[1])])
+
+      const [posts, edits] = [h.posts().length, edited().filter(([id]) => id === -100999).length]
+      refuses('editMessageText')
+      expect(await bridge.putItemCard(conversationId, closed, '-1001/5')).toBe('-1001/5')
+      refuses('editMessageText')
+      expect(await bridge.putItemCard(conversationId, card, '-1001/5')).toMatch(/^-100999\//)
+      expect(h.posts()).toHaveLength(posts + 1)
+      expect(edited().filter(([id]) => id === -100999)).toHaveLength(edits)
+    }
+  )
+
   it('posts a reply whose wake lands at any point after a drain’s last read', async () => {
     const h = await harness()
     for (let hops = 0; hops < 12; hops += 1) {

@@ -483,7 +483,10 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
           )
         : putTelegramItemCard(
             telegramClient as unknown as TelegramBotApiClient,
-            { addMessageToThread: async () => {} } as unknown as TelegramStateStore,
+            {
+              addMessageToThread: async () => {},
+              chatIdNow: (_bot: string, id: number) => id
+            } as unknown as TelegramStateStore,
             { kind: 'dm', telegramBotId: '900', chatId: 7001 },
             'x',
             shown,
@@ -491,8 +494,9 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
           )
       /* oxlint-enable typescript/consistent-type-assertions */
     }
-    const lasting = [lark(1, 503), lark(99991663, 400), lark(230027, 400)].map((e) => e.lasting)
-    expect(lasting).toEqual([false, false, true])
+    const passing = [lark(1, 503), lark(99991663, 400), lark(230020, 400), lark(230049, 400)]
+    expect(passing.map((e) => e.lasting)).toEqual([false, false, false, false])
+    expect(lark(230027, 400).lasting).toBe(true)
     // Tried again as when Lark's answer was lost: one id, so Lark shows one card.
     expect(await put(lark(230031, 400), card)).toBe('new')
     expect(await put(lark(230031, 400), card)).toBe('new')

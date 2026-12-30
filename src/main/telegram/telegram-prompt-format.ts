@@ -143,8 +143,15 @@ export async function putTelegramItemCard(
   target: TelegramConversationTarget,
   externalId: string,
   { key, title, body, options, closed }: BotItemChatCard,
-  ref?: string
+  ref?: string,
+  chatId = stateStore.chatIdNow(target.telegramBotId, target.chatId)
 ): Promise<string> {
+  // A moved group numbers its messages anew: an older number names another message there.
+  const moved = chatId !== target.chatId
+  const isLeft = moved && ref !== undefined && !ref.startsWith(`${chatId}/`)
+  if (isLeft && closed) {
+    return ref
+  }
   const asked = `${title}\n\n${body}`
   const status = {
     answeredHere: answerLine('Answered here', closed?.label),
@@ -156,7 +163,7 @@ export async function putTelegramItemCard(
     open: null
   }[closed?.how ?? (options.length > 0 ? 'open' : 'answerHereOrInOrca')]
   const message = {
-    chatId: target.chatId,
+    chatId,
     text: status ? promptWithStatus(asked, status) : escapeTelegramHtml(cutTelegramPrompt(asked)),
     parseMode: 'HTML' as const,
     replyMarkup: status
@@ -167,7 +174,7 @@ export async function putTelegramItemCard(
           false
         )
   }
-  if (ref) {
+  if (ref && !isLeft) {
     try {
       await client.editMessageText({ ...message, messageId: Number(ref.split('/').at(-1)) })
       return ref
@@ -188,13 +195,15 @@ export async function putTelegramItemCard(
   const sent = await client.sendMessage({
     ...message,
     messageThreadId: target.threadId,
-    replyToMessageId: target.kind === 'chain' ? target.rootMessageId : undefined
+    replyToMessageId: target.kind === 'chain' && !moved ? target.rootMessageId : undefined
   })
-  // Sent is sent: losing this only costs a group reply to the card its way to the assistant.
-  await stateStore
-    .addMessageToThread(target.telegramBotId, externalId, sent.message_id)
-    .catch((error: unknown) => console.warn('[telegram] item card not kept in its thread', error))
-  return telegramItemCardRef(target.chatId, sent.message_id)
+  if (!moved) {
+    // Sent is sent: losing this only costs a group reply to the card its way to the assistant.
+    await stateStore
+      .addMessageToThread(target.telegramBotId, externalId, sent.message_id)
+      .catch((error: unknown) => console.warn('[telegram] item card not kept in its thread', error))
+  }
+  return telegramItemCardRef(chatId, sent.message_id)
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
