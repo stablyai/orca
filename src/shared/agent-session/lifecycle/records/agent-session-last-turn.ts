@@ -12,6 +12,8 @@ export type AgentSessionLastTurn = {
   at: number
   /** See `AgentSessionStatusSummary.attentionTurnAt`. */
   attentionTurnAt?: number
+  /** When a person last sent the chat a message; absent when none did, and from older builds. */
+  personSentAt?: number
   prompt?: string
   reply?: string
 }
@@ -53,6 +55,11 @@ function isAgentSessionLastTurn(value: unknown): value is AgentSessionLastTurn {
       (typeof value.attentionTurnAt === 'number' &&
         Number.isSafeInteger(value.attentionTurnAt) &&
         value.attentionTurnAt >= 0)) &&
+    (!('personSentAt' in value) ||
+      value.personSentAt === undefined ||
+      (typeof value.personSentAt === 'number' &&
+        Number.isSafeInteger(value.personSentAt) &&
+        value.personSentAt >= 0)) &&
     (!('interruptedTurnKey' in value) ||
       value.interruptedTurnKey === undefined ||
       (typeof value.interruptedTurnKey === 'string' &&

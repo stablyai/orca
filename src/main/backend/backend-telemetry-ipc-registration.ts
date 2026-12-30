@@ -1,7 +1,6 @@
 import {
   BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS,
-  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerTelemetryHandlers } from '../ipc/telemetry'
@@ -24,15 +23,10 @@ export function registerBackendTelemetryIpcHandlers(args: {
     (event, name?: unknown, props?: unknown): boolean =>
       event.sender.id === 0 ? telemetry.onMainTrack(name, props) : false
   )
-  registrar.on(BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL, telemetry.onMainWindowLoaded)
   return () => {
     for (const channel of BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS) {
       registrar.removeHandler?.(channel)
     }
     registrar.removeHandler?.(BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL)
-    registrar.removeListener?.(
-      BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-      telemetry.onMainWindowLoaded
-    )
   }
 }

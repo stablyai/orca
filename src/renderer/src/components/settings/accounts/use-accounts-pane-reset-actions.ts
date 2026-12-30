@@ -92,7 +92,6 @@ export function useAccountsPaneResetActions(
     liveCodexLimits ?? EMPTY_CODEX_LIMITS,
     scopeEnvironmentId,
     remoteHostSnapshot,
-    codexSectionShown,
     codexSectionShown && hostResetAllowed && localSelectionMatchesLive && liveCodexLimits !== null
   )
 

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { PLUGIN_CHAT_APP_LIMIT } from '../contributions/plugin-chat-app-contribution'
 import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
-import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
+import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
@@ -50,6 +51,8 @@ export const pluginWorkerInitSchema = lazyZodSchema(() =>
     grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS)),
     /** A development plugin: `host.has` also answers for proposed methods. */
     allowProposed: z.boolean().optional(),
+    /** The plugin keeps a chat app connected: it gets `orca.chat`. */
+    holdsConnection: z.boolean().optional(),
     /** How long `deactivate` may take; absent means {@link PLUGIN_WORKER_SHUTDOWN_GRACE_MS}. */
     shutdownGraceMs: z.number().int().positive().optional()
   })
@@ -72,7 +75,9 @@ export const pluginWorkerDeliverParamsSchema = lazyZodSchema(() =>
 export const pluginWorkerReadySchema = lazyZodSchema(() =>
   z.object({
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
-    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
+    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
+    /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
+    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
   })
 )
 
@@ -87,6 +92,7 @@ export const pluginWorkerFatalSchema = lazyZodSchema(() =>
   z.object({ error: z.string().max(8192) })
 )
 
+export type PluginWorkerReady = z.infer<typeof pluginWorkerReadySchema>
 export type PluginWorkerInit = z.infer<typeof pluginWorkerInitSchema>
 
 const pluginWorkerChildEventSchema = lazyZodSchema(() =>
