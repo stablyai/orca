@@ -29035,6 +29035,7 @@
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
       "keepOld": "Manter antiga",
+      "unavailable": "Reiniciar não está disponível aqui. Para usar a nova conta, abra um novo terminal e inicie o Codex nele. Escolha “{{keepOld}}” para continuar neste.",
       "heldProgram": "{{program}} está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
       "heldShell": "Outro programa ou shell ainda está em execução no terminal dele em {{workspace}}. Nada foi interrompido.",
       "heldTitleMany": "{{count}} terminais não foram reiniciados",

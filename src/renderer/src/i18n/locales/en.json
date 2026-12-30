@@ -28543,6 +28543,7 @@
       "sharedWindowsHistory": "Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.",
       "title": "Codex account switched",
       "keepOld": "Keep old",
+      "unavailable": "Restart isn’t available here. To use the new account, open a new terminal and start Codex there. Choose {{keepOld}} to continue in this one.",
       "heldProgram": "{{program}} is running in its terminal in {{workspace}}. Nothing was stopped.",
       "heldShell": "Another program or shell is still running in its terminal in {{workspace}}. Nothing was stopped.",
       "heldTitleMany": "{{count}} terminals weren't restarted",
