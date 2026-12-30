@@ -4,9 +4,9 @@ import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
   leaveThreadCloudFeature
-} from '../../shared/connector-cloud-features'
+} from '#shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { takesSharePhones } from './connector-share-phones'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'

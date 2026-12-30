@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotToolServer } from '../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import { SessionMcpTools, withSessionMcpToolsEnv } from './session-mcp-tools'
 
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }

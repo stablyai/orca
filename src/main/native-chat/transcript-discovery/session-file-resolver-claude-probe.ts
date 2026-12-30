@@ -8,13 +8,13 @@ import {
   isAbsentForUserError,
   isMissingTranscriptPathError
 } from '../../ai-vault/discovery/session-path-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   isWslUncPath,
   parseWslUncPath,
   windowsDrivePathToLinux,
   wslUncPathToLinux
-} from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import { wslGatedLstat } from '../transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../transcript-filesystem/wsl-transcript-fs-error'
 

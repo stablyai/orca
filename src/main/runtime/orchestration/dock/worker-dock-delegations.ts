@@ -3,7 +3,7 @@
 // savepoint; bot handoffs from before this existed are backfilled once, in bounded pages.
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'

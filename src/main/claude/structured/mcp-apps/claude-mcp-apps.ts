@@ -1,7 +1,7 @@
 import {
   readMcpAppToolResult,
   type AgentJournalMcpApp
-} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'

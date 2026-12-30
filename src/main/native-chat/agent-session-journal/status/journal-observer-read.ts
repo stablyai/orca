@@ -1,15 +1,15 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import type { PromptStandingRead } from '../../agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type { HostUsageLimitCut } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionWorkEvidence } from '../../agent-session-wire/observations/structured-agent-session-work-evidence'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
-import type { ConnectorTurnCommand } from '../../../../shared/connectors/connector-turn-activity-line'
+import type { ConnectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
 import type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusIndicators } from './journal-status-indicators'
 
