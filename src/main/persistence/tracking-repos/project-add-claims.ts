@@ -37,7 +37,13 @@ function rowKey(repo: Repo): string {
 
 function claimsOf(repo: Repo): RowClaims {
   const known = claimsByRow.get(rowKey(repo))
-  const claims = known ?? { row: repo, provisional: false, kept: false, setups: new Set() }
+  const claims = known ?? {
+    // A copy, because updates change the stored row in place.
+    row: { ...repo, linkedFolderProjectId: undefined },
+    provisional: false,
+    kept: false,
+    setups: new Set()
+  }
   claimsByRow.set(rowKey(repo), claims)
   return claims
 }
@@ -107,8 +113,10 @@ export function holdProjectRow(
   return row
 }
 
-export function noteProjectRowLinked(repo: Repo): void {
-  claimsOf(repo).row = repo
+/** `link` is what the setup itself wrote; any other link on the row came from project settings. */
+export function noteProjectRowLinked(repo: Repo, link: string | undefined): void {
+  const claims = claimsOf(repo)
+  claims.row = { ...repo, linkedFolderProjectId: link ?? claims.row.linkedFolderProjectId }
 }
 
 /** Ends a failed setup's hold. Removes the row, and says so, if setups saved it and nobody uses it. */

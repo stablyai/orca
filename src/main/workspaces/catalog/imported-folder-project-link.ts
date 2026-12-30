@@ -124,7 +124,7 @@ export async function linkImportedFolderToProject(
   if (!updated) {
     throw new Error(`Project setup repo disappeared before it could be linked: ${repo.id}`)
   }
-  noteProjectRowLinked(updated)
+  noteProjectRowLinked(updated, updates.linkedFolderProjectId)
   if (getProjectIdentityKey(updated) !== args.projectId) {
     throw new Error('Imported folder does not match the selected project identity.')
   }
