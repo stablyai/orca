@@ -54,12 +54,13 @@ export class ChatAppSignIns {
   private readonly open = new Map<string, Attempt>()
 
   /** Null when the plugin takes the fields as the login. `finish` connects the account, and saves
-   *  nothing once its signal fired. `undo` removes a new one that nobody waits for any more. */
+   *  nothing once its signal fired. `undo` removes a new one that nobody waits for any more, as long
+   *  as its login is the one that was saved with that signal. */
   begin(
     input: ChatAppSignInInput,
     { by, name, before }: { by: string; name: string; before?: ChatLogin },
     finish: (signedIn: ChatSignedIn, signal: AbortSignal) => Promise<Outcome>,
-    undo: (accountId: string) => void
+    undo: (signal: AbortSignal) => void
   ): ConnectorPluginSignIn | null {
     const { botId, pluginKey, app, accountId, login: fields } = input
     const plugin = runningChatApp(pluginKey, app)
@@ -69,7 +70,6 @@ export class ChatAppSignIns {
     const target = JSON.stringify([botId, pluginKey, app, accountId])
     // A window that was closed without a word.
     this.open.forEach((old, id) => old.target === target && this.drop(id, old))
-    this.leaveAlone(botId, accountId)
     const signIn = randomUUID()
     const attempt: Attempt = {
       botId,
@@ -79,7 +79,7 @@ export class ChatAppSignIns {
       heard: () => undefined,
       undo: (end) => {
         if (accountId === undefined && end.status !== 'refused') {
-          undo(end.accountId)
+          undo(attempt.over.signal)
         }
       }
     }
@@ -183,16 +183,6 @@ export class ChatAppSignIns {
   private ask(attempt: Attempt, fields: NonNullable<Attempt['ask']>['fields']): Promise<ChatLogin> {
     attempt.ask?.drop(new Error('another question took its place'))
     return new Promise((answer, drop) => (attempt.ask = { id: randomUUID(), fields, answer, drop }))
-  }
-
-  /** Somebody signs in again to an account that an unread attempt made: it is in use. */
-  private leaveAlone(botId: string, accountId: string | undefined): void {
-    this.open.forEach((old) => {
-      const made = old.end?.status === 'refused' ? undefined : old.end?.accountId
-      if (made && made === accountId && old.botId === botId) {
-        old.isTold = true
-      }
-    })
   }
 
   private drop(id: string, attempt: Attempt): void {

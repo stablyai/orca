@@ -23,6 +23,8 @@ let bot: Bot
 let sent: ChatOutgoing[]
 let onSend: (post: ChatOutgoing) => ChatDone | Promise<ChatDone>
 let app: Pick<PluginChatConnection, 'can' | 'openDirect' | 'find' | 'isMember'>
+/** What one account of several finds. */
+let findOf: Record<string, () => ChatDone>
 let actions: ChatAppActions
 /** Who is in which group, as the app says it. */
 let inside: Record<string, string[]>
@@ -30,13 +32,14 @@ let whom: BotRequestAsker
 let verified: boolean
 /** The account's connection, as it comes and goes. */
 let connect: (id?: string) => void
-let disconnect: () => void
+let disconnect: (id?: string) => void
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-actions-'))
   state = new ChatAppStateStore(join(folder, 'state.json'))
   sent = []
   inside = {}
+  findOf = {}
   whom = { kind: 'owner' }
   verified = true
   bot = makeTestBot({
@@ -69,7 +72,7 @@ beforeEach(() => {
     owner: ''
   }
   const nothing = async (): Promise<ChatDone> => ({ kind: 'unknown' })
-  disconnect = () => outbox.disconnected(ID)
+  disconnect = (id = ID) => outbox.disconnected(id)
   connect = (id = ID) =>
     outbox.connected(
       { ...account, id },
@@ -84,7 +87,7 @@ beforeEach(() => {
         download: nothing,
         history: nothing,
         openDirect: (...asked) => app.openDirect(...asked),
-        find: (...asked) => app.find(...asked),
+        find: async (...asked) => findOf[id]?.() ?? app.find(...asked),
         isMember: (...asked) => app.isMember(...asked),
         gone: new AbortController().signal,
         close: async () => undefined,
@@ -193,23 +196,71 @@ it('does not post by name while it cannot tell whether another place has that na
   app.isMember = isMember
   expect(await act('post', 'Garden')).toMatchObject({ target: {} })
   expect(chats()).toEqual(['garden-2', 'garden-2'])
+})
 
-  // The same when one of two accounts does not say which groups it knows.
+/** A second account of the bot; each answers for itself. */
+function twoAccounts(answers: Record<string, () => ChatDone>) {
   const other = `${ID}-2`
   bot.pluginAccounts = [...bot.pluginAccounts!, { ...bot.pluginAccounts![0]!, id: other }]
   setCan('isMember', 'find')
+  findOf = { [ID]: () => answers.first!(), [other]: () => answers.second!() }
   connect()
   connect(other)
-  const found = {
-    kind: 'done' as const,
-    chats: [{ id: 'new', kind: 'group' as const, name: 'New' }]
-  }
-  let asked = 0
-  app.find = async () => ((asked += 1) % 2 ? found : { kind: 'unknown' })
+  return other
+}
+const newGroup = (): ChatDone => ({
+  kind: 'done',
+  chats: [{ id: 'new', kind: 'group', name: 'New' }]
+})
+
+// Else one account answers for both, and the post goes to the wrong group of that name.
+it('posts by name only once every account has said which groups it knows', async () => {
+  inside = { new: ['noor'] }
+  const answers = { first: newGroup, second: (): ChatDone => ({ kind: 'unknown' }) }
+  const other = twoAccounts(answers)
   expect(await act('post', 'New')).toBe('failed')
+  // What Orca hears of a group meanwhile says nothing about the other account.
+  group('new', 'New')
+  expect(await act('post', 'New')).toBe('failed')
+  answers.second = () => ({ kind: 'later' })
+  expect(await act('post', 'New')).toBe('failed')
+  answers.second = newGroup
+  expect(await act('post', 'New')).toBe('ambiguous')
+  disconnect(other)
+  expect(await act('post', 'New')).toBe('failed')
+  expect(chats()).toEqual([])
+  // Neither a ref nor the owner needs the other account.
+  direct('dm-1', 'noor')
+  expect(await act('post', `plugin:${ID}:new:group`)).toMatchObject({ target: {} })
+  expect(await act('post', 'owner')).toMatchObject({ target: {} })
   // An app that never lets the bot look says nothing about the others.
-  app.find = async () => ((asked += 1) % 2 ? found : { kind: 'never', why: 'refused' })
+  connect(other)
+  answers.second = () => ({ kind: 'never', why: 'refused' })
   expect(await act('post', 'New')).toMatchObject({ target: {} })
+})
+
+it('does not wait for an account whose groups the one who asked cannot reach', async () => {
+  inside = { new: ['noor', 'ben'] }
+  twoAccounts({ first: newGroup, second: () => ({ kind: 'unknown' }) })
+  whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID, role: 'member' }
+  expect(await act('post', 'New')).toMatchObject({ target: {} })
+  expect(chats()).toEqual(['new'])
+})
+
+// Else the ones that were never looked at make the first look like the only one.
+it('does not post by name when more places have it than can be looked at', async () => {
+  for (let nth = 0; nth <= 50; nth += 1) {
+    group(`launch-${nth}`, 'Launch')
+  }
+  inside = { 'launch-0': ['noor'], 'launch-50': ['noor'] }
+  expect(await act('post', 'Launch')).toBe('ambiguous')
+  // The app itself names 50 at most.
+  setCan('isMember', 'find')
+  const found = (nth: number) => ({ id: `n${nth}`, kind: 'group' as const, name: `New ${nth}` })
+  app.find = async () => ({ kind: 'done', chats: Array.from({ length: 50 }, (_, n) => found(n)) })
+  inside = { n1: ['noor'] }
+  expect(await act('post', 'New 1')).toBe('ambiguous')
+  expect(chats()).toEqual([])
 })
 
 // Else whoever may ask learns the names of the owner's groups, and writes into them.

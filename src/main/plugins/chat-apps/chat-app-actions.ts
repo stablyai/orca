@@ -1,4 +1,4 @@
-import { botPluginAccounts, type Bot } from '#shared/bot-types'
+import { botPluginAccounts, type Bot, type BotPluginAccount } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
@@ -21,6 +21,7 @@ import {
 import type { ChatAppOutbox } from './chat-app-outbox'
 import {
   ChatAppReach,
+  mayReachGroups,
   MOST_GROUPS,
   shownName,
   type ChatAppClosed,
@@ -33,6 +34,8 @@ const LOOKUP_MS = 10_000
 
 type Failure = Extract<ConnectorActionResponse, { ok: false }>
 /** `externalId`: the conversation a post goes to. */
+/** `away`: accounts that are not connected now. */
+type Scope = { lives: ChatAppLive[]; away: BotPluginAccount[] }
 type Target = { dest: ChatAppDest; externalId: string }
 
 const fail = (refusal: string, message: string): Failure => ({
@@ -93,7 +96,8 @@ export class ChatAppActions {
     if (!text) {
       return fail('invalid_args', 'Pass message text to post.')
     }
-    const target = await this.resolve(lives, ref?.trim() ?? '', whom, context.wakingTarget, signal)
+    const scope = { lives, away: this.reach.away(context.bot, args.workspace) }
+    const target = await this.resolve(scope, ref?.trim() ?? '', whom, context.wakingTarget, signal)
     return 'ok' in target
       ? target
       : (abortedLocalAction(context.signal) ?? (await this.post(target, text, whom, context)))
@@ -135,7 +139,7 @@ export class ChatAppActions {
     const { account, connection } = live
     const isWanted = ({ names }: ChatAppDest) =>
       names.some((name) => name?.toLowerCase().includes(query.toLowerCase()) ?? false)
-    const byApp = (await this.groupsOfApp(live, query, signal)) ?? []
+    const { chats: byApp } = await this.groupsOfApp(live, query, signal)
     const isByApp = new Set(byApp.map(({ id }) => this.deps.state.chatNow(account.id, id)))
     const groups = this.reach
       .groups(live, byApp)
@@ -152,13 +156,18 @@ export class ChatAppActions {
     return { open: [...people, ...open], isCut: groups.length > MOST_GROUPS }
   }
 
-  /** Null when the app gave no answer this time. */
+  /** `isSilent`: the app gave no answer this time. `isCut`: it may know more than it said. */
   private async groupsOfApp({ connection }: ChatAppLive, text: string, signal: AbortSignal) {
-    if (!connection.can.includes('find') || !text) {
-      return []
+    const said =
+      connection.can.includes('find') && text
+        ? await connection.find({ text, want: 'groups' }, signal)
+        : null
+    const chats = said?.kind === 'done' ? (said.chats ?? []) : []
+    return {
+      chats,
+      isSilent: said?.kind === 'unknown' || said?.kind === 'later',
+      isCut: chats.length >= MOST_GROUPS
     }
-    const said = await connection.find({ text, want: 'groups' }, signal)
-    return said.kind === 'done' ? (said.chats ?? []) : said.kind === 'never' ? [] : null
   }
 
   /** The chat of two with somebody, opened if the app can do that. */
@@ -188,7 +197,7 @@ export class ChatAppActions {
   }
 
   private async resolve(
-    lives: ChatAppLive[],
+    scope: Scope,
     written: string,
     whom: BotRequestAsker,
     waking: LocalActionContext['wakingTarget'],
@@ -201,9 +210,9 @@ export class ChatAppActions {
     if (place === null) {
       return fail('invalid_args', BAD_REF)
     }
-    const { named, silent } = place
-      ? { named: this.atRef(lives, place) }
-      : await this.byName(lives, written, signal)
+    const { named, unsure } = place
+      ? { named: this.atRef(scope.lives, place) }
+      : await this.byName(scope, written, whom, signal)
     const { open, closed } = await this.reach.open(named, whom, signal)
     if (open.length > 1) {
       const list = open.slice(0, 8).map((each) => `  ${refOf(each)}  ${each.label}`)
@@ -213,12 +222,12 @@ export class ChatAppActions {
       )
     }
     const [dest] = open
-    // Another place of that name may be the one that is meant.
-    const unsure = closed.find(({ refusal }) => refusal === 'failed') ?? silent
-    if (!dest || unsure) {
-      const why = unsure ?? closed[0]
+    const told = (each?: ChatAppClosed) => each && fail(each.refusal, each.message)
+    const unclear = told(closed.find(({ refusal }) => refusal === 'failed')) ?? unsure
+    if (!dest || unclear) {
+      const why = unclear ?? told(closed[0])
       return whom.kind === 'owner' && why
-        ? fail(why.refusal, why.message)
+        ? why
         : fail(
             'refused',
             `This bot may not post to ${shownName(written)}: it isn't the owner, someone on its Who can ask list, or a group it can write to for whoever asked. Run \`orca chat-app find\`.`
@@ -253,39 +262,48 @@ export class ChatAppActions {
       : [this.reach.groupAt(live, chat)]
   }
 
-  /** Only a name that Orca never heard is looked up in the apps. */
+  /** `unsure`: another place may have that name. What Orca heard of groups is one more source, and no
+   *  reason not to ask. */
   private async byName(
-    lives: ChatAppLive[],
+    { lives, away }: Scope,
     written: string,
+    whom: BotRequestAsker,
     signal: AbortSignal
-  ): Promise<{ named: ChatAppDest[]; silent?: ChatAppClosed }> {
+  ): Promise<{ named: ChatAppDest[]; unsure?: Failure }> {
     const wanted = written.toLowerCase()
     const isNamed = ({ names }: ChatAppDest) => names.some((name) => name?.toLowerCase() === wanted)
     const people = lives.flatMap((live) => this.reach.people(live))
     if (wanted === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
     }
-    const known = [...people, ...lives.flatMap((live) => this.reach.groups(live))].filter(isNamed)
-    if (known.length > 0) {
-      return { named: known.slice(0, MOST_GROUPS) }
-    }
-    const found = await Promise.all(
-      lives.map(async (live) => ({ live, chats: await this.groupsOfApp(live, written, signal) }))
+    const asked = await Promise.all(
+      lives
+        .filter(({ account }) => mayReachGroups(account, whom))
+        .map(async (live) => ({ live, ...(await this.groupsOfApp(live, written, signal)) }))
     )
-    const silent = found.find(({ chats }) => chats === null)?.live.account.appName
+    const groups = asked.flatMap(({ live, chats }) => this.reach.groups(live, chats))
+    const named = [...people, ...groups].filter(isNamed)
+    const silent =
+      away.find((account) => mayReachGroups(account, whom)) ??
+      asked.find(({ isSilent }) => isSilent)?.live.account
+    const isCut = named.length > MOST_GROUPS || asked.some((each) => each.isCut)
     return {
-      named: found
-        .flatMap(({ live, chats }) => this.reach.groups(live, chats ?? []))
-        .filter(isNamed)
-        .slice(0, MOST_GROUPS),
-      ...(silent === undefined
-        ? {}
-        : {
-            silent: {
-              refusal: 'failed',
-              message: `${shownName(silent)} didn't say which groups have that name. Try again, or pass a ref.`
+      named: named.slice(0, MOST_GROUPS),
+      ...(silent
+        ? {
+            unsure: fail(
+              'failed',
+              `${shownName(silent.appName)} can't say right now which groups have that name. Try again, or pass a ref from \`orca chat-app find\`.`
+            )
+          }
+        : isCut
+          ? {
+              unsure: fail(
+                'ambiguous',
+                'More groups match than can be checked. Pass a ref from `orca chat-app find`.'
+              )
             }
-          })
+          : {})
     }
   }
 

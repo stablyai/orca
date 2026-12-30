@@ -192,6 +192,8 @@ class ChatAppTestWorld {
   bot: Bot | undefined
   /** Runs before the bot's record is written. */
   onListed: () => void = () => undefined
+  /** What that write waits for. */
+  listing: () => Promise<void> | undefined = () => undefined
   quitOrca: () => Promise<unknown> = async () => undefined
   readonly killed: string[] = []
 
@@ -205,6 +207,7 @@ class ChatAppTestWorld {
     this.clearFails = false
     this.bot = undefined
     this.onListed = () => undefined
+    this.listing = () => undefined
   }
 
   async end(): Promise<void> {
@@ -254,6 +257,7 @@ class ChatAppTestWorld {
       bot: () => this.bot,
       listAccounts: async (_botId, pluginAccounts) => {
         this.onListed()
+        await this.listing()
         this.bot &&= { ...this.bot, pluginAccounts }
       },
       inbox: emptyInbox,

@@ -342,6 +342,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     await this.forgetLost(id)
   }
 
+  /** The account whose login of now was saved with this signal; one with a newer login stays. */
+  takeBack(signal: AbortSignal): Promise<void> {
+    return this.remove((row) => this.lines.get(row.account)?.provenBy === signal)
+  }
+
   async forgetBot(botId: string): Promise<void> {
     const bot = this.deps.bot(botId)
     await this.remove((row) => row.botId === botId)
