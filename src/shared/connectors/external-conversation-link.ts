@@ -113,8 +113,6 @@ export type ExternalConversationLink = {
   /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
   teamsChannel?: true
   sessionId: string
-  /** Chats `!new` replaced here, oldest first: what they still owe answers in this conversation. */
-  earlierChats?: string[]
   agent: BotAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
   agentSwitchFence?: number

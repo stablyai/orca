@@ -32667,9 +32667,7 @@
       "mentionChatUnverifiable": "Orca can't confirm this chat can take messages.",
       "mentionLabelChatUnavailable": "Mentioned bot: {{name}}, chat unavailable",
       "mentionOwnChats": "Your other chats",
-      "mentionLabelChat": "Mentioned bot: {{name}}, chat",
-      "notStartedOver": "Still working on the last request or waiting for an answer. Send !new again after that.",
-      "startedOver": "New chat started."
+      "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {

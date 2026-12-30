@@ -13,7 +13,7 @@ const row = (deliveryId: string, turnStartedAt: number) => ({
   fill: {
     outcome: 'answered' as const,
     answerDeliveryId: deliveryId,
-    prose: 'New chat started.',
+    prose: 'Context cleared',
     turnStartedAt,
     filledAt: 1
   }
@@ -21,6 +21,6 @@ const row = (deliveryId: string, turnStartedAt: number) => ({
 
 it("marks only Orca's own line, so an agent saying the same words stays its own answer", () => {
   const [line, answer] = replyEventsOf([row('m1', SYSTEM_NOTE_TURN), row('m2', 1_700_000_000_000)])
-  expect(line).toMatchObject({ outcome: 'answered', prose: 'New chat started.', systemNote: true })
+  expect(line).toMatchObject({ outcome: 'answered', prose: 'Context cleared', systemNote: true })
   expect(answer).not.toHaveProperty('systemNote')
 })

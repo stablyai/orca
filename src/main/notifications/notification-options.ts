@@ -83,7 +83,7 @@ function translateWorkspace(translate: NotificationTranslator): string {
 }
 
 // Fill after translating: headless, pre-init and wrapped translators only map keys to templates.
-function fillNotificationPlaceholders(
+export function fillNotificationPlaceholders(
   template: string,
   values: Record<string, string | undefined>
 ): string {

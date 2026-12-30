@@ -32866,9 +32866,7 @@
       "mentionChatUnverifiable": "Orca ne peut pas confirmer que ce chat peut recevoir des messages.",
       "mentionLabelChatUnavailable": "Bot mentionné : {{name}}, chat indisponible",
       "mentionOwnChats": "Vos autres chats",
-      "mentionLabelChat": "Bot mentionné : {{name}}, chat",
-      "notStartedOver": "La dernière demande est encore en cours ou attend une réponse. Renvoyez !new ensuite.",
-      "startedOver": "Nouveau chat démarré."
+      "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
     "upcoming": {

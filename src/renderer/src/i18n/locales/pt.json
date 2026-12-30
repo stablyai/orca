@@ -36041,9 +36041,7 @@
       "mentionChatUnverifiable": "O Orca não consegue confirmar se este chat pode receber mensagens.",
       "mentionLabelChatUnavailable": "Bot mencionado: {{name}}, chat indisponível",
       "mentionOwnChats": "Seus outros chats",
-      "mentionLabelChat": "Bot mencionado: {{name}}, chat",
-      "notStartedOver": "O último pedido ainda está em andamento ou aguardando uma resposta. Depois disso, envie !new de novo.",
-      "startedOver": "Novo chat iniciado."
+      "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
     "accessRequest": {

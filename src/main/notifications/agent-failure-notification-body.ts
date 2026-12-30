@@ -25,7 +25,7 @@ const AGENT_FAILURE_WRITE_NOTICE_COPY_IDS: ReadonlySet<AgentSessionFailureCopyId
   'freeDiskSpace'
 ])
 
-function agentFailureSay(
+export function agentFailureSay(
   translate: NotificationTranslator,
   fillPlaceholders: (template: string, values: Record<string, string | undefined>) => string
 ): AgentSessionFailureSay {

@@ -62,9 +62,10 @@ export function resolveOriginTurnEnd(input: {
   const nonHome = link.bot?.kind !== 'bot-chat'
   const matched = origin === 'local' && nonHome && heardOrigins(linked, turn)
   const originReported = matched && !turn.turnHasLocalSteer
+  const turnId =
+    originReported && ended.turnId === null ? (turn.turnStartedAt ?? ended.at) : ended.turnId
   const reported =
     originReported || (origin === 'local' && nonHome && opensConversationReport(opener?.body, link))
-  const turnId = reported && ended.turnId === null ? (turn.turnStartedAt ?? ended.at) : ended.turnId
   const answerDeliveryId =
     reported &&
     !turn.turnAnsweredOthers &&

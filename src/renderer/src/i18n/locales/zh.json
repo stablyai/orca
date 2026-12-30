@@ -33596,9 +33596,7 @@
       "mentionChatUnverifiable": "Orca 无法确认此聊天能否接收消息",
       "mentionLabelChatUnavailable": "提及的 bot：{{name}}，聊天不可用",
       "mentionOwnChats": "你的其他聊天",
-      "mentionLabelChat": "提及的 bot：{{name}}，聊天",
-      "notStartedOver": "上一个请求仍在处理，或正在等待回复。之后请再次发送 !new。",
-      "startedOver": "已开始新聊天。"
+      "mentionLabelChat": "提及的 bot：{{name}}，聊天"
     },
     "accessRequest": {
       "toast": "{{person}} 请求访问 {{name}}",

@@ -25,6 +25,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import {
   findLinkForSession,
+  findLinksForSession,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { markThreadSeen } from './external-conversation-link-writes'
@@ -128,8 +129,6 @@ export function installExternalConversations(
         signal
       })
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
-    const flush = () =>
-      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const lines = leaveLines({
       store,
       cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
@@ -139,13 +138,13 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      flush
+      flush: () =>
+        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
-      flush: () => flush().catch((error) => console.warn('[connectors] save failed', error)),
       repliesFilled: () => wakeReplyDrainers(runtime),
       watched: () => {
         mirror?.flushHeld()
@@ -258,7 +257,7 @@ function connectorReplyOutbox(
     journal,
     chat: getStructuredAgentSessionHost,
     hasSession: (id) => getStructuredAgentSessionHost()?.deps.store.getConversation(id) != null,
-    isBot: (id) => Boolean(findLinkForSession(store, id)?.link.bot),
+    isBot: (id) => findLinksForSession(store, id).some(({ link }) => Boolean(link.bot)),
     agentOf: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider ??
       findLinkForSession(store, sessionId)?.link.agent ??

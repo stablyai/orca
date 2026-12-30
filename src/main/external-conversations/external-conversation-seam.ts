@@ -1,18 +1,14 @@
 import type { ConnectorAsker, ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
-import {
-  opaqueSlackPlaceFromRef,
-  slackChannelPlaceOf,
-  type SlackPlace
-} from '#shared/connectors/slack-place'
+import { slackChannelPlaceOf, type SlackPlace } from '#shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '#shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import {
-  answerStartOver,
-  chatIsEmpty,
-  chatIsHeld,
-  directCommandOf
+  clearChat,
+  cleared,
+  directCommandOf,
+  sayInOrcasWords
 } from './external-conversation-direct-command'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
@@ -124,13 +120,10 @@ export class ExternalConversationSeam {
     const given = typeof answer === 'string' ? { optionId: answer } : answer
     if (given.text !== undefined && meta?.asker && meta.deliveryId) {
       const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
-      // A command answers nothing: its question stays open unless its chat was replaced.
+      // A command answers nothing: its question stays open unless its chat was cleared.
       if (directCommandOf(key, words)) {
-        const asked = this.linkedChat(key)?.sessionId
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
-            ? refused('prompt_unsupported')
-            : sent
+          sent.outcome === 'accepted' && !sent.cleared ? refused('prompt_unsupported') : sent
         )
       }
     }
@@ -237,10 +230,6 @@ export class ExternalConversationSeam {
       this.chain.deliver(conversationId(key), opening, prepare, async (delivered, signal) => {
         if (!isBotAgent(agent)) {
           return refused('unsupported_agent')
-        }
-        const fresh = await this.startOver(host, key, target.botId, delivered, signal)
-        if (fresh) {
-          return fresh
         }
         const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
         return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
@@ -352,6 +341,20 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    if (chat.bot && directCommandOf(key, message) === 'new') {
+      // Linked by no send, and the next message needs the link.
+      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
+      const why = await clearChat(host.chat, chat.sessionId, signal)
+      if (why && typeof why !== 'string') {
+        return why
+      }
+      const line = { ...message.reply!, deliveryId: message.deliveryId }
+      const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared())
+      this.deps.repliesFilled()
+      return said
+        ? { outcome: 'accepted', answered: true, ...(why ? {} : { cleared: true }) }
+        : refused('agent_not_reachable')
+    }
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
@@ -377,37 +380,6 @@ export class ExternalConversationSeam {
     return delivered
   }
 
-  /** `!new`: a new chat takes the conversation, unless its chat is held or empty; null for any other. */
-  private async startOver(
-    host: ExternalConversationHost,
-    key: ConversationKey,
-    botId: string,
-    message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
-  ): Promise<Delivery | null> {
-    if (directCommandOf(key, message) !== 'new' || !host.bots || host.bots.refusal(botId)) {
-      return null
-    }
-    let sessionId = this.linkedChat(key, botId)?.sessionId
-    const held = sessionId !== undefined && (await chatIsHeld(host.chat, sessionId, signal))
-    if (!sessionId || !(held || chatIsEmpty(sessionId))) {
-      const bot = { kind: 'bot' as const, botId }
-      const slackPlace = opaqueSlackPlaceFromRef(key, message.asker?.messageRef) ?? undefined
-      const chat = await host.bots.open(bot, { key, ...message })
-      if (signal.aborted) {
-        return refused('connectors_disabled')
-      }
-      const target = { ...chat, bot, slackPlace, account: host.account, startsOver: true as const }
-      this.linkChat(key, target, '', message.asker)
-      // Saved before it is said, so after a restart people write to the new chat.
-      await this.deps.flush()
-      sessionId = chat.sessionId
-    }
-    const said = await answerStartOver(key, sessionId, message, held)
-    this.deps.repliesFilled()
-    return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
-  }
-
   private async deliver(
     host: ExternalConversationHost,
     key: ConversationKey,
@@ -415,10 +387,6 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
-    const fresh = link.bot && (await this.startOver(host, key, link.bot.botId, message, signal))
-    if (fresh) {
-      return fresh
-    }
     const chat = link.bot
       ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
       : linkedChat(workspace.worktreeId, link)

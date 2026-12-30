@@ -10,8 +10,6 @@ import type { Bot } from '../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import { forgetEarlierChat } from '../../external-conversations/external-conversation-link-writes'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import {
   journalSqlReads,
@@ -35,7 +33,6 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
@@ -76,19 +73,15 @@ export function isThreadLinkedChat(
       host: Pick<RuntimeHostPart, 'requireStore'>
     }
   },
-  ids: readonly string[],
-  /** Not the ones `!new` replaced: those only finish what they owe there. */
-  current = false
+  ids: readonly string[]
 ): boolean {
-  const stands = (link: ExternalConversationLink | null | undefined) =>
-    Boolean(link && !(current && link.earlierChats?.includes(link.sessionId)))
   const seam = runtime.parts.bots.getExternalConversationSeam?.()
-  if (seam && ids.some((id) => stands(seam.linkForSession(id)))) {
+  if (seam && ids.some((id) => Boolean(seam.linkForSession(id)))) {
     return true
   }
   try {
     const store = runtime.parts.host.requireStore()
-    if (ids.some((id) => stands(findLinkForSession(store, id)?.link))) {
+    if (ids.some((id) => Boolean(findLinkForSession(store, id)))) {
       return true
     }
   } catch {
@@ -142,7 +135,7 @@ export function closeableBotChat(
   ) {
     return null
   }
-  return isThreadLinkedChat(runtime, chatIds, why === 'quiet')
+  return isThreadLinkedChat(runtime, chatIds)
     ? null
     : { sessionId, lastActivityAt: botChatLastActivityAt(record), fromIds, matchIds, backgroundRun }
 }
@@ -287,7 +280,7 @@ export async function closeIdleFinishedChat(
       (!backgroundRun ||
         !isProtectedBackgroundRun(runtime.parts.bots.lookAround, bot.id, live.record, chatIds)) &&
       runtime.parts.bots.botItems?.itemWrites?.value === itemsRev &&
-      !isThreadLinkedChat(runtime, chatIds, why === 'quiet') &&
+      !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
     )
   }
@@ -297,9 +290,5 @@ export async function closeIdleFinishedChat(
     admitClose: (work) => work.state === 'idle' && recheck(),
     keepPersonInputAfter: taskClosedAt ?? undefined
   })
-  // One opened again meanwhile stays open, and still answers there.
-  if (outcome.stopped && why === 'quiet' && sessionTabPlaceCheck(store)(sessionId) === 'closed') {
-    forgetEarlierChat(runtime.parts.host.requireStore(), sessionId)
-  }
   return outcome.stopped
 }

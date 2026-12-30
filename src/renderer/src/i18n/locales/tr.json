@@ -34776,9 +34776,7 @@
       "mentionChatUnverifiable": "Orca bu sohbetin mesaj kabul edip edemediğini doğrulayamıyor.",
       "mentionLabelChatUnavailable": "Bahsedilen bot: {{name}} · Sohbet kullanılamıyor",
       "mentionOwnChats": "Diğer sohbetleriniz",
-      "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet",
-      "notStartedOver": "Son istek hâlâ işleniyor veya yanıt bekliyor. Bundan sonra !new komutunu tekrar gönderin.",
-      "startedOver": "Yeni sohbet başlatıldı."
+      "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
     "avatar": {

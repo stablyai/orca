@@ -26,7 +26,6 @@ export function quietSeamDeps(given: Given): ExternalConversationSeamDeps {
     replyAdmitted: () => {},
     slackMirror: () => null,
     repliesFilled: () => {},
-    flush: async () => {},
     watched: () => {},
     onTurnEndSettled: () => {},
     ...given
