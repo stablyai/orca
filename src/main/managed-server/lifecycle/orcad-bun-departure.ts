@@ -22,7 +22,12 @@ import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
-import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
+import {
+  orcadStopFreedTheHost,
+  type OrcadStopOutcome
+} from '../install/orcad-remote-process-control'
+import { stopNeverReadyOrcadSlot } from '../activation/orcad-interrupted-start'
+import { findHungUnpublishedServer } from './orcad-never-published-server'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
 
 const SILENT_FOR_MS = 2 * 60_000
@@ -55,8 +60,8 @@ export async function leaveFailedBunServer(
     fullVersion: pair.node,
     expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: '*' }
   })
-  const silentPid = cause.silent ? await silentBunServerPid(options, bunDir, nodeDir) : null
-  if (cause.silent && silentPid === null) {
+  const stopStuck = cause.silent ? await stopOfStuckBunServer(options, bunDir, nodeDir) : null
+  if (cause.silent && !stopStuck) {
     return false
   }
   return withReclaimableOrcadFence(
@@ -68,10 +73,9 @@ export async function leaveFailedBunServer(
       ) {
         return false
       }
-      const stopped =
-        silentPid !== null
-          ? orcadStopFreedTheHost(await stopOrcadSlotKillingStuckBun(options, bunDir, silentPid))
-          : await slotProvenStopped(options, bunDir, [nodeDir])
+      const stopped = stopStuck
+        ? orcadStopFreedTheHost(await stopStuck())
+        : await slotProvenStopped(options, bunDir, [nodeDir])
       if (!stopped) {
         return false
       }
@@ -92,11 +96,11 @@ export async function leaveFailedBunServer(
 
 /** Asked on the host itself, so a slow or broken tunnel never counts as a stuck server; nor does a paused one.
  *  Silence counts only at the port it published itself: `options.port` may be one it never served. */
-async function silentBunServerPid(
+async function stopOfStuckBunServer(
   options: OrcadSlotOptions,
   bunDir: string,
   nodeDir: string
-): Promise<number | null> {
+): Promise<(() => Promise<OrcadStopOutcome>) | null> {
   const script = [
     `const http = require('node:http'); const fs = require('node:fs');`,
     `const until = Date.now() + ${SILENT_FOR_MS};`,
@@ -104,7 +108,7 @@ async function silentBunServerPid(
     `const pid = fs.readFileSync(process.argv[1], 'utf8').trim();`,
     `const ownPort = () => { try { for (const line of fs.readFileSync(process.argv[2], 'utf8').split(String.fromCharCode(10))) {`,
     `try { const ready = JSON.parse(line); if (ready.type === 'orca_server_ready') return String(ready.health.pid) === pid ? Number(new URL(ready.boundEndpoint).port) : 0; } catch {} } } catch {} return 0; };`,
-    `const port = ownPort(); if (!port) done('OTHER');`,
+    `const port = ownPort(); if (!port) done('NO PORT');`,
     `const stuck = () => { try { const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8').replace(/^.*[)] /su, '').split(' ');`,
     `return !'TtZX'.includes(stat[0]) && Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]) - stat[19] / 100 >= ${MAY_STILL_START_SECONDS}; } catch { return false; } };`,
     `const ask = () => { if (!stuck()) done('OTHER');`,
@@ -122,5 +126,12 @@ async function silentBunServerPid(
     { signal: options.signal, timeoutMs: SILENT_FOR_MS + 45_000 }
   )
   const pid = /^SILENT (\d+)$/u.exec(output.trim())?.[1]
-  return pid ? Number(pid) : null
+  if (pid) {
+    return () => stopOrcadSlotKillingStuckBun(options, bunDir, Number(pid))
+  }
+  const hung =
+    output.trim() === 'NO PORT'
+      ? await findHungUnpublishedServer(options, bunDir, nodeDir, MAY_STILL_START_SECONDS)
+      : null
+  return hung && (() => stopNeverReadyOrcadSlot(options, bunDir, hung))
 }
