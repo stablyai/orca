@@ -54,6 +54,13 @@ const baseStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary,
     fontSize: 15
   },
+  workLiveRegion: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0
+  },
   syncText: {
     marginLeft: 'auto',
     color: colors.textSecondary,

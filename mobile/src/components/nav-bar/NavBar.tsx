@@ -35,6 +35,15 @@ export type NavBarScrollProps = {
   scrollEventThrottle: number
 }
 
+/** The bar's hairline shows once something has scrolled under it. */
+export function navBarDividerOpacity(scrollY: Animated.Value) {
+  return scrollY.interpolate({
+    inputRange: [0, HAIRLINE_FADE_PX],
+    outputRange: [0, 1],
+    extrapolate: 'clamp'
+  })
+}
+
 /** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
 export function useNavBarScrollDivider() {
   const scrollY = useRef(new Animated.Value(0)).current
@@ -48,15 +57,7 @@ export function useNavBarScrollDivider() {
       }),
     [scrollY]
   )
-  const dividerOpacity = useMemo(
-    () =>
-      scrollY.interpolate({
-        inputRange: [0, HAIRLINE_FADE_PX],
-        outputRange: [0, 1],
-        extrapolate: 'clamp'
-      }),
-    [scrollY]
-  )
+  const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
   const ref = useCallback(
     (node: unknown) => {
       if (!node) {

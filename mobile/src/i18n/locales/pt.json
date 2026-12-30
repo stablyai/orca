@@ -259,9 +259,7 @@
       "pairThisComputer": "Parear com este computador?",
       "onlyYourOwn": "Pareie somente com um computador em que você confia.",
       "pairNamedServer": "Parear com {{server}}?",
-      "connecting": "Conectando…",
       "pairButton": "Parear",
-      "pairingFailed": "Falha no pareamento: {{error}}",
       "addressLabel": "Endereço",
       "keyFingerprintLabel": "Impressão digital da chave"
     },
@@ -283,7 +281,8 @@
       "allowCamera": "Permitir câmera",
       "pointAtCode": "Aponte para o código no Orca do seu computador",
       "scanCode": "Escanear código",
-      "downloadCodeScanned": "Esse é o código de download. Escaneie o código de pareamento em Configurações → Celular no seu computador."
+      "downloadCodeScanned": "Esse é o código de download. Escaneie o código de pareamento em Configurações → Celular no seu computador.",
+      "nothingToPaste": "Nada para colar. Copie o código primeiro."
     },
     "terminalSettings": {
       "leaveAppHeading": "Ao sair do app",
@@ -342,7 +341,10 @@
     },
     "pairing": {
       "connectTimedOut": "Seu computador não respondeu em {{seconds}} segundos.",
-      "codeExpired": "Este código expirou ou já foi usado. Mostre um novo no seu computador."
+      "codeExpired": "Este código expirou ou já foi usado. Mostre um novo no seu computador.",
+      "noAnswer": "Seu computador não respondeu. Verifique se ele não está suspenso e se o Orca está aberto e tente novamente.",
+      "looking": "Procurando seu computador…",
+      "stillTrying": "Ainda tentando. Mantenha o Orca aberto no seu computador."
     }
   },
   "appMove": {
@@ -2511,6 +2513,10 @@
       "tryAgain": "Tentar novamente",
       "home": "Início"
     },
+    "rowBoundary": {
+      "item": "Não é possível mostrar este item",
+      "message": "Não é possível mostrar esta mensagem"
+    },
     "svgPreview": {
       "drawFailed": "Não foi possível desenhar este SVG",
       "label": "Desenho {{title}}",
@@ -2876,8 +2882,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copiar relatório",
-      "noEvents": "Ainda não há eventos de conexão. Os eventos aparecem à medida que o app tenta se conectar a este host.",
-      "noHosts": "Nenhum host pareado.",
+      "noEvents": "Ainda não há eventos de conexão. Eles aparecem quando o app tenta se conectar a este computador.",
+      "noHosts": "Nenhum computador pareado ainda.",
       "status": {
         "connecting": "Conectando",
         "handshaking": "Protegendo a conexão",
@@ -2906,15 +2912,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Obter pacote web para celular",
       "fetching": "Obtendo pacote…",
-      "host": "Host",
-      "unknownHost": "host desconhecido"
+      "host": "Computador",
+      "unknownHost": "computador desconhecido"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Atualizações de espaços de trabalho"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Verifique se as configurações do sistema permitem notificações do Orca e se o modo Foco ou Não Perturbe está desativado.",
-      "checkTailnet": "Verifique se o desktop está fora do modo de suspensão e aparece como conectado na sua tailnet.",
+      "checkTailnet": "Verifique se o computador está fora do modo de suspensão e aparece como conectado na sua tailnet.",
       "disableVpn": "Desative essa VPN ou ative o tunelamento dividido / \"Permitir LAN\".",
       "notificationsIssue": "As notificações não chegam",
       "wifiIssue": "Fora da mesma rede Wi-Fi",
@@ -2924,17 +2930,17 @@
       "vpnIssue": "Outra VPN está ativada",
       "firewallIssue": "A porta {{port}} está bloqueada",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Hosts com endereços como 100.x.x.x ou *.ts.net se conectam via Tailscale — mantenha-o ATIVADO.",
+      "keepTailscaleOn": "Endereços como 100.x.x.x ou *.ts.net se conectam via Tailscale. Mantenha-o ativado.",
       "macosFirewall": "macOS: Ajustes do Sistema → Rede → Firewall — permita o Orca.",
       "notificationNetwork": "Tente usar os dados móveis ou outra rede Wi-Fi. Se os alertas chegarem após a troca, sua rede pode estar atrasando a entrega.",
-      "openDesktop": "O Orca precisa estar aberto no seu desktop para aceitar conexões.",
+      "openDesktop": "O Orca precisa estar aberto no seu computador para aceitar conexões.",
       "pairAfterUpdate": "Após uma atualização, pode ser necessário parear novamente usando um código QR.",
       "reconnectWifi": "Tente reconectar o Wi-Fi nos dois dispositivos.",
       "restartBothApps": "Reinicie os dois apps se os erros de tempo limite persistirem.",
       "restartDesktop": "Tente reiniciar o Orca — o servidor de conexão com o celular inicia junto com o app.",
       "restartTailscale": "O iOS e o Android podem travar o túnel sem aviso: desative e reative o Tailscale no app Tailscale.",
       "restrictedNetwork": "Redes corporativas ou escolares podem bloquear P2P — tente usar um ponto de acesso pessoal.",
-      "retryHost": "Volte à lista de hosts e toque no seu host para tentar novamente.",
+      "retryHost": "Volte aos seus computadores e toque em um para tentar novamente.",
       "sameNetwork": "Os dois dispositivos devem estar na mesma LAN (a menos que estejam conectados via Tailscale).",
       "sameSubnet": "Ethernet e Wi-Fi devem estar na mesma sub-rede.",
       "updateTailscale": "Atualize o app Tailscale — as versões recentes corrigem falhas de reconexão.",
@@ -2955,14 +2961,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Conectado",
-      "hostDataFailed": "Não foi possível ler os dados dos hosts",
+      "hostDataFailed": "Não foi possível ler os dados dos seus computadores",
       "hostTestFailed": "Não foi possível testar",
       "hosts": "Computadores",
       "internet": "Internet",
       "noConnection": "Sem conexão",
       "noPairedHosts": "Nenhum — escaneie um código QR para parear",
       "pairedCount": "Pareados: {{count}}",
-      "pairedHosts": "Hosts pareados",
+      "pairedHosts": "Computadores pareados",
       "platform": "Plataforma",
       "reachable": "Acessível em {{endpoint}}",
       "unexpectedResponse": "Resposta inesperada"
@@ -6316,7 +6322,19 @@
       "conflictsMayRemain": "Nem todos os arquivos estão listados, portanto, os conflitos podem permanecer. Verifique no seu computador.",
       "pausedToResolve": "{{operation}} · {{count}} a resolver",
       "continueOnComputerShort": "Continue no seu computador para concluir.",
-      "commits_many": "{{count}} commits"
+      "commits_many": "{{count}} commits",
+      "fetching": "Fazendo fetch…",
+      "pulling": "Fazendo pull…",
+      "pushing": "Fazendo push…",
+      "syncing": "Sincronizando…",
+      "switchingTo": "Mudando para {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "O branch mudou no seu computador.",
+      "stageFailed": "Não foi possível adicionar {{name}} ao stage.",
+      "stageSomeFailed": "Não foi possível adicionar alguns arquivos ao stage.",
+      "unstageFailed": "Não foi possível remover {{name}} do stage.",
+      "unstageSomeFailed": "Não foi possível remover alguns arquivos do stage."
     },
     "fileList": {
       "stageAll": "Adicionar tudo ao stage",
@@ -6523,7 +6541,6 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} comentários",
       "comments_one": "{{count}} comentário",
@@ -6557,13 +6574,11 @@
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "title": "Título"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Todos os repositórios",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8017,7 +8032,6 @@
       "replyToValue": "Responder a {{value0}}",
       "create": "Criar",
       "removingDefault": "Remover {{name}} muda Respostas para Somente quando mencionado.",
-      "loadEarlierMessages": "Carregar mensagens anteriores",
       "memberRemoved": "Membro removido",
       "composerPlaceholder": "Envie mensagem ao grupo; use @ para mencionar um bot",
       "repliesValue": "Respostas: {{value0}}",

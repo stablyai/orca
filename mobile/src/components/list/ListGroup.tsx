@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, type ReactNode, type Ref } from 'react'
+import { Children, createContext, Fragment, isValidElement, type ReactNode, type Ref } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { HostInstance, StyleProp, ViewStyle } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
@@ -25,18 +25,23 @@ type ListGroupProps = {
   style?: StyleProp<ViewStyle>
 }
 
+/** True inside a group: a row that slides over something needs the group's surface of its own. */
+export const InsideListGroupContext = createContext(false)
+
 /** Rows on one rounded surface with hairlines between them; the group draws the separators, never the rows. */
 export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }: ListGroupProps) {
   const styles = useThemedStyles(stylesSheet)
   const rows = Children.toArray(children).filter(isValidElement)
   return (
     <View style={[styles.group, style]}>
-      {rows.map((row, index) => (
-        <Fragment key={String(row.key)}>
-          {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
-          {row}
-        </Fragment>
-      ))}
+      <InsideListGroupContext value>
+        {rows.map((row, index) => (
+          <Fragment key={String(row.key)}>
+            {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
+            {row}
+          </Fragment>
+        ))}
+      </InsideListGroupContext>
     </View>
   )
 }

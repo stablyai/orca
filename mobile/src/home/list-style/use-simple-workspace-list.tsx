@@ -1,4 +1,5 @@
 import { useCallback, type ReactElement } from 'react'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -128,27 +129,29 @@ export function useSimpleWorkspaceList(props: {
       if (view.botFacts || view.botChatLine || view.botWorkspace) {
         return (
           <FoldRow phase={sectionPhaseOf(info.section, info.index)} reduced={reduced}>
-            {renderBotItem(info)}
+            <RowBoundary of={[info.item]}>{renderBotItem(info)}</RowBoundary>
           </FoldRow>
         )
       }
       const away = isAway(row)
       return (
         <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
-          <SimpleWorkspaceRow
-            item={row}
-            view={away ? { ...view, dimmed: true } : view}
-            status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
-            computer={computerTitle(row)}
-            hideProject={groupByRepo && !view.showProjectName}
-            childrenNeedingYou={away ? 0 : (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0)}
-            lastChild={isLastLineageChild(info.section.data, info.index)}
-            computerId={computerOf(row)}
-            onPress={onOpen}
-            onLongPress={away ? undefined : onOpenMenu}
-            onDelete={away ? undefined : onDelete}
-            onToggleLineage={searching ? undefined : toggleLineage}
-          />
+          <RowBoundary of={[info.item]}>
+            <SimpleWorkspaceRow
+              item={row}
+              view={away ? { ...view, dimmed: true } : view}
+              status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+              computer={computerTitle(row)}
+              hideProject={groupByRepo && !view.showProjectName}
+              childrenNeedingYou={away ? 0 : (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0)}
+              lastChild={isLastLineageChild(info.section.data, info.index)}
+              computerId={computerOf(row)}
+              onPress={onOpen}
+              onLongPress={away ? undefined : onOpenMenu}
+              onDelete={away ? undefined : onDelete}
+              onToggleLineage={searching ? undefined : toggleLineage}
+            />
+          </RowBoundary>
         </FoldRow>
       )
     },
