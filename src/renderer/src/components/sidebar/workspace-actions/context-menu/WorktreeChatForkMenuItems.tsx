@@ -9,6 +9,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { openNativeChatWorktreeFork } from '../../../native-chat/messages/actions/NativeChatWorktreeForkMenuItem'
 import { useNativeChatWorktreeForkOffered } from '../../../native-chat/messages/actions/native-chat-worktree-fork'
@@ -38,9 +39,12 @@ function workspaceChats(tabs: readonly Tab[], worktree: ForkWorktree, ambiguous:
 /** "Fork Chat into New Worktree": the only chat directly, or a pick of the workspace's chats. */
 export function WorktreeChatForkMenuItems({
   worktree,
+  rowHostId,
   disabled
 }: {
   worktree: ForkWorktree
+  /** The row's own host, resolved even for a hostless row, so a same-ID twin elsewhere never answers for it. */
+  rowHostId: ExecutionHostId
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -54,7 +58,7 @@ export function WorktreeChatForkMenuItems({
   )
   const offered = useNativeChatWorktreeForkOffered(
     worktreeId,
-    executionHostId,
+    rowHostId,
     worktree.runtimeOwnerEnvironmentId
   )
   const chats = workspaceChats(tabs, worktree, ambiguous)
