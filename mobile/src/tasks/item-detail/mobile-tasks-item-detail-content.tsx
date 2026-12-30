@@ -17,6 +17,7 @@ import { hasUnreadComments } from './kept-task-detail'
 import { isReviewItem, rowDetail } from './mobile-tasks-item-mapping'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { MessageBox } from '../../components/composer-input/MessageBox'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   LIST_LEADING_INSET,
@@ -291,11 +292,12 @@ export function TaskCommentBox({
   const styles = useThemedStyles(stylesSheet)
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
   if (item.provider === 'jira') {
     return null
   }
   return (
-    <View style={styles.commentBox}>
+    <View ref={keepsKeyboard} style={styles.commentBox}>
       {model.commentSendNotice ? (
         <Text style={legacyStyles.detailError}>{model.commentSendNotice}</Text>
       ) : null}
