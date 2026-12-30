@@ -35,22 +35,33 @@ export function installBackendPowerSignals({
   let hot = false
   let disposed = false
   let keepalive: ReturnType<typeof setTimeout> | undefined
-  let reportRetry: ReturnType<typeof setTimeout> | undefined
-  const scheduleReportRetry = (): void => {
-    if (disposed || reportRetry) {
+  let keepaliveAt = 0
+  let pendingReport: ReturnType<typeof setTimeout> | undefined
+  const clearPendingReport = (): void => {
+    if (pendingReport) {
+      clearTimeout(pendingReport)
+      pendingReport = undefined
+    }
+  }
+  const scheduleReportSoon = (): void => {
+    if (disposed || pendingReport || (keepalive && keepaliveAt - performance.now() <= RETRY_MS)) {
       return
     }
-    reportRetry = setTimeout(() => {
-      reportRetry = undefined
+    pendingReport = setTimeout(() => {
+      pendingReport = undefined
       reporter.tick()
     }, RETRY_MS)
-    reportRetry.unref?.()
+    pendingReport.unref?.()
   }
   const reporter = createDesktopPresenceReporter({
     readAway: () => away,
     listTargets: listCapableSharedControlSockets,
-    onReportFailed: scheduleReportRetry
+    onReportFailed: scheduleReportSoon
   })
+  const tickNow = (): void => {
+    clearPendingReport()
+    reporter.tick()
+  }
   const scheduleKeepalive = (): void => {
     if (disposed) {
       return
@@ -58,11 +69,12 @@ export function installBackendPowerSignals({
     if (keepalive) {
       clearTimeout(keepalive)
     }
+    keepaliveAt = performance.now() + DESKTOP_PRESENCE_REPORT_INTERVAL_MS
     keepalive = setTimeout(() => {
       keepalive = undefined
-      reporter.tick()
-      holds.sync()
       scheduleKeepalive()
+      tickNow()
+      holds.sync()
     }, DESKTOP_PRESENCE_REPORT_INTERVAL_MS)
     keepalive.unref?.()
   }
@@ -73,23 +85,23 @@ export function installBackendPowerSignals({
     away = nextAway
     hot = thermal === true
     setPRRefreshDesktopState({ away: away === true, hot })
-    reporter.tick()
     if (awayChanged) {
       scheduleKeepalive()
     }
+    tickNow()
   }
   const suspend = (): void => {
     publishSystemSuspend()
-    reporter.tick()
     scheduleKeepalive()
+    tickNow()
   }
   const resume = (): void => {
     if (process.platform === 'darwin') {
       recordWakeSignal('resume')
     }
     publishSystemResume()
-    reporter.tick()
     scheduleKeepalive()
+    tickNow()
   }
   const focus = (): void => setPRRefreshDesktopState({ away: false, hot })
   const unlock = (): void => {
@@ -98,12 +110,12 @@ export function installBackendPowerSignals({
     }
     focus()
   }
-  const stopReady = onRemoteRuntimeConnectionReady(() => reporter.tick())
+  const stopReady = onRemoteRuntimeConnectionReady(scheduleReportSoon)
   const stopStatus = onRuntimeEnvironmentStatusPublished((snapshot) => {
     if (
       snapshot.status?.capabilities?.includes(NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY)
     ) {
-      reporter.tick()
+      scheduleReportSoon()
     }
   })
   registrar.on('system:presence', sample)
@@ -111,18 +123,15 @@ export function installBackendPowerSignals({
   registrar.on(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL, resume)
   registrar.on(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL, unlock)
   registrar.on(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, focus)
-  reporter.tick()
   scheduleKeepalive()
+  tickNow()
   return () => {
     disposed = true
     if (keepalive) {
       clearTimeout(keepalive)
       keepalive = undefined
     }
-    if (reportRetry) {
-      clearTimeout(reportRetry)
-      reportRetry = undefined
-    }
+    clearPendingReport()
     stopReady()
     stopStatus()
     registrar.removeListener?.('system:presence', sample)
