@@ -935,9 +935,9 @@
       "fileImported_one": "{{count}} Cookie aus der Datei importiert.",
       "fileImported_other": "{{count}} Cookies aus der Datei importiert.",
       "category": {
-        "passwords": "Gespeicherte Passwörter",
+        "passwords": "Passwörter",
         "cookies": "Cookies",
-        "history": "Browserverlauf",
+        "history": "Verlauf",
         "extensions": "Erweiterungen"
       },
       "completeTitle": "Import abgeschlossen",
@@ -948,20 +948,31 @@
       "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
-      "chromiumOnly": "Nur Chromium-Browser",
       "fromFile": "Cookie-Datei…",
       "cancel": "Abbrechen",
       "importing": "Wird importiert…",
       "submit": "Importieren",
       "result": {
-        "passwordsCount_one": "{{count}} Passwort hinzugefügt",
-        "passwordsCount_other": "{{count}} Passwörter hinzugefügt",
         "cookiesCount_one": "{{count}} Cookie importiert",
         "cookiesCount_other": "{{count}} Cookies importiert",
         "historyCount_one": "{{count}} Seite importiert",
         "historyCount_other": "{{count}} Seiten importiert",
         "extensionsCount": "{{count}} installiert",
-        "extensionsAlready": "{{count}} bereits installiert"
+        "extensionsAlready": "{{count}} bereits installiert",
+        "sitesAdded_one": "{{count, number}} Website hinzugefügt",
+        "sitesAdded_other": "{{count, number}} Websites hinzugefügt",
+        "pagesAdded_one": "{{count, number}} Seite hinzugefügt",
+        "pagesAdded_other": "{{count, number}} Seiten hinzugefügt",
+        "cookiesFailed": "Cookies wurden nicht importiert",
+        "passwordsFailed": "Passwörter wurden nicht importiert",
+        "historyFailed": "Verlauf wurde nicht importiert",
+        "extensionsFailed": "Erweiterungen wurden nicht installiert",
+        "partial": "Einige Elemente wurden nicht importiert",
+        "notImported": "Nicht importiert",
+        "retryLabel": "Erneut versuchen · {{category}}",
+        "again": "Erneut versuchen",
+        "added_other": "{{count, number}} hinzugefügt",
+        "added_one": "{{count, number}} hinzugefügt"
       },
       "cookieWarning": {
         "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
@@ -977,7 +988,6 @@
       "actionShort": "Importieren",
       "completeSubtitle": "Zusammenfassung für {{browser}}",
       "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
-      "localProfilesOnly": "Nur lokale Profile",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
@@ -1025,7 +1035,12 @@
         "manifestV2Unsupported": "Manifest-V2-Erweiterungen werden nicht mehr unterstützt",
         "onlyChromeWebStore": "Nur Erweiterungen aus dem Chrome Web Store können importiert werden",
         "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert.",
-        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“."
+        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“.",
+        "fromStore": "Aus dem Chrome Web Store",
+        "approval": "Mit deiner Zustimmung aus dem Chrome Web Store",
+        "list": "Zu installierende Erweiterungen",
+        "available_other": "{{count}} verfügbar",
+        "available_one": "{{count}} verfügbar"
       },
       "historyNotFound": "Kein Browserverlauf in {{browser}} gefunden.",
       "historyPermissionDenied": "macOS hat den Zugriff auf den Verlauf von {{browser}} verweigert. Erteile Orca in den Systemeinstellungen den Festplattenvollzugriff.",
@@ -1040,14 +1055,61 @@
       "unavailable": "Für dieses Profil sind keine Daten zum Importieren verfügbar.",
       "folder": {
         "copyAddress": "{{address}} kopieren",
+        "reading": "Profil wird geprüft…",
+        "pages_one": "{{count, number}} zuletzt besuchte Seite",
+        "pages_other": "{{count, number}} zuletzt besuchte Seiten",
+        "notFound": "Keine Profile gefunden. Wähle einen Profilordner oder den übergeordneten Ordner aus.",
+        "tooMany": "Dieser Ordner enthält zu viele Elemente. Wähle einen einzelnen Profilordner aus.",
+        "unreadable": "Orca konnte dieses Profil nicht lesen. Prüfe die Berechtigungen oder wähle einen anderen Ordner.",
+        "empty": "In diesem Profil wurden weder ein kompatibler Verlauf noch kompatible Erweiterungen gefunden.",
+        "locked": "Der Verlauf wird gerade verwendet. Beende den anderen Browser und versuche es erneut.",
         "expired": "Wähle den Profilordner erneut aus, um fortzufahren.",
+        "extensionsOff": "Aktiviere Erweiterungen in den Browsereinstellungen, um sie zu importieren.",
+        "historyLimit": "Der Verlauf dieses Profils überschreitet die Importgrenze von 1 GB.",
+        "extensionLimit": "Dieses Profil enthält zu viele Erweiterungen, um sie auf einmal zu prüfen.",
+        "address": "Öffne diese Adresse in deinem Browser und kopiere den angezeigten Pfad zum Profilordner.",
+        "invalidPath": "Füge den vollständigen Pfad ein oder suche nach dem Ordner.",
+        "where": "So findest du ihn",
+        "firefox": "Firefox, Zen und LibreWolf",
+        "most": "Die meisten Browser",
+        "open": "Öffne",
+        "andCopy": "und kopiere",
         "profileFolder": "Profilordner",
-        "profilePath": "Profilpfad"
+        "profilePath": "Profilpfad",
+        "extensionCount_one": "{{count}} Erweiterung",
+        "extensionCount_other": "{{count}} Erweiterungen",
+        "none": "Auf diesem Computer wurden keine Browser gefunden. Zeige Orca, wo deiner ist.",
+        "guide": "Zeige Orca den Ordner mit den Browserdaten.",
+        "profileLabel": "Profilordner",
+        "paste": "Pfad einfügen",
+        "use": "Diesen Ordner verwenden",
+        "browse": "Durchsuchen…",
+        "hint": "Ein Ordner mit mehreren Profilen funktioniert auch.",
+        "profilesIn_other": "{{count}} Profile in {{browser}}",
+        "profilesIn_one": "{{count}} Profil in {{browser}}"
       },
       "files": {
+        "failed": "Die Datei konnte nicht importiert werden. Prüfe das Format und versuche es erneut.",
+        "from": "Aus {{file}}",
+        "invalid": "{{file}} enthält keine Passwörter oder Cookies.",
+        "large": "Dieser Export ist zu groß. Wähle eine kleinere Datei.",
+        "unavailable": "Diese Datei kann auf diesem Computer nicht importiert werden.",
+        "detail": "Passwörter als CSV oder Cookies als JSON",
+        "passwords": "Passwörter als CSV",
+        "cookies": "Cookies als JSON",
+        "label": "Exportierte Datei",
+        "deleteCsv": "Lösche {{file}} jetzt. Wer die Datei öffnet, kann deine Passwörter lesen.",
+        "warnCsv": "Wer {{file}} öffnet, kann deine Passwörter lesen. Lösche die Datei nach dem Import.",
+        "deleteJson": "Lösche {{file}} jetzt. Wer die Datei öffnet, kann deine Anmeldedaten lesen.",
+        "warnJson": "Wer {{file}} öffnet, kann deine Anmeldedaten lesen. Lösche die Datei nach dem Import.",
+        "have": "Hast du eine Exportdatei?",
         "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       },
+      "historyShared": "Wird von allen deinen Browserprofilen in Orca genutzt",
+      "cookieDescription": "Anmeldungen und Website-Einstellungen",
       "another": "Anderer Browser",
+      "running": "Import aus {{browser}} läuft",
+      "stopped": "Import gestoppt",
       "kinds": {
         "passwords": "Passwörter",
         "cookies": "Cookies",
@@ -1064,6 +1126,7 @@
       "whichProfile": "Welches Profil „{{name}}“? Öffne",
       "profileMatch": "im gewünschten Profil. Der Eintrag „{{field}}“ endet auf {{folders}}.",
       "back": "Zurück",
+      "failed": "Diese Daten konnten nicht importiert werden. Versuche es erneut.",
       "profilesCount_other": "{{count}} Profile",
       "profilesCount_one": "{{count}} Profil"
     },
@@ -1166,7 +1229,15 @@
     },
     "richMarkdown": {
       "tooLarge": "Die Datei überschreitet die Grenze von {{limit}} für die visuelle Bearbeitung. Stattdessen wird der Quelltextmodus angezeigt.",
-      "openAnyway": "Trotzdem öffnen"
+      "openAnyway": "Trotzdem öffnen",
+      "tableCellCheckbox": {
+        "label": "Kontrollkästchen umschalten"
+      },
+      "toolbar": {
+        "insert": "Einfügen",
+        "codeBlock": "Codeblock",
+        "math": "Formel"
+      }
     },
     "markdownPreview": {
       "tooLarge": "Die Datei überschreitet die Vorschaugrenze von {{limit}}. Die Datei öffnen, um ihren Quelltext anzuzeigen.",
@@ -1233,6 +1304,11 @@
         "stoppedBySignal": "Gestoppt durch {{signal}}.",
         "timedOut": "Zeitüberschreitung."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown kopiert",
+      "copyAsMarkdownFailed": "Markdown konnte nicht kopiert werden.",
+      "copyAsMarkdown": "Als Markdown kopieren"
     }
   },
   "githubChecks": {
@@ -12284,6 +12360,7 @@
           "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um diesen Computer mit dem dort laufenden Orca-Server zu koppeln.",
           "6f303a89a3": "Server wechseln",
           "4ae8a4a381": "Server entfernen",
+          "removeForgottenWebDefault": "Wenn du diesen Server entfernst, wird er auch nicht mehr als Standard für neue Projekte verwendet.",
           "removeDefaultServerRowMenuDescription": "Dieser Server ist der Standard-Host für neue Projekte. Ändere den Standard-Host vor dem Entfernen über das ⋯-Menü eines Servers. Bestehende Host-Sitzungen bleiben unverändert.",
           "connectedNewProjectsRowMenuHint": "Mit {{value0}} verbunden. Wähle „Neue Projekte hier öffnen“ im ⋯-Menü dieses Servers, um dort standardmäßig neue Projekte zu erstellen.",
           "removeDefaultServerRowMenuBlocked": "Dieser Server ist der Standard-Host für neue Projekte. Ändere den Standard-Host vor dem Entfernen über das ⋯-Menü eines Servers.",
@@ -15489,6 +15566,7 @@
           "reconsent": "Seit deiner Genehmigung geändert",
           "instructionalWarning": "Die Plugin-Befehle können in deinem Namen oder dem deiner Agenten handeln",
           "mcpServersWarning": "Gibt deinen Agenten seine MCP-Server, die Programme starten und in ihrem Namen handeln können",
+          "chatAppWarning": "Kann in deiner Chat-App als du lesen und schreiben und deinen Bots in deinem Namen Aufträge und Freigaben erteilen",
           "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {
@@ -16852,7 +16930,8 @@
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
           "noAccessReach": "Nichts außerhalb seiner eigenen Dateien",
-          "mcpServer": "MCP-Server"
+          "mcpServer": "MCP-Server",
+          "chatApp": "Chat-App"
         },
         "PluginFilterPopover": {
           "kind": "Kategorie",
@@ -29778,7 +29857,6 @@
       "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} wird heruntergeladen…",
       "installing": "Orca {{version}} wird installiert…",
       "restarting": "Orca wird automatisch neu gestartet."
     },
@@ -29833,6 +29911,7 @@
       "actions": "Issue-Kontext kopieren"
     },
     "savedFilters": {
+      "loading": "Wird geladen…",
       "retry": "Erneut versuchen",
       "find": "Gespeicherten Filter suchen",
       "noMatch": "Keine passenden Filter.",
@@ -31340,15 +31419,8 @@
       "runsIn": "Läuft in",
       "runsInNew": "Jedes Mal eine neue Unterhaltung",
       "resultsTo": "Ergebnisse senden an",
-      "resultsToChannel": "Einen Kanal",
-      "resultsToChannelNeedsSlack": "Einen Kanal (zuerst Slack verbinden)",
       "resultsToThread": "Den Thread des Ereignisses",
-      "resultsToThreadNeedsEvents": "Den Thread des Ereignisses (nur Ereignisse, neue Unterhaltung)",
-      "resultsToThreadUnsupported": "Den Thread des Ereignisses (Orca Cloud unterstützt das noch nicht)",
       "resultsToNone": "Nirgendwohin",
-      "channelPlaceholder": "#kanal oder ein Slack-Link",
-      "anyChannelPlaceholder": "Name eines Kanals oder einer Gruppe",
-      "channelLabel": "Kanal",
       "prompt": "Was soll getan werden?",
       "when": "Wann",
       "option": "Bot · {{name}}",
@@ -31361,9 +31433,6 @@
       "fieldPlaceholder": "Bot oder Projekt auswählen",
       "search": "Bots und Projekte durchsuchen…",
       "searchEmpty": "Keine Bots oder Projekte entsprechen deiner Suche.",
-      "resultsToLinear": "Ein Linear-Issue",
-      "resultsToLinearNeedsLinear": "Ein Linear-Issue (zuerst Linear verbinden)",
-      "linearIssuePlaceholder": "Issue-Schlüssel (z. B. ENG-123) oder ein Linear-Link",
       "linearIssueLabel": "Linear-Issue",
       "linearIssueInvalid": "Gib das Linear-Issue ein, an das die Ergebnisse gesendet werden sollen, z. B. ENG-123.",
       "never": "Nie",
@@ -31377,6 +31446,29 @@
       "agentInChatHelp": "Eine Ausführung in einem Chat verwendet weiterhin den Agenten dieses Chats.",
       "agentSameAsBot": "Wie {{name}}",
       "sessionInChat": "Setzt den Chat fort"
+    },
+    "results": {
+      "ownerDm": "Deine Direktnachrichten",
+      "linearIssueAsk": "Linear-Issue…",
+      "useTyped": "„{{place}}“ verwenden",
+      "connectChatApp": "Verbinde {{name}} mit einer Chat-App, um Ergebnisse an einen Kanal zu senden.",
+      "loading": "Kanäle werden geladen…",
+      "searching": "Suche läuft…",
+      "typeChannel": "Gib einen Kanal ein oder füge einen Link ein.",
+      "more": "Es werden nicht alle Kanäle angezeigt. Gib für die übrigen einen Namen ein oder füge einen Link ein.",
+      "noMatch": "Keine Kanäle entsprechen deiner Suche.",
+      "noChannels": "{{name}} ist noch in keinem Kanal und keiner Gruppe. Füge den Bot in der Chat-App hinzu und öffne diese Liste dann erneut.",
+      "issueHelp": "Gib einen Schlüssel wie ENG-123 ein oder füge einen Link ein.",
+      "channels": "Kanäle",
+      "joins": "{{name}} tritt beim Senden bei",
+      "gone": "{{name}} kann in diesem Kanal nicht mehr posten. Wähle einen anderen.",
+      "noLinear": "{{name}} ist nicht mehr mit Linear verbunden.",
+      "threadNeeds": "Das funktioniert nur, wenn ein Ereignis den Lauf startet, jedes Mal in einer neuen Unterhaltung.",
+      "threadNeedsCloud": "Orca Cloud unterstützt das noch nicht.",
+      "issueSearch": "Issue-Schlüssel oder Link",
+      "search": "Suchen oder Link einfügen",
+      "failed": "Die Kanäle aus {{app}} konnten nicht geladen werden",
+      "retry": "Erneut versuchen"
     },
     "botEvents": {
       "label": "Ereignisse",
@@ -35070,7 +35162,9 @@
       "composioKeyCantCreateSessions": "Dieser Composio-Schlüssel kann keine Sitzungen erstellen. Er benötigt {{permission}}.",
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
-      "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten."
+      "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
+      "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
     },
     "lookAroundEvery": {
       "every4h": "Alle 4 Stunden, 8 bis 20 Uhr",
@@ -37260,7 +37354,8 @@
     "workspacePortStopFailed": "Der Prozess konnte nicht gestoppt werden.",
     "workspacePortHostMismatch": "Dieser Port wurde auf einem anderen Host gefunden als dem, auf dem der Arbeitsbereich läuft. Scanne zuerst erneut.",
     "workspacePortSshStopUnsupported": "Das Stoppen von Prozessen auf einem SSH-Host wird noch nicht unterstützt.",
-    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server."
+    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server.",
+    "gitLabJobTraceHeadOmitted": "[Frühere Protokollausgabe ausgelassen: dieses Job-Protokoll ist zu groß, um vollständig geladen zu werden.]"
   },
   "ports": {
     "relayedForwards": {
