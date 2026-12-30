@@ -1,14 +1,14 @@
-import type { AgentSessionChatProgram } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { AgentSessionChatProgram } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
+import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { createListenerSet } from '#shared/collections/listener-set'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
@@ -22,6 +22,7 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agent-availability'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { hostCommandTabIsIdle } from './native-chat-host-command-terminal'
 
@@ -112,6 +113,11 @@ export function setAgentTerminalInstall(
   listeners.notify()
 }
 
+function installTabOpen({ worktreeId }: AgentInstallSubject, tabId: string | null): boolean {
+  const tabs = useAppStore.getState().tabsByWorktree[worktreeId]
+  return tabs?.some((tab) => tab.id === tabId) === true
+}
+
 export function startAgentTerminalInstall(
   subject: AgentInstallSubject,
   tabId: string | null
@@ -120,7 +126,7 @@ export function startAgentTerminalInstall(
     phase: 'running',
     subject,
     tabId,
-    tabSeen: false,
+    tabSeen: installTabOpen(subject, tabId),
     ended: false
   })
 }
@@ -154,15 +160,9 @@ function watchRunningInstalls(): void {
     }
   }
   window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, commandFinished)
-  const stopStore = useAppStore.subscribe((state, previous) => {
-    if (state.tabsByWorktree === previous.tabsByWorktree) {
-      return
-    }
+  const stopStore = subscribeAppStoreKeys(['tabsByWorktree'], () => {
     for (const install of runningInstalls()) {
-      const open = state.tabsByWorktree[install.subject.worktreeId]?.some(
-        (tab) => tab.id === install.tabId
-      )
-      if (open) {
+      if (installTabOpen(install.subject, install.tabId)) {
         install.tabSeen = true
       } else if (install.tabSeen && !install.ended) {
         void settleEndedInstall(install)

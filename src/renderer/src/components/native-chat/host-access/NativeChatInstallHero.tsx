@@ -8,7 +8,7 @@ import { cn } from '@/lib/class-names'
 import type { NativeChatInstallSlotInstall } from './NativeChatInstallSlot'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
 import type { NativeChatTerminalInstall } from './use-native-chat-terminal-install'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 
 /** Keep the disabled composer below installation so completing setup does not move the input. */
 export function NativeChatInstallHero(props: {
@@ -104,7 +104,9 @@ export function NativeChatTerminalInstallHero(props: {
   return (
     <InstallHeroFrame agent={props.agent} card={card}>
       {card.tone === 'running' ? (
-        <LoadingSpinner className="mt-3 size-4 text-chat-foreground-strong" />
+        <span className="mt-3 flex text-chat-foreground-strong">
+          <LoadingSpinner className="size-4" />
+        </span>
       ) : null}
       {action ? (
         <Button className="mt-5" disabled={busy} onClick={() => act(action)}>

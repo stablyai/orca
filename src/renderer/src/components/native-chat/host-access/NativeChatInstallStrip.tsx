@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
 import type { NativeChatInstallSlotInstall } from './NativeChatInstallSlot'
 import type { NativeChatTerminalInstall } from './use-native-chat-terminal-install'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 
 /** The same install card, slimmed to one line above the composer for a chat that has messages. */
 export function NativeChatInstallStrip(props: {

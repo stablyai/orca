@@ -2,7 +2,6 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react
 import { toast } from 'sonner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import type { ManagedRuntimeInstallLayout } from '@/components/managed-runtime/managed-runtime-install-card'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -14,12 +13,12 @@ import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { relayedWslHostPlatform } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { relayedWslHostPlatform } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   agentInstallKey,
   checkAgentProgram,
@@ -156,7 +155,7 @@ export function useNativeChatTerminalInstall(input: {
       .then((program) => {
         if (program === undefined) {
           toast.error(
-            translate(
+            t(
               'components.native-chat.install.cliRecheckFailed',
               'Could not check installed agents on this host. Try again.'
             )
