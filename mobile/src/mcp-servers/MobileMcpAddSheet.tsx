@@ -253,7 +253,7 @@ export function MobileMcpAddSheet(props: {
           })}
         </SettingsSection>
       )}
-      <SheetPageSearchScroll query={query} />
+      <SheetPageSearchScroll key={filter} query={query} />
       <View style={{ height: barHeight }} />
     </>
   )

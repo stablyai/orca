@@ -50,6 +50,13 @@ type TasksListProps = {
   bottomBarHeight: number
 }
 
+type Waiting = {
+  /** A waiting list loads no more: its next page belongs to the list that comes back. */
+  paused?: boolean
+  /** Counts the times the full list came back as a new one, at its top. */
+  restarts?: number
+}
+
 // Another tab, order or filter is another list, which starts at its top.
 const listIdOf = (model: ConnectionPresentationModel): string =>
   [
@@ -70,28 +77,44 @@ export function MobileTasksList(props: TasksListProps) {
   const searching = model.searchText !== ''
   // The full list waits as it was behind its search, then until GitHub's rows for it are back.
   const [waits, setWaits] = useState(false)
-  const nextWaits = searching || (waits && model.githubListPending)
+  const [restarts, setRestarts] = useState(0)
+  const fullRef = useRef<ConnectionPresentationModel | null>(null)
+  const kept = searching || waits ? fullRef.current : null
+  const full =
+    kept && kept.displayedEntries.length > 0 && listIdOf(kept) === listIdOf(model) ? kept : null
+  // GitHub gives back one page, or none after a failure or offline; a longer list would shrink under the reader.
+  const resumes =
+    full !== null &&
+    full.githubPages.length < 2 &&
+    model.connState === 'connected' &&
+    (!model.listsGitHub || model.githubListPending || model.githubPages.length > 0)
+  const nextWaits = searching || (waits && resumes && model.githubListPending)
   if (nextWaits !== waits) {
     setWaits(nextWaits)
+    if (!nextWaits && !resumes) {
+      setRestarts(restarts + 1)
+    }
   }
-  const fullRef = useRef<ConnectionPresentationModel | null>(null)
   useLayoutEffect(() => {
     if (!nextWaits) {
       fullRef.current = model
     }
   }, [model, nextWaits])
-  const kept = nextWaits ? fullRef.current : null
-  const full = kept && listIdOf(kept) === listIdOf(model) ? kept : searching ? null : model
   return (
     <View style={styles.lists}>
-      {full ? (
+      {full || !searching ? (
         // Seen through, not display:none, which would have its rows measure as empty.
         <View
           style={[StyleSheet.absoluteFill, searching && styles.covered]}
           pointerEvents={searching ? 'none' : 'auto'}
           aria-hidden={searching}
         >
-          <Tasks {...props} model={full} />
+          <Tasks
+            {...props}
+            model={nextWaits && full ? full : model}
+            paused={nextWaits}
+            restarts={restarts}
+          />
         </View>
       ) : null}
       {searching ? <Tasks {...props} /> : null}
@@ -99,7 +122,7 @@ export function MobileTasksList(props: TasksListProps) {
   )
 }
 
-function Tasks({ model, bottomBarHeight }: TasksListProps) {
+function Tasks({ model, bottomBarHeight, paused, restarts = 0 }: TasksListProps & Waiting) {
   const listState = renderMobileTasksListState(
     model,
     model.displayedEntries.length,
@@ -108,15 +131,16 @@ function Tasks({ model, bottomBarHeight }: TasksListProps) {
   return (
     listState ?? (
       <TaskRows
-        key={`${listIdOf(model)}\n${model.searchText}`}
+        key={[listIdOf(model), model.searchText, restarts].join('\n')}
         model={model}
         bottomBarHeight={bottomBarHeight}
+        paused={paused}
       />
     )
   )
 }
 
-function TaskRows({ model, bottomBarHeight }: TasksListProps) {
+function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) {
   const styles = useThemedStyles(stylesSheet)
   const {
     colorScheme,
@@ -215,7 +239,7 @@ function TaskRows({ model, bottomBarHeight }: TasksListProps) {
     !streamCanRetryLoadMore &&
     !loading &&
     !refreshing
-  const canLoadMore = canLoadMoreGitHub || canLoadMoreStreams
+  const canLoadMore = !paused && (canLoadMoreGitHub || canLoadMoreStreams)
   const paginationLoading = listsGitHub ? githubPaginationLoading : Boolean(streamsLoadingMore)
   const canRetryPage =
     taskUiReady &&

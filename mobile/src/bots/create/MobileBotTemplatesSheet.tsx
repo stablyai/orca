@@ -169,7 +169,7 @@ export function MobileBotTemplatesSheet(props: {
           />
         </ListGroup>
       </ScrollView>
-      <SearchScroll query={query} list={list} />
+      <SearchScroll key={category} query={query} list={list} />
     </View>
   )
 

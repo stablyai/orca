@@ -1,6 +1,7 @@
 import { Keyboard } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft, KeyboardOff, Pencil, Save } from 'lucide-react-native'
+import { useJustUncovered } from '../../components/bottom-drawer/second-tap-guard'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -73,7 +74,7 @@ export function MobileFilePreviewHeader({
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
-  const typing = useKeyboardOcclusion() > 0 && editing
+  const typing = useJustUncovered(useKeyboardOcclusion() > 0 && editing)
 
   return (
     <>

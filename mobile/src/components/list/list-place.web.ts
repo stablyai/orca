@@ -20,7 +20,11 @@ function virtualRows(list: ScrollableList): VirtualRows | undefined {
     _wrapperListRef?: { _listRef?: VirtualRows }
     _listRef?: VirtualRows
   }
-  return _wrapperListRef?._listRef ?? _listRef
+  const rows = _wrapperListRef?._listRef ?? _listRef
+  // Private names, so a react-native-web that renamed one gets the plain scroll.
+  return typeof rows?._onScroll === 'function' && typeof rows._updateCellsToRender === 'function'
+    ? rows
+    : undefined
 }
 
 export function readListPlace(list: ScrollableList): ListPlace {

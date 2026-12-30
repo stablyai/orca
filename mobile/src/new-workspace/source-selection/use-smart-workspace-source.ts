@@ -207,6 +207,8 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
 
   return {
     rows,
+    /** The rows still answer the search before this one. */
+    rowsPending: queryResult === null,
     loading,
     error: paste.jiraFailed
       ? t(

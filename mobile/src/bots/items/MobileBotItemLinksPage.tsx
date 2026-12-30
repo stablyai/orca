@@ -133,7 +133,7 @@ export function MobileBotItemLinksPage({
           />
         )}
       />
-      <SearchScroll query={query} list={list} />
+      <SearchScroll key={activeFilter} query={query} list={list} />
     </View>
   )
 }

@@ -5,11 +5,23 @@ const DRAG_SLOP_PX = 10
 
 let start: { x: number; y: number } | null = null
 
+/** On iPad a list can sit beside someone else's field, like the terminal's, which keeps its keyboard. */
+function typesBeside(list: unknown): boolean {
+  if (!document.activeElement || !(list instanceof Element)) {
+    return false
+  }
+  const field = document.activeElement.getBoundingClientRect()
+  const { left, right } = list.getBoundingClientRect()
+  return field.right <= left || field.left >= right
+}
+
 /** react-native-web's own on-drag hides the keyboard on any scroll, even the one a search causes by shortening its list. */
 export function dragDismissesKeyboard(onDrag?: () => void) {
-  const dragged = () => {
+  const dragged = (list: unknown) => {
     onDrag?.()
-    Keyboard.dismiss()
+    if (!typesBeside(list)) {
+      Keyboard.dismiss()
+    }
   }
   return {
     onTouchStart: ({ nativeEvent: { target, touches } }: GestureResponderEvent) => {
@@ -20,7 +32,7 @@ export function dragDismissesKeyboard(onDrag?: () => void) {
           ? { x: touches[0].pageX, y: touches[0].pageY }
           : null
     },
-    onTouchMove: ({ nativeEvent: { touches } }: GestureResponderEvent) => {
+    onTouchMove: ({ currentTarget, nativeEvent: { touches } }: GestureResponderEvent) => {
       if (!start) {
         return
       }
@@ -31,9 +43,13 @@ export function dragDismissesKeyboard(onDrag?: () => void) {
       }
       start = null
       if (dy > dx) {
-        dragged()
+        dragged(currentTarget)
       }
     },
-    onWheel: dragged
+    onWheel: ({ currentTarget, target }: { currentTarget: unknown; target: unknown }) => {
+      if (target !== document.activeElement) {
+        dragged(currentTarget)
+      }
+    }
   }
 }

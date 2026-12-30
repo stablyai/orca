@@ -90,6 +90,7 @@ export function MobileNativeChatModelSearchList({
     onSetOption(value)
   }
   const update = updateRow?.(query)
+  const noMatch = items.length === 0 && !update
   const only = matches && items.length === 1 ? items[0] : undefined
   return (
     <>
@@ -106,38 +107,39 @@ export function MobileNativeChatModelSearchList({
         }}
         style={styles.search}
       />
-      {items.length === 0 ? (
-        update ? null : (
-          <MobileNoMatchState
-            message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
-              query: query.trim()
-            })}
-            onClear={() => setQuery('')}
-          />
-        )
-      ) : (
-        <FlatList
-          ref={list}
-          data={items}
-          extraData={`${colorScheme}:${Boolean(matches)}`}
-          keyExtractor={selectListItemKey}
-          // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
-          renderItem={({ item }) =>
-            selectItemRow(
-              model,
-              item,
-              { disabled, onSetOption: pick, moreChoices, showLegacyTag: Boolean(matches) },
-              t
-            )
-          }
-          ItemSeparatorComponent={RowSeparator}
-          style={styles.group}
-          initialNumToRender={16}
-          keyboardShouldPersistTaps="handled"
-          {...dragDismissesKeyboard()}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <FlatList
+        ref={list}
+        data={items}
+        extraData={`${colorScheme}:${Boolean(matches)}`}
+        keyExtractor={selectListItemKey}
+        // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
+        renderItem={({ item }) =>
+          selectItemRow(
+            model,
+            item,
+            { disabled, onSetOption: pick, moreChoices, showLegacyTag: Boolean(matches) },
+            t
+          )
+        }
+        ItemSeparatorComponent={RowSeparator}
+        style={[styles.group, noMatch && styles.noMatch]}
+        contentContainerStyle={noMatch && styles.noMatch}
+        initialNumToRender={16}
+        keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
+        showsVerticalScrollIndicator={false}
+        // Inside the list, so it stays mounted and comes back to its place.
+        ListEmptyComponent={
+          noMatch ? (
+            <MobileNoMatchState
+              message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
+                query: query.trim()
+              })}
+              onClear={() => setQuery('')}
+            />
+          ) : undefined
+        }
+      />
       <SearchScroll query={query} list={list} />
       {update}
     </>
@@ -161,6 +163,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
+  noMatch: { flexGrow: 1, backgroundColor: 'transparent' },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,

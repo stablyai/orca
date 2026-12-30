@@ -137,6 +137,7 @@ export function SmartWorkspaceSourceDrawer({
 
   const {
     rows: results,
+    rowsPending,
     loading,
     error,
     needsGitHubRemote,
@@ -371,7 +372,12 @@ export function SmartWorkspaceSourceDrawer({
               <SmartWorkspaceSourceRow row={item} onPress={() => handleSelectRow(item)} />
             )}
           />
-          <SearchScroll query={query} list={list} />
+          <SearchScroll
+            key={`${effectiveMode} ${mrStateFilter}`}
+            query={query}
+            list={list}
+            rowsPending={rowsPending}
+          />
         </RisenSheetRows>
 
         <View style={styles.dock}>
