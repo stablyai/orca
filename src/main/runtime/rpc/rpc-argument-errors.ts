@@ -1,7 +1,11 @@
 import type { ZodError } from 'zod'
+import type { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 
 export class InvalidArgumentError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly data?: BotFailureError['data']
+  ) {
     super(message)
     this.name = 'InvalidArgumentError'
   }

@@ -11069,7 +11069,8 @@
       "tryAgain": "重试",
       "companyRule": "无法打开 {{name}}",
       "companyRuleDetail": "你的公司不允许从手机打开它。",
-      "online": "在线"
+      "online": "在线",
+      "updateNeeded": "部分电脑需要更新 Orca 才会显示在这里。"
     }
   },
   "github": {

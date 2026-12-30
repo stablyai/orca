@@ -68,6 +68,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
       'Deletes the credentials Orca saved for that account. Close its OpenCode terminals and stop other agents first. System credentials are never removed.',
+      'Conversations from OpenCode terminals on this account are deleted.',
       'For Devin and Muse, this also deletes the conversation data in its profile.',
       'OpenCode chats stop automatically and continue on another login.',
       "If only this computer's own login is left, OpenCode then saves them in this computer's own history.",
