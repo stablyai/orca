@@ -291,11 +291,17 @@ export function closedDeadline(row: SavedThread) {
   return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
+/** Done by a week without activity. A snooze that ran out in it stays as when the thread came back, which the week began with. */
+export function settled(row: SavedThread, completionAt: number): SavedThread {
+  const reopenedAt = Math.max(row.reopenedAt ?? 0, row.snoozedUntil ?? 0) || undefined
+  return { ...row, ...snoozeOf(), done: true, completionAt, reopenedAt }
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, ...snoozeOf(), done: true, completionAt: completionDeadline(row) }
+  return settled(row, completionDeadline(row))
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
