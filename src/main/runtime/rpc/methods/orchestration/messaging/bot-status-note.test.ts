@@ -165,7 +165,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     }
     for (const theirs of [
       '{"requestId":"r-1"}',
-      '{"notice":"mine","what":"lunch"}',
+      '{"automationId":"deploy","runId":"42","notice":"Quota used up"}',
       '["aboutRequest"]',
       '{"taskId":"t","workerSettings":{}}'
     ]) {

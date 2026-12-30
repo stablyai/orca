@@ -20,16 +20,13 @@ const ORCAS_OWN: readonly (readonly [readonly string[], readonly string[]])[] = 
     ]
   ],
   [
-    ['automationId', 'runId', 'notice'],
-    [
-      'chatSessionId',
-      'terminalPaneKey',
-      'promptId',
-      'turnItemId',
-      'waitedMs',
-      'blockedReason',
-      'what'
-    ]
+    ['automationId', 'runId', 'notice', 'promptId'],
+    ['chatSessionId', 'what']
+  ],
+  [['automationId', 'runId', 'notice', 'turnItemId', 'waitedMs'], ['chatSessionId']],
+  [
+    ['automationId', 'runId', 'notice', 'blockedReason'],
+    ['terminalPaneKey', 'what']
   ]
 ]
 
