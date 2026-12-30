@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout as realTime } from 'node:timers/promises'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { PluginChatSignInInput } from '../workers/parent-process/plugin-worker-chat-sign-ins'
-import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, NOW, SCOUT } from './chat-app-accounts.test-fixture'
 
 const world = chatAppTestWorld()
 const BOT = { ...APP, botId: 'bot-1' }
@@ -123,6 +123,30 @@ it('makes who signed in the owner of an account that has none, and of no other',
   const input = { ...BOT, login: { token: 'cancelled' } }
   expect(await keeper.connectListed(input, id, { signal: AbortSignal.abort() })).toEqual(GONE)
   expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
+  // Cancelled at the last moment, while the new one is written: the old one goes on.
+  const change = store.change.bind(store)
+  const cancelledIn = (nth: number) => {
+    const over = new AbortController()
+    let calls = 0
+    const spy = vi.spyOn(store, 'change').mockImplementation(async (edit) => {
+      await change(edit)
+      calls += 1
+      if (calls === nth) {
+        over.abort()
+        spy.mockRestore()
+      }
+    })
+    return over.signal
+  }
+  expect(await keeper.connectListed(input, id, { signal: cancelledIn(1) })).toEqual(GONE)
+  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'second' })
+  await expect.poll(() => world.plugin.tries.at(-1)?.input.login).toEqual({ token: 'second' })
+  await expect.poll(() => keeper.list().map(({ state }) => state)).toEqual(['connected'])
+  // Of a new account nothing stays.
+  world.plugin.me = { id: 'other', name: 'Other' }
+  expect(await keeper.connectListed(input, undefined, { signal: cancelledIn(2) })).toEqual(GONE)
+  await expect.poll(() => Object.keys(store.rows)).toHaveLength(1)
+  world.plugin.me = SCOUT
   // The login of an account is for its own plugin and its own bot.
   expect(keeper.isListed({ ...BOT, pluginKey: 'acme.other' }, id)).toBe(false)
   expect(keeper.isListed({ ...BOT, app: 'other' }, id)).toBe(false)
