@@ -151,26 +151,6 @@ export function startSkillPhaseOperation(input: SkillPhaseStart): SkillPhaseOper
   }
 }
 
-export function recordSkillCapabilityAbsence(input: {
-  capability:
-    | 'skills.install.v1'
-    | 'skills.install.bundle.v1'
-    | 'skills.preview.bundle.v1'
-    | 'skills.upload.v1'
-  destination: 'remote-runtime'
-}): void {
-  const span = startSpan('skill.capability', {
-    attributes: {
-      phase: 'capability',
-      platform: platformLabel(),
-      capability: safeLabel(input.capability, 'unknown'),
-      destination: safeLabel(input.destination, 'unknown'),
-      status: 'absent'
-    }
-  })
-  span.end()
-}
-
 function recordPlacement(span: ActiveSpan, placement: SkillPlacementResult): void {
   span.addEvent('skill.placement', {
     provider: safeLabel(placement.provider, 'unknown'),

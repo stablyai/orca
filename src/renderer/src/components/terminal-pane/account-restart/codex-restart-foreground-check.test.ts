@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { sweepUnclaimedCodexPaneRestarts } from './detached/codex-detached-pane-restart'
 import { useAppStore } from '@/store/index'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import * as hostFacts from '@/runtime/hosts/platform/execution-host-facts'
@@ -128,6 +131,21 @@ describe('restartCodexPanes', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('warns when a confirmed agy has no saved session and the window still sees a shell', async () => {
+    vi.stubGlobal('api', { pty: { confirmForegroundProcess: async () => 'agy' } })
+    const before = toast.getToasts().length
+    const state = useAppStore.getState()
+    state.setPaneForegroundAgent(makePaneKey('tab-p1', leaf(0)), {
+      agent: null,
+      shellForeground: true
+    })
+    state.queuePaneAccountRestarts(['p1'], 'antigravity')
+    await sweepUnclaimedCodexPaneRestarts()
+    vi.unstubAllGlobals()
+    expect(pending()).toEqual([])
+    expect(toast.getToasts().slice(before)).toMatchObject([{ type: 'warning' }])
   })
 
   it('restarts every unopened terminal once, one more while four are starting included', async () => {

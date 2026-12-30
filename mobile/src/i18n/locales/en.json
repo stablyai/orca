@@ -387,6 +387,10 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
+      "requiresVersion": "Requires {{product}} {{version}}+",
+      "switchTo": "Switch to {{target}}",
+      "channelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
+      "runItOn": "Run it on {{host}}",
       "updateInstructions": "Update instructions:",
       "failure": {
         "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
@@ -424,7 +428,6 @@
       "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
       "connecting": "Connecting…",
-      "backToHome": "Back to home",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -2647,7 +2650,10 @@
       "noConflicts": "No conflicts"
     },
     "checkStatus": {
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "actionRequired": "Action required",
+      "checksNeedAction_one": "{{count}} check needs action",
+      "checksNeedAction_other": "{{count}} checks need action"
     },
     "gitlabMergeState": {
       "mergedHint": "This merge request is already merged",
@@ -3139,7 +3145,6 @@
     },
     "header": {
       "showSidebar": "Show sidebar",
-      "backToWorktrees": "Back to worktrees",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
       "reconnectToDesktop": "Reconnect to desktop",
@@ -4382,6 +4387,7 @@
       "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
       "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
       "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
@@ -6117,7 +6123,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Ready",
-      "unconfirmed": "Couldn’t confirm the workspace"
+      "unconfirmed": "Couldn’t confirm the workspace",
+      "title": "New workspaces",
+      "creatingSeveral_one": "Creating {{count}} workspace…",
+      "creatingSeveral_other": "Creating {{count}} workspaces…",
+      "someReady": "{{ready}} of {{total}} workspaces ready",
+      "allReady_one": "{{count}} workspace ready",
+      "allReady_other": "{{count}} workspaces ready",
+      "needAttention_one": "{{count}} workspace needs attention",
+      "needAttention_other": "{{count}} workspaces need attention"
     },
     "loadingDrawer": {
       "loading": "Loading",
@@ -10506,6 +10520,7 @@
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
     "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",
@@ -10765,6 +10780,19 @@
       "resolved": "Comment by {{author}} marked as resolved",
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Needs attention",
+      "provisioning": "Provisioning",
+      "resumeFailed": "Resume failed",
+      "setupFailed": "Setup failed",
+      "suspended": "Suspended",
+      "update": "Update needed",
+      "waking": "Waking"
     }
   }
 }

@@ -20,6 +20,7 @@ import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { recordSentCommit } from './sent-commit'
+import { writeSentCommit } from '../panel/worktree-operation-store'
 
 /** Explicit targets keep Create PR commits on their starting worktree after navigation. */
 export function useSourceControlCommitAction({
@@ -98,11 +99,8 @@ export function useSourceControlCommitAction({
       }
       // Create PR stages and refreshes after this render, so read the status it ended with.
       const { observedStatus } = operationStore.getState()
-      operationStore.setState({
-        isCommitting: true,
-        commitError: null,
-        sentCommit: observedStatus && recordSentCommit(message, observedStatus)
-      })
+      operationStore.setState({ isCommitting: true, commitError: null })
+      writeSentCommit(operationStore, observedStatus && recordSentCommit(message, observedStatus))
       return runWithFinally(
         async () => {
           try {
@@ -146,6 +144,7 @@ export function useSourceControlCommitAction({
             // Clear only an unchanged submitted draft so typing during commit cannot lose new edits.
             updateCommitDraft((current) => (current.trim() !== message ? current : ''))
             operationStore.setState({ commitError: null })
+            writeSentCommit(operationStore, null)
             if (!options?.target) {
               void refreshActiveGitStatusAfterMutation()
             }

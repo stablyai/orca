@@ -16,7 +16,7 @@ type Message = {
   confirm(): Promise<void>
 }
 type Answer =
-  | { status: 'posted'; id: string }
+  | { status: 'posted'; id: string; time: number }
   | { status: 'too-fast'; waitMs: number }
   | { status: 'too-long' | 'forbidden' | 'other' }
 type App = {

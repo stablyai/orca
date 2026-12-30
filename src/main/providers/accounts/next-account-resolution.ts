@@ -147,7 +147,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
-  refused?: (id: string | null) => boolean
+  refused?: (id: string | null, home: string) => boolean
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
@@ -297,7 +297,11 @@ export async function resolveNextHostAccount(input: {
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     const withoutPlan =
       latest !== null && hasNoClaudePlan(latest) && usageRejectsLogin(latest, account, now)
-    if (usage === 'spent' || withoutPlan || input.refused?.(login.covered ? null : account.id)) {
+    if (
+      usage === 'spent' ||
+      withoutPlan ||
+      input.refused?.(login.covered ? null : account.id, login.home)
+    ) {
       const fallback = settings.accountFallbackCooldowns?.[provider]
       if (
         !latest ||
