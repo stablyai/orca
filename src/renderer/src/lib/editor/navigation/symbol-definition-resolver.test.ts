@@ -7,12 +7,14 @@ import {
   joinWorktreePath
 } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
+import { scanSameFileDefinitions } from './same-file-definition-scan'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
@@ -125,6 +127,97 @@ describe('tree-sitter definition queries', () => {
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
     }
   })
+
+  it('resolves C# local functions only for unqualified uses in their own scope', async () => {
+    const source = `app.MapGet("/health", GetHealth);
+static string GetHealth() => "ok";
+class Service {
+  void Run(Validator validator) {
+    Validate<int>(1);
+    validator.Validate(1);
+    validator?.Validate(1);
+    void Validate<T>(T value) {}
+    Action<Action> invoke = Validate => Validate();
+    Action<Action> call = delegate(Action Validate) { Validate(); };
+    Action useLocal = () => { Action Validate = () => {}; Validate(); };
+    Action loop = () => { foreach (Action Validate in actions) Validate(); };
+    Action useOuter = () => { Validate(1); };
+    Action generic = () => { Action Validate = () => {}; Validate<int>(1); };
+    Action pattern = () => { if (obj is Action Validate) Validate(); };
+    Action output = () => { TryGet(out var Validate); Validate(); };
+    Action caught = () => { try {} catch (Exception Validate) { Log(Validate); } };
+    Action resource = () => { using (IDisposable Validate = Open()) Log(Validate); };
+    Action sibling = () => { Action inner = () => TryGet(out var Validate); Validate(1); };
+  }
+  void Other() { Validate(1); GetHealth(); }
+}`
+    const lines = async (line: number, name: string) => {
+      const column = source.split('\n')[line - 1].lastIndexOf(name) + 1
+      const { sites } = await scanSameFileDefinitions('csharp', source, name, line, column)
+      return sites.map((site) => site.line)
+    }
+    expect(await lines(1, 'GetHealth')).toEqual([2])
+    expect(await lines(5, 'Validate')).toEqual([8])
+    expect(await lines(6, 'Validate')).toEqual([])
+    expect(await lines(7, 'Validate')).toEqual([])
+    expect(await lines(9, 'Validate')).toEqual([])
+    expect(await lines(10, 'Validate')).toEqual([])
+    expect(await lines(11, 'Validate')).toEqual([])
+    expect(await lines(12, 'Validate')).toEqual([])
+    expect(await lines(13, 'Validate')).toEqual([8])
+    expect(await lines(14, 'Validate')).toEqual([8])
+    expect(await lines(15, 'Validate')).toEqual([])
+    expect(await lines(16, 'Validate')).toEqual([])
+    expect(await lines(17, 'Validate')).toEqual([])
+    expect(await lines(18, 'Validate')).toEqual([])
+    expect(await lines(19, 'Validate')).toEqual([8])
+    expect(await lines(21, 'Validate')).toEqual([])
+    expect(await lines(21, 'GetHealth')).toEqual([])
+    expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
+  })
+
+  it('finds C++ functions and classes defined under a nested qualified name', async () => {
+    const source = [
+      'void app::Widget::draw() { ui::Theme::apply(); }',
+      'app::Widget::~Widget() {}',
+      'bool app::Widget::operator==(const Widget& other) const { return true; }',
+      'template <typename T> void app::ui::Stack<T>::push(T value) {}',
+      'class Widget::Impl { int count; };',
+      'struct app::Widget::State { int id; };',
+      'struct app::Options makeOptions();',
+      'app::Widget::Widget() {}',
+      'template <typename T> app::Stack<T>::Stack() {}'
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', source)
+    expect(symbols.map(({ name, kind, line }) => `${line} ${kind} ${name}`)).toEqual([
+      '1 function draw',
+      '2 function ~Widget',
+      '3 function operator==',
+      '4 function push',
+      '5 class Impl',
+      '5 property count',
+      '6 struct State',
+      '6 property id',
+      '7 function makeOptions',
+      '8 function Widget',
+      '9 function Stack'
+    ])
+    for (const [name, line] of [
+      ['draw', 1],
+      ['push', 4],
+      ['Impl', 5],
+      ['State', 6]
+    ] as const) {
+      const sites = await findDefinitionsInText('cpp', source, name)
+      expect(
+        sites.map((site) => site.line),
+        name
+      ).toEqual([line])
+    }
+    for (const name of ['apply', 'Widget', 'Stack']) {
+      expect(await findDefinitionsInText('cpp', source, name), name).toEqual([])
+    }
+  })
 })
 
 describe('import-path-resolver', () => {
@@ -201,6 +294,22 @@ describe('import-path-resolver', () => {
     // Bounded linear scan: 5,000 repeated `import ` tokens must return null immediately.
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
+  })
+
+  it('reads `type` as a name unless it modifies another name', () => {
+    const cases = [
+      ['{ type }', 'type', 'type'],
+      ['{ type\n  as t }', 't', 'type'],
+      ['{ type as as t }', 't', 'as'],
+      ['{ type Foo as Bar }', 'Bar', 'Foo']
+    ]
+    for (const [clause, localName, importedName] of cases) {
+      const source = `import ${clause} from './schema'`
+      expect(findLocalSymbolImport(source, localName, 'ecmascript'), clause).toEqual({
+        specifier: './schema',
+        importedName
+      })
+    }
   })
 })
 
@@ -345,6 +454,8 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     '/repo/a.cs': uses,
     '/repo/a.js': uses,
     '/repo/a.rb': uses,
+    '/repo/a.rs': `fn log() {\n${'    emit_line!(12);\n'.repeat(222)}}\n`,
+    '/repo/z_macros.rs': 'macro_rules! emit_line { ($value:expr) => { let _ = $value; }; }\n',
     '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
     '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
     '/repo/z.js': 'export const $el = 1\n',
@@ -398,6 +509,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['Order', 'z.rb', 1],
     ['find', 'z.rb', 2],
     ['save!', 'z.rb', 3],
+    ['emit_line', 'z_macros.rs', 1],
     ['$el', 'z.js', 1],
     // The uses include the declaration itself, and z.ts declares the same name.
     ['isDisposed', 'a.ts', 2]
@@ -440,6 +552,37 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
+
+  // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
+  const pythonHits = []
+  for (const usesPerImporter of [0, 9]) {
+    const importer = `from settings import API_URL\n${'client.get(API_URL)\n'.repeat(usesPerImporter)}`
+    for (let index = 0; index < 16; index++) {
+      files[`/repo/api/client${index}.py`] = importer
+    }
+    files['/repo/settings.py'] = 'API_URL = "https://api.example.com"\n'
+    pythonHits.push(await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'API_URL' }, host))
+  }
+  const assignment = { name: 'API_URL', relativePath: 'settings.py', line: 1, column: 1 }
+  expect(pythonHits).toMatchObject([[assignment], [assignment]])
+
+  for (let index = 0; index < 32; index++) {
+    files[`/repo/routes/route${index}.py`] = 'router = APIRouter()\n'
+  }
+  files['/repo/routing.py'] = 'class Router:\n    pass\n'
+  const routerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'router' }, host)
+  expect(routerHits).toContainEqual(
+    expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
+  )
+
+  for (let index = 0; index < 2000; index++) {
+    files[`/repo/pkg/m${index}.py`] = 'logger = getLogger(__name__)\n'
+  }
+  files['/repo/zlog.py'] = 'class Logger:\n    pass\n'
+  const loggerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'Logger' }, host)
+  expect(loggerHits).toContainEqual(
+    expect.objectContaining({ name: 'Logger', relativePath: 'zlog.py' })
+  )
 })
 
 it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {
@@ -486,6 +629,13 @@ func m(store box, n store.New) {}
       'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
     // `shop/cache` may be the module root or a nested folder, so both stay on offer.
     '/repo/cmd/main.go': 'package main\nimport "shop/cache"\nvar _ = cache.New()\n',
+    // `v2` is a sibling's variable; `v1` is only a method and a local there, so it is the import.
+    '/repo/ver/caller.go':
+      'package ver\nimport (\n\t"shop/disk/v2"\n\t"shop/core/v1"\n)\nvar _ = v2.New()\nvar _ = v1.New()\n',
+    '/repo/ver/disk.go':
+      'package ver\ntype box struct{}\nvar v2 box\nfunc (box) New() int { return 12 }\nfunc (box) v1() { var v1 box; _ = v1 }\n',
+    '/repo/disk/v2/disk.go': 'package disk\nfunc New() int { return 13 }\n',
+    '/repo/core/v1/core.go': 'package v1\n\nfunc New() int { return 14 }\n',
     '/repo/cache.go': 'package cache\nfunc New() int { return 10 }\n',
     '/repo/internal/cache/cache.go': 'package cache\n\nfunc New() int { return 11 }\n',
     // More packages near the caller than the resolver reads.
@@ -542,6 +692,8 @@ func m(store box, n store.New) {}
     ['api/caller.go', 25, ['store/store.go:3']],
     ['store/store_test.go', 4, ['store/store.go:3']],
     ['cmd/main.go', 3, ['internal/cache/cache.go:3', 'cache.go:2']],
+    ['ver/caller.go', 6, ['ver/disk.go:4']],
+    ['ver/caller.go', 7, ['core/v1/core.go:3']],
     // cgo's `C` also reaches the caller's own exported functions.
     ['cb/cb.go', 6, ['cb/cb.go:5']],
     // Values, including ones that shadow the import, keep the caller's own method.

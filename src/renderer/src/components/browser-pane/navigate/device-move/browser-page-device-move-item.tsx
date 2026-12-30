@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/index'
 import { resolveBrowserSourceUnifiedTab } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostsPagesOnThisDesktop } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
@@ -43,6 +44,8 @@ export function BrowserPageDeviceMoveItem({
           .get(environmentId)
           ?.status?.capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) === true
   )
+  // A teammate's pages stay on their own computer: the host refuses to open one on itself.
+  const hostRefuses = useAnswersAsTeammateDevice(environmentId) && destination === 'server'
   const hostLabel = useAppStore((state) =>
     selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environmentId))
   )
@@ -52,7 +55,7 @@ export function BrowserPageDeviceMoveItem({
       resolveBrowserSourceUnifiedTab(state, target.browserPageId, target.worktreeId)?.isPinned ===
       true
   )
-  if (!available || pinned || !resolveBrowserPageMoveUrl(target.url)) {
+  if (!available || hostRefuses || pinned || !resolveBrowserPageMoveUrl(target.url)) {
     return null
   }
   return (
