@@ -106,7 +106,9 @@ export function openWorkspaceLayoutFrameSync(
   let flushQueued = false
   let streamOpen = true
   const isLocalSource = source.target.kind === 'local' && !source.subscribeParams?.environmentId
-  const closedTabs = isLocalSource ? createFrameClosedTerminalTabs() : null
+  const closedTabs = isLocalSource
+    ? createFrameClosedTerminalTabs(source.receivesTerminalExits !== false)
+    : null
   const localRetirements = isLocalSource ? createLocalPaneRetirementTracker() : null
   // Workspaces needing pane trees after a build or skipped held-tab update.
   let paneTreeKeys = new Set<string>()

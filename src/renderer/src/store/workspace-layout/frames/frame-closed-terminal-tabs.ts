@@ -90,7 +90,7 @@ function retireClosedTab(store: RetirementStore, tabId: string, owners: TabOwner
   sweepRetiredTerminalTabState(store.getState(), tabId)
 }
 
-export function createFrameClosedTerminalTabs() {
+export function createFrameClosedTerminalTabs(awaitTerminalExit = true) {
   const pending = new Set<string>()
   const newlyClosed = new Set<string>()
   /** The terminals each closed tab still ran in the frame before its close. */
@@ -145,7 +145,9 @@ export function createFrameClosedTerminalTabs() {
       const owners = { tabsByWorktree, unifiedTabsByWorktree, terminalLayoutsByTabId }
       for (const tabId of newlyClosed) {
         const running = new Set(
-          runningPtyIds.get(tabId)?.filter((ptyId) => !hasPreHandlerPtyExit(ptyId))
+          awaitTerminalExit
+            ? runningPtyIds.get(tabId)?.filter((ptyId) => !hasPreHandlerPtyExit(ptyId))
+            : []
         )
         if (running.size === 0) {
           retireClosedTab(store, tabId, owners)

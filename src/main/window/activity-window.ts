@@ -2,7 +2,11 @@ import { app, BaseWindow, type BrowserWindow } from 'electron'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { translateMain } from '../i18n/main-i18n'
-import { showWhenAppActive } from './activation/foreground-activation-policy'
+import {
+  isBackgroundLaunch,
+  showWhenAppActive,
+  showWindowWithoutStealingFocus
+} from './activation/foreground-activation-policy'
 import { openAppWindow } from './app-window-factory'
 import { hasShownFullWindow, onAppWindowsChanged } from './app-window-registry'
 
@@ -53,6 +57,7 @@ export function createOrFocusActivityWindow(
     restore: 'own',
     title: () => translateMain('native.dialog.activityTitle', 'Orca Activity'),
     size: { width: 420, height: 720, minWidth: 320, minHeight: 360 },
+    showOnReady: false,
     bounds: {
       saved: nativeSettings.getUI().activityWindowBounds,
       save: (bounds) =>
@@ -65,6 +70,12 @@ export function createOrFocusActivityWindow(
     getKeybindings,
     onOpened: (window) => {
       window.setAlwaysOnTop(true, 'floating')
+      // Orca may have lost activity before the first paint; then wait for it like a later re-show.
+      window.once('ready-to-show', () =>
+        isBackgroundLaunch() || BaseWindow.getFocusedWindow()
+          ? showWindowWithoutStealingFocus(window)
+          : showWhenAppActive(window)
+      )
       stops.push(
         hideWhileOrcaInactive(window),
         onAppWindowsChanged(({ type, entry }) => {

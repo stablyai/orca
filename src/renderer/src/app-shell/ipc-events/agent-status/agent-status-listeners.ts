@@ -16,6 +16,7 @@ import type {
   RefusedPaneResume
 } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
+  AgentStatusReadyGate,
   MissedAgentPanes,
   PendingAgentStatusEvent
 } from '@/hooks/ipc-events/agent-status/agent-status-bridge-types'
@@ -59,8 +60,10 @@ export function registerAgentStatusListeners(args: {
   pendingAgentStatusEvents: PendingAgentStatusEvent[]
   transientClearWatermarkByConnectionId: Map<string, number>
   liveAgentStatusBurstQueue: AgentStatusIpcPayload[]
+  isReady: AgentStatusReadyGate
 }): void {
   const {
+    isReady,
     unsubs,
     enqueueLiveAgentStatus,
     applyLiveAgentStatusBatch,
@@ -171,7 +174,7 @@ export function registerAgentStatusListeners(args: {
   const unsubscribeMigrationUnsupported = window.api.agentStatus.onMigrationUnsupported?.(
     (entry) => {
       const store = useAppStore.getState()
-      if (!store.workspaceSessionReady) {
+      if (!isReady(store)) {
         return
       }
       if (entry.paneKey && resolvePaneKey(store, entry.paneKey).exists) {

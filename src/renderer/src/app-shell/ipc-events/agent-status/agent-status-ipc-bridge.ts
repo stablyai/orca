@@ -270,7 +270,8 @@ export function registerAgentStatusIpcBridge(
     missedPanes,
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
-    liveAgentStatusBurstQueue
+    liveAgentStatusBurstQueue,
+    isReady
   })
   const unsubscribeBackendReady = window.api.agentStatus.onBackendReady?.((incarnation) => {
     if (disposed || !incarnation || incarnation === lastBackendIncarnation) {
