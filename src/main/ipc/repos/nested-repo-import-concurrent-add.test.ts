@@ -17,6 +17,11 @@ vi.mock('../../repository-icons/repo-icon-autodetect', () => ({
 
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import {
+  holdProjectRow,
+  releaseProjectRow,
+  runProjectAdd
+} from '../../workspaces/catalog/project-add-claims'
 import { RuntimeNestedRepoImport } from '../../runtime/repositories/runtime-nested-repo-import'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { registerNestedRepoImportHandler } from './nested-repo-import-handler'
@@ -33,6 +38,30 @@ afterEach(async () => {
   await rm(sandbox, { recursive: true, force: true })
 })
 
+type ImportArgs = Parameters<RuntimeNestedRepoImport['import']>[0]
+
+function importers(store: Store) {
+  let desktop: ((args: ImportArgs) => unknown) | undefined
+  registerNestedRepoImportHandler(null, store, () => {}, {
+    handle: (_channel, listener) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler ignores its event.
+      desktop = (args) => listener({} as never, args)
+    }
+  })
+  const client = new RuntimeNestedRepoImport({
+    getStore: () => store,
+    invalidateResolvedWorktrees: () => {},
+    invalidateWorktreeScan: () => {},
+    notifyReposChanged: () => {}
+  })
+  return {
+    importFrom: {
+      desktop: async (args: ImportArgs) => desktop?.(args),
+      client: async (args: ImportArgs) => client.import(args)
+    }
+  }
+}
+
 it.each([
   { mode: 'separate', kind: 'git', folder: 'api' },
   { mode: 'project', kind: 'folder', folder: '' }
@@ -43,16 +72,9 @@ it.each([
     await mkdir(api)
     execFileSync('git', ['init', '--quiet', api])
     const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
-    const handlers = new Map<string, (...args: unknown[]) => unknown>()
-    registerNestedRepoImportHandler(null, store, () => {}, {
-      handle: (channel, listener) => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler ignores its event.
-        handlers.set(channel, (...args) => listener({} as never, ...args))
-      }
-    })
     detection.during = () => addLocalRepoFromPath(store, join(parent, folder), kind)
 
-    const result = await handlers.get('projectGroups:importNested')?.({
+    const result = await importers(store).importFrom.desktop({
       parentPath: parent,
       groupName: '',
       projectPaths: [api],
@@ -68,28 +90,44 @@ it.each([
   }
 )
 
+it.each(['desktop', 'client'] as const)(
+  'keeps the project a %s import found when the setup that saved it fails',
+  async (side) => {
+    const api = join(parent, 'api')
+    await mkdir(api)
+    execFileSync('git', ['init', '--quiet', api])
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const { importFrom } = importers(store)
+
+    await runProjectAdd(async (setup) => {
+      const saved = await addLocalRepoFromPath(store, api)
+      if ('error' in saved) {
+        throw new Error(saved.error)
+      }
+      holdProjectRow(store, saved.repo, true, setup)
+      await importFrom[side]({
+        parentPath: parent,
+        groupName: '',
+        projectPaths: [api],
+        mode: 'separate'
+      })
+      releaseProjectRow(store, saved.repo, setup)
+    })
+
+    expect(store.getRepos()).toMatchObject([{ path: api }])
+  }
+)
+
 it('puts a desktop and a client import of one folder into one group', async () => {
   const api = join(parent, 'api')
   await mkdir(api)
   execFileSync('git', ['init', '--quiet', api])
   const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
-  let importFromDesktop: ((args: unknown) => unknown) | undefined
-  registerNestedRepoImportHandler(null, store, () => {}, {
-    handle: (_channel, listener) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler ignores its event.
-      importFromDesktop = (args) => listener({} as never, args)
-    }
-  })
-  const client = new RuntimeNestedRepoImport({
-    getStore: () => store,
-    invalidateResolvedWorktrees: () => {},
-    invalidateWorktreeScan: () => {},
-    notifyReposChanged: () => {}
-  })
+  const { importFrom } = importers(store)
   const mode = 'group' as const
   const args = { parentPath: parent, groupName: 'shop', projectPaths: [api], mode }
 
-  await Promise.all([client.import(args), importFromDesktop?.(args), importFromDesktop?.(args)])
+  await Promise.all([importFrom.client(args), importFrom.desktop(args), importFrom.desktop(args)])
 
   expect(store.getProjectGroups()).toHaveLength(1)
   expect(store.getRepos()).toMatchObject([{ projectGroupId: store.getProjectGroups()[0].id }])
