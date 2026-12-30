@@ -4,10 +4,7 @@ import {
   isPaneSleepRecord,
   type SleepingAgentSessionRecord
 } from '../../agent-session/lifecycle/agent-session-resume'
-import {
-  isAccountOnlyLaunchConfig,
-  recordLaunchConfigForStatus
-} from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { recordLaunchConfigForStatus } from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { omitStoredFields } from '../persistence/stored-record-fields'
 import {
   applied,
@@ -107,7 +104,7 @@ export function repeatsSleptReport(
     slept?.restoreOnTabOpenOnly === true &&
     isPaneSleepRecord(slept) &&
     sent.origin === 'live' &&
-    (!sent.launchConfig || isAccountOnlyLaunchConfig(sent.launchConfig)) &&
+    !sent.launchConfig &&
     sent.updatedAt === slept.updatedAt &&
     recordLaunchConfigForStatus(slept, { ...sent, agentType: sent.agent }) !== undefined &&
     // Only a client's command carries this check; main's own writes always stand.
