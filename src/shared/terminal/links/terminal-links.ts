@@ -256,7 +256,11 @@ export type TerminalFileLinkReadings = {
 export function extractTerminalFileLinkReadings(
   lineText: string,
   windowsHost = false,
-  options?: { trimmedLineStart?: boolean; skipBareFilenames?: boolean }
+  options?: {
+    trimmedLineStart?: boolean
+    skipBareFilenames?: boolean
+    numstatEnd?: number | undefined
+  }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const text = markdown.remainingText
@@ -275,6 +279,7 @@ export function extractTerminalFileLinkReadings(
       ? { links: [], guesses: [] }
       : detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
+  const gitText = text.slice(0, options?.numstatEnd)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
@@ -289,11 +294,11 @@ export function extractTerminalFileLinkReadings(
     ].map(withLine),
     repoRootGuesses: [
       ...repoRootPaths,
-      ...detectGitSinglePathLinks(text).filter(
+      ...detectGitSinglePathLinks(gitText).filter(
         ({ startIndex, endIndex }) =>
           !remote.some(([start, end]) => start < endIndex && end > startIndex)
       ),
-      ...detectGitBraceRenameLinks(text)
+      ...detectGitBraceRenameLinks(gitText)
     ].map(withLine)
   }
 }

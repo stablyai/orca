@@ -44,7 +44,10 @@ import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeTabs } from './tabs/use-home-tabs'
 import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
-import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
+import {
+  MobileHomeAutomationsTab,
+  type HomeAutomationTarget
+} from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers } from './bots/home-bot-rows'
@@ -102,7 +105,7 @@ export function MobileHomeScreen() {
   const [actionTarget, setActionTarget] = useSheetHost(sortedHosts)
   const account = usePhoneComputersState()
   const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
-  const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
+  const [automationTarget, setAutomationTarget] = useState<HomeAutomationTarget | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
@@ -126,7 +129,7 @@ export function MobileHomeScreen() {
   )
   const focused = useHomeFocus(cancelBot)
   const automationsHasFab =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
+    automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'
   // What Home's bottom chrome covers: the tab bar, plus the open tab's bar or button above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
@@ -195,12 +198,6 @@ export function MobileHomeScreen() {
       }
     },
     [setActionTarget, setConfirmRemove]
-  )
-
-  const openAutomation = useCallback(
-    (hostId: string, automation: string, run?: string) =>
-      openMobileAutomations(hostId, { automation, run }),
-    [openMobileAutomations]
   )
 
   async function handleRemove(): Promise<void> {
@@ -340,6 +337,7 @@ export function MobileHomeScreen() {
                 ) : (
                   <MobileHomeAutomationsTab
                     active={id === tab}
+                    screenFocused={focused}
                     hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}
@@ -347,8 +345,8 @@ export function MobileHomeScreen() {
                     hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
-                    onOpenAutomation={openAutomation}
-                    onHostChange={setAutomationsHostId}
+                    onOpenAutomation={openMobileAutomations}
+                    onHostChange={setAutomationTarget}
                   />
                 )}
               </HomeTabPane>
@@ -359,7 +357,11 @@ export function MobileHomeScreen() {
             accessibilityLabel={t('home.automationsTab.newAutomation', 'New automation')}
             bottom={spacing.lg}
             onPress={() =>
-              automationsHasFab && openMobileAutomations(automationsHostId, { create: true })
+              automationsHasFab &&
+              openMobileAutomations(automationTarget.hostId, {
+                create: true,
+                server: automationTarget.server
+              })
             }
           />
         </View>

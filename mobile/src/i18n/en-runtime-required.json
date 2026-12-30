@@ -787,12 +787,6 @@
       "answeredCount_one": "You answered <answer>{{count}} question</answer>",
       "answeredCount_other": "You answered <answer>{{count}} questions</answer>"
     },
-    "restartNote": {
-      "continued": "Orca asked the agent to continue after the restart.",
-      "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
-      "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
-      "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
-    },
     "subagentGroup": {
       "ran_one": "Ran {{count}} subagent",
       "ran_other": "Ran {{count}} subagents",
@@ -1276,6 +1270,8 @@
       "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
       "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
       "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
+      "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
+      "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
       "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
       "selectedModel": "the selected model"
     },

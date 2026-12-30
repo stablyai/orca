@@ -1,4 +1,6 @@
+import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { extractTerminalFileLinkReadings } from './terminal-links'
 
 const renamed = (lineText: string) =>
@@ -64,4 +66,29 @@ it('reads the path on git lines that name one file from the repo root', () => {
   expect(renamed('3915528286 1234 package.json')).toEqual([])
   expect(renamed('12345 3 package.json')).toEqual([])
   expect(renamed('123 4567 package.json')).toEqual([])
+})
+
+// On Linux these are two different files. The printed space and the next empty cell look alike.
+it.each([
+  [80, 1, 42],
+  [35, 2, 7]
+])('ends a numstat link at the last printed cell with %i columns', async (cols, y, space) => {
+  const terminal = new Terminal({ cols, rows: 3, allowProposedApi: true })
+  const pathsAt = (x: number) =>
+    findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x, y },
+      cols
+    ).repoRootGuesses.map((link) => link.pathText)
+  try {
+    await new Promise<void>((done) => terminal.write('0\t0\tdocs/start.md => guide.md', done))
+    expect(pathsAt(space - 1)).toContain('guide.md')
+    expect(pathsAt(space)).toEqual([])
+
+    await new Promise<void>((done) => terminal.write(' ', done))
+    expect(pathsAt(space)).toContain('guide.md ')
+    expect(pathsAt(space + 1)).toEqual([])
+  } finally {
+    terminal.dispose()
+  }
 })

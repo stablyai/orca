@@ -15,9 +15,9 @@ import {
   UNREADABLE_ANSWER,
   type ConnectorResult
 } from './connector-cloud-request'
-import { ConnectorWakeChannel } from './connector-wake-channel'
+import { ConnectorWakeChannel } from './polling/connector-wake-channel'
 import type { ConnectorWakeTokenResult } from './connector-transport'
-import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 
 // On a share-list answer only while this desktop is in the cloud's rollout; absent, no socket.
 const WAKE_URL_HEADER = 'x-orca-wake-url'

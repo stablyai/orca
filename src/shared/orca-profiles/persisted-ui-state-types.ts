@@ -4,6 +4,7 @@ import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { ThreadNotificationSnooze } from '../notifications/thread-snooze'
+import type { ThreadRecords } from '../threads/thread-record'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
 import type { ReleaseChannel } from '../updater/release-channel'
 import type { WorkspaceCleanupUIState } from '../workspace-cleanup/workspace-cleanup'
@@ -109,6 +110,8 @@ export type PersistedUIState = {
   notificationsMutedByWorktree?: Record<string, boolean>
   /** Expired entries keep only the last revision, so an offline client cannot restart a mute. */
   threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
+  /** Done and closed threads of the agents this host runs, by thread key. */
+  threadRecords?: ThreadRecords
   filterRepoIds: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds
