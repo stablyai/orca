@@ -6260,7 +6260,6 @@
       "linearCreatedDescription": "你创建的议题",
       "mergedState": "已合并",
       "myIssues": "我的议题",
-      "noGrouping": "没有分组",
       "openState": "开放",
       "priority": "优先级",
       "repository": "仓库",
@@ -6444,7 +6443,6 @@
       "workspace": "工作区"
     },
     "reviewerLinear": {
-      "issues": "议题",
       "unassigned": "未分配"
     },
     "screenChrome": {
@@ -6628,23 +6626,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "紧急",
-      "closePullRequestTitle": "关闭拉取请求",
-      "closePrConfirm": "确定关闭 PR #{{number}}？",
-      "closePrLabel": "关闭 PR",
-      "reopenPullRequestTitle": "重新打开拉取请求",
-      "reopenPrConfirm": "确定重新打开 PR #{{number}}？",
-      "reopenPrLabel": "重新打开 PR",
-      "closeMergeRequestTitle": "关闭合并请求",
-      "closeMrConfirm": "确定关闭 MR #{{number}}？",
-      "closeMrLabel": "关闭 MR",
-      "reopenMergeRequestTitle": "重新打开合并请求",
-      "reopenMrConfirm": "确定重新打开 MR #{{number}}？",
-      "reopenMrLabel": "重新打开 MR",
-      "closeIssueTitle": "关闭议题",
-      "closeIssueConfirm": "确定关闭议题 #{{number}}？",
-      "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
-      "detailsNotLoaded": "详情尚未加载。"
+      "detailsNotLoaded": "详情尚未加载。",
+      "closeConfirm": "关闭 {{item}}？",
+      "reopenConfirm": "重新打开 {{item}}？"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
@@ -6681,10 +6665,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。"
+      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。",
+      "githubHint": "在你的电脑上安装 gh 并在那里登录。"
     },
     "tabs": {
       "forYou": "与你相关"
+    },
+    "setUpGitHub": {
+      "title": "在 {{computer}} 上设置 GitHub",
+      "steps": "在那台电脑上安装 GitHub CLI，然后运行 gh auth login。"
     }
   },
   "terminal": {
@@ -6956,7 +6945,6 @@
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
       "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
-      "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
