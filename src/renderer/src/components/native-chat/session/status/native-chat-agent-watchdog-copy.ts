@@ -90,7 +90,10 @@ export function nativeChatAgentWatchdogText(
   // Only a spent restart budget reads as repeated crashes; a user's stop or a refusal reads as a plain exit.
   if (
     state.phase === 'gave-up' &&
-    (state.lastFailure === 'no_resume' || state.attempts.length >= CHAT_AGENT_RESTART_MAX_ATTEMPTS)
+    (state.lastFailure === 'no_resume' ||
+      // A refusal on the last attempt is a refusal, not one more stop.
+      (state.attempts.length >= CHAT_AGENT_RESTART_MAX_ATTEMPTS &&
+        state.lastFailure !== 'held_elsewhere'))
   ) {
     return state.lastFailure === 'no_resume'
       ? t(
