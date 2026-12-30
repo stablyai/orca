@@ -1068,6 +1068,7 @@
       "accountSwitchBothUnknown": "이번 턴은 이전 계정으로 마칩니다. 다음 메시지에는 선택한 계정을 사용합니다.",
       "accountNotMovedToUnknown": "이 채팅을 선택한 계정으로 옮기지 못했습니다: {{reason}}",
       "modelFallback": "Claude가 모델을 변경했습니다: {{from}} → {{to}}.",
+      "hook": "훅: {{reason}}",
       "signIn": "로그인",
       "signInHint": "이 채팅을 실행 중인 컴퓨터에서 터미널을 엽니다",
       "forkedFrom": "분기 원본",

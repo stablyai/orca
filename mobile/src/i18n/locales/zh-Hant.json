@@ -640,6 +640,7 @@
       "accountSwitchBothUnknown": "此回合將使用先前的帳戶完成。你的下一則訊息會使用所選帳戶。",
       "accountNotMovedToUnknown": "無法將此聊天移至所選帳戶：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
+      "hook": "掛鉤：{{reason}}",
       "signIn": "登入",
       "signInHint": "在執行此聊天的電腦上開啟終端機",
       "forkedFrom": "分支來源",

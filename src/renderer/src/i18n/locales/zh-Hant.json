@@ -23901,6 +23901,7 @@
       },
       "notices": {
         "contextCleared": "上下文已清除",
+        "hook": "掛鉤：{{reason}}",
         "compaction": "已壓縮上下文",
         "details": "詳情",
         "plan": "計畫",

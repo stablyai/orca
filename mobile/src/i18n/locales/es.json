@@ -720,6 +720,7 @@
       "accountSwitchBothUnknown": "Este turno termina con la cuenta anterior. Tu próximo mensaje usará la cuenta seleccionada.",
       "accountNotMovedToUnknown": "No se pudo mover este chat a la cuenta seleccionada: {{reason}}",
       "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",

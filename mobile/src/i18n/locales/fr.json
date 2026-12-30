@@ -721,6 +721,7 @@
       "accountSwitchBothUnknown": "Ce tour se termine sur le compte précédent. Votre prochain message utilisera le compte sélectionné.",
       "accountNotMovedToUnknown": "Impossible de déplacer ce chat vers le compte sélectionné : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
+      "hook": "Hook : {{reason}}",
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",

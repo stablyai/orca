@@ -23107,6 +23107,7 @@
       },
       "notices": {
         "contextCleared": "컨텍스트 지워짐",
+        "hook": "훅: {{reason}}",
         "compaction": "컨텍스트가 압축됨",
         "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
         "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",

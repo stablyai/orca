@@ -23918,6 +23918,7 @@
         "automaticSwitchMoved": "Moved to {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
+        "hook": "Hook: {{reason}}",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
         "details": "Details",

@@ -711,6 +711,7 @@
       "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
       "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
+      "hook": "フック: {{reason}}",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",

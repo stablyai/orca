@@ -23902,6 +23902,7 @@
       },
       "notices": {
         "contextCleared": "Kontext geleert",
+        "hook": "Hook: {{reason}}",
         "compaction": "Kontext komprimiert",
         "configurationWarning": "{{agent}}: Konfigurationswarnung. Details anzeigen.",
         "deprecationNotice": "{{agent}}: Hinweis zu veralteten Elementen. Details anzeigen.",

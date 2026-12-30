@@ -23002,6 +23002,7 @@
       },
       "notices": {
         "contextCleared": "上下文已清除",
+        "hook": "钩子：{{reason}}",
         "compaction": "上下文已压缩",
         "configurationWarning": "{{agent}} 配置警告。查看详情",
         "deprecationNotice": "{{agent}}：弃用通知。查看详情",
