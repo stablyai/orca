@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -13,7 +14,12 @@ import {
   buildReplyParams,
   buildResolveParams
 } from './pr-comment-actions'
-import { prCommentTarget, prCommentWrite, type PrCommentWrite } from './pr-comment-writes'
+import {
+  forgetPrCommentWrite,
+  prCommentTarget,
+  prCommentWrite,
+  type PrCommentWrite
+} from './pr-comment-writes'
 import type { PrQueryScope } from '../mobile-pr-queries'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
@@ -69,6 +75,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const { pendingPosts, showPending } = usePendingPrPosts()
   // Guard against overlapping fires of the same key (double-tap before the write settles).
   const inFlightRef = useRef<Set<string>>(new Set())
+  const queryClient = useQueryClient()
   const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const target = useMemo(() => prCommentTarget(queries), [queries])
@@ -117,29 +124,38 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       setBusy(key, true)
       setError(null)
       triggerSelection()
-      const endPending = showPending(change)
+      const pending = showPending(change)
       try {
-        const { commentId } = await mutate({
+        const { commentId, comments } = await mutate({
           provider,
           worktreeId,
           prNumber,
           prRepo: prRepo ?? null,
           gitlabProject,
           target,
-          write: change
+          write: change,
+          onPosted: pending?.posted
         })
         if (commentId !== undefined) {
           setPostedIds((ids) => [...ids, commentId])
         }
-        endPending?.(commentId)
+        if (pending && target && !comments?.length) {
+          // Posted, but its re-read failed: it stays drawn until the full read that follows.
+          void queryClient
+            .refetchQueries({ queryKey: target.key, exact: true }, { cancelRefetch: false })
+            .finally(pending.end)
+        } else {
+          pending?.end()
+        }
         return true
       } catch (err) {
-        endPending?.()
+        pending?.end()
         // Contain refusals as false with feedback; callers rely on the boolean contract.
         triggerError()
         setError(err instanceof Error ? err.message : { kind: 'actionFailed' })
         return false
       } finally {
+        forgetPrCommentWrite(target, change)
         inFlightRef.current.delete(key)
         setBusy(key, false)
       }
@@ -150,6 +166,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       prNumber,
       prRepo,
       provider,
+      queryClient,
       ready,
       setBusy,
       showPending,

@@ -27,7 +27,7 @@ export function postsOnTheirWay(
 export function usePendingPrPosts() {
   const [pendingPosts, setPendingPosts] = useState<readonly PendingPrPost[]>([])
   const lastId = useRef(0)
-  /** Shows what a write posts; the returned call takes it away once the answer is in. */
+  /** Shows what a write posts: `posted` names its comment, `end` takes it away. */
   const showPending = useCallback((write: PrCommentWrite) => {
     if (write.kind !== 'reply' && write.kind !== 'root') {
       return null
@@ -36,12 +36,14 @@ export function usePendingPrPosts() {
     const id = lastId.current
     const replyTo = write.kind === 'reply' ? write.params.commentId : null
     setPendingPosts((posts) => [...posts, { id, replyTo, body: write.params.body }])
-    return (commentId?: number) => {
-      setPendingPosts((posts) =>
-        posts.map((post) => (post.id === id ? { ...post, commentId } : post))
-      )
+    return {
+      posted: (commentId: number) =>
+        setPendingPosts((posts) =>
+          posts.map((post) => (post.id === id ? { ...post, commentId } : post))
+        ),
       // The query cache tells its readers in a timer, so the real comment is drawn before this one goes.
-      setTimeout(() => setPendingPosts((posts) => posts.filter((post) => post.id !== id)), 0)
+      end: () =>
+        setTimeout(() => setPendingPosts((posts) => posts.filter((post) => post.id !== id)), 0)
     }
   }, [])
   return { pendingPosts, showPending }

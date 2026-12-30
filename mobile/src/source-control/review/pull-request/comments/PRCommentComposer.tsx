@@ -43,14 +43,17 @@ export function PRCommentComposer({
   const [edited, setEdited] = useState(initialBody ?? '')
   const [kept, setKept] = useDurableDraftField(draftKey, 'body')
   const [body, setBody] = draftKey === null ? [edited, setEdited] : [kept, setKept]
-  // A new comment leaves the box as it is sent, while its text stays the kept draft until it is posted.
+  // A new comment leaves the box as it is sent. Until it is posted the draft keeps it, with what is typed since below.
   const clearsOnSend = initialBody === undefined
   const [leftBox, setLeftBox] = useState(false)
   const [typedSince, setTypedSince] = useState('')
-  const typedSinceRef = useRef('')
-  const typeSince = (text: string) => {
-    typedSinceRef.current = text
-    setTypedSince(text)
+  const draftRef = useRef({ sent: '', since: '', whole: '' })
+  const typeSince = (since: string) => {
+    const { sent } = draftRef.current
+    const whole = since ? `${sent}\n\n${since}` : sent
+    draftRef.current = { sent, since, whole }
+    setTypedSince(since)
+    setBody(whole)
   }
   const shown = leftBox ? typedSince : body
   const locked = submitting && !leftBox
@@ -63,20 +66,15 @@ export function PRCommentComposer({
       return
     }
     inFlightRef.current = true
-    typeSince('')
+    draftRef.current = { sent: body, since: '', whole: body }
+    setTypedSince('')
     setLeftBox(clearsOnSend)
     try {
-      const posted = body.trim()
-      const ok = await onSubmit(posted)
-      const since = typedSinceRef.current
-      // A reopened composer shares the draft; text typed there since stays.
-      setBody((current) =>
-        current.trim() !== posted
-          ? current
-          : ok
-            ? since
-            : [current, since].filter(Boolean).join('\n\n')
-      )
+      if (await onSubmit(body.trim())) {
+        const { since, whole } = draftRef.current
+        // A reopened composer shares the draft; text typed there since stays.
+        setBody((current) => (current === whole ? since : current))
+      }
     } finally {
       setLeftBox(false)
       inFlightRef.current = false
