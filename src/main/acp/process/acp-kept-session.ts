@@ -190,6 +190,11 @@ export class AcpKeptSession {
     return (this.child.exited ?? this.child.attachResult?.exit ?? null) !== null
   }
 
+  /** The `set_model` pick the kept start answer carries as if the agent had named it. */
+  get modelPick(): string | null {
+    return this.kept.modelId
+  }
+
   /** Reattached for a launch whose app-bound tools it lacks: the next send acquires afresh. */
   get freshOwed(): boolean {
     return this.owedFresh

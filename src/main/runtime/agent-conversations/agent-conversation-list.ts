@@ -16,6 +16,7 @@ import { resolveLineageRunningSession } from '../orchestration/addressing/sessio
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
+import { agentReportedModel } from '../workspaces/process-listing/runtime-worktree-pty-agent-sources'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
 import type { TerminalRecordsPart } from '../terminal/records/terminal-records-part'
 import type { PaneAgentsPart } from '../agent-session/status/pane-agents-part'
@@ -102,7 +103,8 @@ export async function agentConversationPlaces(
     }
   },
   sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
-  resolved: ResolvedAgentConversation
+  resolved: ResolvedAgentConversation,
+  readChatSummary: Parameters<typeof agentReportedModel>[1]
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
   // One namer per show, as one `worktree.ps` pass names its rows.
@@ -141,11 +143,12 @@ export async function agentConversationPlaces(
         name
       )
     )
+    const model = agentReportedModel({ ...status, worktreeId }, readChatSummary)
     return {
       orcaSessionId,
       kind: resolved.kind,
       agent: status.agentType ?? null,
-      ...(status.model ? { model: status.model } : {}),
+      ...(model ? { model } : {}),
       state: status.state,
       ...leadTurn(status),
       ...(status.workingMode ? { workingMode: status.workingMode } : {}),

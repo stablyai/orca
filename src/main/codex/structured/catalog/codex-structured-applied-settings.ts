@@ -55,6 +55,11 @@ export class CodexAppliedSettings {
     return this.equivalent({ interactionMode }) ? interactionMode : undefined
   }
 
+  /** The thread's model as Codex last reported it. */
+  get model(): string | undefined {
+    return this.snapshot.model
+  }
+
   observe(value: unknown): void {
     const row = readRecord(value)
     const { mode } = readRecord(row.collaborationMode)

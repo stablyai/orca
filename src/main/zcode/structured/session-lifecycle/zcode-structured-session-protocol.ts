@@ -117,6 +117,7 @@ function reportOptions(ctx: ZcodeSessionProtocolContext): void {
     fence: ctx.fence,
     acquisitionGeneration: ctx.generation,
     reportedOptions: ctx.options.reportedOptions(),
+    reportedModel: ctx.options.reportedModel,
     ...(catalogListing ? { catalogListing } : {})
   })
 }

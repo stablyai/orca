@@ -126,6 +126,8 @@ export function parseZcodeAvailableModels(
 export class ZcodeStructuredOptions {
   readonly modes = new ZcodeCollaborationModes()
   private currentModel: string | undefined
+  /** ZCode's own report, never a pick; `default` once a switch outdates it. */
+  reportedModel = ''
   private currentEffort: string | undefined
   private availableEfforts: string[] = []
   private defaultEffort: string | undefined
@@ -177,6 +179,7 @@ export class ZcodeStructuredOptions {
       parseZcodeModelSelection(sessionRec?.model)
     if (currentRef) {
       this.currentModel = formatZcodeModelId(currentRef)
+      this.reportedModel = this.currentModel
     }
 
     const parsedModels = parseZcodeAvailableModels(settings, {
@@ -290,7 +293,11 @@ export class ZcodeStructuredOptions {
         { sessionId, model: selection },
         { timeoutMs, signal }
       )
-      this.currentModel = formatZcodeModelId(selection)
+      const picked = formatZcodeModelId(selection)
+      if (picked !== this.reportedModel) {
+        this.reportedModel = 'default'
+      }
+      this.currentModel = picked
       this.adoptSnapshot(result)
       return {
         model: this.currentModel,

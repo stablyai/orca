@@ -17,6 +17,7 @@ import {
   agentConversationPlaces,
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
@@ -63,7 +64,12 @@ export const AGENT_CONVERSATION_METHODS = [
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
-        places: await agentConversationPlaces(runtime, runtime.parts.sessions, resolved)
+        places: await agentConversationPlaces(
+          runtime,
+          runtime.parts.sessions,
+          resolved,
+          getStructuredAgentSessionHost()?.readStatusSummary
+        )
       }
     }
   }),

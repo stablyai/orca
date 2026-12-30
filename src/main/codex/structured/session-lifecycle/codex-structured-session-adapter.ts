@@ -54,6 +54,7 @@ import {
   isCodexSessionAuthRetired,
   isCodexSessionAuthSwitched
 } from '../launch/codex-auth-retirement'
+import * as reportedModel from '../catalog/codex-structured-reported-model'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -196,6 +197,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     }
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)
+    const modelReport =
+      event.type === 'notification' && reportedModel.codexSettingsModelReport(session, event)
+    if (modelReport) {
+      this.deps.onEvent?.(modelReport)
+    }
     return admission
   }
 
@@ -245,6 +251,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   dispatch = withInputOffer(async (input) => {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
+    const readReportedModel = reportedModel.codexDispatchReportedModel(session)
     try {
       const outcome = await dispatchCodexTurn(
         session,
@@ -263,7 +270,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         reportedOptions: {
           model: '',
           reportedPermissionMode: session.reportedOptions.reportedPermissionMode
-        }
+        },
+        reportedModel: readReportedModel()
       })
       return outcome
     } finally {

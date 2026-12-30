@@ -137,7 +137,7 @@ export function structuredAgentSessionStatusSummary({
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
-    ...(reportedModel ? { reportedModel } : {}),
+    reportedModel: reportedModel ?? null,
     ...(savedModel ? { savedModel } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(steering ? { steering } : {}),
@@ -325,12 +325,11 @@ export function releasedStructuredStatusSummary(
     retrying: _retrying,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
-    reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
     steering: _steering,
     ...retained
   } = previous
-  return { ...retained, runtimePermission: null }
+  return { ...retained, reportedModel: null, runtimePermission: null }
 }
 
 export function withoutUsageLimitSwitch(

@@ -87,13 +87,15 @@ export function noteStructuredAgentSessionRuntimeOptions(
   child: StructuredAgentSessionProviderChild,
   reported: AgentSessionOptionsResult['current'],
   initial = false,
-  steering?: AgentSessionCapabilities['steering']
+  steering?: AgentSessionCapabilities['steering'],
+  reportedModel = reported.model
 ): void {
   const previous = childRuns.get(child)
-  if (reported.model !== undefined && (!initial || !previous?.reportedModelObserved)) {
+  // Blank says nothing about the model, so the last report stands.
+  if (reportedModel?.trim() && (!initial || !previous?.reportedModelObserved)) {
     childRuns.set(child, {
       ...previous,
-      reportedModel: reported.model === 'default' ? undefined : reported.model,
+      reportedModel: reportedModel === 'default' ? undefined : reportedModel,
       reportedModelObserved: true
     })
   }

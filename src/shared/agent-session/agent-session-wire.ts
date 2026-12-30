@@ -354,7 +354,11 @@ export type AgentSessionStatusSummary = {
   /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number
 } & AgentSessionHostExecutionFields &
-  AgentSessionStatusPermissionFields & { reportedModel?: string; savedModel?: string }
+  AgentSessionStatusPermissionFields & {
+    /** The model the running agent itself named; null when it names none. Absent from older hosts. */
+    reportedModel?: string | null
+    savedModel?: string
+  }
 
 export type AgentSessionConversationName = {
   sessionId: string

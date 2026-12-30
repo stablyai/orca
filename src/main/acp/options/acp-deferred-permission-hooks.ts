@@ -38,6 +38,7 @@ export function acpDeferredPermissionHooks(
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration,
         reportedOptions: session.options.observedCurrent(session.permissionModes),
+        reportedModel: session.options.reportedModel(),
         catalogListing: session.options.modelListing.update()
       }),
     onFailed: (mode, error) =>

@@ -293,6 +293,11 @@ export async function applyMuseMspApprovalMode(input: {
   })
 }
 
+/** A pick Muse accepted but did not report outdates its last report and is no report itself. */
+export function museReportAfterPick(reported: string, before: string, picked: string): string {
+  return reported === before && picked !== before ? 'default' : reported
+}
+
 export function buildMuseReportedOptions(state: {
   model?: string
   effort?: string

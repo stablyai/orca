@@ -33,7 +33,7 @@ import {
 } from './msp-connection'
 import { museProcessLaunchFromResolved, type MuseMspResolvedLaunch } from './msp-launch'
 import { mapMuseSkillsToCommands } from './msp-model-catalog'
-import { applyMuseMspOption, buildMuseReportedOptions } from './msp-options'
+import { applyMuseMspOption, buildMuseReportedOptions, museReportAfterPick } from './msp-options'
 import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import {
   mspSessionEffectiveApprovalMode,
@@ -96,6 +96,8 @@ export class MuseMspSession {
   private timeline: MuseMspTimeline = undefined!
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
+  /** Muse's own report, never a pick or the catalog's default; `default` once a switch outdates it. */
+  private reportedModel = ''
   private currentEffort: string | undefined
   private readonly approval: MuseMspSessionApprovalMode
   private _mspSessionId: string | null = null
@@ -191,10 +193,9 @@ export class MuseMspSession {
 
     this._mspSessionId = sessionSnapshot.sessionId
     this._viewCursor = viewCursor
-    this.currentModel =
-      mspSessionEffectiveModelId(sessionSnapshot) ??
-      catalog?.activeModelId ??
-      catalog?.defaultModelId
+    const runningModel = mspSessionEffectiveModelId(sessionSnapshot) ?? catalog?.activeModelId
+    this.reportedModel = runningModel ?? ''
+    this.currentModel = runningModel ?? catalog?.defaultModelId
     this.currentEffort = sessionSnapshot.reasoningEffort ?? undefined
     const effectiveApproval = mspSessionEffectiveApprovalMode(sessionSnapshot)
     this.approval.observe(effectiveApproval)
@@ -256,6 +257,7 @@ export class MuseMspSession {
     this._openedLink = link
     return {
       ...result,
+      reportedModel: this.reportedModel,
       startupPermissionMode: this.approval.current ?? 'unconfirmed'
     }
   }
@@ -280,6 +282,7 @@ export class MuseMspSession {
       onTurnEnded: () => this.persistCursorBestEffort(),
       onModelChanged: (modelId) => {
         this.currentModel = modelId
+        this.reportedModel = modelId
         this.publishOptions()
       },
       onEffortChanged: (effort) => {
@@ -378,6 +381,7 @@ export class MuseMspSession {
     if (!this._mspSessionId) {
       throw new Error('Muse MSP session is not open')
     }
+    const reportedBefore = this.reportedModel
     const applied = await applyMuseMspOption({
       connection: this.connection,
       sessionId: this._mspSessionId,
@@ -388,6 +392,7 @@ export class MuseMspSession {
     })
     if (key === 'model') {
       this.currentModel = value
+      this.reportedModel = museReportAfterPick(this.reportedModel, reportedBefore, value)
       this.timeline.setActiveModel(value)
     } else if (key === 'effort') {
       this.currentEffort = value
@@ -477,7 +482,8 @@ export class MuseMspSession {
       reportedOptions: buildMuseReportedOptions({
         model: this.currentModel,
         effort: this.currentEffort
-      })
+      }),
+      reportedModel: this.reportedModel
     })
   }
 

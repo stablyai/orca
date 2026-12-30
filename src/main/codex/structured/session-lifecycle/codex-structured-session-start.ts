@@ -306,6 +306,7 @@ export async function openCodexStructuredSession(
       observedAt: deps.now?.() ?? Date.now()
     }),
     reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session),
+    reportedModel: session.reportedOptions.model ?? '',
     // A compaction restores this launch's instructions, but a thread already loaded keeps older ones.
     ...(!resumed || !(keptRunning || rebuilt || start.sharedServer)
       ? { promptAfterCompaction: 'opening-or-launch' as const }

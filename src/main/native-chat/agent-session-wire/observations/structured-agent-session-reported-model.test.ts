@@ -35,7 +35,7 @@ function rowModel(
 ): {
   displayModel: string | undefined
   legacyModel: string | undefined
-  reportedModel: string | undefined
+  reportedModel: string | null | undefined
 } {
   const lease = agentSessionLeaseFixture({ sessionId: SESSION })
   const base = agentSessionRecordFixture(lease)
@@ -115,6 +115,21 @@ describe('a chat status row model', () => {
     noteStructuredAgentSessionRuntimeOptions(child, { model: 'claude-opus-4' })
     noteStructuredAgentSessionRuntimeOptions(child, { model: 'default' })
     expect(structuredAgentSessionRuntimeReportedModel(child)).toBeUndefined()
+  })
+
+  it('keeps the last report when an update leaves the model blank', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime report state only reads phase and WeakMap identity.
+    const child = { phase: 'ready', fence: 1, generation: 1 } as never
+    noteStructuredAgentSessionRuntimeOptions(child, { model: 'gpt-a' })
+    noteStructuredAgentSessionRuntimeOptions(child, { model: '', reportedPermissionMode: 'ask' })
+    expect(structuredAgentSessionRuntimeReportedModel(child)).toBe('gpt-a')
+  })
+
+  it('keeps a saved pick out of the report', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime report state only reads phase and WeakMap identity.
+    const child = { phase: 'ready', fence: 1, generation: 1 } as never
+    noteStructuredAgentSessionRuntimeOptions(child, { model: 'saved' }, true, undefined, 'running')
+    expect(structuredAgentSessionRuntimeReportedModel(child)).toBe('running')
   })
 
   it('keeps a provider report received during startup over the captured snapshot', () => {

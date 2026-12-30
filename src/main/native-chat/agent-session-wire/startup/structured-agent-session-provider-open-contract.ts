@@ -30,6 +30,9 @@ export type StructuredAgentSessionProviderOpenResult = {
   promptAfterCompaction?: 'opening' | 'opening-or-launch'
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
+  /** The model the agent itself named, when `reportedOptions.model` may be a saved or selected one.
+   *  Blank keeps the last report; `default` clears it. */
+  reportedModel?: string
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
   steering?: AgentSessionCapabilities['steering']
   catalogListing?: AgentModelCatalogLiveListing
