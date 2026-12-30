@@ -22,6 +22,7 @@ import { withLocalTriggerRefs } from '../../local-connectors/message-trigger-ref
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'
+import { onSavedPanesRemoved } from '../../persistence/restoring-sessions/saved-panes-removed'
 import { registerWorktreeCatalogRoutes } from '../workspaces/catalog/worktree-catalog-live-route'
 import type { RuntimeParts } from './runtime-part-list'
 
@@ -46,6 +47,7 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   )
   followAgentChanges(parts)
   parts.threads.start()
+  onSavedPanesRemoved((paneKeys) => parts.records.paneStarts.forget(paneKeys))
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
   parts.window.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => parts.bots.records))

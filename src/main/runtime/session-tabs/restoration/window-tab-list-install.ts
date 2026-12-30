@@ -292,7 +292,6 @@ class WindowTabListInstall {
       storeSnapshot: (worktreeId, snapshot) => lists.store(worktreeId, snapshot),
       deleteAccepted: (worktreeId) => this.acceptance.forget(worktreeId),
       retireWorktree: (worktreeId) => {
-        this.deps.records.paneStarts.forgetListed(lists.byWorkspace.get(worktreeId))
         this.dropList(worktreeId)
         this.tabs.announceRemoved(worktreeId)
       }

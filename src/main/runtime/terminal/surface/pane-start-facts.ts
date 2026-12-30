@@ -12,7 +12,6 @@ import {
 } from './pane-start-statuses'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PaneStartArgsOf } from '../launch/runtime-pane-admission'
 
@@ -48,14 +47,6 @@ export class PaneStartFacts {
       this.launchStatuses.clear(paneKey)
       this.resumeOutcomes.clear(paneKey)
     }
-  }
-
-  forgetListed(list: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'> | undefined): void {
-    this.forget(
-      list?.tabs.flatMap((row) =>
-        row.type === 'terminal' ? [`${row.parentTabId}:${row.leafId}`] : []
-      )
-    )
   }
 
   /** The live start facts main lays over each published pane. */

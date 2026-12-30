@@ -10,6 +10,7 @@ import type { WorkspaceSessionOwnerRemovalOptions } from './session-owner-fields
 export type { WorkspaceSessionOwnerRemovalOptions }
 import { noteSlicedSessionPatch } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { withMissingWorkspaceTexts } from './missing-workspace-unsaved-texts'
+import { noteSavedPanesRemoved } from './saved-panes-removed'
 import { removeWorkspaceSessionOwnersStructurally } from './session-owner-removal-structural'
 
 /** Frozen WSL sessions must survive pruning for downgrade. */
@@ -37,7 +38,9 @@ export function removeWorkspaceSessionOwnerEverywhere(
   if (isWslMoveWorkspaceSessionFrozen(ownerKey)) {
     return
   }
-  state.workspaceSession = removeWorkspaceSessionOwner(state.workspaceSession, ownerKey, options)!
+  const local = state.workspaceSession
+  state.workspaceSession = removeWorkspaceSessionOwner(local, ownerKey, options)!
+  noteSavedPanesRemoved(local, state.workspaceSession)
   const partitions = state.workspaceSessionsByHostId
   if (!partitions) {
     return
@@ -48,6 +51,7 @@ export function removeWorkspaceSessionOwnerEverywhere(
       continue
     }
     const updated = removeWorkspaceSessionOwner(partition, ownerKey, options)!
+    noteSavedPanesRemoved(partition, updated)
     if (next) {
       next[hostId] = updated
     } else if (updated !== partition) {
@@ -100,7 +104,9 @@ export function removeWorkspaceSessionOwnersEverywhere(
   if (ownerKeys.size === 0) {
     return
   }
-  state.workspaceSession = removeWorkspaceSessionOwners(state.workspaceSession, ownerKeys)!
+  const local = state.workspaceSession
+  state.workspaceSession = removeWorkspaceSessionOwners(local, ownerKeys)!
+  noteSavedPanesRemoved(local, state.workspaceSession)
   const partitions = state.workspaceSessionsByHostId
   if (!partitions) {
     return
@@ -111,6 +117,7 @@ export function removeWorkspaceSessionOwnersEverywhere(
       continue
     }
     const updated = removeWorkspaceSessionOwners(partition, ownerKeys)!
+    noteSavedPanesRemoved(partition, updated)
     if (next) {
       next[hostId] = updated
     } else if (updated !== partition) {

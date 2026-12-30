@@ -180,8 +180,9 @@ describe('opening a pane while its server is putting it to sleep', () => {
   })
 })
 
-it('starts a refused conversation from history again as it was asked, until its tab closes', async () => {
-  const { runtime, spawn, nextSpawns } = await headlessServerWithOnePane()
+/** Opens conversations from history whose account refuses them, and presses Try again. */
+async function serverRefusingHistory() {
+  const { runtime, sessions, spawn, nextSpawns } = await headlessServerWithOnePane()
   const { catalog, layout, launches, records } = runtime.parts
   const resolveScope = vi.spyOn(catalog, 'resolveTerminalWorkspaceLaunchScope')
   const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
@@ -219,6 +220,36 @@ it('starts a refused conversation from history again as it was asked, until its 
     resumeProviderSession,
     env: expect.objectContaining(agentEnv)
   })
+  const moveTab = (tabId: string, toWorkspace: string) =>
+    layout.applyLayoutCommand({
+      type: 'moveTabToWorkspace',
+      workspace: WORKTREE_ID,
+      toWorkspace,
+      tabs: [{ tabId, newTabId: tabId, newEntityId: tabId }]
+    })
+  const statusOf = (tabId: string) =>
+    records.paneStarts.startStatuses.peek(`${tabId}:${leafOf(tabId)}`)
+  return {
+    runtime,
+    sessions,
+    layout,
+    records,
+    resolveScope,
+    spawn,
+    nextSpawns,
+    leafOf,
+    open,
+    tryAgain,
+    asAsked,
+    moveTab,
+    statusOf
+  }
+}
+
+it('starts a refused conversation from history again as it was asked, until its pane closes', async () => {
+  const server = await serverRefusingHistory()
+  const { layout, records, resolveScope, spawn, nextSpawns } = server
+  const { leafOf, open, tryAgain, asAsked, moveTab, statusOf } = server
 
   // The same conversation, refused in two tabs: neither may end in a plain shell.
   expect(await open('tab-1', 'unreadable')).toBe('unreadable')
@@ -231,14 +262,7 @@ it('starts a refused conversation from history again as it was asked, until its 
   // Moved to another workspace, it starts there.
   const toWorkspace = 'repo-1::/workspace-2'
   await open('tab-3', 'unreadable')
-  expect(
-    await layout.applyLayoutCommand({
-      type: 'moveTabToWorkspace',
-      workspace: WORKTREE_ID,
-      toWorkspace,
-      tabs: [{ tabId: 'tab-3', newTabId: 'tab-3', newEntityId: 'tab-3' }]
-    })
-  ).toMatchObject({ ok: true })
+  expect(await moveTab('tab-3', toWorkspace)).toMatchObject({ ok: true })
   expect(await tryAgain('tab-3', toWorkspace)).toEqual([asAsked])
   expect(resolveScope.mock.lastCall?.[0]).toBe(`id:${toWorkspace}`)
 
@@ -248,9 +272,11 @@ it('starts a refused conversation from history again as it was asked, until its 
   await tryAgain('tab-4')
   await open('tab-5', 'removed')
   await open('tab-7', new Error("Couldn't read the OpenCode account"))
-  const againOf = (tabId: string) =>
-    records.paneStarts.startStatuses.peek(`${tabId}:${leafOf(tabId)}`)?.again
-  expect(['tab-4', 'tab-5', 'tab-7'].map(againOf)).toEqual([undefined, undefined, undefined])
+  expect(['tab-4', 'tab-5', 'tab-7'].map((tabId) => statusOf(tabId)?.again)).toEqual([
+    undefined,
+    undefined,
+    undefined
+  ])
 
   await open('tab-6', 'unreadable')
   await layout.applyLayoutCommand({
@@ -258,7 +284,7 @@ it('starts a refused conversation from history again as it was asked, until its 
     workspace: WORKTREE_ID,
     tabIds: ['tab-6']
   })
-  expect(records.paneStarts.startStatuses.peek(`tab-6:${leafOf('tab-6')}`)).toBeNull()
+  expect(statusOf('tab-6')).toBeNull()
   const starts = spawn.mock.calls.length
   const paneKey = `tab-6:${leafOf('tab-6')}`
   expect(
@@ -270,6 +296,75 @@ it('starts a refused conversation from history again as it was asked, until its 
     })
   ).toMatchObject({ ok: false, code: 'pane_not_found' })
   expect(spawn).toHaveBeenCalledTimes(starts)
+
+  // Closing one side of a split ends that side alone.
+  await open('tab-8', 'unreadable')
+  const sibling = leafOf('tab-9')
+  expect(
+    await layout.applyLayoutCommand({
+      type: 'splitPane',
+      workspace: WORKTREE_ID,
+      tabId: 'tab-8',
+      leafId: leafOf('tab-8'),
+      direction: 'vertical',
+      newLeafId: sibling
+    })
+  ).toMatchObject({ ok: true })
+  records.paneStarts.startStatuses.set(`tab-8:${sibling}`, { status: 'failed', reason: 'kept' })
+  await layout.applyLayoutCommand({
+    type: 'closePane',
+    workspace: WORKTREE_ID,
+    tabId: 'tab-8',
+    leafId: leafOf('tab-8')
+  })
+  expect(statusOf('tab-8')).toBeNull()
+  expect(records.paneStarts.startStatuses.peek(`tab-8:${sibling}`)?.reason).toBe('kept')
+})
+
+describe('removing the workspace of a refused start', () => {
+  async function serverRemovingWorkspaces() {
+    const server = await serverRefusingHistory()
+    const { runtime, sessions } = server
+    // The fake store deletes a workspace's saved layout as the real one does.
+    Object.assign(sessions, {
+      getProfileStorageDirectory: () => undefined,
+      removeWorktreeMeta: (target: Parameters<Store['removeWorktreeMeta']>[0]) => {
+        const workspaceSession = sessions.getWorkspaceSession()
+        const saved = new Store({ serializedState: JSON.stringify({ workspaceSession }) })
+        saved.removeWorktreeMeta(target)
+        sessions.parts.sessionSnapshots.setWorkspaceSession(saved.getWorkspaceSession())
+      }
+    })
+    const removeWorkspace = () =>
+      runtime.parts.workspaceRemoval.removeWorktreeMetadataAndHistory(
+        runtime.parts.host.requireStore(),
+        WORKTREE_ID,
+        'local'
+      )
+    return { ...server, removeWorkspace }
+  }
+
+  it('forgets the start though no tab list ever named its pane', async () => {
+    const { open, statusOf, removeWorkspace } = await serverRemovingWorkspaces()
+    await open('tab-1', 'unreadable')
+    expect(statusOf('tab-1')?.again).toBeDefined()
+    await removeWorkspace()
+    expect(statusOf('tab-1')).toBeNull()
+  })
+
+  it('keeps the start of a tab moved away while the tab list still names it there', async () => {
+    const server = await serverRemovingWorkspaces()
+    const { runtime, open, tryAgain, asAsked, moveTab, removeWorkspace } = server
+    await open('tab-1', 'unreadable')
+    const { tabs } = runtime.parts
+    tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(WORKTREE_ID, { force: true })
+    const toWorkspace = 'repo-1::/workspace-2'
+    expect(await moveTab('tab-1', toWorkspace)).toMatchObject({ ok: true })
+    const listed = tabs.mobileSessionTabsByWorktree.get(WORKTREE_ID)?.tabs ?? []
+    expect(listed.some((tab) => 'parentTabId' in tab && tab.parentTabId === 'tab-1')).toBe(true)
+    await removeWorkspace()
+    expect(await tryAgain('tab-1', toWorkspace)).toEqual([asAsked])
+  })
 })
 
 describe('releasing a chat worker by sleeping its workspace', () => {

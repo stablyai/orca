@@ -20,6 +20,7 @@ import {
   removeWorkspaceSessionOwners,
   type WorkspaceSessionOwnerRemovalOptions
 } from '../../restoring-sessions/session-owner-removal'
+import { noteSavedPanesRemoved } from '../../restoring-sessions/saved-panes-removed'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { storePartitionSession } from './teammate-tab-list-stamp'
 import {
@@ -166,6 +167,7 @@ export class SessionHostPartitionOperations {
     const before = this.runtime.state.workspaceSession
     const removed = pruneMissingLocalWorktreeSessions(this.runtime.state, scan, missingWorktreeIds)
     if (removed.length > 0) {
+      noteSavedPanesRemoved(before, this.runtime.state.workspaceSession)
       this.runtime.heldLayouts.forgetWorktrees(LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
       invalidateLocalWorktreeMetadataPruneInputsForOwners(
@@ -269,6 +271,7 @@ export class SessionHostPartitionOperations {
       // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
       storePartitionSession(runtime.state, resolved, session, { stampTeammateTabList: false })
     }
+    noteSavedPanesRemoved(current, session)
     scheduling.scheduleSave(domains, resolved, writtenScope)
   }
 
