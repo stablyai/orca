@@ -6,11 +6,7 @@ import type {
 } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { claudeDestinationBucket } from '../claude/transcripts/claude-conversation-copy'
 import { materializeClaudeConversationTranscript } from '../claude/transcripts/claude-rewind-transcript'
-import { homedir } from 'node:os'
-import {
-  claudeProfileHistoryDirs,
-  getClaudeProfileRouter
-} from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
   parseWslUncPath,
@@ -69,31 +65,28 @@ export async function prepareTerminalChatForkForWorkspace(
   workspacePath: string
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const router = getClaudeProfileRouter()
-  // The same history roots desktop lookup reads, including custom and observed CLAUDE_CONFIG_DIRs.
-  const projectsDirs = new Set([
-    ...claudeProfileHistoryDirs('projects'),
-    ...(router ? [join(router.systemDefaultHome(), 'projects')] : []),
-    join(homedir(), '.claude', 'projects')
-  ])
-  for (const claudeProjectsDir of projectsDirs) {
-    const filePath = await resolveSessionFilePath('claude', sessionId, { claudeProjectsDir })
-    if (!filePath) {
-      continue
-    }
-    const cut = await copyTerminalChatForkCut({
-      agent: 'claude',
-      sessionId,
-      filePath,
-      codexHome: null,
-      executionHostId: 'local',
-      fork: true,
-      forkThroughEntryId: throughEntryId,
-      destinationCwd: workspacePath
-    })
-    const forked = cut?.forkedSession
-    if (!forked) {
-      break
-    }
+  // The roots desktop lookup reads (custom, observed and account CLAUDE_CONFIG_DIRs), then the system home.
+  const filePath =
+    (await resolveSessionFilePath('claude', sessionId, { hostOnly: true })) ??
+    (router
+      ? await resolveSessionFilePath('claude', sessionId, {
+          claudeProjectsDir: join(router.systemDefaultHome(), 'projects')
+        })
+      : null)
+  const cut = filePath
+    ? await copyTerminalChatForkCut({
+        agent: 'claude',
+        sessionId,
+        filePath,
+        codexHome: null,
+        executionHostId: 'local',
+        fork: true,
+        forkThroughEntryId: throughEntryId,
+        destinationCwd: workspacePath
+      })
+    : null
+  const forked = cut?.forkedSession
+  if (cut && forked) {
     return {
       ...cut,
       cliForkSource: {
