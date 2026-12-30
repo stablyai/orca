@@ -56,7 +56,12 @@ export function useMobileSessionAccessorySelection(
   const { ptyModesRef, initialModesSeenRef, terminalRefs } = scope.streams
   const { liveInputFocusTimerRef, clearPendingLiveInputCommit } = scope.liveInput
   const { sessionTabActionSheetRequestSeqRef } = scope.deferredActions
-  const { clearDelayedActionTimers, clearToastHideTimer, showToast } = scope.feedback
+  const {
+    clearDelayedActionTimers,
+    clearToastHideTimer,
+    showToast,
+    refusesInputWhileReconnecting
+  } = scope.feedback
   const { clearTerminalCache } = scope.subscriptions
   const { handleAccessoryKey, clearSessionTabActionSheetKeyboardListener } = scope.terminalSend
   const clipboard = useClipboardWriter()
@@ -119,14 +124,17 @@ export function useMobileSessionAccessorySelection(
       )
       let holdStarted = false
       return {
-        tap: () => (holdStarted ? Promise.resolve(false) : sender(input)),
+        tap: () =>
+          holdStarted || refusesInputWhileReconnecting() ? Promise.resolve(false) : sender(input),
         hold: (firstRepeatDelayMs?: number) => {
           holdStarted = true
-          accessoryRepeat.start(input, sender, firstRepeatDelayMs)
+          if (!refusesInputWhileReconnecting()) {
+            accessoryRepeat.start(input, sender, firstRepeatDelayMs)
+          }
         }
       }
     },
-    [accessoryRepeat]
+    [accessoryRepeat, refusesInputWhileReconnecting]
   )
   const setMobileSessionRootRef = useCallback(
     (node: HostInstance | null): void => {

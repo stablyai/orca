@@ -140,10 +140,13 @@ const REDUCED_FOLD = cssTransition(['opacity'], foldMs(true), SHEET_CURVE)
 export function FoldRow({
   phase,
   reduced,
+  gone = false,
   children
 }: {
   phase: FoldPhase
   reduced: boolean
+  /** It has left its list and is only drawn until it can fold. */
+  gone?: boolean
   children: ReactNode
 }) {
   const contentRef = useRef<HostInstance>(null)
@@ -206,14 +209,14 @@ export function FoldRow({
         reduced || (!shut && natural === 0) ? null : { height: shut ? 0 : natural }
       ]
     : null
-  const folding = phase === 'folding'
+  const inert = gone || phase === 'folding'
   return (
     <MotionView
       style={frameStyle}
-      pointerEvents={folding ? 'none' : 'auto'}
-      accessibilityElementsHidden={folding}
-      importantForAccessibility={folding ? 'no-hide-descendants' : 'auto'}
-      aria-hidden={folding}
+      pointerEvents={inert ? 'none' : undefined}
+      accessibilityElementsHidden={inert}
+      importantForAccessibility={inert ? 'no-hide-descendants' : 'auto'}
+      aria-hidden={inert}
     >
       <View
         ref={contentRef}

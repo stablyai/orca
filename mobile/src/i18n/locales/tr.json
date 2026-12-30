@@ -236,11 +236,13 @@
       "systemMono": "Sistemin eş aralıklı yazı tipi",
       "defaultFont": "Varsayılan",
       "resetFont": "Yazı tipi ayarlarını sıfırla",
-      "phoneSize": "Telefon boyutu",
+      "fontReset": "Yazı tipi ayarları sıfırlandı",
+      "phoneSize": "Hiçbir zaman",
       "offline": "Çevrimdışı",
       "fontAndSize": "Yazı tipi ve boyutu",
       "keyRow": "Tuş satırı",
-      "leaveAppFooter": "Süre dolunca masaüstü boyutuna döner.",
+      "leaveAppFooter": "Terminallerin bilgisayarınızın boyutuna ne zaman döneceği. “Hiçbir zaman” telefon boyutunu korur.",
+      "leaveAppSaveFailed": "{{name}} için seçiminiz kaydedilmedi. Yeniden deneyin.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -400,12 +402,13 @@
     "stream": {
       "updateApp": "Tarayıcı sekmelerini burada görüntülemek için Orca uygulamasını güncelleyin.",
       "hostCannotStream": "Bu sunucu tarayıcı sekmelerini buraya aktaramıyor.",
-      "checking": "Masaüstü tarayıcı aktarım desteği denetleniyor.",
       "pageUnavailable": "Tarayıcı sayfası henüz kullanılamıyor.",
       "timedOut": "Tarayıcı aktarımı zaman aşımına uğradı.",
       "stopped": "Akış durdu",
       "dialogTitle": "Tarayıcı iletişim kutusu",
-      "failed": "Tarayıcı akışı başarısız oldu."
+      "failed": "Tarayıcı akışı başarısız oldu.",
+      "noPictureFrom": "{{host}} görüntü göndermiyor. Ekranı kapalı olabilir.",
+      "noPicture": "Bilgisayarınız görüntü göndermiyor. Ekranı kapalı olabilir."
     },
     "interactions": {
       "rightClick": "Sağ tıkla"
@@ -1872,6 +1875,7 @@
   },
   "common": {
     "details": "Ayrıntılar",
+    "undo": "Geri al",
     "hideDetails": "Ayrıntıları gizle",
     "back": "Geri",
     "cancel": "İptal",
@@ -2317,7 +2321,9 @@
       "delete": "Sil",
       "deleteKey": "{{label}} tuşunu sil",
       "yourKeys": "Tuşlarınız",
-      "resetKeys": "Tuşları sıfırla"
+      "resetKeys": "Tuşları sıfırla",
+      "resetTitle": "Tuş satırı sıfırlansın mı?",
+      "resetMessage": "Araç çubuğu, tuşlar ve sıraları varsayılana döner. Kendi tuşlarınız kalır."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Hız sınırı sıfırlama hakkı kullanılsın mı?",
@@ -3349,6 +3355,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Sizi bekleyen bir şey yok",
+      "nothingWasWaiting": "{{time}} itibarıyla bekleyen bir şey yoktu",
       "moreInSessions": "İleti dizilerinde {{count}} tane daha",
       "ask": {
         "plan": "Plan incelemenizi bekliyor",
@@ -4784,7 +4791,9 @@
       "titleOthers_one": "Diğer {{count}} sekme kapatılsın mı?",
       "titleOthers_other": "Diğer {{count}} sekme kapatılsın mı?",
       "confirm_one": "{{count}} sekmeyi kapat",
-      "confirm_other": "{{count}} sekmeyi kapat"
+      "confirm_other": "{{count}} sekmeyi kapat",
+      "stops_one": "{{count}} ajan henüz bitirmedi. Kapatmak onu durdurur.",
+      "stops_other": "{{count}} ajan henüz bitirmedi. Kapatmak onları durdurur."
     },
     "terminalRecords": {
       "defaultTitle": "Terminal"
@@ -5259,6 +5268,9 @@
     },
     "terminalSelection": {
       "selectAll": "Tümünü seç"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
   "settings": {
@@ -5455,7 +5467,9 @@
       "spacingCompact": "Sıkı",
       "spacingDefault": "Varsayılan",
       "spacingRelaxed": "Geniş",
-      "reset": "Metin ayarlarını sıfırla"
+      "reset": "Metin ayarlarını sıfırla",
+      "resetDone": "Metin ayarları sıfırlandı",
+      "sample": "Test, yanıtı **çok erken** okuduğu için başarısızdı. Artık bekliyor.\n\n- 42 testin tümü geçiyor\n- `pnpm test resume` ile kontrol edin"
     },
     "bots": {
       "slackStatus": {
@@ -6075,7 +6089,7 @@
       "stageAll": "Tümünü stage et",
       "mergedCleanly": "Çakışma olmadan merge edildi",
       "unstageAll": "Tümünü stage'den çıkar",
-      "onThisBranch": "Bu branch'te: {{count}}",
+      "onThisBranchHeading": "Bu branch'te",
       "versusBase": "{{base}} ile karşılaştır"
     },
     "diff": {
@@ -6124,7 +6138,6 @@
     "filterPickers": {
       "allTeams": "Tüm takımlar",
       "changeStatus": "Durumu Değiştir",
-      "linearIssue": "Linear sorunu",
       "loadingStates": "Durumlar yükleniyor…",
       "noStates": "Kullanılabilir durum yok",
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
@@ -6190,9 +6203,12 @@
       "copyTextFailed": "Metin kopyalanamadı",
       "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
       "mergeFailed": "Birleştirme başarısız oldu",
-      "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
-      "openWorkspace": "Çalışma alanını aç"
+      "openWorkspace": "Çalışma alanını aç",
+      "closed": "{{item}} kapatıldı",
+      "reopened": "{{item}} yeniden açıldı",
+      "merged": "{{item}} merge edildi",
+      "mergeScheduled": "{{item}} hazır olunca merge edilecek"
     },
     "itemDetailContent": {
       "checks": "Kontroller",
@@ -6606,7 +6622,6 @@
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
       "selectProjectFailed": "Proje seçilemedi",
       "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
-      "updateGitHubStatusFailed": "GitHub durumu güncellenemedi",
       "updateItemFailed": "Öğe güncellenemedi",
       "updateStatusFailed": "Durum güncellenemedi"
     },

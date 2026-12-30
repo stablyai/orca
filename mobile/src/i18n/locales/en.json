@@ -111,7 +111,9 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings"
+      "reset": "Reset text settings",
+      "resetDone": "Text settings reset",
+      "sample": "The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
@@ -284,6 +286,7 @@
     "open": "Open",
     "hideDetails": "Hide details",
     "details": "Details",
+    "undo": "Undo",
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
@@ -490,11 +493,13 @@
       "systemMono": "System mono",
       "defaultFont": "Default",
       "resetFont": "Reset font settings",
-      "phoneSize": "Phone size",
+      "fontReset": "Font settings reset",
+      "phoneSize": "Never",
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Timers restore desktop size.",
+      "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
+      "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -1134,6 +1139,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
+      "nothingWasWaiting": "As of {{time}}, nothing was waiting",
       "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
@@ -1909,7 +1915,9 @@
       "delete": "Delete",
       "deleteKey": "Delete {{label}}",
       "yourKeys": "Your keys",
-      "resetKeys": "Reset keys"
+      "resetKeys": "Reset keys",
+      "resetTitle": "Reset the key row?",
+      "resetMessage": "The toolbar, the keys and their order go back to the defaults. Your own keys stay."
     },
     "voiceModelList": {
       "modelSize": "{{size}} MB",
@@ -2749,12 +2757,13 @@
     "stream": {
       "updateApp": "Update the Orca app to stream browser tabs here.",
       "hostCannotStream": "This host can't stream browser tabs here.",
-      "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
       "stopped": "Stream stopped",
       "dialogTitle": "Browser dialog",
-      "failed": "Browser stream failed."
+      "failed": "Browser stream failed.",
+      "noPictureFrom": "No picture from {{host}}. Its display may be off.",
+      "noPicture": "No picture from your computer. Its display may be off."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -3329,7 +3338,9 @@
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?",
       "confirm_one": "Close {{count}} tab",
-      "confirm_other": "Close {{count}} tabs"
+      "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them."
     },
     "diffReviewLoaders": {
       "committedChangesUnavailable": "Committed changes unavailable",
@@ -4087,6 +4098,9 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Not sent, reconnecting"
     }
   },
   "chat": {
@@ -6108,7 +6122,7 @@
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",
       "unstageAll": "Unstage all",
-      "onThisBranch": "On this branch {{count}}",
+      "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"
     },
     "diff": {
@@ -6286,7 +6300,6 @@
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams",
       "changeStatus": "Change Status",
-      "linearIssue": "Linear issue",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
       "statesFailed": "Couldn't load states. Reopen to try again."
@@ -6349,9 +6362,12 @@
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
       "mergeFailed": "Failed to merge",
-      "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
-      "openWorkspace": "Open workspace"
+      "openWorkspace": "Open workspace",
+      "closed": "Closed {{item}}",
+      "reopened": "Reopened {{item}}",
+      "merged": "Merged {{item}}",
+      "mergeScheduled": "{{item}} will merge when ready"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -6736,7 +6752,6 @@
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
       "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateGitHubStatusFailed": "Failed to update GitHub status",
       "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, SquareTerminal } from 'lucide-react-native'
+import { CircleAlert, KeyRound, SquareTerminal } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { describeLoadError } from '../components/feedback/load-error-description'
@@ -58,6 +58,22 @@ export function MobileSessionContentState({
       <OfflineUnderLastTabs hostName={hostName} lastTabs={lastTabs} />
     ) : (
       <MobileOfflineState hostName={hostName} />
+    )
+  }
+  if (connState === 'auth-failed') {
+    return (
+      <MobileStateView
+        icon={KeyRound}
+        title={t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')}
+        message={t(
+          'worktree.hostWorkspaceListStates.pairAgain',
+          'Pair again from Orca on your computer.'
+        )}
+        action={{
+          label: t('components.authFailedBannerActions.repair', 'Re-pair'),
+          onPress: () => router.push('/pair-scan')
+        }}
+      />
     )
   }
   if (connState !== 'connected') {

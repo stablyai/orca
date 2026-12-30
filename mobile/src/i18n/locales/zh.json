@@ -235,11 +235,13 @@
       "systemMono": "系统等宽字体",
       "defaultFont": "默认",
       "resetFont": "重置字体设置",
-      "phoneSize": "手机尺寸",
+      "fontReset": "已重置字体设置",
+      "phoneSize": "从不",
       "offline": "离线",
       "fontAndSize": "字体和字号",
       "keyRow": "按键行",
-      "leaveAppFooter": "计时结束后恢复桌面尺寸。",
+      "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
+      "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -330,12 +332,13 @@
     "stream": {
       "updateApp": "请更新 Orca 应用，以便在这里串流浏览器标签页",
       "hostCannotStream": "此主机无法在这里串流浏览器标签页",
-      "checking": "正在检查桌面是否支持浏览器串流",
       "pageUnavailable": "浏览器页面暂不可用",
       "timedOut": "浏览器串流超时",
       "stopped": "串流已停止",
       "dialogTitle": "浏览器对话框",
-      "failed": "浏览器串流失败。"
+      "failed": "浏览器串流失败。",
+      "noPictureFrom": "没有收到 {{host}} 的画面。它的显示器可能已关闭。",
+      "noPicture": "没有收到电脑的画面。它的显示器可能已关闭。"
     },
     "loadFailure": {
       "retry": "重试",
@@ -1868,6 +1871,7 @@
   },
   "common": {
     "details": "详情",
+    "undo": "撤销",
     "loadError": {
       "title": "无法加载",
       "generic": "出了点问题，请重试",
@@ -2313,7 +2317,9 @@
       "delete": "删除",
       "deleteKey": "删除 {{label}}",
       "yourKeys": "你的按键",
-      "resetKeys": "重置按键"
+      "resetKeys": "重置按键",
+      "resetTitle": "重置按键行？",
+      "resetMessage": "工具栏、按键及其顺序将恢复默认。你自己的按键会保留。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "使用一次速率限制重置额度？",
@@ -3345,6 +3351,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前没有需要你处理的事项",
+      "nothingWasWaiting": "截至 {{time}}，没有等待你处理的事项",
       "moreInSessions": "“对话”中还有 {{count}} 个",
       "ask": {
         "plan": "计划等待你审阅",
@@ -4297,7 +4304,9 @@
       "titleOthers_one": "要关闭其他 {{count}} 个标签页吗？",
       "titleOthers_other": "要关闭其他 {{count}} 个标签页吗？",
       "confirm_one": "关闭 {{count}} 个标签页",
-      "confirm_other": "关闭 {{count}} 个标签页"
+      "confirm_other": "关闭 {{count}} 个标签页",
+      "stops_one": "{{count}} 个智能体尚未完成，关闭后会停止",
+      "stops_other": "{{count}} 个智能体尚未完成，关闭后会停止"
     },
     "commandDock": {
       "liveInputHint": "输入的文本会直接发送到当前终端",
@@ -5255,6 +5264,9 @@
     },
     "terminalSelection": {
       "selectAll": "全选"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未发送，正在重新连接"
     }
   },
   "settings": {
@@ -5359,7 +5371,9 @@
       "spacingCompact": "紧凑",
       "spacingDefault": "默认",
       "spacingRelaxed": "宽松",
-      "reset": "重置文字设置"
+      "reset": "重置文字设置",
+      "resetDone": "已重置文字设置",
+      "sample": "测试失败是因为它读取回复**太早**。现在它会等待。\n\n- 42 个测试全部通过\n- 用 `pnpm test resume` 检查"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "无法加载通知投递设置。请重新打开此页面重试",
@@ -6071,7 +6085,7 @@
       "stageAll": "全部暂存",
       "mergedCleanly": "已无冲突合并",
       "unstageAll": "全部取消暂存",
-      "onThisBranch": "此分支上 {{count}}",
+      "onThisBranchHeading": "此分支上",
       "versusBase": "对比 {{base}}"
     },
     "diff": {
@@ -6109,7 +6123,6 @@
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
       "statesFailed": "无法加载状态，请重新打开后重试",
-      "linearIssue": "Linear 议题",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
@@ -6182,9 +6195,12 @@
       "copyTextFailed": "复制文本失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
       "mergeFailed": "合并失败",
-      "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",
-      "openWorkspace": "打开工作区"
+      "openWorkspace": "打开工作区",
+      "closed": "已关闭 {{item}}",
+      "reopened": "已重新打开 {{item}}",
+      "merged": "已合并 {{item}}",
+      "mergeScheduled": "{{item}} 将在就绪后合并"
     },
     "itemDetailContent": {
       "checks": "检查项",
@@ -6602,7 +6618,6 @@
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
       "updateGitHubItemFailed": "更新 GitHub 条目失败",
-      "updateGitHubStatusFailed": "更新 GitHub 状态失败",
       "updateItemFailed": "更新条目失败",
       "updateStatusFailed": "更新状态失败"
     },
