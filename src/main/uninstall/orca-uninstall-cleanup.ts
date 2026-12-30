@@ -4,7 +4,7 @@ import {
   getAgentHookConfigPaths,
   type AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { normalizeAgentHookWriteTarget } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { normalizeAgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
 import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
@@ -165,7 +165,7 @@ async function runAgentHooks(
       await removeManagedAgentHooks({
         agents,
         homeDir: host.homeDir,
-        launchSettings: host.launchSettings
+        launchSettings: { ...host.launchSettings, agentStatusHooksEnabled: false }
       })
     ).map((status) => [status.agent, status])
   )

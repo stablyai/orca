@@ -1,4 +1,8 @@
 // @orca-isolated-worker -- Committing uninstall permanently blocks provider startup in this worker.
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { runOrcaUninstallStep } from './orca-uninstall-cleanup'
 import { expect, it } from 'vitest'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 import { isDeferredAdmissionFenced } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
@@ -52,6 +56,26 @@ function daemonHost(): UninstallHost {
     stopTerminalDaemon: unexpected
   }
 }
+
+it('removes a shared Pi extension when uninstall disables hooks', async () => {
+  const host = daemonHost()
+  host.homeDir = mkdtempSync(join(tmpdir(), 'uninstall-pi-'))
+  const dir = join(host.homeDir, '.pi', 'agent')
+  mkdirSync(join(dir, 'extensions'), { recursive: true })
+  const file = join(dir, 'extensions', 'orca-agent-status.ts')
+  writeFileSync(file, '// @orca-managed-pi-extension\n')
+  host.launchSettings = { agentDefaultEnv: { omp: { PI_CODING_AGENT_DIR: dir } } }
+  host.disableAgentStatusHooks = async () => {}
+  const plan: OrcaUninstallPlan = {
+    ...empty,
+    agents: [
+      { agent: 'pi', paths: [{ path: file, orcaData: null }], state: 'present', detail: null }
+    ]
+  }
+  const result = await runOrcaUninstallStep(plan, 'agent-hooks', host)
+  expect(result.agents[0].state).toBe('removed')
+  expect(existsSync(file)).toBe(false)
+})
 
 it('releases the fence for a new daemon and fences deferred startup before idle launchd cleanup', async () => {
   const host = daemonHost()

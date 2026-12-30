@@ -1,13 +1,13 @@
 import {
-  normalizeAgentHookWriteTarget,
+  AGENT_HOOK_WRITE_TARGETS,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import { isManagedAgentHookTarget } from '#shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -325,9 +325,9 @@ async function applyHooks(
       ? await getManagedAgentHookStatuses()
       : await removeHooks({ agents: options.agents, launchSettings })
   }
-  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
-    .flatMap((agent) => normalizeAgentHookWriteTarget(agent) ?? [])
-    .filter((agent) => !options.agents || options.agents.includes(agent))
+  const hidden = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
+  const targets = options.agents ?? AGENT_HOOK_WRITE_TARGETS
+  const disabled = targets.filter((agent) => hidden.includes(agent))
   const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))

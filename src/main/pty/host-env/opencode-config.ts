@@ -9,11 +9,12 @@ import {
   isOpenCodeLegacySharedConfigDir
 } from '../../opencode/status-hooks/legacy-shared-config-dir'
 import { openCode2HookService, openCodeHookService } from '../../opencode/status-hooks/hook-service'
-import { launchConfigHome, resolveOpenCodeSourceConfigDir } from './pi-agent'
+import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '#shared/agent-launch/startup/agent-overlay-env'
 import { selectOpenCodeHookAgent } from '#shared/agent-launch/startup/opencode-launch-command'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { readSessionShellStartupEnvVar } from '../shell-startup/shell-startup-env'
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 
@@ -99,9 +100,10 @@ export function applyOpenCodeStatusPluginEnv(
   // WSL owns its config writes; only the guest overlay may enter a WSL pane.
   if (!options.isWsl) {
     const executionEnv = { ...process.env, ...env }
+    const shellConfigHome = readSessionShellStartupEnvVar('XDG_CONFIG_HOME', env, options.shellPath)
     const defaultConfigDir = resolveOpenCodeConfigDirectory({
       ...executionEnv,
-      XDG_CONFIG_HOME: launchConfigHome(env, options.shellPath)
+      XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
     if (!agent) {
       openCodeHookService.remember(id, undefined, defaultConfigDir)

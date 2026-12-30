@@ -953,7 +953,7 @@
 8 src/main/pty/host-env/assembly.ts
 6 src/main/pty/host-env/codex-home.ts
 2 src/main/pty/host-env/opencode-config.ts
-3 src/main/pty/host-env/pi-agent.ts
+2 src/main/pty/host-env/pi-agent.ts
 1 src/main/pty/host-env/spawn-startup-target.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts

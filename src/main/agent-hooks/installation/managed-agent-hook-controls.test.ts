@@ -170,6 +170,24 @@ describe('managed hook selection', () => {
     )
     expect(result).toMatchObject([{ agent: 'pi', state: 'error' }])
   })
+  it('keeps Claude hooks when only Claude Agent Teams is hidden', async () => {
+    const statuses = await applyAgentStatusHooksEnabled(
+      true,
+      { ...allSelected, agentCmdOverrides: overrides, disabledTuiAgents: ['claude-agent-teams'] },
+      { agents: ['claude'] }
+    )
+    expect(statuses).toMatchObject([{ agent: 'claude', managedHooksPresent: true }])
+  })
+  it('restores Pi hooks for a quoted executable without arguments', async () => {
+    const dir = join(testHome, '.pi', 'agent')
+    mkdirSync(dir, { recursive: true })
+    const pi = `"${createFakeBin(join(testHome, 'bin'), 'pi')}"`
+    await installManagedAgentHooks(
+      { ...allSelected, agentCmdOverrides: { pi } },
+      { agents: ['pi'] }
+    )
+    expect(existsSync(join(dir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
+  })
   it('skips missing roots, wrapper commands and custom overlays on enable', async () => {
     const config = join(testHome, '.config', 'opencode')
     const custom = join(testHome, 'custom')

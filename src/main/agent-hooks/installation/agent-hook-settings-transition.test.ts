@@ -123,7 +123,7 @@ it('rechecks a clean waiting profile before finishing Terminal setup', async () 
     rootTrace: 'present',
     readFootprint: async () => 'absent'
   })
-  store.parts.preferences.updateOnboarding({ closedAt: Date.now() })
+  store.parts.preferences.updateOnboarding({ closedAt: 1_700_000_000_000 })
   await advanceAgentHookAdmission(store)
   expect(store.getSettings().agentHookAdmission).toMatchObject({ phase: 'awaiting_launch' })
 })
@@ -137,7 +137,7 @@ it('holds setup when hooks are found and removes them after choosing Chat', asyn
   })
   expect(store.getSettings().agentHookAdmission).toMatchObject({ phase: 'waiting' })
   expect(kimiHookService.getStatus().state).toBe('installed')
-  store.parts.preferences.updateOnboarding({ closedAt: Date.now() })
+  store.parts.preferences.updateOnboarding({ closedAt: 1_700_000_000_000 })
   await advanceAgentHookAdmission(store)
   expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
   expect(kimiHookService.getStatus().state).toBe('not_installed')
