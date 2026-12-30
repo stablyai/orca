@@ -32,6 +32,12 @@ import {
   remoteInstallDirName,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
+import {
+  wslHostUnrecordedServerText,
+  type WslHostCodedText
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { WslHostFailedStep } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import { noteWslHostFailedStep } from '../host-lifecycle/wsl-host-failure-note'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -39,7 +45,7 @@ import {
   wslGuestOrcadIncarnation,
   type WslGuestIdentity
 } from '../execution/wsl-guest-process-identity'
-import type { WslOrcadInstanceLockRead } from './wsl-orcad-connect-state-snapshot'
+import type { WslOrcadInstanceLockRead } from './connection/wsl-orcad-connect-state-snapshot'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 const UNRECORDED_ORCAD_CODE = 'wsl_orcad_unrecorded_instance_unverifiable'
@@ -50,10 +56,31 @@ export type WslOrcadAdoption =
 
 export class WslOrcadUnrecordedInstanceError extends Error {
   readonly code = UNRECORDED_ORCAD_CODE
-  constructor(message: string) {
-    super(message)
+  readonly coded: WslHostCodedText
+  constructor(distro: string, step: AdoptionStep, detail: string) {
+    const coded = wslHostUnrecordedServerText(distro, PASSING_STEPS.has(step))
+    super(coded.text)
     this.name = 'WslOrcadUnrecordedInstanceError'
+    this.coded = coded
+    noteWslHostFailedStep(this, step)
+    console.warn(`[wsl-orcad] ${distro}: ${detail}`)
   }
+}
+
+type AdoptionStep = Extract<WslHostFailedStep, `adopt_${string}`>
+
+const PASSING_STEPS: ReadonlySet<AdoptionStep> = new Set([
+  'adopt_record_changed',
+  'adopt_pending',
+  'adopt_server_changed',
+  'adopt_locked'
+])
+
+function unidentifiedStep(code: string | null): AdoptionStep {
+  if (code === 'orcad_managed_stop_readiness_unverifiable') {
+    return 'adopt_no_readiness'
+  }
+  return code === 'orcad_managed_stop_unsupported' ? 'adopt_too_old' : 'adopt_other_process'
 }
 
 type LockHolder = { pid: number; version: string }
@@ -115,15 +142,25 @@ async function readSlotPid(slot: OrcadSlotOptions, version: string): Promise<num
 }
 
 /** The holder's slot must publish readiness for this pid, from the build installed there. */
-async function proveHolderServesItsSlot(slot: OrcadSlotOptions, holder: LockHolder): Promise<void> {
+async function proveHolderServesItsSlot(
+  slot: OrcadSlotOptions,
+  distro: string,
+  holder: LockHolder
+): Promise<void> {
   const label = `An orcad (pid ${holder.pid}, ${holder.version}) is running in this distro but is not the recorded one`
   const dirName = remoteInstallDirName(ORCAD_INSTALL_MODEL, holder.version)
   if (!remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(dirName)) {
-    throw new WslOrcadUnrecordedInstanceError(`${label}, and its version is not a slot name.`)
+    throw new WslOrcadUnrecordedInstanceError(
+      distro,
+      'adopt_version',
+      `${label}, and its version is not a slot name.`
+    )
   }
   const target = await readRemoteOrcadManagedStopTarget(slot, holder.version)
   if (target.state !== 'ready' || target.context.instance.pid !== holder.pid) {
     throw new WslOrcadUnrecordedInstanceError(
+      distro,
+      unidentifiedStep(target.state === 'refused' ? target.code : null),
       `${label}, and it cannot be identified: ${target.state === 'refused' ? target.reason : 'its readiness names another process.'}`
     )
   }
@@ -140,7 +177,11 @@ async function proveHolderServesItsSlot(slot: OrcadSlotOptions, holder: LockHold
     }
   )
   if (verdict.decision === 'reject') {
-    throw new WslOrcadUnrecordedInstanceError(`${label}, and ${verdict.reason}`)
+    throw new WslOrcadUnrecordedInstanceError(
+      distro,
+      verdict.code === 'orcad_activation_build_mismatch' ? 'adopt_build' : 'adopt_unhealthy',
+      `${label}, and ${verdict.reason}`
+    )
   }
 }
 
@@ -167,6 +208,7 @@ function adoptedRecord(
 /** Adopt lock owners missing from record/pid file only with proof; otherwise refuse rather than launch into an occupied instance lock. */
 export async function adoptUnrecordedWslOrcad(
   slot: OrcadSlotOptions,
+  distro: string,
   record: OrcadActivationRecord,
   now: () => Date = () => new Date(),
   /** This connect's snapshot of the lock; the fenced re-check below always reads the host. */
@@ -182,24 +224,30 @@ export async function adoptUnrecordedWslOrcad(
   ) {
     return { outcome: 'none' }
   }
-  await proveHolderServesItsSlot(slot, holder)
+  await proveHolderServesItsSlot(slot, distro, holder)
   return withOrcadActivationLock(
     slot,
     async () => {
       const current = await readOrcadActivationRecord(slot)
       if (!sameOrcadActivationRecord(current, record)) {
         throw new WslOrcadUnrecordedInstanceError(
+          distro,
+          'adopt_record_changed',
           'The activation record changed while an unrecorded orcad was being adopted. Retry.'
         )
       }
       if (await readOrcadActivationTransaction(slot)) {
         throw new WslOrcadUnrecordedInstanceError(
+          distro,
+          'adopt_pending',
           'An interrupted activation is pending, so an unrecorded orcad cannot be adopted yet.'
         )
       }
       const again = await readLiveLockHolder(slot)
       if (again?.pid !== holder.pid || again.version !== holder.version) {
         throw new WslOrcadUnrecordedInstanceError(
+          distro,
+          'adopt_server_changed',
           'The unrecorded orcad changed while it was being adopted. Retry.'
         )
       }
@@ -225,6 +273,8 @@ export async function adoptUnrecordedWslOrcad(
     },
     () => {
       throw new WslOrcadUnrecordedInstanceError(
+        distro,
+        'adopt_locked',
         'Another Orca is changing this distro’s server, so an unrecorded orcad cannot be adopted now.'
       )
     }

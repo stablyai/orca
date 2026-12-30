@@ -1,3 +1,4 @@
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -161,7 +162,10 @@ export function useFolderSubmitOrchestration(
           if (confirmed === 'cancelled') {
             return
           }
-          setupApproval = confirmed
+          setupApproval = {
+            setupDecision: confirmed.setupDecision,
+            ...pickApprovedSetupHashes(confirmed)
+          }
         }
         const { submitFolderWorkspaceCreate } = await loadFolderWorkspaceComposerSubmit()
         if (isSubmissionCancelled()) {

@@ -11,11 +11,12 @@ import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/view
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import type { HostOwnedIntegration } from '../../../../../shared/settings/host-owned-integrations'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { useServerSettingValue } from '../../settings/host-scope/use-host-setting'
+import {
+  useServerSettingValue,
+  useSettingsHostLabel
+} from '../../settings/host-scope/use-host-setting'
 import { integrationWriteCapability } from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
@@ -112,8 +113,7 @@ export function useHostIntegrationConnection<
   const hostKey = environmentId
     ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
     : LOCAL_HOST_KEY
-  const serverName = useScopeServerName(target)
-  const hostLabel = serverName ?? getLocalExecutionHostLabel()
+  const hostLabel = useSettingsHostLabel(target)
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
   )

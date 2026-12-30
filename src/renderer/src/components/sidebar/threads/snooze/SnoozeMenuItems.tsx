@@ -8,6 +8,7 @@ import { snoozeChoices } from './snooze-presets'
 export function SnoozeMenuItems({
   Item,
   Separator,
+  Shortcut,
   paneKey,
   target,
   title,
@@ -15,6 +16,11 @@ export function SnoozeMenuItems({
 }: {
   Item: ComponentType<{ onSelect?: () => void; children: ReactNode }>
   Separator: ComponentType
+  Shortcut?: ComponentType<{
+    'aria-hidden'?: boolean
+    className?: string
+    children: ReactNode
+  }>
   paneKey: string
   target?: ReturnType<typeof captureThreadMenuTarget> | null
   /** The thread's. */
@@ -32,16 +38,23 @@ export function SnoozeMenuItems({
       guard.snooze(() => snooze(until))
     }
   }
+  const enterHint = Shortcut ? (
+    <Shortcut aria-hidden className="opacity-0 [[data-highlighted]>&]:opacity-100">
+      ↵
+    </Shortcut>
+  ) : null
   return (
     <>
       {snoozeChoices(opened, t).map(({ label, until }) => (
         <Item key={label} onSelect={() => choose(until(new Date()))}>
-          {label}
+          <span className="truncate">{label}</span>
+          {enterHint}
         </Item>
       ))}
       <Separator />
       <Item onSelect={() => void requestCustomSnooze(title).then(choose)}>
-        {t('threads.snooze.pick', 'Pick a time…')}
+        <span className="truncate">{t('threads.snooze.pick', 'Pick a time…')}</span>
+        {enterHint}
       </Item>
     </>
   )

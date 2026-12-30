@@ -207,6 +207,15 @@ const WORK_IN_THE_WAY: WslMoveBlockerView[] = [
       chats: [{ sessionId: 'chat-1', workspaceId: 'billing', title: 'Fix the invoice export' }]
     },
     projects: [{ kind: 'repo', id: 'storefront', name: 'storefront' }]
+  },
+  {
+    blocker: {
+      kind: 'unverifiable',
+      ids: ['tab-2:leaf-1', 'pty:billing@@1'],
+      actions: ['wait', 'skip-project'],
+      causes: { 'tab-2:leaf-1': 'no_shell', 'pty:billing@@1': 'no_pane' }
+    },
+    projects: []
   }
 ]
 
