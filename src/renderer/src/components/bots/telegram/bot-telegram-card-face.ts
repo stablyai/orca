@@ -1,8 +1,8 @@
 // Pure card-face state logic for a connected Telegram bot row and detail page.
 import { translate } from '@/i18n/i18n'
 import type { BotTelegramView } from '@/lib/bot-telegram-state'
-import type { BotTelegramLink } from '../../../../../shared/bot-types'
-import type { ConnectorTelegramBotStatus } from '../../../../../shared/connector-bot-telegram-contract'
+import type { BotTelegramLink } from '#shared/bot-types'
+import type { ConnectorTelegramBotStatus } from '#shared/connector-bot-telegram-contract'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import {
   connectorReconnectingStatus,

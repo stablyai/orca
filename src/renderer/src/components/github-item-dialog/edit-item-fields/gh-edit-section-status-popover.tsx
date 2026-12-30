@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import {
   getClosedIssueReason,
   type GitHubWorkItem
-} from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { useTranslate } from '@/i18n/use-translate'
