@@ -2271,10 +2271,159 @@ async function slowcheck() {
     await m.quit()
   }
 }
+/** RULE.txt COST: what a frozen service costs the user, on Node and on Bun, same script. */
+async function cost() {
+  m.install(NEW)
+  const plan = []
+  for (const [n, order] of [['node', 'bun'], ['bun', 'node'], ['node', 'bun']].entries()) for (const r of order) plan.push([r, 'restart', n + 1])
+  for (const n of [1, 2]) for (const r of ['bun', 'node']) plan.push([r, 'thaw', n])
+  for (const r of ['node', 'bun']) plan.push([r, 'leave', 1])
+  const below = (pid) => {
+    const all = sh('/bin/ps axww -o pid=,ppid=').split('\n').map((l) => l.trim().split(/\s+/).map(Number))
+    const found = [pid]
+    for (let i = 0; i < found.length; i++) found.push(...all.filter((x) => x[1] === found[i]).map((x) => x[0]))
+    return found
+  }
+  const sums = []
+  for (const [runtime, how, round] of plan) {
+    const why = `${runtime}, ${how} ${round}`
+    const d = await serveOn(runtime, ['w1', 'w2'])
+    m.cli(['terminal', 'switch', '--terminal', terms.w2.handle, '--json'])
+    await delay(3000)
+    // The last 100 rows come after Orca has quit, so only the service has them.
+    await m.type('w2', 'clear; seq -f "T2 row %g;" 1 3000; sleep 25; seq -f "T2 row %g;" 3001 3100')
+    await delay(9000)
+    const w2 = terms.w2.pid
+    await m.quit()
+    await delay(25_000)
+    const tree = below(d.pid), gone = {}
+    process.kill(exact(d.pid), 'SIGSTOP')
+    const t = Date.now(), s = (from = t) => Math.round((Date.now() - from) / 100) / 10
+    await m.open()
+    const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+    const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+    const row = { runtime, how, round, clicks: [], processes: tree.length }
+    const press = async (name, scope = p) => {
+      const ok = await scope.getByRole('button', { name }).first().click({ timeout: 3000 }).then(() => true, () => false)
+      if (ok) row.clicks.push(`${s()} s ${name.source.replace(/\W/g, ' ').trim()}`)
+      return ok
+    }
+    for (const x of [/not now/i, /got it/i]) await p.getByRole('button', { name: x }).first().click({ timeout: 4000 }).catch(() => {})
+    await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('COST no workspace row'))
+    const issue = () => p.getByText('Terminal issue').count()
+    const service = () => p.getByRole('button', { name: /^restart service$/i }).count()
+    const box = p.locator('[role=dialog]:visible,[role=alertdialog]:visible').last()
+    const asked = () => box.getByRole('button', { name: /^restart$/i }).count()
+    const busy = () => p.getByText('Restarting…').count()
+    const settled = async () => until(async () => !(await p.getByText('Restoring terminal').filter({ visible: true }).count()), 30_000, 250)
+    const pane = async () => {
+      await settled()
+      const f = file('cost')
+      rmSync(f, { force: true })
+      await until(async () => {
+        await p.locator('.xterm-helper-textarea:visible').last().focus({ timeout: 1000 }).catch(() => {})
+        await p.keyboard.press('Control+C')
+        await p.keyboard.type(`echo $$ > ${f}`)
+        await p.keyboard.press('Enter')
+        await delay(700)
+        return Number(got('cost')) > 0
+      }, 20_000, 300)
+      return Number(got('cost')) || 0
+    }
+    const rows = async () => {
+      const text = await until(() => dump(p).then((x) => x.lines.map((l) => l[0]).join('\n'), () => null), 15_000)
+      const seen = new Set([...(text ?? '').matchAll(/T2 row (\d+);/g)].map((x) => Number(x[1])))
+      return { saved: [...seen].filter((x) => x <= 3000).length, whileClosed: [...seen].filter((x) => x > 3000).length }
+    }
+    row.messageAt = (await until(issue, 120_000, 250)) ? s() : null
+    row.message = ((await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Terminal issue.{0,420}/) ?? [''])[0]
+    await p.screenshot({ path: join(LAB, `cost-${runtime}-${how}-${round}.png`), timeout: 15_000 }).catch(() => {})
+    const watch = () => tree.forEach((x) => { if (!alive(x)) gone[x] ??= s(pressed) })
+    let pressed = t
+    if (how === 'restart') {
+      row.buttonAt = (await until(service, 90_000, 250)) ? s() : null
+      await press(/^restart service$/i)
+      pressed = Date.now()
+      const timer = setInterval(watch, 500)
+      let quiet = Date.now()
+      await until(async () => {
+        if (await asked()) {
+          await press(/^restart$/i, box)
+          quiet = Date.now()
+        } else if (await busy()) quiet = Date.now()
+        else if (!alive(d.pid) && !(await issue())) return true
+        else if (Date.now() - quiet > 4000) {
+          if (alive(d.pid)) (await service()) && (await press(/^restart service$/i))
+          else await press(/^retry$/i)
+          quiet = Date.now()
+        }
+        return false
+      }, 240_000, 250)
+      const shell = await pane()
+      row.worksAfterPress = s(pressed)
+      row.worksAfterOpen = s()
+      row.sameShell = shell === w2
+      row.newShell = shell > 0 && shell !== w2
+      row.rows = await rows()
+      await until(() => (watch(), tree.every((x) => gone[x])), 420_000, 1000)
+      clearInterval(timer)
+      row.left = tree.filter((x) => !gone[x]).length
+      row.lastGoneAfterPress = Math.max(0, ...Object.values(gone))
+    } else if (how === 'thaw') {
+      await delay(Math.max(0, t + 75_000 - Date.now()))
+      process.kill(exact(d.pid), 'SIGCONT')
+      const thawed = Date.now()
+      await until(async () => !(await issue()), 20_000, 250)
+      row.byItself = !(await issue())
+      if (!row.byItself) {
+        await press(/^retry$/i)
+        await until(async () => !(await issue()), 30_000, 250)
+      }
+      const shell = await pane()
+      row.worksAfterThaw = s(thawed)
+      row.sameShell = shell === w2
+      row.rows = await rows()
+      watch()
+      row.ended = Object.keys(gone).length
+    } else {
+      await delay(6 * 60_000)
+      watch()
+      row.ended6min = Object.keys(gone).length
+      await browser.close()
+      await m.quit()
+      await m.open()
+      await delay(75_000)
+      watch()
+      row.endedAfterReopen = Object.keys(gone).length
+      process.kill(exact(d.pid), 'SIGCONT')
+      await delay(3000)
+      watch()
+      row.shellAlive = alive(w2)
+      row.ended = Object.keys(gone).length
+    }
+    row.services = m.daemons().map((x) => `${x.runtime}${x.pid === d.pid ? ' (old)' : ''}`)
+    row.marker = markers() || 'none'
+    say(`COST ${JSON.stringify(row)}`)
+    sums.push(row)
+    await browser.close().catch(() => {})
+    if (alive(d.pid)) process.kill(exact(d.pid), 'SIGKILL')
+    m.forget()
+    await m.quit()
+  }
+  const of = (r, how) => sums.filter((x) => x.runtime === r && x.how === how)
+  const mid = (list) => list.sort((a, b) => a - b)[list.length >> 1]
+  for (const how of ['restart', 'thaw', 'leave']) {
+    const [n, b] = ['node', 'bun'].map((r) => of(r, how).map((x) => JSON.stringify([x.clicks.map((c) => c.replace(/^\S+ s /, '')), x.sameShell, x.newShell, x.rows, x.left, x.byItself, x.ended, x.ended6min, x.endedAfterReopen, x.shellAlive])).sort())
+    verdict(JSON.stringify([...new Set(n)]) === JSON.stringify([...new Set(b)]), `${how}: Bun costs the same clicks, shells, rows and processes as Node`, `node ${[...new Set(n)]} bun ${[...new Set(b)]}`)
+  }
+  const n = mid(of('node', 'restart').map((x) => x.worksAfterPress)), b = mid(of('bun', 'restart').map((x) => x.worksAfterPress))
+  verdict(b - n <= 10, 'restart: Bun is at most 10 s slower than Node', `node ${n} s, bun ${b} s`)
+  verdict(of('bun', 'restart').every((x) => x.marker !== 'none') && of('node', 'restart').every((x) => x.marker === 'none'), 'restart: a hung Bun service is counted, a Node one is not')
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck }[part]()
+  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck, cost }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

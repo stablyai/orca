@@ -151,6 +151,16 @@ V1.4.328  Added before any run on it, and before v1.4.328 was published. Subject
           Run 52770479562 (arm64), the rehearsal: offline and livepolicy passed whole. slowcheck works and shows the old behaviour: v1.4.327 gave up after 30 s, marked itself
                      (signature_invalid), kept nothing, never tried again. No script fault, no change to the rows.
 
+COST    Added before any run, asked for by the coordinator. "frozen" FAILED on v1.4.328 (52783655459, arm64) in the four lines that failed on v1.4.327; that verdict stays. This part asks
+          whether Bun costs the user more than Node there. Published v1.4.328, arm64, macOS 15, same script and runner, order alternated. Two terminals; one has 3,000 rows
+          that Orca saved and gets 100 more after Orca quit; the service is stopped (SIGSTOP), Orca opened.
+          restart  three rounds each: every button the window offers until the pane works: Restart service, Restart, Retry. Clicks, seconds, shells, rows, and how long each
+                   process of the old service lives (up to 7 min).
+          thaw     two rounds each: the service goes on after 75 s, nothing pressed before. By itself or with Retry, which shell, which rows.
+          leave    one round each: nothing pressed for 6 min, Orca quit and opened again: what has ended by then, and does the shell live after the service goes on.
+          Judged: Bun and Node equal in clicks, shells, rows, processes left. Restart on Bun at most 10 s slower in the median; about 5 s are known (a Bun service is asked twice
+          before it is counted as hung, see SILENT). The hang is counted on Bun only. A Bun-only fault = no-go for widening. Equal on both = reported, not a no-go.
+
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).
           the app ends it      "Restart terminals" in NEW, then NEW is started again. The log must name that very service as ended by force.
