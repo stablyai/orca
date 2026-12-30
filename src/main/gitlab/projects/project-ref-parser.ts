@@ -2,7 +2,8 @@ import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
 import {
   hasEmbeddedUrlScheme,
-  isLocalFilesystemRemote
+  isLocalFilesystemRemote,
+  parseScpRemoteUrl
 } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 
@@ -72,16 +73,18 @@ export function parseRemoteProjectRefCandidate(
   if (isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
-    if (scpLike) {
-      return makeProjectRefForTrustedHost(sshHostname ?? scpLike[1], scpLike[2])
-    }
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    return makeProjectRefForTrustedHost(sshHostname ?? scp.host, scp.path)
   }
 
   try {
     const url = new URL(trimmed)
-    if (!['http:', 'https:', 'ssh:', 'git:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
+    if (
+      !['http:', 'https:', 'ssh:', 'git:', 'git+ssh:', 'ssh+git:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     return makeProjectRefForTrustedHost(sshHostname ?? hostIdentityFromUrl(url), url.pathname)
