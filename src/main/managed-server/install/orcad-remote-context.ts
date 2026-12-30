@@ -131,7 +131,7 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
               return output
             }
             // The fallbacks run exactly as the default exec would.
-            return execCommand(connection, command, { signal })
+            return execCommand(connection, command, { signal, readOnly: true })
           }
         })
   }).catch(tagFailure)

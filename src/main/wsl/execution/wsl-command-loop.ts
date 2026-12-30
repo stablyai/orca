@@ -185,6 +185,7 @@ class WslCommandLoopHandle implements WslCommandLoop {
     const commandChannel: RemoteCommandChannel = Object.assign(channel, {
       stdin: new Writable({ write: refuseStdin }),
       stderr,
+      reusedShell: true as const,
       close: () => {
         // The command runs inside the loop, so stopping it means stopping the loop.
         if (!entry.settled) {
