@@ -161,7 +161,7 @@ export function registerNestedRepoImportHandler(
                   (resolvedImportRepoPath !== null &&
                     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
                     normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-            ) ?? admitted.savedThroughWsl(importRepoPath)
+            ) ?? admitted.savedThroughWsl(importRepoPath, kind)
           const group = groupResolver.getGroupForRepo(repoPath)
           const known = findExisting()
           const detected = known

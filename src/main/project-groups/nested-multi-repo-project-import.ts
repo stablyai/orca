@@ -21,6 +21,7 @@ import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'
+import type { ProjectFolderAdmission } from '../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
 async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity | undefined> {
@@ -46,7 +47,7 @@ export async function importNestedAsMultiRepoProject(args: {
   rejectedPaths: readonly string[]
   connectionId?: string
   /** See ProjectFolderAdmission. */
-  savedThroughWsl?: (windowsPath: string) => Repo | undefined
+  savedThroughWsl?: ProjectFolderAdmission['savedThroughWsl']
 }): Promise<{
   result: ProjectGroupImportResult
   addedRepos: Repo[]
@@ -160,7 +161,7 @@ export async function importNestedAsMultiRepoProject(args: {
           (!kind || getRepoKind(candidate) === kind) &&
           getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
           normalizeRuntimePathForComparison(candidate.path) === normalizedParent
-      ) ?? args.savedThroughWsl?.(parentPath)
+      ) ?? args.savedThroughWsl?.(parentPath, kind)
   const knownAnchor = findAnchor()
   const detected = knownAnchor
     ? null
