@@ -11,10 +11,7 @@ import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
-import {
-  readTextFileRemote,
-  writeTextFileRemoteAtomic
-} from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { editTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
   buildPosixPaneEarlyExitCommand,
@@ -206,37 +203,47 @@ export class JcodeHookService {
     const remoteScriptFileName = getJcodePosixManagedScriptFileName()
     const remoteScriptPath = `${remoteHome.replace(/\/+$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
     try {
-      const body = await readTextFileRemote(sftp, remoteConfigPath)
-      const content = body === null ? '' : body
-      const parsed = parseJcodeHooksTable(content)
-      if (typeof parsed === 'string') {
-        return {
-          agent: 'jcode',
-          state: 'error',
-          configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: 'Could not parse remote jcode config.toml [hooks] table'
+      return await editTextFileRemote<AgentHookInstallStatus>(
+        sftp,
+        remoteConfigPath,
+        async (body) => {
+          const content = body ?? ''
+          const parsed = parseJcodeHooksTable(content)
+          if (typeof parsed === 'string') {
+            return {
+              text: null,
+              result: {
+                agent: 'jcode',
+                state: 'error',
+                configPath: remoteConfigPath,
+                managedHooksPresent: false,
+                detail: 'Could not parse remote jcode config.toml [hooks] table'
+              }
+            }
+          }
+          // Publish the script before config so interrupted installs cannot reference a missing file.
+          await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+          const edited = applyJcodeManagedHooks(
+            content,
+            JCODE_HOOK_EVENTS,
+            getJcodeRemoteManagedCommand(remoteScriptPath),
+            remoteScriptFileName
+          )
+          return {
+            text: edited.content,
+            result: {
+              agent: 'jcode',
+              state: edited.userOwnedEvents.length > 0 ? 'partial' : 'installed',
+              configPath: remoteConfigPath,
+              managedHooksPresent: true,
+              detail:
+                edited.userOwnedEvents.length > 0
+                  ? `User-owned hooks kept for events: ${edited.userOwnedEvents.join(', ')}`
+                  : null
+            }
+          }
         }
-      }
-      // Publish the script before config so interrupted installs cannot reference a missing file.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
-      const edited = applyJcodeManagedHooks(
-        content,
-        JCODE_HOOK_EVENTS,
-        getJcodeRemoteManagedCommand(remoteScriptPath),
-        remoteScriptFileName
       )
-      await writeTextFileRemoteAtomic(sftp, remoteConfigPath, edited.content)
-      return {
-        agent: 'jcode',
-        state: edited.userOwnedEvents.length > 0 ? 'partial' : 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail:
-          edited.userOwnedEvents.length > 0
-            ? `User-owned hooks kept for events: ${edited.userOwnedEvents.join(', ')}`
-            : null
-      }
     } catch (error) {
       return {
         agent: 'jcode',

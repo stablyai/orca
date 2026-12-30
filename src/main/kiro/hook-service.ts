@@ -18,8 +18,7 @@ import {
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   listRemoteDirectory,
-  readTextFileRemote,
-  writeTextFileRemoteAtomic
+  editTextFileRemote
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -241,19 +240,22 @@ export class KiroHookService {
       const files: AgentFileRead[] = []
       for (const fileName of fileNames) {
         const path = pathPosix.join(agentsDir, fileName)
-        const text = await readTextFileRemote(sftp, path)
-        // Deleted after the listing: same status as the local unreadable-file path.
-        const file: AgentFileRead =
-          text === null
-            ? { fileName, error: 'could not be read' }
-            : parseAgentConfig(fileName, text)
-        if ('error' in file) {
-          files.push(file)
-          continue
-        }
-        const next = applyManagedKiroHooks(file.config, command, isManaged)
-        await writeTextFileRemoteAtomic(sftp, path, serializeKiroAgentConfig(next))
-        files.push({ fileName, config: next })
+        const edited = await editTextFileRemote<AgentFileRead>(sftp, path, async (text) => {
+          // Deleted after the listing: same status as the local unreadable-file path.
+          const file: AgentFileRead =
+            text === null
+              ? { fileName, error: 'could not be read' }
+              : parseAgentConfig(fileName, text)
+          if ('error' in file) {
+            return { text: null, result: file }
+          }
+          const next = applyManagedKiroHooks(file.config, command, isManaged)
+          return { text: serializeKiroAgentConfig(next), result: { fileName, config: next } }
+        }).catch((err: unknown) => {
+          console.warn(`[agent-hooks] Kiro hooks not added to ${path}: ${errorMessage(err)}`)
+          return { fileName, error: `not updated: ${errorMessage(err)}` }
+        })
+        files.push(edited)
       }
       return withKiroStandaloneHooksStatus(buildStatus(agentsDir, files), standalone)
     } catch (err) {

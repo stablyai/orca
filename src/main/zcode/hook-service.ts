@@ -12,8 +12,10 @@ import {
 } from '../agent-hooks/installation/scripts/status-hook-script'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
-import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
+import {
+  editTextFileRemote,
+  readTextFileRemote
+} from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
   applyZCodeManagedHooks,
@@ -196,17 +198,29 @@ export class ZCodeHookService {
       }
       const statuses: AgentHookInstallStatus[] = []
       for (const { path, source, readError } of files) {
+        const unusable = `Could not parse remote ZCode ${basename(path)}`
         if (!source) {
-          statuses.push(
-            zcodeHookError(path, readError ?? `Could not parse remote ZCode ${basename(path)}`)
-          )
+          statuses.push(zcodeHookError(path, readError ?? unusable))
           continue
         }
-        const nextConfig = applyZCodeManagedHooks(source.config, command, remoteScriptFileName)
-        await writeHooksJsonRemote(sftp, path, nextConfig, {
-          serialized: serializeZCodeConfig(source.text, nextConfig)
-        })
-        statuses.push(buildStatus(nextConfig, path, remoteScriptFileName))
+        const edited = await editTextFileRemote(sftp, path, async (text) => {
+          // Deleted meanwhile: a stub setting.json would pre-empt ZCode's own migration.
+          if (text === null && path !== remoteConfigPath) {
+            return { text: null, result: null }
+          }
+          const current = toZCodeConfigSource(text, `remote ZCode ${basename(path)}`)
+          if (!current) {
+            return { text: null, result: zcodeHookError(path, unusable) }
+          }
+          const nextConfig = applyZCodeManagedHooks(current.config, command, remoteScriptFileName)
+          return {
+            text: serializeZCodeConfig(current.text, nextConfig),
+            result: buildStatus(nextConfig, path, remoteScriptFileName)
+          }
+        }).catch((err: unknown) => zcodeHookError(path, errorMessage(err)))
+        if (edited) {
+          statuses.push(edited)
+        }
       }
       return combineHookFileStatuses(statuses)
     } catch (err) {
