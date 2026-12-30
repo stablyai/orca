@@ -6840,6 +6840,7 @@
       "agent": "智能体",
       "project": "项目",
       "unavailable": "不可用",
+      "updateNeeded": "需要更新",
       "workspace": "工作区",
       "edit": "编辑",
       "deleteAutomation": "删除自动化",
