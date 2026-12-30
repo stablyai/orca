@@ -3,10 +3,7 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import {
-  readHooksJsonRemote,
-  writeHooksJsonRemote
-} from '../agent-hooks/installation/configuration/hooks-json-remote'
+import { editHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { buildInstalledGrokConfig } from './grok-hook-config'
 import { GROK_HOME_ENVELOPE_MAX_LENGTH } from './windows-grok-hook-script'
@@ -50,20 +47,26 @@ export async function installRemoteGrokHook(
   const configPath = `${remoteGrokHome(home, remoteGrokHomeDir)}/hooks/orca-status.json`
   const scriptPath = `${home}/.orca/agent-hooks/grok-hook.sh`
   try {
-    const config = await readHooksJsonRemote(sftp, configPath)
-    if (!config) {
-      return status(configPath, 'Could not parse remote Grok hook config')
-    }
-    buildInstalledGrokConfig(config, wrapPosixHookCommand(scriptPath), 'grok-hook.sh')
-    await writeManagedScriptRemote(sftp, scriptPath, script)
-    await writeHooksJsonRemote(sftp, configPath, config)
-    return {
-      agent: 'grok',
-      state: 'installed',
-      configPath,
-      managedHooksPresent: true,
-      detail: null
-    }
+    return await editHooksJsonRemote<AgentHookInstallStatus>(sftp, configPath, async (config) => {
+      if (!config) {
+        return {
+          config: null,
+          result: status(configPath, 'Could not parse remote Grok hook config')
+        }
+      }
+      buildInstalledGrokConfig(config, wrapPosixHookCommand(scriptPath), 'grok-hook.sh')
+      await writeManagedScriptRemote(sftp, scriptPath, script)
+      return {
+        config,
+        result: {
+          agent: 'grok',
+          state: 'installed',
+          configPath,
+          managedHooksPresent: true,
+          detail: null
+        }
+      }
+    })
   } catch (error) {
     return status(configPath, errorMessage(error))
   }

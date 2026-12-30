@@ -28,10 +28,7 @@ import {
   restoreManagedScript,
   scriptStillExists
 } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import {
-  readHooksJsonRemote,
-  writeHooksJsonRemote
-} from '../agent-hooks/installation/configuration/hooks-json-remote'
+import { editHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { CURSOR_EVENTS, type CursorEvent } from './hook-events'
 import {
@@ -232,43 +229,49 @@ export class CursorHookService {
     const remoteConfigPath = `${remoteHome.replace(/\/$/, '')}/.cursor/hooks.json`
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/cursor-hook.sh`
     try {
-      const config = await readHooksJsonRemote(sftp, remoteConfigPath)
-      if (!config) {
-        return hooksJsonErrorStatus(
-          'cursor',
-          remoteConfigPath,
-          'Could not parse remote Cursor hooks.json'
-        )
-      }
+      return await editHooksJsonRemote<AgentHookInstallStatus>(
+        sftp,
+        remoteConfigPath,
+        async (config) => {
+          if (!config) {
+            const detail = 'Could not parse remote Cursor hooks.json'
+            return {
+              config: null,
+              result: hooksJsonErrorStatus('cursor', remoteConfigPath, detail)
+            }
+          }
 
-      const nextHooks = { ...config.hooks }
-      stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
+          const nextHooks = { ...config.hooks }
+          stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
 
-      for (const eventName of CURSOR_EVENTS) {
-        const command = getPosixShellManagedCommand(remoteScriptPath, eventName)
-        const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
-        // Remove both schema shapes so repeated installs converge on one entry.
-        const cleaned = removeManagedCommands(current, isCursorManagedCommand)
-        const definition: HookDefinition = buildManagedCommandDefinition(command)
-        nextHooks[eventName] = [...cleaned, definition]
-      }
+          for (const eventName of CURSOR_EVENTS) {
+            const command = getPosixShellManagedCommand(remoteScriptPath, eventName)
+            const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+            // Remove both schema shapes so repeated installs converge on one entry.
+            const cleaned = removeManagedCommands(current, isCursorManagedCommand)
+            const definition: HookDefinition = buildManagedCommandDefinition(command)
+            nextHooks[eventName] = [...cleaned, definition]
+          }
 
-      const nextConfig: Record<string, unknown> = { ...config, hooks: nextHooks }
-      if (nextConfig.version === undefined) {
-        nextConfig.version = 1
-      }
+          const nextConfig: Record<string, unknown> = { ...config, hooks: nextHooks }
+          if (nextConfig.version === undefined) {
+            nextConfig.version = 1
+          }
 
-      // Write the POSIX script before config so partial installs cannot reference a missing script.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
-      await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig)
-
-      return {
-        agent: 'cursor',
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
-      }
+          // Write the POSIX script before config so partial installs cannot reference a missing script.
+          await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+          return {
+            config: nextConfig,
+            result: {
+              agent: 'cursor',
+              state: 'installed',
+              configPath: remoteConfigPath,
+              managedHooksPresent: true,
+              detail: null
+            }
+          }
+        }
+      )
     } catch (err) {
       return hooksJsonErrorStatus('cursor', remoteConfigPath, errorMessage(err))
     }

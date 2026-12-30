@@ -2,7 +2,7 @@ import type { SFTPWrapper } from 'ssh2'
 import type { HooksConfig } from './hook-config-schema'
 import { parseHooksJsonText, type HooksJsonSnapshot } from './hooks-json-read'
 import { readFile, isNoEntryError } from '../remote/hook-sftp-operations'
-import { writeTextFileRemoteAtomic } from '../remote/hook-text-files-remote'
+import { editTextFileRemote, writeTextFileRemoteAtomic } from '../remote/hook-text-files-remote'
 
 /** Null config means invalid JSON, {} means missing; propagate other I/O failures. */
 export async function readHooksJsonRemoteWithRaw(
@@ -50,4 +50,19 @@ export async function writeHooksJsonRemote(
       ? { computedFrom: options.computedFrom }
       : undefined
   )
+}
+
+/** Null config means invalid JSON, {} means missing; a null edit leaves the file alone. */
+export async function editHooksJsonRemote<Result>(
+  sftp: SFTPWrapper,
+  remotePath: string,
+  edit: (
+    config: HooksConfig | null
+  ) => Promise<{ config: Record<string, unknown> | null; result: Result }>
+): Promise<Result> {
+  return await editTextFileRemote(sftp, remotePath, async (raw) => {
+    const next = await edit(raw === null ? {} : parseHooksJsonText(raw))
+    const text = next.config && `${JSON.stringify(next.config, null, 2)}\n`
+    return { text, result: next.result }
+  })
 }

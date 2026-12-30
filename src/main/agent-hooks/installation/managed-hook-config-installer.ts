@@ -7,7 +7,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { wrapPosixHookCommand } from './commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from './commands/windows-direct-cmd-hook-command'
 import { writeHooksJson } from './configuration/hooks-json-write'
-import { readTextFileRemote, writeTextFileRemoteAtomic } from './remote/hook-text-files-remote'
+import { editTextFileRemote } from './remote/hook-text-files-remote'
 import { getSharedManagedScriptPath } from './scripts/managed-hook-script-path'
 import { refreshManagedScriptIfPresent } from './scripts/managed-hook-script-refresh'
 import { writeManagedScript } from './scripts/managed-hook-script-write'
@@ -127,24 +127,20 @@ export function createManagedHookConfigService<Config>(
       const fileName = `${agent.scriptBaseName}.sh`
       const scriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${fileName}`
       try {
-        const read = agent.parseRemote(await readTextFileRemote(sftp, configPath), configPath)
-        if ('problem' in read) {
-          return at(configPath, read.problem)
-        }
         const command = wrapPosixHookCommand(scriptPath)
-        const { text, refusal } = agent.withHooks(read.config, { fileName, command })
-        if (refusal === undefined) {
+        const status = await editTextFileRemote<ConfigStatus>(sftp, configPath, async (current) => {
+          const read = agent.parseRemote(current, configPath)
+          if ('problem' in read) {
+            return { text: null, result: read.problem }
+          }
+          const { text, refusal } = agent.withHooks(read.config, { fileName, command })
+          if (refusal !== undefined) {
+            return { text, result: failed(refusal) }
+          }
           await writeManagedScriptRemote(sftp, scriptPath, agent.script('posix'))
-        }
-        if (text !== null) {
-          await writeTextFileRemoteAtomic(sftp, configPath, text)
-        }
-        return at(
-          configPath,
-          refusal === undefined
-            ? { state: 'installed', managedHooksPresent: true, detail: null }
-            : failed(refusal)
-        )
+          return { text, result: { state: 'installed', managedHooksPresent: true, detail: null } }
+        })
+        return at(configPath, status)
       } catch (error) {
         return at(configPath, failed(errorMessage(error)))
       }

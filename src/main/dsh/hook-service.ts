@@ -17,7 +17,7 @@ import {
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
-  readTextFileRemote,
+  editTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
@@ -217,18 +217,19 @@ export class DshHookService {
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/dsh-hook.sh`
     const remoteManagedHooksPath = getDshRemoteManagedHooksPath(remoteHome)
     try {
-      const body = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
-      await writeTextFileRemoteAtomic(
-        sftp,
-        remoteManagedHooksPath,
-        buildDshManagedHooksFile(getDshRemoteManagedCommand(remoteScriptPath))
-      )
-      const nextText = applyManagedDshPatch(body, remoteManagedHooksPath)
-      if (nextText === null) {
+      const patched = await editTextFileRemote(sftp, remoteConfigPath, async (body) => {
+        await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+        await writeTextFileRemoteAtomic(
+          sftp,
+          remoteManagedHooksPath,
+          buildDshManagedHooksFile(getDshRemoteManagedCommand(remoteScriptPath))
+        )
+        const text = applyManagedDshPatch(body ?? '', remoteManagedHooksPath)
+        return { text, result: text !== null }
+      })
+      if (!patched) {
         return status(remoteConfigPath, 'error', FLOW_STYLE_DETAIL)
       }
-      await writeTextFileRemoteAtomic(sftp, remoteConfigPath, nextText)
       const remoteDshHome = `${remoteHome.replace(/\/$/, '')}/.dsh`
       const { detail } = await checkRemoteDshHookPackages(sftp, remoteDshHome)
       return status(remoteConfigPath, detail === null ? 'installed' : 'partial', detail, true)

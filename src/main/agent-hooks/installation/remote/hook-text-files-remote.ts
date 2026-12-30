@@ -118,6 +118,28 @@ export async function writeTextFileRemoteAtomic(
   return await replaceTextFile(sftp, remotePath, remotePath, content, mode, options, target)
 }
 
+/** Null text leaves the file alone. */
+export type RemoteTextEdit<Result> = { text: string | null; result: Result }
+
+/** A save made after the read is kept: the edit runs again on it, and fails after three tries. */
+export async function editTextFileRemote<Result>(
+  sftp: SFTPWrapper,
+  remotePath: string,
+  edit: (current: string | null) => Promise<RemoteTextEdit<Result>>
+): Promise<Result> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readTextFileRemote(sftp, remotePath)
+    const { text, result } = await edit(current)
+    if (
+      text === null ||
+      (await writeTextFileRemoteAtomic(sftp, remotePath, text, { computedFrom: current }))
+    ) {
+      return result
+    }
+  }
+  throw new Error(`${remotePath} kept changing while Orca updated it`)
+}
+
 /** Stages `content` beside `target`, so publishing it is a same-filesystem rename. */
 async function replaceTextFile(
   sftp: SFTPWrapper,
