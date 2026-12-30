@@ -303,7 +303,8 @@ export function useAccountOwnerUsage(
     const target = rateLimits.codexTarget
     const matchesRuntime =
       authFailureAccount.runtime === target.runtime &&
-      (!target.wslDistro || authFailureAccount.wslDistro === target.wslDistro)
+      (!target.wslDistro ||
+        authFailureAccount.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase())
     const activeAccountId = !ownerId
       ? localActiveCodexId
       : hostCodexAccounts && getCodexStatusActiveId(hostCodexAccounts, authFailureAccount)

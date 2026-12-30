@@ -41,6 +41,7 @@ type ImageViewerProps = {
   filePath: string
   mimeType?: string
   layout?: 'fill' | 'intrinsic'
+  allowOuterScroll?: boolean
   // Persist zoom only with owner-qualified identity; diff/conflict callers must not use a path-only key.
   preferenceKey?: string | null
   // Omission disables PDF scroll memory because diff/conflict surfaces can share a path.
@@ -61,6 +62,7 @@ export default function ImageViewer({
   filePath,
   mimeType = FALLBACK_IMAGE_MIME_TYPE,
   layout = 'fill',
+  allowOuterScroll = false,
   preferenceKey,
   scrollCacheKey = null,
   panZoomCacheKey = null,
@@ -195,6 +197,7 @@ export default function ImageViewer({
       imageSize={imageSize}
       isVector={svgMarkup !== null}
       estimatedSize={estimatedSize}
+      allowOuterScroll={allowOuterScroll}
       panZoomCacheKey={panZoomCacheKey ?? scrollCacheKey}
       viewStateOwner={viewStateOwner}
       onLoad={onLoad}
@@ -215,6 +218,7 @@ function FilledImage({
   imageSize,
   isVector,
   estimatedSize,
+  allowOuterScroll,
   panZoomCacheKey,
   viewStateOwner,
   onLoad,
@@ -225,6 +229,7 @@ function FilledImage({
   imageSize: PanZoomSize | null
   isVector: boolean
   estimatedSize: string
+  allowOuterScroll: boolean
   panZoomCacheKey?: string | null
   viewStateOwner?: EditorTabViewStateOwner
 } & ImageLoadHandlers): JSX.Element {
@@ -234,6 +239,7 @@ function FilledImage({
     upscale: isVector,
     contain: true,
     zoomedDragPans: true,
+    allowOuterScroll,
     cacheKey: panZoomCacheKey,
     cacheOwner: viewStateOwner
   })

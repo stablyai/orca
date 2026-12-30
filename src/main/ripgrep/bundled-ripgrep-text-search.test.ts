@@ -153,6 +153,29 @@ it('searches one folder without its git-ignored files or a link out of the root'
   expect((await search('1;$', 'pkgs/\\[app\\]/**', 'pkgs')).files).toEqual([])
 })
 
+it('keeps git-ignored files out of scoped extension lists with trailing exclusions', async () => {
+  // Why: a second extension or an exclusion dropped the folder search and brought back git-ignored files.
+  mkdirSync(join(root, '.git'))
+  writeFileSync(join(root, '.gitignore'), 'generated.ts\n')
+  mkdirSync(join(root, 'src', 'types'), { recursive: true })
+  for (const file of ['source.tsx', 'generated.ts', 'source.test.ts']) {
+    writeFileSync(join(root, 'src', 'types', file), 'needle\n')
+  }
+
+  const files = async (includePattern: string) => {
+    const result = await runBundledRipgrepTextSearch({
+      options: { query: 'needle', rootPath: root, includePattern, includeSkipsIgnored: true },
+      rootPath: root,
+      resultRootPath: root,
+      onSpawn: () => () => undefined
+    })
+    return result.files.map((file) => file.relativePath)
+  }
+  const extensions = 'src/types/**/*.ts, src/types/**/*.tsx'
+  expect(await files(`${extensions}, !*.test.ts`)).toEqual(['src/types/source.tsx'])
+  expect(await files(`${extensions}, !src`)).toEqual([])
+})
+
 it('applies a typed (NFC) include or exclude to a folder name stored decomposed (NFD)', async () => {
   const folder = 'café'
   mkdirSync(join(root, folder))
@@ -160,7 +183,14 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
   const files = async (includePattern?: string, excludePattern?: string) =>
     (
       await runBundledRipgrepTextSearch({
-        options: { query: '1;$', rootPath: root, useRegex: true, includePattern, excludePattern },
+        options: {
+          query: '1;$',
+          rootPath: root,
+          useRegex: true,
+          includePattern,
+          excludePattern,
+          includeSkipsIgnored: true
+        },
         rootPath: root,
         resultRootPath: root,
         onSpawn: () => () => undefined
@@ -173,6 +203,7 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
   writeFileSync(join(root, '.gitignore'), 'generated.txt\n')
   writeFileSync(join(root, folder, 'generated.txt'), 'a = 1;\n')
   expect(await files('./café')).toEqual(['café/menu.txt'])
+  expect(await files('café/**/*.txt')).toEqual(['café/menu.txt'])
 
   const composed = join(root, 'café')
   if (!existsSync(composed)) {
@@ -180,6 +211,7 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
     writeFileSync(join(composed, 'own.txt'), 'a = 1;\n')
     expect(await files('./café')).toEqual(['café/own.txt'])
     expect(await files(`./${folder}`)).toEqual(['café/menu.txt'])
+    expect((await files('café/**/*.txt')).sort()).toEqual(['café/menu.txt', 'café/own.txt'])
   }
 })
 

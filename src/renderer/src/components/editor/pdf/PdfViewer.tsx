@@ -238,6 +238,7 @@ function PdfDocumentViewer({
         <div style={{ all: 'revert' }}>
           <div
             ref={containerRef}
+            data-pdf-viewport={focusPane ? '' : undefined}
             // Why: explicit so an open can focus it for PageUp/PageDown; 0 keeps Chromium's scroller Tab stop.
             tabIndex={0}
             style={{
@@ -246,9 +247,10 @@ function PdfDocumentViewer({
               overflow: 'auto',
               background: 'var(--pdf-viewer-bg, #e4e4e7)'
             }}
-            className="scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
+            className="isolate scrollbar-editor outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid dark:[--pdf-viewer-bg:#18181b]"
           >
-            <div ref={viewerDivRef} className="pdfViewer" />
+            {/* Below the container's focus outline, which the pages would cover. */}
+            <div ref={viewerDivRef} className="pdfViewer relative -z-10" />
           </div>
         </div>
         {pdfError ? (
