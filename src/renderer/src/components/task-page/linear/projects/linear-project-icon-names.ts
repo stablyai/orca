@@ -194,7 +194,7 @@ import {
   Zap,
   type LucideIcon
 } from 'lucide-react'
-import { gitHubEmoji } from '@/components/github/github-emoji-shortcodes'
+import { getGitHubEmojiNames } from '#shared/markdown/chat-emoji-shortcodes'
 
 // Linear's icon names (listed at https://productlane.com/docs/api/changelogs/update-a-changelog-tag), drawn with the closest Lucide icon.
 const LINEAR_ICONS: Record<string, LucideIcon> = {
@@ -431,7 +431,7 @@ export function linearProjectGlyph(icon: string | undefined): LucideIcon | strin
   }
   const emojiName = /^:(.+):$/.exec(icon)?.[1]
   if (emojiName) {
-    return gitHubEmoji(emojiName)
+    return getGitHubEmojiNames().get(emojiName)
   }
   return Object.hasOwn(LINEAR_ICONS, icon) ? LINEAR_ICONS[icon] : undefined
 }

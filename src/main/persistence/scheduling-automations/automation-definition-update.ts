@@ -9,7 +9,8 @@ import {
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
 import type {
   Automation,
-  AutomationUpdateInput
+  AutomationUpdateInput,
+  SentAutomation
 } from '../../../shared/automations/automation-definition'
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import { assertAutomationExtraAgentArgs } from '../../../shared/automations/launch/automation-extra-agent-args-record'
@@ -129,7 +130,8 @@ export function mergeAutomationUpdate(
     options?.destination,
     projectionContext
   )
-  const launchSetupUpdate = applyAutomationLaunchSetupPatch(updates, current)
+  const { keepDueRun, ...savedUpdates } = updates
+  const launchSetupUpdate = applyAutomationLaunchSetupPatch(savedUpdates, current)
   // Ignore undefined values preserved by structuredClone; explicit clears use null.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: filtering removes only undefined entries from the validated patch and retains every remaining field's type.
   const definedUpdates = Object.fromEntries(
@@ -201,9 +203,13 @@ export function mergeAutomationUpdate(
       workspaceMode === 'existing'
         ? (updates.reuseSession ?? current.reuseSession ?? false)
         : false,
-    ...updatedAutomationSchedule(current, definedUpdates, operations.storageAuthority),
+    ...updatedAutomationSchedule(
+      current,
+      { ...definedUpdates, keepDueRun },
+      operations.storageAuthority
+    ),
     updatedAt: Date.now()
-  }
+  } satisfies SentAutomation
   if (retainContexts && !Object.hasOwn(current, 'sourceContext')) {
     delete merged.sourceContext
   }

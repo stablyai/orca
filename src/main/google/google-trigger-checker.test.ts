@@ -194,3 +194,149 @@ describe('Calendar timers follow their rule', () => {
     }
   )
 })
+
+describe('Gmail from= rules start only on a sender Gmail confirmed', () => {
+  const ANN = 'ann@sender.example'
+  const DKIM = 'dkim=pass header.i=@sender.example header.s=google header.b=ab'
+  const DMARC = 'dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=sender.example'
+  const VIA_GROUP =
+    'arc=pass (i=1 spf=pass dkim=pass dkdomain=sender.example); spf=pass smtp.mailfrom=help+x@work.example'
+
+  // What one check hands to the automation for a mail with these Authentication-Results, topmost first.
+  async function outcome(results: string[], from = [`Ann <${ANN}>`], extraRules: object[] = []) {
+    const message = { id: 'm1', threadId: 't1', labelIds: ['INBOX'] }
+    const headers = [
+      ...results.map((value) => ({ name: 'Authentication-Results', value })),
+      ...from.map((value) => ({ name: 'From', value })),
+      { name: 'Subject', value: 'Private subject' }
+    ]
+    const api: GoogleApi = {
+      ...calendarApi('a@x.com'),
+      find: async (_service, url, read) =>
+        read(
+          url.includes('/history')
+            ? { historyId: '2', history: [{ messagesAdded: [{ message }] }] }
+            : {
+                ...message,
+                internalDate: String(NOW),
+                snippet: 'Private words',
+                payload: { headers }
+              }
+        )
+    }
+    const gmail = { source: 'gmail', event: 'new_email', account: 'a@x.com' } as const
+    const handed: Parameters<GoogleTriggerCheckerDeps['runForEvent']>[] = []
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          on: [
+            { ...gmail, id: 'ann', from: [ANN] },
+            { ...gmail, id: 'bob', from: ['bob@other.example'] },
+            ...extraRules.map((extra) => ({ ...gmail, id: 'extra', ...extra }))
+          ]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api: () => api,
+      runForEvent: async (...args) => {
+        handed.push(args)
+      },
+      readState: () => ({
+        accounts: { 'a@x.com': { historyId: '1' } },
+        listeners: { 'b1 a@x.com': 0 }
+      }),
+      writeState: () => {},
+      now: () => NOW,
+      tickMs: 60_000
+    })
+    await checker.tick()
+    checker.stop()
+    return handed
+  }
+  const google = (...parts: string[]) => `mx.google.com;\r\n       ${parts.join(';\r\n       ')}`
+  const verdict = async (results: string[], from?: string[]) =>
+    (await outcome(results, from)).map(([, , skip]) => (skip ? 'skipped' : 'started'))
+
+  it('starts on DMARC, or a DKIM signature of exactly the From domain', async () => {
+    expect(await verdict([google(DKIM, DMARC)])).toEqual(['started'])
+    expect(await verdict([google(DKIM, VIA_GROUP)])).toEqual(['started'])
+    expect(
+      await verdict([google(DKIM, VIA_GROUP, 'dmarc=none header.from=sender.example')])
+    ).toEqual(['started'])
+    expect(await verdict([google('dkim=pass header.d=sender.example')])).toEqual(['started'])
+  })
+
+  it.each([
+    ['no results at all', []],
+    [
+      'another domain signed',
+      [google('dkim=pass header.i=@other.example; spf=pass smtp.mailfrom=x@other.example')]
+    ],
+    [
+      'only the Google default key signed',
+      [google(`dkim=pass header.i=@sender-example.20230601.gappssmtp.com; ${VIA_GROUP}`)]
+    ],
+    [
+      'the signature broke on the way',
+      [google(`dkim=neutral (body hash did not verify) header.i=@sender.example; ${VIA_GROUP}`)]
+    ],
+    ['only SPF passed', [google(`spf=pass smtp.mailfrom=${ANN}`)]],
+    [
+      'a longer domain',
+      [
+        google(
+          'dkim=pass header.i=@sender.example.other.com; dkim=pass header.i=@my-sender.example'
+        )
+      ]
+    ],
+    ['a subdomain signed', [google('dkim=pass header.i=@mail.sender.example')]],
+    ['a character outside ASCII', [google('dkim=pass header.i=@sender.example header.s=é')]],
+    [
+      'one part names two signers',
+      [google('dkim=pass header.i=@other.example header.i=@sender.example header.s=s1')]
+    ],
+    ['DMARC failed', [google(DKIM, 'dmarc=fail (p=NONE) header.from=sender.example')]],
+    ['DMARC is about another domain', [google(DKIM, 'dmarc=pass header.from=other.example')]],
+    ['two DMARC results', [google(DMARC, DMARC)]],
+    [
+      'results below the topmost',
+      [google('spf=none smtp.mailfrom=x@other.example'), google(DKIM, DMARC)]
+    ],
+    ['results from another server', [`mx.other.example; ${DKIM}; ${DMARC}`]],
+    ['a server name that only starts alike', [`mx.google.com.other.example; ${DMARC}`]],
+    ['a quote that never ends', [google('spf=pass smtp.mailfrom="x', DKIM)]],
+    ['a comment that never ends', [google('spf=pass (x', DKIM)]],
+    ['a nested comment', [google('spf=pass (x (y) z)', DKIM)]],
+    ['a backslash outside quotes', [google('spf=pass (x \\) y)', DKIM)]]
+  ])('skips when %s', async (_case, results) => {
+    expect(await verdict(results)).toEqual(['skipped'])
+  })
+
+  it('starts nothing on a second From header or several addresses in it', async () => {
+    const passed = [google(DKIM, DMARC)]
+    expect(await verdict(passed, [`Ann <${ANN}>`, 'x@other.example'])).toEqual(['skipped'])
+    expect(await verdict(passed, [`${ANN}, x@other.example`])).toEqual([])
+    expect(await verdict(passed, [`<x@other.example> <${ANN}>`])).toEqual([])
+    expect(await verdict(passed, ["'Ann' via Help <help@work.example>"])).toEqual([])
+  })
+
+  it('hands on a skipped mail without its words, and never beside a rule that starts', async () => {
+    const [skipped] = await outcome([])
+    expect(skipped?.[2]).toMatchObject({ skip: { errorCode: 'mailSenderNotConfirmed' } })
+    expect(skipped?.[1]).toEqual({
+      triggerId: 'ann',
+      source: 'gmail',
+      event: 'new_email',
+      key: 'gmail:a@x.com:m1',
+      occurredAt: NOW,
+      place: 'Gmail (a@x.com)'
+    })
+    const beside = await outcome([], undefined, [{ subjectContains: 'subject' }])
+    expect(beside.map(([, event, skip]) => [event.triggerId, skip])).toEqual([['extra', undefined]])
+  })
+})

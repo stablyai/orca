@@ -79,7 +79,7 @@
 1 src/renderer/src/store/slices/browser/cleanup/browser-webview-cleanup.ts
 1 src/renderer/src/store/slices/browser/hydration/browser-hydration-actions.ts
 2 src/renderer/src/store/slices/browser/hydration/browser-hydration-state.ts
-2 src/renderer/src/store/slices/browser/pages/browser-page-conversion-actions.ts
+1 src/renderer/src/store/slices/browser/pages/browser-page-conversion-actions.ts
 2 src/renderer/src/store/slices/browser/pages/browser-page-create-actions.ts
 1 src/renderer/src/store/slices/browser/pages/browser-page-records.ts
 1 src/renderer/src/store/slices/browser/profiles/browser-managed-profile-actions.ts
@@ -108,8 +108,8 @@
 2 src/renderer/src/store/slices/workspace-cleanup/workspace-cleanup-local-evidence.ts
 1 src/renderer/src/store/slices/worktrees/listing/hydrated-worktree-purge.ts
 1 src/renderer/src/store/slices/worktrees/listing/worktree-purge-ids.ts
-1 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts
-1 src/renderer/src/store/slices/worktrees/teardown/worktree-purge-doomed-ids.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/purge-stale-runtime-host-state.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/worktree-purge-doomed-ids.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration-patch.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts

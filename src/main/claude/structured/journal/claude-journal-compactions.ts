@@ -7,10 +7,14 @@ import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import {
   agentSessionFailureFact,
+  MAX_PROVIDER_DIAGNOSTIC_CHARS,
   providerDiagnostic,
   type ProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureWords,
+  isClaudeCompactionReason
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import { providerContextFullFailure } from '#shared/agent-session/failures/provider-context-full'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
@@ -96,7 +100,8 @@ function holdClaudeAutoCompactionFailure(
   heldFailures.set(turn, {
     turnId: turn.id,
     identity: { provider: 'claude', sessionId, uuid },
-    detail,
+    // A bounded prefix alone cannot prove that two provider errors are the same.
+    detail: detail?.text === words?.trim() ? detail : undefined,
     body: {
       kind: 'status',
       ...agentSessionFailureWords(agentSessionFailureFact('compactionFailed', { detail }), {
@@ -108,12 +113,31 @@ function holdClaudeAutoCompactionFailure(
   })
 }
 
+function repeatsCompaction(detail: ProviderDiagnostic | undefined, display: unknown): boolean {
+  if (!detail || typeof display !== 'string' || isClaudeCompactionReason(detail.text)) {
+    return false
+  }
+  for (const marker of display.matchAll(/\bcompaction failed:\s*/gi)) {
+    const start = marker.index + marker[0].length
+    const end = start + detail.text.length
+    if (
+      display.startsWith(detail.text, start) &&
+      (end === display.length || display[end] === '\n')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 /** At a root result: writes the turn's held compaction failure when the turn failed, or returns how
  *  the result itself reads when the chat is full. */
 export function writeClaudeAutoCompactionFailure(
   sink: ClaudeMessageJournalContext['sink'],
   turn: ClaudeOpenTurn,
-  message: Record<string, unknown>
+  message: Record<string, unknown>,
+  shown: ReturnType<typeof claudeResultFailure>,
+  onlyIfStopped: (identity: AgentJournalItemIdentity, body: AgentJournalItemBody) => void
 ): ReturnType<typeof claudeResultFailure> {
   const held = heldFailures.get(turn)
   if (!held || held.turnId !== turn.id) {
@@ -125,14 +149,30 @@ export function writeClaudeAutoCompactionFailure(
   if (claudeResultOutcome(message) === 'failure') {
     // Claude's other reasons leave the chat able to go on.
     const full =
-      held.detail?.text === 'exhausted' && providerContextFullFailure({ message: message.result })
+      shown &&
+      held.detail?.text === 'exhausted' &&
+      providerContextFullFailure({
+        code:
+          message.terminal_reason === 'prompt_too_long'
+            ? 'prompt_too_long'
+            : message.api_error_type,
+        status: message.api_error_status,
+        // Claude 2.1.358 separates the failure from its compaction detail with a middle dot.
+        message: claudeText(message.result)
+          ?.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS)
+          .split(/\s\u00b7\s/, 1)[0]
+      })
+    if (full || repeatsCompaction(held.detail, shown?.display)) {
+      onlyIfStopped(held.identity, held.body)
+    } else {
+      sink.appendItem(held.identity, held.body, { turnScope: turn.turnScope })
+    }
     if (full) {
       const failure = { ...full, detail: held.detail }
       return {
         display: { ...agentSessionFailureWords(failure, { surface: 'row' }), tone: 'error' }
       }
     }
-    sink.appendItem(held.identity, held.body, { turnScope: turn.turnScope })
   }
   return null
 }

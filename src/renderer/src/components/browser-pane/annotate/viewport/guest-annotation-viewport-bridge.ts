@@ -23,7 +23,10 @@ export function syncGuestAnnotationViewportBridge({
 }: {
   toolTargetId: string
   annotations: BrowserPageAnnotation[]
-  currentDocument?: { markerIds: readonly string[]; url: string }
+  currentDocument: {
+    markerIds: readonly string[]
+    url: string | undefined
+  }
   pendingPayload: BrowserGrabPayload | null
   selectedPayloads?: readonly BrowserGrabPayload[]
   surfaceActive: boolean
@@ -31,12 +34,12 @@ export function syncGuestAnnotationViewportBridge({
   transport?: BrowserGuestToolsTransport
 }): void {
   // Why: existing badges render in-guest for smooth scroll; only the pending dialog needs viewport messages.
-  const eligibleIds = currentDocument ? new Set(currentDocument.markerIds) : null
+  const eligibleIds = new Set(currentDocument.markerIds)
   // Keep tray numbering even when earlier notes belong to retired documents.
   const annotationMarkers = annotations.flatMap((annotation, index) => {
     if (
-      currentDocument &&
-      (!eligibleIds?.has(annotation.id) ||
+      !eligibleIds.has(annotation.id) ||
+      (currentDocument.url !== undefined &&
         !browserAnnotationMatchesPageUrl(annotation.payload.page.sanitizedUrl, currentDocument.url))
     ) {
       return []

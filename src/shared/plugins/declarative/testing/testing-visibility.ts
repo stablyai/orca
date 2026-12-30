@@ -4,14 +4,23 @@ import type { ControlValue } from './testing-value-controls'
 const isUnder = (element: TestElement, parent: TestElement): boolean =>
   element.path.startsWith(`${parent.path}/`)
 
-/** The Tab elements directly inside `tabs`. */
-export function tabsOf(tabs: TestElement, elements: readonly TestElement[]): TestElement[] {
+/** The `type` elements directly inside `parent`. */
+export function directChildrenOf(
+  parent: TestElement,
+  elements: readonly TestElement[],
+  type: string
+): TestElement[] {
   return elements.filter(
     (element) =>
-      element.type === 'Tab' &&
-      isUnder(element, tabs) &&
-      !element.path.slice(tabs.path.length + 1).includes('/')
+      element.type === type &&
+      isUnder(element, parent) &&
+      !element.path.slice(parent.path.length + 1).includes('/')
   )
+}
+
+/** The Tab elements directly inside `tabs`. */
+export function tabsOf(tabs: TestElement, elements: readonly TestElement[]): TestElement[] {
+  return directChildrenOf(tabs, elements, 'Tab')
 }
 
 /** The tab Orca shows: the value when one of the tabs has it, else the first enabled tab. */

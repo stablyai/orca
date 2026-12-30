@@ -142,6 +142,10 @@ export function createNativeChatPromptInput({
     }
     return insertion
   }
+  function resetUndoHistory(): void {
+    const { doc, selection, plugins } = editor.state
+    editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+  }
   const input: NativeChatComposerInput = {
     positionFileDrop: (event, cursor) => {
       const view = mountedEditorView(editor)
@@ -160,8 +164,7 @@ export function createNativeChatPromptInput({
     ),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
-      const { doc, selection, plugins } = editor.state
-      editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+      resetUndoHistory()
     }),
     get value() {
       return promptText(editor.state.doc)
@@ -188,6 +191,10 @@ export function createNativeChatPromptInput({
         syncSideChatPill(editor, sideChatEnabled(editor))
         resyncSourcePill(editor)
         applyPosition(previousRange)
+        // Orca empties the box for a send or a command it took: Undo must not refill it.
+        if (!value) {
+          resetUndoHistory()
+        }
         return
       }
       let start = 0
@@ -289,10 +296,15 @@ export function createNativeChatPromptInput({
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
     insertFileReferences: whenLive((paths, staged) => {
-      editor.commands.insertContentAt(
-        editor.state.selection.from,
-        paths.flatMap((path) => [fileReferenceContent(path, staged), { type: 'text', text: ' ' }])
+      if (paths.length === 0) {
+        return
+      }
+      const { tr } = editor.state
+      const nodes = paths.map((path) =>
+        editor.schema.nodeFromJSON(fileReferenceContent(path, staged))
       )
+      insertPromptPills(tr, inlinePosition(tr.selection.from), nodes, true)
+      editor.view.dispatch(tr)
     })
   }
   return input

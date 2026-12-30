@@ -3,6 +3,7 @@ import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/b
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
+  type BackendWindowRestore,
   type BackendWindowHostAction,
   type BackendWindowHostCoreCall
 } from '../../../shared/backend/backend-window-host-contract'
@@ -16,7 +17,7 @@ import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
 } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import { settleHeldPtyInput } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { settleHeldPtyInput } from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'
@@ -45,6 +46,7 @@ export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & 
   readonly onWindowUnregistered?: (windowKey: string) => void
 }
 export type BackendWindowHostBridge = {
+  readWindowRestore(): BackendWindowRestore | undefined
   readonly host: DesktopWindowHost
   readonly reader: WindowOwnershipSnapshotReader
   handleAction(action: BackendWindowHostAction, signal?: AbortSignal): Promise<unknown>
@@ -83,6 +85,7 @@ export function createBackendWindowHostBridge(
   const restoreController = createBackendWindowHostRestore({
     invoke,
     isQuitting: deps.isQuitting,
+    readOwners: () => reader.claimsSnapshot().ownerByWorkspace,
     clearStaleReaderIfNeeded: () => {
       if (reader.hasNonMainOwners()) {
         const empty = EMPTY_WINDOW_OWNERSHIP_LOOKUP.snapshot
@@ -270,6 +273,7 @@ export function createBackendWindowHostBridge(
     host,
     reader,
     handleAction,
+    readWindowRestore: restoreController.readWindowRestore,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
     onBackendConnectionChanged: (connected, incarnation) => {

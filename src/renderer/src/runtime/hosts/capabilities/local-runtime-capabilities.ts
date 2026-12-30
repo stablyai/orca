@@ -129,7 +129,7 @@ function recordLocalGitBash(available: boolean): void {
 /** The host searches the disk and updates its own cache too, so both sides give the same answer. */
 export async function refreshLocalGitBash(): Promise<void> {
   try {
-    const available = await callRuntimeRpc<boolean>({ kind: 'local' }, 'host.gitBash.isAvailable')
+    const available = await callRuntimeRpc({ kind: 'local' }, 'host.gitBash.isAvailable')
     localGitBashRefreshCount += 1
     recordLocalGitBash(available)
   } catch {

@@ -200,7 +200,8 @@ export function useMobileSessionBot(
         executionHost,
         worktreeId: botHomeWorktreeId(target.opensFirst),
         name: target.opensFirst.name,
-        paneKey: botItemPaneKey(target.uid)
+        paneKey: botItemPaneKey(target.uid),
+        itemOnly: !opener.current.canDockItems
       })
     },
     [

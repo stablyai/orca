@@ -31,10 +31,6 @@ import { NativeChatUploadProgressRing } from '../../files/NativeChatUploadProgre
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import { useComposerUploadState } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
-  explainNativeChatVideoNotesUnavailable,
-  isNativeChatVideoPath
-} from '../../media/notes/video/native-chat-video-link'
-import {
   isNativeChatPastedImagePath,
   isNativeChatPastedTextPath
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
@@ -149,9 +145,6 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
     progress: uploadProgress,
     failed: uploadFailed
   } = useComposerUploadState(path || undefined)
-  // A video in the message box opens as any file does; notes on its frames are made from a link in
-  // a reply, and a click says so (with nothing else to open, the click says only that).
-  const video = !pasted && isNativeChatVideoPath(path)
   const pill = (
     <NativeChatPromptPill
       icon={
@@ -207,26 +200,21 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   )
   return (
     <NodeViewWrapper as="span" className="inline" contentEditable={false}>
-      {canOpen || video ? (
+      {canOpen ? (
         <button
           type="button"
           className="inline max-w-full cursor-pointer text-left"
           onMouseDownCapture={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            if (video) {
-              explainNativeChatVideoNotesUnavailable('attached', !canOpen)
-            }
-            if (canOpen) {
-              handleChatAttachmentClick(event, {
-                path,
-                text: liveText,
-                previewOnly: staged,
-                onLinkClick,
-                openPreview,
-                openFile
-              })
-            }
-          }}
+          onClick={(event) =>
+            handleChatAttachmentClick(event, {
+              path,
+              text: liveText,
+              previewOnly: staged,
+              onLinkClick,
+              openPreview,
+              openFile
+            })
+          }
         >
           {content}
         </button>

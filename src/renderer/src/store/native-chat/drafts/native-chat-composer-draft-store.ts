@@ -1,3 +1,4 @@
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -7,7 +8,6 @@ import type {
 } from './native-chat-composer-draft-storage'
 import {
   ephemeralDrafts,
-  scopeListeners,
   isNativeChatSetupDraft,
   refusedScopes,
   records,
@@ -29,11 +29,7 @@ import {
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
 
-import {
-  captureLaunchDraftDestination,
-  currentDraftScope,
-  retainLaunchDraftSource
-} from './native-chat-launch-draft-source'
+import { currentDraftScope, retainLaunchDraftSource } from './native-chat-launch-draft-source'
 
 import { nativeChatPastedTextToken } from './native-chat-pasted-text-reference'
 import { isNativeChatDocumentPickedSkill } from './native-chat-prompt-skill-offset'
@@ -60,6 +56,8 @@ import { ownerForDraftSave } from './native-chat-pane-draft-moves'
 import { rememberPaneEdit } from './native-chat-pane-draft-edits'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
 
+export { subscribeToNativeChatComposerDraft } from './native-chat-composer-draft-memory'
+
 /** Edit scopes share input machinery but never enter draft persistence. */
 export function openNativeChatEditDraft(scopeKey: string, draft: NativeChatComposerDraft): void {
   ephemeralDrafts.set(scopeKey, { scopeKey, active: true })
@@ -67,25 +65,6 @@ export function openNativeChatEditDraft(scopeKey: string, draft: NativeChatCompo
 }
 
 const EMPTY_DRAFT: DraftRecord = { text: '', images: [], savedAt: 0 }
-
-export function subscribeToNativeChatComposerDraft(
-  scopeKey: string,
-  listener: () => void
-): () => void {
-  const destination = captureLaunchDraftDestination(scopeKey)
-  scopeKey = currentDraftScope(scopeKey)
-  const member = () => listener()
-  const listeners = scopeListeners.get(scopeKey) ?? new Set()
-  scopeListeners.set(scopeKey, listeners)
-  listeners.add(member)
-  return () => {
-    const current = scopeListeners.get(destination?.scopeKey ?? scopeKey)
-    current?.delete(member)
-    if (current?.size === 0) {
-      scopeListeners.delete(destination?.scopeKey ?? scopeKey)
-    }
-  }
-}
 
 /** A draft storage refused to save: it is kept in memory only until a later write lands. */
 export function isNativeChatComposerDraftUnsaved(scopeKey: string): boolean {
@@ -97,6 +76,26 @@ export function readNativeChatComposerDraft(
   scopeKey: string
 ): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner'> {
   return records.get(currentDraftScope(scopeKey)) ?? EMPTY_DRAFT
+}
+
+export function readNativeChatComposerTargetSelection(
+  scopeKey: string,
+  hostId: string | null
+): NativeChatComposerTargetSelection | undefined {
+  const { targetSelection, owner } = readNativeChatComposerDraft(scopeKey)
+  if (!targetSelection) {
+    return undefined
+  }
+  // Older drafts may name the underlying SSH workspace instead of the runtime serving the chat.
+  const legacy = owner?.executionHostId
+  const pickedOn = targetSelection.pickedOnHost ?? (legacy?.startsWith('ssh:') ? undefined : legacy)
+  if (!pickedOn || pickedOn === hostId) {
+    return targetSelection
+  }
+  return (canonicalExecutionHostId(pickedOn) ?? pickedOn) ===
+    (canonicalExecutionHostId(hostId) ?? hostId)
+    ? targetSelection
+    : undefined
 }
 
 export function finishNativeChatComposerSubmission(

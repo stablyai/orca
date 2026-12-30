@@ -28,7 +28,7 @@ enum MobileWebShellWarmUp {
       .first(where: { $0.activationState == .foregroundActive })?
       .windows.first(where: { $0.isKeyWindow })
     {
-      _ = MobileWebShellKeyboardWarmup.prepare(in: window)
+      MainActor.assumeIsolated { _ = MobileWebShellKeyboardWarmup.prepare(in: window) }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 60) { release() }
     observers = [

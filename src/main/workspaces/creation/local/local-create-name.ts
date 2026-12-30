@@ -4,12 +4,12 @@ import { createRetiredNameLookup } from '#shared/worktree/naming/retired-name-re
 import type { BranchConflictKind } from '../../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
-  getSelectedReviewBranch,
   isAllowedPushTargetRemoteConflict,
   isMatchingSelectedGitHubPr
 } from '../selected-review-branch'
 import {
-  getSelectedHostedReviewForBranch,
+  allowsImplicitBranchReuse,
+  findSelectedReview,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
 } from '../worktree-create-branch'
@@ -165,7 +165,7 @@ export async function resolveLocalCreateName(
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         exactName,
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),
-        allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
+        allowImplicitReuse: allowsImplicitBranchReuse(args),
         gitOptions
       })
       branchName = resolvedBranch.branchName
@@ -225,30 +225,4 @@ export async function resolveLocalCreateName(
   throw new Error(
     `Could not find an available worktree name for "${sanitizedName}". Pick a different worktree name.`
   )
-}
-
-/** The review on this branch, and whether it is the one the create selected; null when unknown. */
-async function findSelectedReview(
-  { args, repo, gitOptions }: LocalWorktreeCreate,
-  branchName: string
-): Promise<{ matchesSelected: boolean; number: number } | null> {
-  const selectedReview = getSelectedReviewBranch(args)
-  try {
-    if (selectedReview?.provider !== 'github') {
-      return await getSelectedHostedReviewForBranch(repo, branchName, args, {})
-    }
-    const existingPR = await getLocalGitHubPrForBranch(repo.path, branchName, gitOptions, {
-      number: selectedReview.number,
-      request: args,
-      preference: repo.issueSourcePreference
-    })
-    return existingPR
-      ? {
-          matchesSelected: isMatchingSelectedGitHubPr(existingPR, args, branchName),
-          number: existingPR.number
-        }
-      : null
-  } catch {
-    return null
-  }
 }

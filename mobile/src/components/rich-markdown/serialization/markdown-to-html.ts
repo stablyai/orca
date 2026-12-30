@@ -140,6 +140,17 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
   let listContinues = false
   // Every marker in a run read as text stays text, so later ones skip the scan.
   let emptyTextEnd = 0
+  // The last line of top-level text that opens an HTML comment, or -1.
+  let commentStart = -1
+  // A `-->` in an ordinary table is just a cell, so it ends the table only while a comment is open.
+  const closesComment = (row: number): boolean => {
+    if (commentStart === -1 || parents.length || !lines[row]?.includes('-->')) {
+      return false
+    }
+    const isOpen = !lines.slice(commentStart, row).some((line) => line.includes('-->'))
+    commentStart = -1
+    return isOpen
+  }
   const pushBlock = (start: number, end: number, block: string) => {
     const markup =
       insideListItem && !parents.length ? markListBlock(block, lines, start, html.at(-1)) : block
@@ -235,7 +246,7 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       const rows: string[][] = []
       while (index < lines.length) {
         const row = lines[index] ?? ''
-        if (endsTableBody(row)) {
+        if (endsTableBody(row) || closesComment(index)) {
           break
         }
         rows.push(splitTableRow(row))
@@ -314,6 +325,9 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       !isBlockStart(lines[index] ?? '', paragraph.length > 0) &&
       !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
     ) {
+      if (!parents.length && /^ {0,3}<!--/.test(lines[index] ?? '')) {
+        commentStart = index
+      }
       paragraph.push(lines[index] ?? '')
       index += 1
     }

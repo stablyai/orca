@@ -116,6 +116,11 @@ function connectorRow(
         text: t('bots.access.reachDiscord', BOT_ACCESS_COPY.reachDiscord, { name }),
         Icon: MessageSquare
       }
+    case 'teams':
+      return {
+        text: t('bots.access.reachTeams', BOT_ACCESS_COPY.reachTeams, { name }),
+        Icon: MessageSquare
+      }
     case 'telegram':
       return {
         text: t('bots.access.reachTelegram', BOT_ACCESS_COPY.reachTelegram, { name }),
@@ -124,6 +129,11 @@ function connectorRow(
     case 'lark':
       return {
         text: t('bots.access.reachLark', BOT_ACCESS_COPY.reachLark, { name }),
+        Icon: MessageSquare
+      }
+    case 'plugin':
+      return {
+        text: t('bots.access.reachChatApp', BOT_ACCESS_COPY.reachChatApp, { name }),
         Icon: MessageSquare
       }
     case 'github':

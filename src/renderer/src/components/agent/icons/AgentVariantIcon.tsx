@@ -1,6 +1,7 @@
 import { Users } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 /** A variant launched through its base agent keeps that agent's logo, marked by a corner badge. */
 const VARIANT_BADGES: Partial<Record<TuiAgent, typeof Users>> = {
@@ -12,11 +13,11 @@ export function AgentVariantIcon({
   size = 16,
   className
 }: {
-  agent: TuiAgent
+  agent: string
   size?: number
   className?: string
 }): React.JSX.Element {
-  const Badge = VARIANT_BADGES[agent]
+  const Badge = isTuiAgent(agent) ? VARIANT_BADGES[agent] : undefined
   if (!Badge) {
     return <AgentIcon agent={agent} size={size} className={className} />
   }

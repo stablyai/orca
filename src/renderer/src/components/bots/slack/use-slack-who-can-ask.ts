@@ -24,8 +24,13 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
   const installed = team?.state === 'installed' ? team : null
   const workspace = installed ? (installed.teamName ?? installed.teamId) : null
   const teamId = installed?.teamId ?? null
-  const ownerId = installed?.installerUserId ?? null
-  const ownerName = installed?.installerName ?? null
+  // Whoever installed it may be a teammate; one still sees them there, as the host sends no owner.
+  const owner = bot.shareViewer
+    ? installed && { userId: installed.installerUserId, name: installed.installerName }
+    : installed?.owner
+  const ownerId = owner?.userId ?? null
+  const ownerName = owner?.name || null
+  const ownerAvatarUrl = bot.shareViewer ? undefined : installed?.owner?.avatarUrl
   const place = workspace ?? 'Slack'
   const { slack: first, slackApps } = bot
   return useMemo(
@@ -61,6 +66,7 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
       }),
       ownerId,
       ownerName,
+      ownerAvatarUrl,
       kind: 'slack',
       connector: 'Slack',
       workspace,
@@ -89,6 +95,7 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
       teamId,
       ownerId,
       ownerName,
+      ownerAvatarUrl,
       rowTeamId,
       first,
       slackApps,

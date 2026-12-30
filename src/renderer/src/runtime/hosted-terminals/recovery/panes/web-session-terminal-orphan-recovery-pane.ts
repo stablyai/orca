@@ -148,9 +148,6 @@ async function resolveOne(args: {
       })
     )
     if (!response?.ok) {
-      if (response?.error.code === 'method_not_found') {
-        cacheFailure()
-      }
       // The host also answers this for a live leaf between PTYs, so it is an absence only when the
       // frame omits the pane too; a pending row means the host still owns it.
       if (response?.error.code === 'terminal_not_found' && surface.incoming === undefined) {

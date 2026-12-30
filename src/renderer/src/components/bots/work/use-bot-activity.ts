@@ -19,7 +19,7 @@ export const NO_ACTIVITY: BotActivity = {
 export type BotActivityWithAuthority = { activity: BotActivityRead; authority: BotReadAuthority }
 
 // One read per bot for every surface that shows it (panel, header, toggle, wait cards).
-const activityRead = createBotHostRead<BotActivityWithAuthority>(
+const activityRead = createBotHostRead(
   'bots.activity',
   (result: { activity: BotActivityRead }, authority) => ({ activity: result.activity, authority }),
   'Failed to read bot activity:',

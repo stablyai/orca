@@ -1,6 +1,7 @@
 import { MessageSquare, SquareTerminal } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import { currentMobileTerminalAgentStatus } from '../../tabs/mobile-terminal-tab-agent'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
 
 type ToggleTab = MobileNativeChatTab & {
@@ -33,17 +34,12 @@ export function mobileAgentViewSwitch(args: {
     return null
   }
   // A remembered session may outlive the program in this pane. Always let a reader go back.
-  const status = tab.agentStatus
   if (
     !isChat &&
     (!chat.sessionLive ||
       !chat.sessionId ||
       !chat.agentConfirmed ||
-      !status ||
-      status.resumeRetired ||
-      status.restoredUnconfirmed ||
-      status.paneSleep ||
-      (status.terminalHandle && status.terminalHandle !== terminalHandle))
+      !currentMobileTerminalAgentStatus(tab))
   ) {
     return null
   }
