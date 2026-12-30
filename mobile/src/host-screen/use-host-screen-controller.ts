@@ -4,6 +4,7 @@ import { useLocalSearchParams, useNavigation, usePathname } from 'expo-router'
 import { useLeaveHostList, useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
+import { useRedial } from '../components/host-connection/use-redial'
 import { visibleHostRouteNotice } from '../host-route-notice'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
@@ -273,7 +274,7 @@ export function useHostScreenController({
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
-  const reconnect = () => void forceReconnectHost(hostId)
+  const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
 
   return {
     actions,
@@ -303,7 +304,8 @@ export function useHostScreenController({
     listHoldProps: orderHold.scrollProps,
     noticeParam,
     onHideSidebar,
-    reconnect,
+    redial,
+    redialing,
     routeNotice,
     router,
     sectionsResult,

@@ -160,7 +160,7 @@ import type {
 import { ControlRenewals } from '../control-leases/control-renewals.js'
 import { HeapWindowReaper } from '../credentials/heap-window-reaper.js'
 import type { RelayDatabase } from '../database/database.js'
-import type { RegionalRehomeSafetySnapshot } from '../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../observability/relay-runtime-observer.js'
 
 type RelayAssignmentStoreOptions = {
   regionalRehomeCohortPercent?: number

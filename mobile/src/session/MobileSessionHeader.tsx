@@ -158,7 +158,7 @@ export function MobileSessionHeader({
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
-  const { canReturnToChat, handleBack, itemReturn } = controller.fileActions
+  const { canReturnToChat, handleBack, chatReturn } = controller.fileActions
   const { presentation } = controller
   const { pendingTab } = presentation
   const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
@@ -199,7 +199,7 @@ export function MobileSessionHeader({
   }
   const revealSidebar = useHostSidebarReveal()
   const besideHostList = useContext(RouteBesideHostListContext)
-  const showsBack = !besideHostList || canReturnToChat || itemReturn.canReturnToItem
+  const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
   const topChrome = useTopChromeSpace()
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
   const keepsKeyboard = useKeyboardPersistingTaps('handled')

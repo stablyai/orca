@@ -25,6 +25,7 @@ import {
 import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal-lifecycle'
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
 import { leaveHostRoute } from '../../../src/host-route-exit'
+import { useHoldScreen } from '../../../src/navigation/use-hold-screen'
 import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
 import { ListRow } from '../../../src/components/list/ListGroup'
 import { TextField } from '../../../src/components/composer-input/TextField'
@@ -65,15 +66,13 @@ export default function EditHostScreen() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const hostTitle = useHostDisplay(host).title
   const removable = useCanRemove(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
   const routeRevision = useRef(0)
-  const leave = () => {
-    routeRevision.current += 1
-    router.back()
-  }
 
   const load = useCallback(
     async (revision: number) => {
@@ -132,6 +131,17 @@ export default function EditHostScreen() {
   const nameTrimmed = name.trim()
   const nameChanged = host != null && nameTrimmed !== (host.personalName ?? '')
   const endpointChanged = endpointEdit?.kind === 'changed'
+  const unsaved = nameChanged || endpointChanged || endpointEdit?.kind === 'invalid'
+  const letGo = useHoldScreen(unsaved && !leaving, () => setConfirmDiscard(!savingRef.current))
+  const release = () => {
+    routeRevision.current += 1
+    setLeaving(true)
+    letGo()
+  }
+  const leave = () => {
+    release()
+    router.back()
+  }
   const canSave =
     host != null &&
     endpointEdit != null &&
@@ -227,14 +237,14 @@ export default function EditHostScreen() {
       )
       return
     }
-    routeRevision.current += 1
+    release()
     leaveHostRoute(router)
   }
 
   return (
     <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
       <SettingsNavBar
-        onBack={leave}
+        onBack={() => router.back()}
         title={t('host.edit.editComputer', 'Edit computer')}
         trailing={
           <NavBarButton
@@ -345,6 +355,19 @@ export default function EditHostScreen() {
         destructive
         onConfirm={() => void handleRemove()}
         onCancel={() => setConfirmRemove(null)}
+      />
+      <ConfirmModal
+        visible={confirmDiscard}
+        title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+        message={t(
+          'host.edit.discardMessage',
+          'Your changes to this computer’s name or address aren’t saved.'
+        )}
+        confirmLabel={t('automations.mobile.discard', 'Discard')}
+        cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+        destructive
+        onConfirm={leave}
+        onCancel={() => setConfirmDiscard(false)}
       />
     </View>
   )

@@ -298,14 +298,15 @@
     "offline": {
       "waitingFor": "Waiting for {{host}}",
       "waiting": "Waiting for your computer",
-      "reconnect": "Reconnect"
+      "reconnect": "Reconnect",
+      "nothingChanged": "Can’t reach your computer. Nothing was changed."
     },
     "noMatch": {
       "title": "No matches",
       "clearSearch": "Clear search"
     },
-    "waitingForHost": "Waiting for host…",
-    "connectingToHost": "Connecting to host…",
+    "waitingForHost": "Waiting for your computer…",
+    "connectingToHost": "Connecting to your computer…",
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
@@ -330,7 +331,8 @@
       "editComputer": "Edit computer",
       "save": "Save",
       "removeComputer": "Remove computer",
-      "updateStepsDesktop": "On the computer, open Orca and check for updates."
+      "updateStepsDesktop": "On the computer, open Orca and check for updates.",
+      "discardMessage": "Your changes to this computer’s name or address aren’t saved."
     },
     "updates": {
       "cliFailedTitle": "{{product}} update failed",
@@ -437,9 +439,7 @@
       "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google."
     },
     "pairConfirm": {
-      "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
-      "connecting": "Connecting…",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -464,7 +464,8 @@
       "allowCamera": "Allow camera",
       "pointAtCode": "Point at the code in Orca on your computer",
       "scanCode": "Scan code",
-      "downloadCodeScanned": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer."
+      "downloadCodeScanned": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer.",
+      "nothingToPaste": "Nothing to paste. Copy the code first."
     },
     "pair": {
       "missingCode": "Missing pairing code",
@@ -524,7 +525,10 @@
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
-      "codeExpired": "This code expired or was already used. Show a new one on your computer."
+      "codeExpired": "This code expired or was already used. Show a new one on your computer.",
+      "noAnswer": "Your computer didn’t answer. Make sure it’s awake with Orca open, then try again.",
+      "looking": "Looking for your computer…",
+      "stillTrying": "Still trying. Keep Orca open on your computer."
     }
   },
   "appMove": {
@@ -566,7 +570,6 @@
       "title": "Accounts",
       "refreshAccounts": "Refresh accounts",
       "connectingTo": "Connecting to {{name}}…",
-      "connecting": "Connecting to host…",
       "loadingAccounts": "Loading accounts…",
       "manageAccountsHint": "Add or re-authenticate accounts from desktop Settings → Accounts.",
       "useReset": "Use reset",
@@ -641,7 +644,6 @@
       "workspace": "Workspace",
       "project": "Project",
       "all": "All",
-      "waitingForHost": "Waiting for host...",
       "missingResumeId": "This thread is missing a resume id.",
       "unknownHostPlatform": "Unable to determine host platform.",
       "sessionQueued": "Agent thread queued.",
@@ -669,7 +671,6 @@
       "untitledSession": "Untitled thread"
     },
     "useAgentHistoryState": {
-      "waitingForHost": "Waiting for host…",
       "hostUnreachable": "Unable to reach host",
       "loadFailed": "Unable to load agent threads"
     },
@@ -727,8 +728,8 @@
       "sending": "Sending…",
       "sent": "Diagnostics sent",
       "retrySending": "Retry sending",
-      "noEvents": "No connection events yet. Events appear as the app dials this host.",
-      "noHosts": "No paired hosts.",
+      "noEvents": "No connection events yet. They appear as the app tries to connect to this computer.",
+      "noHosts": "No computers paired yet.",
       "status": {
         "connecting": "Connecting",
         "handshaking": "Securing the connection",
@@ -748,13 +749,13 @@
       "connecting": "Connecting…",
       "fetching": "Fetching bundle…",
       "bundle": "Bundle",
-      "host": "Host",
+      "host": "Computer",
       "build": "Build",
       "assets": "Assets",
       "bytes": "Bytes",
       "elapsed": "Elapsed",
       "elapsedMilliseconds": "{{elapsedMs}} ms",
-      "unknownHost": "unknown host"
+      "unknownHost": "unknown computer"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Workspace updates"
@@ -769,15 +770,15 @@
       "macosFirewall": "macOS: System Settings → Network → Firewall — allow Orca.",
       "windowsFirewall": "Windows: Defender Firewall → Allow app — enable Orca for Private networks.",
       "restrictedNetwork": "Corporate/school networks may block P2P — try a personal hotspot.",
-      "openDesktop": "Orca must be open on your desktop to accept connections.",
+      "openDesktop": "Orca must be open on your computer to accept connections.",
       "restartDesktop": "Try restarting Orca — the companion server starts on launch.",
       "pairAfterUpdate": "After an update, you may need to re-pair via QR code.",
       "wifiSignal": "Check WiFi signal strength on your phone.",
-      "retryHost": "Go back to the host list and tap your host to retry.",
+      "retryHost": "Go back to your computers and tap one to try again.",
       "restartBothApps": "Restart both apps if timeouts persist.",
-      "keepTailscaleOn": "Host addresses like 100.x.x.x or *.ts.net connect through Tailscale — keep it ON.",
+      "keepTailscaleOn": "Addresses like 100.x.x.x or *.ts.net connect through Tailscale. Keep it on.",
       "restartTailscale": "iOS/Android can silently wedge the tunnel: toggle Tailscale off and back on in the Tailscale app.",
-      "checkTailnet": "Check the desktop is awake and shows as connected in your tailnet.",
+      "checkTailnet": "Check that the computer is awake and shows as connected in your tailnet.",
       "updateTailscale": "Update the Tailscale app — recent releases fix reconnect bugs.",
       "vpnRouting": "Non-Tailscale VPNs can route local traffic through a remote server.",
       "disableVpn": "Disable that VPN or enable split tunneling / \"Allow LAN\".",
@@ -800,10 +801,10 @@
       "connectionLog": "Connection log"
     },
     "useTroubleshootDiagnostics": {
-      "pairedHosts": "Paired hosts",
+      "pairedHosts": "Paired computers",
       "pairedCount": "{{count}} paired",
       "noPairedHosts": "None — scan a QR to pair",
-      "hostDataFailed": "Could not read host data",
+      "hostDataFailed": "Could not read your computers’ data",
       "internet": "Internet",
       "connected": "Connected",
       "unexpectedResponse": "Unexpected response",
@@ -3534,9 +3535,6 @@
     "usePrCommentActions": {
       "actionFailed": "Comment action failed"
     },
-    "usePrTitleAction": {
-      "disconnected": "Not connected to desktop."
-    },
     "useAccessorySelection": {
       "copyFailed": "Couldn't copy",
       "selectionCleared": "Selection cleared (scrolled out of buffer)"
@@ -5782,7 +5780,6 @@
       "regenerateHint": "Clear the message to regenerate.",
       "cancelGeneration": "Cancel commit message generation",
       "generateMessage": "Generate commit message with AI",
-      "reconnectingToComputer": "Reconnecting…",
       "noChanges": "No changes",
       "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged."
     },
@@ -6124,7 +6121,25 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Not every file is listed, so conflicts may remain. Check on your computer.",
       "pausedToResolve": "{{operation}} · {{count}} to resolve",
-      "continueOnComputerShort": "Continue on your computer to finish."
+      "continueOnComputerShort": "Continue on your computer to finish.",
+      "fetching": "Fetching…",
+      "pulling": "Pulling…",
+      "pushing": "Pushing…",
+      "syncing": "Syncing…",
+      "switchingTo": "Switching to {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "The branch changed on your computer.",
+      "stageFailed": "Couldn’t stage {{name}}.",
+      "stageSomeFailed": "Couldn’t stage some files.",
+      "unstageFailed": "Couldn’t unstage {{name}}.",
+      "unstageSomeFailed": "Couldn’t unstage some files."
+    },
+    "gitErrors": {
+      "busy": "Git is busy on your computer. Try again in a moment.",
+      "changesInTheWay": "Some of your changes are in the way. Commit or discard them first.",
+      "pullFirst": "The remote has newer commits. Pull first.",
+      "remoteUnreachable": "Your computer couldn’t reach the Git remote. Try again."
     },
     "fileList": {
       "stageAll": "Stage all",
@@ -6262,7 +6277,6 @@
       "mergePullRequestTitle": "Merge Pull Request",
       "updateItemTitle": "Update Item"
     },
-    "prFileDiff": {},
     "smartSourceModes": {
       "smart": "Smart",
       "branch": "Branch",
@@ -6462,13 +6476,11 @@
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "title": "Title",
       "description": "Description",
       "noDescription": "No description."
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "All repositories",
       "upstreamSource": "Upstream · {{slug}}",
@@ -7160,7 +7172,6 @@
       "replyToValue": "Reply to {{value0}}",
       "create": "Create",
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
-      "loadEarlierMessages": "Load earlier messages",
       "memberRemoved": "Member removed",
       "composerPlaceholder": "Message the group, @ to mention a bot",
       "repliesValue": "Replies: {{value0}}",
@@ -9771,7 +9782,6 @@
       "notSet": "Not set",
       "catchUpHours": "Within {{count}} hours",
       "catchUpMinutes": "Within {{count}} minutes",
-      "offlineSaved": "Offline. Showing saved automations.",
       "noAutomations": "No automations yet",
       "noAutomationsHint": "Schedule an agent to work on this computer.",
       "runNoLongerRetained": "This run is no longer in the host’s history.",
@@ -9786,7 +9796,8 @@
       "done": "Done",
       "noMatchingRuns": "No matching runs",
       "needsNewerOrca": "Needed to run automations here",
-      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version.",
+      "runsWhenBack": "Runs show when {{host}} is back"
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",
