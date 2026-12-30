@@ -3,13 +3,10 @@ import { addBrowserPagePromptViewer } from '../../../browser/guest-lifecycle/pro
 import { addBrowserFileChooserViewer } from '../../../browser/guest-lifecycle/prompts/browser-file-chooser-viewers'
 import { addBrowserPrintViewer } from '../../../browser/guest-lifecycle/prompts/browser-print-viewers'
 import { addBrowserClipboardViewer } from '../../../browser/guest-lifecycle/input/browser-streamed-clipboard-capture'
-import {
-  offerBrowserDownloadCopy,
-  releaseBrowserDownloadCopy
-} from '../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { isBrowserEngineSidecarLaunch } from '../../rpc/callers/browser-engine-sidecar-launch'
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
+import { watchScreencastDownloadsWithCopies } from './browser-screencast-download-watch'
 
 type ScreencastViewer = {
   emit?: (event: BrowserScreencastResult) => void
@@ -67,7 +64,7 @@ export function startScreencastViewerEvents(
   if (params.downloads === 1) {
     stops.push(
       params.downloadCopyStreams === 1 && pairedDeviceId
-        ? watchDownloadsWithCopies(page.browserPageId, pairedDeviceId, emit)
+        ? watchScreencastDownloadsWithCopies(page, pairedDeviceId, isBotShare === true, emit)
         : browserManager.downloads.watch(page.browserPageId, emit)
     )
   }
@@ -90,41 +87,5 @@ export function startScreencastViewerEvents(
     for (const stop of stops) {
       stop()
     }
-  }
-}
-
-/** Each finished download this host saved carries a copy only this device can take. */
-function watchDownloadsWithCopies(
-  browserPageId: string,
-  pairedDeviceId: string,
-  emit: (event: BrowserScreencastResult) => void
-): () => void {
-  let stopped = false
-  const stop = browserManager.downloads.watch(browserPageId, (event) => {
-    // A client-hosted page's download went to its workspace, and a claimed one is deleted once
-    // its feature reads it: neither is a file this host keeps.
-    if (
-      event.type !== 'downloadFinished' ||
-      event.download.status !== 'completed' ||
-      !event.download.savePath ||
-      event.download.remoteDestination ||
-      event.download.claimLabel
-    ) {
-      emit(event)
-      return
-    }
-    void offerBrowserDownloadCopy(pairedDeviceId, event.download.savePath).then((copyId) => {
-      if (stopped) {
-        if (copyId) {
-          releaseBrowserDownloadCopy(pairedDeviceId, { copyId })
-        }
-        return
-      }
-      emit(copyId ? { ...event, copyId } : event)
-    })
-  })
-  return () => {
-    stopped = true
-    stop()
   }
 }

@@ -10,12 +10,17 @@ import {
 } from '#shared/browser/downloads/browser-download-copy-stream'
 import {
   claimBrowserDownloadCopy,
-  offerBrowserDownloadCopy,
+  prepareBrowserDownloadCopy,
   releaseBrowserDownloadCopy
 } from './browser-download-copy-offers'
 import { streamBrowserDownloadCopy } from './browser-download-copy-stream'
 
 const dirs: string[] = []
+
+async function offerBrowserDownloadCopy(pairedDeviceId: string, savePath: string) {
+  const offer = await prepareBrowserDownloadCopy(pairedDeviceId, savePath)
+  return offer?.() ?? null
+}
 
 async function savedFile(bytes: Buffer): Promise<{ dir: string; savePath: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'download-copy-'))
@@ -108,12 +113,14 @@ describe('browser download copy offers', () => {
     await file.handle.close()
   })
 
-  it('refuses a file swapped in at the saved path', async () => {
+  it('refuses a file swapped in at the saved path before the offer is delivered', async () => {
     const { savePath } = await savedFile(Buffer.from('report'))
-    const copyId = (await offerBrowserDownloadCopy('desk-a', savePath))!
+    const offer = (await prepareBrowserDownloadCopy('desk-a', savePath))!
     await rm(savePath)
-    await writeFile(savePath, 'other!')
-    await expect(claimBrowserDownloadCopy('desk-a', copyId)).rejects.toThrow()
+    await writeFile(savePath, 'replacement')
+    await expect(claimBrowserDownloadCopy('desk-a', offer())).rejects.toThrow(
+      'changed on the server'
+    )
   })
 
   // Windows needs a privilege to make links.

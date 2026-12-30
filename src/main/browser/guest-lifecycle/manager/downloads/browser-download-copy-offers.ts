@@ -24,13 +24,12 @@ type CopyOffer = {
 const offers = new Map<string, CopyOffer>()
 
 /**
- * Offers the device that heard the download finish a one-time copy of the file this host saved.
- * Null when it is not a regular file here or is past the size cap.
+ * Capture the saved file's identity now, and start the offer's lifetime when the viewer receives it.
  */
-export async function offerBrowserDownloadCopy(
+export async function prepareBrowserDownloadCopy(
   pairedDeviceId: string,
   savePath: string
-): Promise<string | null> {
+): Promise<(() => string) | null> {
   let stats: Stats
   try {
     stats = await lstat(savePath)
@@ -40,20 +39,18 @@ export async function offerBrowserDownloadCopy(
   if (!stats.isFile() || stats.size > BROWSER_DOWNLOAD_COPY_MAX_BYTES) {
     return null
   }
-  const copyId = randomUUID()
-  offers.set(copyId, {
-    pairedDeviceId,
-    savePath,
-    identity: { dev: stats.dev, ino: stats.ino, size: stats.size, mtimeMs: stats.mtimeMs },
-    expiry: expireOffer(copyId)
-  })
-  for (const oldestId of offers.keys()) {
-    if (offers.size <= MAX_OFFERS) {
-      break
+  const identity = { dev: stats.dev, ino: stats.ino, size: stats.size, mtimeMs: stats.mtimeMs }
+  return () => {
+    const copyId = randomUUID()
+    offers.set(copyId, { pairedDeviceId, savePath, identity, expiry: expireOffer(copyId) })
+    for (const oldestId of offers.keys()) {
+      if (offers.size <= MAX_OFFERS) {
+        break
+      }
+      forgetOffer(oldestId)
     }
-    forgetOffer(oldestId)
+    return copyId
   }
-  return copyId
 }
 
 /** The saved file, opened for the device it was offered to; the offer is spent either way. */
