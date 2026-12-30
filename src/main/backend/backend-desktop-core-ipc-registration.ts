@@ -1,3 +1,5 @@
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
@@ -62,7 +64,13 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
       }
+      if (req.call === 'recordSystemSessionEnd') {
+        await recordAgentSessionRuntimeEndAsync('quit')
+        return true
+      }
       if (req.call === 'settleCloudSessions') {
+        const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
+        stopQuitService('hook status persistence', () => agentHookServer.flushStatusPersistSync())
         const { settleCloudSessions } =
           await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
         await settleCloudSessions()

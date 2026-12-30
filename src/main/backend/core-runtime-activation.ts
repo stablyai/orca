@@ -1,3 +1,4 @@
+import { finishDesktopRuntime } from './desktop-runtime-shutdown'
 import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
@@ -114,11 +115,11 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(async () => {
+  registerCleanup(async ({ reason }) => {
     // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
     const results = await Promise.allSettled([
       disposeWatcherProcessAndWait(),
-      stopOrcadStructuredAgentSessions()
+      stopOrcadStructuredAgentSessions(reason)
     ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []
@@ -266,6 +267,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (isDesktop) {
+    profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)

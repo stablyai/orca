@@ -181,6 +181,7 @@ export function createMainWindow(
     })
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
+      opts?.onSystemSessionEnding?.()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
       recordDurableCrashBreadcrumb(
         'system_session_end',

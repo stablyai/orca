@@ -33,6 +33,7 @@ export type BackendDesktopCoreClient = {
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  recordSystemSessionEnd(): Promise<void>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
@@ -99,7 +100,11 @@ export function createBackendDesktopCoreCalls(
         console.warn('[orchestration] backend lost during terminal restoration', step, error)
       }
     },
-
+    async recordSystemSessionEnd() {
+      if ((await invoke({ call: 'recordSystemSessionEnd' })) !== true) {
+        throw new Error('Backend did not confirm the system session end.')
+      }
+    },
     async settleCloudSessions() {
       if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
         throw new Error('Backend did not confirm session saves.')
