@@ -61,6 +61,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
     details,
     detailsSaving,
     editingDetails,
+    error,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -209,7 +210,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
-      ) : editingDetails ? (
+      ) : error && !details ? null : editingDetails ? (
         <div className="space-y-3">
           <div>
             <label

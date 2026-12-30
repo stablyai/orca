@@ -46,6 +46,7 @@ import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import type { RowDismissKind } from '@/components/sidebar/threads/unified/use-row-archive'
 import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
 // Detached roots can keep the same translator across resource revisions.
@@ -99,6 +100,8 @@ type Props = {
   showModel?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
+  /** The Unified sidebar uses Mark as done for recorded threads. */
+  dismissAs?: RowDismissKind
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
   onActivate: (tabId: string, paneKey: string) => void
   /** Why: injected from a parent so one shared tick re-renders every row's "Xm ago" (see hooks/use-now.ts), not a per-row interval. */
@@ -130,6 +133,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
   showModel = true,
   onDismiss,
+  dismissAs = 'dismiss',
   onActivate,
   now,
   isUnvisited = false,
@@ -386,7 +390,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           onToggleChildAgents={onToggleChildAgents}
           expanded={expanded}
           hideExpand={hideExpand}
-          hideDismiss={agent.rowSource === 'subagent'}
+          dismissAs={agent.rowSource === 'subagent' ? 'none' : dismissAs}
           sendTargetStatus={sendTargetStatus}
           onDismiss={onDismiss}
           onToggleExpanded={handleToggleExpanded}

@@ -35,6 +35,7 @@ import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
@@ -99,6 +100,7 @@ function stop(): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
+    markHostShuttingDown()
     try {
       const draining = runtimeHost
         ? documents.drainAll(DOCUMENT_STOP_DRAIN_DEADLINE_MS)
@@ -229,6 +231,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
         ) {
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
+            incarnation,
             config,
             control: control!,
             abortSignal: abort.signal,

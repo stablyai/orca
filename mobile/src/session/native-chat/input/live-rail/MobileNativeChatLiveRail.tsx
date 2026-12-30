@@ -339,7 +339,7 @@ function stillRunning(row: AgentChildRowModel): AgentChildRowModel[] {
 function currentStep(list: NativeChatTaskList): string | null {
   const task =
     list.tasks.find((each) => each.status === 'in_progress') ??
-    list.tasks.find((each) => each.status !== 'completed')
+    list.tasks.find((each) => each.status === 'pending')
   return task ? nativeChatTaskLabel(task) : null
 }
 

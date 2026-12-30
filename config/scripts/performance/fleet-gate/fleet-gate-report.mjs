@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import os from 'node:os'
+import fs from 'node:fs'
 // Turns per-run probe snapshots into the OLD vs NEW rate table and its verdict.
 
 // A metric regresses only when every NEW run is worse than every OLD run by more than rel × OLD + abs.
@@ -63,6 +66,10 @@ export function windowMetrics(main, renderer, windowMs) {
     mainHeapMb: main.heapUsedMb,
     rendererHeapMb: renderer.heapUsedMb,
     mainBackendCpuPct: main.mainBackendCpuPct,
+    typingEchoP50Ms: renderer.typingEchoP50Ms,
+    typingEchoP95Ms: renderer.typingEchoP95Ms,
+    appPssMb: renderer.appPssMb,
+    appRssMb: renderer.appRssMb,
     typingEchoP99Ms: renderer.typingEchoP99Ms ?? Number.NaN,
     rendererBusyPct,
     framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN
@@ -197,18 +204,220 @@ export function burstRows(bursts) {
   })
 }
 
+export const PAIR_METRICS = [
+  { key: 'startMs', label: 'start to usable ms', scenarios: ['start'] },
+  { key: 'actionMs', label: 'workspace switch ms', scenarios: ['switch'] },
+  { key: 'actionMs', label: 'chat open ms', scenarios: ['chat-open'] },
+  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', scenarios: ['idle'] },
+  {
+    key: 'longTaskMsPerSec',
+    label: 'long tasks ms/s',
+    scenarios: ['idle', 'typing', 'streaming', 'switch', 'chat-open']
+  },
+  { key: 'stallMaxMs', label: 'main stall max ms' },
+  {
+    key: 'typingEchoP50Ms',
+    label: 'typing echo median ms',
+    scenarios: ['combined-load'],
+    infoOnly: true
+  },
+  { key: 'typingEchoP95Ms', label: 'typing echo p95 ms', scenarios: ['combined-load'] },
+  { key: 'rendererBusyPct', label: 'renderer busy %', scenarios: ['combined-load'] },
+  { key: 'framesOver50', label: 'frames >50ms', scenarios: ['combined-load'] },
+  { key: 'appPssMb', label: 'app PSS MB', scenarios: ['combined-load'], linuxOnly: true },
+  {
+    key: 'appRssMb',
+    label: 'app RSS MB',
+    scenarios: ['combined-load'],
+    linuxOnly: true,
+    infoOnly: true
+  }
+]
+
+function judgePair(row, normal, baseline, diff, deltas, spread, incomplete) {
+  const { floor, baseline: reference } = normal ?? {}
+  if (![floor, reference].every((n) => Number.isFinite(n) && n >= 0)) {
+    row.verdict = 'not judged here (no floor)'
+    return
+  }
+  row.floor = round(floor)
+  if (incomplete.length) {
+    row.verdict = 'INCOMPLETE (workload or probe gap)'
+  } else if (floor > Math.min(baseline, reference) * 0.1) {
+    row.verdict = 'not judged here (floor > 10%)'
+  } else if (spread > 2 * floor && Math.min(...deltas) < 0 && Math.max(...deltas) > 0) {
+    row.verdict = 'INCOMPLETE (too noisy)'
+  } else if (diff <= floor) {
+    row.verdict = 'ok'
+  } else {
+    row.verdict = deltas.every((d) => d > 0) ? 'FAIL' : 'INCOMPLETE (too noisy)'
+  }
+}
+
+function reportMainBlocks(runs, scenarios, rows, notes, incomplete) {
+  const complete = !incomplete.length && !rows.some((row) => row.verdict === 'n/a')
+  for (const mode of new Set(runs.map((r) => r.mode))) {
+    const arm = runs.filter((r) => r.mode === mode)
+    const start = Math.max(...arm.map((r) => r.startBlock))
+    const blocks = scenarios.map((phase) => ({
+      phase,
+      ms: Math.max(
+        ...arm
+          .filter((r) => !r.windows[phase]?.undriven)
+          .map((r) => r.windows[phase]?.metrics?.stallMaxMs)
+          .filter(Number.isFinite)
+      )
+    }))
+    const longest = blocks.sort((a, b) => b.ms - a.ms)[0]
+    const measured = Number.isFinite(longest.ms)
+      ? `${longest.ms.toFixed(3)} ms in ${longest.phase}`
+      : 'unavailable'
+    const uncertainty = longest.ms >= 50 && longest.ms <= 60 ? ' (unclear, may be over 50)' : ''
+    notes.push(
+      `${mode} main timer interval: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}${uncertainty}`
+    )
+    if (mode === 'backend' && complete && longest.ms > 60) {
+      const metric = { label: 'backend block >50 ms' }
+      rows.push({ scenario: longest.phase, metric, verdict: 'FAIL' })
+    }
+  }
+}
+
+export function pairedRows(runs, scenarios, options, notes, incomplete) {
+  notes.push(
+    'Start runs from spawn to the workspace list and a letter in the workspace title field. Clicks end on target workspace content or the last chat message. Keys end on the letter in drawn terminal rows or composer text. All stop two frames after the DOM update.'
+  )
+  const cpus = os.cpus()
+  const sizes = new Set()
+  let busy = false
+  for (const { census, machine } of runs) {
+    const size = [census?.workspaces, census?.chatTabs, census?.terminalTabs]
+    if (!size.every((n) => Number.isInteger(n) && n >= 0)) {
+      incomplete.push('Missing seed size')
+    }
+    sizes.add(JSON.stringify(size))
+    busy ||= machine.busy
+    if (machine.heavy) {
+      incomplete.push('Heavy competing machine load')
+    }
+  }
+  if (sizes.size !== 1 || runs.length !== options.runs * 2) {
+    incomplete.push('Inconsistent seed or pair count')
+  }
+  if (busy) {
+    notes.push('Other jobs were active during measurement')
+  }
+  notes.push(`Proven modes OLD ${options.oldMode} NEW ${options.newMode}`)
+  // Only a complete, quiet main/main run can issue a calibration.
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify([
+        'v3:main/main:complete:quiet',
+        process.platform,
+        process.arch,
+        cpus[0]?.model,
+        cpus.length,
+        Math.round(os.totalmem() / 1024 ** 3),
+        options.runs,
+        // Counts and maxima depend on how long a window lasts.
+        options.windowMs,
+        options.idleWindowMs,
+        ...sizes
+      ])
+    )
+    .digest('hex')
+  const calibration = options.floors ? JSON.parse(fs.readFileSync(options.floors, 'utf8')) : null
+  if (options.floors && calibration?.fingerprint !== fingerprint) {
+    throw new Error('Incompatible calibration')
+  }
+  const floors = {}
+  const rows = []
+  // Each arm's nth entry belongs to the nth pair, even on reversed rounds.
+  const armValues = (arm, scenario, key) =>
+    runs
+      .filter((run) => run.arm === arm)
+      .map((run) => {
+        const window = run.windows[scenario]
+        return window?.undriven ? undefined : window?.metrics?.[key]
+      })
+  for (const scenario of ['start', ...scenarios]) {
+    for (const metric of PAIR_METRICS) {
+      if (metric.scenarios && !metric.scenarios.includes(scenario)) {
+        continue
+      }
+      if (metric.linuxOnly && process.platform !== 'linux') {
+        continue
+      }
+      if (scenario === 'start' && metric.key !== 'startMs') {
+        continue
+      }
+      const key = `${scenario}.${metric.key}`
+      const a = armValues('old', scenario, metric.key)
+      const b = armValues('new', scenario, metric.key)
+      const values = [...a, ...b]
+      if (
+        a.length !== options.runs ||
+        b.length !== options.runs ||
+        !values.every(Number.isFinite)
+      ) {
+        rows.push({ scenario, metric, verdict: 'n/a' })
+        continue
+      }
+      const deltas = b.map((value, i) => value - a[i])
+      const diff = median(deltas)
+      const baseline = median(a)
+      const row = {
+        scenario,
+        metric,
+        old: round(baseline),
+        new: round(median(b)),
+        diff: round(diff),
+        verdict: 'info'
+      }
+      rows.push(row)
+      if (metric.infoOnly) {
+        continue
+      }
+      floors[key] = { floor: median(deltas.map(Math.abs)), baseline: median(values) }
+      const normal = (options.writeFloors ? floors : calibration?.floors)?.[key]
+      judgePair(row, normal, baseline, diff, deltas, floors[key].floor, incomplete)
+    }
+  }
+  reportMainBlocks(runs, scenarios, rows, notes, incomplete)
+  if (options.writeFloors) {
+    if (
+      busy ||
+      incomplete.length ||
+      !rows.length ||
+      rows.some((row) => !['ok', 'info'].includes(row.verdict))
+    ) {
+      incomplete.push('Calibration unavailable')
+    } else {
+      fs.writeFileSync(options.writeFloors, JSON.stringify({ fingerprint, floors }, null, 2))
+    }
+  }
+  return rows
+}
+
 /** result is PASS, FAIL, or INCOMPLETE when a requested workload or probe didn't run (never a silent PASS). */
 export function formatTable({ rows, header, notes, incomplete = [] }) {
   const lines = [header]
   const scenarioWidth = Math.max(10, ...rows.map((row) => String(row.scenario).length + 2))
-  const widths = [scenarioWidth, 22, 10, 10]
+  const paired = rows.some((row) => Object.hasOwn(row, 'diff'))
   const pad = (text, width) => String(text).padEnd(width)
+  const formatDiff = (value) =>
+    typeof value === 'number' ? `${value > 0 ? '+' : ''}${String(value)}` : '—'
+  const widths = paired ? [scenarioWidth, 24, 10, 10, 10, 10] : [scenarioWidth, 22, 10, 10]
+  const extraHead = paired ? `${pad('diff', widths[4])}${pad('floor', widths[5])}` : ''
   lines.push(
-    `${pad('scenario', widths[0])}${pad('metric', widths[1])}${pad('OLD', widths[2])}${pad('NEW', widths[3])}verdict`
+    `${pad('scenario', widths[0])}${pad('metric', widths[1])}${pad('OLD', widths[2])}${pad('NEW', widths[3])}${extraHead}verdict`
   )
   for (const row of rows) {
+    const extra = paired
+      ? `${pad(formatDiff(row.diff), widths[4])}${pad(row.floor ?? '—', widths[5])}`
+      : ''
     lines.push(
-      `${pad(row.scenario, widths[0])}${pad(row.metric.label, widths[1])}${pad(row.old ?? '—', widths[2])}${pad(row.new ?? '—', widths[3])}${row.verdict}`
+      `${pad(row.scenario, widths[0])}${pad(row.metric.label, widths[1])}${pad(row.old ?? '—', widths[2])}${pad(row.new ?? '—', widths[3])}${extra}${row.verdict}`
     )
   }
   for (const note of notes) {
@@ -219,18 +428,36 @@ export function formatTable({ rows, header, notes, incomplete = [] }) {
   }
   const failures = rows.filter((row) => row.verdict === 'FAIL')
   const missing = rows.filter((row) => row.verdict === 'n/a')
+  const gaps = rows.filter(
+    (row) => row.verdict.startsWith('INCOMPLETE') || row.verdict.includes('no floor')
+  )
+  const open = rows.filter((row) => row.verdict.startsWith('not judged'))
   const result =
     failures.length > 0
       ? 'FAIL'
-      : incomplete.length > 0 || missing.length > 0
+      : incomplete.length > 0 ||
+          missing.length > 0 ||
+          gaps.length > 0 ||
+          (open.length > 0 && !rows.some((row) => row.verdict === 'ok'))
         ? 'INCOMPLETE'
         : 'PASS'
-  const detail =
-    result === 'FAIL'
-      ? ` (${failures.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')})`
-      : result === 'INCOMPLETE'
-        ? ` (${String(incomplete.length + missing.length)} workload, probe or metric gap(s) above)`
-        : ''
+  const openList = open.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')
+  let detail = ''
+  if (result === 'FAIL') {
+    detail = ` (${failures.map((row) => `${row.scenario} ${row.metric.label}`).join(', ')})`
+  } else if (result === 'INCOMPLETE') {
+    const gapCount = incomplete.length + missing.length + gaps.length
+    detail =
+      gapCount > 0
+        ? ` (${String(gapCount)} workload, probe, noise or metric gap(s) above${openList ? `; open: ${openList}` : ''})`
+        : ` (no metrics judged; open: ${openList})`
+  } else if (open.length > 0) {
+    detail = ` (open: ${openList})`
+  }
   lines.push(`RESULT: ${result}${detail}`)
-  return { text: lines.join('\n'), result }
+  return {
+    text: lines.join('\n'),
+    result,
+    open: open.map((row) => `${row.scenario}.${row.metric.key}`)
+  }
 }
