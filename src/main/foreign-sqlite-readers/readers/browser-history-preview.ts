@@ -1,6 +1,10 @@
 import { closeSync, fstatSync, lstatSync, openSync } from 'node:fs'
 import type { BrowserHistorySqliteReadResult } from '../browser-history-result'
-import { historyFileSettleCutoff, historyFileSignature } from '../browser-history-source'
+import {
+  historyFileSettleCutoff,
+  historyFileSignature,
+  type BrowserHistorySource
+} from '../browser-history-source'
 import type { BrowserHistoryRequest } from '../foreign-sqlite-reader-protocol'
 import { readBrowserHistorySqlite } from './browser-history'
 import { SELECTED_FILE_FLAGS } from './browser-history-snapshot'
@@ -37,6 +41,10 @@ function readableStamp(path: string, settledBefore: bigint, requireEmpty = false
   }
 }
 
+function sourceStamp({ database, wal, journal }: BrowserHistorySource): string {
+  return `${database}|${wal ?? 'missing'}|${journal ?? 'missing'}`
+}
+
 function settledStamp(path: string): string | null {
   try {
     const settledBefore = historyFileSettleCutoff()
@@ -48,7 +56,7 @@ function settledStamp(path: string): string | null {
     const journal = readableStamp(`${path}-journal`, settledBefore, true)
     // A checkpoint can write the database and remove the WAL between these checks.
     return wal && journal && historyFileSignature(lstatSync(path, { bigint: true })) === database
-      ? `${database}|${wal}|${journal}`
+      ? sourceStamp({ database, wal, journal })
       : null
   } catch {
     return null
@@ -71,7 +79,9 @@ function readFolderHistory(
   folderPreviews.delete(key)
   if (
     scope?.purpose === 'import' &&
-    cached?.result.entries.every((entry) => entry.lastVisitedAt <= startedAt)
+    cached?.result.entries.every((entry) => entry.lastVisitedAt <= startedAt) &&
+    fileIdentity &&
+    settledStamp(dbPath) === sourceStamp(fileIdentity)
   ) {
     return cached.result
   }
