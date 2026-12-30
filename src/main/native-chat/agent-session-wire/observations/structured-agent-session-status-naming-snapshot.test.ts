@@ -50,3 +50,28 @@ it('splits saved chat names into frames a phone accepts, all before the status s
   expect(mobile).toEqual(desktop)
   expect(events.at(-1)).toEqual({ type: 'snapshot', sessions: [] })
 })
+
+it('calls a saved chat unused only while its record shows no use', () => {
+  const turn = { state: 'settled', at: 1, prompt: '' }
+  const records = [
+    { sessionId: 'unused' },
+    { sessionId: 'sent', lastTurn: turn },
+    { sessionId: 'cleared', providerContextBoundary: { operationId: 'clear' } },
+    { sessionId: 'rewound', rewind: { phase: 'completed' } },
+    { sessionId: 'named', conversationName: 'Name' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming snapshots read only these fields.
+  ] as unknown as AgentSessionConversationView[]
+  const names = new Map<string, AgentSessionConversationName>()
+  new StructuredAgentSessionStatusFeed({
+    sessions: new Map(),
+    getConversation: () => null,
+    listConversations: () => records,
+    now: () => 1_000,
+    logger: { warn: vi.fn(), error: vi.fn() }
+  }).subscribe({ id: 'desktop', emit: (event) => applyAgentSessionConversationNames(names, event) })
+
+  expect([...names.values()].filter((note) => note.unused).map((note) => note.sessionId)).toEqual([
+    'unused'
+  ])
+  expect(names.size).toBe(5)
+})

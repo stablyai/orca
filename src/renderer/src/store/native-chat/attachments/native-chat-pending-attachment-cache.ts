@@ -23,7 +23,7 @@ import {
   nativeChatDraftScopeTabId,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import { touchOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
+import { reportOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   chipScopes,
@@ -65,7 +65,7 @@ function writePending(scopeKey: string, next: readonly NativeChatComposerImageAt
     pendingCache.delete(scopeKey)
     pendingOwners.delete(scopeKey)
   } else {
-    touchOrcaOpenedChat(structuredAgentSessionIdOfDraftScope(scopeKey))
+    reportOrcaOpenedChatUsed(structuredAgentSessionIdOfDraftScope(scopeKey))
     pendingCache.set(scopeKey, next)
   }
   listeners.get(scopeKey)?.forEach((listener) => listener())

@@ -1,18 +1,40 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useReducer } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
   markOrcaOpenedChatUsed,
   useUsedOrcaOpenedChats
 } from '@/store/native-chat/orca-opened-chats'
-import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import {
+  getStructuredAgentSessionStatusFeed,
+  type StructuredAgentSessionStatusFeedOwner
+} from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { SavedThread } from './thread-record'
 
 const sameChats = (chats: ReadonlyMap<string, SavedThread['host']>) => chats
+const sameIds = (ids: ReadonlySet<string>) => ids
 
-/** The used chats among those Orca opened, also when another device wrote in one after its tab closed here. */
-export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): ReadonlySet<string> {
-  const unused = useShallow(sameChats)(
+function reportsUse(feed: StructuredAgentSessionStatusFeedOwner, chat: string): boolean {
+  return !!(
+    feed.getSnapshot().get(chat)?.status || feed.getNamingSnapshot().get(chat)?.conversationName
+  )
+}
+
+/** False while its host is out of reach: another device may have used the chat since. */
+function confirmsUnused(feed: StructuredAgentSessionStatusFeedOwner, chat: string): boolean {
+  return (
+    feed.getNamingActive(chat) !== null &&
+    feed.getNamingSnapshot().get(chat)?.unused === true &&
+    !reportsUse(feed, chat)
+  )
+}
+
+/** Which chats Orca opened are known to be used or unused. A chat in neither set is unknown. */
+export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
+  used: ReadonlySet<string>
+  unused: ReadonlySet<string>
+} {
+  const marked = useShallow(sameChats)(
     useMemo(() => {
       const chats = new Map<string, SavedThread['host']>()
       for (const row of rows.values()) {
@@ -23,27 +45,32 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): ReadonlySe
       return chats
     }, [rows])
   )
+  const feeds = useMemo(
+    () =>
+      [...marked].flatMap(([chat, host]) => {
+        const target = structuredAgentSessionTargetForHost(host)
+        return target ? [{ chat, feed: getStructuredAgentSessionStatusFeed(target) }] : []
+      }),
+    [marked]
+  )
+  const [revision, refresh] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
-    const stops = [...unused].flatMap(([chat, host]) => {
-      const target = structuredAgentSessionTargetForHost(host)
-      if (!target) {
-        return []
-      }
-      const feed = getStructuredAgentSessionStatusFeed(target)
-      // A chat has no status until its host has saved a message. A window that opens later hears
-      // only the name of a closed chat, which comes from its first message or a rename.
+    const stops = feeds.flatMap(({ chat, feed }) => {
       const check = () => {
-        if (
-          feed.getSnapshot().get(chat)?.status ||
-          feed.getNamingSnapshot().get(chat)?.conversationName
-        ) {
+        if (reportsUse(feed, chat)) {
           markOrcaOpenedChatUsed(chat)
         }
+        refresh()
       }
       check()
       return [feed.subscribeSession(chat, check), feed.activate()]
     })
     return () => stops.forEach((stop) => stop())
-  }, [unused])
-  return useUsedOrcaOpenedChats()
+  }, [feeds])
+  const unused = useMemo(
+    () => new Set(feeds.flatMap(({ chat, feed }) => (confirmsUnused(feed, chat) ? [chat] : []))),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- The feeds change in place; the revision says when to read them again.
+    [feeds, revision]
+  )
+  return { used: useUsedOrcaOpenedChats(), unused: useShallow(sameIds)(unused) }
 }

@@ -134,7 +134,7 @@ export function useClosedThreads(
     ]
   )
   const dismissed = useDismissedThreads(store, keepOpenThreads)
-  const usedChats = useUsedChats(rows)
+  const { used: usedChats, unused: unusedChats } = useUsedChats(rows)
   const eligible = useMemo(() => {
     const candidates: ClosedCandidate[] = []
     const removed: string[] = []
@@ -152,12 +152,13 @@ export function useClosedThreads(
         continue
       }
       // Marking it done, restoring or snoozing it is a choice to keep it.
-      if (row.unused && row.completionAt === undefined && !row.pendingClose) {
-        if (!row.chat || !usedChats.has(row.chat)) {
+      if (row.unused && row.chat && row.completionAt === undefined && !row.pendingClose) {
+        if (usedChats.has(row.chat)) {
+          row = { ...row, unused: undefined }
+          used.push(row)
+        } else if (unusedChats.has(row.chat)) {
           continue
         }
-        row = { ...row, unused: undefined }
-        used.push(row)
       }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
       if (
@@ -172,7 +173,18 @@ export function useClosedThreads(
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
     return { project: createClosedProjection(candidates, catalog), removed, used }
-  }, [rows, visible, excluded, runtimeWorkers, hidden, catalog, isBot, dismissed, usedChats])
+  }, [
+    rows,
+    visible,
+    excluded,
+    runtimeWorkers,
+    hidden,
+    catalog,
+    isBot,
+    dismissed,
+    usedChats,
+    unusedChats
+  ])
   const [now, setNow] = useState(Date.now)
   const result = useMemo(() => {
     const projected = eligible.project(closedWakes, now)
