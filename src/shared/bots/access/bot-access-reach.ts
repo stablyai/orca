@@ -45,7 +45,7 @@ export function botStartingPermission(
 export type BotAccessApprovers = 'asker' | 'owner' | 'people-only'
 
 /** The lines under a permission, in order: the fallback, Codex's sandbox (only Codex sets one), the caveat. */
-export function botPermissionNotes(
+function botPermissionNotes(
   agent: string,
   permission: BotStartingPermission,
   approvers: BotAccessApprovers = 'asker'
@@ -208,9 +208,9 @@ export function botAccessConfirm(input: {
   }
 }
 
-export type BotAccessFix = 'google-off' | 'ask-for-approval'
+type BotAccessFix = 'google-off' | 'ask-for-approval'
 
-export type BotAccessAdvice = {
+type BotAccessAdvice = {
   /** Someone else can ask, and the setup reaches far: Full access, or Google on and signed in. */
   open: boolean
   fixes: BotAccessFix[]

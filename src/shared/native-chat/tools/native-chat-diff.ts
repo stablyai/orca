@@ -3,7 +3,7 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../validation/plain-record'
 import type { NativeChatToolCallBlock } from '../native-chat-types'
 
-export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
+type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
 export type NativeChatDiffLine = {
   kind: NativeChatDiffLineKind

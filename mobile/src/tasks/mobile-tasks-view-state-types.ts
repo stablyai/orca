@@ -100,7 +100,7 @@ export type GitHubProjectField =
       }>
     }
 
-export type GitHubProjectSort = {
+type GitHubProjectSort = {
   direction: GitHubProjectSortDirection
   field: GitHubProjectField
 }

@@ -32,7 +32,7 @@ export const CHAT_APP_SOURCES = [
 ] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
-export type ChatAppDescriptor = {
+type ChatAppDescriptor = {
   readonly source: ChatAppSource
   readonly label: string
   /** Top-level `orca <command>` name once its CLI is registered; null when unavailable or owner-only. */
@@ -161,7 +161,7 @@ export function refSourceOf(input: string): ConnectorSource | null {
   return null
 }
 
-export type WrongSourceRefusal = {
+type WrongSourceRefusal = {
   readonly code: 'invalid_argument' | 'wrong_source'
   readonly message: string
 }
