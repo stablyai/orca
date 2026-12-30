@@ -55,7 +55,8 @@ export function useMobileTasksProjectDetailLoading(
           repo: slug.repo,
           host: activeGitHubProjectHost,
           number: projectRowItem.content.number,
-          type
+          type,
+          withMergeMethods: true
         },
         { timeoutMs: 30_000 }
       )

@@ -108,7 +108,7 @@ export async function getWorkItemDetailsBySlug(
   }
   const [commentsError, mergeMetadata] = await Promise.all([
     readRemainingWorkItemComments(args, raw.comments, exec),
-    args.type === 'pr' && raw.state === 'OPEN'
+    args.withMergeMethods && args.type === 'pr' && raw.state === 'OPEN'
       ? detectRepositoryMergeMetadata(
           { owner: args.owner, repo: args.repo, host: githubProjectHost(args.host) },
           raw.baseRefName,
