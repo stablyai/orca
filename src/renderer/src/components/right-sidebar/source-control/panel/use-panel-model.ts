@@ -13,13 +13,10 @@ import { useSourceControlUpstreamStatusFetch } from '../sync/use-upstream-status
 import { useRebaseAutoStashProbe } from '../sync/use-rebase-auto-stash-probe'
 import { useOrcaRebaseMarker } from '../sync/use-orca-rebase-marker'
 import { checksPanelDivergedTwins } from '../../checks-panel/presentation/checks-panel-empty-state'
-import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
-import type {
-  GitConflictOperation,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import type { DivergedTwinsNextStep } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+import { hasUpstreamPatchIdCollision } from '#shared/git/remotes/git-upstream-status'
+import type { GitConflictOperation, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import type { DivergedTwinsNextStep } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 import type { OrcaRebaseMarker } from './worktree-operation-store'
 import { resolveSourceControlRebaseModel } from './base-rebase-state'
 import { useSourceControlPanelFoundation } from './use-panel-foundation'

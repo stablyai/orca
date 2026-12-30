@@ -1,9 +1,9 @@
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { isResolvablePRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
+import { isResolvablePRCommentGroup } from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
 
 export type PRCommentAiLaunchAckCounts = {
   resolved: number
