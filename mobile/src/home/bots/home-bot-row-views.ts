@@ -207,8 +207,7 @@ export function botRow(
     access: readonly ConnectorAccessRequest[]
     own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork }
   },
-  t: Translate,
-  intlLocale: string
+  { t, intlLocale }: { t: Translate; intlLocale: string }
 ): HomeBotRow {
   const accessRequests =
     asks.access.length === 0

@@ -191,8 +191,7 @@ export function liveComputerRows(args: {
           ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
           : {})
       },
-      t,
-      args.intlLocale
+      args
     )
     rows.push(row)
     nextTimeChangeAt = Math.min(
