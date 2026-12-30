@@ -244,6 +244,14 @@ export function resolveNativeChatTileGeometry(
   }
 }
 
+/** Whether the width, not the height, limits a contained picture. */
+export function isWidthLimited(
+  { w, h }: { w: number; h: number },
+  { targetWidth, targetHeight }: ThumbnailGeometry
+): boolean {
+  return w * targetHeight > h * targetWidth
+}
+
 /** Computes a crop-before-resize plan for cover tiles so wide panoramas never upscale below Retina DPI. */
 export function computeThumbnailDrawPlan(
   bitmapWidth: number,
@@ -299,36 +307,84 @@ export function computeThumbnailDrawPlan(
 }
 
 /** Draws the crop plan onto a scaled canvas and releases the source ImageBitmap before async encoding. */
-export async function drawAndEncodeThumbnailPlan(
+async function drawAndEncodeThumbnailPlan(
   bitmap: ImageBitmap,
   plan: ThumbnailDrawPlan,
   lossless = false
 ): Promise<Blob | null> {
-  const canvas = new OffscreenCanvas(plan.dw, plan.dh)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    bitmap.close()
-    return null
+  // Chromium writes lossless WebP at quality 1.
+  const quality = lossless ? 1 : THUMBNAIL_WEBP_QUALITY
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const canvas = new OffscreenCanvas(plan.dw, plan.dh)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      bitmap.close()
+      return null
+    }
+    try {
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(bitmap, plan.sx, plan.sy, plan.sw, plan.sh, 0, 0, plan.dw, plan.dh)
+    } finally {
+      bitmap.close()
+    }
+    try {
+      const webp = await canvas.convertToBlob({
+        type: 'image/webp',
+        quality
+      })
+      if (webp.size > 0) {
+        canvas.width = 0
+        return webp
+      }
+    } catch {
+      // Fall through to PNG if WebP encoding is unavailable.
+    }
+    return canvas.convertToBlob({ type: 'image/png' })
   }
+  const canvas = document.createElement('canvas')
+  canvas.width = plan.dw
+  canvas.height = plan.dh
   try {
-    ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(bitmap, plan.sx, plan.sy, plan.sw, plan.sh, 0, 0, plan.dw, plan.dh)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      bitmap.close()
+      return null
+    }
+    try {
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(bitmap, plan.sx, plan.sy, plan.sw, plan.sh, 0, 0, plan.dw, plan.dh)
+    } finally {
+      bitmap.close()
+    }
+    return await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob && blob.size > 0 ? blob : null), 'image/webp', quality)
+    })
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+/** A null `thumbnail` means the original is shown. */
+export type ThumbnailDrawResult = { thumbnail: Blob | null; contain: boolean }
+
+/** Runs in the thumbnail worker, or on the page for a tile the worker could not draw. */
+export async function drawThumbnail(
+  blob: Blob,
+  geometry: ThumbnailGeometry
+): Promise<ThumbnailDrawResult> {
+  const bitmap = await createImageBitmap(blob)
+  try {
+    const { width, height } = bitmap
+    const contain =
+      geometry.crop !== 'contain' &&
+      shouldContainCoverThumbnail(width, height, geometry.targetWidth, geometry.targetHeight)
+    const plan = computeThumbnailDrawPlan(width, height, geometry)
+    const thumbnail = plan && (await drawAndEncodeThumbnailPlan(bitmap, plan, geometry.inline))
+    return { thumbnail, contain }
   } finally {
     bitmap.close()
   }
-  try {
-    const webp = await canvas.convertToBlob({
-      type: 'image/webp',
-      // Chromium writes lossless WebP at quality 1.
-      quality: lossless ? 1 : THUMBNAIL_WEBP_QUALITY
-    })
-    if (webp.size > 0) {
-      canvas.width = 0
-      return webp
-    }
-  } catch {
-    // Fall through to PNG if WebP encoding is unavailable.
-  }
-  return canvas.convertToBlob({ type: 'image/png' })
 }

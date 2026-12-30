@@ -1,14 +1,15 @@
 import {
   computeThumbnailDrawPlan,
+  drawThumbnail,
   formatThumbnailGeometryKey,
   hashThumbnailSourceFallback,
   inspectRasterBlobForThumbnailDetails,
   shouldContainCoverThumbnail,
+  type ThumbnailDrawResult,
   type ThumbnailGeometry
 } from './native-chat-image-thumbnail-codec'
 import type {
   ThumbnailDrawJob,
-  ThumbnailDrawResult,
   ThumbnailHashJob,
   ThumbnailWorkerRequest,
   ThumbnailWorkerResponse
@@ -17,6 +18,8 @@ import type {
 const MAX_CONCURRENT_DECODES = 2
 const MAX_CONCURRENT_DIGESTS = 1
 const THUMBNAIL_WORKER_IDLE_MS = 5_000
+// Far beyond a slow computer; a worker that never answers would hold every slot.
+const THUMBNAIL_WORKER_TIMEOUT_MS = 30_000
 
 function createCancellableSlotQueue(maxConcurrent: number) {
   const queued = new Set<() => void>()
@@ -154,7 +157,9 @@ function runInThumbnailWorker(
         disposeThumbnailWorker()
       }
     }
+    const deadline = setTimeout(disposeThumbnailWorker, THUMBNAIL_WORKER_TIMEOUT_MS)
     thumbnailWorkerPending.set(id, (result) => {
+      clearTimeout(deadline)
       signal?.removeEventListener('abort', onAbort)
       resolve(result)
     })
@@ -329,7 +334,12 @@ export async function generateThumbnailWithSlot(
       }
       dimensions = { w, h }
     }
-    const drawn = await runInThumbnailWorker({ blob, geometry })
+    // A browser with createImageBitmap may lack OffscreenCanvas; tiles then draw on the page.
+    let drawn =
+      typeof OffscreenCanvas === 'undefined' ? null : await runInThumbnailWorker({ blob, geometry })
+    if (!drawn && !geometry.inline && !signal.aborted) {
+      drawn = await drawThumbnail(blob, geometry)
+    }
     contain = drawn?.contain ?? contain
     const thumbnail = drawn?.thumbnail
     if (!thumbnail || thumbnail.size === 0 || signal.aborted) {

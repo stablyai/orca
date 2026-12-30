@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } fro
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
   formatThumbnailGeometryKey,
+  isWidthLimited,
   resolveNativeChatTileGeometry,
   resolveThumbnailImageClassName,
   shouldContainCoverThumbnail,
@@ -45,6 +46,12 @@ type InFlightJob = {
 const thumbnailCache = new Map<string, ThumbnailCacheEntry>()
 const inFlightJobs = new Map<string, InFlightJob>()
 let cachedBytes = 0
+
+/** The key of a copy its height limits: every window width shares it. */
+function anyWidthKey(key: string, geometry: ThumbnailGeometry): string {
+  const source = key.slice(0, key.lastIndexOf('\0') + 1)
+  return source + formatThumbnailGeometryKey({ ...geometry, targetWidth: Infinity })
+}
 
 function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
   if (thumbnailCache.get(entry.key) === entry) {
@@ -198,7 +205,7 @@ export function acquireNativeChatImageThumbnail(
           release: () => {}
         }))
       }
-      const existing = thumbnailCache.get(key)
+      const existing = thumbnailCache.get(key) ?? thumbnailCache.get(anyWidthKey(key, geometry))
       if (existing) {
         return retainEntry(existing)
       }
@@ -223,7 +230,10 @@ export function acquireNativeChatImageThumbnail(
           waited = false
           activeJob.waiters = Math.max(0, activeJob.waiters - 1)
         }
-        return handleWaiterSettlement(key, src, activeJob, result, stillWanted)
+        const { dimensions } = result
+        const shared = dimensions && !isWidthLimited(dimensions, geometry)
+        const resultKey = shared ? anyWidthKey(key, geometry) : key
+        return handleWaiterSettlement(resultKey, src, activeJob, result, stillWanted)
       })
     }
   )
