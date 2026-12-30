@@ -60,15 +60,19 @@ export async function refuseTooOldServer(
   ) {
     return null
   }
-  const { name, runtimeId } = await resolveEnvironment(userDataPath, environmentId)
+  const environment = await resolveEnvironment(userDataPath, environmentId)
+  if (snapshot.pairingRevision !== (environment.pairingRevision ?? environment.createdAt)) {
+    // Paired again since that status: the server may be a new one.
+    return null
+  }
   return {
     id: method,
     ok: false,
     error: {
       // The window's own check uses this code too.
       code: 'runtime_compat_block',
-      message: describeRuntimeCompatBlock(evaluateRuntimeStatusCompat(status), name)
+      message: describeRuntimeCompatBlock(evaluateRuntimeStatusCompat(status), environment.name)
     },
-    _meta: { runtimeId }
+    _meta: { runtimeId: environment.runtimeId }
   }
 }
