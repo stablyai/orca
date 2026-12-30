@@ -23,7 +23,7 @@ export class JournalSqlForkCopy {
     private readonly requestSweep: () => void
   ) {}
 
-  position?: { epoch: string; sequence: number; cleared: boolean }
+  position?: { epoch: string; sequence: number; proof: string; cleared: boolean }
   next(): Promise<JournalForkPreparationResult> {
     return this.reader.next()
   }

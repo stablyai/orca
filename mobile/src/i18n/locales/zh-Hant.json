@@ -3459,6 +3459,10 @@
       "serverUpdatedTo": "{{server}} 已更新至 {{version}}",
       "updateComputerFirst": "請先更新 {{computer}}",
       "terminals_one": "{{count}} 個終端機",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切換到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上執行",
       "updateInstructions": "更新說明：",
       "failure": {
         "restartToInstallFailedMac": "無法重新啟動以安裝更新。請結束並重新開啟 Orca，然後再試一次。",
@@ -4114,7 +4118,10 @@
       "noConflicts": "沒有衝突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 項檢查需要處理",
+      "checksNeedAction_one": "{{count}} 項檢查需要處理"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "建立 PR 前，請先簽出分支。",
@@ -10765,6 +10772,19 @@
       "resolved": "{{author}} 的留言已標記為已解決",
       "spam": "{{author}} 的留言已標記為垃圾內容",
       "hidden": "{{author}} 的隱藏留言"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "連線中",
+      "disconnected": "已中斷連線",
+      "error": "需注意",
+      "provisioning": "佈建中",
+      "resumeFailed": "恢復失敗",
+      "setupFailed": "佈建失敗",
+      "suspended": "已暫停",
+      "update": "需要更新",
+      "waking": "喚醒中"
     }
   }
 }
