@@ -33,10 +33,13 @@ vi.mock('electron', () => ({ app: appMock }))
 vi.mock('./linux-display/single-i915-gpu', () => ({ hasSingleI915Gpu: () => false }))
 
 import { configureOrcaUserDataPathEnv, enableMainProcessGpuFeatures } from './configure-process'
+import { ensureVirtualDisplayForHeadlessServe } from './linux-display/ensure-virtual-display'
 
 const ORIGINAL_PLATFORM = process.platform
 const ORIGINAL_ARGV = process.argv
 const ENV_KEYS = [
+  'DISPLAY',
+  'XAUTHORITY',
   'ORCA_DISABLE_GPU',
   'ORCA_SERVE_GPU',
   'ORCA_E2E_USER_DATA_DIR',
@@ -62,6 +65,9 @@ describe('enableMainProcessGpuFeatures Linux policy', () => {
     switches.clear()
     appMock.commandLine.hasSwitch.mockClear()
     appMock.commandLine.appendSwitch.mockReset()
+    appMock.commandLine.appendSwitch.mockImplementation((name: string, value?: string) => {
+      switches.set(name, value ?? '')
+    })
     appMock.commandLine.getSwitchValue.mockClear()
     appMock.disableHardwareAcceleration.mockReset()
     process.argv = ORIGINAL_ARGV
@@ -233,5 +239,65 @@ describe('enableMainProcessGpuFeatures Linux policy', () => {
 
     expect(appMock.disableHardwareAcceleration).toHaveBeenCalledOnce()
     expect(switchWasAppended('disable-gpu')).toBe(true)
+  })
+
+  it('preserves Linux serve SwiftShader flags when enableMainProcessGpuFeatures runs before ensureVirtualDisplayForHeadlessServe', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve', '--user-data-dir=/tmp/orcad-browser-profile']
+    process.env.DISPLAY = '127.0.0.1:0'
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    process.env.XDG_SESSION_TYPE = 'wayland'
+
+    enableMainProcessGpuFeatures()
+    const displayAvailable = ensureVirtualDisplayForHeadlessServe({ isServeMode: true })
+
+    expect(displayAvailable).toBe(true)
+    expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
+    expect(switches.get('max-active-webgl-contexts')).toBe('128')
+    expect(switches.has('disable-gpu-sandbox')).toBe(false)
+    expect(switches.has('disable-gpu')).toBe(false)
+    expect(switches.has('disable-dev-shm-usage')).toBe(true)
+    expect(switches.has('enable-unsafe-swiftshader')).toBe(true)
+    expect(switches.get('use-gl')).toBe('angle')
+    expect(switches.get('use-angle')).toBe('swiftshader')
+    expect(process.env.WAYLAND_DISPLAY).toBe('wayland-0')
+    expect(process.env.XDG_SESSION_TYPE).toBe('wayland')
+  })
+
+  it('preserves ORCA_SERVE_GPU=1 hardware path across enableMainProcessGpuFeatures then ensureVirtualDisplayForHeadlessServe', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve', '--user-data-dir=/tmp/orcad-browser-profile']
+    process.env.DISPLAY = '127.0.0.1:0'
+    process.env.ORCA_SERVE_GPU = '1'
+
+    enableMainProcessGpuFeatures()
+    const displayAvailable = ensureVirtualDisplayForHeadlessServe({ isServeMode: true })
+
+    expect(displayAvailable).toBe(true)
+    expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
+    expect(switches.has('disable-gpu')).toBe(false)
+    expect(switches.has('enable-unsafe-swiftshader')).toBe(true)
+    expect(switches.has('use-gl')).toBe(false)
+    expect(switches.has('use-angle')).toBe(false)
+    expect(process.env.ORCA_SERVE_GPU).toBe('1')
+  })
+
+  it('keeps GPU disabled when enableMainProcessGpuFeatures opts out before ensureVirtualDisplayForHeadlessServe', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve', '--user-data-dir=/tmp/orcad-browser-profile']
+    process.env.DISPLAY = '127.0.0.1:0'
+    process.env.ORCA_SERVE_GPU = '1'
+    process.env.ORCA_DISABLE_GPU = '1'
+
+    enableMainProcessGpuFeatures()
+    const displayAvailable = ensureVirtualDisplayForHeadlessServe({ isServeMode: true })
+
+    expect(displayAvailable).toBe(true)
+    expect(appMock.disableHardwareAcceleration).toHaveBeenCalled()
+    expect(switches.has('disable-gpu')).toBe(true)
+    expect(switches.has('enable-unsafe-swiftshader')).toBe(false)
+    expect(switches.has('use-gl')).toBe(false)
+    expect(switches.has('use-angle')).toBe(false)
+    expect(process.env.ORCA_DISABLE_GPU).toBe('1')
   })
 })
