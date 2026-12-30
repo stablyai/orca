@@ -199,7 +199,7 @@ export async function restartPaneAgent(
   }
   // The host checked one connected terminal: a pane now on another, or still connecting a successor (a user's own
   // restart), runs something this request must not interrupt.
-  if (request.ptyId && executor.ptyId(pane.leafId) !== request.ptyId) {
+  if (request.ptyId !== undefined && executor.ptyId(pane.leafId) !== request.ptyId) {
     return refuse('failed')
   }
   // Why: restarting here would only reattach to the host's live shell, never stopping it.

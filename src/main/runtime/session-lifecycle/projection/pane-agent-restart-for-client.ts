@@ -71,7 +71,8 @@ export class PaneAgentClientRestarts {
       return { ok: false, reason: 'no_launch_command' }
     }
     const pty = this.host.getLivePty(handle)
-    if (!pty?.connected) {
+    // A terminal that replaced the one the request was read on runs something it must not interrupt.
+    if (!pty?.connected || (request.ptyId !== undefined && pty.ptyId !== request.ptyId)) {
       return { ok: false, reason: 'pane_unavailable' }
     }
     let providerSession: AgentProviderSessionMetadata | null = null

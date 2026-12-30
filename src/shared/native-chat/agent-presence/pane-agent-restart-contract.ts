@@ -20,8 +20,9 @@ export type PaneAgentRestartRefusal =
 
 export type PaneAgentRestartRequest = {
   paneKey: string
-  /** The terminal the host found the agent gone from; a pane already running another one is not restarted. */
-  ptyId?: string
+  /** The terminal the host found the agent gone from; a pane already running another one is not restarted. Null: the
+   *  host found none, so a pane that has one now is not restarted either. */
+  ptyId?: string | null
   mode: PaneAgentRestartMode
   /** The agent the chat showed; used when the pane's own status no longer names one. */
   agent: string
