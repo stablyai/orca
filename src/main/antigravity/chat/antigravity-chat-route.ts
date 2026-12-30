@@ -2,6 +2,8 @@
 // picks its home, so a chat start, its model list and Install never disagree and never wait on a
 // check of agy. agy's sign-in is checked only to say so.
 
+import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
 import { isAbsolute } from 'node:path'
 import type { AcpHostBackendInput } from '../../acp/launch/acp-launch-contract'
 import {
@@ -286,10 +288,14 @@ export async function antigravityAgySignIn(
   const invocationSeq = activeInvocationSeq
   const generation = agyLoginGeneration
   const context = agyAuthContext(input.settings.antigravityChatAuth, input)
-  if (await hasLiveSignInProof(input.command, context, now)) {
+  const saved =
+    isAbsolute(input.command) && savedChatAuthUsesAgyLogin(input.settings.antigravityChatAuth)
+      ? await savedSignIn(input)
+      : undefined
+  if (saved === undefined && (await hasLiveSignInProof(input.command, context, now))) {
     return isCurrent?.() === false ? 'unknown' : 'signedIn'
   }
-  const answer = await readAgySignIn(input)
+  const answer = saved ?? (await readAgySignIn(input))
   if (isCurrent?.() === false) {
     return 'unknown'
   }
@@ -303,6 +309,23 @@ export async function antigravityAgySignIn(
     publishAntigravitySignInAuth(answer)
   }
   return answer
+}
+
+async function savedSignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn | undefined> {
+  try {
+    const account = await privateChatAccount(
+      input.env,
+      input.envToDelete,
+      !savedChatAuthIsPersonal(input.settings.antigravityChatAuth)
+    )
+    if (!account || 'foreign' in account || !account.key) {
+      return
+    }
+    const present = AGY_HOST_SELECTION.savedLoginPresent(account.key)
+    return present === undefined ? 'unknown' : present ? 'signedIn' : 'signedOut'
+  } catch {
+    return 'unknown'
+  }
 }
 
 async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn> {

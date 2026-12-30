@@ -131,6 +131,26 @@ const gatewayInput = (antigravityChatAuth: AntigravityChatAuthConfig): AcpHostBa
   startsProgram: true
 })
 
+it('reports the saved login without probing the signed-out computer, including after rejection', async () => {
+  using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+  const input = {
+    ...gatewayInput({ method: 'oauth-personal' }),
+    env: { HOME: tmpdir(), USERPROFILE: tmpdir(), AGY_ADC_AUTH: '0', AGY_LLM_GATEWAY_URL: '' }
+  }
+  const row = { id: 'a', email: null, updatedAt: 1 }
+  try {
+    selection.AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [row] })
+    expect(await antigravityAgySignIn(input)).toBe('signedIn')
+    const rejected = { ...row, signedOutAt: 2 }
+    selection.AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [rejected] })
+    expect(await antigravityAgySignIn(input)).toBe('signedOut')
+    expect(lastPresenceEnv).toBeUndefined()
+    expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
+  } finally {
+    selection.AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
 it('keeps Cloud and gateway chats independent of an unreadable saved-account vault', async () => {
   using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
   using _unread = vi.spyOn(selection.AGY_HOST_SELECTION, 'current').mockReturnValue(null)

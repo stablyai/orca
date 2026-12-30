@@ -1,3 +1,4 @@
+import * as selection from '../accounts/agy-account-selection'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -131,6 +132,20 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await move()
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
     expect(await readFile(slotLogin('chat'), 'utf8')).toBe(saved)
+  })
+
+  it('blocks a return to the computer login while its file is partial or unreadable', async () => {
+    vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+    const slot = slotDir('return')
+    await mkdir(slot, { recursive: true })
+    await writeFile(slotLogin('return'), LOGIN)
+    const move = () =>
+      copyAgyLoginIntoAppDataDir(slot, home, true, { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })
+    await writeFile(agyLogin(), '{')
+    expect(await move()).toBe('pending')
+    await rm(agyLogin())
+    await mkdir(agyLogin())
+    expect(await move()).toBe('pending')
   })
 
   it('is published for every agy while its chat runs, and not again after a sign-out', async () => {
