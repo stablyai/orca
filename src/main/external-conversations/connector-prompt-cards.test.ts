@@ -49,10 +49,10 @@ it('reads a choice from signs and from a long message at once, and takes neither
     { id: 'a', label: 'Tea' },
     { id: 'b', label: '...' }
   ]
-  const started = Date.now()
+  const started = performance.now()
   for (const text of ['!', `${'!'.repeat(200_000)}a`, `${'!'.repeat(200_000)}`]) {
     expect(typedChoice(options, text)).toBeNull()
   }
-  expect(Date.now() - started).toBeLessThan(2_000)
+  expect(performance.now() - started).toBeLessThan(2_000)
   expect(typedChoice(options, '“Tea”!')).toBe('a')
 })
