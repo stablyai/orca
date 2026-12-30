@@ -20,6 +20,7 @@ import {
   wslHostAddFailureReason
 } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
 import {
+  sleptDuringWslHostSetUp,
   wslHostFailureReason,
   wslHostHangOf
 } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
@@ -98,6 +99,10 @@ export async function prepareWslMoveHost(
     }
     if (await deps.keptDisconnected(distro)) {
       return 'kept-disconnected'
+    }
+    // A proven stop goes first; a WSL that doesn't answer yet is normal right after a sleep.
+    if (state !== 'stopped' && sleptDuringWslHostSetUp(at.hang)) {
+      return { ...readiness, slept: true }
     }
     return state === 'running' ? readiness : { ...readiness, maybeStopped: true }
   }

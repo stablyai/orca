@@ -325,6 +325,9 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
+        if (readiness.slept && (own || awayRecheck)) {
+          return { unverified: true }
+        }
         // The first time only: twice in a row, the set-up itself may be what ends the distro.
         if (own && readiness.maybeStopped && !context.cutOffSetUps.has(key)) {
           context.cutOffSetUps.add(key)

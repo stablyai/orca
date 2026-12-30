@@ -22,7 +22,7 @@ import {
 } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
 import { failedStepOf } from './wsl-host-failure-note'
-import { wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
+import { askAgainAfterSleep, wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
@@ -72,10 +72,11 @@ export async function connectForWslHostAdd(
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = await connector.connect(distro, {
-      ...options,
-      ...(options.noBoot ? {} : { endOnStop: true })
-    })
+    connection = options.noBoot
+      ? await connector.connect(distro, options)
+      : await askAgainAfterSleep((noBoot) =>
+          connector.connect(distro, { ...options, ...(noBoot ? { noBoot } : { endOnStop: true }) })
+        )
   } catch (error) {
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null

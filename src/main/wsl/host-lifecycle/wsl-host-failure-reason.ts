@@ -85,6 +85,23 @@ export function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
   return {}
 }
 
+/** The PC slept or Orca was frozen while a command waited: its time limit says nothing about WSL. */
+export function sleptDuringWslHostSetUp(hang: WslHostHang | undefined): boolean {
+  return hang !== undefined && hang.timer !== 'on_time'
+}
+
+/** The user's own set-up, cut off by a sleep, once more; the distro may have stopped, so without booting it. */
+export async function askAgainAfterSleep<T>(connect: (noBoot: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await connect(false)
+  } catch (error) {
+    if (!sleptDuringWslHostSetUp(wslHostHangOf(error).hang)) {
+      throw error
+    }
+    return connect(true)
+  }
+}
+
 function hangTimer(lateMs: number): WslHostHang['timer'] {
   if (lateMs < 5_000) {
     return 'on_time'

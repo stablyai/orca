@@ -95,6 +95,7 @@ export function createWslOrcadHostTransport(
     const { program, args } = wslCommandLine(shellArgs)
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
+  let disposed = false
   const spawnGates = new Set<() => void>()
   const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
   // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
@@ -204,6 +205,10 @@ export function createWslOrcadHostTransport(
       async execWithClosedStdin(command, execOptions) {
         const line = fenced(command)
         if (execOptions?.ownProcess) {
+          // The fences may be gone with the transport, so a second try could boot a stopped distro.
+          if (disposed) {
+            throw createSshOperationAbortError()
+          }
           loops?.giveUp()
         }
         const looped = await loops?.run(line, execOptions?.signal)
@@ -229,6 +234,7 @@ export function createWslOrcadHostTransport(
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => {
         if (!fence) {
+          disposed = true
           // A held background fence keeps one loop as its dials' witness until the last fence ends.
           if (loops?.dispose()) {
             onWslRunningWitnessDemandEnded(target.distro, () => {

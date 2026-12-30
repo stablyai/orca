@@ -1,5 +1,7 @@
 // Nothing tells Orca that a stopped distro was started from outside: its own move keeps checking.
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execCommand } from '../../../ssh/remote-exec/remote-exec-command'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { WSL_MOVE_TURN_LIMIT_MS } from './wsl-move-one-at-a-time'
 import { WSL_MOVE_USER_ASK_LAPSE_MS } from './wsl-move-orchestrator-retake'
@@ -76,6 +78,52 @@ it.each(['stopped', 'unverifiable', 'running'] as const)(
     stage2.running = ['Ubuntu']
     await ports.advance(FIVE_MINUTES)
     expect(failures()).toBe(first + 1)
+
+    await ports.advance(6 * FIVE_MINUTES)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+  }
+)
+
+// A command whose time limit fired an hour late, as after the computer slept.
+async function sleptThrough(): Promise<unknown> {
+  const channel = Object.assign(new PassThrough(), {
+    stdin: new PassThrough(),
+    stderr: new PassThrough(),
+    close: () => void channel.emit('close', null)
+  })
+  const start = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(start)
+  clock.mockReturnValue(start + 3_600_000)
+  try {
+    return await execCommand(
+      { exec: async () => channel, usesSystemSshTransport: () => false },
+      'uname',
+      { timeoutMs: 1 }
+    ).catch((error: unknown) => error)
+  } finally {
+    clock.mockRestore()
+  }
+}
+
+it.each([
+  ['running', 0],
+  ['unverifiable', 0],
+  ['stopped', 1]
+] as const)(
+  'never counts a set-up the computer slept through, unless the distro stopped: %s',
+  async (runsPastFailure, counted) => {
+    const { ports } = stage2
+    const failures = () => stage2.orchestrator().list()[0]?.failing?.tries ?? 0
+    stage2.running = ['Ubuntu']
+    stage2.runsPastFailure = runsPastFailure
+    stage2.connect
+      .mockRejectedValueOnce(await sleptThrough())
+      .mockRejectedValueOnce(await sleptThrough())
+    await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
+    expect(failures()).toBe(0)
+    await ports.advance(FIVE_MINUTES)
+    expect(stage2.connect).toHaveBeenCalledTimes(2)
+    expect(failures()).toBe(counted)
 
     await ports.advance(6 * FIVE_MINUTES)
     expect(ports.start).toHaveBeenCalledTimes(1)
