@@ -84,8 +84,8 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
-  /** Earlier activity the reader asked for was drawn, moving what they saw down by `added`. */
-  onEarlierShown?: (added: number) => void
+  /** Earlier activity the reader asked for was drawn, moving the comment at `wasAt` in the window down by `added`. */
+  onEarlierShown?: (added: number, wasAt: number) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)

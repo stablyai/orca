@@ -119,10 +119,14 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   /** Follows what the reader saw down by `added`, before paint. The browser does this itself only when the
    *  page is scrolled and what it holds on to stays. */
   const onEarlierShown = useCallback(
-    (added: number) => {
+    (added: number, wasAt: number) => {
       const node = scroll.current?.getScrollableNode()
       // A scroll to a question on its way keeps its own target.
       if (isFollowing() || centring.current || !(node instanceof HTMLElement)) {
+        return
+      }
+      // A comment below the view wasn't being read, and nothing above it moved.
+      if (wasAt >= node.getBoundingClientRect().bottom) {
         return
       }
       const max = Math.max(0, node.scrollHeight - node.clientHeight)

@@ -8,7 +8,8 @@ function topWithin(root: unknown, card: unknown): number | null {
     : null
 }
 
-/** Reports how far earlier activity, once drawn, moved the first comment shown when the reader asked for it. */
+/** Reports how far earlier activity, once drawn, moved the first comment shown when the reader asked for it,
+ *  and where in the window that comment was before. */
 export function useBotItemEarlierPlace({
   cards,
   shownFrom,
@@ -17,7 +18,7 @@ export function useBotItemEarlierPlace({
   cards: RefObject<ReadonlyMap<string, HostInstance>>
   /** Changes when earlier activity is drawn. */
   shownFrom: string
-  onEarlierShown: ((added: number) => void) | undefined
+  onEarlierShown: ((added: number, wasAt: number) => void) | undefined
 }) {
   const root = useRef<HostInstance>(null)
   const kept = useRef<{ id: string; top: number; from: string } | null>(null)
@@ -39,8 +40,9 @@ export function useBotItemEarlierPlace({
     }
     // Dropped even when the comment folded meanwhile, so opening it later moves nothing.
     kept.current = null
-    if (top !== null) {
-      onEarlierShown?.(top - place.top)
+    const activity: unknown = root.current
+    if (top !== null && activity instanceof HTMLElement) {
+      onEarlierShown?.(top - place.top, activity.getBoundingClientRect().top + place.top)
     }
   })
   return { root, keepPlace }
