@@ -296,6 +296,10 @@ export async function handleDesktopHostAction(
     retainBackendSshHolds(parsed.value)
     return null
   }
+  if (parsed.op === 'dashboardPreview') {
+    const { hasDashboardPreview } = await import('../dashboard/dashboard-popout')
+    return hasDashboardPreview(parsed.ptyId)
+  }
   if (parsed.op === 'isOwnAppProcess') {
     const { isOwnAppProcess } =
       await import('../../browser/network/tunnels/remote-browser-socks-client-owner')

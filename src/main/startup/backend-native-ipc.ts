@@ -65,6 +65,8 @@ import {
   OAUTH_LOOPBACK_IPC_CHANNELS,
   registerLazyOauthLoopbackHandlers,
   CLI_IPC_CHANNELS,
+  DASHBOARD_POPOUT_IPC_CHANNELS,
+  registerLazyDashboardHandlers,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
@@ -187,6 +189,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     ...DIRECT_NATIVE_CHANNELS,
     ...KEYBINDINGS_IPC_CHANNELS,
     ...CLI_IPC_CHANNELS,
+    ...DASHBOARD_POPOUT_IPC_CHANNELS,
     ...DEVELOPER_PERMISSION_CHANNELS
   ])
 
@@ -291,6 +294,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyDiagnosticsHandlers()
   registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()
+  registerLazyDashboardHandlers(nativeSettings, () => keybindings)
   registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
   if (registeredWslStubs) {
@@ -382,6 +386,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      ...DASHBOARD_POPOUT_IPC_CHANNELS,
       'nativeChat:captureFrame',
       ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])

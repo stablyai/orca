@@ -341,7 +341,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
+    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
     async invokeControl(method, params, signal, binding) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
