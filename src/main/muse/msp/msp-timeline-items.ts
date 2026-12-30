@@ -311,7 +311,7 @@ export function buildMspTurnFailureStatusEvent(
             })
   const words = agentSessionFailureWords(failureFact, {
     surface: 'row',
-    agentName: 'Muse Code'
+    agentName: 'Muse'
   })
   return {
     type: 'item.update',

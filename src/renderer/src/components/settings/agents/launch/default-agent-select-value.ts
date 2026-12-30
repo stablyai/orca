@@ -1,11 +1,11 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isTuiAgentEnabled,
   normalizeDefaultTuiAgent
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export const DEFAULT_AGENT_AUTO_VALUE = 'auto'
 export const DEFAULT_AGENT_BLANK_VALUE = 'blank'

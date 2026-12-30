@@ -13,7 +13,7 @@ import { resolveLineageParentsByPolicy } from '../../worktree/lineage/workspace-
 import type { Worktree } from '../../worktree/types'
 
 /** The nearest row up `parentOf` that `isHome` accepts; parent loops end the walk. */
-export function nearestBotHome<Row>(
+function nearestBotHome<Row>(
   row: Row,
   parentOf: (row: Row) => Row | undefined,
   isHome: (row: Row) => boolean
@@ -36,7 +36,7 @@ type PsRow = Pick<Worktree, 'id' | 'hostId' | 'instanceId' | 'isArchived'> & {
 
 /** Every listed store's rows, each host's `worktree.ps` answer with that host's own installationId
  * (`hostId` set on a paired server's rows). */
-export type BotOwnerListing = {
+type BotOwnerListing = {
   rows: readonly RuntimeWorktreePsSummary[]
   /** The store that answered: undefined for this computer, else the paired server's environment id. */
   environmentId?: string

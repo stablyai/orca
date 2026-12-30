@@ -1,5 +1,6 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
-import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -127,7 +128,7 @@ export function switchTargetHold(
   readers.set(hold, observations)
   const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
     const s = settings()
-    if (provider === 'antigravity' || !s.automaticAccountSwitching) {
+    if (provider === 'antigravity' || !isAutomaticSwitchingOn(s, provider)) {
       return
     }
     const selected = automaticHostPick(provider, s)
@@ -140,7 +141,7 @@ export function switchTargetHold(
     const { auth, reading } = managedReading(id, rateLimits(), s)
     const out = Math.max(
       auth?.signedOutAt ?? -Infinity,
-      (reading && usageSignedOutAt(reading)) ?? -Infinity
+      (reading && usageLoginRefusedAt(reading, now)) ?? -Infinity
     )
     if (auth && out < auth.lastAuthenticatedAt) {
       return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)

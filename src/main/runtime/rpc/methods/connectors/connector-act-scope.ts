@@ -8,6 +8,7 @@ import type {
 import { isRefOf } from '#shared/connector-place-names'
 import {
   explicitRefSourceOf,
+  isChatAppSource,
   isLocalChatAppSource,
   refSourceOf,
   wrongSourceRefusal
@@ -21,9 +22,8 @@ import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
-import { readIsForAnother, whomBotTurnIsFor } from '../../../../bots/turns/bot-read-for'
-import { botTurnFor, runningTurnOf, sameSession } from '../../../../bots/turns/bot-turn-for'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { whomReadIsFor, whyNotAsThem } from '../../../../bots/turns/bot-read-for'
+import { sameSession } from '../../../../bots/turns/bot-turn-for'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -78,28 +78,46 @@ export function scopeCloudResponse(
 /** The chat Orca verified the action came from, and its running turn when already read. */
 type LocalCaller = { verifiedSessionId: string | undefined; turn?: BotActingTurn }
 
-/** Whom a local read is for, as Orca Cloud decides for the apps it serves. */
-async function localReadIsFor(
-  runtime: OrcaRuntimeService,
-  { bot, sessionId }: { bot: Bot; sessionId: string },
-  { verifiedSessionId, turn: known }: LocalCaller,
+type ReadIsFor = Awaited<ReturnType<typeof whomReadIsFor>>
+
+type Asked = {
+  source: ConnectorSource | undefined
+  verb: ConnectorActionVerb
+  ref: string | undefined
+  args: ConnectorActionArgs
+}
+
+/** Only what reads is made as its person: `check --join` joins the channel. */
+export const readsPlace = (verb: ConnectorActionVerb, args: ConnectorActionArgs): boolean =>
+  verb === 'read' || verb === 'find' || (verb === 'check' && args.join !== true)
+
+/** A refused read, with why it wasn't made as the person it is for. In a conversation the app's own
+ *  record says who asked, so there the refusal is about them. */
+export function withWhyNotAsThem(
+  answer: ConnectorActionResponse,
+  { source, verb, ref, args }: Asked,
+  notAlone: ReadIsFor['notAlone'],
   answersConversation: boolean
-): Promise<BotRequestAsker> {
-  // Another chat's call is for nobody this turn is for.
-  const others = verifiedSessionId !== undefined && !sameSession(verifiedSessionId, sessionId)
-  const turn = known ?? (await runningTurnOf(runtime, sessionId).catch(() => null))
-  if (others || !turn) {
+): ConnectorActionResponse {
+  const refused = !answer.ok && answer.refusal === 'not_reachable' && readsPlace(verb, args)
+  // Only a chat app reads as the person.
+  const app = source ?? (ref ? refSourceOf(ref) : null)
+  return refused && notAlone && !answersConversation && app && isChatAppSource(app)
+    ? { ...answer, message: `${answer.message} ${whyNotAsThem(notAlone)}` }
+    : answer
+}
+
+/** Whom a local read is for, as Orca Cloud decides for the apps it serves. */
+function localReadIsFor(
+  { turnFor, whom, person, turn }: ReadIsFor,
+  answersConversation: boolean
+): BotRequestAsker {
+  // Outside a conversation nothing but the turn's writers says it is theirs.
+  if (whom.kind === 'person' && !person && !answersConversation) {
     return { kind: 'unknown', notOwner: true }
   }
-  if ((await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)) === 'owner') {
-    return { kind: 'owner' }
-  }
-  const whom = whomBotTurnIsFor(runtime, bot.id, turn)
-  if (whom.kind === 'person') {
+  if (turnFor || !turn) {
     return whom
-  }
-  if (await readIsForAnother(runtime, bot.id, sessionId, verifiedSessionId, turn)) {
-    return { kind: 'unknown', notOwner: true }
   }
   // Nobody named: the owner's where it answers no conversation, or one on record as the owner's.
   return !answersConversation || actsForOwner((turn.goesOn ?? turn).askers)
@@ -109,14 +127,7 @@ async function localReadIsFor(
 
 /** Dispatches a local desktop connector action without requiring Orca Cloud, or returns null for cloud sources. */
 export async function dispatchLocalConnectorAction(
-  input: {
-    bot: Bot
-    sessionId: string
-    source: ConnectorSource | undefined
-    verb: ConnectorActionVerb
-    ref: string | undefined
-    args: ConnectorActionArgs
-  },
+  input: Asked & { bot: Bot; sessionId: string },
   context: RpcContext,
   caller: LocalCaller
 ): Promise<ConnectorActionResponse | null> {
@@ -144,13 +155,21 @@ export async function dispatchLocalConnectorAction(
     null
   const { text } = input.args
   const args = text ? { ...input.args, text: redactPostText(text) } : input.args
+  let read: ReadIsFor | undefined
   const answer = await adapter.act(
     { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
       runtime,
       wakingTarget: target,
-      readIsFor: () => localReadIsFor(runtime, input, caller, target !== null),
+      readIsFor: async () => {
+        const { verifiedSessionId, turn } = caller
+        read = await whomReadIsFor(runtime, input.bot.id, input.sessionId, verifiedSessionId, turn)
+        return localReadIsFor(read, target !== null)
+      },
+      verified:
+        caller.verifiedSessionId !== undefined &&
+        sameSession(caller.verifiedSessionId, input.sessionId),
       ...(context.signal ? { signal: context.signal } : {})
     }
   )
@@ -159,5 +178,5 @@ export async function dispatchLocalConnectorAction(
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  return answer
+  return withWhyNotAsThem(answer, input, read?.notAlone, target !== null)
 }

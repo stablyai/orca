@@ -10,6 +10,7 @@ import type {
   WslMoveFocusBeforePause,
   WslMoveInitiator
 } from './wsl-move-cutover'
+import type { WslMoveHostDrop } from './wsl-move-host-drop'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
@@ -143,6 +144,16 @@ export type WslMoveManifestPart = (typeof WSL_MOVE_MANIFEST_PART_VALUES)[number]
 /** `projects` absent: the automation run history alone is too large. */
 export type WslMoveTooLargeSize = { bytes: number; limitBytes: number; projects?: number }
 
+/** What changed while the projects were paused; telemetry sends these as they are. */
+export const WSL_MOVE_CHANGED_PART_VALUES = [
+  'automations',
+  'tabs',
+  'workspace_details',
+  'sidebar',
+  'other'
+] as const
+export type WslMoveChangedPart = (typeof WSL_MOVE_CHANGED_PART_VALUES)[number]
+
 export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats: number }
 
 export type WslMoveRefusal = {
@@ -156,6 +167,8 @@ export type WslMoveRefusal = {
   /** With `wsl_move_manifest_too_large`; telemetry sends only this. */
   largestPart?: WslMoveManifestPart
   tooLarge?: WslMoveTooLargeSize
+  /** With `wsl_move_scope_changed` after the pause, for telemetry. */
+  changedPart?: WslMoveChangedPart
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
@@ -218,6 +231,8 @@ export type WslMoveResult =
       detail: string
       /** The failure's own code, or its error class. */
       errorCode?: string
+      /** Why the host dropped the call that failed, for telemetry. */
+      hostDrop?: WslMoveHostDrop
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
@@ -225,6 +240,8 @@ export type WslMoveResult =
       migrationId: string
       detail: string
       errorCode?: string
+      /** Why the host dropped the call that failed, for telemetry. */
+      hostDrop?: WslMoveHostDrop
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
@@ -304,6 +321,9 @@ export const WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL = 'host-distro-id-unproven'
  * restart: why it lacks the capability is unproven, and updating cannot help.
  */
 export const WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL = 'host-launch-unproven'
+
+/** `wsl_move_pause_failed`'s `detail` for a terminal that started after the pause was proven. */
+export const WSL_MOVE_TERMINALS_STARTED_DETAIL = 'terminals-started-after-pause'
 
 /** `wsl_move_pause_failed`'s `detail` for a run that threw after its pause: nothing proves it undone. */
 export const WSL_MOVE_THREW_AFTER_PAUSE = 'threw-after-pause'

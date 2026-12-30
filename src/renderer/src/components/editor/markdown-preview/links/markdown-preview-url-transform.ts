@@ -1,5 +1,5 @@
 import { defaultUrlTransform } from 'react-markdown'
-import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
 export function markdownPreviewUrlTransform(value: string, key: string): string {
   if (

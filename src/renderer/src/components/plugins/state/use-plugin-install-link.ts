@@ -3,8 +3,8 @@ import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { isSameGitRepository } from '../../../../../shared/plugins/catalog/plugin-marketplace'
-import type { PluginInstallLinkCatalog } from '../../../../../shared/plugins/catalog/plugin-install-link'
+import { isSameGitRepository } from '#shared/plugins/catalog/plugin-marketplace'
+import type { PluginInstallLinkCatalog } from '#shared/plugins/catalog/plugin-install-link'
 import { usePluginPreviewRequestStore } from '@/store/plugins/navigation/plugin-preview-request'
 
 export type { PluginCatalogToAdd } from '@/store/plugins/navigation/plugin-preview-request'
