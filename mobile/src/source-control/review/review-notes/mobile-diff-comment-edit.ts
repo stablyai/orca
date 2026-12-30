@@ -1,7 +1,7 @@
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 
-export type UpdateMobileDiffCommentInput = {
+type UpdateMobileDiffCommentInput = {
   id: string
   body: string
   updatedAt: number

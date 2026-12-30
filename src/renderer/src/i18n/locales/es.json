@@ -595,6 +595,8 @@
         "unavailable": "La identidad del navegador no está disponible."
       },
       "sitePermissions": {
+        "unsaved": "Este cambio ya se aplica, pero no se pudo guardar. Puede perderse al salir de Orca.",
+        "changeFailed": "No se pudo cambiar este permiso. Inténtalo de nuevo.",
         "allow": "Permitir",
         "block": "Bloquear",
         "search": {
@@ -1791,7 +1793,8 @@
         "title": "Confirmaciones",
         "running": "Cerrar un chat o terminal en ejecución",
         "chat": "Eliminar un chat",
-        "phone": "Quitar un teléfono"
+        "phone": "Quitar un teléfono",
+        "thread": "Eliminar un hilo"
       },
       "pages": {
         "folder": "Carpeta del espacio de trabajo",
@@ -1839,7 +1842,8 @@
           "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
-          "nonOrca": "fuera de Orca"
+          "nonOrca": "fuera de Orca",
+          "thread": "hilo"
         }
       },
       "cli": {
@@ -9921,10 +9925,8 @@
           "973741a871": "Mantén disponibles las sesiones existentes de Gemini CLI. Las credenciales de Gemini no sirven para iniciar sesión en Antigravity.",
           "0c64dc2a64": "Gemini CLI (heredado)",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
-          "b4c9450319": "{{value0}} usa el inicio de sesión de Codex CLI hasta que añadas una cuenta aquí.",
           "94d351af4a": "Cuentas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa el inicio de sesión de Claude CLI hasta que añadas una cuenta aquí.",
           "fcc4093fc1": "Usar el inicio de sesión de Codex en {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Error al actualizar la cuenta de Claude.",
@@ -9973,8 +9975,6 @@
           "remoteServerFallback": "el servidor remoto",
           "loadAccountsFailed": "No se pudieron cargar las cuentas de proveedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa el inicio de sesión de Claude CLI. Añade cuentas en ese servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa el inicio de sesión de Codex CLI. Añade cuentas en ese servidor.",
           "codexSystemDefaultCustomProvider": "Proveedor personalizado — no se registra el uso.",
           "codexSystemDefaultNeedsSignIn": "No se encontró ningún inicio de sesión de Codex para {{value0}}.",
           "codexConfigSyncMissingSource": "Codex todavía usa la configuración que sincronizó por última vez porque falta {{value0}}. Restaura ese archivo para reanudar la sincronización.",
@@ -26538,6 +26538,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "No se pudo cambiar el cierre automático. Inténtalo de nuevo.",
         "badgeTooltip": "Worker de orquestación",
         "keepOpen": "Mantener abierto",
         "badge": "Worker",
@@ -26950,6 +26951,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Tu respuesta no llegó. Inténtalo de nuevo o cancela y vuelve a empezar."
+    },
     "googleCookieClear": {
       "signInKeyword": "inicio de sesión",
       "unavailable": "No disponible para este perfil en el host seleccionado.",
@@ -28608,8 +28612,15 @@
       "add": "Añadir a Orca",
       "addHint": "Inicia sesión una vez más para que el cambio automático pueda usar esta cuenta.",
       "name": "Inicio de sesión de {{agent}} CLI",
-      "foundHere": "La cuenta de {{agent}} CLI encontrada en tu sistema. El cambio automático solo usa cuentas guardadas en Orca.",
-      "foundOnHost": "La cuenta de {{agent}} CLI encontrada en {{host}}. El cambio automático solo usa cuentas guardadas en Orca."
+      "here": "Inicio de sesión de este equipo, no guardado en Orca",
+      "hereSaved": "Inicio de sesión de este equipo, también guardado en Orca",
+      "hereSignedOut": "Inicio de sesión de este equipo, sesión cerrada",
+      "onHost": "Inicio de sesión en {{host}}, no guardado en Orca",
+      "onHostSaved": "Inicio de sesión en {{host}}, también guardado en Orca",
+      "onHostSignedOut": "Inicio de sesión en {{host}}, sesión cerrada",
+      "signIn": "Iniciar sesión",
+      "hereOnly": "Inicio de sesión de este equipo",
+      "onHostOnly": "Inicio de sesión en {{host}}"
     }
   },
   "osDocumentOpen": {
@@ -28711,6 +28722,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} ya es un host.",
         "distroStopped": "{{distro}} se detuvo después de que se leyera la lista. Elige «Iniciar y agregar» para iniciarla.",
+        "setUpCommandFailed": "Orca no pudo terminar de configurar {{distro}}. Inténtalo de nuevo.",
+        "setUpCommandUnanswered": "{{distro}} no respondió a tiempo mientras Orca la configuraba. Inténtalo de nuevo.",
         "distroStoppedInSetUp": "{{distro}} se detuvo mientras Orca la configuraba. Añádela de nuevo para iniciarla.",
         "distroUnverifiable": "WSL no respondió si {{distro}} está en ejecución. Actualiza la lista o añádela desde el diálogo, que la inicia si hace falta.",
         "distroListUnavailable": "Windows no le dio a Orca la lista de distribuciones WSL instaladas. Vuelve a intentarlo en un momento.",
@@ -28729,6 +28742,7 @@
         "restartGaveUp_one": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intento",
         "restartGaveUp_other": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
         "restartGaveUp_many": "No se pudo reiniciar el servidor Orca en {{distro}} después de {{count}} intentos",
+        "distroStoppedMeanwhile": "{{distro}} se detuvo antes de que Orca terminara. Orca solo la vuelve a iniciar cuando tú lo pides.",
         "serviceUnconfirmed": "El servicio WSL no confirmó si la distro está en ejecución.",
         "peerCheckFailed": "Orca no pudo consultar al host WSL si otro Orca en este equipo aún lo usa: {{detail}}",
         "removalUnrecorded": "Orca no pudo registrar qué quedó en ejecución tras esta eliminación: {{detail}}",
@@ -38131,8 +38145,8 @@
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
     "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
-    "deleteClosed": "Se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
-    "deleteOpen": "Se cerrará el panel, se detendrá cualquier agente en ejecución y se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+    "deleteClosed": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpen": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
     "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",
@@ -38141,8 +38155,9 @@
     "deleteCountMenu": "Eliminar {{count}} hilos",
     "deleteCount": "Eliminar {{count}} hilos",
     "deleteCountTitle": "¿Eliminar {{count}} hilos?",
-    "deleteWorkspace": "Se cerrarán todas las pestañas, se detendrán las tareas en curso y se descartarán los mensajes sin enviar. Se conservarán las sesiones guardadas.",
-    "filesKept": "Los archivos creados aquí se conservan.",
+    "deleteWorkspace": "Cierra las pestañas y detiene las tareas en curso. Se conservan las sesiones guardadas.",
+    "deleteWorkspaceUnknownDrafts": "Cierra las pestañas, detiene las tareas en curso y descarta los mensajes sin enviar. Se conservan las sesiones guardadas.",
+    "filesKept": "Los archivos se conservan.",
     "showFiles": "Mostrar archivos",
     "filesStayOnHost": "Los archivos en {{hosts}} se conservan.",
     "doneError": "No se pudo guardar el estado del hilo.",

@@ -112,7 +112,7 @@ export function buildCodexChildDrivenStatusPayload(
   })
 }
 
-export function normalizeCodexSubagentLifecycleEvent(
+function normalizeCodexSubagentLifecycleEvent(
   state: HookListenerState,
   eventName: 'SubagentStart' | 'SubagentStop',
   paneKey: string,

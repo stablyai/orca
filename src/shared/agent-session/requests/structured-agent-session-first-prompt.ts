@@ -11,7 +11,7 @@ import { splitBotMentions } from '../../bots/turns/bot-mention-context'
 import { namingMessageText } from '../../source-control/ai/naming/naming-message-text'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
-export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
+const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
 
 export function hasStructuredChatPromptText(prompt: string): boolean {
   return /[\p{L}\p{N}]/u.test(prompt)

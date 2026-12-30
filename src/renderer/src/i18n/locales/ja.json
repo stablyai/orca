@@ -595,6 +595,8 @@
         "unavailable": "ブラウザ ID が利用できません。"
       },
       "sitePermissions": {
+        "unsaved": "この変更は現在有効ですが、保存できませんでした。Orca を終了すると失われる可能性があります。",
+        "changeFailed": "この権限を変更できませんでした。もう一度お試しください。",
         "allow": "許可する",
         "block": "ブロック",
         "search": {
@@ -1041,7 +1043,8 @@
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
         "chat": "チャットの削除",
-        "phone": "スマートフォンを削除するとき"
+        "phone": "スマートフォンを削除するとき",
+        "thread": "スレッドの削除"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -1089,7 +1092,8 @@
           "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
-          "nonOrca": "Orca 以外"
+          "nonOrca": "Orca 以外",
+          "thread": "スレッド"
         }
       },
       "cli": {
@@ -9691,10 +9695,8 @@
           "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
-          "b4c9450319": "ここでアカウントを追加するまで、{{value0}} は Codex CLI ログインを使います。",
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "ここでアカウントを追加するまで、{{value0}} は Claude CLI ログインを使います。",
           "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
@@ -9743,8 +9745,6 @@
           "remoteServerFallback": "リモートサーバー",
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
-          "remoteEmptyClaudeAccounts": "{{value0}} は Claude CLI ログインを使います。アカウントはそのサーバー上で追加してください。",
-          "remoteEmptyCodexAccounts": "{{value0}} は Codex CLI ログインを使います。アカウントはそのサーバー上で追加してください。",
           "codexSystemDefaultCustomProvider": "カスタムプロバイダー — 使用量は追跡されません。",
           "codexSystemDefaultNeedsSignIn": "{{value0}} の Codex サインインが見つかりません。",
           "codexConfigSyncMissingSource": "{{value0}} が見つからないため、Codex は最後に同期した設定を使い続けています。同期を再開するには、そのファイルを復元してください。",
@@ -26095,6 +26095,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
         "badgeTooltip": "オーケストレーションワーカー",
         "keepOpen": "開いたままにする",
         "badge": "ワーカー",
@@ -26500,6 +26501,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "回答が届きませんでした。もう一度試すか、キャンセルして最初からやり直してください。"
+    },
     "googleCookieClear": {
       "signInKeyword": "ログイン",
       "unavailable": "選択したホストでは、このプロファイルでこの操作を利用できません。",
@@ -27394,6 +27398,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} はすでにホストです。",
         "distroStopped": "一覧の読み取り後に {{distro}} が停止しました。「起動して追加」を選択して起動してください。",
+        "setUpCommandFailed": "Orca は {{distro}} のセットアップを完了できませんでした。もう一度お試しください。",
+        "setUpCommandUnanswered": "Orca がセットアップしている間に {{distro}} から時間内に応答がありませんでした。もう一度お試しください。",
         "distroStoppedInSetUp": "Orca がセットアップしている間に {{distro}} が停止しました。もう一度追加すると起動します。",
         "distroUnverifiable": "WSL から {{distro}} が実行中かどうかの応答がありませんでした。一覧を更新するか、ダイアログから追加してください（必要に応じて起動します）。",
         "distroListUnavailable": "インストール済みの WSL ディストリビューションの一覧を Windows から取得できませんでした。しばらくしてからもう一度お試しください。",
@@ -27410,6 +27416,7 @@
         "guestUnanswered": "ディストリビューションは実行中ですが、Orca の確認に応答しませんでした。",
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
+        "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
@@ -29060,8 +29067,15 @@
       "add": "Orca に追加",
       "addHint": "もう一度サインインすると、自動切り替えでこのアカウントを使えるようになります。",
       "name": "{{agent}} CLI ログイン",
-      "foundHere": "お使いのシステムで見つかった {{agent}} CLI のアカウントです。自動切り替えでは、Orca に保存されたアカウントのみを使用します。",
-      "foundOnHost": "{{host}} で見つかった {{agent}} CLI のアカウントです。自動切り替えでは、Orca に保存されたアカウントのみを使用します。"
+      "here": "このコンピューターのログイン（Orca には未保存）",
+      "hereSaved": "このコンピューターのログイン（Orca にも保存済み）",
+      "hereSignedOut": "このコンピューターのログイン（サインアウト済み）",
+      "onHost": "{{host}} のログイン（Orca には未保存）",
+      "onHostSaved": "{{host}} のログイン（Orca にも保存済み）",
+      "onHostSignedOut": "{{host}} のログイン（サインアウト済み）",
+      "signIn": "サインイン",
+      "hereOnly": "このコンピューターのログイン",
+      "onHostOnly": "{{host}} のログイン"
     }
   },
   "osDocumentOpen": {
@@ -37427,8 +37441,8 @@
     "finishedUnread": "Agent 完了 · 未読",
     "delete": "スレッドを削除",
     "deleteTitle": "スレッド「{{title}}」を削除しますか？",
-    "deleteClosed": "サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
-    "deleteOpen": "ペインを閉じ、実行中の Agent を停止し、サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+    "deleteClosed": "サイドバーから削除します。保存済みのセッションとファイルは残ります。",
+    "deleteOpen": "ペインを閉じて実行中の Agent を停止します。保存済みのセッションとファイルは残ります。",
     "changed": "スレッドが変更されました。もう一度お試しください。",
     "stopUnconfirmed": "Agent の停止を確認できませんでした。スレッドの削除をもう一度お試しください。",
     "closeError": "スレッドを閉じられませんでした。",
@@ -37437,8 +37451,9 @@
     "deleteCountMenu": "{{count}} 件のスレッドを削除",
     "deleteCount": "{{count}} 件のスレッドを削除",
     "deleteCountTitle": "{{count}} 件のスレッドを削除しますか？",
-    "deleteWorkspace": "すべてのタブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
-    "filesKept": "ここで作成されたファイルは残ります。",
+    "deleteWorkspace": "タブを閉じて実行中のタスクを停止します。保存済みのセッションは残ります。",
+    "deleteWorkspaceUnknownDrafts": "タブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
+    "filesKept": "ファイルは残ります。",
     "showFiles": "ファイルを表示",
     "filesStayOnHost": "{{hosts}} 上のファイルは残ります。",
     "doneError": "スレッドの状態を保存できませんでした。",

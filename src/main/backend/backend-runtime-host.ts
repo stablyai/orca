@@ -14,12 +14,12 @@ import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
-import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
   type BackendBootstrap
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import {
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
@@ -37,13 +37,13 @@ import {
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
@@ -58,6 +58,7 @@ import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
@@ -160,6 +161,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     )
   )
   registerCleanup(() => terminalIpcHost.dispose())
+  const statusBarVisibility = createBackendStatusBarVisibility()
+  registerCleanup(() => statusBarVisibility.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()
     closeObservability = () => Promise.resolve()
@@ -189,12 +192,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     backendBrowserServices(control, abortSignal)
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
+  let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      relayNetwork: () => httpClient?.relayNetwork,
       openBrowser: async (url, consoleOrigin) => {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
@@ -205,6 +210,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
+      statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
       startDesktopSsh: (runtime, store) => {
         runtime.parts.layout.remoteServerLayouts.partitions.overlay.setDesktopRun(
@@ -237,8 +243,11 @@ export async function startDesktopBackendRuntimeHost(args: {
       prepareFirstRunEducation: async (store, profileStateAuthority) => {
         backendBrowser.bindStore(store)
         registerCleanup(installCookieLimitReader(control, abortSignal))
+        setNetworkProxySettingsSource(() => store.getSettings())
+        registerCleanup(() => setNetworkProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
-        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
+        httpClient = installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal)
+        registerCleanup(httpClient.dispose)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
@@ -282,8 +291,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
-  setNetworkProxySettingsSource(() => store.getSettings())
-  registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
@@ -300,6 +307,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     callHost,
     notifyHost,
     setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
+    applyStatusBarVisibility: statusBarVisibility.apply,
     registerCleanup,
     telemetry: backendTelemetry,
     awaitAfterProfileSave

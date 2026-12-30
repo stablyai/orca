@@ -48,7 +48,7 @@ import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
-} from '../../../../../../shared/workspace-view/workspace-view-options'
+} from '#shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { UnifiedSidebarOptionItems } from '../../threads/unified/UnifiedSidebarOptionItems'

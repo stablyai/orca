@@ -5,9 +5,9 @@ import { dirname, join } from 'node:path'
 import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
-import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
-import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
+import { changeMacosFileFlags } from '../macos-file-flags'
+import { isENOENT } from '../local-file-io/filesystem-path-containment'
+import { linkWithoutReplacing } from '../link-without-replacing'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
   return encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')

@@ -3,7 +3,7 @@ import { settleCodexRequestEndWaiters } from '../turns/codex-request-end-wait'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'

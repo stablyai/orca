@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { errorMessage } from '../../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Stops a start still waiting on its agent. Nothing was typed and no worker identity was bound yet,
  *  so the terminal this start created is closed by its custody alone; a reused one is left as is. */

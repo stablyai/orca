@@ -44,7 +44,7 @@ type GitHubPrParamOptions = {
   headSha?: string | null
 }
 
-export function buildGithubPrParams(
+function buildGithubPrParams(
   method: string,
   worktreeId: string,
   params: Record<string, unknown>,

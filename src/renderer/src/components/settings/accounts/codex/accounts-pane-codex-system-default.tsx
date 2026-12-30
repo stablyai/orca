@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { AddCliLoginButton, cliLoginIsSaved } from '../add-cli-login'
+import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AccountCard } from '../account-card'
 import { SignInStepsButton } from '../account-problem'
@@ -26,15 +26,68 @@ function systemDefaultIdentity(model: AccountsPaneSectionModel, t: Translate): s
   ])
 }
 
-/** "Sign in again" for the machine's own login, on its row and on the closed provider's. */
+/** "Sign in again" for the machine's own login, or "Sign in" without one, on its row and on the
+ *  closed provider's. */
 export function codexSystemDefaultSignIn(
   model: AccountsPaneSectionModel,
   t: Translate
 ): React.JSX.Element | null {
   const problem = codexSystemDefaultProblem(model, t)
-  return (
-    problem && <SignInStepsButton identity={systemDefaultIdentity(model, t)} problem={problem} />
+  if (!problem) {
+    return null
+  }
+  const identity = systemDefaultIdentity(model, t)
+  return model.systemCodexMissingSignIn ? (
+    <NoCliLoginButton provider="codex" identity={identity} hint={problem.lines[0]} />
+  ) : (
+    <SignInStepsButton identity={identity} problem={problem} />
   )
+}
+
+function codexSystemDefaultLanes(model: AccountsPaneSectionModel) {
+  return getSystemDefaultLanes(
+    model.accountRuntime,
+    systemDefaultCandidates(
+      model.codexAccounts.accounts,
+      model.visibleCodexAccounts,
+      model.accountVisibilityOptions
+    ),
+    model.codexAccounts,
+    model.isRemoteAccountScope
+  )
+}
+
+/** Without a login there is nothing to switch back to, except a server's WSL lanes. */
+export function codexSystemDefaultIsShown(model: AccountsPaneSectionModel): boolean {
+  return (
+    model.systemCodexIdentity?.authKind !== 'none' ||
+    model.systemCodexActive ||
+    clearsHiddenWslLanes(codexSystemDefaultLanes(model))
+  )
+}
+
+function codexSystemDefaultReading(model: AccountsPaneSectionModel) {
+  const { accountRuntime, systemCodexIdentity, systemCodexNeedsSignIn } = model
+  return systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
+    ? null
+    : getObservedAccountUsage(model.codexAccountUsage, {
+        accountId: null,
+        runtime: accountRuntime.runtime,
+        wslDistro: accountRuntime.wslDistro ?? null
+      })
+}
+
+function codexSystemDefaultSignedOut(model: AccountsPaneSectionModel): boolean {
+  const reading = codexSystemDefaultReading(model)
+  return (
+    model.systemCodexNeedsSignIn ||
+    model.systemCodexIdentity?.authKind === 'none' ||
+    Boolean(reading && readingNeedsSignIn(reading))
+  )
+}
+
+export function codexSystemDefaultHint(model: AccountsPaneSectionModel, t: Translate): string {
+  return cliLoginHint('codex', model, codexSystemDefaultSignedOut(model), t)
 }
 
 export function renderCodexSystemDefaultButton(
@@ -43,43 +96,23 @@ export function renderCodexSystemDefaultButton(
 ): React.JSX.Element {
   const {
     accountOwner,
-    accountRuntime,
     accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,
-    accountVisibilityOptions,
-    codexAccounts,
     codexAction,
-    isRemoteAccountScope,
     runCodexAccountAction,
     systemCodexActive,
     systemCodexIdentity,
-    systemCodexNeedsSignIn,
-    visibleCodexAccounts
+    systemCodexMissingSignIn,
+    systemCodexNeedsSignIn
   } = model
-  const systemDefaultLanes = getSystemDefaultLanes(
-    accountRuntime,
-    systemDefaultCandidates(codexAccounts.accounts, visibleCodexAccounts, accountVisibilityOptions),
-    codexAccounts,
-    isRemoteAccountScope
-  )
+  const systemDefaultLanes = codexSystemDefaultLanes(model)
   const name = cliLoginLabel('codex', t)
   const email = systemCodexIdentity?.authKind === 'oauth' ? systemCodexIdentity.email : null
   const includesWsl = clearsHiddenWslLanes(systemDefaultLanes)
-  const reading =
-    systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
-      ? null
-      : getObservedAccountUsage(model.codexAccountUsage, {
-          accountId: null,
-          runtime: accountRuntime.runtime,
-          wslDistro: accountRuntime.wslDistro ?? null
-        })
-  const signedOut = systemCodexNeedsSignIn || Boolean(reading && readingNeedsSignIn(reading))
-  const canAdd = Boolean(email) && !signedOut && !cliLoginIsSaved('codex', model)
-  // WSL and older hosts report no identity; a successful reading proves a login there.
-  const signInFound = systemCodexIdentity
-    ? systemCodexIdentity.hasAuth && systemCodexIdentity.authKind !== 'none'
-    : reading?.status === 'ok'
-  const hint = signInFound && !signedOut ? cliLoginHint('codex', model, t) : undefined
+  const reading = codexSystemDefaultReading(model)
+  const canAdd =
+    Boolean(email) && !codexSystemDefaultSignedOut(model) && !cliLoginIsSaved('codex', model)
+  const hint = codexSystemDefaultHint(model, t)
   return (
     <AccountCard
       title={email ?? name}
@@ -98,11 +131,12 @@ export function renderCodexSystemDefaultButton(
           <AccountUsageSummary limits={reading} provider="codex" />
         )
       }
-      active={systemCodexActive && model.codexAccountsLoaded !== false}
+      active={systemCodexActive && model.codexAccountsLoaded !== false && !systemCodexMissingSignIn}
       problem={codexSystemDefaultProblem(model, t)}
       action={codexSystemDefaultSignIn(model, t)}
+      shortAction={systemCodexMissingSignIn}
       notes={[hint]}
-      fullFacts={hint ? [hint] : undefined}
+      fullFacts={[hint]}
       facts={email && !includesWsl ? [name] : undefined}
       detail={
         email && includesWsl
@@ -118,13 +152,17 @@ export function renderCodexSystemDefaultButton(
               )
             : undefined
       }
-      onSelect={() =>
-        void runSystemDefaultSelect(
-          systemDefaultLanes,
-          accountOwner,
-          runCodexAccountAction,
-          selectCodexProviderAccount
-        )
+      onSelect={
+        // Already the one in use; choosing it again cannot sign it in.
+        systemCodexActive && systemCodexMissingSignIn
+          ? undefined
+          : () =>
+              void runSystemDefaultSelect(
+                systemDefaultLanes,
+                accountOwner,
+                runCodexAccountAction,
+                selectCodexProviderAccount
+              )
       }
       selectDisabled={
         model.codexAccountsLoaded === false || codexAction !== 'idle' || accountRuntimeUnavailable

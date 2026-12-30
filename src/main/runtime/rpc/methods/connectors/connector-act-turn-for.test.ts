@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 const { postConnectorAction, journal } = vi.hoisted(() => {
   const journal: {

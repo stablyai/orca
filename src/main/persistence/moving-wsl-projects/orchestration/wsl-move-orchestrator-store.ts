@@ -7,11 +7,11 @@ import { readFileSync, renameSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   parkReason,
   wslMoveOrchestratorNoticeSchema,
