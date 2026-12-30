@@ -1,3 +1,4 @@
+import { retentionSource } from './worker-retention'
 import { notifyCrewIfReleaseMoved } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type {
@@ -31,35 +32,60 @@ function retainOwnedTerminalResource(
   database: OrchestrationDb,
   dispatchId: string,
   assertRetainable: () => void,
-  reason?: WorkerKeepOpenReason
+  reason?: WorkerKeepOpenReason,
+  source?: 'default' | 'explicit'
 ): WorkerTerminalRetainResult {
   database.db.exec('BEGIN IMMEDIATE')
   try {
     assertRetainable()
     const resource = database.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+    let result: WorkerTerminalRetainResult
     if (!resource) {
-      database.db.exec('COMMIT')
-      return { disposition: 'no_owned_resource', resource: null }
+      result = { disposition: 'no_owned_resource', resource: null }
+    } else if (resource.release_state === 'released') {
+      result = { disposition: 'already_released', resource }
+    } else {
+      const retained = retainTerminalResourceInTransaction(
+        database,
+        resource.id,
+        dispatchId,
+        undefined,
+        reason
+      )
+      if (
+        retained &&
+        source &&
+        resource.ownership_state === 'owned' &&
+        resource.retained_reason !== 'user_kept'
+      ) {
+        const previous = retentionSource(resource)
+        // A late default cannot turn a deliberate or ambiguous keep into a release suggestion.
+        if (source === 'explicit' || previous !== 'unknown') {
+          database.db
+            .prepare(
+              `UPDATE worker_dispatches SET start_options = json_set(start_options, '$.retention',
+                 json_object('resource', ?, 'source', ?, 'attempt',
+                   (SELECT attempt FROM worker_terminal_release_attempts WHERE resource_id = ?)))
+               WHERE dispatch_id = ? AND json_valid(start_options)`
+            )
+            .run(
+              resource.id,
+              previous === 'explicit' ? previous : source,
+              resource.id,
+              resource.origin_dispatch_id
+            )
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was read under this transaction's write lock, so it still exists.
+      const updated = database.workerTerminals.getWorkerTerminalResource(
+        resource.id
+      ) as WorkerTerminalResourceRow
+      result = retained
+        ? { disposition: 'retained', resource: updated }
+        : { disposition: 'release_committed', resource: updated }
     }
-    if (resource.release_state === 'released') {
-      database.db.exec('COMMIT')
-      return { disposition: 'already_released', resource }
-    }
-    const retained = retainTerminalResourceInTransaction(
-      database,
-      resource.id,
-      dispatchId,
-      undefined,
-      reason
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was read under this transaction's write lock, so it still exists.
-    const updated = database.workerTerminals.getWorkerTerminalResource(
-      resource.id
-    ) as WorkerTerminalResourceRow
     database.db.exec('COMMIT')
-    return retained
-      ? { disposition: 'retained', resource: updated }
-      : { disposition: 'release_committed', resource: updated }
+    return result
   } catch (error) {
     database.db.exec('ROLLBACK')
     throw error
@@ -244,7 +270,8 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
 
   retainWorkerTerminalResource(
     dispatchId: string,
-    reason?: WorkerKeepOpenReason
+    reason?: WorkerKeepOpenReason,
+    source?: 'default' | 'explicit'
   ): WorkerTerminalRetainResult {
     return retainOwnedTerminalResource(
       this.orchestration,
@@ -265,7 +292,8 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
           )
         }
       },
-      reason
+      reason,
+      source
     )
   }
 

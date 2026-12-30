@@ -1,3 +1,4 @@
+import { WORKER_RETENTION_SOURCE_SQL } from './worker-retention'
 import { OrchestrationStore } from '../orchestration-store'
 import type {
   WorkerTerminalResourceRow,
@@ -105,7 +106,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
     return this.db
       .prepare(
-        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE id = ?`
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, ${WORKER_RETENTION_SOURCE_SQL} FROM worker_terminal_resources WHERE id = ?`
       )
       .get(id) as WorkerTerminalResourceRow | undefined
   }
@@ -115,7 +116,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
     return this.db
       .prepare(
-        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE owner_dispatch_id = ?`
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, ${WORKER_RETENTION_SOURCE_SQL} FROM worker_terminal_resources WHERE owner_dispatch_id = ?`
       )
       .get(dispatchId) as WorkerTerminalResourceRow | undefined
   }

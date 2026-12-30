@@ -65,6 +65,34 @@ async function hostKeepsWorkersOpen(target: RuntimeClientTarget): Promise<boolea
   )
 }
 
+function readWorkerBanner(result: unknown): WorkerAutoCloseState | null {
+  if (result && typeof result === 'object' && 'retention' in result) {
+    const info = result.retention
+    if (info && typeof info === 'object' && 'keepOpenSource' in info) {
+      const source = info.keepOpenSource
+      if (source === 'default' || source === 'explicit' || source === 'unknown') {
+        const cli = 'cli' in result ? result.cli : undefined
+        const argv = 'manualRelease' in info ? info.manualRelease : undefined
+        const manualRelease =
+          source === 'default' &&
+          (cli === 'orca' || cli === 'orca-dev' || cli === 'orca-ide') &&
+          Array.isArray(argv) &&
+          argv.length === 4 &&
+          argv[0] === 'orchestration' &&
+          argv[1] === 'worker-release' &&
+          argv[2] === '--dispatch' &&
+          typeof argv[3] === 'string' &&
+          /^[a-zA-Z0-9_-]+$/.test(argv[3])
+            ? [cli, 'orchestration', 'worker-release', '--dispatch', argv[3]]
+            : undefined
+        return { kept: true, retention: { keepOpenSource: source, manualRelease } }
+      }
+    }
+  }
+  const state = readWorkerAutoCloseReply(result)
+  return state?.kept ? { kept: true, retention: { keepOpenSource: 'user' } } : state
+}
+
 export function readWorkerAutoClose(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
@@ -81,7 +109,7 @@ export function readWorkerAutoClose(
           )
         : null
     )
-    .then(readWorkerAutoCloseReply)
+    .then(options.background ? readWorkerBanner : readWorkerAutoCloseReply)
     .catch(() => null)
 }
 

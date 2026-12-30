@@ -93,9 +93,10 @@ export function unbindWorkerTerminal(db: OrchestrationDb, terminalHandle: string
 export function paneAutoCloseState(
   db: OrchestrationDb,
   setupTerminals: SetupTerminalLiveness,
-  paneKey: string
+  paneKey: string,
+  includeRetention = false
 ): WorkerAutoCloseState | null | undefined {
-  const own = db.terminalListing.getWorkerAutoCloseState(paneKey)
+  const own = db.terminalListing.getWorkerAutoCloseState(paneKey, includeRetention)
   const bound = own ? undefined : findWorkerBoundTerminalByPane(db, paneKey)
   if (!bound) {
     return own

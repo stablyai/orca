@@ -22,6 +22,8 @@ export function projectWorkerShowCustody(
     // Why: the fleet verdict, so worker-show and worker-list cannot disagree.
     projection: fleet?.workers[0] ?? null,
     handedOnTo: handedOn?.toDispatchId ?? null,
-    terminalResource: shown ? exposeWorkerTerminalResource(shown) : null
+    terminalResource: shown
+      ? exposeWorkerTerminalResource(shown, dispatchId, fleet?.workers[0]?.stage.worker)
+      : null
   }
 }

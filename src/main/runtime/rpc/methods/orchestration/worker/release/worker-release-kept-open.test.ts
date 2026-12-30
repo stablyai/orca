@@ -55,6 +55,34 @@ describe('worker-release of a worker the user kept open', () => {
     return dispatchId
   }
 
+  it('does not suggest releasing an explicit keep after a late default or an older client retain', async () => {
+    const { dispatchId: dispatch } = await fixture.startSettledWorker()
+    const retain = (keepOpenSource?: 'default' | 'explicit') =>
+      fixture.call('orchestration.workerRetain', { dispatch, keepOpenSource })
+    const show = () => fixture.call('orchestration.workerShow', { dispatch })
+    await retain('default')
+    const manualRelease = ['orchestration', 'worker-release', '--dispatch', dispatch]
+    await expect(show()).resolves.toMatchObject({
+      terminalResource: { keepOpenSource: 'default', manualRelease },
+      projection: { nextAction: { kind: 'none' } }
+    })
+    await expect(
+      fixture.call('orchestration.workerAutoClose', { paneKey: workerPaneKey })
+    ).resolves.toMatchObject({
+      autoClose: null,
+      retention: { keepOpenSource: 'default', manualRelease }
+    })
+    await retain('explicit')
+    await retain('default')
+    const explicit = await show()
+    expect(explicit).toMatchObject({ terminalResource: { keepOpenSource: 'explicit' } })
+    expect(explicit).not.toHaveProperty('terminalResource.manualRelease')
+    await retain()
+    const unknown = await show()
+    expect(unknown).toMatchObject({ terminalResource: { keepOpenSource: 'unknown' } })
+    expect(unknown).not.toHaveProperty('terminalResource.manualRelease')
+  })
+
   it('keeps the worker, says why and skips the exit proof while its worktree may exist', async () => {
     const dispatchId = await startKeptExitedWorker()
     vi.mocked(runtime.parts.workspaceRemoval.isLocalWorktreeProvenRemoved).mockResolvedValue(false)

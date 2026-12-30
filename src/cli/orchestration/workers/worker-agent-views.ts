@@ -32,6 +32,8 @@ type WorkerShowFields = {
   progressUpdatedAt?: string
   terminal?: string
   terminalState?: string
+  keepOpenSource?: string
+  manualRelease?: string
   handedOnTo?: string
   workspace?: string
   server?: string
@@ -75,6 +77,10 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       // The projection's accounting state matches worker-list; releaseState is the raw column.
       terminalState:
         value.projection?.resource?.terminalState ?? ownTerminal?.releaseState ?? undefined,
+      keepOpenSource: ownTerminal?.keepOpenSource,
+      manualRelease: ownTerminal?.manualRelease
+        ? renderOrchestrationArgv(ownTerminal.manualRelease)
+        : undefined,
       handedOnTo: value.handedOnTo ?? undefined,
       workspace: value.projection?.workspace?.id ?? value.worker.worktreeId ?? undefined,
       server: value.server?.name,
@@ -115,6 +121,8 @@ type WorkerListRow = {
   agent?: string
   terminal?: string
   terminalState?: string
+  keepOpenSource?: string
+  manualRelease?: string
   workspace?: string
   host?: string
   coordinatedFrom?: string
@@ -151,6 +159,10 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
           ? `${projection.provider.id}${projection.provider.model ? `/${projection.provider.model}` : ''}`
           : undefined,
         terminal: worker.agentTerminalHandle ?? undefined,
+        keepOpenSource: worker.resource?.keepOpenSource,
+        manualRelease: worker.resource?.manualRelease
+          ? renderOrchestrationArgv(worker.resource.manualRelease)
+          : undefined,
         terminalState: worker.terminalState ?? undefined,
         // Older runtimes send no projection; the terminal resource row still names both.
         workspace: projection?.workspace?.id ?? worker.resource?.worktreeId ?? undefined,

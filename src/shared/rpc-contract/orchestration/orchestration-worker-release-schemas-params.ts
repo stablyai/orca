@@ -7,7 +7,11 @@ export const WorkerDispatchParams = lazyZodSchema(() =>
   z.object({ dispatch: requiredString('Missing --dispatch') })
 )
 
-export const WorkerRetainParams = lazyZodSchema(() => WorkerDispatchParams.strict())
+export const WorkerRetainParams = lazyZodSchema(() =>
+  WorkerDispatchParams.extend({
+    keepOpenSource: z.enum(['default', 'explicit']).optional()
+  }).strict()
+)
 
 export const WORKER_TERMINAL_LIST_STATES = [
   'active',

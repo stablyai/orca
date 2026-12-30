@@ -1,3 +1,4 @@
+import { retentionSource } from '../../../../orchestration/db/worker-terminal/worker-retention'
 import type {
   WorkerFollowUpReceipt,
   WorkerStartReceipt
@@ -168,7 +169,12 @@ export async function startWorkerFollowUp(args: {
     // placement, because closing the leftover shell clears it on the live row.
     const keptOpen = workerKeepOpenReason(resource)
     if (keptOpen) {
-      db.terminalArchives.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+      const source = retentionSource(resource)
+      db.terminalArchives.retainWorkerTerminalResource(
+        started.dispatchId,
+        keptOpen,
+        source === 'default' || source === 'explicit' ? source : undefined
+      )
     }
   }
   return { kind: 'started', receipt: started }

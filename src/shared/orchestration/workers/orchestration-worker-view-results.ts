@@ -1,4 +1,5 @@
 // What workerShow, workerList, workerRelease and an older host's workerRead answer, as the CLI reads it.
+import type { WorkerRetention, KeepOpenSource } from './worker-retention'
 import type { RuntimeTerminalRead } from '../../terminal/runtime/runtime-terminal-contracts'
 
 export type WorkerProjection = {
@@ -47,10 +48,12 @@ export type WorkerShowResult = {
     lastError?: string | null
   }
   projection?: WorkerProjection | null
-  terminalResource?: {
-    releaseState?: string | null
-    terminalHandle?: string | null
-  } | null
+  terminalResource?:
+    | (WorkerRetention & {
+        releaseState?: string | null
+        terminalHandle?: string | null
+      })
+    | null
   /** The follow-up this worker's terminal went to. */
   handedOnTo?: string | null
   observation?: { agentWait?: { source: string; reason?: string } | null; reason?: string }
@@ -75,7 +78,9 @@ export type WorkerListResult = {
     agentTerminalHandle: string | null
     terminalState: string | null
     coordinatedFrom?: string | null
-    resource?: { worktreeId?: string | null; autoReleaseAt?: string | null } | null
+    resource?:
+      | (WorkerRetention & { worktreeId?: string | null; autoReleaseAt?: string | null })
+      | null
     projection?: WorkerProjection
     /** Only on a worker a paired server runs, listed from this Orca's record of it. */
     server?: RemoteWorkerServer
@@ -97,6 +102,7 @@ export type LegacyWorkerReadResult = {
 }
 
 export type WorkerReleaseResult = {
+  keepOpenSource?: KeepOpenSource
   dispatchId: string
   state: string
   reason?: string

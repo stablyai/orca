@@ -1,7 +1,9 @@
+import type { WorkerRetention } from './worker-retention'
+
 /** Kept open, or temporary with the host's deadline (null while it runs or works again); the host
  *  answers null when nothing closes it. Hosts without orchestration.worker-keep-open.v1 lack the method. */
 export type WorkerAutoCloseState =
-  | { kept: true }
+  | { kept: true; retention?: WorkerRetention }
   | { kept: false; closesAt: string | null; boundTo?: BoundWorker }
 
 /** On a terminal that closes with a worker: that worker, by its pane and the name its record has.

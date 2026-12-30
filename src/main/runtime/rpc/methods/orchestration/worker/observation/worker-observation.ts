@@ -217,6 +217,9 @@ export async function showContextOnlyWorker(
 // Decode residual_resources once and emit only residualResources; competing raw/parsed forms obscure authority.
 export function exposeWorker(worker: WorkerDispatchRow) {
   const startOptions: unknown = JSON.parse(worker.start_options)
+  if (startOptions && typeof startOptions === 'object' && 'retention' in startOptions) {
+    delete startOptions.retention
+  }
   if (startOptions && typeof startOptions === 'object' && 'itemWaitEvent' in startOptions) {
     delete startOptions.itemWaitEvent
   }
