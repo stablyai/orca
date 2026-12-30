@@ -120,12 +120,15 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       ...persistedUpdates,
       ...setupFields
     }
-    if (nextUpdates.setLarkGroupRegexTrigger) {
-      const targetApps = nextUpdates.larkApps ?? current.larkApps
-      const baseRules = nextUpdates.larkApps
+    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
+    projectChanged =
+      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
+    if (normalized.setLarkGroupRegexTrigger) {
+      const targetApps = normalized.larkApps ?? current.larkApps
+      const baseRules = normalized.larkApps
         ? pruneLarkGroupRegexRules(
             current.larkGroupRegexTriggers,
-            new Set(nextUpdates.larkApps.map((app) => app.appId))
+            new Set(normalized.larkApps.map((app) => app.appId))
           )
         : current.larkGroupRegexTriggers
       const checked = applyLarkGroupRegexTriggerUpdate(
@@ -133,16 +136,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
           larkApps: targetApps,
           larkGroupRegexTriggers: baseRules
         },
-        nextUpdates.setLarkGroupRegexTrigger,
+        normalized.setLarkGroupRegexTrigger,
         { requireLinkedApp: true }
       )
       if (!checked.ok) {
         throw new InvalidArgumentError(checked.error)
       }
     }
-    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
-    projectChanged =
-      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
   const bot = await updatePromise.catch(sw.onFail)

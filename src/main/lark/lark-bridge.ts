@@ -210,8 +210,8 @@ export class LarkBridge {
     this.ackReactions.setConversation(appId, messageId, externalId)
     // Taking a card back leaves a line in a group, so unmentioned thread follow-ups get none;
     // regex-triggered top-level messages already opened a thread card above, so they track it too.
-    const opensStatusCard =
-      !routed.isGroup || routed.mentionedBot === true || routed.regexTriggered === true
+    const mentioned = !routed.isGroup || routed.mentionedBot === true
+    const opensStatusCard = mentioned || routed.regexTriggered === true
     // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
       this.turns.run(externalId, async () => {

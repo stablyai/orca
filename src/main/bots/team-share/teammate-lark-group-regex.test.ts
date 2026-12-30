@@ -1,14 +1,11 @@
 // Owner-only authorization, teammate redaction, and atomic concurrency for Feishu/Lark group regex triggers via RPC.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
-import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
-import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 import { makeTestBot } from '../core/bot.test-fixture'
 
@@ -30,15 +27,12 @@ const AGENT: Bot = makeTestBot({
   ]
 })
 
-const device: BotShareDevice = {
-  deviceId: 'share-device',
-  scope: 'runtime',
-  devicePublicKeyB64: '',
-  pairedAt: 1,
+const TEAMMATE: RpcCallerScope = {
+  kind: 'bot-share',
   botId: AGENT.id,
-  accountId: 'acct-mate'
+  accountId: 'acct-mate',
+  workspaceTier: true
 }
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
 const OWNER_CTX = { caller: { kind: 'desktop' as const } }
 
 let runtime: OrcaRuntimeService
