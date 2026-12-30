@@ -26,7 +26,8 @@ const changesSavedBaseRefsQuery = defineHostQuery<BaseRefsInput, MobileSavedBase
   fetch: (client, target) => readMobileSavedBaseRefs(client, target.worktree ?? '')
 })
 
-type DefaultBaseRefRead = { ref: string | null; error: string | null }
+// `unread`: a null ref is unknown rather than none.
+type DefaultBaseRefRead = { ref: string | null; unread: boolean; error: string | null }
 
 const changesDefaultBaseRefQuery = defineHostQuery<BaseRefsInput, DefaultBaseRefRead>({
   family: 'git.changesDefaultBaseRef',
@@ -34,8 +35,12 @@ const changesDefaultBaseRefQuery = defineHostQuery<BaseRefsInput, DefaultBaseRef
   gcTime: 60_000,
   fetch: (client, target) =>
     readMobileDefaultBaseRef(client, target.worktree ?? '').then(
-      ({ baseRef }) => ({ ref: baseRef, error: null }),
-      (error: unknown) => ({ ref: null, error: branchCompareFailureMessage(error) })
+      ({ baseRef, refused }) => ({ ref: baseRef, unread: refused, error: null }),
+      (error: unknown) => ({
+        ref: null,
+        unread: true,
+        error: branchCompareFailureMessage(error)
+      })
     )
 })
 
@@ -119,16 +124,18 @@ export function useChangesBaseRefs({
   )
   const compareBranchScope = [workspaceScope, compareBranch].join('\0')
   const basesRead =
-    status?.readError === undefined && saved?.complete === true && !defaultRead?.error
-  const compareBaseRef = useLastShownData(
-    basesRead ? (refs.compareBases?.compareBaseRef ?? undefined) : undefined,
-    compareBranchScope
-  )
+    status?.readError === undefined && saved?.complete === true && !defaultRead?.unread
+  const compareBases = refs.compareBases
+    ? [refs.compareBases.compareBaseRef, refs.compareBases.missingReviewBaseFallback].join('\0')
+    : undefined
+  const knownBases = useLastShownData(basesRead ? compareBases : undefined, compareBranchScope)
+  // Until a read succeeds, a partial one names the bases compared with.
+  const partialBases = useLastShownData(compareBases, compareBranchScope)
   return {
     ...refs,
     effectiveBaseRef,
     baseReview: reviewMovesBase ? review : null,
-    compareScope: [compareBranchScope, compareBaseRef].join('\0')
+    compareScope: [compareBranchScope, knownBases ?? partialBases].join('\0')
   }
 }
 

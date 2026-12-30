@@ -41,7 +41,7 @@ export type MobileBranchCompareBases = {
 export type MobileSavedBaseRefs = {
   worktreeBaseRef: string | null
   repoBaseRef: string | null
-  // False when a request was lost, so the bases it would have named are unknown.
+  // False when a request was lost or refused, so the bases it would have named are unknown.
   complete: boolean
 }
 
@@ -71,7 +71,7 @@ export async function readMobileSavedBaseRefs(
       ? worktreeBaseRefForBranch(worktree.value?.baseRef, worktree.value?.branch)
       : null,
     repoBaseRef: repo?.worktreeBaseRef?.trim() || null,
-    complete: worktreeReply !== null && repoReply !== null
+    complete: worktree?.accepted === true && repos?.accepted === true
   }
 }
 
