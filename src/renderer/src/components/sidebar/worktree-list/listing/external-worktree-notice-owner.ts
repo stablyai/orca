@@ -2,6 +2,7 @@ import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { normalizeExternalWorktreeInboxPath } from '#shared/worktree/visibility/external-worktree-inbox'
@@ -26,9 +27,24 @@ function memberCheckoutsOf(detectedByRepo: DetectedByRepo): ReadonlySet<string> 
   const keys = new Set<string>()
   for (const detected of Object.values(detectedByRepo)) {
     for (const worktree of detected?.worktrees ?? []) {
-      for (const { checkoutPath, sourcePath } of worktree.taskFolderMembers ?? []) {
-        if (checkoutPath && checkoutPath !== sourcePath) {
-          keys.add(checkoutKey(getWorktreeExecutionHostId(worktree, undefined), checkoutPath))
+      const members = worktree.taskFolderMembers
+      if (!members) {
+        continue
+      }
+      const hostId = getWorktreeExecutionHostId(worktree, undefined)
+      const ownKey = checkoutKey(hostId, worktree.path)
+      const anchor = members.find((member) => checkoutKey(hostId, member.checkoutPath) === ownKey)
+      const toTaskRoot = anchor?.relativePath.replace(/[^/]+/g, '..')
+      for (const { checkoutPath, sourcePath, relativePath } of members) {
+        if (!checkoutPath || checkoutPath === sourcePath) {
+          continue
+        }
+        keys.add(checkoutKey(hostId, checkoutPath))
+        if (toTaskRoot) {
+          // Git lists real paths, so under a linked workspace root only the anchor locates its siblings.
+          keys.add(
+            checkoutKey(hostId, resolveRuntimePath(worktree.path, `${toTaskRoot}/${relativePath}`))
+          )
         }
       }
     }
