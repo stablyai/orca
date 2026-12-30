@@ -122,7 +122,6 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     saveGrant: (args: { refreshToken: string }) => call(hostId, 'bots.slack.saveGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) => call(hostId, 'bots.slack.state', args),
-    ownerSignInOffered: () => call(hostId, 'bots.slack.ownerSignInOffered'),
     setUpApp: (args: SlackSetUpArgs) => call(hostId, 'bots.slack.setUpApp', args),
     setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
       callRuntimeRpc(botHostTarget(hostId), BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD, args).catch(

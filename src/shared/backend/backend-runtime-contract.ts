@@ -252,6 +252,17 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ids: z.array(z.string()).readonly().optional()
     }),
     z.object({ op: z.literal('desktopAway') }),
+    z.object({
+      op: z.literal('uninstall'),
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('identity') }),
+        z.object({ kind: z.literal('getCliStatus') }),
+        z.object({ kind: z.literal('removeCli') }),
+        z.object({ kind: z.literal('reveal'), path: z.string().min(1) }),
+        z.object({ kind: z.literal('openWindowsUninstaller'), path: z.string().min(1).nullable() }),
+        z.object({ kind: z.literal('quit') })
+      ])
+    }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
@@ -309,6 +320,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({ op: z.literal('confirmElevatedRestart') }),
     z.object({
       op: z.literal('openAccountSignInLink'),
       provider: z.enum(['claude', 'codex']),

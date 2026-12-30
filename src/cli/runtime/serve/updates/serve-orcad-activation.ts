@@ -4,6 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import type { OrcadPendingActivationIntent } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
@@ -58,6 +59,8 @@ export async function executeSupervisedOrcadCutover(options: {
   appImagePath?: string
   /** How the server that may have requested the cutover ended. */
   exit: ServeChildExit
+  /** The supervisor's own request, for a server that can no longer ask. */
+  request?: OrcadPendingActivationIntent
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   spawnChild: (spec: ProcessSpec) => ChildProcess
@@ -66,11 +69,9 @@ export async function executeSupervisedOrcadCutover(options: {
 }): Promise<SupervisedOrcadCutoverResult> {
   const { userDataPath } = options
   const isStopped = (): boolean => supervisedStopSignal().aborted
-  const claimed = await claimPendingOrcadActivationIntent({
-    userDataPath,
-    exit: options.exit,
-    isStopped
-  })
+  const claimed = options.request
+    ? { kind: 'intent' as const, intent: options.request }
+    : await claimPendingOrcadActivationIntent({ userDataPath, exit: options.exit, isStopped })
   if (claimed.kind !== 'intent') {
     return claimed
   }

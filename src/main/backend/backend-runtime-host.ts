@@ -211,6 +211,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      elevatedTerminalRestart:
+        process.platform === 'win32' && config.restartElevatedTerminals
+          ? {
+              signal: abortSignal,
+              confirm: async () =>
+                (await callHost({ op: 'confirmElevatedRestart' })) === true && !abortSignal.aborted
+            }
+          : undefined,
       relayNetwork: () => httpClient?.relayNetwork,
       openBrowser: async (url, consoleOrigin) => {
         await callHost({ op: 'openExternal', url, consoleOrigin })
