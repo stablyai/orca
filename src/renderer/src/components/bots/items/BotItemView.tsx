@@ -310,6 +310,7 @@ export function BotItemBody(
                         <BotItemHeader
                           bot={bot}
                           item={item}
+                          events={view.events}
                           chatTitle={chatTitle}
                           deleted={deleted}
                           onStatus={(to) => notes.move([item], to)}
@@ -332,9 +333,7 @@ export function BotItemBody(
                               onToggle={leaveEnd}
                             />
                           ) : null}
-                          {item.status === 'canceled' || item.status === 'done' ? (
-                            <BotItemCloseNote item={item} />
-                          ) : null}
+                          <BotItemCloseNote item={item} />
                           <fieldset disabled={offline} className="contents">
                             <dl className="grid grid-cols-[minmax(84px,min-content)_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[minmax(72px,min-content)_minmax(0,1fr)]">
                               <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />

@@ -52,6 +52,15 @@
   text-underline-offset: 0.25em;
 }
 
+.native-chat-markdown a[data-orca-bot-item-link] {
+  color: var(--chat-foreground);
+  text-decoration: none;
+}
+
+.native-chat-markdown a [data-file-link-badge] {
+  text-decoration: none;
+}
+
 /* File links wrap inline code, so formatted labels follow the link color. */
 .native-chat-markdown a :is(code, strong, b) {
   color: inherit;

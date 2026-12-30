@@ -18,6 +18,7 @@ import {
   type BotItemFileContext,
   type BotItemFileLinkClickEvent
 } from './bot-item-file-open'
+import { openBotItemDeliverableDirect } from './bot-item-deliverable-open'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath: vi.fn() }))
@@ -221,5 +222,29 @@ describe('handleBotItemFileLinkClick invariants', () => {
     expect(downloadAndOpenRemoteTerminalFile).not.toHaveBeenCalled()
     expect(downloadRemoteTerminalFile).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("isn't in this bot's folder"))
+  })
+})
+
+describe('openBotItemDeliverableDirect containment invariants', () => {
+  it('refuses lexical escapes, symlink escapes, and directories without opening', async () => {
+    for (const badPath of ['../secret.html', '/etc/hosts']) {
+      expect(openBotItemDeliverableDirect(badPath, LOCAL_CTX)).toBe(false)
+    }
+    expect(statUserOpenedPath).not.toHaveBeenCalled()
+    expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
+    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+
+    for (const badStat of [
+      { isDirectory: false, escapesWorktree: true },
+      { isDirectory: true, escapesWorktree: false }
+    ]) {
+      vi.clearAllMocks()
+      vi.mocked(statUserOpenedPath).mockResolvedValue(badStat)
+      expect(openBotItemDeliverableDirect('deliverables/escape.html', LOCAL_CTX)).toBe(true)
+      await flush()
+      expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
+      expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalled()
+    }
   })
 })

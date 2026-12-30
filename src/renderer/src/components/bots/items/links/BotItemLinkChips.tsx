@@ -1,7 +1,7 @@
 // An item's links as one or two lines of chips under its frozen title, so they stay in view while the
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
-import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
+import { GitPullRequest, Link2, Square } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,11 @@ import {
   type BotItemLinkRow
 } from '../../../../../../shared/bots/items/bot-item-link-rows'
 import { botItemLinkChipOrder } from '../../../../../../shared/bots/items/bot-item-link-order'
+import {
+  nativeChatFileLinkBadge,
+  nativeChatFileLinkKind
+} from '#shared/native-chat/file-access/file-link-kind'
+import { FileLinkTypeIcon } from '@/components/native-chat/links/FileLinkTypeCue'
 import { BotAppBrandLogo } from '../../apps/BotAppBrandLogo'
 import {
   botChatTreeWorkerOpen,
@@ -43,25 +48,32 @@ import { useChipsThatFit } from './use-bot-item-chips-that-fit'
 export function BotItemLinkChips({
   bot,
   links,
-  chat
+  chat,
+  promoteFiles = false
 }: {
   bot: Bot
   links: readonly BotItemLinkView[]
   /** The item's chat, as the overflow's worker rows name it. */
   chat: string
+  /** Promote linked files ahead of settled workers and old URLs (e.g. completed items). */
+  promoteFiles?: boolean
 }): React.JSX.Element | null {
   // No links, no row, and nothing read for one.
-  return links.length === 0 ? null : <LinkChips bot={bot} links={links} chat={chat} />
+  return links.length === 0 ? null : (
+    <LinkChips bot={bot} links={links} chat={chat} promoteFiles={promoteFiles} />
+  )
 }
 
 function LinkChips({
   bot,
   links,
-  chat
+  chat,
+  promoteFiles
 }: {
   bot: Bot
   links: readonly BotItemLinkView[]
   chat: string
+  promoteFiles: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const offline = useBotItemOffline()
@@ -71,8 +83,8 @@ function LinkChips({
   }
   // Chips for the newest page only: an item holds up to 1,000 links, and two lines show far fewer.
   const rows = useMemo(
-    () => botItemLinkChipOrder(botItemLinkPage(links, BOT_ITEM_LINK_ROWS).rows),
-    [links]
+    () => botItemLinkChipOrder(botItemLinkPage(links, BOT_ITEM_LINK_ROWS).rows, { promoteFiles }),
+    [links, promoteFiles]
   )
   const total = useMemo(() => botItemLinkRows(links).length, [links])
   useBotItemPrWorkspacesVisible(rows)
@@ -303,10 +315,12 @@ function FileChip({
   fileContext: BotItemFileContext | undefined
 }): React.JSX.Element {
   const openFile = useOpenBotItemFile(fileContext)
+  const kind = nativeChatFileLinkKind(row.path, { pathKind: 'literal' })
   return (
     <ChipButton
-      icon={<FileText className="size-3.5 text-muted-foreground" />}
+      icon={<FileLinkTypeIcon kind={kind} className="size-3.5 text-muted-foreground" />}
       label={row.name}
+      suffix={nativeChatFileLinkBadge(kind)}
       tip={row.path}
       disabled={!fileContext}
       onClick={(event) => openFile(row.path, event)}

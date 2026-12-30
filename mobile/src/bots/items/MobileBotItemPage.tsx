@@ -281,10 +281,11 @@ export function MobileBotItemPage({
   )
   const links = useMobileBotItemLinks({
     bot,
-    links: view.item?.links,
+    view,
     showToast,
     onOpenWorker,
-    onOpenFile: openLinkFile
+    onOpenFile: openLinkFile,
+    onOpenAttachmentFile: openAttachmentFile
   })
   const shownItem = itemOnceAnswered(item, replying)
   const titleScroll = useBotItemPageTitleScroll(jump)
@@ -393,6 +394,7 @@ export function MobileBotItemPage({
                   </Text>
                 </View>
               ) : null}
+              {links.deliverables}
               <ListGroup>
                 <ListRow
                   title={t('bots.items.field.status', 'Status')}

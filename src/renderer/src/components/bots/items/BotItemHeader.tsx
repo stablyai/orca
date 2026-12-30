@@ -20,8 +20,10 @@ import {
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
+  type BotItemEvent,
   type BotItemStatus
 } from '../../../../../shared/bots/items/bot-items'
+import { BotItemDeliverablesBar } from './links/BotItemDeliverablesBar'
 import { BotItemLinkChips } from './links/BotItemLinkChips'
 import { BotItemStatusIcon } from './status/BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './status/BotItemSnooze'
@@ -37,6 +39,7 @@ import { useBotItemOffline } from './bot-item-offline-context'
 export function BotItemHeader({
   bot,
   item,
+  events,
   chatTitle,
   deleted,
   onStatus,
@@ -45,6 +48,8 @@ export function BotItemHeader({
 }: {
   bot: Bot
   item: BotItem
+  /** Activity events for surfacing latest comment `--file` deliverables on completed items. */
+  events?: readonly BotItemEvent[]
   chatTitle: string
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
@@ -60,62 +65,71 @@ export function BotItemHeader({
   return (
     <div
       ref={headerRef}
-      className={cn(
-        'sticky top-0 z-10 flex shrink-0 flex-col gap-3 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
-        BOT_ITEM_GUTTER
-      )}
+      className="sticky top-0 z-10 flex shrink-0 flex-col bg-[var(--bot-item-surface,var(--sidebar))]"
     >
-      <fieldset disabled={offline} className="contents">
-        <div>
-          <h2
-            data-bot-item-title=""
-            title={item.title}
-            className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
-          >
-            <span className="font-normal tabular-nums text-muted-foreground">
-              {formatBotItemNumber(item.number)}
-            </span>{' '}
-            {item.title}
-          </h2>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
-            <StatusMenu
-              item={item}
-              waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
-              disabled={deleted || offline}
-              onStatus={onStatus}
-              snoozing={snoozing}
-            />
-            <NativeChatMessageTimestamp
-              timestamp={item.createdAt}
-              className="shrink-0 text-muted-foreground"
-            />
-          </div>
-          {snoozed && item.snoozedUntil !== null ? (
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <AlarmClock className="size-3 shrink-0" />
-              <span className="min-w-0 truncate">
-                {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
-                  when: formatBotItemSnoozeTime(item.snoozedUntil, now)
-                })}
-              </span>
-              <Button
-                variant="outline"
-                size="xs"
-                className="ml-auto h-[22px]"
+      <div
+        className={cn('flex flex-col gap-3 border-b border-border/60 pt-1 pb-2', BOT_ITEM_GUTTER)}
+      >
+        <fieldset disabled={offline} className="contents">
+          <div>
+            <h2
+              data-bot-item-title=""
+              title={item.title}
+              className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+            >
+              <span className="font-normal tabular-nums text-muted-foreground">
+                {formatBotItemNumber(item.number)}
+              </span>{' '}
+              {item.title}
+            </h2>
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
+              <StatusMenu
+                item={item}
+                waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
                 disabled={deleted || offline}
-                onClick={() => {
-                  if (!offline) {
-                    snoozing.snooze([item], null)
-                  }
-                }}
-              >
-                {t('bots.items.snooze.unsnooze', 'Unsnooze')}
-              </Button>
+                onStatus={onStatus}
+                snoozing={snoozing}
+              />
+              <NativeChatMessageTimestamp
+                timestamp={item.createdAt}
+                className="shrink-0 text-muted-foreground"
+              />
             </div>
-          ) : null}
-        </div>
-        <BotItemLinkChips bot={bot} links={item.links} chat={chatTitle} />
-      </fieldset>
+            {snoozed && item.snoozedUntil !== null ? (
+              <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <AlarmClock className="size-3 shrink-0" />
+                <span className="min-w-0 truncate">
+                  {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
+                    when: formatBotItemSnoozeTime(item.snoozedUntil, now)
+                  })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="ml-auto h-[22px]"
+                  disabled={deleted || offline}
+                  onClick={() => {
+                    if (!offline) {
+                      snoozing.snooze([item], null)
+                    }
+                  }}
+                >
+                  {t('bots.items.snooze.unsnooze', 'Unsnooze')}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+          <BotItemLinkChips
+            bot={bot}
+            links={item.links}
+            chat={chatTitle}
+            promoteFiles={item.status === 'done'}
+          />
+        </fieldset>
+      </div>
+      {item.status === 'done' ? (
+        <BotItemDeliverablesBar bot={bot} item={item} events={events ?? []} />
+      ) : null}
     </div>
   )
 }

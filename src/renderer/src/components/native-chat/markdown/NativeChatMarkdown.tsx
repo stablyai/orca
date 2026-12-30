@@ -41,9 +41,11 @@ import {
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import {
+  NATIVE_CHAT_EXPLICIT_FILE_LINK_PROPERTY,
   NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
+import { withExplicitFileLinkCue } from '../links/FileLinkTypeCue'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
@@ -162,7 +164,11 @@ function withFileDestinations(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
-      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY, 'dataGithubRef'],
+      a: [
+        NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+        NATIVE_CHAT_EXPLICIT_FILE_LINK_PROPERTY,
+        'dataGithubRef'
+      ],
       span: [
         'dataNativeChatFileText',
         ...(visualExtension?.sanitizeAttributes.span ?? []),
@@ -303,12 +309,16 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        const explicitFile = 'data-native-chat-explicit-file-link' in props
         const renderAnchor = (children: ReactNode): ReactNode => {
+          const content = containsImage(children)
+            ? children
+            : withExplicitFileLinkCue(props.href, explicitFile, children)
           const anchor =
             typeof Anchor === 'function' ? (
-              <Anchor {...props}>{children}</Anchor>
+              <Anchor {...props}>{content}</Anchor>
             ) : (
-              <a href={props.href}>{children}</a>
+              <a href={props.href}>{content}</a>
             )
           return documentVariant ? (
             <NativeChatLinkPeek
