@@ -17,11 +17,18 @@ import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
-import { queuedForSavedAgent } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  isExplicitQueuedSwitchPick,
+  journalDomainAdmittedPersonal,
+  queuedForSavedAgent
+} from '../../agent-session-journal/queued-messages/queued-message-table'
+import { isProviderHandoffBoundaryIntact } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
   hostSupportsTargetAgent,
+  sessionHasOpenDispatch,
+  sessionOwesWorkForProviderSwitch,
   sessionProviderSwitchOwedWorkBlock,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
@@ -165,14 +172,17 @@ export async function isIndependentTargetlessTurn(
     return false
   }
   if (submission.origin === 'host' && submission.source === undefined) {
-    if (body.origin !== undefined || !inRoom) {
-      return body.origin !== undefined && body.origin !== 'restart-continuation'
+    if (body.origin !== undefined) {
+      return body.origin !== 'restart-continuation'
     }
     // The queue sends a card on without its sender, which only the card still names.
     const card = submission.queuedMessageId
       ? await session.journal.queuedMessages.get(submission.queuedMessageId)
       : null
-    return card !== null && queuedForSavedAgent(card)
+    if (card === null || !queuedForSavedAgent(card)) {
+      return false
+    }
+    return inRoom || journalDomainAdmittedPersonal(card)
   }
   // Mail stays with an agent that still owes work, which can wait on that very mail.
   return !(
@@ -191,4 +201,102 @@ export function refusalFor(
     return 'approvals'
   }
   return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'
+}
+
+/** Whether a submission is a person's explicit pick in Orca (lifts open-task switch gate). */
+export async function isExplicitPickSubmission(
+  session: StructuredAgentSessionHostSession,
+  submission: AgentJournalSubmission,
+  admittedExternal: boolean
+): Promise<boolean> {
+  if (
+    submission.targetSelection === undefined ||
+    admittedExternal ||
+    submission.source?.kind === 'agent'
+  ) {
+    return false
+  }
+  if (submission.queuedMessageId !== undefined) {
+    const card = await session.journal.queuedMessages.get(submission.queuedMessageId)
+    return (
+      card !== null &&
+      isExplicitQueuedSwitchPick({ ...card, targetSelection: submission.targetSelection })
+    )
+  }
+  if (submission.source?.kind !== 'user' && submission.origin !== 'client') {
+    return false
+  }
+  const body = await session.journal.reads.itemBody(
+    agentJournalSubmissionKey(submission.clientMessageId)
+  )
+  return body?.kind === 'message' && body.from === undefined && body.origin === undefined
+}
+
+/** Open worker tasks block implicit switches; explicit picks and same-agent recovery lift only the open-task gate. */
+export async function owesSwitchWork(
+  ctx: ProviderSwitchHostContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  submission: AgentJournalSubmission,
+  admittedExternal: boolean,
+  recoveringAccount = false
+): Promise<boolean> {
+  const allowOpenWorkerTask =
+    recoveringAccount ||
+    (sessionHasOpenDispatch(ctx, sessionId) &&
+      (await isExplicitPickSubmission(session, submission, admittedExternal)))
+  return sessionOwesWorkForProviderSwitch(ctx, sessionId, session, { allowOpenWorkerTask })
+}
+
+/** Verify open worker task handoff text can be built before switching; fail closed on failure. */
+export function readSwitchWorkerTaskHandoff(
+  ctx: ProviderSwitchHostContext,
+  record: AgentSessionRecord,
+  targetProvider: StructuredAgentId
+): { ok: true; hasOpenTask: boolean } | { ok: false } {
+  const intact = isProviderHandoffBoundaryIntact(record) ? record.providerHandoff : undefined
+  if (targetProvider === record.provider && (!intact || intact.sameAgentRecovery === true)) {
+    return { ok: true, hasOpenTask: false }
+  }
+  const hasOpen = ctx.deps.hasOpenDispatch?.(record) === true
+  const read = ctx.deps.readOpenWorkerTaskHandoff
+  if (!read) {
+    return hasOpen ? { ok: false } : { ok: true, hasOpenTask: false }
+  }
+  try {
+    const text = read({ ...record, provider: targetProvider })?.trim() || null
+    if (hasOpen && !text) {
+      ctx.deps.logger.warn('open worker task handoff was empty; aborting agent switch', {
+        scope: 'provider-switch',
+        sessionId: record.sessionId,
+        targetProvider
+      })
+      return { ok: false }
+    }
+    return { ok: true, hasOpenTask: text !== null }
+  } catch (error: unknown) {
+    ctx.deps.logger.warn('building open worker task handoff failed; aborting agent switch', {
+      scope: 'provider-switch',
+      sessionId: record.sessionId,
+      targetProvider,
+      error
+    })
+    return { ok: false }
+  }
+}
+
+export type SwitchPreflightResult =
+  | { ok: true; hasOpenTask: boolean }
+  | { ok: false; cause?: AgentSessionAgentSwitchFailureCause }
+
+export function preflightSwitch(
+  ctx: ProviderSwitchHostContext,
+  record: AgentSessionRecord,
+  targetProvider: StructuredAgentId
+): SwitchPreflightResult {
+  const refusal = refusalFor(ctx, record, targetProvider)
+  if (refusal) {
+    return { ok: false, cause: refusal }
+  }
+  return readSwitchWorkerTaskHandoff(ctx, record, targetProvider)
 }

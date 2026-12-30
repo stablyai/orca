@@ -53,6 +53,10 @@ const PROVIDER_HANDOFF_PREAMBLE =
 const PROVIDER_HANDOFF_CLOSER =
   '[End of prior conversation context. Respond to the user’s message below.]'
 
+const PROVIDER_HANDOFF_PRIOR_END = '[End of prior conversation context.]'
+
+const PROVIDER_HANDOFF_RESPOND_CLOSER = '[Respond to the user’s message below.]'
+
 /** Cap SQLite continuation-context reader replies and scanned rows so 100k-row chats stay O(1). */
 const HANDOFF_CONTEXT_MAX_REPLY_BYTES = 128 * 1024
 const HANDOFF_CONTEXT_MAX_SCAN_ROWS = 256
@@ -67,6 +71,7 @@ export function buildProviderSwitchHandoff(args: {
   fromProvider: StructuredAgentId
   targetProvider: StructuredAgentId
   switchBoundaryOperationId: string
+  sameAgentRecovery?: boolean
   now: number
 }): AgentSessionProviderHandoff {
   const { record, previousHandoff, fromProvider, targetProvider, now } = args
@@ -91,6 +96,7 @@ export function buildProviderSwitchHandoff(args: {
     ...(preservedContextBoundary ? { previousContextBoundary: preservedContextBoundary } : {}),
     ...(preservedHandleChain ? { previousAccountHome: preservedAccountHome } : {}),
     switchBoundaryOperationId: args.switchBoundaryOperationId,
+    ...(args.sameAgentRecovery ? { sameAgentRecovery: true as const } : {}),
     contextRequired: true
   }
 }
@@ -255,13 +261,45 @@ export async function hasProviderHandoffBeenConsumed(
   return context.handoffAlreadyConsumed === true
 }
 
+function formatProviderHandoffText(
+  stateHeader: string,
+  excerpt: string,
+  workerTask: string | null
+): string | null {
+  const hasPrior = Boolean(stateHeader || excerpt)
+  if (!workerTask) {
+    if (!hasPrior) {
+      return null
+    }
+    return [
+      PROVIDER_HANDOFF_PREAMBLE,
+      ...(stateHeader ? [stateHeader] : []),
+      ...(excerpt ? [excerpt] : []),
+      PROVIDER_HANDOFF_CLOSER
+    ].join('\n\n')
+  }
+  if (!hasPrior) {
+    return [workerTask, PROVIDER_HANDOFF_RESPOND_CLOSER].join('\n\n')
+  }
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_PRIOR_END,
+    workerTask,
+    PROVIDER_HANDOFF_RESPOND_CLOSER
+  ].join('\n\n')
+}
+
 /** Builds a budgeted prior-conversation excerpt for the first ordinary turn after a harness switch. */
 export async function buildStructuredAgentSessionProviderHandoffText(
   journal: Pick<AgentSessionJournal, 'reads'>,
   currentClientMessageId: string,
   currentFence: number,
-  carriedMessageIds: readonly string[] = []
+  carriedMessageIds: readonly string[] = [],
+  openWorkerTaskHandoff?: string | null
 ): Promise<string | null> {
+  const workerTask = openWorkerTaskHandoff?.trim() || null
   const context = await journal.reads.continuationContext({
     beforeFence: currentFence + 1,
     excludeSubmission: currentClientMessageId,
@@ -271,7 +309,7 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     fillEarlierMessages: true
   })
   if (context.items.length === 0) {
-    return null
+    return formatProviderHandoffText('', '', workerTask)
   }
   const currentItemId = agentJournalSubmissionKey(currentClientMessageId)
   const carriedItemIds = new Set(carriedMessageIds.map(agentJournalSubmissionKey))
@@ -298,7 +336,7 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     return blocks.length > 0 ? [{ ...item, body: { ...body, blocks } }] : []
   })
   if (priorItems.length === 0) {
-    return null
+    return formatProviderHandoffText('', '', workerTask)
   }
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
@@ -327,13 +365,5 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     excerptMessages,
     stateHeader ? stateHeader.length + 2 : 0
   ).trim()
-  if (!excerpt && !stateHeader) {
-    return null
-  }
-  return [
-    PROVIDER_HANDOFF_PREAMBLE,
-    ...(stateHeader ? [stateHeader] : []),
-    ...(excerpt ? [excerpt] : []),
-    PROVIDER_HANDOFF_CLOSER
-  ].join('\n\n')
+  return formatProviderHandoffText(stateHeader, excerpt, workerTask)
 }

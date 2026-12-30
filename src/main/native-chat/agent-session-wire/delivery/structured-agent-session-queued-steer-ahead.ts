@@ -87,7 +87,7 @@ export async function handOverSteersAheadOfSend(
     }
     // The drain keeps later steers behind one being edited or picked for another agent.
     if (
-      queuedCardPicksOtherAgent(record, card, picksApply) ||
+      queuedCardPicksOtherAgent(record, card, picksApply, deps.resolveDefaultTargetSelection) ||
       (await queuedMessages.editHeld(card.messageId))
     ) {
       return

@@ -6,6 +6,7 @@ import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
+import { buildOpenWorkerTaskSwitchHandoff } from '../../orchestration/workers/launch/worker-switch-handoff'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -72,6 +73,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
   openedDb: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
+  getNestedWorkerMaxDepth?: () => number
   withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void
   readWorkerDockSource: (
     source: string
@@ -284,6 +286,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       hasActiveWorkerDispatch: (sessionId) =>
         structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
+      readOpenWorkerTaskHandoff: (record) =>
+        buildOpenWorkerTaskSwitchHandoff({
+          db: context.getExistingOrchestrationDb(),
+          record,
+          nestedWorkerMaxDepth: context.getNestedWorkerMaxDepth?.()
+        }),
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
       autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==

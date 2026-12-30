@@ -112,11 +112,16 @@ export function sendAllQueuedStructuredAgentMessages(
       if (batch.liveTurnId === undefined && picksApply && batch.messageIds.length > 0) {
         const record = context.deps.store.getRecord(ctx.sessionId)
         const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
-        if (
-          first &&
-          (first.state === 'waiting' || first.state === 'returned') &&
-          queuedPick.queuedCardPicksOtherAgent(record, first, picksApply)
-        ) {
+        const targetAgent =
+          first && (first.state === 'waiting' || first.state === 'returned')
+            ? queuedPick.queuedCardTargetAgent(
+                record,
+                first,
+                picksApply,
+                context.deps.resolveDefaultTargetSelection
+              )
+            : undefined
+        if (first && targetAgent && record && targetAgent !== record.provider) {
           switchesAgent = true
           const work = await contextStructuredAgentSessionCurrentWork(ctx)
           if (structuredQueueHold({ record, work }) === null) {
@@ -124,7 +129,8 @@ export function sendAllQueuedStructuredAgentMessages(
               context,
               caller,
               ctx.sessionId,
-              first
+              first,
+              targetAgent
             )
             if (refusal) {
               return { ok: false, refusal }
@@ -153,14 +159,19 @@ export function sendAllQueuedStructuredAgentMessages(
                 ctx.journal
               )
             }
+            const record = context.deps.store.getRecord(ctx.sessionId)
             const { authority, ...live } = captureQueuedLiveSelection(
               context,
               ctx.sessionId,
               ctx.journal,
               stopping,
-              context.deps.store.getRecord(ctx.sessionId)
+              record
             )
-            return { ...authority, live }
+            const { resolveDefaultTargetSelection } = context.deps
+            const savedAgent = picksApply
+              ? queuedPick.recordSavedTargetAgent(record, resolveDefaultTargetSelection)
+              : undefined
+            return { ...authority, live: { ...live, ...(savedAgent ? { savedAgent } : {}) } }
           },
           ctx.operationReceipt,
           picksApply

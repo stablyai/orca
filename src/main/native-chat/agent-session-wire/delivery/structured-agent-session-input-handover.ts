@@ -94,6 +94,10 @@ export async function beginStructuredAgentSessionInputHandover(
       ...(deps.clearProviderHandoff
         ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
         : {}),
+      ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
+      ...(deps.readOpenWorkerTaskHandoff
+        ? { readOpenWorkerTaskHandoff: deps.readOpenWorkerTaskHandoff }
+        : {}),
       ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
       ...(deps.captureTurnBaseline
         ? {

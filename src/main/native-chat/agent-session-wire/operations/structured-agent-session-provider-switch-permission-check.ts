@@ -16,6 +16,8 @@ export type ProviderSwitchCommitTarget = {
   typedBy?: AgentJournalMessageItem['typedBy']
   source?: ProviderSwitchSource
   changedBy?: AgentSessionChangeOrigin
+  /** Whether the outgoing chat held an open worker task when switching. */
+  hasOpenWorkerTask?: boolean
 }
 
 class SupersededProviderSwitch extends Error {}

@@ -75,7 +75,10 @@ export function hostSupportsTargetAgent(
 
 export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
 
-const hasOpenDispatch = (context: ProviderSwitchHostContext, sessionId: string) => {
+export const sessionHasOpenDispatch = (
+  context: Pick<ProviderSwitchHostContext, 'deps'>,
+  sessionId: string
+): boolean => {
   const record = context.deps.store.getConversation(sessionId)
   return record !== null && context.deps.hasOpenDispatch?.(record) === true
 }
@@ -85,9 +88,9 @@ export async function sessionProviderSwitchOwedWorkBlock(
   context: ProviderSwitchHostContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession | undefined,
-  options?: { skipChildWork?: boolean }
+  options?: { skipChildWork?: boolean; allowOpenWorkerTask?: boolean }
 ): Promise<ProviderSwitchOwedWorkBlock | null> {
-  if (hasOpenDispatch(context, sessionId)) {
+  if (!options?.allowOpenWorkerTask && sessionHasOpenDispatch(context, sessionId)) {
     return 'workerTaskOpen'
   }
   if (options?.skipChildWork || !session) {
@@ -120,7 +123,7 @@ export async function sessionOwesWorkForProviderSwitch(
   context: ProviderSwitchHostContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession,
-  recoveringAccount = false
+  options?: { allowOpenWorkerTask?: boolean }
 ): Promise<boolean> {
   if (
     context.startFlights?.get(sessionId) ||
@@ -145,7 +148,9 @@ export async function sessionOwesWorkForProviderSwitch(
   const childWorkBlocks = await childWorkOpenForProviderSwitch(context, sessionId, session)
   const reads = {
     childWorkOpen: () => childWorkBlocks,
-    hasOpenDispatch: () => !recoveringAccount && hasOpenDispatch(context, sessionId),
+    ...(options?.allowOpenWorkerTask
+      ? {}
+      : { hasOpenDispatch: () => sessionHasOpenDispatch(context, sessionId) }),
     providerHoldsDispatch: () =>
       context.deps.adapter.holdsDispatch?.(sessionId) === true ||
       (session.child?.heldSends?.()?.size ?? 0) > 0
@@ -206,14 +211,24 @@ async function commitProviderSwitchRecord(
     target.accountHome
   )
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
+  const providerChanged = record.provider !== target.provider
+  const sameAgentRecovery =
+    !providerChanged && (!previousHandoff || previousHandoff.sameAgentRecovery === true)
+  const hasOpenWorkerTask =
+    target.hasOpenWorkerTask ??
+    (!sameAgentRecovery &&
+      !hasHistory &&
+      !restorePrevious &&
+      Boolean(context.deps.readOpenWorkerTaskHandoff?.({ ...record, provider: target.provider })))
   const handoff =
-    hasHistory && !restorePrevious
+    (hasHistory || hasOpenWorkerTask) && !restorePrevious
       ? buildProviderSwitchHandoff({
           record,
           previousHandoff,
           fromProvider: previousHandoff?.fromProvider ?? record.provider,
           targetProvider: target.provider,
           switchBoundaryOperationId,
+          sameAgentRecovery,
           now
         })
       : undefined
@@ -223,7 +238,6 @@ async function commitProviderSwitchRecord(
     const sid = agent === record.provider ? sessionId : undefined
     return resolveSwitchModelDisplayLabel(context.deps, agent, m, sid, record.launchDirectory)
   }
-  const providerChanged = record.provider !== target.provider
   const [fromModelLabel, toModelLabel] =
     hasHistory && providerChanged
       ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])

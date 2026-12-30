@@ -7,6 +7,7 @@ import {
   runPreDispatchBaseline
 } from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -43,6 +44,48 @@ import {
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
 } from './structured-agent-session-handing-over'
+
+function readRequiredOpenWorkerTaskHandoff(
+  ctx: Pick<AgentSessionHandoverContext, 'hasOpenDispatch' | 'readOpenWorkerTaskHandoff'>,
+  record: AgentSessionRecord
+): string | null {
+  const hasOpen = ctx.hasOpenDispatch?.(record) === true
+  if (hasOpen && !ctx.readOpenWorkerTaskHandoff) {
+    throw new Error('Open worker task handoff reader is unavailable.')
+  }
+  const text = ctx.readOpenWorkerTaskHandoff?.(record)?.trim() || null
+  if (hasOpen && !text) {
+    throw new Error('Open worker task handoff text could not be built.')
+  }
+  return text
+}
+
+async function resolveProviderHandoffRequirement(
+  ctx: AgentSessionHandoverContext,
+  body: AgentJournalMessageItem,
+  clientMessageId: string
+): Promise<{ needsHandoff: boolean; openWorkerTaskHandoff: string | null }> {
+  const rec = ctx.record?.()
+  let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
+  if (
+    needsHandoff &&
+    rec?.providerSwitchedAtFence !== undefined &&
+    (await hasProviderHandoffBeenConsumed(
+      ctx.journal,
+      rec.providerSwitchedAtFence,
+      clientMessageId,
+      ctx.fence
+    ))
+  ) {
+    await ctx.clearProviderHandoff?.()
+    needsHandoff = false
+  }
+  const openWorkerTaskHandoff =
+    needsHandoff && rec && rec.providerHandoff?.sameAgentRecovery !== true
+      ? readRequiredOpenWorkerTaskHandoff(ctx, rec)
+      : null
+  return { needsHandoff, openWorkerTaskHandoff }
+}
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
 export type StructuredAgentSessionPendingHandover = {
@@ -95,33 +138,6 @@ export async function beginSubmissionHandover(
       carried ? withStoppedHistory(body, carried.messages) : body,
       providerHandoffText
     )
-  const loadProviderHandoff = async (): Promise<void> => {
-    const rec = ctx.record?.()
-    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
-    if (
-      needsHandoff &&
-      rec?.providerSwitchedAtFence !== undefined &&
-      (await hasProviderHandoffBeenConsumed(
-        ctx.journal,
-        rec.providerSwitchedAtFence,
-        clientMessageId,
-        ctx.fence
-      ))
-    ) {
-      await ctx.clearProviderHandoff?.()
-      needsHandoff = false
-    }
-    providerHandoffPending = needsHandoff
-    providerHandoffText = needsHandoff
-      ? await buildHandoffText(
-          ctx.journal,
-          clientMessageId,
-          ctx.fence,
-          carried?.messages.map((message) => message.clientMessageId)
-        )
-      : null
-    noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
-  }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
@@ -140,6 +156,7 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const prepare = async (fence: number, scope: typeof turnScope) => {
+    const handoff = await resolveProviderHandoffRequirement(ctx, body, clientMessageId)
     const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
       fence,
@@ -148,7 +165,17 @@ export async function beginSubmissionHandover(
     })
     preparedFence = fence
     carried = prepared.carried
-    await loadProviderHandoff()
+    providerHandoffPending = handoff.needsHandoff
+    providerHandoffText = handoff.needsHandoff
+      ? await buildHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence,
+          carried?.messages.map((message) => message.clientMessageId),
+          handoff.openWorkerTaskHandoff
+        )
+      : null
+    noteChatSwitchHandover(ctx.sessionId, submission, handoff.needsHandoff && !providerHandoffText)
     await rideAlong.claim(fence, scope, prepared.personal)
   }
   try {

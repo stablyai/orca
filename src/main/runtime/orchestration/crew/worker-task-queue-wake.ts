@@ -6,7 +6,7 @@ import {
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { sessionIdFromStructuredWorkerIncarnation } from '../terminal-authority/structured-sessions/structured-worker-incarnation'
 
-/** A chat's open task holds its queued agent switch, and closing that task writes nothing to the chat. */
+/** A chat's open task holds its implicit queued agent switch, and closing that task writes nothing to the chat. */
 export function createWorkerTaskQueueWake(
   getDb: () => OrchestrationDb | null
 ): (dispatchId: string | null, deletedWorkerSessionId?: string | null) => void {

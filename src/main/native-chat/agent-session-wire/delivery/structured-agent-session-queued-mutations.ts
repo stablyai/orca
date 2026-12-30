@@ -148,7 +148,8 @@ export async function sendQueuedStructuredAgentMessage(
       // A returned card's Retry follows the staged switch.
       let sent = row.state === 'returned' ? switched : row
       // A usage limit blocks only what would go to the limited provider.
-      const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
+      const defTarget = context.deps.resolveDefaultTargetSelection
+      const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply, defTarget)
         ? null
         : await usageLimitRefusal(context, ctx, record)
       if (limited) {
@@ -156,7 +157,7 @@ export async function sendQueuedStructuredAgentMessage(
         const followsSwitch =
           hold === null &&
           queuedPick.isUnpickedAgentMail(row) &&
-          queuedPick.queuedCardPicksOtherAgent(record, switched, picksApply)
+          queuedPick.queuedCardPicksOtherAgent(record, switched, picksApply, defTarget)
         if (!followsSwitch) {
           return limited
         }

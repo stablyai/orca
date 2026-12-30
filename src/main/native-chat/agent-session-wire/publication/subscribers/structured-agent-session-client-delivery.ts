@@ -115,10 +115,17 @@ export class StructuredAgentSessionClientDelivery {
       commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
       readCommands: this.commandReads.read,
       readQueuePublication: (sessionId, work, inLane) => {
-        const { store, hasOpenDispatch, isProviderSwitchReleased } = this.deps()
+        const deps = this.deps()
         const isMonitoring = (id: string) =>
           structuredSessionBackgroundTasksView(readBackgroundTasks(id), null).isMonitoring
-        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased, isMonitoring }
+        const host = {
+          store: deps.store,
+          sessions,
+          hasOpenDispatch: deps.hasOpenDispatch,
+          isProviderSwitchReleased: deps.isProviderSwitchReleased,
+          resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection,
+          isMonitoring
+        }
         return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
           structuredQueueSendGate(host, sessionId, now, work),

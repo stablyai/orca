@@ -36,7 +36,8 @@ import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
-import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { queuedForSavedAgent, type QueuedMessageRow } from './queued-messages/queued-message-table'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -59,7 +60,28 @@ export function retainQueueBatchFallback(
 }
 
 export type JournalBatchAuthority = JournalAutomaticSelection['authority'] & {
-  live?: Pick<JournalAutomaticSelection, 'child' | 'steering'>
+  live?: Pick<JournalAutomaticSelection, 'child' | 'steering'> & {
+    savedAgent?: StructuredAgentId
+  }
+}
+
+function liveBatchSwitchesAgent(
+  operation: Extract<JournalWriterOperation, { kind: 'queue-batch' }>,
+  provider: string,
+  firstRun: { cards: readonly QueuedMessageRow[]; targetSelection?: { agent: string } },
+  savedAgent: StructuredAgentId | undefined
+): boolean {
+  if (firstRun.targetSelection) {
+    return firstRun.targetSelection.agent !== provider
+  }
+  const first = firstRun.cards[0]
+  return (
+    operation.picksApply === true &&
+    savedAgent !== undefined &&
+    savedAgent !== provider &&
+    first !== undefined &&
+    queuedForSavedAgent(first)
+  )
 }
 
 /** The displayed batch and current-work check share the submission transaction. */
@@ -199,7 +221,7 @@ export function admitJournalQueueBatch(
   if (
     liveSelection &&
     (runs.length !== 1 ||
-      (firstRun.targetSelection && firstRun.targetSelection.agent !== work.record.provider) ||
+      liveBatchSwitchesAgent(operation, work.record.provider, firstRun, liveSelection.savedAgent) ||
       structuredMessageSteeringOptionsDiffer(liveSelection.steering, firstRun.options ?? undefined))
   ) {
     refuseBatch('settings')

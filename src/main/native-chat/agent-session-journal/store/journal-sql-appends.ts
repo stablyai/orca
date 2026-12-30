@@ -40,7 +40,10 @@ import type { JournalWriterStep, JournalStepsResult } from '../writing/journal-w
 import type { StoppedHistoryDelivery } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { JournalWriterSettled } from '../journal-sql-failure'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
-import { claimJournalAutomaticSubmission } from '../submissions/journal-sql-automatic-submission'
+import {
+  claimJournalAutomaticSubmission,
+  type JournalAutomaticOwedWork
+} from '../submissions/journal-sql-automatic-submission'
 import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
@@ -212,7 +215,7 @@ export abstract class SqlJournalAppends {
     owed: (source: AgentMessageSource) => QueuedMessageOwed,
     receipt?: JournalOperationReceipt,
     admit?: JournalAutomaticAdmit,
-    owedWork?: () => Promise<boolean>
+    owedWork?: () => Promise<JournalAutomaticOwedWork>
   ) {
     return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit, owedWork)
   }
