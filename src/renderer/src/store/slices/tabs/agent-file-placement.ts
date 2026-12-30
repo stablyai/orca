@@ -1,9 +1,11 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { liveLinkOpenGroupIds } from '@/lib/links/placement/link-open-intent'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OpenFileOptions } from '@/store/slices/editor/types/editor-files-slice'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { selectActiveTabForWorktree } from './active-tab-selection'
+import { focusedTabSelectionKey } from './focused-tab-selection-key'
 import type { TabSplitTarget } from './tabs-slice-contract'
 
 type Placement = { kind: 'group'; groupId: string } | { kind: 'split'; split: TabSplitTarget }
@@ -42,15 +44,39 @@ export function explorerFilePlacement(
     : undefined
 }
 
+export type AgentGroupSource = (current: AppState) => boolean
+
+export function captureAgentGroupSource(
+  state: AppState,
+  worktreeId: string,
+  preferAgentGroup: boolean | undefined
+): AgentGroupSource | undefined {
+  if (
+    !preferAgentGroup ||
+    !enabled(state, worktreeId) ||
+    selectActiveTabForWorktree(state, worktreeId)?.contentType !== 'editor'
+  ) {
+    return
+  }
+  const selection = focusedTabSelectionKey(state, worktreeId)
+  const host = state.activeWorkspaceExecutionHostId
+  const view = state.activeView
+  return (current) =>
+    current.activeView === view &&
+    current.activeWorkspaceExecutionHostId === host &&
+    focusedTabSelectionKey(current, worktreeId) === selection
+}
+
 export function newAgentPlacement(
   state: AppState,
   worktreeId: string,
   sourceGroupId: string | undefined,
-  preferAgentGroup: boolean | undefined
+  preferAgentGroup: boolean | undefined,
+  executionHostId?: ExecutionHostId
 ): { targetGroupId?: string; split?: TabSplitTarget } {
   const placement =
     preferAgentGroup && enabled(state, worktreeId)
-      ? agentFilePlacement(state, worktreeId, { agent: true, sourceGroupId })
+      ? agentFilePlacement(state, worktreeId, { sourceGroupId, executionHostId })
       : undefined
   return {
     targetGroupId: placement?.kind === 'group' ? placement.groupId : sourceGroupId,
@@ -61,7 +87,7 @@ export function newAgentPlacement(
 function agentFilePlacement(
   state: AppState,
   worktreeId: string,
-  opening: { fileId: string } | { agent: true; sourceGroupId?: string }
+  opening: { fileId: string } | { sourceGroupId?: string; executionHostId?: ExecutionHostId }
 ): Placement | undefined {
   const active = selectActiveTabForWorktree(state, worktreeId)
   if (!active) {
@@ -94,8 +120,13 @@ function agentFilePlacement(
       return
     }
   } else {
+    const host = opening.executionHostId ?? state.activeWorkspaceExecutionHostId
     if (
       active.contentType !== 'editor' ||
+      (host &&
+        state.activeWorkspaceExecutionHostId &&
+        host !== state.activeWorkspaceExecutionHostId) ||
+      (host && active.executionHostId && active.executionHostId !== host) ||
       (opening.sourceGroupId && opening.sourceGroupId !== active.groupId)
     ) {
       return
@@ -104,6 +135,7 @@ function agentFilePlacement(
     const agents = tabs.filter(
       (tab) =>
         tab.groupId !== active.groupId &&
+        (!host || !tab.executionHostId || tab.executionHostId === host) &&
         live.has(tab.groupId) &&
         (tab.contentType === 'agent-session' ||
           (tab.contentType === 'terminal' && agentTerminals.has(tab.entityId)))

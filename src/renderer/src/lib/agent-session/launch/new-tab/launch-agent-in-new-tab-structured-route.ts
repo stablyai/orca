@@ -13,6 +13,7 @@ import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/struct
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { structuredLaunchTerminalFromOutcome } from '@/lib/agent-session/launch/structured-launch-terminal-outcome'
 import type { NativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import type { AgentGroupSource } from '@/store/slices/tabs/agent-file-placement'
 
 type StructuredFromNewTab = {
   surface: AgentLaunchSurface
@@ -26,7 +27,7 @@ export function launchStructuredAgentFromNewTab(args: {
   plan: AgentSessionLaunchPlan
   worktreeId: string
   groupId?: string
-  preferAgentGroup?: boolean
+  agentGroupSource?: AgentGroupSource
   focusIntent?: NativeChatComposerFocusIntent
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
   activate?: false
@@ -42,7 +43,7 @@ export function launchStructuredAgentFromNewTab(args: {
     hooks: {},
     ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
     target: { worktreeId: args.worktreeId },
-    preferAgentGroup: args.preferAgentGroup,
+    agentGroupSource: args.agentGroupSource,
     ...(args.groupId ? { targetGroupId: args.groupId } : {}),
     ...(args.activate === false ? { activate: false } : {}),
     ...(args.onHostDeclined ? { declinedOpensCallerSurface: true as const } : {}),

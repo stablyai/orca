@@ -29,6 +29,7 @@ import {
   matchesWebSessionIntentOwner
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import type {
   CreatedAgentTerminalIdentity,
   CreatedWebRuntimeSessionTerminal,
@@ -56,6 +57,29 @@ import {
   agentSessionCreateRequest
 } from './agent-launch/agent-session-create-request'
 
+function createdAgentMove(
+  args: CreateWebRuntimeSessionTerminalOnHostArgs,
+  environmentId: string,
+  legacyAlreadyPlacedInGroup: boolean
+) {
+  const split = args.agentSplit
+  if (!split) {
+    return args.targetGroupId && !legacyAlreadyPlacedInGroup
+      ? { kind: 'move-to-group', targetGroupId: args.targetGroupId }
+      : undefined
+  }
+  // A manual split or a second launch may have changed the host layout during creation.
+  const groups = serverLayoutApplyRoute(environmentId, args.worktreeId)?.serverLayout?.()?.groups
+  if (groups?.length === 1 && groups[0].id === split.sourceGroupId) {
+    return {
+      kind: 'split',
+      targetGroupId: split.sourceGroupId,
+      splitDirection: split.splitDirection
+    }
+  }
+  return undefined
+}
+
 export async function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
 ): Promise<CreatedWebRuntimeSessionTerminal> {
@@ -72,6 +96,7 @@ export async function createWebRuntimeSessionTerminalResult(
     }
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)
+  const placementGroupId = args.clientTargetGroupId ?? args.targetGroupId
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
 
   let workspaceSelectionRollback: WebRuntimeSessionWorkspaceSelectionRollback | null = null
@@ -197,14 +222,14 @@ export async function createWebRuntimeSessionTerminalResult(
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
       publishCreatedTerminalSelectionTabId(selection, createdTabId)
-      if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
+      const move = createdAgentMove(args, environmentId, legacyAlreadyPlacedInGroup)
+      if (createdTabId && move) {
         await callEnvironment({
           method: 'session.tabs.move',
           params: {
             worktree: toRuntimeWorktreeSelector(args.worktreeId),
             tabId: createdTabId,
-            targetGroupId: args.targetGroupId,
-            kind: 'move-to-group'
+            ...move
           },
           timeoutMs: 15_000
         })
@@ -223,13 +248,13 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = created.tab.leafId
       publishCreatedTerminalSelectionTabId(selection, createdTabId)
     }
-    if (args.targetGroupId && createdTabId) {
+    if (placementGroupId && createdTabId) {
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
       recordWebSessionTerminalPlacement({
         environmentId,
         worktreeId: args.worktreeId,
         hostTabId: webTerminalPlacementParentTabId(createdTabId),
-        groupId: args.targetGroupId
+        groupId: placementGroupId
       })
     }
     if (args.activate !== false && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
@@ -237,7 +262,7 @@ export async function createWebRuntimeSessionTerminalResult(
       recordWebSessionFocusIntent(intentOwner, args.worktreeId, createdTabId, createdLeafId)
     }
     const placementTabId =
-      createdTabId && (args.targetGroupId || args.afterTabId) ? createdTabId : undefined
+      createdTabId && (placementGroupId || args.afterTabId) ? createdTabId : undefined
     await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
       expectedEnvironmentPairingRevision: intentOwner.pairingRevision,
       // Publication can beat RPC response; replay once caller intent exists.
@@ -262,7 +287,7 @@ export async function createWebRuntimeSessionTerminalResult(
         args.worktreeId,
         webTerminalPlacementParentTabId(placementTabId),
         {
-          groupId: args.targetGroupId,
+          groupId: placementGroupId,
           afterTabId: args.afterTabId,
           activate: args.activate !== false,
           selection
