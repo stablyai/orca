@@ -298,10 +298,16 @@ describe('host account pick provenance', () => {
     })
     const state = { ...createEmptyRateLimitState(), codex: reading(1) }
     const spentFrom: (string | null)[] = []
+    const attemptKeys: string[] = []
+    let answerLost = false
     const { service } = makeCodex(store, {
       getState: async () => state,
       consumeCodexRateLimitResetCredit: async (options) => {
         spentFrom.push(options.codexHomePath)
+        attemptKeys.push(options.idempotencyKey)
+        if (answerLost) {
+          throw new Error('answer lost')
+        }
         return { outcome: 'reset', state }
       }
     })
@@ -333,15 +339,29 @@ describe('host account pick provenance', () => {
     expect(await click()).toEqual(refused)
     expect(spentFrom).toEqual([])
 
-    expect(await click(shown())).toEqual({ outcome: 'reset', state })
+    const settledB = shown()
+    expect(await click(settledB)).toEqual({ outcome: 'reset', state })
+    await service.selectAccount('a')
+    expect(await click(settledB)).toEqual(refused)
     expect(spentFrom).toEqual([homeB])
+
+    // An unknown outcome stays an error, so the window keeps offering Retry for the same attempt.
+    answerLost = true
+    const unknownA = shown()
+    await expect(click(unknownA)).rejects.toThrow('answer lost')
+    answerLost = false
+    await service.selectAccount('b')
+    await expect(click(unknownA)).rejects.toThrow('account changed')
+    expect(spentFrom).toEqual([homeB, homeA])
+    await service.selectAccount('a')
+    expect(await click(unknownA)).toEqual({ outcome: 'reset', state })
+    expect(attemptKeys[2]).toBe(attemptKeys[1])
 
     await service.selectAccount(null)
     const staleSystemLogin = shown()
     state.codex = reading(3)
     expect(await click(staleSystemLogin)).toEqual(refused)
     expect(await click(shown())).toEqual({ outcome: 'reset', state })
-    expect(spentFrom).toHaveLength(2)
-    expect(spentFrom).not.toContain(homeA)
+    expect(spentFrom).toHaveLength(4)
   })
 })

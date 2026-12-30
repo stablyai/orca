@@ -123,8 +123,19 @@ export class CodexResetCreditCoordinator {
     }
     if (shown.accountId !== null) {
       // consume owns the mutation queue; entering it here first would deadlock.
-      const result = await this.consume(randomUUID(), shown)
-      return { outcome: 'status' in result ? null : result.outcome, state: result.rateLimits }
+      try {
+        const result = await this.consume(randomUUID(), shown)
+        return { outcome: 'status' in result ? null : result.outcome, state: result.rateLimits }
+      } catch (error) {
+        // An attempt with an unknown outcome must stay an error, so the window keeps offering Retry.
+        if (
+          error instanceof CodexResetCreditScopeRejection &&
+          !this.ledger.getUnresolvedKey(resetAccountScopeKey(shown))
+        ) {
+          return { outcome: null, state: error.rateLimits }
+        }
+        throw error
+      }
     }
 
     return this.dependencies.serializeMutation(async () => {
