@@ -173,6 +173,24 @@ it('keeps the VM until a branch left by an earlier deletion is on a remote', asy
   expect(await deleteLast()).toMatchObject({ destroyed: true })
 })
 
+it('allows a downloaded release off every branch but protects a local tag at the same name', async () => {
+  git(root, ['init', '-q'])
+  git(root, ['commit', '--allow-empty', '-m', 'base'])
+  const release = git(root, ['commit-tree', 'HEAD^{tree}', '-m', 'release'])
+  git(root, ['tag', '-a', 'v1', release, '-m', 'release'])
+  const clone = join(root, 'clone')
+  git(root, ['clone', '-q', '--no-local', root, clone])
+  const repo = makeRepo({ id: 'repo', path: clone })
+  const review = git(clone, ['commit-tree', 'HEAD^{tree}', '-m', 'review'])
+  git(clone, ['update-ref', 'refs/orca/pull/origin/1', review])
+  git(clone, ['update-ref', 'refs/orca/merge-requests/origin/2', review])
+  expect(git(clone, ['rev-parse', 'refs/tags/v1^{}'])).toBe(release)
+  expect(await vmCommitsOnRemotes([repo], repo.id)).toBe(true)
+
+  git(clone, ['update-ref', 'refs/tags/v1', review])
+  expect(await vmCommitsOnRemotes([repo], repo.id)).toBe(false)
+})
+
 it('asks the managed server of a VM recorded only by its SSH target', async () => {
   seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
   await addManagedOrcadEnvironment(environment.userDataPath, {
