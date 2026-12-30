@@ -146,14 +146,14 @@ export function AutomationListPicker({
       {field.hint}
       <PopoverContent
         align="start"
-        // Search and rows sit 2px further in than a field's text; this puts all icons on one line.
-        alignOffset={-2}
+        // Search and rows sit 8px further in than a field's text; this puts all icons on one line.
+        alignOffset={-8}
         // Chosen once at opening: rows that load or go while typing must not move the search.
         side={side}
         avoidCollisions={false}
         collisionPadding={8}
         tone="menu"
-        className="w-[calc(var(--radix-popover-trigger-width)+4px)]"
+        className="w-[calc(var(--radix-popover-trigger-width)+16px)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           input.current?.focus()
