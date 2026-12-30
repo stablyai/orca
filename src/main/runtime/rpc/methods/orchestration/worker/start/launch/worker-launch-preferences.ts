@@ -12,6 +12,7 @@ import type { AgentMailPart } from '../../../../../../orchestration/mailbox/agen
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { structuredWorkerSession } from '../../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { WorkerStartPolicyRouting } from '../worker-start-input'
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
@@ -19,11 +20,77 @@ export type OrchestrationWorkerLaunchSelection = {
   effort: string | null
 }
 
+export type OrchestrationWorkerLaunchRequestedSelection = {
+  agent: string | null
+  model: string | null
+  effort: string | null
+}
+
+export type OrchestrationWorkerLaunchRouting = {
+  reason?: string
+  rewritten: boolean
+  /** True when the hook explicitly changed the agent; false on preference-only rewrites. */
+  agentRewritten?: boolean
+  /** Explicit post-hook model/effort overrides chosen when `rewritten` is true, kept distinct from chat session defaults. */
+  preferences?: {
+    model: string | null
+    effort: string | null
+  }
+}
+
 export type OrchestrationWorkerLaunchReceipt = {
-  requested: OrchestrationWorkerLaunchSelection
+  requested: OrchestrationWorkerLaunchRequestedSelection
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
+  /** Present when `orchestration.workerStart.before` rewrote launch options or recorded a reason. */
+  routing?: OrchestrationWorkerLaunchRouting
+}
+
+export function withWorkerLaunchPolicyMetadata(
+  receipt: OrchestrationWorkerLaunchReceipt,
+  policyRouting: WorkerStartPolicyRouting | undefined
+): OrchestrationWorkerLaunchReceipt {
+  if (!policyRouting) {
+    return receipt
+  }
+  const postHookAgent = receipt.effective?.agent ?? receipt.requested.agent
+  const effectiveAgentChanged =
+    policyRouting.agentRewritten && policyRouting.requested.agent !== postHookAgent
+  const effectivePrefsChanged =
+    policyRouting.requested.model !== policyRouting.selectedPreferences.model ||
+    policyRouting.requested.effort !== policyRouting.selectedPreferences.effort
+  const effectiveRewritten = effectiveAgentChanged || effectivePrefsChanged
+  if (!effectiveRewritten) {
+    if (!policyRouting.reason) {
+      return receipt
+    }
+    return {
+      ...receipt,
+      routing: {
+        rewritten: false,
+        reason: policyRouting.reason
+      }
+    }
+  }
+  const hasSelectedPreferences =
+    policyRouting.selectedPreferences.model !== null ||
+    policyRouting.selectedPreferences.effort !== null
+  const routing: OrchestrationWorkerLaunchRouting = {
+    rewritten: true,
+    agentRewritten: effectiveAgentChanged,
+    ...(hasSelectedPreferences ? { preferences: { ...policyRouting.selectedPreferences } } : {}),
+    ...(policyRouting.reason ? { reason: policyRouting.reason } : {})
+  }
+  return {
+    ...receipt,
+    requested: {
+      agent: effectiveAgentChanged ? policyRouting.requested.agent : receipt.requested.agent,
+      model: policyRouting.requested.model,
+      effort: policyRouting.requested.effort
+    },
+    routing
+  }
 }
 
 export function createWorkerLaunchReceipt(args: {
@@ -44,10 +111,17 @@ export function structuredWorkerLaunchReceipt(
   receipt: OrchestrationWorkerLaunchReceipt,
   options: Readonly<Record<string, string>> | undefined
 ): OrchestrationWorkerLaunchReceipt {
+  const baseAgent =
+    receipt.effective?.agent ??
+    (isTuiAgent(receipt.requested.agent) ? receipt.requested.agent : null)
   return {
     ...receipt,
     effective: {
-      ...(receipt.effective ?? receipt.requested),
+      ...(receipt.effective ?? {
+        agent: baseAgent,
+        model: receipt.requested.model,
+        effort: receipt.requested.effort
+      }),
       model: options?.model ?? null,
       effort: options?.effort ?? null
     }
@@ -270,6 +344,13 @@ export function resolveFederatedWorkerLaunchReceipt(
     return remote
   }
   return remoteReady
-    ? { requested: requested.requested, effective: { ...requested.requested } }
+    ? {
+        ...requested,
+        effective: {
+          agent: isTuiAgent(requested.requested.agent) ? requested.requested.agent : null,
+          model: requested.requested.model,
+          effort: requested.requested.effort
+        }
+      }
     : requested
 }

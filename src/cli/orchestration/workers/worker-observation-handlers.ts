@@ -1,4 +1,8 @@
-import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
+import {
+  formatWorkerLaunchRouting,
+  workerSettings
+} from '../../../shared/orchestration/workers/worker-settings'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
@@ -30,6 +34,12 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       const settings = workerSettings(value.worker.startOptions)
       if (settings) {
         lines.push(formatFieldPairs({ settings }))
+      }
+      const routingLine = isPlainRecord(value.worker.startOptions)
+        ? formatWorkerLaunchRouting(value.worker.startOptions.launch)
+        : undefined
+      if (routingLine) {
+        lines.push(routingLine)
       }
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)

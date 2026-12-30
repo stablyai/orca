@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
-import { pluginFieldDoc, PLUGIN_HOOKS_SINCE } from '../manifest/plugin-schema-field-docs'
+import {
+  pluginFieldDoc,
+  PLUGIN_HOOKS_SINCE,
+  PLUGIN_ORCHESTRATION_WORKER_START_HOOK_SINCE
+} from '../manifest/plugin-schema-field-docs'
 export { PLUGIN_HOOK_DENIED_CODE } from './plugin-hook-denied-code'
 
 /** Points where a worker can change or stop what Orca is about to do. Closed set: Orca waits
@@ -14,7 +18,8 @@ export const PLUGIN_HOOK_NAMES = [
   'agent.prompt.before',
   'agent.tool.before',
   'agent.tool.after',
-  'editor.save.before'
+  'editor.save.before',
+  'orchestration.workerStart.before'
 ] as const
 export const PLUGIN_HOOK_LIMIT = PLUGIN_HOOK_NAMES.length
 
@@ -29,7 +34,8 @@ export const PLUGIN_HOOK_SINCE: Record<PluginHookName, string> = {
   'agent.prompt.before': PLUGIN_HOOKS_SINCE,
   'agent.tool.before': PLUGIN_HOOKS_SINCE,
   'agent.tool.after': PLUGIN_HOOKS_SINCE,
-  'editor.save.before': PLUGIN_HOOKS_SINCE
+  'editor.save.before': PLUGIN_HOOKS_SINCE,
+  'orchestration.workerStart.before': PLUGIN_ORCHESTRATION_WORKER_START_HOOK_SINCE
 }
 
 export function isPluginHookName(name: string): name is PluginHookName {

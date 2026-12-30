@@ -14,7 +14,8 @@ import {
   assertWorkerLaunchPreferencesCreateTerminal,
   joinWorkerStartWarnings,
   resolveFederatedWorkerLaunchPreferences,
-  resolveFederatedWorkerLaunchReceipt
+  resolveFederatedWorkerLaunchReceipt,
+  withWorkerLaunchPolicyMetadata
 } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
@@ -107,7 +108,10 @@ export async function startFederatedWorker(
     capabilities: status.capabilities,
     serverName: server.name
   })
-  const { requestedLaunch } = launchPlan
+  const requestedLaunch = withWorkerLaunchPolicyMetadata(
+    launchPlan.requestedLaunch,
+    params.policyRouting
+  )
   const childParent = createMode
     ? await resolveFederatedChildParent({
         runtime,
@@ -191,7 +195,7 @@ export async function startFederatedWorker(
       inherited: params.inheritedLaunchPreferences,
       retryWorktree: { ...params, effectsApplied: true },
       onFallback: (dropped) => {
-        launch = dropped.requestedLaunch
+        launch = withWorkerLaunchPolicyMetadata(dropped.requestedLaunch, params.policyRouting)
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
       },
       send: ({ model, effort }) =>
@@ -238,12 +242,16 @@ export async function startFederatedWorker(
       )
     }
     warning = joinWorkerStartWarnings(warning, remote.warning)
-    recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
-    launch = resolveFederatedWorkerLaunchReceipt(
-      remote.launch,
-      called.requestedLaunch,
-      remote.state === 'ready'
+    const resolvedLaunch = withWorkerLaunchPolicyMetadata(
+      resolveFederatedWorkerLaunchReceipt(
+        remote.launch,
+        called.requestedLaunch,
+        remote.state === 'ready'
+      ),
+      params.policyRouting
     )
+    recordWorkerLaunchObservation(db, started.dispatch.id, resolvedLaunch)
+    launch = resolvedLaunch
     if (isReadyRemoteFederatedWorkerStartReceipt(remote)) {
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = workerDispatches.markWorkerDispatchReady(started.dispatch.id)

@@ -1,4 +1,7 @@
 import type { z } from 'zod'
+import { PLUGIN_ENUM_SINCE_KEY } from './plugin-engine-floor-keys'
+import { isPluginJsonObject } from './plugin-json-object'
+import { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 
 type JsonSchema = z.core.JSONSchema.BaseSchema
 type JsonSchemaNode = z.core.JSONSchema._JSONSchema
@@ -55,10 +58,51 @@ function fieldRows(schema: JsonSchema, prefix: string): FieldRow[] {
   })
 }
 
+function compareVersions(a: string, b: string): number {
+  if (a === b) {
+    return 0
+  }
+  return satisfiesOrcaEngineRange(a, `>=${b}`) ? 1 : -1
+}
+
+/** Describes enum values whose `x-orca-enum-since` floor exceeds the field's own `x-orca-since`. */
+export function formatPluginEnumSinceNote(schema: JsonSchema): string {
+  const enumSince = schema[PLUGIN_ENUM_SINCE_KEY]
+  if (!isPluginJsonObject(enumSince) || Array.isArray(enumSince)) {
+    return ''
+  }
+  const fieldSince = since(schema)
+  const byVersion = new Map<string, string[]>()
+  for (const [value, version] of Object.entries(enumSince)) {
+    if (typeof version !== 'string') {
+      continue
+    }
+    if (fieldSince && satisfiesOrcaEngineRange(fieldSince, `>=${version}`)) {
+      continue
+    }
+    const values = byVersion.get(version)
+    if (values) {
+      values.push(value)
+    } else {
+      byVersion.set(version, [value])
+    }
+  }
+  if (byVersion.size === 0) {
+    return ''
+  }
+  const groups = [...byVersion.entries()]
+    .sort(([a], [b]) => compareVersions(a, b))
+    .map(
+      ([version, values]) =>
+        `${values.map((value) => `\`${value}\``).join(', ')} (since ${version})`
+    )
+  return `${fieldSince ? 'Newer values' : 'Values'}: ${groups.join('; ')}.`
+}
+
 function describe(schema: JsonSchema, defs: Record<string, JsonSchema>): string {
   // Why: a fragment reference carries no prose of its own; reuse the fragment's summary.
   const description = schema.$ref ? defs[defName(schema.$ref)]?.description : schema.description
-  const parts = [description ?? '']
+  const parts = [description ?? '', formatPluginEnumSinceNote(schema)]
   if (schema.examples?.length) {
     parts.push(`Example: \`${JSON.stringify(schema.examples[0])}\``)
   }

@@ -163,7 +163,11 @@ export async function startWorkerFollowUp(args: {
     reopening &&
     !freshInstead
   ) {
-    carryWorkerResumeSession(db, started.dispatchId, resource)
+    carryWorkerResumeSession(
+      db,
+      started.dispatchId,
+      db.workerTerminals.getWorkerTerminalResource(resource.id) ?? resource
+    )
     // Keep open belongs to the conversation, not its closed terminal. Read the snapshot taken before
     // placement, because closing the leftover shell clears it on the live row.
     const keptOpen = workerKeepOpenReason(resource)

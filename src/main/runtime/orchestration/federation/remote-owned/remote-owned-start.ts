@@ -73,7 +73,7 @@ export async function serverOwnsPlacedWorkers(
 export async function forwardedChatLineage(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  params: StartParams,
+  params: Pick<WorkerStartInput, 'from' | 'retryOf' | 'chatLineage'>,
   caller: StartContext['orchestrationCaller'],
   server: OrchestrationWorkerServer
 ): Promise<{ chatLineage?: true }> {
@@ -96,6 +96,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     chatLineage: _chatLineage,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
+    policyRouting: _policyRouting,
     ...options
   } = params
   return options
@@ -211,7 +212,14 @@ export async function startRemoteOwnedWorker(
         resendLostStart(budgets.attachDeadlineMs, (timeoutMs) =>
           callRemoteOwnedServer(runtime, link, {
             method: 'orchestration.workerStart',
-            params: { ...baseParams, model, effort },
+            params: {
+              ...baseParams,
+              model,
+              effort,
+              ...(params.inheritedLaunchPreferences && (model || effort)
+                ? { inheritedLaunchPreferences: true as const }
+                : {})
+            },
             timeoutMs,
             requestId: forward.key,
             whileLink: ['open']

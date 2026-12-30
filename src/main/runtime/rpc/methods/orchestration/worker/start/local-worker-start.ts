@@ -32,7 +32,8 @@ import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../orchestrat
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import {
   joinWorkerStartWarnings,
-  reusedWorkerLaunchReceipt
+  reusedWorkerLaunchReceipt,
+  withWorkerLaunchPolicyMetadata
 } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
@@ -121,12 +122,19 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
+  const policyReceipt = withWorkerLaunchPolicyMetadata(
+    preflight.launch.receipt,
+    params.policyRouting
+  )
   const launch = terminal
     ? {
         ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
+        receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, policyReceipt, terminal)
       }
-    : preflight.launch
+    : {
+        ...preflight.launch,
+        receipt: policyReceipt
+      }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,

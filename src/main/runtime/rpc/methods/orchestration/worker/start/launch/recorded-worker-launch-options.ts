@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
@@ -16,8 +16,21 @@ const RecordedStartOptions = lazyZodSchema(() =>
           .nullish(),
         effective: z
           .looseObject({
+            agent: z.string().nullish(),
             model: z.string().nullish(),
             effort: z.string().nullish()
+          })
+          .nullish(),
+        routing: z
+          .looseObject({
+            rewritten: z.boolean().optional(),
+            agentRewritten: z.boolean().optional(),
+            preferences: z
+              .looseObject({
+                model: z.string().nullish(),
+                effort: z.string().nullish()
+              })
+              .nullish()
           })
           .nullish()
       })
@@ -50,12 +63,28 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   }
   const requested = parsed.data.launch?.requested
   const effective = parsed.data.launch?.effective
-  const requestedAgent = nonEmptyOption(requested?.agent)
+  const routing = parsed.data.launch?.routing
+  const wasRewritten = routing?.rewritten === true
+  const rawRequestedAgent = nonEmptyOption(requested?.agent)
+  const postHookAgent = nonEmptyOption(parsed.data.agent) ?? nonEmptyOption(effective?.agent)
+  const agent = postHookAgent ?? rawRequestedAgent
+  // When a pre-dispatch hook switched agents, requested.agent is the pre-hook agent, not an alias
+  // of the running post-hook agent, and requested.model/effort belong to the pre-hook agent.
+  const agentSwitched =
+    routing?.agentRewritten === true ||
+    (wasRewritten && routing?.agentRewritten !== false && rawRequestedAgent !== postHookAgent)
+  const requestedAgent = agentSwitched ? undefined : rawRequestedAgent
+  const model = wasRewritten
+    ? nonEmptyOption(routing?.preferences?.model)
+    : nonEmptyOption(requested?.model)
+  const effort = wasRewritten
+    ? nonEmptyOption(routing?.preferences?.effort)
+    : nonEmptyOption(requested?.effort)
   return {
-    agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
+    agent,
     requestedAgent,
-    model: nonEmptyOption(requested?.model),
-    effort: nonEmptyOption(requested?.effort),
+    model,
+    effort,
     effective: {
       model: nonEmptyOption(effective?.model),
       effort: nonEmptyOption(effective?.effort)

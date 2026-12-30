@@ -44,6 +44,7 @@ function loadSources() {
     hookContribution: 'src/shared/plugins/contributions/plugin-hook-contribution.ts',
     capabilities: 'src/shared/plugins/capabilities/plugin-capabilities.ts',
     schema: 'src/shared/plugins/manifest/plugin-json-schema.ts',
+    schemaDoc: 'src/shared/plugins/manifest/plugin-schema-reference-doc.ts',
     fieldDocs: 'src/shared/plugins/manifest/plugin-schema-field-docs.ts',
     cli: 'src/cli/specs/plugin.ts',
     cliRuntime: 'src/cli/specs/plugin-runtime.ts',
@@ -354,23 +355,26 @@ function typeLabel(schema) {
   return Array.isArray(schema.type) ? schema.type.join(' | ') : (schema.type ?? 'any')
 }
 
-function fieldLines(schema, pathRules, prefix = '') {
+function fieldLines(schema, pathRules, schemaDoc, prefix = '') {
   const required = new Set(schema.required ?? [])
   return Object.entries(schema.properties ?? {}).flatMap(([key, field]) => {
     const since = field['x-orca-since'] ? `, since ${field['x-orca-since']}` : ''
     const facts = `${typeLabel(field)}${required.has(key) ? ', required' : ''}${since}`
     const description = (field.description ?? '').replace(` ${pathRules}`, '')
-    const line = `- ${code(`${prefix}${key}`)} (${facts}): ${description}`
+    const details = [description, schemaDoc.formatPluginEnumSinceNote(field)]
+      .filter(Boolean)
+      .join(' ')
+    const line = `- ${code(`${prefix}${key}`)} (${facts}): ${details}`
     return field.type === 'object' && field.properties
-      ? [line, ...fieldLines(field, pathRules, `${prefix}${key}.`)]
+      ? [line, ...fieldLines(field, pathRules, schemaDoc, `${prefix}${key}.`)]
       : [line]
   })
 }
 
-function renderManifest({ schema, fieldDocs }) {
+function renderManifest({ schema, fieldDocs, schemaDoc }) {
   const manifest = schema.pluginManifestJsonSchema()
   const pathRules = fieldDocs.PLUGIN_PATH_RUNTIME_RULES
-  const lines = (fields) => fieldLines(fields, pathRules)
+  const lines = (fields) => fieldLines(fields, pathRules, schemaDoc)
   const reserved = (field) => (field.description ?? '').startsWith('Reserved for ')
   const top = {
     ...manifest,

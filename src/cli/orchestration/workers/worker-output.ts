@@ -4,6 +4,7 @@ import type {
   WorkerReleaseResult
 } from '#shared/orchestration/workers/orchestration-worker-view-results'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import { formatWorkerLaunchRouting } from '#shared/orchestration/workers/worker-settings'
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
@@ -27,6 +28,10 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   // Show the mode that actually ran so a fallback from the user's default is visible.
   if (value.mode) {
     lines.push(value.mode.detail)
+  }
+  const routingLine = formatWorkerLaunchRouting(value.launch)
+  if (routingLine) {
+    lines.push(routingLine)
   }
   const workspace = createdWorktreeField(value.effects, 'name')
   if (workspace) {

@@ -144,6 +144,64 @@ const editorSaveBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+const workerStartPreferenceSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(512)
+    .refine((value) => value === value.trim(), 'Surrounding whitespace is invalid')
+)
+
+const workerStartBeforeHookPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** Task spec being dispatched (for `--spec`, or the existing task's spec for `--task`). */
+    spec: z.string().max(TERMINAL_INPUT_MAX_BYTES),
+    /** Existing task ID when starting or retrying a known Task; absent for new `--spec` tasks. */
+    taskId: z.string().min(1).max(256).optional(),
+    /** Target worktree selector (e.g. `current`, `new-child`, `new-top-level`, `id:...`). */
+    worktree: z
+      .string()
+      .min(1)
+      .max(32 * 1024)
+      .optional(),
+    /** Target repo selector when creating a worktree. */
+    repo: z
+      .string()
+      .min(1)
+      .max(32 * 1024)
+      .optional(),
+    baseBranch: z.string().min(1).max(1024).optional(),
+    /** Paired server selector when `--on` is set. */
+    on: z.string().min(1).max(256).optional(),
+    /** Existing terminal or chat handle when `--terminal` reuse is requested. */
+    terminal: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
+    /** Prior dispatch ID when this start is a `--retry-of` retry. */
+    retryOf: z.string().min(1).max(256).optional(),
+    /** True when triggered as a follow-up to a finished worker. */
+    isFollowUp: z.boolean(),
+    /** Caller classification (`session`, `terminal`, `peer`, or `unknown`). */
+    callerKind: z.enum(['session', 'terminal', 'peer', 'unknown']),
+    /** Mutable: agent CLI or configured alias (`null` if caller omitted `--agent`). */
+    agent: z
+      .string()
+      .min(1)
+      .max(128)
+      .refine((value) => value === value.trim(), 'Surrounding whitespace is invalid')
+      .nullable(),
+    /** Mutable: model override (`null` if unset). */
+    model: workerStartPreferenceSchema.nullable(),
+    /** Mutable: effort override (`null` if unset). */
+    effort: workerStartPreferenceSchema.nullable(),
+    /** Mutable: optional human-readable routing reason recorded on the Dispatch receipt. */
+    reason: z
+      .string()
+      .min(1)
+      .max(500)
+      .refine((value) => value.trim().length > 0, 'Reason must not be blank')
+      .nullable()
+  })
+)
+
 export const PLUGIN_HOOK_SPECS = {
   'terminal.send': {
     payload: terminalSendHookPayloadSchema,
@@ -208,5 +266,13 @@ export const PLUGIN_HOOK_SPECS = {
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
       'The person is about to save a text file from an Orca editor tab (an explicit save, not autosave). Change `text` with `next` (format on save) or return `{ deny }` to refuse the save, which shows your reason. Edits made while the hook ran stay unsaved.'
+  },
+  'orchestration.workerStart.before': {
+    payload: workerStartBeforeHookPayloadSchema,
+    result: denyResultSchema,
+    mutable: ['agent', 'model', 'effort', 'reason'],
+    deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
+    summary:
+      'Orca is about to start an orchestration worker (chat or terminal), including retries, follow-ups, helpers and paired-server starts. Modern remote-owned paired-server starts run this hook on the executing host (`callerKind: "peer"`, `on` absent); legacy federated starts run it on the coordinating host with `on` set. Change `agent`, `model`, `effort` or `reason` with `next` — when reusing `--terminal` or continuing/reopening an existing follow-up session, any attempted launch rewrite (and its accompanying `reason`) is ignored, while a pass-through `reason` without launch edits is recorded — or return `{ deny }` to refuse the start before any Run, Dispatch, worktree, shell release or session is created on the executing host (for a fresh modern remote-owned `--on --spec` start, the coordinating host binds a Run, opens a remote link and marks the reserved Task failed on denial, with no worker started and no Dispatch created).'
   }
 } satisfies Record<PluginHookName, PluginHookSpec>

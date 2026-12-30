@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { matchListedModel } from '../../../../../../../native-chat/agent-model-catalog/listed-model-match'
 import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -101,11 +102,12 @@ export function workerModelNotFoundStartWarning(args: {
   requestedEffort?: string | null
   launch?: OrchestrationWorkerLaunchReceipt
 }): string | undefined {
-  const selection = args.launch?.effective ?? args.launch?.requested
-  const agent = args.agent ?? selection?.agent ?? args.launch?.requested?.agent ?? undefined
-  const requestedModel = args.requestedModel ?? selection?.model ?? args.launch?.requested?.model
-  const requestedEffort =
-    args.requestedEffort ?? selection?.effort ?? args.launch?.requested?.effort
+  const effective = args.launch?.effective
+  const selection = effective ?? args.launch?.requested
+  const rawAgent = args.agent ?? (effective ? effective.agent : selection?.agent)
+  const agent = isTuiAgent(rawAgent) ? rawAgent : undefined
+  const requestedModel = args.requestedModel ?? (effective ? effective.model : selection?.model)
+  const requestedEffort = args.requestedEffort ?? (effective ? effective.effort : selection?.effort)
   const { error, structuredSession } = args
   if (
     !(error instanceof OrchestrationError) ||
