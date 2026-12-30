@@ -32,7 +32,7 @@ import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 import { fenceLocalInstall } from './orcad-local-install'
 import { installOrcadBundle } from './orcad-remote-install'
 import { acquireInstallLock } from './remote-install-lock'
-import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
+import { gcRemoteNodeRuntimeStore } from './cleanup/remote-node-runtime-store-gc'
 import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime'
 
 vi.mock('node:fs', async (importOriginal) => {

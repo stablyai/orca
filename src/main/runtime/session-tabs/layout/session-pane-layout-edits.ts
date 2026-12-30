@@ -56,7 +56,7 @@ export class SessionPaneLayoutEdits {
   ): void {
     const { window, sessions } = this.deps
     const renamed = new Set(renamedLeafIds)
-    if (!titlesByLeafId || renamed.size === 0 || !window.notifier?.setPaneTitle) {
+    if (!titlesByLeafId || renamed.size === 0 || !window.notifier) {
       return
     }
     const tab = sessions

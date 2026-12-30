@@ -4,9 +4,6 @@ import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/laun
 import type { RuntimeClient } from '../../runtime/client'
 import { orchestrationCliName } from '../agent-view'
 
-// `laterTurn`: the host checked this chat's agent starts that turn; a host without it never did.
-type WakeReplyPlace = { place: string | null; laterTurn?: boolean }
-
 const WAKE_NOTE_TIMEOUT_MS = 5_000
 
 /** Null outside a bot chat, from a host that predates it, for an agent not known to start that later
@@ -18,11 +15,7 @@ export async function readWorkerStartWakeNote(client: RuntimeClient): Promise<st
   }
   // Optional, so a host slow to answer never holds the start back for long.
   const answer = await client
-    .call<WakeReplyPlace>(
-      'connector.wakeReplyPlace',
-      { sessionId },
-      { timeoutMs: WAKE_NOTE_TIMEOUT_MS }
-    )
+    .call('connector.wakeReplyPlace', { sessionId }, { timeoutMs: WAKE_NOTE_TIMEOUT_MS })
     .catch(() => null)
   const found = answer?.result
   return found?.place && found.laterTurn === true ? formatWorkerStartWakeNote(found.place) : null

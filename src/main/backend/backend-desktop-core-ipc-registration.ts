@@ -12,8 +12,8 @@ import {
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
-import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
@@ -31,7 +31,7 @@ type BackendDesktopCoreResult =
   | ApproveUncHostResult
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
-  | true
+  | boolean
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
@@ -103,6 +103,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       }
       if (req.call === 'getBrowserStartupState') {
         return collectBackendBrowserStartupState(store)
+      }
+      if (req.call === 'canStopAllSessions') {
+        return (await import('../ipc/pty/ipc/pty-management')).canStopAllSessions()
+      }
+      if (req.call === 'confirmNoDaemonSessionsRemain') {
+        return (await import('../ipc/pty/ipc/pty-management')).confirmNoDaemonSessionsRemain()
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },

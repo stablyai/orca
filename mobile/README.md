@@ -4,12 +4,12 @@ React Native companion app for Orca. Monitor worktrees, view terminal output, an
 
 Local development uses two processes:
 
-- Orca desktop/Electron from the repo root. This hosts the mobile WebSocket RPC server on port `6768`.
+- Orca desktop/Electron from the repo root. This hosts the mobile WebSocket RPC server on port `6769`.
 - Expo Metro from `mobile/`. This serves the React Native app on port `8081`.
 
 Unless a command says otherwise, run mobile app commands from the `mobile/` directory.
 
-The Node commands `pnpm android:check`, `pnpm rpc:diff` and `pnpm rpc:record` use a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so these command wrappers do not require a desktop install or package build. Keep that source directory in sparse checkouts. The recording suites still need root dependencies when they exercise desktop modules. The React Native app does not import this host package.
+The Node command `pnpm android:check` uses a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so this command does not require a desktop install or package build. Keep that source directory in sparse checkouts. The React Native app does not import this host package.
 
 ## Prerequisites
 
@@ -25,13 +25,15 @@ From the repository root:
 
 ```bash
 pnpm install
+pnpm -C mobile install --frozen-lockfile
+pnpm build:mobile-web
 pnpm dev
 ```
 
 Confirm the mobile RPC server is listening:
 
 ```bash
-lsof -nP -iTCP:6768 -sTCP:LISTEN
+lsof -nP -iTCP:6769 -sTCP:LISTEN
 ```
 
 Restart `pnpm dev` after changing Electron main-process code. Metro hot reload only applies to the mobile JavaScript bundle.
@@ -105,9 +107,9 @@ CHECKS
 1. Open Orca desktop.
 2. Go to Settings > Mobile.
 3. Scan the pairing QR code from the mobile app.
-4. Confirm the mobile host endpoint is `ws://<desktop-ip>:6768`.
+4. Confirm the mobile host endpoint is `ws://<desktop-ip>:6769`.
 
-For the Android emulator, use `ws://10.0.2.2:6768`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6768`.
+For the Android emulator, use `ws://10.0.2.2:6769`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6769`.
 
 If the phone has a stale host entry, remove it from the app and pair again.
 
