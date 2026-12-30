@@ -31,13 +31,14 @@ type LaunchSeed = ReturnType<typeof parseStructuredLaunchSeedOptions>
 function useHostLaunchSeed(
   target: RuntimeClientTarget | null,
   selector: string | undefined,
-  agent: TuiAgent | null
+  agent: TuiAgent | null,
+  agentCopy?: string
 ): { seed: LaunchSeed; unknown: boolean } {
   const shown = useAppStateViewActive()
   // The answer is the server's for every place on it, so another place does not clear it.
   const key =
     target?.kind === 'environment' && selector && agent
-      ? JSON.stringify([target.environmentId, agent])
+      ? JSON.stringify([target.environmentId, agent, agentCopy])
       : null
   const [answer, setAnswer] = useState<{ key: string; seed: LaunchSeed } | null>(null)
   useEffect(() => {
@@ -51,6 +52,7 @@ function useHostLaunchSeed(
       'agentSession.createSupport',
       {
         worktree: selector,
+        ...(agentCopy ? { agentCopy } : {}),
         agent
       } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
     ).then(
@@ -65,7 +67,7 @@ function useHostLaunchSeed(
     return () => {
       current = false
     }
-  }, [agent, key, selector, shown, target])
+  }, [agent, agentCopy, key, selector, shown, target])
   const known = answer !== null && answer.key === key
   return { seed: known ? answer.seed : undefined, unknown: key !== null && !known }
 }
@@ -104,7 +106,8 @@ export function useStartPageChat({
   const host = useHostLaunchSeed(
     target,
     worktreeId ? toRuntimeWorktreeSelector(worktreeId) : repoPath && `path:${repoPath}`,
-    chatAgent
+    chatAgent,
+    picks?.agentCopy
   )
   const { snapshot, catalog, launchSeed, chosenModel, listed, unavailable } =
     useNewChatOptionSnapshot({

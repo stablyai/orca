@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useShallow } from '@/store/shallow'
@@ -32,12 +33,20 @@ import type { AgentSessionUnavailable } from '#shared/agent-session/failures/age
 
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
 
-function createLaunchSeedSelector(agent: TuiAgent | null) {
+function createLaunchSeedSelector(agent: TuiAgent | null, agentCopy?: string) {
   let previous: LaunchSeedSettings
   let seed: ReturnType<typeof structuredLaunchSeedOptions>
   return (settings: LaunchSeedSettings) => {
     if (settings !== previous) {
-      seed = agent ? structuredLaunchSeedOptions(settings, agent, 'chat') : undefined
+      if (agentCopy) {
+        const copy = findAgentCopy(settings, agentCopy)
+        seed =
+          settings && copy && copy.agent === agent
+            ? structuredLaunchSeedOptions(applyAgentCopy(settings, copy), agent)
+            : undefined
+      } else {
+        seed = agent ? structuredLaunchSeedOptions(settings, agent, 'chat') : undefined
+      }
       previous = settings
     }
     return seed
@@ -94,7 +103,10 @@ export function useNewChatOptionSnapshot({
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
-  const selectSeed = useMemo(() => createLaunchSeedSelector(agent), [agent])
+  const selectSeed = useMemo(
+    () => createLaunchSeedSelector(agent, picks?.agentCopy),
+    [agent, picks?.agentCopy]
+  )
   const localSeed = useAppStoreKeyWhen(
     target?.kind === 'local' && agent !== null,
     'settings',

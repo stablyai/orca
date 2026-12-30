@@ -209,7 +209,10 @@ export type StructuredAgentSessionHostDeps = {
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
   /** Whether the agent's current launch arguments set an effort. */
-  launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
+  launchArgsSetEffort?: (
+    provider: AgentSessionRecord['provider'],
+    agentCopy?: string
+  ) => Promise<boolean>
   /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
   resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
   /** The copy's own Claude folder, if configured, before the next turn changes history homes. */

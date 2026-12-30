@@ -1,3 +1,4 @@
+import { agentCopyLaunch } from '../launch/structured-agent-copy-launch'
 import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
@@ -212,8 +213,9 @@ export async function installOnJournal(
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
-    launchArgsSetEffort: async (agent) => {
-      const args = await deps.resolveLaunchArgs(agent)
+    launchArgsSetEffort: async (agent, agentCopy) => {
+      const copy = agentCopyLaunch(deps.resolveAgentCopyLaunch, agent, agentCopy)
+      const args = copy?.launchArgs ?? (await deps.resolveLaunchArgs(agent))
       const effort = getAgentSessionOptionLaunchCatalog(agent)?.unknownModelOptions?.find(
         (option) => option.id === 'effort'
       )
