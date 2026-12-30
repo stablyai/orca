@@ -15,7 +15,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { decodePersistedAgentSessionProviderHandleChain } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent, isBuiltInAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { formatConversationMarkdown } from '#shared/native-chat/transcript/conversation-markdown'
 import { withoutInheritedClaudeConfigDir } from '../../claude/structured/launch/claude-config-dir-pin'
 import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -120,7 +120,10 @@ export async function recoverImportedMarkdown(
     }
   }
   const before = await stat(path)
-  if (agent === 'opencode' || agent === 'opencode2' || agent === 'zcode') {
+  if (
+    isBuiltInAiVaultAgent(agent) &&
+    (agent === 'opencode' || agent === 'opencode2' || agent === 'zcode')
+  ) {
     const { validateAdoptedOpenCodeSource } =
       await import('../../native-chat/agent-session-journal/history-import/adopted-transcript-source')
     const cwd = await validateAdoptedOpenCodeSource(

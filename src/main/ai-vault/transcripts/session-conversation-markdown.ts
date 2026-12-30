@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline'
 import { readCodexConversationMarkdown } from './codex-conversation-markdown'
 import { geminiSessionContext } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { sessionIdFromFileName } from '../parsing/session-scanner-accumulator'
-import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isBuiltInAiVaultAgent, type AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   formatConversationMarkdown,
   type ConversationMarkdownTurn
@@ -225,7 +225,7 @@ export async function readSessionConversationMarkdown(
   codexRoots?: readonly string[]
 ): Promise<string> {
   const { agent, sessionId, filePath } = args
-  if (isAiVaultDatabaseAgent(agent) || agent === 'devin') {
+  if (isBuiltInAiVaultAgent(agent) && (isAiVaultDatabaseAgent(agent) || agent === 'devin')) {
     const row =
       splitOpenCodeSqliteCandidate(filePath, agent) ??
       (sessionId

@@ -15,7 +15,7 @@ export async function readStructuredConversationMarkdown(
   }
   const { callStructuredAgentSession } =
     await import('@/runtime/native-chat/requests/structured-agent-session-call')
-  return callStructuredAgentSession<string>(target, 'agentSession.conversationMarkdown', {
+  return callStructuredAgentSession(target, 'agentSession.conversationMarkdown', {
     sessionId
   })
 }
