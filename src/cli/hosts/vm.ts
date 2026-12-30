@@ -75,10 +75,18 @@ function doctorRecipe(repoPath: string, recipeId: string): DoctorResult {
     recipes: hooks?.environmentRecipes ?? [],
     localExecutionSupported: true
   })
+  const configChecks = (hooks?.environmentRecipeDiagnostics ?? [])
+    .filter((diagnostic) => diagnostic.recipeId === recipeId)
+    .map<EphemeralVmRecipeDoctorCheck>((diagnostic) => ({
+      id: `orca_yaml.environment_recipe.${diagnostic.index}.${diagnostic.field ?? 'entry'}`,
+      status: 'warn',
+      message: diagnostic.message,
+      remediation: 'Correct this setting in orca.yaml before provisioning.'
+    }))
   return {
     ...result,
     ok: parseCheck.status !== 'fail' && result.ok,
-    checks: [parseCheck, ...result.checks]
+    checks: [parseCheck, ...configChecks, ...result.checks]
   }
 }
 
