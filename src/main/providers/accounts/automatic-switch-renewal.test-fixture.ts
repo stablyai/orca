@@ -2,7 +2,7 @@ import { managedSwitchHistory } from './account-refusals'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -74,7 +74,7 @@ export async function createRenewalRig(
   const updateSettings = (patch: Partial<typeof state>) => {
     state = { ...state, ...patch }
   }
-  const store = { getSettings, updateSettings }
+  const store = { getSettings, updateSettings, updateSettingsAndFlush: vi.fn() }
   const router = new ClaudeProfileRouter({ getSettings, dataRoot: root, userHome: root, env: {} })
   if (provider === 'claude') {
     installClaudeProfileRouter(router)

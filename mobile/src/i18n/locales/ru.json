@@ -3144,7 +3144,6 @@
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",
-      "truncatedList": "{{worktreeLabel}} — показаны первые 5000",
       "loading": "Загрузка файлов…",
       "searching": "Поиск…",
       "searchPlaceholder": "Поиск файлов",
@@ -3882,7 +3881,8 @@
       "chooseSetupScript": "Выберите, нужно ли запускать скрипт настройки.",
       "projectUnavailableOnHost": "Проект этого элемента недоступен на этом хосте.",
       "searchFailed": "Ошибка поиска",
-      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием."
+      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием.",
+      "jiraLinkFailed": "Не удалось загрузить эту ссылку Jira. Очистите поле и вставьте её снова."
     },
     "projectTargets": {
       "hostsConfigured": "Настроено хостов: {{count}}"
@@ -4564,7 +4564,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "Настройка {{agent}} на этом сервере меняется. Дождитесь завершения и повторите попытку.",
-      "agentCommandNotRunnable": "В поле «Команда» для {{agent}} в разделе «Настройки → Агенты» нужно указать путь к программе или её имя, по которому Orca сможет её найти, без аргументов и переменных. Измените или сбросьте значение этого поля.",
+      "agentCommandNotRunnable": "Значение поля «Команда» для {{agent}} в разделе «Настройки → Агенты» должно начинаться с имени программы, которую Orca может найти, или с пути к ней. Переменные, конвейеры и другой синтаксис оболочки не поддерживаются; для переменных используйте поле «Переменные окружения». Измените или сбросьте команду.",
       "agentCommandFailed": "Поле «Команда» для {{agent}} в разделе «Настройки → Агенты» не запустило {{agent}}: {{detail}}. Измените или сбросьте значение этого поля.",
       "antigravityAccountTypeUnsupported": "Antigravity не поддерживает выбранный тип учётной записи. Обновите Antigravity или измените тип учётной записи в разделе «Настройки».",
       "antigravityCloudProjectMissing": "Для Google Agent Platform нужен проект Google Cloud. Выполните `gcloud config set project <id>` или укажите проект в разделе «Настройки».",
@@ -6385,9 +6385,6 @@
       "comments_many": "{{count}} комментариев",
       "comments_one": "{{count}} комментарий",
       "comments_other": "{{count}} комментария",
-      "reopenThread": "Возобновить обсуждение",
-      "reply": "Ответить",
-      "resolveThread": "Закрыть обсуждение",
       "resolvedCommentBy": "Закрытый комментарий от {{author}}",
       "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
       "sendComment": "Отправить комментарий",
@@ -6463,34 +6460,14 @@
       "moreActions": "Дополнительные действия",
       "addCommentFailed": "Не удалось добавить комментарий",
       "addLinearCommentFailed": "Не удалось добавить комментарий Linear",
-      "addReviewCommentFailed": "Не удалось добавить комментарий ревью",
       "copyLinkFailed": "Не удалось скопировать ссылку",
       "copyTextFailed": "Не удалось скопировать текст",
-      "createLinearSubIssueFailed": "Не удалось создать подзадачу Linear",
-      "createSubIssueFailed": "Не удалось создать подзадачу",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
       "linearSubIssueNotFound": "Подзадача не найдена",
-      "loadAssigneesFailed": "Не удалось загрузить исполнителей",
-      "loadFileContentsFailed": "Не удалось загрузить содержимое файла",
-      "loadFileContentsUnavailable": "Невозможно загрузить содержимое файла для этого пул-реквеста.",
-      "loadLabelsFailed": "Не удалось загрузить метки",
       "loadLinearSubIssueFailed": "Не удалось загрузить подзадачу Linear",
       "mergeFailed": "Не удалось выполнить слияние",
-      "missingPrHeadSha": "Невозможно оставить комментарий без head SHA пул-реквеста.",
-      "refreshChecksFailed": "Не удалось обновить проверки",
-      "reopenThreadFailed": "Не удалось снова открыть обсуждение",
-      "replyFailed": "Не удалось отправить ответ",
-      "requestReviewersFailed": "Не удалось запросить ревьюеров",
-      "rerunChecksFailed": "Не удалось перезапустить проверки",
-      "resolveThreadFailed": "Не удалось закрыть обсуждение",
-      "syncViewedStateFailed": "Не удалось синхронизировать статус просмотра с GitHub.",
-      "syncViewedStateUnavailable": "Невозможно синхронизировать статус просмотра для этого пул-реквеста.",
-      "updateGitHubIssueFailed": "Не удалось обновить задачу GitHub",
-      "updateGitHubPullRequestFailed": "Не удалось обновить пул-реквест GitHub",
       "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
-      "updateReviewThreadFailed": "Не удалось обновить обсуждение ревью",
-      "updateViewedStateFailed": "Не удалось обновить статус просмотра",
       "openWorkspace": "Открыть рабочее пространство"
     },
     "itemDetailContent": {
@@ -6510,39 +6487,10 @@
       "checksUnresolved": "Не определено"
     },
     "itemFieldEditors": {
-      "addLabels": "Метки для добавления (через запятую)",
-      "addUsernames": "Логины для добавления (через запятую)",
-      "assignees": "Исполнители",
-      "labels": "Метки",
-      "loadingAssignees": "Загрузка исполнителей…",
-      "loadingLabels": "Загрузка меток…",
-      "noAssignableUsers": "В этом репозитории не найдены пользователи, которых можно назначить исполнителями.",
-      "noLabels": "В этом репозитории нет меток.",
-      "none": "Нет",
-      "removeLabels": "Метки для удаления (через запятую)",
-      "removeUsernames": "Логины для удаления (через запятую)",
-      "saveTitle": "Сохранить заголовок",
-      "title": "Заголовок",
-      "updateAssignees": "Обновить исполнителей",
-      "updateLabels": "Обновить метки"
+      "none": "Нет"
     },
     "itemReviewSections": {
-      "binaryFile": "Двоичный файл.",
-      "changedFilesTitle": "Изменённые файлы",
-      "descriptionPlaceholder": "Описание",
-      "fileContentsUnavailable": "Содержимое файла недоступно.",
-      "hideFile": "Скрыть",
-      "loadingReviewers": "Загрузка рецензентов…",
-      "markUnviewed": "Отметить непросмотренным",
-      "markViewed": "Отметить просмотренным",
-      "noDescription": "Описания нет.",
-      "noReviewerSuggestions": "Кандидаты в рецензенты не найдены.",
-      "noReviewersRequested": "Проверка ещё ни у кого не запрошена.",
-      "requestReview": "Запросить проверку",
-      "reviewersPlaceholder": "Пригласить рецензентов",
-      "reviewersTitle": "Рецензенты",
-      "saveDescription": "Сохранить описание",
-      "viewFile": "Просмотреть"
+      "noDescription": "Описания нет."
     },
     "legacySurface": {
       "loadIssuesFailed": "Не удалось загрузить задачи из {{source}}.",
@@ -6614,42 +6562,28 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {
-      "commentOnLine": "Комментировать строку {{line}}",
-      "commentPlaceholder": "Добавьте комментарий к строке",
-      "noTextChanges": "Текстовых изменений не найдено.",
-      "showingDiffLines": "Показаны строки сравнения с 1 по {{limit}} из {{total}}."
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
       "comments_one": "{{count}} комментарий",
       "comments_other": "{{count}} комментария",
       "discussion": "Обсуждение",
-      "editComment": "Редактировать комментарий",
       "noComments": "Комментариев нет.",
-      "reopenThread": "Открыть обсуждение заново",
-      "reply": "Ответить",
-      "resolveThread": "Закрыть обсуждение",
       "resolvedCommentBy": "Закрытый комментарий от {{author}}",
       "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
       "show": "Показать"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "Репозиторий {{repository}} не добавлен в Orca. Добавьте его в настольном приложении, затем обновите раздел «Задачи» в мобильном приложении.",
-      "clearType": "Сбросить тип",
       "closeItem": "Закрыть элемент",
       "copyGitHubLink": "Скопировать ссылку на GitHub",
       "copyRepository": "Скопировать имя репозитория",
       "createWorkspace": "Создать рабочее пространство",
       "draftIssue": "Черновик задачи",
       "issue": "Задача",
-      "issueType": "Тип задачи",
-      "loadingIssueTypes": "Загрузка типов задач…",
       "mergePullRequest": "Слить пул-реквест",
       "mergeRepositoryRequirement": "Для слияния добавьте этот репозиторий в Orca.",
-      "noIssueTypes": "Для этого репозитория не настроены типы задач.",
-      "noType": "Без типа",
       "openInGitHub": "Открыть на GitHub",
       "projectItem": "Элемент проекта",
       "projectSubtitle": "Проект GitHub · {{repository}}{{itemNumber}}",
@@ -6663,51 +6597,13 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {
-      "clearField": "Очистить поле",
-      "completedIteration": "Завершена · {{startDate}} · {{duration}} дн.",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "Введите дату в формате YYYY-MM-DD.",
-      "invalidNumber": "Введите корректное число.",
-      "noIterations": "Нет доступных итераций.",
-      "numberPlaceholder": "Число",
-      "projectFields": "Поля проекта",
-      "saveField": "Сохранить поле",
-      "textPlaceholder": "Текст",
-      "upcomingIteration": "Текущая или предстоящая · {{startDate}} · {{duration}} дн."
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "Исполнители",
       "description": "Описание",
-      "labels": "Метки",
-      "loadingAssignees": "Загрузка исполнителей…",
-      "loadingLabels": "Загрузка меток…",
-      "noAssignableUsers": "Для этого репозитория не найдены пользователи, которых можно назначить исполнителями.",
       "noDescription": "Описания нет.",
-      "noLabels": "В этом репозитории нет меток.",
-      "none": "Нет",
-      "saveDescription": "Сохранить описание",
-      "saveTitle": "Сохранить заголовок",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {
-      "binaryFile": "Двоичный файл.",
-      "changedFiles": "Изменённые файлы",
-      "checks": "Проверки",
-      "fileUnavailable": "Содержимое файла недоступно.",
-      "hideFile": "Скрыть",
-      "loadingReviewers": "Загрузка рецензентов…",
-      "markUnviewed": "Отметить непросмотренным",
-      "markViewed": "Отметить просмотренным",
-      "noChecks": "Проверки не найдены.",
-      "noReviewers": "Проверка ещё ни у кого не запрошена.",
-      "noSuggestions": "Подходящих рецензентов нет.",
-      "requestReview": "Запросить проверку",
-      "requestReviewers": "Укажите рецензентов",
-      "rerunAll": "Перезапустить все",
-      "reviewers": "Рецензенты",
-      "viewFile": "Просмотреть"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",
@@ -6771,7 +6667,9 @@
       "create": "Создать",
       "fileInRow": "Где создать",
       "connectLinear": "Подключить Linear",
-      "source": "Создать в"
+      "source": "Создать в",
+      "linearTeamsFailed": "Не удалось загрузить команды Linear.",
+      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"
@@ -6904,7 +6802,6 @@
     "runtimeHydration": {
       "loadFailed": "Не удалось загрузить настройки задач"
     },
-    "rerunUnsuccessful": "Повторить проверки",
     "searchControl": {
       "viewPlaceholder": "Поиск в этом представлении",
       "pullRequestsPlaceholder": "Поиск пул-реквестов",
@@ -6982,28 +6879,21 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач"
+      "updateIssueSourceFailed": "Не удалось обновить источник задач",
+      "selectLinearTeam": "Сначала выберите команду Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
       "addRepoBeforeCreateWorkspace": "Добавьте репозиторий элемента проекта в Orca перед созданием рабочего пространства.",
-      "commentNotDeletableOnMobile": "Этот комментарий проекта нельзя удалить с мобильного устройства.",
-      "commentNotEditableOnMobile": "Этот комментарий проекта нельзя изменить с мобильного устройства.",
-      "deleteCommentFailed": "Не удалось удалить комментарий",
-      "editCommentFailed": "Не удалось изменить комментарий",
       "expectedProjectUrlOrOwnerNumber": "Ожидался URL проекта или формат owner/number.",
-      "issueTypeNotEditableOnMobile": "Этот тип задачи проекта нельзя изменить с мобильного устройства.",
       "itemNotEditableOnMobile": "Этот элемент проекта нельзя изменить с мобильного устройства.",
-      "loadIssueTypesFailed": "Не удалось загрузить типы задач",
       "loadProjectViewFailed": "Не удалось загрузить представление проекта",
       "mergePullRequestFailed": "Не удалось выполнить слияние пул-реквеста",
       "noSupportedViews": "В этом проекте нет поддерживаемых представлений.",
       "selectProjectFailed": "Не удалось выбрать проект",
       "updateGitHubItemFailed": "Не удалось обновить элемент GitHub",
       "updateGitHubStatusFailed": "Не удалось обновить статус GitHub",
-      "updateIssueTypeFailed": "Не удалось обновить тип задачи",
       "updateItemFailed": "Не удалось обновить элемент",
-      "updateProjectFieldFailed": "Не удалось обновить поле проекта",
       "updateStatusFailed": "Не удалось обновить статус"
     },
     "workspaceCreationErrors": {
@@ -7013,7 +6903,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "Срочный",
-      "noReviewers": "Нет ревьюеров",
       "closePullRequestTitle": "Закрыть пул-реквест",
       "closePrConfirm": "Закрыть PR #{{number}}?",
       "closePrLabel": "Закрыть PR",
@@ -7353,7 +7242,6 @@
       "actionFailed": "Не удалось выполнить действие на хосте. Обновите и повторите попытку.",
       "dispatched": "Отправлен",
       "skippedPrecheck": "Пропущен · предварительная проверка",
-      "skippedMissedSchedule": "Пропущен · время упущено",
       "skippedHostUnavailable": "Пропущен · хост недоступен",
       "skippedSignInNeeded": "Пропущен · требуется вход",
       "unknownResult": "Неизвестный результат",
@@ -7471,6 +7359,7 @@
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустила этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+      "mailSenderNotConfirmed": "Новое письмо подошло под это правило, но Orca не смогла подтвердить отправителя по проверкам Gmail, поэтому письмо пропущено.",
       "sessionBusy": "Сеанс занят",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
@@ -7529,6 +7418,7 @@
       "resultsToLinear": "В задачу Linear",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "linearIssuePlaceholder": "Ключ задачи (например, ENG-123) или ссылка Linear",
       "channelMissing": "Введите канал для отправки результатов.",
@@ -9441,6 +9331,8 @@
       "files": "Файлы"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Доступные агенты на этом хосте: {{agents}}.",
+      "agentDisabledNoAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Сейчас на этом хосте нет доступных агентов для запуска бота.",
       "itemsReadOnly": "Эта версия Orca старее той, что последней изменяла ваши элементы. Обновите Orca, чтобы редактировать их.",
       "lookUnfinished": "Последний осмотр не завершился.",
       "lookTimedOut": "Последний осмотр остановлен через {{minutes}} мин.",
@@ -10241,7 +10133,8 @@
     },
     "settingsView": {
       "sharing": "Общий доступ",
-      "sharingOn": "Включено"
+      "sharingOn": "Включено",
+      "effort": "Усилие"
     },
     "memory": {
       "cancel": "Отмена",
@@ -11268,7 +11161,8 @@
       "tryAgain": "Повторить",
       "companyRule": "Не удаётся открыть {{name}}",
       "companyRuleDetail": "Ваша компания не разрешает открывать его с телефона.",
-      "online": "В сети"
+      "online": "В сети",
+      "updateNeeded": "Чтобы некоторые компьютеры появились здесь, на них нужно обновить Orca."
     }
   },
   "github": {

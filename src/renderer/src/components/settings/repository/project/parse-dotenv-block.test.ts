@@ -42,6 +42,14 @@ describe('parseDotenvBlock', () => {
     })
   })
 
+  it('keeps names as the file writes them', () => {
+    expect(values('TF_VAR_region=eu-west-1\nexport AzureWebJobsStorage=local\nAPI_URL=x')).toEqual({
+      TF_VAR_region: 'eu-west-1',
+      AzureWebJobsStorage: 'local',
+      API_URL: 'x'
+    })
+  })
+
   it('strips inline comments that follow whitespace outside quotes', () => {
     expect(
       values(
