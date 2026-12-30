@@ -73,7 +73,7 @@ const NO_SKILLS: readonly BotItemCommentSkill[] = []
 const NO_FILES: readonly never[] = []
 
 /** The agent's question the item waits on, and who asked it. */
-export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
+type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
 
 export function MobileBotItemCommentBox({
   hidden: boxHidden,

@@ -21,7 +21,7 @@ import { useTerminalDocumentSettingsSync } from './use-terminal-document-setting
 
 // Share readiness, queues, coalescing and imperative handles across hosts; only document command/notify transport differs.
 
-export type TerminalWebViewTransport = {
+type TerminalWebViewTransport = {
   post: (command: TerminalWebViewCommand & { id: number }) => void
   // Native recovery must ping the exact retained document because iOS can lose its JS state; embedded pages have no separate process.
   pingsOnForegroundRecovery: () => boolean
