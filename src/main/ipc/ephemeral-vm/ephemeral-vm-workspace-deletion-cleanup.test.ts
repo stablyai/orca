@@ -34,10 +34,8 @@ const environment = vi.hoisted(() => ({
   list: vi.fn<(root: string, selector: string) => Promise<RuntimeRpcResponse<unknown>>>()
 }))
 
-vi.mock('electron', () => ({
-  app: { getPath: () => environment.userDataPath },
-  BrowserWindow: { getAllWindows: () => [] },
-  ipcMain: {}
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => environment.userDataPath })
 }))
 vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: environment.list
