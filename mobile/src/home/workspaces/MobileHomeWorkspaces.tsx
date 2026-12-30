@@ -22,6 +22,7 @@ import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspac
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
 import { withRowEdits, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 const COMPUTER_GROUP = 'computer'
 
@@ -265,6 +266,7 @@ export function MobileHomeWorkspaces(props: {
         computerTitle={computerTitle}
         isAway={isAway}
       />
+      <SearchScroll query={search} list={props.tabTitle.list} />
       {props.active ? (
         <BottomSearchBar
           value={props.query}

@@ -1,11 +1,5 @@
 import { useCallback, useMemo, type ReactElement } from 'react'
-import {
-  Animated,
-  Platform,
-  type RefreshControlProps,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { Animated, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
 import { closeSwipedRow } from '../../components/list/SwipeRowActions'
 import { ListMoves } from '../../components/motion/ListMoves'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
@@ -32,6 +26,7 @@ import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import type { OrderHoldProps } from '../tabs/use-list-order-hold'
 import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { useSimpleWorkspaceList } from '../list-style/use-simple-workspace-list'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 
 /** The desktop list's sections in Simple rows, over every shown computer's workspaces. */
 export function MobileHomeWorkspaceList(props: {
@@ -148,12 +143,11 @@ export function MobileHomeWorkspaceList(props: {
           `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
         }
         stickySectionHeadersEnabled={false}
-        onScrollBeginDrag={(event) => {
-          closeSwipedRow()
-          props.holdProps.onScrollBeginDrag?.(event)
-        }}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+        {...dragDismissesKeyboard(() => {
+          closeSwipedRow()
+          props.holdProps.onScrollBeginDrag?.()
+        })}
         renderSectionHeader={simpleList.renderSectionHeader}
         renderSectionFooter={simpleList.renderSectionFooter}
         ListEmptyComponent={props.empty ?? undefined}

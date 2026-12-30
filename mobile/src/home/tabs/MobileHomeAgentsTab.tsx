@@ -50,6 +50,7 @@ import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeade
 import { useHomeTabSearch } from './use-home-tab-search'
 import { useOrderHold, useStillWhileHeld } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 const NO_GROUPS: ReadonlySet<string> = new Set()
 
@@ -351,6 +352,7 @@ export function MobileHomeAgentsTab(props: {
         contentContainerStyle={listContentStyle}
         refreshControl={refreshControl}
       />
+      <SearchScroll query={filterQuery} list={tabTitle.list} />
       {props.active ? (
         <MobileHomeAgentsBottomBar
           query={query}

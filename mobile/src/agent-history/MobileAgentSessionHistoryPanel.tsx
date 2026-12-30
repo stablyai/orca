@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { View, type SectionList } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
 import { triggerSelection } from '../platform/haptics/haptics'
@@ -12,7 +12,11 @@ import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
-import { buildMobileAgentHistorySections } from './agent-history-sections'
+import { SearchScroll } from '../components/list/SearchScroll'
+import {
+  buildMobileAgentHistorySections,
+  type MobileAgentHistorySection
+} from './agent-history-sections'
 import { shouldShowMobileCurrentWorktreeBadge } from './agent-history-current-worktree-badge'
 import { MobileAgentSessionHistoryList } from './MobileAgentSessionHistoryList'
 import { stylesSheet } from './agent-history-styles'
@@ -47,6 +51,7 @@ import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/sess
 import { blockingAiVaultScanIssue } from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAgentHistorySessionResume } from './use-agent-history-session-resume'
 import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
@@ -79,6 +84,8 @@ function MobileAgentSessionHistoryPanelContent({
   const { worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
     useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
+  const clearSearch = useCallback(() => setQuery(''), [])
+  const list = useRef<SectionList<AiVault.AiVaultSession, MobileAgentHistorySection>>(null)
   const [selectedAgents, setSelectedAgents] = useState<readonly AiVault.AiVaultAgent[] | null>(null)
   const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
@@ -214,7 +221,7 @@ function MobileAgentSessionHistoryPanelContent({
           bottomInset={searchBarHeight}
         />
       ) : (
-        <>
+        <LoadedContent fill>
           {/* One notice at most: why the list is empty, what just happened, what waits, what the scan found. */}
           <AgentHistoryResumeNotice
             message={scanBlocked ? null : resumeMessage}
@@ -234,14 +241,8 @@ function MobileAgentSessionHistoryPanelContent({
               )}
             </>
           )}
-          {sections.length === 0 ? (
-            query ? (
-              <MobileNoMatchState
-                message={t('agentHistory.panel.noSearchResults', 'No threads match your search.')}
-                onClear={() => setQuery('')}
-                bottomInset={searchBarHeight}
-              />
-            ) : sessionKind !== 'all' ? (
+          {sections.length === 0 && !query ? (
+            sessionKind !== 'all' ? (
               <MobileNoMatchState
                 onClear={() => setSessionKind('all')}
                 clearLabel={t('agentHistory.panel.showAllSessions', 'Show all thread types')}
@@ -273,9 +274,12 @@ function MobileAgentSessionHistoryPanelContent({
               onLongPress={pickingHandoff ? undefined : setActionSession}
               onRefresh={onRefresh}
               bottomPadding={searchBarHeight}
+              list={list}
+              onClearSearch={clearSearch}
             />
           )}
-        </>
+          <SearchScroll query={query} list={list} />
+        </LoadedContent>
       )}
       {/* Outside the states, so a scope picked in its sheet keeps the sheet while that scope loads or fails. */}
       {screenState.kind === 'unsupported' ? null : (

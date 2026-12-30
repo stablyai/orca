@@ -43,6 +43,7 @@ import {
   useAgentListViewability,
   useAgentSpinnerActive
 } from './presentation/agent-spinner-visibility'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 
 const sameNow = (now: number) => now
 const foldKeyOf = (section: AgentListWindowSection) => section.key
@@ -248,9 +249,9 @@ export function MobileAgentSectionList(props: {
         {...props.tabTitle.scrollProps}
         {...viewability.listProps}
         {...props.holdProps}
-        onScrollBeginDrag={(event) => {
+        onScrollBeginDrag={() => {
           closeSwipedRow()
-          props.holdProps.onScrollBeginDrag?.(event)
+          props.holdProps.onScrollBeginDrag?.()
         }}
         sections={folds.sections}
         extraData={colorScheme}
@@ -268,8 +269,7 @@ export function MobileAgentSectionList(props: {
         removeClippedSubviews={false}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
-        // RN Web dismisses on-drag for any scroll, including one caused by narrowing search.
-        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+        {...dragDismissesKeyboard()}
         // Search pages as the reader nears its end; sections and groups page by explicit rows only.
         onEndReachedThreshold={0.5}
         onEndReached={

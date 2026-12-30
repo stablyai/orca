@@ -31,6 +31,8 @@ import {
   needsYouReturnFocusTarget
 } from './needs-you-preview'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 type NeedsYouTab = {
   active: boolean
@@ -199,6 +201,7 @@ function NeedsYouFullPage({
   const [query, setQuery] = useState('')
   const backRef = useRef<HostInstance>(null)
   const swipeRef = useRef(false)
+  const list = useRef<FlatList<HomeBotRow>>(null)
   const { active, bottomInset, onOpenBot } = tab
   const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
   const { places, onPin } = pins
@@ -228,7 +231,7 @@ function NeedsYouFullPage({
     }
   }, [fullSearchable, onBarHeight])
   const listStyle = [
-    { paddingBottom: fullSearchable ? barHeight + spacing.sm : bottomInset },
+    { flexGrow: 1, paddingBottom: fullSearchable ? barHeight + spacing.sm : bottomInset },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,
@@ -318,21 +321,19 @@ function NeedsYouFullPage({
             action={{ label: t('bots.shared.backToBots', 'Back to bots'), onPress: onClose }}
             bottomInset={bottomInset}
           />
-        ) : filtered.length === 0 && query.trim() !== '' ? (
-          <MobileNoMatchState
-            onClear={clearQuery}
-            bottomInset={fullSearchable ? barHeight : bottomInset}
-          />
         ) : (
           <>
             <FlatList<HomeBotRow>
+              ref={list}
               {...orderHold.scrollProps}
               data={rows}
               keyExtractor={rowKey}
               renderItem={renderRow}
               contentContainerStyle={listStyle}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              {...dragDismissesKeyboard()}
+              // Inside the list, so it stays mounted and comes back to its place.
+              ListEmptyComponent={<MobileNoMatchState onClear={clearQuery} />}
               initialNumToRender={12}
               maxToRenderPerBatch={10}
               windowSize={5}
@@ -341,6 +342,7 @@ function NeedsYouFullPage({
             <ListMoves data={query.trim() === '' ? rows : undefined} />
           </>
         )}
+        <SearchScroll query={query} list={list} />
         {fullSearchable ? (
           <MobileHomeBotsBottomBar
             query={query}

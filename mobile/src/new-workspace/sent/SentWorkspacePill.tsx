@@ -22,6 +22,7 @@ import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useUiTheme } from '../../ui/theme/ui-theme'
+import { describeCreateError, newerHostFeature } from '../creation/create-error-words'
 import { dismissSentWorkspace, type SentWorkspace } from './sent-workspaces'
 
 const { toastIn, toastOut } = MOTION_ROLES
@@ -159,10 +160,13 @@ function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: s
     }
   }
   const failed = failedWords(t, state.uncertain)
+  const why =
+    state.message &&
+    (newerHostFeature(state.message, t) ?? describeCreateError(state.message, t).message)
   // Several can fail, so each says which it was.
   return task
-    ? { title: task, detail: joined(failed, state.message || place) }
-    : { title: failed, detail: joined(state.message, place) }
+    ? { title: task, detail: joined(failed, why || place) }
+    : { title: failed, detail: joined(why, place) }
 }
 
 const failedWords = (t: Translate, uncertain: boolean) =>

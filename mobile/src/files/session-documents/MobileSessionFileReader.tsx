@@ -35,6 +35,7 @@ import { sendableMobileDiffComments } from '../../source-control/review/review-n
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
@@ -225,7 +226,7 @@ function FileReaderDocument({
     const copied = copiedKey === relativePath
     const canSendNotes = unsentCommentCount > 0 && !commentsBusy
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
             {copyAnnouncement}
@@ -298,7 +299,7 @@ function FileReaderDocument({
           removeClippedSubviews={Platform.OS !== 'web'}
           keyboardShouldPersistTaps="handled"
         />
-      </View>
+      </LoadedContent>
     )
   }
 
@@ -307,12 +308,12 @@ function FileReaderDocument({
   }
   if (doc.kind === 'image') {
     return (
-      <View style={styles.imagePreviewContainer}>
+      <LoadedContent style={styles.imagePreviewContainer}>
         <MobilePanZoomImage
           uri={doc.dataUri}
           label={t('session.fileReader.imageLabel', '{{title}} image', { title })}
         />
-      </View>
+      </LoadedContent>
     )
   }
 
@@ -334,7 +335,7 @@ function FileReaderDocument({
 
   if (doc.kind === 'html') {
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         <MobilePreviewSourceTabs
           mode={previewMode}
           onModeChange={setPreviewMode}
@@ -346,13 +347,13 @@ function FileReaderDocument({
           mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />
-      </View>
+      </LoadedContent>
     )
   }
 
   if (doc.kind === 'svg' && !doc.truncated) {
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         <MobilePreviewSourceTabs
           mode={previewMode}
           onModeChange={setPreviewMode}
@@ -365,7 +366,7 @@ function FileReaderDocument({
           mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />
-      </View>
+      </LoadedContent>
     )
   }
 

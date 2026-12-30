@@ -19,17 +19,21 @@ const LONGEST_TOUCH_MS = 3_000
 type Motion = 'drag' | 'momentum'
 type DeferredLists = Set<() => void>
 export type ListOrderHold = RefObject<DeferredLists | null> | null
+/** Spread on the list. Its touches are heard on their way down, beside the list's own handlers. */
 export type OrderHoldProps = Pick<
   ScrollViewProps,
   | 'onScroll'
-  | 'onScrollBeginDrag'
   | 'onScrollEndDrag'
   | 'onMomentumScrollBegin'
   | 'onMomentumScrollEnd'
   | 'onTouchStart'
-  | 'onTouchEnd'
   | 'onTouchCancel'
->
+> & {
+  onScrollBeginDrag?: () => void
+  onTouchStartCapture?: () => void
+  onTouchEndCapture?: (event: GestureResponderEvent) => void
+  onTouchCancelCapture?: (event: GestureResponderEvent) => void
+}
 
 function holdTail(
   release: () => void,
@@ -132,9 +136,9 @@ export function useOrderHold(active: boolean, onScroll?: ScrollViewProps['onScro
       }
       return {
         onScroll: scroll,
-        onTouchStart: touch,
-        onTouchEnd: lift,
-        onTouchCancel: lift
+        onTouchStartCapture: touch,
+        onTouchEndCapture: lift,
+        onTouchCancelCapture: lift
       }
     }
     return {
