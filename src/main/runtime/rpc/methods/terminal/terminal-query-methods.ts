@@ -183,7 +183,9 @@ export const TERMINAL_QUERY_METHODS = [
       if (!ptyId) {
         return { terminal }
       }
-      const cursor = runtime.parts.screens.readCaughtUpCursor(ptyId)
+      // Counted first, so a key typed during the read shows as a change next time.
+      const typed = runtime.parts.records.terminalRunFacts.readTypedInputRevision(ptyId)
+      const cursor = await runtime.parts.screens.readCurrentCursor(ptyId)
       const agent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
       // A box scrolled out of view reads as text, but not as typed text.
       const cut =
@@ -194,7 +196,6 @@ export const TERMINAL_QUERY_METHODS = [
         : cut
           ? null
           : readRecognizedAgentComposerDraftFromContext(cursor, agent, agent === 'antigravity')
-      const typed = runtime.parts.records.terminalRunFacts.readTypedInputRevision(ptyId)
       return { terminal: { ...terminal, composer: { line, typed } } }
     }
   }),
