@@ -514,7 +514,8 @@ it.each<WslMoveOrchestratorState>([
   projects = [REPO]
   await launch()
   holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).save(moveIn(state))
-  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  // The state follows a real file write, which took over a second on a loaded machine.
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'), 5_000)
 })
 
 it.each<WslMoveOrchestratorState>([
