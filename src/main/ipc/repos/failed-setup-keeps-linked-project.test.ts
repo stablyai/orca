@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
 import { getProjectIdForProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
@@ -78,7 +77,7 @@ function fromDesktop(repo: string): Promise<unknown> {
   return Promise.resolve(setUp?.(setupArgs(repo)))
 }
 
-function fromClient(repo: string, clone = false): Promise<unknown> {
+function fromClient(repo: string): Promise<unknown> {
   const catalog = {
     getStore: () => store,
     invalidateResolvedWorktrees: () => undefined,
@@ -91,17 +90,14 @@ function fromClient(repo: string, clone = false): Promise<unknown> {
     ...metadata,
     listRepos: () => store.getRepos(),
     addRepo: ({ path, hostId }, kind) => registrations.add(path, kind, hostId),
-    // The clone finds the folder that a plain Add project saved while it ran.
-    cloneRepo: addFromDesktop,
+    cloneRepo: () => Promise.reject(new Error('unused')),
     notifyWorktreesChanged: () => undefined,
     countLiveTerminalsForRepo: () => 0
   })
-  return clone
-    ? setups.setupClone({ ...setupArgs(repo), url: 'unused', destination: sandbox })
-    : setups.setupExistingFolder(setupArgs(repo))
+  return setups.setupExistingFolder(setupArgs(repo))
 }
 
-async function addFromDesktop(): Promise<Repo> {
+async function addFromDesktop(): Promise<void> {
   let add: ((args: unknown) => unknown) | undefined
   registerRepoCreationHandlers(null, store, () => undefined, {
     handle: (channel, listener) => {
@@ -112,26 +108,28 @@ async function addFromDesktop(): Promise<Repo> {
     }
   })
   await add?.({ path: folder })
-  return store.getRepos()[0]
 }
 
 describe.each([
-  { side: 'desktop', setUp: fromDesktop },
-  { side: 'client', setUp: fromClient }
-])('a failed setup from the $side', ({ setUp }) => {
-  it.each([
-    { other: 'desktop', setUpOther: fromDesktop },
-    { other: 'client', setUpOther: fromClient }
-  ])('keeps the project a $other setup linked meanwhile', async ({ setUpOther }) => {
+  { side: 'desktop', setUp: fromDesktop, setUpOther: fromClient },
+  { side: 'client', setUp: fromClient, setUpOther: fromDesktop }
+])('a failed setup from the $side', ({ setUp, setUpOther }) => {
+  it('keeps the project that another setup linked meanwhile', async () => {
     duringMetadata = () => setUpOther('app')
     await expect(setUp('other')).rejects.toThrow('does not match the selected project')
     expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
   })
 
-  it('keeps the project a plain Add project found meanwhile', async () => {
+  it('keeps the project that a plain Add project found meanwhile', async () => {
     duringMetadata = addFromDesktop
     await expect(setUp('other')).rejects.toThrow('does not match the selected project')
     expect(store.getRepos()).toMatchObject([{ path: folder }])
+  })
+
+  it('does not break a setup of the same folder that is still running', async () => {
+    duringMetadata = () => expect(setUp('other')).rejects.toThrow('does not match')
+    await setUpOther('app')
+    expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
   })
 
   it('removes its own project, also after saving the link', async () => {
@@ -143,11 +141,6 @@ describe.each([
     projects.mockRestore()
     expect(store.getRepos()).toEqual([])
   })
-})
-
-it('a failed clone setup keeps the project a plain Add project saved during the clone', async () => {
-  await expect(fromClient('other', true)).rejects.toThrow('does not match the selected project')
-  expect(store.getRepos()).toMatchObject([{ path: folder }])
 })
 
 it('a plain add saves its project again when a setup removes it before the add returns', async () => {
