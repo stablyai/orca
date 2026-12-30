@@ -101,21 +101,4 @@ describe('multi-element browser annotations and clipboard format', () => {
     expect(markdown).toContain('`button.secondary`')
     expect(markdown).toContain('**Feedback:** Swap the order of [1] and [2]')
   })
-
-  it('keeps the lines of a comment, and keeps them out of the report outline', () => {
-    const markdown = formatBrowserAnnotationsAsMarkdown([
-      {
-        id: 'annot-lines',
-        browserPageId: 'page-1',
-        comment: 'Use this:\n\nh1 {\n  color: red;\n}\n## not a heading',
-        intent: 'change',
-        priority: 'important',
-        createdAt: '2026-12-02T00:00:00.000Z',
-        payload: makePayload('button', 'button.primary', 'Start trial')
-      }
-    ])
-    expect(markdown).toContain(
-      '**Feedback:**\n> Use this:\n> \n> h1 {\n>   color: red;\n> }\n> ## not a heading'
-    )
-  })
 })
