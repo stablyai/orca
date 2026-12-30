@@ -54,7 +54,7 @@ export async function pluginHomes(agents: PluginHookAgent[], settings: ManagedHo
         text = loaded?.contents.join('\n') ?? ''
         startup.set(key, text)
       }
-      if (new RegExp(`\\b(HOME|${folders.join('|')})\\b`).test(text)) {
+      if (new RegExp(`\\b(${folders.join('|')})\\b`).test(text)) {
         continue
       }
     }

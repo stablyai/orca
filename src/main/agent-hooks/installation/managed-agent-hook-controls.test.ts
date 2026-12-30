@@ -213,7 +213,10 @@ describe('managed hook selection', () => {
       const profile = join(testHome, '.bash_profile')
       writeFileSync(profile, 'export PI_CODING_AGENT_DIR="$(pick_dir)"')
       expect(await enable()).toEqual([])
-      writeFileSync(profile, '')
+      writeFileSync(
+        profile,
+        'PATH="$HOME/.local/bin:$PATH"\nalias ll="ls -l"\nexport PI_CODING_AGENT_DIR_BACKUP=old\n'
+      )
     }
     expect(await enable()).toEqual([dir])
   })
