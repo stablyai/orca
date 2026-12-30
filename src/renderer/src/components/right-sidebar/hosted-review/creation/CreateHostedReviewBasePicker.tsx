@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { LocalizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { COMPOSER_FIELD_CLASS } from './create-hosted-review-composer-field-class'
 import { CreateHostedReviewComposerMessage } from './CreateHostedReviewComposerMessage'
-import { hostedReviewBaseLabel } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 
 type CreateHostedReviewBasePickerProps = {
   copy: LocalizedHostedReviewCopy
