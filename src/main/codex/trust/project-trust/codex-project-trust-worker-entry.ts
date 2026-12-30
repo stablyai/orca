@@ -44,6 +44,8 @@ export function handleCodexProjectTrustRequest(
           ok: true,
           homeOverride: hasCustomCodexHomeOverrideForLaunch(request.env)
         }
+      case 'idle':
+        return { id: request.id, ok: true }
       case 'mirrorResources':
         assertNamedCodexHome(request.guard)
         syncSystemCodexResourcesIntoManagedHome(request.guard.account.managedHomePath)

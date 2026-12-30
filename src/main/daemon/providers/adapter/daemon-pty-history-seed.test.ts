@@ -236,7 +236,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     expect(existsSync(historyFolder)).toBe(false)
   })
 
-  it('saves old and new output after a slept pane with damaged files wakes, and keeps the old while it cannot', async () => {
+  it('saves old and new output after a slept pane with damaged files wakes, and keeps the shell while it cannot', async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-damaged-wake-'))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'daemon.token')
@@ -278,12 +278,15 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     appendFileSync(join(files, 'output.log'), Buffer.alloc(64, 7))
     failingRename.endsWith = 'checkpoint.json'
     await adapter.spawn(pane)
-    expect(await printAndSleep('LOST-OUTPUT')).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
+    // Sleeping now would end the shell with its newest output in no file.
+    await expect(printAndSleep('HELD-OUTPUT')).rejects.toThrow('could not be written')
+    expect(
+      JSON.stringify(await new HistoryReader(historyPath).detectColdRestoreState('pane'))
+    ).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
 
     failingRename.endsWith = null
-    await adapter.spawn(pane)
     expect(await printAndSleep('THIRD-OUTPUT')).toMatch(
-      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/
+      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*HELD-OUTPUT.*THIRD-OUTPUT/
     )
   })
 
