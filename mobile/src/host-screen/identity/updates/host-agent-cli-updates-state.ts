@@ -80,7 +80,7 @@ export function createHostEntry(): HostEntry {
   }
 }
 
-export type LostRunSnapshot = {
+type LostRunSnapshot = {
   agent: AgentCliUpdateAgent
   row: AgentCliUpdateRun
   markedAt: number

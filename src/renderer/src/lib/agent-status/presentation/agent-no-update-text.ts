@@ -1,4 +1,4 @@
-import { agentStatusEvidenceObservedAt } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { agentStatusEvidenceObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'

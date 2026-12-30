@@ -8,7 +8,7 @@ import { acceptPrComments, PrCommentsUnavailableError, readPrComments } from './
 
 const unsupported = new WeakMap<RpcClient, Map<HostQueryTarget['exec'], number>>()
 
-export async function pollPrComments(
+async function pollPrComments(
   queryClient: QueryClient,
   client: RpcClient,
   hostId: string,

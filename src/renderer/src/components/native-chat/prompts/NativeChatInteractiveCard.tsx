@@ -1,5 +1,7 @@
 import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { NativeChatTerminalQuestionCard } from './NativeChatTerminalQuestionCard'
@@ -30,7 +32,7 @@ export function NativeChatInteractiveCard({
   /** Paste target while the prompt card replaces the composer. */
   answerInputRef?: React.RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element {
-  const { sendAnswer, sendRawVerified, cancelPending, cancelAsk } = send
+  const { sendAnswer, sendChoice, cancelPending, cancelAsk } = send
   // Keep paced multi-step answers visible until delivery settles; block duplicate submissions meanwhile.
   const submittingRef = useRef(false)
   const [submitting, setSubmitting] = useState(false)
@@ -131,19 +133,24 @@ export function NativeChatInteractiveCard({
     submittingRef.current = true
     const attempt = ++attemptRef.current
     setSubmitting(true)
-    void sendRawVerified(raw, card.approval.startupDialog)
-      .catch(() => false)
+    void sendChoice(raw, card.approval.startupDialog)
+      .catch(() => 'unknown' as const)
       .then((delivered) => {
         if (!activeRef.current || attempt !== attemptRef.current) {
           return
         }
         // The dialog stays up until its status settles; keep the lock so no message types into it.
-        if (delivered && card.approval.startupDialog) {
+        if (delivered === true && card.approval.startupDialog) {
           return
         }
         settle()
-        if (delivered) {
+        if (delivered === true) {
           onDismiss()
+        } else if (delivered === 'unknown') {
+          toast.warning(agentSessionWriteNoticeText(['outcomeUnknown']))
+        } else if (!card.approval.startupDialog) {
+          // A startup dialog refuses a choice aimed at a screen that has already changed.
+          toast.error(agentSessionWriteNoticeText(['notDoneAnswer']))
         }
       })
   }
