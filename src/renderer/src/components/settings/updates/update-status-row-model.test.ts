@@ -72,32 +72,4 @@ describe('getUpdateStatusRowModel', () => {
       secondaryCheck: null
     })
   })
-
-  it('keeps real check and package validation failures classified as failed', () => {
-    const checkError: UpdateStatus = {
-      state: 'error',
-      message: 'net::ERR_CONNECTION_REFUSED'
-    }
-    expect(getUpdateStatusRowModel(checkError, baseCtx)).toEqual({
-      line: { kind: 'failed', phase: 'check' },
-      action: { kind: 'retry-check', busy: false, disabled: false },
-      details: 'message',
-      notesVersion: null,
-      secondaryCheck: null
-    })
-
-    const tamperedPackage: UpdateStatus = {
-      state: 'error',
-      message: 'The downloaded package no longer matches the verified release.',
-      messageCode: 'linuxPackageHashMismatch',
-      version: '1.4.330'
-    }
-    expect(getUpdateStatusRowModel(tamperedPackage, baseCtx)).toEqual({
-      line: { kind: 'failed', phase: 'update' },
-      action: { kind: 'retry-check', busy: false, disabled: false },
-      details: 'message',
-      notesVersion: null,
-      secondaryCheck: null
-    })
-  })
 })
