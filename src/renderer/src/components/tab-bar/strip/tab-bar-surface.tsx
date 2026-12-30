@@ -1,5 +1,7 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -32,6 +34,19 @@ import {
   type RenderedTabStrip,
   stripSizeClassName
 } from './rendered-tab-strip'
+
+function TabStripWorkspaceLabel({ worktreeId }: { worktreeId: string }): React.JSX.Element | null {
+  const worktree = useWorktreeById(worktreeId)
+  const name = worktree && resolveWorktreeDisplayName(worktree)
+  return name ? (
+    <span
+      title={name}
+      className="mx-2 max-w-[min(9rem,22%)] shrink-0 self-center truncate text-xs font-medium text-muted-foreground @max-[200px]/tab-strip:hidden"
+    >
+      {name}
+    </span>
+  ) : null
+}
 
 function TabBarNewTabMenuContentHost(
   menuProps: TabBarNewTabMenuContentProps
@@ -121,6 +136,9 @@ export function renderTabBarSurface(
 
   return (
     <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
+      {!bot && !botGroup && !pinnedCount && strip.stripHasTabs ? (
+        <TabStripWorkspaceLabel worktreeId={worktreeId} />
+      ) : null}
       {pinnedCount > 0 ? (
         <PinnedHomeTabSlot sortableIds={strip.pinnedSortableIds} withStrip={strip.stripHasTabs}>
           {renderItems([{ kind: 'tabs', start: 0, end: pinnedCount }], 0)}

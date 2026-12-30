@@ -19,7 +19,7 @@ export function getTabRootStateClasses(
   const borderAndGlow = agentDriving
     ? 'border-[color:color-mix(in_srgb,var(--ai-action-accent)_55%,transparent)] shadow-[inset_0_0_8px_color-mix(in_srgb,var(--ai-action-accent)_38%,transparent)] forced-colors:border-dashed forced-colors:border-[Highlight]'
     : isActive
-      ? 'border-transparent forced-colors:border-[Highlight]'
+      ? 'border-tab-active-foreground/65 forced-colors:border-[Highlight]'
       : 'border-transparent'
   const focusClasses =
     'focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!'
