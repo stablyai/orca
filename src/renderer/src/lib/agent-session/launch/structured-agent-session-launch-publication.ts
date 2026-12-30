@@ -12,7 +12,7 @@ function confirmStructuredLaunchFirstMessagePublication(
   // Store teardown imports publication bookkeeping; recovery may read the store after it exists.
   void import('./structured-agent-session-launch-publication-confirmation')
     .then((confirmation) =>
-      confirmation.confirmStructuredLaunchFirstMessagePublication(worktreeId, sessionId)
+      confirmation.confirmStructuredLaunchFirstMessagePublication(worktreeId, sessionId, true)
     )
     .catch((error: unknown) => {
       console.warn('[native-chat] confirming a published opening message failed', error)
