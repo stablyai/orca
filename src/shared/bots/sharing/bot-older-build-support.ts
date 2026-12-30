@@ -18,7 +18,7 @@ const BOT_AGENTS_OLDER_BUILDS_READ: ReadonlySet<string> = new Set([
 ])
 
 /** Whether a list is longer than older builds read; one that is loses them the whole bot. */
-function overOlderBuildLimits(bot: Bot): boolean {
+export function overOlderBuildLimits(bot: Bot): boolean {
   return (
     bot.members.length > BOT_MAX_MEMBERS ||
     (bot.slackApps?.length ?? 0) > BOT_MAX_CONNECTOR_WORKSPACES ||

@@ -153,6 +153,33 @@ describe('unreadable bot records', () => {
     expect(readPersistedState().botsOverLimits).toBeUndefined()
   })
 
+  it('never lets an old copy over the limit bring back someone removed since', async () => {
+    const share = { kind: 'invite', shareId: 'old', email: 'removed@example.com', addedAt: 1 }
+    const old = { ...makeTestBot({ name: 'Old' }), members: rows(205), shares: [share] }
+    const now = { ...makeTestBot({ name: 'Now' }), members: rows(200) }
+    for (const saved of [
+      { bots: [old, now] },
+      { bots: [now, old] },
+      { bots: [now], botsOverLimits: [old] },
+      { bots: [now], botsUnreadable: [old] }
+    ]) {
+      seed(saved)
+      for (let load = 0; load < 2; load++) {
+        const store = createStore()
+        const [bot, ...others] = store.getBots()
+        expect([bot?.name, bot?.members.length, bot?.shares, others]).toEqual([
+          'Now',
+          200,
+          undefined,
+          []
+        ])
+        await quit(store)
+      }
+      expect(JSON.stringify(readPersistedState())).not.toContain('removed@example.com')
+      rmSync(testState.dir, { recursive: true, force: true })
+    }
+  })
+
   it('keeps shares from valid duplicates but retires the rejected copy on explicit deletion', async () => {
     const duplicateShare = { kind: 'invite', shareId: 's1', email: 'ada@example.com', addedAt: 1 }
     const staleShare = { ...duplicateShare, shareId: 's2', email: 'old@example.com' }

@@ -11,6 +11,7 @@ import {
   type BotTeamsLink,
   type BotTelegramLink
 } from './bots/core/bot-record-schemas'
+import { overOlderBuildLimits } from './bots/sharing/bot-older-build-support'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
@@ -301,10 +302,19 @@ export function partitionPersistedBots(
   const unreadable: unknown[] = []
   const seen = new Set<string>()
   for (const source of [records, retry]) {
-    for (const candidate of source) {
-      const parsed = BotSchema.safeParse(candidate)
+    const rows = source.map((candidate) => ({ candidate, parsed: BotSchema.safeParse(candidate) }))
+    const withinLimits = new Set(
+      rows.flatMap(({ parsed }) =>
+        parsed.success && !overOlderBuildLimits(parsed.data) ? [parsed.data.id] : []
+      )
+    )
+    for (const { candidate, parsed } of rows) {
       if (!parsed.success) {
         unreadable.push(candidate)
+        continue
+      }
+      // Builds with the limits refused this copy, so it can hold people and shares removed since.
+      if (withinLimits.has(parsed.data.id) && overOlderBuildLimits(parsed.data)) {
         continue
       }
       const duplicate = seen.has(parsed.data.id)
