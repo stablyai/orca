@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
-import { queuedMessageCardLine } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardLine } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   QUEUED_ROW_REVEAL,
   QueuedMessageRowTool,

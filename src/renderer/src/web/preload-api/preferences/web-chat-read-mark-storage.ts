@@ -4,8 +4,8 @@ import {
   setChatReadMark,
   someChatReadMarkAlias,
   type ChatReadMarks
-} from '../../../../../shared/agent-session/view/chat-read-mark-move'
-import { readPaneKeyTimestampRecord } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
+} from '#shared/agent-session/view/chat-read-mark-move'
+import { readPaneKeyTimestampRecord } from '#shared/agent-session/view/pane-key-timestamp-record'
 import {
   adoptChatReadMarkAliases,
   aliasesAtChatReadMarkLeaf,
@@ -16,7 +16,7 @@ import {
   stopWebChatReadMarkMoves
 } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type WebChatReadMarkField = 'activityClearedAtByPaneKey' | 'manuallyUnreadTurnsByPaneKey'
 export type WebChatReadMarks = Pick<ChatReadMarks, WebChatReadMarkField>

@@ -1,5 +1,5 @@
 // Retain chat-covered input leases through graph reload omissions; stream end/error detects dead PTYs, and list reappearance refills bounded rearms.
-export function shouldPruneTerminalHandle(args: {
+function shouldPruneTerminalHandle(args: {
   handle: string
   liveHandles: ReadonlySet<string>
   showNativeChat: boolean

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
 import {
@@ -9,7 +9,7 @@ import {
   stageDeletionsBehindLinks
 } from '../../../git/source-control/mutations/linked-folder-stage-paths'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
-import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { runTaskFolderGit } from './task-folder-git'
 

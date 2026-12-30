@@ -1,21 +1,24 @@
 import { LogIn } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
-import { Button } from '../../../ui/button'
-import { LoadingSpinner } from '../../../ui/LoadingSpinner'
+import { Button } from '../../ui/button'
+import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import {
   AccountRowMoreMenu,
   type AccountRowMenuItems,
   type AccountRowSignIn
-} from '../account-row-more-menu'
+} from './account-row-more-menu'
 
-export function CodexAccountRowActions({
+export function AccountRowActions({
   identity,
   signIn,
+  copySignInLink,
   menu,
   t
 }: {
   identity: string
   signIn: AccountRowSignIn
+  /** Absent where Claude's sign-in link cannot be copied. */
+  copySignInLink?: { disabled: boolean; onCopyLink: () => void }
   menu: AccountRowMenuItems
   t: Translate
 }): React.JSX.Element {
@@ -55,6 +58,7 @@ export function CodexAccountRowActions({
                 onSignInAgain: signIn.onSignIn
               }
         }
+        copySignInLink={copySignInLink}
       />
     </>
   )

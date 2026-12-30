@@ -9,6 +9,7 @@ import { Collapse } from '@/components/ui/collapse'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
@@ -30,6 +31,8 @@ export type WslMovePreviewBodyProps = {
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
+  /** One move can't carry all the listed projects; the first ones that fit start checked. */
+  tooMuchForOneMove?: boolean
   /** From the selection's preview; null until it is ready. */
   counts: WslMoveCounts | null
   /** The selection's preview; null while it is being checked. */
@@ -133,6 +136,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
+            {props.tooMuchForOneMove ? (
+              <p className="text-xs text-muted-foreground" data-testid="wsl-move-in-parts">
+                {t(
+                  'wslMove.preview.inParts',
+                  'Together these projects hold too much for one move. Move the checked ones first, then the others.'
+                )}
+              </p>
+            ) : null}
             <Collapse open={Boolean(shownCounts)} className="-mt-1.5 flow-root">
               {shownCounts ? (
                 <div
@@ -217,11 +228,18 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
   )
 }
 
-/** Not for a distro that is gone: its projects don't open from Windows either. */
+/** The distro is gone, another one, or doesn't start: Windows can't open its folders either. */
+const CLOSED_TO_WINDOWS: ReadonlySet<WslHostFailureReason> = new Set([
+  'distro_missing',
+  'distro_replaced',
+  'distro_start',
+  'wsl_not_ready'
+])
+
 function checkBrokeOff({ code, detail, hostFailure }: WslMoveRefusal): boolean {
   return (
     detail === 'preview-failed' ||
-    (code === 'wsl_move_host_unavailable' && hostFailure !== 'distro_missing')
+    (code === 'wsl_move_host_unavailable' && !(hostFailure && CLOSED_TO_WINDOWS.has(hostFailure)))
   )
 }
 
