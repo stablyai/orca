@@ -15,7 +15,7 @@ function isInstalledCopy(install: ManagedSkillInstall, skill: DiscoveredSkill): 
 }
 
 /** `undecided`: no match, but a distro that wasn't running may hold one. */
-export type SkillShareInstallLookup = { install: ManagedSkillInstall | null; undecided: boolean }
+type SkillShareInstallLookup = { install: ManagedSkillInstall | null; undecided: boolean }
 
 export async function lookUpSkillShareInstall(
   skills: readonly DiscoveredSkill[]

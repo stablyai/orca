@@ -42,7 +42,7 @@ function getWorktreeOwnerHostId(
 }
 
 /** Where a picked parent may live relative to the child; null when it can't be the parent. */
-export type WorktreeParentPlacement = 'same-machine' | 'other-machine'
+type WorktreeParentPlacement = 'same-machine' | 'other-machine'
 
 /** Classifies parent candidates for one child; the picker and drag-to-nest share it. */
 export function worktreeParentPlacementFor({
@@ -180,7 +180,7 @@ function closesResolvedLoop(
   }
 }
 
-export function isEligibleWorktreeParent({
+function isEligibleWorktreeParent({
   child,
   candidateParent,
   lineageById,

@@ -38,7 +38,7 @@ type Search =
   | { status: 'failed'; error: string }
 
 /** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
-export function useMemberSearch(
+function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
 ): { search: Search; seen: ReadonlyMap<string, BotPersonFound>; retry: () => void } {
