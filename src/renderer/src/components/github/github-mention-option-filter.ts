@@ -1,4 +1,4 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,

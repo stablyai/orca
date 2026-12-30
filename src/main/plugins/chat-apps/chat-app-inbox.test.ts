@@ -858,6 +858,7 @@ it('starts something new for a message with the number of one from before the mo
   const there = { chat: { id: 'room:2', kind: 'group' as const } }
   await write({ ...there, id: '5' })
   await write({ ...there, id: '6', replyTo: { id: '5' } })
+  expect(taken).toHaveLength(3)
   const [before, after, reply] = taken.map(({ session }) => session)
   expect(after).not.toBe(before)
   expect(reply).toBe(after)

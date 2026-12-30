@@ -9,15 +9,12 @@ import {
   buildBoardColumns,
   resolveBoardColumnField,
   type ProjectBoardColumn
-} from '../../../../../shared/github/projects/project-board-columns'
-import {
-  EMPTY_PROJECT_GROUP_KEY,
-  sortRows
-} from '../../../../../shared/github/projects/project-group-sort'
+} from '#shared/github/projects/project-board-columns'
+import { EMPTY_PROJECT_GROUP_KEY, sortRows } from '#shared/github/projects/project-group-sort'
 import type {
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 
 const COLUMN_WIDTH_PX = 272
 const CARD_DRAG_MIME = 'application/x-orca-project-row'
