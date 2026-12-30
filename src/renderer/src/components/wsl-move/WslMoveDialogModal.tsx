@@ -101,6 +101,9 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
           distro={distro}
           rows={rows}
           selected={selected}
+          tooMuchForOneMove={
+            dialog.distroPreview.outcome === 'ready' && Boolean(dialog.distroPreview.later?.length)
+          }
           counts={
             // Main counts what the move itself would carry; nothing is shown until it answers.
             preview?.outcome === 'ready' && preview.counts

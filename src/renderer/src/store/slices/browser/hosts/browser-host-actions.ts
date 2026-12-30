@@ -114,7 +114,7 @@ export function createBrowserHostActions(
         detectedBrowsersLoaded: false,
         detectedBrowsersHost: null
       }))
-      await Promise.all([get().fetchBrowserSessionProfiles(), get().fetchDetectedBrowsers()])
+      await get().fetchBrowserSessionProfiles()
     },
 
     // An SSH host's pages use this computer's default pick, so picking one there sets that.
