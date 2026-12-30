@@ -119,6 +119,10 @@ export function eligibleAccountSwitchCut(
     )
   } else {
     const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
+    if (launch.copyHome) {
+      skip('not_eligible')
+      return null
+    }
     if (launch.home) {
       const sourceProof =
         launch.route === 'managed' && launch.accountId
@@ -155,6 +159,7 @@ export function eligibleAccountSwitchCut(
   }
   if (
     !entry ||
+    auto.copyHasOwnLogin?.(record, entry.home) ||
     deps.ephemeralSession?.(id) === true ||
     auto.isWorkspaceAsleep(
       record.location.workspaceId,

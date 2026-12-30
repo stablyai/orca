@@ -1,3 +1,8 @@
+import { resolveStructuredCodexAccountHomePath } from '../../runtime/agent-session/environment/structured-agent-account-home'
+import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
+import { usageLimitAccountSources } from '../../runtime/agent-session/installation/usage-limit-account-usage'
+import { structuredAgentSettingsEnv } from '../../runtime/agent-session/environment/structured-agent-launch-env'
+import { classifyPreparedCodexLaunchAccount } from '../../codex/structured/launch/codex-structured-launch-account'
 import * as telemetry from '../../telemetry/client'
 import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import { AutomaticSwitchContinuationTracker } from '../../telemetry/automatic-account-switch-telemetry'
@@ -57,6 +62,94 @@ async function startLateChat(...args: Parameters<typeof createRenewalRig>) {
   onTestFinished(() => rig.dispose())
   return rig
 }
+
+function accountSources(t: Awaited<ReturnType<typeof startLateChat>>) {
+  return usageLimitAccountSources({
+    settings: t.settings,
+    rateLimits: () => t.rateLimits,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: (settings) => structuredAgentSettingsEnv('claude', settings)
+  })
+}
+
+it.each([
+  ['claude', 'folder'],
+  ['claude', 'token'],
+  ['claude', 'gateway'],
+  ['claude', 'cleared'],
+  ['claude', 'shared'],
+  ['codex', 'folder'],
+  ['codex', 'shared']
+] as const)(
+  'switches and charges the host only for a copy using its login (%s, %s)',
+  async (provider, kind) => {
+    const t = await startLateChat(provider, ['a', 'b'], 'a', {})
+    t.readInactive('b', 5, UNTIL)
+    const agentCopy = `${provider}.work`
+    const home = t.launchHome()
+    const path = join(home.path, 'work')
+    const envs: Record<string, Record<string, string>> = {
+      folder: { [home.variable]: path },
+      token: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' },
+      gateway: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
+      shared: provider === 'codex' ? { CODEX_HOME: path } : { CLAUDE_CODE_USE_VERTEX: '0' }
+    }
+    const env = envs[kind]
+    t.updateSettings({ agentCopies: [{ id: agentCopy, name: 'Work', agent: provider, env }] })
+    const ownFolder = kind !== 'gateway' && kind !== 'shared'
+    const accountHome =
+      provider === 'codex'
+        ? {
+            ...home,
+            path: await resolveStructuredCodexAccountHomePath({
+              launchEnv: env,
+              resolveLaunchHome: kind === 'shared' ? () => home.path : null
+            })
+          }
+        : ownFolder
+          ? { ...home, path }
+          : home
+    t.lookup.mockResolvedValue(accountHome)
+    const launch =
+      provider === 'codex'
+        ? classifyPreparedCodexLaunchAccount(accountHome, 'a', t.settings())
+        : ownFolder
+          ? { route: 'system' as const, ...(kind === 'cleared' ? { copyHome: true as const } : {}) }
+          : { route: 'managed' as const, accountId: 'a' }
+    const record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider,
+      agentCopy,
+      accountHome,
+      launchedAccount: { fence: 1, accountHome, ...launch }
+    })
+    const { store, usageLimitAutoContinue } = t.host.deps
+    vi.spyOn(store, 'getRecord').mockReturnValue(record)
+    const auto = { ...usageLimitAutoContinue!, ...accountSources(t) }
+    const cut = eligibleAccountSwitchCut(
+      { ...t.host.deps, usageLimitAutoContinue: auto },
+      SESSION,
+      { chain: 0, fence: 1, turnItemId: 'turn', turnEndedAt: NOW + 10, resetsAt: NOW + HOUR },
+      true,
+      () => false
+    )
+    if (cut) {
+      await t.adapter.switch({
+        provider,
+        hostId: store.hostId,
+        cuts: [cut],
+        isCurrent: () => true,
+        commitAtCut: (_, run) => run()
+      })
+    }
+    expect({ active: t.active(), cooldowns: t.marks() }).toEqual(
+      kind === 'shared'
+        ? { active: 'b', cooldowns: { 'v1:m:a:all': NOW + HOUR } }
+        : { active: 'a', cooldowns: {} }
+    )
+  }
+)
 
 it.each(['claude', 'codex'] as const)(
   'continues a late %s stop once past a spent selection',

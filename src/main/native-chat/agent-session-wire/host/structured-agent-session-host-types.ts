@@ -245,6 +245,8 @@ export type StructuredAgentSessionHostDeps = {
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
+    /** A copy billing independently of the host's selected login at this launch home. */
+    copyHasOwnLogin?: (record: AgentSessionRecord, home: AccountHome) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],

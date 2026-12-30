@@ -1,5 +1,13 @@
-import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
-import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '#shared/shell/launch/environment-overlay'
+import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import {
+  agentSessionAccountHomePath,
+  isLegacyAgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -35,9 +43,11 @@ import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-l
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
-type AccountUsageReader = NonNullable<
-  NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
->
+type AutoContinue = NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>
+
+function nonSubscriptionEnv(env: NodeJS.ProcessEnv): boolean {
+  return CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
+}
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null
  *  for System Default, where nothing on main names the login a reading saw. */
@@ -109,7 +119,8 @@ export type UsageLimitAccountSourceDeps = {
  *  source. An attribution counts only while the witness it was computed under still holds. */
 export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   accountWitness: (provider: string) => string
-  accountUsage: AccountUsageReader
+  accountUsage: NonNullable<AutoContinue['accountUsage']>
+  copyHasOwnLogin: NonNullable<AutoContinue['copyHasOwnLogin']>
 } {
   const ids = new WeakMap<WitnessedSource, number>()
   let nextId = 0
@@ -131,6 +142,30 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   return {
     accountWitness: (provider) =>
       `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
+    copyHasOwnLogin: ({ provider, agentCopy }, home) => {
+      if (!agentCopy || (provider !== 'claude' && provider !== 'codex')) {
+        return false
+      }
+      const copy = findAgentCopy(deps.settings(), agentCopy)
+      if (copy?.agent !== provider || !copy.env) {
+        return false
+      }
+      if (provider === 'claude') {
+        return (
+          !!claudeCopyAccountEnv(copy.env, undefined) ||
+          nonSubscriptionEnv(overlayEnvironmentVariables({}, copy.env, process.platform))
+        )
+      }
+      // Codex's managed launch can override the copy's configured home.
+      if (!isLegacyAgentSessionAccountHome(home)) {
+        return false
+      }
+      const path = readEnvironmentVariable(copy.env, home.variable)?.trim()
+      return (
+        !!path &&
+        normalizeRuntimePathForComparison(path) === normalizeRuntimePathForComparison(home.path)
+      )
+    },
     accountUsage: async (provider, accountHome, agentCopy) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()
@@ -151,9 +186,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
-        if (
-          CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
-        ) {
+        if (nonSubscriptionEnv(env)) {
           return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }
