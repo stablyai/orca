@@ -178,7 +178,6 @@
       "missingCode": "缺少配对码"
     },
     "pairConfirm": {
-      "backToHome": "返回首页",
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
@@ -640,6 +639,7 @@
       "accountSwitchBothUnknown": "本轮将使用之前的账户完成，你的下一条消息将使用所选账户",
       "accountNotMovedToUnknown": "无法将此聊天切换到所选账户：{{reason}}",
       "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
+      "hook": "钩子：{{reason}}",
       "signIn": "登录",
       "signInHint": "在运行此聊天的电脑上打开终端",
       "forkedFrom": "分支来源",
@@ -4539,7 +4539,6 @@
       "requestFailed": "请求失败：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作树",
       "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",

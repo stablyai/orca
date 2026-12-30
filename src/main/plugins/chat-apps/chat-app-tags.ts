@@ -118,11 +118,14 @@ export function readTags(
 }
 
 /** Orca's line on how to tag those who wrote what the agent reads. */
-export function tagNote(people: readonly (Person | undefined)[], nameOf: NameOf): string | null {
+export function tagNote(
+  people: readonly (Partial<Person> | undefined)[],
+  nameOf: NameOf
+): string | null {
   const tags = new Set(
     people.slice(0, MOST_IN_NOTE).flatMap((person) => {
-      const name = person && shownConnectorName(nameOf(person.id))
-      return name ? [agentTag(person.id, name)] : []
+      const name = person?.id && shownConnectorName(nameOf(person.id))
+      return person?.id && name ? [agentTag(person.id, name)] : []
     })
   )
   return tags.size > 0

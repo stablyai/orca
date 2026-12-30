@@ -29,7 +29,7 @@ export function mergeGitConfigEnvProtocol(
 }
 
 /** Return the safe append position for Git's indexed-config environment protocol. */
-export function readValidGitConfigEnvCount(env: NodeJS.ProcessEnv): number | null {
+function readValidGitConfigEnvCount(env: NodeJS.ProcessEnv): number | null {
   const rawCount = env.GIT_CONFIG_COUNT
   const indexedKeys = Object.keys(env).filter((key) => GIT_CONFIG_INDEXED_KEY_RE.test(key))
   if (rawCount === undefined) {
