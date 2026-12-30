@@ -179,7 +179,8 @@ export function MobileHomeBotsTab(props: {
     listedRows,
     folderSource,
     barHeight,
-    props.onCancelOpening
+    props.onCancelOpening,
+    { onOpenBot: props.onOpenBot, clientOf }
   )
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),

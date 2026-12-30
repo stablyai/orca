@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useRef } from 'react'
 
-export type MobileTerminalCreateRouteOwnerScope = Pick<
+type MobileTerminalCreateRouteOwnerScope = Pick<
   MobileSessionGroups,
   'route' | 'connection' | 'tabState' | 'creation'
 >

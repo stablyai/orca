@@ -6,7 +6,7 @@ import { registerMountedTerminalLeafCloser } from './mounted-terminal-leaf-close
 import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '../../../../store/index'
 import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-terminal-pane'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'

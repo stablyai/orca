@@ -3,18 +3,15 @@ import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type {
-  BackendPortRpc,
-  BackendPortRpcCallOptions
-} from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -369,7 +366,7 @@ export class BackendSupervisor {
   }
 
   private async ensureReady(explicit: boolean): Promise<void> {
-    if (!this.desiredRunning) {
+    if (!this.desiredRunning || (!this.ready && this.options?.deferRestart?.())) {
       throw new Error('Orca is shutting down.')
     }
     if (explicit && this.disposeFailedStartup && !this.disposeFailedStartup()) {

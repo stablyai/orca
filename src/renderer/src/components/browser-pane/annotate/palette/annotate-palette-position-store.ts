@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // One app-wide position: people slide the palette off their own site's header, which sits in the same place on every page.
 export const ANNOTATE_PALETTE_POSITION_STORAGE_KEY = 'orca.browser.annotate-palette-position-v2'
@@ -54,12 +54,12 @@ function tryParseStoredPosition(raw: string | null): AnnotatePalettePosition | n
 }
 
 /** Parses a stored value; a bare number is the earlier horizontal-only position mapped to the bottom default. */
-export function parseAnnotatePalettePosition(raw: string | null): AnnotatePalettePosition {
+function parseAnnotatePalettePosition(raw: string | null): AnnotatePalettePosition {
   return tryParseStoredPosition(raw) ?? DEFAULT_ANNOTATE_PALETTE_POSITION
 }
 
 /** Maps a pre-bottom saved top position (y=0 or bare horizontal number) to the bottom default, keeping x. */
-export function migrateLegacyAnnotatePalettePosition(raw: string | null): AnnotatePalettePosition {
+function migrateLegacyAnnotatePalettePosition(raw: string | null): AnnotatePalettePosition {
   const parsed = parseAnnotatePalettePosition(raw)
   return parsed.y === 0 ? { x: parsed.x, y: DEFAULT_ANNOTATE_PALETTE_POSITION.y } : parsed
 }
@@ -101,7 +101,7 @@ function readStoredPosition(): AnnotatePalettePosition {
   }
 }
 
-export function getAnnotatePalettePosition(): AnnotatePalettePosition {
+function getAnnotatePalettePosition(): AnnotatePalettePosition {
   cachedPosition ??= readStoredPosition()
   return cachedPosition
 }

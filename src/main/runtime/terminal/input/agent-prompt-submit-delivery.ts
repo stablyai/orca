@@ -2,12 +2,12 @@ import {
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
   getAgentPromptSubmitDelayMs,
   resolveAgentPromptSubmitDelayForAgent
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
-} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { waitForAgentPromptDelay, waitForAgentPromptPromise } from './agent-prompt-signals'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'

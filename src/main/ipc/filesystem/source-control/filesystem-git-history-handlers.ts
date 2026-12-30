@@ -1,13 +1,10 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type {
-  GitHistoryOptions,
-  GitHistoryResult
-} from '../../../../shared/git/history/git-history-types'
+import type { GitHistoryOptions, GitHistoryResult } from '#shared/git/history/git-history-types'
 import { getHistory, getHistoryRefs } from '../../../git/source-control/history'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
 import { getBlame } from '../../../git/source-control/blame/git-blame-read'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'

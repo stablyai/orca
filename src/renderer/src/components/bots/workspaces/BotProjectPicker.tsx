@@ -34,7 +34,7 @@ const HostedAddRepoDialog = lazyWithRetry(
 
 const skipGroupImport = (): boolean => false
 
-export function useBotHostedAddProject(
+function useBotHostedAddProject(
   hostId: ExecutionHostId,
   nameInputRef: RefObject<HTMLInputElement | null>,
   selectAddedProjectRepo: (repoId: string) => void
@@ -58,7 +58,7 @@ export function useNewBotProjectField(
   return { ...selection, addProject }
 }
 
-export type NewBotProjectField = ReturnType<typeof useNewBotProjectField>
+type NewBotProjectField = ReturnType<typeof useNewBotProjectField>
 
 export function BotHostedAddProjectDialog({
   field
@@ -90,7 +90,7 @@ export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
   )
 }
 
-export function useBotProjectSelection(
+function useBotProjectSelection(
   hostId: ExecutionHostId,
   initialProjectId?: string,
   offerSourceHostId?: ExecutionHostId

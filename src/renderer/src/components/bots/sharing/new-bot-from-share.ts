@@ -19,7 +19,7 @@ import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 import type { NewBotPicture } from '../avatars/use-new-bot-picture'
 
 const RECEIVE_CODES = ['updated', 'stopped', 'expired'] as const
-export type BotShareMoved = (typeof RECEIVE_CODES)[number]
+type BotShareMoved = (typeof RECEIVE_CODES)[number]
 
 /** A reviewed link, made into a bot by New bot. */
 export type NewBotShareSource = {
@@ -78,7 +78,7 @@ function sharedBotSetup(
 
 /** Makes the reviewed bot on `hostId`; null once `onMoved` has sent the owner back to the review.
  *  Without `avatar`, Create writes the shared picture itself. */
-export async function createBotFromShare(
+async function createBotFromShare(
   source: NewBotShareSource,
   hostId: ExecutionHostId,
   params: BotCreateParams

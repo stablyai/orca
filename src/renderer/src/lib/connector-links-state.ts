@@ -1,11 +1,11 @@
 // Each host account's linked Slack, GitHub and Linear people as Orca Cloud reports them, read on
 // demand and shared by every surface for that host (createConnectorHostState).
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import {
   CONNECTOR_LINKS_OFF,
   type ConnectorLink
-} from '../../../shared/connectors/connector-links-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/connectors/connector-links-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { connectorLinksCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 

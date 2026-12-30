@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
@@ -9,8 +10,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
-  type AgentCliUpdateRun,
-  type AgentCliUpdateRunAnswer
+  type AgentCliUpdateRun
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
@@ -43,6 +43,7 @@ import {
   type HostEntry,
   type InFlightCheck
 } from './host-agent-cli-updates-state'
+import { hostOrcaUpdateKeyOwnedBy } from './host-orca-update-transport'
 import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 // Reopening Edit computer soon after reuses the answer; the host reads up to 17 CLI versions per check.
@@ -213,14 +214,16 @@ function settleRun(
 export async function runHostAgentCliUpdate(
   hostId: string,
   client: RpcClient,
-  agent: AgentCliUpdateAgent
+  agent: AgentCliUpdateAgent,
+  /** What a caller that reads this one agent by itself was offered; no other CLI is read for it. */
+  offer?: AgentCliUpdate
 ): Promise<boolean> {
   const entry = entryFor(hostId)
   if (isBusyRun(entry.state.runs[agent])) {
     return false
   }
   entry.client = client
-  const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
+  const target = (offer ?? entry.state.updates.find((u) => u.agent === agent))?.latestVersion ?? ''
   forgetUnansweredRun(entry.events, agent)
   writeRun(hostId, entry, agent, { phase: 'queued' })
   const release = await entry.slots.acquire(0)
@@ -243,7 +246,10 @@ export async function runHostAgentCliUpdate(
     dropActiveOwnRun(entry.events, agent, activeRun)
     return false
   }
-  const settled = settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
+  // Names the release it aimed for, so its failure never covers a newer offer.
+  const aimed = (answer: AgentCliUpdateRunResult): AgentCliUpdateRunResult =>
+    answer.ok || !offer ? answer : { latestVersion: target, ...answer }
+  const settled = settleRun(hostId, entry, agent, aimed(result), target, activeRun.finishEventCheck)
   if (late && settled) {
     markUnanswered(hostId, entry, client, agent, settled, activeRun)
     void late.then((answer) => {
@@ -255,9 +261,13 @@ export async function runHostAgentCliUpdate(
       }
       const currentRun = entry.state.runs[agent]
       if (currentRun === settled || (currentRun === undefined && answer.result.ok)) {
-        settleAnswer(hostId, entry, client, agent, answer, target, activeRun)
+        settleAnswer(hostId, entry, client, agent, aimed(answer.result), target, activeRun)
       }
     })
+  } else if (offer && entry.events.eventListeners === 0) {
+    // Edit computer reads them all when it opens next.
+    entry.checkedAt = 0
+    dropActiveOwnRun(entry.events, agent, activeRun)
   } else if (!answered && settled) {
     dropActiveOwnRun(entry.events, agent, activeRun)
     markUnanswered(hostId, entry, client, agent, settled, activeRun)
@@ -273,12 +283,12 @@ function settleAnswer(
   entry: HostEntry,
   client: RpcClient,
   agent: AgentCliUpdateAgent,
-  answer: AgentCliUpdateRunAnswer,
+  result: AgentCliUpdateRunResult,
   target: string,
   activeRun: ActiveOwnRun
 ): void {
   forgetUnansweredRun(entry.events, agent)
-  settleRun(hostId, entry, agent, answer.result, target, activeRun.finishEventCheck)
+  settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
   recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
 }
 
@@ -298,13 +308,14 @@ function markUnanswered(
   followLostRuns(entry.events, client, recheck, isCurrentEntry(hostId, entry), initialCheck)
 }
 
-/** Forgets a removed computer; a run still going settles into nothing. */
+/** Forgets a removed computer and the servers reached through it; a run still going settles into nothing. */
 export function forgetHostAgentCliUpdates(hostId: string): void {
-  const entry = entries.get(hostId)
-  if (entry) {
+  const owned = [...entries].filter(([key]) => hostOrcaUpdateKeyOwnedBy(key, hostId))
+  for (const [key, entry] of owned) {
     clearHostUpdateEventState(entry.events)
+    entries.delete(key)
   }
-  if (entries.delete(hostId)) {
+  if (owned.length > 0) {
     listeners.notify()
   }
 }
@@ -317,7 +328,11 @@ export function forgetDoneHostAgentCliUpdates(hostId: string): void {
   }
 }
 
-export function useHostAgentCliUpdates(hostId: string): HostAgentCliUpdates {
-  const read = (): HostAgentCliUpdates => entries.get(hostId)?.state ?? EMPTY_HOST_AGENT_CLI_UPDATES
-  return useSyncExternalStore(listeners.subscribe, read, read)
+const unwatched = () => () => {}
+
+/** Null listens to nothing, for a surface that isn't shown. */
+export function useHostAgentCliUpdates(hostId: string | null): HostAgentCliUpdates {
+  const read = (): HostAgentCliUpdates =>
+    (hostId !== null && entries.get(hostId)?.state) || EMPTY_HOST_AGENT_CLI_UPDATES
+  return useSyncExternalStore(hostId === null ? unwatched : listeners.subscribe, read, read)
 }

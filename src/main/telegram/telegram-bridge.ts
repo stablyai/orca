@@ -1,7 +1,7 @@
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -39,9 +39,9 @@ import { buildTelegramStartInput, prepareInboundTelegramText } from './telegram-
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
+import { turnStatusText } from '../local-connectors/plan-steps'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
-import { telegramStatusText } from './telegram-turn-status'
 import { answerTelegramByTyping } from './telegram-typed-answer'
 
 export type TelegramBridgeDeps = {
@@ -345,7 +345,7 @@ export class TelegramBridge {
       return finishAdmittedTelegramTurns({ ...shared, botId: target.telegramBotId })
     }
     if (event.kind === 'activity' && client) {
-      await this.turnUi.handleActivity(externalId, telegramStatusText(event), event.turnId)
+      await this.turnUi.handleActivity(externalId, turnStatusText(event), event.turnId)
     } else if (event.kind === 'turn-ended') {
       await settleTelegramTurnEnd({
         ...shared,

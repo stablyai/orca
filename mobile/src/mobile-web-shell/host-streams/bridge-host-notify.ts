@@ -20,6 +20,8 @@ import { BRIDGE_SWAP_SAFE_NOTIFY } from '../bridge/page-lifecycle/bridge-app-res
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-connector-return'
 import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
+import { announceThreadPutAside } from '../../agents/threads/put-aside-notices'
+import { BRIDGE_THREAD_PUT_ASIDE_NOTIFY } from '../bridge/page-lifecycle/bridge-thread-put-aside'
 import { BRIDGE_PAGE_PAINTED } from '../bridge/page-lifecycle/bridge-page-painted'
 import { BRIDGE_ROUTE_PARAM_CLEAR } from '../bridge/page-lifecycle/bridge-route-update'
 import { BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY } from '../bridge/native-capabilities/bridge-terminal-key'
@@ -81,6 +83,12 @@ export function createBridgeNotifyForwarder(args: {
     }
     if (message.name === BRIDGE_CHAT_DISMISS_ZONE_NOTIFY) {
       options.onChatDismissZone?.(message.zone)
+      return
+    }
+    if (message.name === BRIDGE_THREAD_PUT_ASIDE_NOTIFY) {
+      if (host) {
+        announceThreadPutAside({ ...message.thread, hostId: host.id })
+      }
       return
     }
     if (message.name === 'foreground') {

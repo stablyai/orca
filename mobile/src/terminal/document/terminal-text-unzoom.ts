@@ -21,7 +21,7 @@ type UnzoomableTerminal = Pick<TerminalDocumentTerminal, 'onRender'> & {
 }
 
 // CSS zoom takes over only where dividing out the text zoom would fall under the minimum font size.
-export function terminalTextUnzoom(
+function terminalTextUnzoom(
   fontPx: number,
   cellHeightPx: number,
   textZoom: number

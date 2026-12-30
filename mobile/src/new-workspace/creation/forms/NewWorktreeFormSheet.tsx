@@ -106,12 +106,9 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       />
     </ListGroup>
   ) : null
-  const loading = props.loading || props.draft.status === 'loading'
-  const formShown =
-    props.draft.status === 'loaded' && !loading && props.loadError === null && props.hasRepos
   return (
     <>
-      {formShown ? null : <LauncherMachineLabel />}
+      {props.draft.status === 'loaded' ? null : <LauncherMachineLabel />}
       {props.draft.status === 'failed' ? (
         <View style={styles.formPlaceholder}>
           <MobileStateView
@@ -119,39 +116,38 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             action={{ label: t('common.retry', 'Retry'), onPress: props.draft.retry }}
           />
         </View>
-      ) : loading ? (
+      ) : props.draft.status === 'loading' ? (
         <View style={{ minHeight: openHeight }}>
-          <MobileStateView
-            loading
-            title={
-              props.loading
-                ? t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')
-                : t('common.loading', 'Loading…')
-            }
-          />
+          <MobileStateView loading title={t('common.loading', 'Loading…')} />
         </View>
+      ) : props.loading ? (
+        props.children(null)
       ) : props.loadError !== null ? (
-        <>
-          <View style={styles.formPlaceholder}>
-            <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
-          </View>
-          {messageBot}
-        </>
+        props.children(
+          <>
+            <View style={styles.formPlaceholder}>
+              <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
+            </View>
+            {messageBot}
+          </>
+        )
       ) : !props.hasRepos ? (
-        <>
-          <NoProjects onAddProject={props.onAddProject} />
-          {props.onWithoutProject ? (
-            <ListGroup style={styles.field}>
-              <ListRow
-                key="noProject"
-                title={t('newWorkspace.launcher.startWithoutProject', 'Start without a project')}
-                navigates
-                onPress={props.onWithoutProject}
-              />
-            </ListGroup>
-          ) : null}
-          {messageBot}
-        </>
+        props.children(
+          <>
+            <NoProjects onAddProject={props.onAddProject} />
+            {props.onWithoutProject ? (
+              <ListGroup style={styles.field}>
+                <ListRow
+                  key="noProject"
+                  title={t('newWorkspace.launcher.startWithoutProject', 'Start without a project')}
+                  navigates
+                  onPress={props.onWithoutProject}
+                />
+              </ListGroup>
+            ) : null}
+            {messageBot}
+          </>
+        )
       ) : (
         props.children(
           <>

@@ -196,7 +196,8 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
-/** A saved bot. Its lists take any length, since one over a limit would lose the whole bot; the limits are on what users send. */
+/** A saved bot. Its lists take any length, since one over a limit would lose the list or the whole bot; the limits are on what users send.
+ *  Not googleAccounts and projectSecretGrants: too long, they read as none, never as more than an owner could choose. */
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -255,28 +256,13 @@ export const BotSchema = lazyZodSchema(() =>
       .nullable()
       .default(null),
     /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
-    discordServers: z
-      .array(BotDiscordLinkSchema)
-      .max(BOT_MAX_DISCORD_SERVERS)
-      .optional()
-      .catch(undefined),
+    discordServers: z.array(BotDiscordLinkSchema).optional().catch(undefined),
     /** Microsoft companies; absent on older records. Only the host writes them. An unreadable one is dropped alone. */
-    teamsCompanies: salvagingArray(BotTeamsLinkSchema)
-      .transform((companies) => companies.slice(0, BOT_MAX_CONNECTOR_WORKSPACES))
-      .optional()
-      .catch(undefined),
+    teamsCompanies: salvagingArray(BotTeamsLinkSchema).optional().catch(undefined),
     /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
-    telegramBots: z
-      .array(BotTelegramLinkSchema)
-      .max(BOT_MAX_CONNECTOR_WORKSPACES)
-      .optional()
-      .catch(undefined),
+    telegramBots: z.array(BotTelegramLinkSchema).optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
-    larkApps: z
-      .array(BotLarkLinkSchema)
-      .max(BOT_MAX_CONNECTOR_WORKSPACES)
-      .optional()
-      .catch(undefined),
+    larkApps: z.array(BotLarkLinkSchema).optional().catch(undefined),
     /** Accounts connected through plugins; absent on older records. Only the host writes them. */
     pluginAccounts: salvagingArray(BotPluginAccountSchema).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
@@ -357,7 +343,6 @@ export const BotSchema = lazyZodSchema(() =>
           at: z.number().optional()
         })
       )
-      .max(BOT_HANDED_PAIRED_WORKSPACES_MAX)
       .optional()
       .catch(undefined),
     /** Its waits cancelled before they ended, newest last. */

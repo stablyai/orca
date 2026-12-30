@@ -109,6 +109,8 @@ export function MobileBotPanel(props: {
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
   const direct = isDirectBotPanelOpen(props.open, props.docked)
+  // Opened alone on its list, Settings holds every page as the gear's does.
+  const settingsList = 'settings' in props.open && props.open.settings === undefined
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
@@ -160,7 +162,7 @@ export function MobileBotPanel(props: {
   const accessRequests = useBotAccessRequests({
     client: props.client,
     routeBot: props.routeBot,
-    visible: props.shown && (!direct || 'access' in props.open),
+    visible: props.shown && (!direct || 'access' in props.open || settingsList),
     showToast
   })
   const access = useBotAccessDecisionPage(
@@ -355,11 +357,12 @@ export function MobileBotPanel(props: {
   }
   const pageNode =
     page === 'settings' ? (
-      <SheetPageScroll style={styles.scroll}>
+      // Settings insets its own pages, which slide edge to edge.
+      <SheetPageScroll style={styles.scroll} inset={layout.groupInset}>
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
-          pageOnly={direct === true && 'settings' in props.open}
+          pageOnly={direct && 'settings' in props.open && !settingsList}
           onBack={{
             label: t('bots.panel.backTo', 'Back to {{name}}', { name: bot.name }),
             onPress: pager.close
@@ -403,7 +406,11 @@ export function MobileBotPanel(props: {
       />
     ) : null
 
-  const detail = pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>
+  const detail = pageNode && (
+    <View style={[page === 'settings' ? styles.scroll : styles.inset, styles.screen]}>
+      {pageNode}
+    </View>
+  )
   // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
   return (
     <>
