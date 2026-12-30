@@ -217,7 +217,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
       expect(setThreadNotificationSnooze(store, { paneKey, revision: 3, snooze }).applied).toBe(
         false
       )
-      await store.flushPendingAsync({ trackedOnly: true })
+      await store.flushPendingAsync()
       await store.freezeWritesAsync()
       store = open()
       expect(store.getUI().threadNotificationSnoozes?.[paneKey]).toMatchObject({
