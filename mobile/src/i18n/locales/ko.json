@@ -6162,7 +6162,12 @@
       "commits_other": "커밋 {{count}}개",
       "conflictsMayRemain": "일부 파일만 표시되어 충돌이 남아 있을 수 있습니다. 컴퓨터에서 확인하세요.",
       "pausedToResolve": "{{operation}} · 해결 필요 {{count}}개",
-      "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요."
+      "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요.",
+      "fetching": "가져오는 중…",
+      "pulling": "풀하는 중…",
+      "pushing": "푸시하는 중…",
+      "syncing": "동기화 중…",
+      "switchingTo": "{{branch}}(으)로 전환 중"
     },
     "staging": {
       "branchChanged": "컴퓨터에서 브랜치가 바뀌었습니다.",

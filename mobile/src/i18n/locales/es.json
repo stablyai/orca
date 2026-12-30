@@ -6320,7 +6320,12 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "No se muestran todos los archivos, así que puede que queden conflictos. Compruébalo en tu equipo.",
       "pausedToResolve": "{{operation}} · {{count}} por resolver",
-      "continueOnComputerShort": "Continúa en tu equipo para terminar."
+      "continueOnComputerShort": "Continúa en tu equipo para terminar.",
+      "fetching": "Haciendo fetch…",
+      "pulling": "Haciendo pull…",
+      "pushing": "Haciendo push…",
+      "syncing": "Sincronizando…",
+      "switchingTo": "Cambiando a {{branch}}"
     },
     "staging": {
       "branchChanged": "La rama cambió en tu equipo.",
