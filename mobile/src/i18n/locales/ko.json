@@ -3380,6 +3380,12 @@
       "activity": "활동",
       "sessions": "스레드"
     },
+    "tabBar": {
+      "workspaces": "워크스페이스",
+      "activity": "활동",
+      "automations": "자동화",
+      "artifacts": "아티팩트"
+    },
     "usage": {
       "active": "사용 중",
       "connectDesktop": "에이전트 계정 사용량을 보려면 {{desktop}}에 연결하세요.",

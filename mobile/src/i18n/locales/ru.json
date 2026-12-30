@@ -3428,6 +3428,12 @@
       "activity": "Активность",
       "sessions": "Обсуждения"
     },
+    "tabBar": {
+      "workspaces": "Области",
+      "activity": "Активность",
+      "automations": "Сценарии",
+      "artifacts": "Артефакты"
+    },
     "usage": {
       "active": "Активна",
       "connectDesktop": "Подключите {{desktop}}, чтобы видеть использование учётных записей агентов.",

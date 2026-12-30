@@ -25,7 +25,8 @@ import {
   ROW_FLICK,
   ROW_SETTLE,
   rubberBand,
-  takeLastSwiped
+  takeLastSwiped,
+  uncoveredStyle
 } from './swiped-row'
 
 // How far left a committing row is dragged before letting go runs its action.
@@ -54,6 +55,7 @@ export function SwipeRowActions({
   trailing,
   trailingCommits = false,
   trailingRemoves = false,
+  inMenu = false,
   enabled = true,
   children
 }: {
@@ -63,6 +65,8 @@ export function SwipeRowActions({
   trailingCommits?: boolean
   /** Every trailing action takes the row away: it slides off and closes up before the action runs. */
   trailingRemoves?: boolean
+  /** Holding the row offers these too, so a screen reader skips the ones behind it. */
+  inMenu?: boolean
   enabled?: boolean
   /**
    * Gets a wrapper for the row's press (a tap on a swiped row closes it instead), and one for a
@@ -87,6 +91,7 @@ export function SwipeRowActions({
       trailingActions={trailingActions}
       commits={trailingCommits && trailingActions.length === 1}
       removes={trailingRemoves}
+      inMenu={inMenu}
       enabled={enabled}
     >
       {children}
@@ -99,6 +104,7 @@ function SwipeRowActionsInner({
   trailingActions,
   commits,
   removes,
+  inMenu,
   enabled,
   children
 }: {
@@ -106,6 +112,7 @@ function SwipeRowActionsInner({
   trailingActions: readonly SwipeRowAction[]
   commits: boolean
   removes: boolean
+  inMenu: boolean
   enabled: boolean
   children: (
     guardPress: (onPress: () => void) => () => void,
@@ -287,8 +294,14 @@ function SwipeRowActionsInner({
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   // Each side stays hidden unless the row slides to uncover it, so the opposite action never shows
   // through rounded corners or a translucent frame while swiping the other way.
-  const leadingStyle = useAnimatedStyle(() => ({ opacity: offset.value > 0 ? 1 : 0 }), [offset])
-  const trailingStyle = useAnimatedStyle(() => ({ opacity: offset.value < 0 ? 1 : 0 }), [offset])
+  const leadingStyle = useAnimatedStyle(
+    () => uncoveredStyle(offset.value > 0, inMenu),
+    [offset, inMenu]
+  )
+  const trailingStyle = useAnimatedStyle(
+    () => uncoveredStyle(offset.value < 0, inMenu),
+    [offset, inMenu]
+  )
   // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
   const leadingStretch = useAnimatedStyle(
     () => ({ width: Math.max(0, offset.value - maxRight) }),

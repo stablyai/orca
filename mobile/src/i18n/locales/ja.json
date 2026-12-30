@@ -3336,6 +3336,12 @@
       "activity": "アクティビティ",
       "sessions": "スレッド"
     },
+    "tabBar": {
+      "workspaces": "スペース",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成果物"
+    },
     "usage": {
       "active": "使用中",
       "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",

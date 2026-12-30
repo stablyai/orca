@@ -130,6 +130,7 @@ export const MobileActivityRow = memo(function MobileActivityRow(props: {
       leading={leading}
       trailing={swipe.trailing}
       trailingCommits
+      inMenu={longPress !== undefined}
     >
       {(guardPress) => (
         <AgentAgedPressable
