@@ -1,41 +1,16 @@
-import {
-  parseAntigravityNativeCredential as parse,
-  resolveAntigravityLoginEmail,
-  resolveStoredAntigravityEmail,
-  type AntigravityNativeCredential
-} from '../credentials/native-credential-codec'
 import type {
   AntigravityAccountSwitchedCallback,
-  AntigravityCredentialBackend
+  AntigravityCredentialBackend as NativeBackend
 } from '../credentials/native-account-selection-commit'
-import type {
-  AntigravityAccountStore,
-  AntigravityAccountVault,
-  StoredAntigravityAccount
-} from './native-account-store'
+import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
+import { resolveAntigravityLogin } from './native-account-match'
+import { removeAntigravityVaultAccount } from './native-account-state'
 
-function importOwner(accounts: StoredAntigravityAccount[], login: AntigravityNativeCredential) {
-  const sameMethod = accounts.filter((row) => row.authMethod === login.authMethod)
-  const grant =
-    login.refreshToken &&
-    sameMethod.filter((row) => parse(row.credentials).refreshToken === login.refreshToken)
-  const subject = login.identity?.subject
-  if (grant && grant.length === 1) {
-    const row = grant[0]
-    return subject && row.subject && row.subject !== subject ? undefined : row
-  }
-  const email = resolveAntigravityLoginEmail(login)?.toLowerCase()
-  const matches = sameMethod.filter((row) =>
-    row.subject && subject
-      ? row.subject === subject
-      : email && resolveStoredAntigravityEmail(row)?.toLowerCase() === email
-  )
-  return matches.length === 1 ? matches[0] : undefined
-}
+export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
 
 export function privateAccountLogin(vault: AntigravityAccountVault) {
   const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)
-  if (!row) {
+  if (!row || (row.signedOutAt ?? -1) >= row.updatedAt) {
     return null
   }
   const { id: accountId, email, subject, authMethod } = row
@@ -68,49 +43,55 @@ export async function selectPrivateAccount(
 export async function prepareAccountProfile(
   userData: string,
   id: string,
-  {
-    store,
-    backend,
-    withVaultWrite
-  }: {
-    store: AntigravityAccountStore
-    backend: AntigravityCredentialBackend
-    withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
-  },
+  { store, backend }: { store: AntigravityAccountStore; backend: ProfileBackend },
   now: () => number
 ) {
   const { syncProfileCredential } = await import('../profiles/antigravity-profile-credential')
   const { ensureAntigravityProfileDir, withAntigravityProfileLock } =
     await import('../profiles/antigravity-profile-paths')
-  const { accounts } = await store.read()
-  const row = accounts.find((account) => account.id === id)
+  const vault = await store.read()
+  const row = vault.accounts.find((account) => account.id === id)
   if (!row) {
     throw new Error('Antigravity account was not found.')
   }
   const { profileDir } = await ensureAntigravityProfileDir(userData, id)
   return withAntigravityProfileLock(profileDir, async () => {
-    const next = await syncProfileCredential(profileDir, parse(row.credentials), async () => {
-      const current = await backend.readForImport?.().catch(() => null)
-      return current && importOwner(accounts, current) === row ? current : null
+    const next = await syncProfileCredential(profileDir, row, async () => {
+      if (!backend.readForImport) {
+        throw new Error('The computer’s Antigravity login could not be read.')
+      }
+      const current = await backend.readForImport()
+      const owner = current && resolveAntigravityLogin(vault.accounts, current)
+      return owner?.status === 'match' && owner.account === row ? current : null
     })
+    if (next === 'mismatch') {
+      if ((row.signedOutAt ?? -1) < row.updatedAt) {
+        row.signedOutAt = Math.max(now(), row.updatedAt)
+        await store.write(vault)
+      }
+      throw new Error('Sign in again with the original Antigravity account.')
+    }
     if (next && next.contents !== row.credentials) {
-      await withVaultWrite(async () => {
-        const latest = await store.read()
-        const target = latest.accounts.find((account) => account.id === id)
-        if (
-          !target ||
-          target.credentials !== row.credentials ||
-          target.authMethod !== next.authMethod ||
-          (target.subject && next.identity && target.subject !== next.identity.subject)
-        ) {
-          throw new Error('Antigravity account changed.')
-        }
-        target.credentials = next.contents
-        target.updatedAt = now()
-        delete target.signedOutAt
-        await store.write(latest)
-      })
+      row.credentials = next.contents
+      row.updatedAt = now()
+      delete row.signedOutAt
+      await store.write(vault)
     }
     return profileDir
   })
+}
+
+export async function removePrivateAccount(
+  userData: string,
+  id: string,
+  store: AntigravityAccountStore
+) {
+  const { antigravityProfileDir, withAntigravityProfileLock } =
+    await import('../profiles/antigravity-profile-paths')
+  const { removeProfileCredentials } = await import('../profiles/antigravity-profile-credential')
+  return withAntigravityProfileLock(antigravityProfileDir(userData, id), () =>
+    removeAntigravityVaultAccount(store, id, undefined, () =>
+      removeProfileCredentials(userData, id)
+    )
+  )
 }

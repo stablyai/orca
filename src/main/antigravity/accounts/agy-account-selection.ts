@@ -28,8 +28,6 @@ const NONE = ''
 export const privateAntigravityAccountsEnabled = (): boolean => false
 
 export class AgyAccountSelection {
-  constructor(private readonly privateAccounts = privateAntigravityAccountsEnabled()) {}
-
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
@@ -199,7 +197,7 @@ export class AgyAccountSelection {
     if (this.selected === undefined && this.readVault) {
       this.readingVault ??= this.readVault()
         .catch((error: unknown) => {
-          if (this.privateAccounts) {
+          if (privateAntigravityAccountsEnabled()) {
             throw error
           }
         })

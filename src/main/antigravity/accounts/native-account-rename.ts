@@ -24,7 +24,7 @@ export async function renameAntigravityVaultAccount(
   return { accountId: account.id, displayName: account.displayName ?? null }
 }
 
-/** Per-service mutex for fast read-modify-write vault metadata updates (never held across keychain prompts). */
+/** Per-service mutex for vault read-modify-write operations. */
 export function createVaultMutationLock(): <T>(operation: () => Promise<T>) => Promise<T> {
   let queue: Promise<unknown> = Promise.resolve()
   return <T>(operation: () => Promise<T>): Promise<T> => {

@@ -224,12 +224,18 @@ export function assertRemovable(
 export async function removeAntigravityVaultAccount(
   store: AntigravityAccountStore,
   id: string,
-  parseCredential = parseAntigravityNativeCredential
+  parseCredential = parseAntigravityNativeCredential,
+  removeProfile?: () => Promise<void>
 ): Promise<AntigravityAccountVault> {
   const latest = await store.read()
   const removed = latest.accounts.find((entry) => entry.id === id)
   if (removed) {
     rememberRemovedLogin(latest, parseCredential(removed.credentials))
+    if (removeProfile) {
+      await removeProfile()
+    }
+  } else if (removeProfile) {
+    throw new Error('Antigravity account was not found.')
   }
   latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
   latest.selectedAccountId = latest.selectedAccountId === id ? null : latest.selectedAccountId

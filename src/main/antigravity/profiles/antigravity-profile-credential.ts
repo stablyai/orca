@@ -1,3 +1,7 @@
+import { rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { antigravityEmailLoginMatches } from '../accounts/native-account-match'
+import type { StoredAntigravityAccount } from '../accounts/native-account-store'
 import { visit } from 'jsonc-parser'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { isDeepStrictEqual } from 'node:util'
@@ -13,7 +17,14 @@ import { createProfileCredentialBackend } from '../credentials/native-credential
 import * as files from '../credentials/native-file-credentials'
 import { publishPosixCredentialFile } from '../credentials/native-file-credential-publish'
 import * as stage from '../credentials/native-file-credential-stage'
-import { antigravityProfileAppDataDir, profileDirectoryIdentity } from './antigravity-profile-paths'
+import {
+  antigravityProfileAppDataDir,
+  profileDirectoryIdentity,
+  antigravityProfileDir,
+  requireAntigravityProfile,
+  ANTIGRAVITY_PROFILES_DIR_NAME,
+  ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
+} from './antigravity-profile-paths'
 
 function conflict(): never {
   throw new Error('Antigravity login changed. Try signing in again.')
@@ -144,7 +155,7 @@ export async function publishProfileCredential(
 
 export async function syncProfileCredential(
   dir: string,
-  saved: ReturnType<typeof parse>,
+  row: StoredAntigravityAccount,
   firstUse: () => Promise<ReturnType<typeof parse> | null>
 ) {
   const pinned = await openPinnedSubdirectory(dirname(dir), [basename(dir)], {
@@ -157,26 +168,54 @@ export async function syncProfileCredential(
   try {
     const file = createProfileCredentialBackend(antigravityProfileAppDataDir(pinned.dirPath))
     const live = await file.read()
-    const other = live ?? (await firstUse())
-    const expiry = saved.accessTokenExpiresAt
-    const nextExpiry = other?.accessTokenExpiresAt
-    if (
-      live &&
-      (live.contents === saved.contents ||
-        expiry == null ||
-        nextExpiry == null ||
-        nextExpiry === expiry)
-    ) {
-      // Neither expiry proves a repair. Leave both copies intact.
+    if (live?.contents === row.credentials) {
       return null
     }
-    const next =
-      other && expiry != null && nextExpiry != null && nextExpiry > expiry ? other : saved
+    if (
+      live &&
+      !(row.subject && live.identity
+        ? row.subject === live.identity.subject && row.authMethod === live.authMethod
+        : antigravityEmailLoginMatches(row, live))
+    ) {
+      return 'mismatch'
+    }
+    const saved = parse(row.credentials)
+    const other = live ?? (await firstUse())
+    const expiry = saved.refreshToken && saved.accessTokenExpiresAt
+    const nextExpiry = other?.refreshToken && other.accessTokenExpiresAt
+    if (live && (!expiry || !nextExpiry || expiry === nextExpiry)) {
+      return null
+    }
+    const next = other && expiry && nextExpiry && nextExpiry > expiry ? other : saved
     await pinned.assertStillContained()
     if (next !== live) {
       await file.write(next.contents, live?.contents ?? null)
     }
     return next
+  } finally {
+    await pinned.close()
+  }
+}
+
+export async function removeProfileCredentials(userData: string, id: string) {
+  const dir = antigravityProfileDir(userData, id)
+  if (!(await lstatIfPresent(dir))) {
+    return
+  }
+  await requireAntigravityProfile(userData, id, homedir())
+  const pinned = await openPinnedSubdirectory(
+    userData,
+    [ANTIGRAVITY_PROFILES_DIR_NAME, id, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME],
+    { create: false, rejectLinks: true }
+  )
+  if (!pinned) {
+    return
+  }
+  try {
+    for (const name of slots.ANTIGRAVITY_LOGIN_FILES) {
+      await pinned.assertStillContained()
+      await rm(join(pinned.dirPath, name), { force: true })
+    }
   } finally {
     await pinned.close()
   }

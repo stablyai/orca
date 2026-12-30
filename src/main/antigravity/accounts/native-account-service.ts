@@ -5,6 +5,7 @@ import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
 } from '../credentials/native-credential-codec'
+import { nativeAccountSwitch } from './native-account-match'
 import * as profiles from './native-account-profile'
 import * as saved from './native-account-rewritten-login'
 import type {
@@ -20,7 +21,7 @@ import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import * as commit from '../credentials/native-account-selection-commit'
 
 export type { AntigravityLaunchRestore } from './native-account-launch-restore'
-export type AntigravityCredentialBackend = commit.AntigravityCredentialBackend
+export type AntigravityCredentialBackend = profiles.ProfileBackend
 
 export class AntigravityAccountService {
   // The same runtime can be read by List, live usage and a background target probe.
@@ -30,8 +31,9 @@ export class AntigravityAccountService {
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
   private readonly logins: loginView.AntigravityLoginReader
+  // Private account operations always take the vault queue before the profile lock.
   private readonly withVaultWrite = createVaultMutationLock()
-  /** Sets or clears a saved account's display name atomically without prompting or waiting on a keychain dialog. */
+  /** Sets or clears a saved account's display name atomically without prompting. */
   readonly renameAccount = (id: string, displayName: string | null) =>
     this.withVaultWrite(() => renameAntigravityVaultAccount(this.store, id, displayName))
   /** agy rewrote its login itself, as Orca's sign-in has it do. */
@@ -56,7 +58,7 @@ export class AntigravityAccountService {
       this.withVaultWrite,
       () => this.launchRestore?.signInHoldsLogin() ?? false
     )
-    this.switchNative = commit.nativeAccountSwitch(backend, this.logins, this.resolveLogin)
+    this.switchNative = nativeAccountSwitch(backend, this.logins, this.resolveLogin)
   }
 
   /** Resolves once every account operation queued before it has finished. */
@@ -99,8 +101,8 @@ export class AntigravityAccountService {
     if (!root) {
       throw new Error('Private Antigravity accounts are unavailable.')
     }
-    const deps = this.usageReadDeps()
-    return this.serialize(() => profiles.prepareAccountProfile(root, id, deps, this.now))
+    const prepare = () => profiles.prepareAccountProfile(root, id, this.usageReadDeps(), this.now)
+    return this.serialize(() => this.withVaultWrite(prepare))
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -166,12 +168,9 @@ export class AntigravityAccountService {
     options?: saved.AntigravityLoginSaveOptions
   ) {
     return saved.saveAntigravityLogin(vault, current, options, {
-      store: this.store,
-      withVaultWrite: this.withVaultWrite,
+      ...this.usageReadDeps(),
       now: this.now,
-      resolveLogin: this.resolveLogin,
-      updateSnapshot: (target, login) => this.updateSnapshot(target, login),
-      logins: this.logins
+      updateSnapshot: this.updateSnapshot
     })
   }
 
@@ -234,14 +233,16 @@ export class AntigravityAccountService {
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
-      const remove = () =>
-        stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
-      if (this.privateUserData) {
+      const root = this.privateUserData
+      if (root) {
+        const remove = () => profiles.removePrivateAccount(root, id, this.store)
         return this.summary(await this.withVaultWrite(remove))
       }
       const { vault: initial, current } = await this.reconcile()
       stateHelpers.assertRemovable(initial, id, current, this.resolveLogin)
-      const vault = await this.withVaultWrite(remove)
+      const vault = await this.withVaultWrite(() =>
+        stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
+      )
       return this.state({ vault, current })
     })
   }

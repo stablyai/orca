@@ -1,4 +1,10 @@
 import {
+  writeAndVerifyAntigravitySelection,
+  type AntigravityCredentialBackend
+} from '../credentials/native-account-selection-commit'
+import type { AntigravityLaunchPrepareDeps } from './native-account-launch-restore'
+import type { AntigravityLoginReader } from './native-account-login-view'
+import {
   parseAntigravityNativeCredential,
   resolveCredentialEmail,
   type AntigravityNativeCredential
@@ -35,7 +41,7 @@ function antigravityStrongLoginMatches(
   return account.credentials === current.contents
 }
 
-function antigravityEmailLoginMatches(
+export function antigravityEmailLoginMatches(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,
   parseCredential = parseAntigravityNativeCredential
@@ -80,4 +86,31 @@ export function resolveAntigravityLogin(
     return { status: 'ambiguous', matches: email, strong: false }
   }
   return { status: 'none' }
+}
+
+type NativeSwitch = (
+  ...args: Parameters<AntigravityLaunchPrepareDeps['switchNative']>
+) => Promise<AntigravityNativeCredential>
+
+export function nativeAccountSwitch(
+  backend: AntigravityCredentialBackend,
+  logins: AntigravityLoginReader,
+  resolveLogin: AntigravityLoginResolver
+): NativeSwitch {
+  return (selected, current, wrote, beforeWrite, onReadback, accounts = [selected]) => {
+    const isSelected = (login: AntigravityNativeCredential) => {
+      const resolved = resolveLogin(accounts, login)
+      return resolved.status === 'match' && resolved.account.id === selected.id
+    }
+    return writeAndVerifyAntigravitySelection(
+      backend,
+      selected,
+      current,
+      isSelected,
+      logins,
+      wrote,
+      beforeWrite,
+      onReadback
+    )
+  }
 }

@@ -1,4 +1,3 @@
-import type { AntigravityLaunchPrepareDeps } from '../accounts/native-account-launch-restore'
 import { openSwitchTracker, type AntigravityLaunchRestore } from '../accounts/native-account-drift'
 import type { AntigravityLoginReader } from '../accounts/native-account-login-view'
 import type {
@@ -91,7 +90,6 @@ export type AntigravitySelectionGuard = {
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {
-  readForImport?(): Promise<AntigravityNativeCredential | null>
   parse?(contents: string): AntigravityNativeCredential
   write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
   /** Prompt-free publication that honors beforeWrite at the credential boundary; `timeout` when
@@ -103,51 +101,57 @@ export type AntigravityAccountLogin = {
   current: AntigravityNativeCredential | null
 }
 
-type SwitchNative = (
-  ...args: Parameters<AntigravityLaunchPrepareDeps['switchNative']>
-) => Promise<AntigravityNativeCredential>
-
-export function nativeAccountSwitch(
+export async function writeAntigravitySelectionCredential(
   backend: AntigravityCredentialBackend,
-  logins: Pick<AntigravityLoginReader, 'read' | 'note' | 'forget'>,
-  resolveLogin: AntigravityUsageReadDeps['resolveLogin']
-): SwitchNative {
-  return async (selected, current, wrote, beforeWrite, onReadback, accounts = [selected]) => {
-    const isSelected = (login: AntigravityNativeCredential) => {
-      const resolved = resolveLogin(accounts, login)
-      return resolved.status === 'match' && resolved.account.id === selected.id
-    }
-    let didWrite = false
-    if (!current || !isSelected(current)) {
-      // Written in place, the keychain item keeps its `cdat`: unname its login before it changes.
-      await logins.forget()
-      try {
-        await backend.write(selected.credentials, current?.contents ?? null, beforeWrite)
-      } catch (error) {
-        if (error instanceof Error && 'published' in error && error.published === true) {
-          wrote?.()
-        }
-        throw error
-      }
+  selected: StoredAntigravityAccount,
+  current: AntigravityNativeCredential | null,
+  wrote?: () => void,
+  beforeWrite?: () => void
+): Promise<void> {
+  try {
+    await backend.write(selected.credentials, current?.contents ?? null, beforeWrite)
+  } catch (error) {
+    if (error instanceof Error && 'published' in error && error.published === true) {
       wrote?.()
-      didWrite = true
     }
-    try {
-      const confirm = onReadback?.()
-      const { current: readback, fingerprint, createdAt } = await logins.read()
-      logins.note(fingerprint, readback, createdAt)
-      if (!readback || !isSelected(readback)) {
-        throw new Error(
-          'Antigravity account switching could not be verified; refresh before retrying.'
-        )
-      }
-      confirm?.()
-      return readback
-    } catch (error) {
-      throw didWrite ? markPublishedError(error) : error
+    throw error
+  }
+  wrote?.()
+}
+
+export async function writeAndVerifyAntigravitySelection(
+  backend: AntigravityCredentialBackend,
+  selected: StoredAntigravityAccount,
+  current: AntigravityNativeCredential | null,
+  isSelected: (login: AntigravityNativeCredential) => boolean,
+  logins: Pick<AntigravityLoginReader, 'read' | 'note' | 'forget'>,
+  wrote?: () => void,
+  beforeWrite?: () => void,
+  onReadback?: () => () => void
+): Promise<AntigravityNativeCredential> {
+  let didWrite = false
+  if (!current || !isSelected(current)) {
+    // Written in place, the keychain item keeps its `cdat`: unname its login before it changes.
+    await logins.forget()
+    await writeAntigravitySelectionCredential(backend, selected, current, wrote, beforeWrite)
+    didWrite = true
+  }
+  try {
+    const confirm = onReadback?.()
+    const { current: readback, fingerprint, createdAt } = await logins.read()
+    logins.note(fingerprint, readback, createdAt)
+    if (!readback || !isSelected(readback)) {
+      throw new Error(
+        'Antigravity account switching could not be verified; refresh before retrying.'
+      )
     }
+    confirm?.()
+    return readback
+  } catch (error) {
+    throw didWrite ? markPublishedError(error) : error
   }
 }
+
 function matchesGuardedAntigravityHolder(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,
@@ -187,7 +191,14 @@ export async function commitAntigravityAccountSelection(
   deps: AntigravityUsageReadDeps & {
     stillIdle: () => boolean
     keepUnsavedLogin: (login: AntigravityAccountLogin) => Promise<AntigravityAccountVault>
-    switchNative: SwitchNative
+    switchNative: (
+      selected: StoredAntigravityAccount,
+      current: AntigravityNativeCredential | null,
+      wrote?: () => void,
+      beforeWrite?: () => void,
+      onReadback?: () => () => void,
+      accounts?: readonly StoredAntigravityAccount[]
+    ) => Promise<AntigravityNativeCredential>
     updateSnapshot: (vault: AntigravityAccountVault, readback: AntigravityNativeCredential) => void
     withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
     launchRestore?: AntigravityLaunchRestore
