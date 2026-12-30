@@ -86,7 +86,7 @@ export function ProjectValueField({
         density={density === 'compact' ? 'compact' : 'small'}
         adornment={adornment}
         className={cn(
-          'block max-h-[7lh] min-h-0 resize-none [field-sizing:content]',
+          'block max-h-[calc(7lh+0.5rem)] min-h-0 resize-none [field-sizing:content]',
           hidden && '[-webkit-text-security:disc]'
         )}
       />
