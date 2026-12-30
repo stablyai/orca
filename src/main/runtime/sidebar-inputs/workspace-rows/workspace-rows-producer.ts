@@ -44,7 +44,7 @@ function visibilitySettingsKey(store: RuntimeStore): string {
   return settingsKey(store, VISIBILITY_SETTINGS)
 }
 
-export type WorkspaceRowsSources = {
+type WorkspaceRowsSources = {
   store: RuntimeStore | null
   /** Every git repo's scan (cache-aware); the only slow part, never awaited by a publish. */
   scan: () => Promise<ResolvedWorktreeRepoScans>

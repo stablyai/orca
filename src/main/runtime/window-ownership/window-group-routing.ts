@@ -20,7 +20,7 @@ import {
 } from './window-group-commit'
 
 /** The tabs a cross-owner command moves, whose panes hold input during the transfer. */
-export function movedTabIdsOf(command: GroupLayoutCommand): string[] {
+function movedTabIdsOf(command: GroupLayoutCommand): string[] {
   if (command.type === 'moveTabs') {
     return command.moves.map((move) => move.tabId)
   }
