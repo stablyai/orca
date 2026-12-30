@@ -57,10 +57,9 @@ function HomeBotListRowComponent(props: {
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
   const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.
-  const line =
-    (props.nameComputer || row.offline) && row.kind !== 'shared'
-      ? [row.hostLabel, said].filter(Boolean).join(' · ')
-      : said
+  const computer =
+    (props.nameComputer || row.offline) && row.kind !== 'shared' ? row.hostLabel : null
+  const line = [computer, said].filter(Boolean).join(' · ')
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
@@ -124,7 +123,9 @@ function HomeBotListRowComponent(props: {
       {ask ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${row.title}, ${t('agents.sections.needsYou', 'Needs you')}`}
+          accessibilityLabel={[row.title, computer, t('agents.sections.needsYou', 'Needs you')]
+            .filter(Boolean)
+            .join(', ')}
           // Its own id: the launch picture tells buttons apart by the name they start with.
           testID={`${LAUNCH_TARGET_PREFIX}ask:${row.key}`}
           onPress={ask.onPress}
