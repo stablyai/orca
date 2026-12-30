@@ -32,6 +32,41 @@ function withSiteCount(result: BrowserCookiesImportCategoryResult) {
     : result
 }
 
+function withCookieFileWarnings(
+  result: BrowserCookiesImportCategoryResult
+): BrowserCookiesImportCategoryResult {
+  if (result.status === 'error' || !result.skippedCookies) {
+    return result
+  }
+  const { summary, warning } = result
+  const skipped =
+    result.skippedCookies -
+    (summary?.partitionSkippedCookies ?? 0) -
+    (summary?.writeRejectedCookies ?? 0) -
+    (summary?.googleCookiesSkipped ?? 0)
+  const message = [
+    warning,
+    skipped > 0 &&
+      translate(
+        'auto.lib.browser.cookie.import.toast.cookiesSkipped',
+        '{{value0}} cookies skipped.',
+        {
+          value0: skipped,
+          count: skipped,
+          defaultValue_one: '{{value0}} cookie skipped.'
+        }
+      ),
+    summary?.googleCookiesSkipped &&
+      translate(
+        'auto.lib.browser.cookie.import.toast.googleCookiesSkippedLocal',
+        'Google cookies were not imported. Open a browser in Orca with this profile, then sign into Google.'
+      )
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return message ? { ...result, status: 'warning', warning: message } : result
+}
+
 function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | undefined {
   const parts: string[] = []
   if (summary.warning?.code === 'cookies-undecryptable') {
@@ -150,7 +185,10 @@ export async function runBrowserDataImport(args: {
     merged.passwords = response.categories.passwords
   }
   if (response.categories.cookies) {
-    const cookies: BrowserCookiesImportCategoryResult = response.categories.cookies
+    const cookies =
+      args.option.browserFamily === 'file'
+        ? withCookieFileWarnings(response.categories.cookies)
+        : response.categories.cookies
     merged.cookies =
       cookies.status === 'error' && cookies.reasonCode
         ? {

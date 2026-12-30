@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 export function botTargetLabel(name: string): string {
   return translate('automations.botTarget.option', 'Bot · {{name}}', { name })

@@ -221,9 +221,9 @@ export function createAccountSwitchVerdicts(
       report?.(c, movedCut, automaticSwitchCutIdentity(c.id, c.cut))
       processedKeys.add(key)
       if (movedCut) {
-        transitioned = markSwitched(key, c.id, indexedTurn) || transitioned
-        if (movedKeys.has(key) && entries.get(key)?.switched) {
-          continued.noteMoved(key, c, moved)
+        if (markSwitched(key, c.id, indexedTurn)) {
+          transitioned = true
+          continued.noteMoved(key, c, movedKeys.has(key) ? moved : undefined)
         }
       } else {
         record(key, c.id, indexedTurn, 'stays', released)

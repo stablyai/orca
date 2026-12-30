@@ -7,8 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   CustomWorktreeVisibilitySource,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import { normalizeCustomWorktreeVisibilitySources } from '../../../../../../shared/worktree/visibility/visibility-sources'
+} from '#shared/repository/repo-types'
+import { normalizeCustomWorktreeVisibilitySources } from '#shared/worktree/visibility/visibility-sources'
 import {
   WorktreeVisibilitySourceAddForm,
   type WorktreeVisibilitySourceAddResult

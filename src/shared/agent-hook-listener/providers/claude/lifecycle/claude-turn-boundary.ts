@@ -51,6 +51,16 @@ export function isParallelClaudeToolCompletion(
   )
 }
 
+/** Code Mode's Poll only waits for a running script, which can be the one asking, so it answers no question (#95499). */
+export function isParallelClaudePollStart(
+  eventName: unknown,
+  eventToolName: string | undefined,
+  waitingToolUseId: string | undefined
+): boolean {
+  // An MCP dialog's wait has no id, and the last tool can still name an answered question.
+  return eventName === 'PreToolUse' && eventToolName === 'Poll' && waitingToolUseId !== undefined
+}
+
 export function isLeadAwaitingQuestionAnswer(
   state: HookListenerState,
   paneKey: string,

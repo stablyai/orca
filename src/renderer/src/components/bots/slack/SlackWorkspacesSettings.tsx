@@ -18,14 +18,14 @@ import {
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
 import { slackGrantCalls } from '@/lib/slack-grant-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   slackTeamState,
   useBotSlack,
   useBotSlackSnapshot,
   type BotSlackView
 } from '@/lib/bot-slack-state'
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
+import { botSlackApps, type Bot } from '#shared/bot-types'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 

@@ -11,6 +11,7 @@ import {
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
+import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '#shared/backend/backend-skills-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -29,10 +30,12 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
+import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
   broadcastGitHubWorkItemMutation,
@@ -60,6 +63,7 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'workspaceSpace:progress',
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
 
@@ -222,6 +226,11 @@ export async function handleDesktopHostAction(
     retainBackendSshHolds(parsed.value)
     return null
   }
+  if (parsed.op === 'isOwnAppProcess') {
+    const { isOwnAppProcess } =
+      await import('../../browser/network/tunnels/remote-browser-socks-client-owner')
+    return isOwnAppProcess(parsed.pid)
+  }
   if (parsed.op === 'clearServerStorage') {
     const { retireServerStorage } =
       await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
@@ -231,6 +240,20 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'clearSshBrowserStorage') {
     const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
     await clearTargetBrowserStorage(parsed.targetId)
+    return null
+  }
+  if (parsed.op === 'wslDistroMayHaveStopped') {
+    let observedAt: number | undefined
+    if (parsed.observedMonotonicMs !== undefined) {
+      const monotonicNowMs = Number(process.hrtime.bigint()) / 1_000_000
+      observedAt = performance.now() - Math.max(0, monotonicNowMs - parsed.observedMonotonicMs)
+    }
+    noteWslDistroMayHaveStopped(parsed.distro, {
+      ...(parsed.shellExit ? { shellExit: true } : {}),
+      ...(parsed.seen ? { seen: true } : {}),
+      ...(parsed.disappeared ? { disappeared: true } : {}),
+      ...(observedAt !== undefined ? { observedAt } : {})
+    })
     return null
   }
   if (parsed.op === 'resetMacFolderAccess') {
@@ -271,6 +294,10 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  if (parsed.op === 'teamRules') {
+    applyBackendTeamRules(parsed)
+    return null
+  }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
@@ -280,8 +307,7 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
-  await applySavedProxySettings(parsed)
-  return null
+  return applySavedProxySettings(parsed)
 }
 
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */

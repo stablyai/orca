@@ -1,7 +1,7 @@
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { toAiVaultProjectKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-project-key'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { toAiVaultProjectKey } from '#shared/ai-vault/scanning/ai-vault-project-key'
 
 export function resolveActiveProjectKey(
   activeRepo: Repo | null,
