@@ -136,6 +136,7 @@ function isScreen(base: unknown): boolean {
     typeof base.snapshotAnsi === 'string' &&
     typeof base.scrollbackAnsi === 'string' &&
     typeof base.rehydrateSequences === 'string' &&
+    ['string', 'undefined'].includes(typeof base.pendingEscapeTailAnsi) &&
     isRecord(base.modes) &&
     Number.isInteger(base.cols) &&
     Number.isInteger(base.rows)
