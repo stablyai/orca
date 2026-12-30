@@ -64,8 +64,9 @@ export class ThreadRecordStore {
     const now = Date.now()
     const isSnoozed = (old: ThreadRecord) =>
       'until' in (this.snoozeState(old, undefined, now) ?? {})
-    const reopenedAt = record.reopenedAt ?? findThreadRecord(this.records(), record)?.reopenedAt
-    const kept = reopenedAt === undefined ? record : { ...record, reopenedAt }
+    const prior = findThreadRecord(this.records(), record)
+    const reopenedAt = Math.max(record.reopenedAt ?? 0, prior?.reopenedAt ?? 0)
+    const kept = reopenedAt ? { ...record, reopenedAt } : record
     const { records, floor = 0 } = putThreadRecord(this.records(), kept, isSnoozed)
     const next = Math.max(floor, this.floor())
     if (this.draft) {
