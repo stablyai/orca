@@ -87,6 +87,9 @@ export const SESSION_TAB_CLOSE_METHODS = [
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
               ...(params.pinConfirmed && params.reason !== undefined ? { pinConfirmed: true } : {}),
               ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
+              ...(params.terminal && params.typed !== undefined
+                ? { expectedTypedInputRevision: params.typed }
+                : {}),
               ...(tabTarget.clientNavigationId
                 ? { clientNavigationId: tabTarget.clientNavigationId }
                 : {})

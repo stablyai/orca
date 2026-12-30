@@ -191,6 +191,8 @@ export const TerminalSend = lazyZodSchema(() =>
         seq: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
       })
       .optional(),
+    // The host's count of typing the caller read; refused once anyone typed more.
+    typed: z.number().optional(),
     text: OptionalString,
     enter: z.unknown().optional(),
     interrupt: z.unknown().optional(),

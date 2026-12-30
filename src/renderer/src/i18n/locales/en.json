@@ -26126,7 +26126,8 @@
         "pictureDiscarded": "The unsent picture will be discarded.",
         "pasteDiscarded": "The unsent paste will be discarded.",
         "pictureAndPasteDiscarded": "The unsent picture and paste will be discarded.",
-        "textDiscarded": "The unsent text will be discarded."
+        "textDiscarded": "The unsent text will be discarded.",
+        "discardAndSend": "Discard and send"
       }
     },
     "tab": {

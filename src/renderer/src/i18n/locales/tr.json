@@ -26112,7 +26112,8 @@
         "pictureDiscarded": "Gönderilmemiş resim silinecek.",
         "pasteDiscarded": "Gönderilmemiş yapıştırılan metin silinecek.",
         "pictureAndPasteDiscarded": "Gönderilmemiş resim ve yapıştırılan metin silinecek.",
-        "textDiscarded": "Gönderilmemiş metin silinecek."
+        "textDiscarded": "Gönderilmemiş metin silinecek.",
+        "discardAndSend": "Sil ve gönder"
       }
     },
     "tab": {

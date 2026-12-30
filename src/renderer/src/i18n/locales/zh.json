@@ -24670,7 +24670,8 @@
         "pictureDiscarded": "未发送的图片将被放弃",
         "pasteDiscarded": "未发送的粘贴文本将被放弃",
         "pictureAndPasteDiscarded": "未发送的图片和粘贴文本将被放弃",
-        "textDiscarded": "未发送的文本将被放弃"
+        "textDiscarded": "未发送的文本将被放弃",
+        "discardAndSend": "放弃并发送"
       }
     },
     "tab": {

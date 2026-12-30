@@ -101,12 +101,12 @@ function openChat(paneKey: string, answer: () => unknown, backend = false) {
 
 it('stops claiming to send a message a server never confirmed, and never sends it twice', async () => {
   const chat = openChat('pane-cut', () => cut)
-  act(() => void chat.result.current.send())
+  act(() => void chat.result.current.send(undefined, () => ''))
   await chat.wait(60_000)
   expect(chat.shown()).toEqual([{ text: MESSAGE, sending: false }])
   expect(chat.typed.filter((text) => text.includes(MESSAGE))).toHaveLength(1)
 
-  act(() => void chat.result.current.send())
+  act(() => void chat.result.current.send(undefined, () => ''))
   await chat.wait(60_000)
   expect(chat.shown()).toEqual([
     { text: MESSAGE, sending: false },
@@ -117,7 +117,7 @@ it('stops claiming to send a message a server never confirmed, and never sends i
 it('marks a message when the core dies with its text in flight and never resends it', async () => {
   const write = Promise.withResolvers<boolean>()
   const chat = openChat('pane-backend', () => write.promise, true)
-  act(() => void chat.result.current.send())
+  act(() => void chat.result.current.send(undefined, () => ''))
   await chat.wait(120)
   expect(chat.typed).toEqual([MESSAGE])
   write.reject(new Error('Connection lost'))

@@ -26111,7 +26111,8 @@
         "pictureDiscarded": "未傳送的圖片將被捨棄。",
         "pasteDiscarded": "未傳送的貼上文字將被捨棄。",
         "pictureAndPasteDiscarded": "未傳送的圖片和貼上文字將被捨棄。",
-        "textDiscarded": "未傳送的文字將被捨棄。"
+        "textDiscarded": "未傳送的文字將被捨棄。",
+        "discardAndSend": "捨棄並傳送"
       }
     },
     "tab": {

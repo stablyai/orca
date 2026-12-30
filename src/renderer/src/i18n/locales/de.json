@@ -26112,7 +26112,8 @@
         "pictureDiscarded": "Das nicht gesendete Bild wird verworfen.",
         "pasteDiscarded": "Der nicht gesendete eingefügte Text wird verworfen.",
         "pictureAndPasteDiscarded": "Das nicht gesendete Bild und der eingefügte Text werden verworfen.",
-        "textDiscarded": "Der nicht gesendete Text wird verworfen."
+        "textDiscarded": "Der nicht gesendete Text wird verworfen.",
+        "discardAndSend": "Verwerfen und senden"
       }
     },
     "tab": {

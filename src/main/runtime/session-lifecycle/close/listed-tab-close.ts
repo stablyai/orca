@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { HeadlessTabClose, HeadlessTabCloseOptions } from './headless-tab-close'
@@ -48,7 +49,6 @@ export class ListedTabClose {
   ): Promise<MobileSessionTabCloseOutcome> {
     const { window, catalog, browser, tabs } = this.deps
     const { refusals } = this
-    const { panes, mainRows, headless } = this.closes
     const rendererFence = options.clientNavigationId
       ? window.graphAuthority.captureRendererFence()
       : undefined
@@ -88,6 +88,60 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
+    const { expectedTerminalHandle: handle, expectedTypedInputRevision: typed } = options
+    const { records } = this.deps
+    const ptyId =
+      handle !== undefined && typed !== undefined
+        ? records.resolveLiveLeafForHandle(handle)?.ptyId
+        : null
+    if (!ptyId || typed === undefined) {
+      return this.closeMatchedTerminal(ask, closesTab, closedIds)
+    }
+    const addressedPtyId =
+      tabs.findPtyForMobileTerminalTab(worktreeId, tab)?.ptyId ??
+      tab.ptyId ??
+      tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ??
+      null
+    if ((!closesTab || tab.id === tabId) && addressedPtyId !== ptyId) {
+      return refusals.refuseStaleTerminal(worktreeId)
+    }
+    // A close the pin refuses must not hold the terminal meanwhile.
+    if (closesTab && !options.force && this.closes.saved.isTabPinned(worktreeId, tab.parentTabId)) {
+      throw new Error('terminal_tab_pinned')
+    }
+    const facts = records.terminalRunFacts
+    const claim = { id: randomUUID(), typed }
+    if (!facts.claimClose(ptyId, claim) || !facts.commitClose(ptyId, claim)) {
+      return refusals.refuseStaleTerminal(worktreeId)
+    }
+    const stillListed = (): boolean =>
+      (tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).some(
+        (row) => row.type === 'terminal' && tabs.getMobileTerminalLeafPtyIds(row).includes(ptyId)
+      )
+    let outcome: MobileSessionTabCloseOutcome | undefined
+    try {
+      outcome = await this.closeMatchedTerminal(ask, closesTab, closedIds)
+      return outcome
+    } finally {
+      if (!outcome?.retirementConfirmed || stillListed()) {
+        facts.releaseClose(ptyId, claim.id)
+      }
+      if (outcome && !outcome.retirementConfirmed && !outcome.refused) {
+        // The window was only told to close it and may decline, so this hold lapses.
+        facts.claimClose(ptyId, claim)
+      }
+    }
+  }
+
+  private async closeMatchedTerminal(
+    ask: TerminalAsk,
+    closesTab: boolean,
+    closedIds: readonly string[]
+  ): Promise<MobileSessionTabCloseOutcome> {
+    const { window } = this.deps
+    const { refusals } = this
+    const { panes, mainRows, headless } = this.closes
+    const { worktreeId, tabId, options, snapshot, tab } = ask
     const stillCurrent = closesTab
       ? undefined
       : panes.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId })

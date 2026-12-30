@@ -24787,7 +24787,8 @@
         "pictureDiscarded": "未送信の画像は破棄されます。",
         "pasteDiscarded": "未送信の貼り付けテキストは破棄されます。",
         "pictureAndPasteDiscarded": "未送信の画像と貼り付けテキストは破棄されます。",
-        "textDiscarded": "未送信のテキストは破棄されます。"
+        "textDiscarded": "未送信のテキストは破棄されます。",
+        "discardAndSend": "破棄して送信"
       }
     },
     "tab": {

@@ -27435,7 +27435,8 @@
         "pictureDiscarded": "A imagem não enviada será descartada.",
         "pasteDiscarded": "O texto colado não enviado será descartado.",
         "pictureAndPasteDiscarded": "A imagem e o texto colado não enviados serão descartados.",
-        "textDiscarded": "O texto não enviado será descartado."
+        "textDiscarded": "O texto não enviado será descartado.",
+        "discardAndSend": "Descartar e enviar"
       }
     },
     "tab": {

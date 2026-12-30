@@ -25857,7 +25857,8 @@
         "pictureDiscarded": "L’image non envoyée sera abandonnée.",
         "pasteDiscarded": "Le texte collé non envoyé sera abandonné.",
         "pictureAndPasteDiscarded": "L’image et le texte collé non envoyés seront abandonnés.",
-        "textDiscarded": "Le texte non envoyé sera abandonné."
+        "textDiscarded": "Le texte non envoyé sera abandonné.",
+        "discardAndSend": "Abandonner et envoyer"
       }
     },
     "tab": {

@@ -24789,7 +24789,8 @@
         "pictureDiscarded": "보내지 않은 이미지가 버려집니다.",
         "pasteDiscarded": "보내지 않은 붙여넣은 텍스트가 버려집니다.",
         "pictureAndPasteDiscarded": "보내지 않은 이미지와 붙여넣은 텍스트가 버려집니다.",
-        "textDiscarded": "보내지 않은 텍스트가 버려집니다."
+        "textDiscarded": "보내지 않은 텍스트가 버려집니다.",
+        "discardAndSend": "버리고 보내기"
       }
     },
     "tab": {

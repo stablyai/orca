@@ -17,6 +17,7 @@ import {
   resolveNativeChatPastedText
 } from '../../paste/native-chat-composer-pasted-text-references'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import type { NativeChatGuardedPtySend } from './use-native-chat-unsent-terminal-guard'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import { translate } from '@/i18n/i18n'
@@ -102,9 +103,9 @@ export function useNativeChatPtyComposerSend(args: {
   clearSkillOrigin: () => void
   clearImageAttachments: () => void
   setNotice: (notice: string | null) => void
-}): (retry?: { text: string; imagePaths?: string[] }) => boolean {
+}): NativeChatGuardedPtySend {
   return useCallback(
-    (retry) => {
+    (retry, admitUnsent) => {
       let text = retry?.text ?? args.draft
       const imagePaths =
         retry?.imagePaths ??
@@ -149,6 +150,10 @@ export function useNativeChatPtyComposerSend(args: {
       })
       if (launchSendOptions.clearInput === null) {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
+        return false
+      }
+      const unshown = admitUnsent()
+      if (unshown === null) {
         return false
       }
       let pendingId: string | undefined
@@ -255,8 +260,8 @@ export function useNativeChatPtyComposerSend(args: {
             }
           })
         }
-        args.setDraft('')
-        args.setCaret(0)
+        args.setDraft(unshown)
+        args.setCaret(unshown.length)
         args.clearSkillOrigin()
         args.clearImageAttachments()
         args.setNotice(null)

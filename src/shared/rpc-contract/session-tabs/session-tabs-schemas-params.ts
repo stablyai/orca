@@ -73,7 +73,9 @@ export const CloseTab = lazyZodSchema(() =>
     person: SessionTabListPerson.optional(),
     // The terminal handle the client saw; a pane now running another terminal refuses. Gate on
     // SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY because old hosts strip it.
-    terminal: z.string().min(1).max(256).optional()
+    terminal: z.string().min(1).max(256).optional(),
+    // With `terminal`, the host's count of typing there when the person agreed; more refuses.
+    typed: z.number().optional()
   })
 )
 
