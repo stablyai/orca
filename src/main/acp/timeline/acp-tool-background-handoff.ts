@@ -255,29 +255,12 @@ export class AcpToolBackgroundHandoff {
     state: 'idle' | 'unverifiable',
     at: number
   ): AcpBackgroundTaskUpdate[] {
-    return this.settleMatchingInTurn(state, at, (entry) => entry.turn === turn)
-  }
-
-  /** Settle live in-turn background tasks after the provider confirms all background tasks stopped. */
-  settleAllInTurn(
-    state: 'idle' | 'unverifiable',
-    at: number,
-    shouldSettle?: (taskId: string) => boolean
-  ): AcpBackgroundTaskUpdate[] {
-    return this.settleMatchingInTurn(state, at, (_entry, taskId) => shouldSettle?.(taskId) ?? true)
-  }
-
-  private settleMatchingInTurn(
-    state: 'idle' | 'unverifiable',
-    at: number,
-    match: (entry: { turn?: string }, taskId: string) => boolean
-  ): AcpBackgroundTaskUpdate[] {
     if (state === 'unverifiable') {
       this.pruneExpiredUnverified(at)
     }
     const updates: AcpBackgroundTaskUpdate[] = []
     for (const [taskId, entry] of this.active) {
-      if (entry.state !== 'running' || !entry.liveInTurn || !match(entry, taskId)) {
+      if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {
         continue
       }
       const update: AcpBackgroundTaskUpdate = {

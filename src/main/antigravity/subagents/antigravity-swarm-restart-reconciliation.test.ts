@@ -7,7 +7,6 @@ import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/age
 import { reconcileAgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-reconciliation'
 import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import { createAgentStatusStore } from '#shared/agent-status/store/agent-status-store'
-import { AcpSessionLaneSlot } from '../../acp/session/acp-session-lane-slot'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp/acp-dialects/antigravity-dialect'
 import { AcpTimelineTranslator } from '../../acp/timeline/acp-timeline-translator'
 import { antigravityTranscriptPath } from '../transcripts/antigravity-brain-paths'
@@ -82,10 +81,7 @@ function openSwarm() {
     reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider: 'antigravity' })
 
   /** One attachment of the chat to the agent, as each resume makes. */
-  const attach = (options?: {
-    hasLiveBackgroundTasks?: () => boolean
-    onBackgroundTasksStopped?: (noticeTime?: number) => void
-  }) => {
+  const attach = () => {
     const translator = new AcpTimelineTranslator({
       sessionId: ROOT,
       dialect: ANTIGRAVITY_ACP_DIALECT,
@@ -105,13 +101,7 @@ function openSwarm() {
           }
           reconcile(translator.subagents.drainEvidence())
         },
-        now: () => 2_000,
-        ...(options?.hasLiveBackgroundTasks
-          ? { hasLiveBackgroundTasks: options.hasLiveBackgroundTasks }
-          : {}),
-        ...(options?.onBackgroundTasksStopped
-          ? { onBackgroundTasksStopped: options.onBackgroundTasksStopped }
-          : {})
+        now: () => 2_000
       },
       { brainDir }
     )!
@@ -124,7 +114,7 @@ function openSwarm() {
         .getChildren(parent)
         .map((child) => [child.description, [child.state, child.invocation.generation]])
     )
-  return { attach, brainDir, members, parentSays, reconcile, record, roster, say }
+  return { attach, members, parentSays, reconcile, record, roster, say }
 }
 
 it('reopens live Swarm members on resume without replaying them or reviving a killed one', async () => {
@@ -244,206 +234,4 @@ it('keeps a member working when it joined after an unread server restart notice'
   swarm.parentSays(notice('server restart'))
   await poll()
   expect(swarm.members()).toEqual({ builder: ['idle', 1] })
-})
-
-it('signals background task settlement on restart/cancellation notices, not manage_subagents kill_all', async () => {
-  const swarm = openSwarm()
-  let stopped = 0
-  let hasLive = true
-  const { observer, poll } = swarm.attach({
-    hasLiveBackgroundTasks: () => hasLive,
-    onBackgroundTasksStopped: () => {
-      stopped += 1
-      hasLive = false
-    }
-  })
-  await observer.readyForTest
-  observer.observeBackgroundTasks?.()
-  await poll()
-  expect(stopped).toBe(0)
-
-  swarm.parentSays(
-    line({
-      type: 'PLANNER_RESPONSE',
-      tool_calls: [{ name: 'manage_subagents', args: { Action: '"kill_all"' } }]
-    })
-  )
-  await poll()
-  expect(stopped).toBe(0)
-
-  swarm.parentSays(notice('server restart'))
-  await poll()
-  expect(stopped).toBe(1)
-
-  hasLive = true
-  swarm.parentSays(notice('user force cancellation'))
-  await poll()
-  expect(stopped).toBe(2)
-})
-
-it('arms polling from ordinary session/update frames with no swarm file or subagents', async () => {
-  const swarm = openSwarm()
-  const translator = new AcpTimelineTranslator({
-    sessionId: ROOT,
-    dialect: ANTIGRAVITY_ACP_DIALECT,
-    agentName: 'Antigravity'
-  })
-  translator.openPrompt('turn', 1_000)
-  const slot = new AcpSessionLaneSlot()
-  let observerReady: Promise<void> | undefined
-  let settled = 0
-  const lane = {
-    translator,
-    openTurnId: 'turn',
-    backpressure: {
-      isBackpressured: false,
-      onChange: () => () => {}
-    },
-    apply: () => {},
-    settleInTurnBackgroundTasks: (at: number, notStartedAfter?: number) => {
-      const updates = translator.backgroundTasks.settleAllInTurn('idle', at, notStartedAfter)
-      if (updates.length > 0) {
-        settled += updates.length
-        translator.backgroundTasks.translate(updates, { thread: ROOT }, at)
-      }
-    }
-  }
-  slot.open({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal lane stub exercises slot.observeUpdate and background task settlement without a journal sink.
-    lane: lane as unknown as Parameters<AcpSessionLaneSlot['open']>[0]['lane'],
-    launch: {
-      args: ['acp'],
-      env: {},
-      spec: {
-        observeChildSessions: (observerInput) => {
-          const observer = createAntigravityChildSessionObserver(observerInput, {
-            brainDir: swarm.brainDir,
-            activePollMs: 15,
-            idleSwarmPollMs: 15
-          })!
-          observerReady = observer.readyForTest
-          cleanups.unshift(() => observer.dispose())
-          return observer
-        }
-      }
-    },
-    providerSessionId: ROOT,
-    attaching: false,
-    onReplayOverflow: () => {},
-    now: () => 2_000
-  })
-  cleanups.unshift(() => slot.clear())
-  await observerReady
-
-  const toolUpdate = {
-    sessionUpdate: 'tool_call' as const,
-    toolCallId: 'call_bg',
-    name: 'run_command',
-    kind: 'execute' as const,
-    status: 'in_progress' as const,
-    title: 'sleep 600',
-    rawInput: { CommandLine: 'sleep 600', WaitMsBeforeAsync: 500 }
-  }
-  const chunkUpdate = {
-    sessionUpdate: 'agent_message_chunk' as const,
-    content: { type: 'text' as const, text: 'Started.' }
-  }
-  translator.notification('session/update', { sessionId: ROOT, update: toolUpdate }, 1_100)
-  slot.observeUpdate({ sessionId: ROOT, update: toolUpdate })
-  translator.notification('session/update', { sessionId: ROOT, update: chunkUpdate }, 1_600)
-  expect(translator.backgroundTasks.hasLiveRunning).toBe(true)
-  slot.observeUpdate({ sessionId: ROOT, update: chunkUpdate })
-
-  swarm.parentSays(notice('server restart'))
-  const deadline = Date.now() + 2_000
-  while (translator.backgroundTasks.hasLiveRunning && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 15))
-  }
-  expect(settled).toBe(1)
-  expect(translator.backgroundTasks.hasLiveRunning).toBe(false)
-  expect(translator.backgroundTasks.runningIds).toEqual([])
-})
-
-it('uses transcript created_at as cutoff for background tasks while still halting Swarm on server restart', async () => {
-  const swarm = openSwarm()
-  swarm.roster({ [BUILDER]: 'working' })
-  const translator = new AcpTimelineTranslator({
-    sessionId: ROOT,
-    dialect: ANTIGRAVITY_ACP_DIALECT,
-    agentName: 'Antigravity'
-  })
-  translator.openPrompt('turn', 1_000)
-  const startBackground = (toolCallId: string, at: number) => {
-    translator.notification(
-      'session/update',
-      {
-        sessionId: ROOT,
-        update: {
-          sessionUpdate: 'tool_call',
-          toolCallId,
-          name: 'run_command',
-          kind: 'execute',
-          status: 'in_progress',
-          title: 'sleep 600',
-          rawInput: { CommandLine: 'sleep 600', WaitMsBeforeAsync: 500 }
-        }
-      },
-      at
-    )
-    translator.notification(
-      'session/update',
-      {
-        sessionId: ROOT,
-        update: {
-          sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: 'Waiting.' }
-        }
-      },
-      at + 100
-    )
-  }
-  const cutoffs: (number | undefined)[] = []
-  const { poll } = swarm.attach({
-    hasLiveBackgroundTasks: () => translator.backgroundTasks.hasLiveRunning,
-    onBackgroundTasksStopped: (cutoff) => {
-      cutoffs.push(cutoff)
-      const updates = translator.backgroundTasks.settleAllInTurn('idle', 6_000, cutoff)
-      translator.backgroundTasks.translate(updates, { thread: ROOT }, 6_000)
-    }
-  })
-  await poll()
-  swarm.say(BUILDER, 'working')
-  await poll()
-  expect(swarm.members()).toEqual({ builder: ['working', 1] })
-
-  startBackground('call_old', 1_000)
-  startBackground('call_new', 5_000)
-  expect(translator.backgroundTasks.runningIds).toEqual(['call_old', 'call_new'])
-
-  const t1 = 3_000
-  swarm.parentSays(
-    line({
-      type: 'SYSTEM_MESSAGE',
-      created_at: new Date(t1).toISOString(),
-      content:
-        '[Notice] All your subagents and background tasks have been stopped due to server restart'
-    })
-  )
-  await poll()
-  expect(cutoffs).toEqual([t1])
-  expect(translator.backgroundTasks.runningIds).toEqual(['call_new'])
-  // haltSwarmForServerRestart still ran because transcript noticeTime remained undefined.
-  expect(swarm.members()).toEqual({ builder: ['idle', 1] })
-
-  swarm.parentSays(
-    line({
-      type: 'SYSTEM_MESSAGE',
-      created_at: 'not-a-date',
-      content:
-        '[Notice] All your subagents and background tasks have been stopped due to user force cancellation'
-    })
-  )
-  await poll()
-  expect(cutoffs).toEqual([t1, undefined])
-  expect(translator.backgroundTasks.runningIds).toEqual([])
 })

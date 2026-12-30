@@ -18,8 +18,7 @@ export type AcpTurnRetryObserverFactory = (input: {
 export type AcpChildSessionObserver = {
   /** Signals a live root session update that may have created or changed child sessions. */
   observeUpdate(update: unknown): void
-  /** Ensures transcript watching stays armed while live in-turn background tasks are running. */
-  observeBackgroundTasks?(): void
+  observeBackgroundCommands?(live: boolean): void
   /** Begins polling and emission after a deferred attach load completes. */
   start?(): void
   /** Suspends transcript polling and emission while downstream journal writes are backpressured. */
@@ -39,8 +38,5 @@ export type AcpChildSessionObserverFactory = (input: {
   /** True when attaching to an existing provider session (including kept-agent restores). */
   reopening?: boolean
   isParentTurnOpen?: () => boolean
-  /** True while the session tracks live in-turn background tasks that outlive their tool call. */
-  hasLiveBackgroundTasks?: () => boolean
-  /** Settles live in-turn background tasks once the provider confirms all of them stopped. */
-  onBackgroundTasksStopped?: (noticeTime?: number) => void
+  onBackgroundCommandsStopped?: (stoppedAt: number) => void
 }) => AcpChildSessionObserver | null

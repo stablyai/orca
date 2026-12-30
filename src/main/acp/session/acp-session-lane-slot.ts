@@ -112,15 +112,21 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
-        hasLiveBackgroundTasks: () => input.lane.translator.backgroundTasks.hasLiveRunning,
-        onBackgroundTasksStopped: (noticeTime) => {
-          if (this.lane === input.lane && !this.reattaching) {
-            input.lane.settleInTurnBackgroundTasks(input.now(), noticeTime)
+        onBackgroundCommandsStopped: (stoppedAt) => {
+          if (this.lane !== input.lane || this.reattaching) {
+            return
+          }
+          const tasks = input.lane.translator.backgroundTasks
+          const events = tasks.stopLiveCommands(input.providerSessionId, stoppedAt, input.now())
+          if (events.length > 0) {
+            input.lane.apply(events)
+            input.onChildNotification?.()
           }
         },
         deferred: input.attaching,
         reopening: input.reopening ?? input.attaching
       }) ?? null
+    input.lane.onBackgroundCommandsChanged = this.childObserver?.observeBackgroundCommands
     const { lane, launch, providerSessionId, pid, setActivity, now } = input
     const observeRetries = launch.spec.observeTurnRetries
     if (observeRetries && setActivity) {
@@ -193,7 +199,6 @@ export class AcpSessionLaneSlot {
       acpNotificationEnvelopeSchema.safeParse(notification).data?._meta?.isReplay === true
     if (!isReplay) {
       this.observeChildUpdate(notification.update)
-      this.observeBackgroundTasks()
       if (
         this.retryObserver &&
         notification.sessionId === this.lane?.translator.providerSessionId &&
@@ -216,12 +221,6 @@ export class AcpSessionLaneSlot {
       return
     }
     this.childObserver?.observeUpdate(update)
-  }
-
-  observeBackgroundTasks(): void {
-    if (!this.reattaching && this.lane?.translator.backgroundTasks.hasLiveRunning) {
-      this.childObserver?.observeBackgroundTasks?.()
-    }
   }
 
   finishLoad() {
@@ -270,6 +269,9 @@ export class AcpSessionLaneSlot {
     this.deferredChildUpdates.length = 0
     this.startRetryObserverForOpenTurn = null
     this.disposeRetryObserver()
+    if (this.lane) {
+      this.lane.onBackgroundCommandsChanged = undefined
+    }
     this.childObserver?.dispose()
     this.childObserver = null
   }

@@ -147,24 +147,45 @@ export class AcpBackgroundTaskTimeline {
     return this.tools.backgrounded.hidesFromChildWork(taskId)
   }
 
+  private *liveCommands(): Generator<[string, number]> {
+    for (const [taskId, block] of this.running) {
+      if (
+        block.kind === 'command' &&
+        block.startedAt !== undefined &&
+        this.tools.backgrounded.has(taskId) &&
+        !this.hidesFromChildWork(taskId)
+      ) {
+        yield [taskId, block.startedAt]
+      }
+    }
+  }
+
+  get hasLiveCommand(): boolean {
+    return !this.liveCommands().next().done
+  }
+
+  /** A delayed stop notice must leave newer commands and detached daemons alone. */
+  stopLiveCommands(thread: string, stoppedAt: number, at: number): ProviderTimelineEvent[] {
+    const updates: AcpBackgroundTaskUpdate[] = []
+    for (const [taskId, startedAt] of this.liveCommands()) {
+      if (startedAt >= stoppedAt) {
+        continue
+      }
+      const stopped: AcpBackgroundTaskUpdate = {
+        taskId,
+        state: 'idle',
+        settledAt: at,
+        knownOnly: true
+      }
+      this.tools.backgrounded.settleExternal(stopped)
+      updates.push(stopped)
+    }
+    return this.translate(updates, { thread }, at)
+  }
+
   /** Queue live-dock removals for in-turn tasks whose turn ended while they keep running. */
   removeLive(taskIds: readonly string[], observedAt: number): void {
     this.pendingRemovals.push(...acpBackgroundTaskRemovedEvidence(taskIds, observedAt))
-  }
-
-  /** Settle live in-turn background tasks after the provider confirms all background tasks stopped. */
-  settleAllInTurn(
-    state: 'idle' | 'unverifiable',
-    at: number,
-    notStartedAfter?: number
-  ): AcpBackgroundTaskUpdate[] {
-    return this.tools.backgrounded.settleAllInTurn(state, at, (taskId) => {
-      if (notStartedAfter === undefined) {
-        return true
-      }
-      const startedAt = this.running.get(taskId)?.startedAt
-      return startedAt === undefined || startedAt <= notStartedAfter
-    })
   }
 
   drainRemovals(): AgentChildWorkEvidence[] {

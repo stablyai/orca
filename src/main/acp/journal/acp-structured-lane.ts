@@ -66,6 +66,7 @@ export type AcpStructuredLaneDeps = {
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
+  onBackgroundCommandsChanged?: (live: boolean) => void
   private readonly assembler: ProviderTimelineAssembler
   private readonly backlog: AcpLaneEntry[] = []
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
@@ -183,28 +184,6 @@ export class AcpStructuredLane {
   /** Resolves when the turn leaves or further writes become impossible. */
   whenTurnLeaves(turnId: string, signal?: AbortSignal): Promise<void> {
     return this.turnWatchers.whenLeaves(turnId, signal)
-  }
-
-  /** Settles live in-turn background tasks after the provider confirms all of them stopped. */
-  settleInTurnBackgroundTasks(
-    at = this.deps.now?.() ?? Date.now(),
-    notStartedAfter?: number
-  ): void {
-    if (this.failed || this.disposed) {
-      return
-    }
-    const updates = this.translator.backgroundTasks.settleAllInTurn('idle', at, notStartedAfter)
-    if (updates.length === 0) {
-      return
-    }
-    const events = this.translator.backgroundTasks.translate(
-      updates,
-      { thread: this.translator.providerSessionId },
-      at
-    )
-    if (events.length > 0) {
-      this.apply(events)
-    }
   }
 
   retry(): void {
@@ -349,6 +328,16 @@ export class AcpStructuredLane {
   private publishEvidence(evidence: AgentChildWorkEvidence[]): void {
     try {
       this.deps.onChildWorkEvidence?.(evidence)
+      if (
+        this.onBackgroundCommandsChanged &&
+        evidence.some(
+          (e) =>
+            (e.type === 'removed' && e.handle.idKind === 'task_id') ||
+            (e.type === 'live' && e.child.kind === 'command')
+        )
+      ) {
+        this.onBackgroundCommandsChanged(this.translator.backgroundTasks.hasLiveCommand)
+      }
     } catch (error) {
       try {
         this.deps.onChildWorkFailure?.(error)
@@ -359,6 +348,7 @@ export class AcpStructuredLane {
   }
 
   private publishSessionEnd(): void {
+    this.onBackgroundCommandsChanged?.(false)
     this.publishEvidence([{ type: 'session-ended', observedAt: this.deps.now?.() ?? Date.now() }])
   }
 

@@ -154,9 +154,6 @@ export async function acquireAcpStructuredSession(input: {
             'isReplay' in event.raw._meta &&
             event.raw._meta.isReplay === true
           slot.observeChildUpdate(event.raw.update, isReplay)
-          if (!isReplay) {
-            slot.observeBackgroundTasks()
-          }
         }
         if (
           event.kind === 'known' &&

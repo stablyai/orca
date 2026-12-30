@@ -30,7 +30,7 @@ import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
 type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
-  Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver' | 'observeBackgroundTasks'>>
+  Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
  *  window ownership to `track` once the connection is created. */
@@ -147,7 +147,6 @@ export async function spawnAcpStructuredConnection(input: {
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
               if (!slot.reattaching) {
-                slot.observeBackgroundTasks?.()
                 input.getSession()?.turns?.syncQueueBoundary()
               }
             }),
