@@ -66,7 +66,7 @@ export function subscribeEditorRuntimeFileWatch(
       }
       installPending = false
       if (catchUp) {
-        onCatchUp(recovering)
+        onCatchUp(false)
       }
     }
     const fail = (error: unknown): void => {

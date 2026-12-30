@@ -12,7 +12,7 @@ export type FsChangedPayload = {
   connectionId?: string
   /** Set on an overflow sent because the watch was down (re-watch, late install, reconnect), not because events were too many. */
   resync?: true
-  /** With `resync`, made by this client because the paired host came back. */
+  /** With `resync`, made by this client because the paired host came back; its watch may not be installed yet. */
   hostReturned?: true
   /** With `resync`, a catch-up poll while the watch is still down: reconcile, but don't ask to watch again. */
   watchStillDown?: true

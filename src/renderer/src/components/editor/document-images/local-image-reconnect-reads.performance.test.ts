@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Perf contract (#90330): a reconnect reads each missing workspace picture once, whether or not the
-// file watch runs. Leaving them to the watch read none without it, and each one twice with it.
+// Perf contract (#90330): a reconnect reads each missing workspace picture once, and once more when
+// the file watch is installed. Leaving them to the watch read none while no watch ran.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useEditorExternalWatch } from '@/hooks/useEditorExternalWatch'
@@ -24,6 +24,7 @@ const status: RuntimeStatus = {
   liveLeafCount: 0
 }
 let connected = true
+let refuseNext = false
 let installWatch: (() => void)[] = []
 
 function setConnected(next: boolean): void {
@@ -43,7 +44,9 @@ beforeEach(() => {
   vi.useFakeTimers()
   installWatch = []
   vi.mocked(readLocalImagePreview).mockImplementation(async (path) => {
-    if (!connected || path.endsWith('/gone.png')) {
+    const refused = refuseNext
+    refuseNext = false
+    if (refused || !connected || path.endsWith('/gone.png')) {
       throw new Error('unavailable')
     }
     return { content: 'AAAA', isBinary: true, mimeType: 'image/png' }
@@ -81,11 +84,18 @@ afterEach(() => {
 })
 
 it.each([
-  { watch: 'off', rightSidebarOpen: false, streams: 0 },
-  { watch: 'on', rightSidebarOpen: true, streams: 2 }
+  { name: 'without a file watch', rightSidebarOpen: false, streams: 0, reads: 30 },
+  { name: 'with a file watch', rightSidebarOpen: true, streams: 2, reads: 60 },
+  {
+    name: 'with a file watch after one refused reread',
+    rightSidebarOpen: true,
+    streams: 2,
+    reads: 60,
+    refused: true
+  }
 ])(
-  'reads 30 missing workspace pictures once per reconnect with the file watch $watch',
-  async ({ rightSidebarOpen, streams }) => {
+  'brings 30 missing workspace pictures back $name',
+  async ({ rightSidebarOpen, streams, reads, refused = false }) => {
     const worktree = makeWorktree({
       id: 'R::app',
       repoId: 'R',
@@ -132,6 +142,7 @@ it.each([
     expect(blobUrlCache.size).toBe(0)
     vi.mocked(readLocalImagePreview).mockClear()
 
+    refuseNext = refused
     act(() => setConnected(true))
     await settle()
     // The host installs its watch only after the pictures have arrived.
@@ -140,7 +151,7 @@ it.each([
 
     expect(installWatch).toHaveLength(streams)
     expect(blobUrlCache.size).toBe(29)
-    expect(readLocalImagePreview).toHaveBeenCalledTimes(30)
+    expect(readLocalImagePreview).toHaveBeenCalledTimes(reads)
     release()
   }
 )
