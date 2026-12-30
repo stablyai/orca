@@ -17,7 +17,7 @@ import {
 } from '#shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../git/repositories/repository-name'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'
@@ -152,23 +152,25 @@ export async function importNestedAsMultiRepoProject(args: {
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const findAnchor = (): Repo | undefined =>
+  const findAnchor = (kind?: 'folder'): Repo | undefined =>
     store
       .getRepos()
       .find(
         (candidate) =>
+          (!kind || getRepoKind(candidate) === kind) &&
           getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
           normalizeRuntimePathForComparison(candidate.path) === normalizedParent
       ) ?? args.savedThroughWsl?.(parentPath)
-  const detected = findAnchor()
+  const knownAnchor = findAnchor()
+  const detected = knownAnchor
     ? null
     : await detectRepoLocalMetadata({
         repoPath: parentPath,
         kind: 'folder',
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
-  // Another add of the same folder can finish during detection.
-  const foundAnchor = findAnchor()
+  // Another add of the same project can finish during detection.
+  const foundAnchor = knownAnchor ?? findAnchor('folder')
   const existingAnchor = foundAnchor && keepProjectRow(store, foundAnchor)
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
