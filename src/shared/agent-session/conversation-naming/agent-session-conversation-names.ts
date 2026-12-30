@@ -114,7 +114,6 @@ function sameNamingNote(
     a.agent === b.agent &&
     a.movedTo?.state === b.movedTo?.state &&
     a.movedTo?.sessionId === b.movedTo?.sessionId &&
-    a.movedFrom === b.movedFrom &&
     'forkedFrom' in a === 'forkedFrom' in b &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom)
   )
@@ -153,20 +152,18 @@ function forEachChangedNamingNote(
 }
 
 /** In-place update for live status feeds holding tens of thousands of historical names: mutates only
- *  changed entries so a single rename never clones the whole Map. Returns true when any entry changed. */
+ *  changed entries so a single rename never clones the whole Map. Returns the changed entries. */
 export function applyAgentSessionConversationNames(
   names: Map<string, AgentSessionConversationName>,
-  event: AgentSessionStatusEvent,
-  onChange?: (note: AgentSessionConversationName) => void
-): boolean {
-  let changed = false
+  event: AgentSessionStatusEvent
+): AgentSessionConversationName[] {
+  const changed: AgentSessionConversationName[] = []
   forEachChangedNamingNote(
     (sessionId) => names.get(sessionId),
     event,
     (note) => {
       names.set(note.sessionId, note)
-      changed = true
-      onChange?.(note)
+      changed.push(note)
     }
   )
   return changed

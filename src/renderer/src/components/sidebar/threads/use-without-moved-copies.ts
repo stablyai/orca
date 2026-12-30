@@ -6,9 +6,12 @@ import {
   subscribeMovedChats
 } from '@/runtime/native-chat/status/moved-chats'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { useThreadHistory } from './thread-history'
+import { settledThreadKey } from './thread-keys'
 import type { SidebarThread } from './thread-record'
+
+const NO_TERMINAL = { agent: '', provider: null, pane: '' }
 
 const chatOf = ({ saved, paneKey }: SidebarThread) =>
   saved?.chat ?? chatPaneKeySessionId(paneKey) ?? ''
@@ -16,32 +19,34 @@ const chatOf = ({ saved, paneKey }: SidebarThread) =>
 /** A moved chat keeps one row, on the computer it went to. The copy it left shows only once that
  *  computer is not paired here; deleting the chat there must not bring the copy back. */
 export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistory>) {
-  const { threads, doneThreads, closed } = history
+  const { threads, doneThreads, closed, listed } = history
+  const closedRecords = closed.records
   const subscribe = useCallback(
     (wake: () => void) =>
-      subscribeMovedChats((sessionIds) => {
-        const lists = [threads, doneThreads, closed.threads, closed.doneThreads]
-        if (lists.some((rows) => rows.some((row) => sessionIds.has(chatOf(row))))) {
+      subscribeMovedChats((moved) => {
+        const has = (row: (typeof moved)[number]) =>
+          listed(chatPaneKey(row.chat)) ||
+          closedRecords.get(`history:${settledThreadKey({ ...row, ...NO_TERMINAL })}`)
+        if (moved.some(has)) {
           wake()
         }
       }),
-    [threads, doneThreads, closed]
+    [listed, closedRecords]
   )
-  const moved = useSyncExternalStore(subscribe, readMovedChats)
-  const computers = useMemo(() => [...new Set(moved.computers.values())], [moved])
+  const { installations, computerOf } = useSyncExternalStore(subscribe, readMovedChats)
   const unpaired = useAppStoreFieldsWhen(
-    computers.length > 0,
+    installations.length > 0,
     COMPUTER_FIELDS,
-    (state) => computers.filter((id) => environmentOfComputer(state, id) === null).join(' '),
+    (state) => installations.filter((id) => environmentOfComputer(state, id) === null).join(' '),
     ''
   )
   const lists = useMemo(() => {
-    if (moved.computers.size === 0) {
+    if (installations.length === 0) {
       return null
     }
     const keep = (rows: SidebarThread[]) => {
       const kept = rows.filter((row) => {
-        const computer = moved.computers.get(chatOf(row))
+        const computer = computerOf(chatOf(row))
         return !computer || unpaired.includes(computer)
       })
       return kept.length === rows.length ? rows : kept
@@ -51,6 +56,6 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
       doneThreads: keep(doneThreads),
       closed: { ...closed, threads: keep(closed.threads), doneThreads: keep(closed.doneThreads) }
     }
-  }, [moved, unpaired, threads, doneThreads, closed])
+  }, [installations, computerOf, unpaired, threads, doneThreads, closed])
   return lists ? { ...history, ...lists } : history
 }
