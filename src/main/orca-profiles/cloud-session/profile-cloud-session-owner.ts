@@ -123,7 +123,7 @@ export function signInCloudSession(
   profileId: string,
   userDataPath: string,
   exchange: OrcaCloudSessionExchangeResponse,
-  options: { requireSealed?: boolean } = {}
+  options: { requireSealed?: boolean; beforePublish?: () => Promise<void> } = {}
 ): void {
   saveOrcaCloudSession(profileId, userDataPath, sessionFromExchange(exchange), options)
   invalidateCloudSessionChanges(profileId, userDataPath)

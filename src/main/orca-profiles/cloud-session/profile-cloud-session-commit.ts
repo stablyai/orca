@@ -18,6 +18,7 @@ import {
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex, readProfileIndex } from '../profile-index-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
+import { pendingCloudSessionRefresh } from './profile-cloud-session-refresh'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
   currentDesktopSession,
@@ -103,10 +104,16 @@ async function installExchangedSession(
 ): Promise<CloudSessionCommitOutcome> {
   const { config, profileId, userDataPath, attempt, exchange, guards = {} } = args
   let committed = false
+  let original: ReturnType<typeof captureSessionBeforeSignIn> | undefined
   try {
     const load = loadCloudSessionOnMiss(profileId, userDataPath)
     if (load) {
       await load
+    }
+    // Finish any request that can spend the previous token before taking its rollback snapshot.
+    const refresh = key && pendingCloudSessionRefresh(key)
+    if (refresh) {
+      await refresh.catch(() => undefined)
     }
     const cancelled = () =>
       isCloudConnectAttemptSuperseded(attempt) ||
@@ -131,11 +138,13 @@ async function installExchangedSession(
       return refusedWith('orcaAccountOrgNotApproved')
     }
     const previousCloud = profileCloud(profileId, userDataPath)
-    const refusal = guards.mayCommit?.({
-      profileId,
-      nextUserId: exchange.cloud.userId,
-      currentUserId: previousCloud?.userId ?? null
-    })
+    const checkLinks = () =>
+      guards.mayCommit?.({
+        profileId,
+        nextUserId: exchange.cloud.userId,
+        currentUserId: previousCloud?.userId ?? null
+      })
+    const refusal = checkLinks()
     if (refusal) {
       return { status: 'refused', error: refusal }
     }
@@ -144,29 +153,33 @@ async function installExchangedSession(
       return { status: 'refused', error: replaced.error }
     }
     const previous = attributed(replaced, previousCloud)
-    const undo = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
+    original = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
     signInCloudSession(profileId, userDataPath, exchange, {
-      requireSealed: guards.requireSealedStorage
+      requireSealed: guards.requireSealedStorage,
+      beforePublish: original?.beforePublish
     })
     const save = key && pendingSessionSave(key)
-    const restore = () => {
-      restoreCloudSession(profileId, userDataPath, previous)
-      return key && pendingSessionSave(key)
-    }
-    if (key && save) {
+    if (key && save && original) {
       await save
       if (currentDesktopSession(key)?.refreshToken !== exchange.refreshToken) {
         return { status: 'cancelled' }
       }
-      const failed = undo?.()
       if (cancelled()) {
-        if (!failed) {
-          await restore()
-        }
+        await original.rollback()
         return { status: 'cancelled' }
       }
-      if (failed) {
+      if (original.failed()) {
+        await original.rollback()
         return { status: 'refused', error: 'orca_cloud_session_save_failed' }
+      }
+      try {
+        const blocked = checkLinks()
+        if (blocked) {
+          throw new Error(blocked)
+        }
+      } catch (error) {
+        await original.rollback()
+        throw error
       }
     }
     let list: OrcaProfileListState
@@ -175,9 +188,10 @@ async function installExchangedSession(
     } catch (error) {
       const published = readPublishedList(profileId, userDataPath, exchange.cloud)
       if (!published) {
-        const restoring = restore()
-        if (restoring) {
-          await restoring
+        if (original && save) {
+          await original.rollback()
+        } else {
+          restoreCloudSession(profileId, userDataPath, previous)
         }
         throw error
       }
@@ -201,6 +215,7 @@ async function installExchangedSession(
   } catch (error) {
     return { status: 'refused', error: errorMessage(error) }
   } finally {
+    original?.discard()
     if (!committed) {
       revokeInBackground(config, sessionFromExchange(exchange))
     }

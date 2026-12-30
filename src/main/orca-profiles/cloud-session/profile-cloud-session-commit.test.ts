@@ -80,7 +80,11 @@ import {
   signOutRevokedCloudSession,
   sessionFromExchange
 } from './profile-cloud-session-owner'
-import { readFreshOrcaCloudSession, settleCloudSessions } from './profile-cloud-session-refresh'
+import {
+  forceRefreshOrcaCloudSession,
+  readFreshOrcaCloudSession,
+  settleCloudSessions
+} from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { getOrcaCloudSessionPath, saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
@@ -209,6 +213,7 @@ describe('commitExchangedCloudSession', () => {
       session: { refreshToken: 'rotated' }
     })
     expect(readFileSync(path, 'utf8')).toBe(original)
+    await expect(settleCloudSessions()).rejects.toThrow('orca_cloud_session_save_failed')
     setSecretStore({ ...getSecretStore(), encryptStringAsync: async () => Buffer.from('sealed') })
     await settleCloudSessions()
     expect(storedRefreshToken()).toBe('rotated')
@@ -216,6 +221,55 @@ describe('commitExchangedCloudSession', () => {
       format: 'electron-safe-storage-v1',
       ciphertext: 'c2VhbGVk'
     })
+  })
+
+  it('keeps the rotated file when an overlapping replacement cannot link or reseal', async () => {
+    const response = Promise.withResolvers<Response>()
+    vi.stubGlobal('fetch', () => response.promise)
+    setSecretStore({
+      ...getSecretStore(),
+      encryptStringAsync: async (text) => {
+        if (text.includes('a-token')) {
+          throw new Error('unavailable')
+        }
+        return Buffer.from(text.includes('rotated') ? 'rotated' : 'replacement')
+      }
+    })
+    const refresh = forceRefreshOrcaCloudSession(
+      { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
+      ensureActiveOrcaProfile(userDataPath),
+      userDataPath,
+      sessionFromExchange(exchangeFor('user-a', 'a-token'))
+    )
+    cleanup.failBeforeIndex = true
+    const replacement = commit(exchangeFor('user-b', 'b-token'))
+    response.resolve(Response.json(exchangeFor('user-a', 'rotated')))
+    const [result, change] = await Promise.all([refresh, replacement])
+    expect(result).toMatchObject({ session: { refreshToken: 'rotated' } })
+    expect(change).toEqual({ status: 'refused', error: 'EIO: i/o error' })
+    expect(storedRefreshToken()).toBe('rotated')
+    expect(
+      JSON.parse(readFileSync(getOrcaCloudSessionPath(profileId, userDataPath), 'utf8')).ciphertext
+    ).toBe('cm90YXRlZA==')
+  })
+
+  it('keeps the original file when a bot link blocks replacement during sealing', async () => {
+    const path = getOrcaCloudSessionPath(profileId, userDataPath)
+    const original = readFileSync(path, 'utf8')
+    let blocked = false
+    setSecretStore({
+      ...getSecretStore(),
+      encryptStringAsync: async () => {
+        blocked = true
+        return Buffer.from('replacement')
+      }
+    })
+    const result = await commit(exchangeFor('user-b', 'b-token'), {
+      mayCommit: () => (blocked ? 'linked' : null)
+    })
+    expect(result).toEqual({ status: 'refused', error: 'linked' })
+    expect(linkedUserId()).toBe('user-a')
+    expect(readFileSync(path, 'utf8')).toBe(original)
   })
 
   it('allows replacing a wrong-key session only after the desktop can answer', async () => {
