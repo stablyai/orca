@@ -468,12 +468,12 @@ it.each([
 
 const STATUS = '\x1b]9999;{"state":"working"}\x07'
 it.each([
-  ['a color', 'abc\x1b[', `31mred${STATUS}done`, '31mreddone', ''],
-  ['a status report', `abc${STATUS.slice(0, 20)}`, `${STATUS.slice(20)}done`, null, ''],
-  ['a status report split before it', 'abc', `${STATUS}done`, null, STATUS.slice(0, 20)]
+  ['a color', 'abc\x1b[', `31mred${STATUS}done`, '\x1b[', '31mreddone', ''],
+  ['a status report', `abc${STATUS.slice(0, 20)}`, `${STATUS.slice(20)}done`, '', '\x18done', ''],
+  ['a status report split before it', 'abc', `${STATUS}done`, '', '\x18done', STATUS.slice(0, 20)]
 ])(
   'finishes %s that an image ends in when the shell ends while it paints',
-  async (_what, shown, rest, plainRest, splitAfter) => {
+  async (_what, shown, rest, rearmed, drawn, splitAfter) => {
     const output = shown + rest
     const image = splitAfter ? shown.length + splitAfter.length + 2 : shown.length
     const escape = output.slice(3, image)
@@ -505,7 +505,7 @@ it.each([
       session.transport.getPtyId = () => null
       session.handledExitPtyId = ptyId
       await vi.advanceTimersByTimeAsync(100)
-      expect(written).toBe(escape + (plainRest ?? output.slice(image)))
+      expect(written).toBe((isOlderHost ? rearmed : escape) + drawn)
     }
   }
 )

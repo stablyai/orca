@@ -163,12 +163,19 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     if (hiddenRestore.ptyId !== ptyId || !hiddenRestoreQueue.blocksOutput) {
       return
     }
+    const { replayingSnapshot } = hiddenRestore
+    const next = hiddenRestoreQueue.chunks.find(
+      ({ seq, coveredThroughSeq = 0 }) => seq !== undefined && seq > coveredThroughSeq
+    )
     session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
       quiet: true,
       ended: true,
-      preserveReplayState:
-        hiddenRestore.replayingSnapshot !== null &&
-        !hiddenRestoreQueue.lostOutputAfter(hiddenRestore.replayingSnapshot.seq)
+      preserveReplayState: replayingSnapshot
+        ? !hiddenRestoreQueue.lostOutputAfter(replayingSnapshot.seq)
+        : next?.seq !== undefined &&
+          session.restoredSnapshot.pushedImageReaches(
+            next.seq - (next.rawLength ?? next.data.length)
+          )
     })
   }
 }

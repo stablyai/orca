@@ -86,8 +86,8 @@ function cutToOutputAfterNewerImage(
     return null
   }
   const held = { data, ...meta }
-  const newer = session.getChunkDataAfterSnapshot(held, undefined)
-  if (newer === null || newer === data) {
+  const { data: newer, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
+  if (newer === data && delivered === held) {
     return null
   }
   session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
@@ -95,7 +95,12 @@ function cutToOutputAfterNewerImage(
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
   return {
     data: newer,
-    meta: { seq: meta.seq, rawLength: newer.length, background: meta.background }
+    meta: {
+      seq: meta.seq,
+      rawLength: delivered === held ? newer.length : delivered.rawLength,
+      background: meta.background,
+      unstrippedData: delivered === held ? undefined : delivered.unstrippedData
+    }
   }
 }
 
@@ -250,6 +255,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         }
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
+        }
+        if (pushedImageEnd !== undefined) {
+          // Without a repaint, such as when the shell ends now, doubled lines beat lost ones.
+          session.queueLiveChunkDuringRestore(data, meta)
         }
         return
       }

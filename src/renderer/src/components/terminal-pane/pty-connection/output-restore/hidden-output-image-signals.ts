@@ -16,12 +16,12 @@ export function createPushedImageSignalWriter(
     ptyId: string | null
     endSeq: number
     readThrough: number
-    isEscapeCancelled: boolean
+    owesEscapeTail: boolean
   } = {
     ptyId: null,
     endSeq: 0,
     readThrough: 0,
-    isEscapeCancelled: false
+    owesEscapeTail: false
   }
   let pushedImageSignals = new CoveredOutputSignals()
 
@@ -32,7 +32,7 @@ export function createPushedImageSignalWriter(
     }
     const ptyId = session.transport.getPtyId()
     if (pushedImage.ptyId !== ptyId || pushedImage.endSeq !== endSeq) {
-      pushedImage = { ptyId, endSeq, readThrough: 0, isEscapeCancelled: false }
+      pushedImage = { ptyId, endSeq, readThrough: 0, owesEscapeTail: false }
       pushedImageSignals = new CoveredOutputSignals()
     }
     const readFrom = Math.max(startSeq, pushedImage.readThrough)
@@ -52,12 +52,12 @@ export function createPushedImageSignalWriter(
     // The byte observers saw the whole chunk; only the terminal's own handlers did not.
     let output = pushedImageSignals.read(covered).match(OSC_SEQUENCE)?.join('') ?? ''
     if (output) {
-      output = `${LEAVE_SEQUENCE}${output}`
-      pushedImage.isEscapeCancelled = true
+      const escapeTail = session.restoredSnapshot.pushedEscapeTailAt(endSeq)
+      output = `${LEAVE_SEQUENCE}${output}${escapeTail}`
+      pushedImage.owesEscapeTail = !escapeTail
     }
-    if (readTo === endSeq && pushedImage.isEscapeCancelled) {
-      output +=
-        session.restoredSnapshot.pushedEscapeTailAt(endSeq) || pushedImageSignals.resumeSequence
+    if (readTo === endSeq && pushedImage.owesEscapeTail) {
+      output += pushedImageSignals.resumeSequence
     }
     if (output) {
       session.writePtyOutputToXterm(output, true)

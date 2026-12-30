@@ -58,6 +58,25 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
     | 'armHiddenOutputRestoreForegroundDeadline'
   >
 
+/** The last `restLength` characters of what a chunk arrived as, and the unfinished escape that the part before them ends in. */
+function cutSentOutput(
+  { midEscape }: Pick<PendingHiddenOutputRestoreChunk, 'midEscape'>,
+  sent: string,
+  restLength: number
+): { rest: string; escapeTail: string; statusTail: string; data: string } {
+  const cut = sent.length - restLength
+  const rest = sent.slice(cut)
+  const tail = escapeTailBeforeCut(rest, { data: sent, midEscape })
+  const stripStatusReports = createAgentStatusOscProcessor()
+  const isStatusReport =
+    tail !== '' && !stripStatusReports(sent.slice(0, cut)).cleanData.endsWith(tail)
+  const { cleanData } = stripStatusReports(rest)
+  // The app reads the rest of a status report, so its end never reaches xterm, which may hold the start.
+  return isStatusReport
+    ? { rest, escapeTail: '', statusTail: tail, data: `\x18${cleanData}` }
+    : { rest, escapeTail: tail, statusTail: '', data: cleanData }
+}
+
 export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   let coveredQueryPtyId: string | null = null
@@ -86,8 +105,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       startSeq + coveredLength === snapshotSeq &&
       session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
     ) {
-      const rest = sent.slice(sent.length - (rawLength - coveredLength))
-      const escapeTail = escapeTailBeforeCut(rest, { data: sent, midEscape: chunk.midEscape })
+      const cut = cutSentOutput(chunk, sent, rawLength - coveredLength)
+      const escapeTail = cut.escapeTail || (sent === chunk.data ? cut.statusTail : '')
       if (escapeTail) {
         session.writePtyOutputToXterm(escapeTail, true)
       }
@@ -219,21 +238,15 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       return { data: chunk.data, delivered: chunk }
     }
     const rawLength = seq - Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
-    const rest = unstrippedData.slice(-rawLength)
-    const cutEscapeTail = escapeTailBeforeCut(rest, {
-      data: unstrippedData,
-      midEscape: chunk.midEscape
-    })
-    // xterm holds the escape that the image ends in, so the rest of a status report must reach it.
-    const data = createAgentStatusOscProcessor()(rest).cleanData
+    const { rest, escapeTail, statusTail, data } = cutSentOutput(chunk, unstrippedData, rawLength)
     return {
       data,
       delivered: {
         data,
         seq,
         rawLength,
-        ...(cutEscapeTail ? { midEscape: true, cutEscapeTail } : {}),
-        ...(data === rest ? {} : { unstrippedData: rest })
+        ...(escapeTail ? { midEscape: true, cutEscapeTail: escapeTail } : {}),
+        ...(data === rest ? {} : { unstrippedData: escapeTail + statusTail + rest })
       }
     }
   }

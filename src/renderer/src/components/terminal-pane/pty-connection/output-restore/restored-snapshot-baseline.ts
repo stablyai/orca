@@ -105,6 +105,11 @@ export class RestoredSnapshotBaseline {
     return true
   }
 
+  /** Whether nothing is missing between the last pushed image and output that starts at `startSeq`. */
+  pushedImageReaches(startSeq: number): boolean {
+    return this.pushedImageEscape !== null && startSeq <= this.pushedImageEscape.seq
+  }
+
   /** The unfinished escape that came with the pushed image that ends at `seq`. */
   pushedEscapeTailAt(seq: number): string {
     return this.pushedImageEscape?.seq === seq ? this.pushedImageEscape.tail : ''
