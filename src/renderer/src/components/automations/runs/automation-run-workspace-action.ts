@@ -116,7 +116,9 @@ export function createAutomationRunWorkspaceAction({
       }
       return
     }
-    const reveal = (workspaceId = run.workspaceId!) => {
+    // Why: a migrated run keeps its old workspace ID; the resolver already matched the current one.
+    const resolvedWorkspaceId = runWorktree.id
+    const reveal = (workspaceId = resolvedWorkspaceId) => {
       const options = {
         executionHostId: runWorktree.hostId,
         runtimeEnvironmentId: ownerEnvironmentId,
@@ -156,7 +158,7 @@ export function createAutomationRunWorkspaceAction({
       // Why: the mirror may not hold the pane yet; the server focuses it when it arrives.
       if (!ownerOpened) {
         void openRunTerminalOnOwner(
-          run.workspaceId,
+          resolvedWorkspaceId,
           ownerEnvironmentId,
           paneRef,
           expectedPairingRevision
@@ -171,10 +173,10 @@ export function createAutomationRunWorkspaceAction({
       )
       if (reveal()) {
         appStore.setActiveTab(terminalTarget.tabId)
-        appStore.setActiveTabType('terminal', run.workspaceId)
+        appStore.setActiveTabType('terminal', resolvedWorkspaceId)
         if (!ownerOpened) {
           activateTerminalTabOnOwner(
-            run.workspaceId,
+            resolvedWorkspaceId,
             terminalTarget.tabId,
             terminalTarget.leafId,
             ownerEnvironmentId,

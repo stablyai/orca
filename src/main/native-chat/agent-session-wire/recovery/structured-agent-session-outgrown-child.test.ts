@@ -43,7 +43,7 @@ function usageLimitedSession(
       reads: {
         outgrownChild: async () => ({
           signedOut: options.signedOut ?? false,
-          usageLimited: options.usageLimited ?? true,
+          limitedTurn: options.usageLimited === false ? undefined : { turnItemId: 'limited' },
           nextMessage: options.nextMessage ?? null,
           newestTurnCompletedAt: undefined
         })
