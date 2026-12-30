@@ -16,8 +16,8 @@ import {
 } from './terminal-multiplex-ack-window'
 import {
   dropQueuedOutputShownBySnapshot,
-  sentImage,
-  holdOutputLostAfterSnapshot
+  holdOutputLostAfterSnapshot,
+  noteSentImage
 } from './terminal-multiplex-recovery-image'
 import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
 
@@ -42,6 +42,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     // The image shows all that was lost before it is taken.
     stream.droppedThroughSeq = 0
     const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
+    const imageBefore = stream.recoveryImage
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
@@ -62,6 +63,18 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
+      const shown = stream.recoveryImage
+      if (
+        shown &&
+        shown !== imageBefore &&
+        shown.numbering === numbering &&
+        (serialized.seq ?? shown.seq) < shown.seq
+      ) {
+        // The viewer asked for an image meanwhile. That one is newer, and what it shows is no longer queued.
+        stream.ackPendingOutputOverflowed =
+          stream.ackRecoveryImageOutdated || holdOutputLostAfterSnapshot(state, stream, shown.seq)
+        return
+      }
       const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       const publication = sendSnapshotFrames(
         (opcode, payload) =>
@@ -84,7 +97,9 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
           // The output that follows may start inside the escape sequence this image ends in.
-          pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi,
+          pendingEscapeTailAnsi: stream.readsCoveredOutput
+            ? serialized.pendingEscapeTailAnsi
+            : undefined,
           data: serialized.data
         }
       )
@@ -102,12 +117,12 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       let escapeTail = serialized.pendingEscapeTailAnsi
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
-        stream.recoveryImage = sentImage(state, stream, {
+        noteSentImage(state, stream, {
           seq: snapshotSeq,
           pendingEscapeTailAnsi: escapeTail,
           numbering
         })
-        escapeTail = dropQueuedOutputShownBySnapshot(state, stream, stream.recoveryImage)
+        escapeTail = dropQueuedOutputShownBySnapshot(state, stream, snapshotSeq)
         losesOutput = holdOutputLostAfterSnapshot(state, stream, snapshotSeq)
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated || losesOutput

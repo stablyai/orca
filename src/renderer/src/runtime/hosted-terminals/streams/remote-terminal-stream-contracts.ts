@@ -9,7 +9,16 @@ import type {
 } from '../snapshots/remote-terminal-snapshot-contracts'
 
 export type RemoteRuntimeMultiplexedTerminalCallbacks = {
-  onData: (data: string, meta?: { seq?: number; rawLength?: number; transformed?: boolean }) => void
+  onData: (
+    data: string,
+    meta?: {
+      seq?: number
+      rawLength?: number
+      transformed?: boolean
+      /** See `PtyDataMeta.coveredOutput`. */
+      coveredOutput?: string
+    }
+  ) => void
   onSnapshot: (
     data: string,
     meta?: {

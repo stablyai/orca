@@ -20,6 +20,10 @@ export type DeferredReattachLiveDataChunk = {
   ackCredit?: () => void
 }
 
+function heldChars({ data, meta }: DeferredReattachLiveDataChunk): number {
+  return data.length + (meta?.coveredOutput?.length ?? 0)
+}
+
 export class DeferredReattachLiveDataQueue {
   private chunks: (DeferredReattachLiveDataChunk | undefined)[] = []
   private head = 0
@@ -41,7 +45,7 @@ export class DeferredReattachLiveDataQueue {
         }
       : chunk
     this.chunks.push(queuedChunk)
-    this.retainedChars += queuedChunk.data.length
+    this.retainedChars += heldChars(queuedChunk)
 
     let dropped = oversized
     while (
@@ -53,7 +57,7 @@ export class DeferredReattachLiveDataQueue {
       this.chunks[this.head] = undefined
       this.head += 1
       if (removed) {
-        this.retainedChars -= removed.data.length
+        this.retainedChars -= heldChars(removed)
         removed.ackCredit?.()
       }
       dropped = true

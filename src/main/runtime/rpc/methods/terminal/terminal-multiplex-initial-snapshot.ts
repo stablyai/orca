@@ -17,7 +17,7 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import { noteImageBeforeQueue, sentImage } from './terminal-multiplex-recovery-image'
+import { noteSentImage } from './terminal-multiplex-recovery-image'
 import {
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
@@ -149,12 +149,12 @@ export async function publishMultiplexInitialSnapshot(
   })
   if (typeof snapshotOutputSeq === 'number') {
     // The daemon's screen can be ahead of the output that has reached this process.
-    stream.recoveryImage = sentImage(state, stream, {
+    noteSentImage(state, stream, {
+      isFirst: true,
       seq: snapshotOutputSeq,
       pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
       numbering
     })
-    noteImageBeforeQueue(stream, stream.recoveryImage)
   }
   // Seed resize re-stream columns from the initial snapshot the client already rewrapped.
   stream.lastResizeCols = serialized?.cols ?? size?.cols

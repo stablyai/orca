@@ -64,6 +64,8 @@ export function createPtyOutputProcessor({
 }: PtyOutputProcessorOptions) {
   const bellDetector = createBellDetector()
   let processAgentStatusChunk = createAgentStatusOscProcessor()
+  /** Reads what the program really sent, while that differs from what this gets; null otherwise. */
+  let processObservedChunk: typeof processAgentStatusChunk | null = null
   let scanProgramStatus = createProgramStatusSideEffectScanner()
   let partialEscapeTail = ''
   // Unterminated OSC title prefix from earlier chunks, so titles split across chunks are still read.
@@ -106,7 +108,8 @@ export function createPtyOutputProcessor({
     data: string,
     payloads: ReturnType<typeof processAgentStatusChunk>['payloads'],
     suppressAttentionEvents: boolean,
-    programActivity: readonly ProgramActivityChange[]
+    programActivity: readonly ProgramActivityChange[],
+    hasOutput: boolean
   ): void {
     const carriedLength = titleScanTail.length
     const titleInput = carriedLength > 0 ? `${titleScanTail}${data}` : data
@@ -139,7 +142,7 @@ export function createPtyOutputProcessor({
     )
     const needsStaleTitleProbe = Boolean(
       onTitleChange &&
-      data.length > 0 &&
+      hasOutput &&
       titles.length === 0 &&
       !suppressAttentionEvents &&
       (titleObserver.countWorkingTitles([titleObserver.getLastEmittedTitle() ?? '']) > 0 ||
@@ -197,6 +200,17 @@ export function createPtyOutputProcessor({
       partialEscapeTail = options.pendingEscapeTailAnsi
     }
     const processed = processAgentStatusChunk(data)
+    if (meta?.coveredOutput !== undefined) {
+      processObservedChunk ??= createAgentStatusOscProcessor()
+    }
+    if (meta && processObservedChunk) {
+      const coveredOutput = processObservedChunk(meta.coveredOutput ?? data).cleanData
+      if (meta.coveredOutput === undefined && data && coveredOutput === processed.cleanData) {
+        processObservedChunk = null
+      } else {
+        meta = { ...meta, coveredOutput }
+      }
+    }
     data = processed.cleanData
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
@@ -233,7 +247,13 @@ export function createPtyOutputProcessor({
       titleScanTail = ''
     }
     // Why only activity: the execution host owns OSC 7501 rows, their lifetime and hook precedence.
-    enqueueSideEffects(data, processed.payloads, suppressAttentionEvents, programStatus.activity)
+    enqueueSideEffects(
+      data,
+      processed.payloads,
+      suppressAttentionEvents,
+      programStatus.activity,
+      data.length > 0 || Boolean(meta?.coveredOutput)
+    )
     if (onTitleChange && options.pendingEscapeTailAnsi) {
       // The snapshot's pending escape is the stream state the next live chunk continues.
       titleScanTail = extractOpenOscTitleTail(options.pendingEscapeTailAnsi)
@@ -258,6 +278,7 @@ export function createPtyOutputProcessor({
     flushPendingSideEffects: sideEffects.flush,
     resetAgentStatusCarry: () => {
       processAgentStatusChunk = createAgentStatusOscProcessor()
+      processObservedChunk = null
       scanProgramStatus = createProgramStatusSideEffectScanner()
       titleScanTail = ''
     },

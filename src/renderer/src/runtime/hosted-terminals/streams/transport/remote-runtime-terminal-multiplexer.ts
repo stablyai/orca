@@ -177,6 +177,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
               ? { desktopViewportClaims: 1, endpointLossNotice: 1, inputQueryReplyFlag: 1 }
               : {}),
             ...(args.inputSessionId ? { inputAck: 1 } : {}),
+            coveredOutput: 1,
             ...(args.outputCadence ? { outputCadence: 1 } : {})
           },
           ...(args.inputSessionId ? { inputSessionId: args.inputSessionId } : {}),

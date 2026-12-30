@@ -79,6 +79,7 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
             data?: unknown
             rawLength?: unknown
             transformed?: unknown
+            coveredOutput?: unknown
           }>(frame.payload)
         : null
     const validSpan =
@@ -131,7 +132,12 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
       stream.callbacks.onData(data, {
         seq,
         rawLength,
-        ...(frame.opcode === TerminalStreamOpcode.OutputSpan ? { transformed: true } : {})
+        ...(typeof span?.coveredOutput === 'string'
+          ? // With a position, it is the front of the block that `data` is the rest of.
+            { coveredOutput: seq === undefined ? span.coveredOutput : span.coveredOutput + data }
+          : span
+            ? { transformed: true }
+            : {})
       })
     }
     if (!stream.acknowledgeOutput) {

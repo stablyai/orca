@@ -21,10 +21,7 @@ import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-reco
 import type { TerminalStreamToken } from './terminal-stream-tokens'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
-import {
-  CoveredOutputSignals,
-  SPLIT_TEXT_CHARS
-} from '#shared/terminal/output/terminal-covered-output-signals'
+import { CoveredOutputSignals } from '#shared/terminal/output/terminal-covered-output-signals'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
 import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
@@ -62,6 +59,11 @@ export function pushLiveOutput(
 ): void {
   const image = state.firstImage
   const { seq, rawLength, transformed, cwd } = chunk.meta ?? {}
+  if (image && rawLength === 0 && chunk.data) {
+    // The daemon's copy of a query that it had to drop is not in the image.
+    state.outputBatcher.push(chunk.data, chunk.meta)
+    return
+  }
   const startSeq = (seq ?? 0) - (rawLength ?? chunk.data.length)
   if (
     !image ||
@@ -76,13 +78,26 @@ export function pushLiveOutput(
     return
   }
   const covered = seq <= image.seq ? chunk.data : chunk.data.slice(0, image.seq - startSeq)
-  if (covered) {
-    const signals = image.signals.read(covered)
+  // Rewritten output can be empty and still have a position.
+  if (covered || startSeq < image.seq) {
+    let output = ''
+    let readTo = 0
+    let queries = ''
+    for (const query of state.pendingQueryOverflowed ? [] : state.pendingQuerySequences) {
+      if (query.endSeq <= image.seq) {
+        const end = Math.max(readTo, query.endSeq - startSeq)
+        output += image.signals.read(covered.slice(readTo, end)) + query.data
+        queries += query.data
+        readTo = end
+      }
+    }
+    output += image.signals.read(covered.slice(readTo))
     const escapeTail = image.signals.openSequence || image.escapeTail
     const { replay, rest } = takeQueriesBehindImage(state, [chunk], image.seq, escapeTail)
-    if (signals || replay) {
+    output += replay.slice(queries.length)
+    if (output) {
       state.outputBatcher.push(
-        `${image.escapeTail ? CANCEL : ''}${signals}${replay}`,
+        `${image.escapeTail ? CANCEL : ''}${output}`,
         cwd === undefined ? undefined : { cwd }
       )
     }
@@ -95,9 +110,8 @@ export function pushLiveOutput(
   state.firstImage = null
   const escapeTail = image.signals.openSequence || image.escapeTail
   if (image.hasLateOutput) {
-    const text = image.signals.readSplitText(chunk.data.slice(0, SPLIT_TEXT_CHARS))
-    if (text || escapeTail) {
-      state.outputBatcher.push(`${escapeTail ? CANCEL : ''}${text}${escapeTail}`)
+    if (escapeTail) {
+      state.outputBatcher.push(`${CANCEL}${escapeTail}`)
     }
   } else if (image.escapeTail && !image.isEscapeTailSent) {
     state.outputBatcher.push(image.escapeTail)

@@ -1,11 +1,10 @@
 import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import {
   CoveredOutputSignals,
-  LEAVE_SEQUENCE,
-  SPLIT_TEXT_CHARS
+  LEAVE_SEQUENCE
 } from '#shared/terminal/output/terminal-covered-output-signals'
 import {
-  iterateTerminalOutputFrameChunks,
+  standInOutputFrame,
   type TerminalOutputFrameChunk
 } from '../../terminal/terminal-output-frame-chunks'
 import {
@@ -16,11 +15,11 @@ import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
   cutFrameAtSnapshot,
-  escapeTailFrames,
+  escapeTailFrame,
   markYieldedQueriesDiscardedInFrames,
   outputFrameText,
   oweQueriesBehindImage,
-  replaySnapshotCoveredQueries
+  queryReplayFrames
 } from './terminal-multiplex-yielded-queries'
 
 const RECOVERY_REPEAT_MAX_DELAY_MS = 1_600
@@ -32,23 +31,28 @@ export type SentRecoveryImage = {
   /** The numbering `seq` was taken in, read before the image was asked for. */
   numbering: number
   signals: CoveredOutputSignals
-  /** Something went out behind the image, so output past it needs the escape and text that the image ends in again. */
+  /** Something went out behind the image, so output past it needs the escape that the image ends in again. */
   needsResume?: boolean
-  /** How much more output can hold the end of text that the image splits. */
-  splitTextChars: number
+  /** The viewer itself skips output that a later image shows, but not what its first image shows. */
+  isFirst?: boolean
 }
 
-/** The image is current through all output that reached this process, or ahead of it. */
-export function sentImage(
+/** Notes an image that is current through all output that reached this process, or ahead of it. */
+export function noteSentImage(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
-  image: Omit<SentRecoveryImage, 'signals' | 'splitTextChars'>
-): SentRecoveryImage {
+  image: Omit<SentRecoveryImage, 'signals'>
+): void {
+  if (!stream.readsCoveredOutput) {
+    return
+  }
   const { escapeTails } = connection.runtime.parts.output
-  return {
+  stream.recoveryImage = {
     ...image,
-    signals: new CoveredOutputSignals(escapeTails.tailOf(stream.ptyId)),
-    splitTextChars: 0
+    signals: new CoveredOutputSignals(escapeTails.tailOf(stream.ptyId))
+  }
+  if (image.isFirst) {
+    noteImageBeforeQueue(stream, stream.recoveryImage)
   }
 }
 
@@ -64,7 +68,6 @@ export function takeOutputAfterRecoveryImage(
   }
   const startSeq = frame.seq - frame.displayLength
   if (startSeq > image.seq || (startSeq === image.seq && !image.needsResume)) {
-    sendSignals(connection, stream, splitTextSignals(image, frame))
     return frame
   }
   if (
@@ -78,80 +81,74 @@ export function takeOutputAfterRecoveryImage(
     return frame
   }
   const isShown = startSeq < image.seq && frame.seq <= image.seq
-  if (isShown || frame.opcode === undefined) {
-    oweQueriesBehindImage(stream, startSeq, Math.min(frame.seq, image.seq))
-  }
+  const queries =
+    isShown || frame.opcode === undefined
+      ? oweQueriesBehindImage(stream, startSeq, Math.min(frame.seq, image.seq))
+      : []
   if (isShown) {
     markYieldedQueriesDiscardedInFrames(stream, [frame])
   }
   const { covered, rest } = isShown
     ? { covered: outputFrameText(frame), rest: null }
     : cutFrameAtSnapshot(stream, frame, image.seq)
-  const signals = image.signals.read(covered)
-  sendSignals(connection, stream, signals)
   if (covered) {
+    // The rest brings the text along; what the viewer would drop itself never reached its text detectors either.
+    let coveredOutput = !rest && image.isFirst ? covered : ''
+    let readTo = 0
+    // Each answer depends on the modes and colors set before its query. The viewer has shown nothing past the image yet.
+    for (const query of queries) {
+      const end = frame.opcode === undefined ? query.seq - startSeq : covered.length
+      sendSignals(connection, stream, image.signals.read(covered.slice(readTo, end)), coveredOutput)
+      coveredOutput = ''
+      readTo = end
+      for (const replay of queryReplayFrames(stream, [query], image.pendingEscapeTailAnsi, false)) {
+        connection.queueOrSendOutput(stream, replay)
+      }
+    }
+    sendSignals(connection, stream, image.signals.read(covered.slice(readTo)), coveredOutput)
     image.needsResume = true
-    image.splitTextChars = SPLIT_TEXT_CHARS
-    // The viewer has shown nothing past the image yet, so it can still answer from the image.
-    replaySnapshotCoveredQueries(connection, stream, [], image.seq, image.pendingEscapeTailAnsi)
   }
   if (rest && image.needsResume) {
     image.needsResume = false
     const tail = image.signals.openSequence || image.pendingEscapeTailAnsi
-    sendSignals(connection, stream, splitTextSignals(image, rest))
-    for (const tailFrame of tail ? escapeTailFrames(`${LEAVE_SEQUENCE}${tail}`) : []) {
-      connection.queueOrSendOutput(stream, tailFrame)
+    if (tail) {
+      connection.queueOrSendOutput(stream, escapeTailFrame(stream, `${LEAVE_SEQUENCE}${tail}`))
     }
   }
   return rest
 }
 
-function signalFrames(data: string): TerminalOutputFrameChunk[] {
-  // Without a position they pass the viewer's cutoff. They must not land in the escape that the image ends in.
-  return [...iterateTerminalOutputFrameChunks(`${LEAVE_SEQUENCE}${data}`, undefined, 'text')].map(
-    (frame) => ({
-      ...frame,
-      isSignals: true
-    })
-  )
-}
-
-/** Text the app acts on that began in the image and ends in the output after it. */
-function splitTextSignals(image: SentRecoveryImage, output: TerminalOutputFrameChunk): string {
-  if (image.splitTextChars === 0 || output.seq === undefined) {
-    return ''
-  }
-  const text = outputFrameText(output)
-  image.splitTextChars = Math.max(0, image.splitTextChars - text.length)
-  return image.signals.readSplitText(text)
+function signalFrame(data: string, coveredOutput = ''): TerminalOutputFrameChunk {
+  // Without a position it passes the viewer's cutoff.
+  return { ...standInOutputFrame(data, coveredOutput), isSignals: true }
 }
 
 function sendSignals(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
-  signals: string
+  signals: string,
+  coveredOutput = ''
 ): void {
-  for (const frame of signals ? signalFrames(signals) : []) {
-    connection.queueOrSendOutput(stream, frame)
+  if (signals || coveredOutput) {
+    // Signals must not land in the escape that the image ends in.
+    const data = signals && `${LEAVE_SEQUENCE}${signals}`
+    connection.queueOrSendOutput(stream, signalFrame(data, coveredOutput))
   }
 }
 
-/** What the output before `seq` ends in, as far as it is known. */
-function outputEndAt(
-  stream: TerminalMultiplexStream,
-  seq: number
-): { escapeTail: string; text: string } {
+/** The escape that the output before `seq` ends in, as far as it is known. */
+function escapeTailAt(stream: TerminalMultiplexStream, seq: number): string {
   const { outputBeforeQueue } = stream
-  return outputBeforeQueue?.seq === seq ? outputBeforeQueue : { escapeTail: '', text: '' }
+  return outputBeforeQueue?.seq === seq ? outputBeforeQueue.escapeTail : ''
 }
 
 /** The output that is sent or queued next continues an image. */
-export function noteImageBeforeQueue(
+function noteImageBeforeQueue(
   stream: TerminalMultiplexStream,
   { seq, pendingEscapeTailAnsi }: SentRecoveryImage
 ): void {
   if (seq > (stream.outputBeforeQueue?.seq ?? -1)) {
-    stream.outputBeforeQueue = { seq, escapeTail: pendingEscapeTailAnsi ?? '', text: '' }
+    stream.outputBeforeQueue = { seq, escapeTail: pendingEscapeTailAnsi ?? '' }
   }
 }
 
@@ -159,15 +156,19 @@ export function noteOutputBeforeQueue(
   stream: TerminalMultiplexStream,
   frame: TerminalOutputFrameChunk
 ): void {
-  if (typeof frame.seq !== 'number') {
+  if (typeof frame.seq !== 'number' || !stream.readsCoveredOutput) {
     return
   }
-  const before = outputEndAt(stream, frame.seq - frame.displayLength)
+  const before = escapeTailAt(stream, frame.seq - frame.displayLength)
   const text = outputFrameText(frame)
+  const escapeTail = advancePartialEscapeTail(before, text)
   stream.outputBeforeQueue = {
     seq: frame.seq,
-    escapeTail: advancePartialEscapeTail(before.escapeTail, text),
-    text: (before.text + text).slice(-SPLIT_TEXT_CHARS)
+    // This escape can be the first half of a string's end.
+    escapeTail:
+      escapeTail === '\x1b'
+        ? `${advancePartialEscapeTail(before, text.slice(0, -1))}\x1b`
+        : escapeTail
   }
 }
 
@@ -178,14 +179,23 @@ export function noteOutputBeforeQueue(
 export function dropQueuedOutputShownBySnapshot(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
-  image: SentRecoveryImage
+  snapshotSeq: number
 ): string | undefined {
   const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
-    typeof chunk.seq === 'number' && chunk.seq <= image.seq
+    typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
   markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
+  const image = stream.recoveryImage
+  if (!image) {
+    replaceQueue(
+      connection,
+      stream,
+      stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
+    )
+    return undefined
+  }
   const first = stream.ackPendingOutput.find(({ seq }) => seq !== undefined)
-  const before = first && outputEndAt(stream, first.seq! - first.displayLength)
-  const scan = new CoveredOutputSignals(before?.escapeTail, before?.text)
+  const before = first && escapeTailAt(stream, first.seq! - first.displayLength)
+  const scan = new CoveredOutputSignals(before)
   const kept = stream.ackPendingOutput.filter(({ isSignals }) => isSignals)
   const retained: TerminalOutputFrameChunk[] = []
   let signals = ''
@@ -207,20 +217,23 @@ export function dropQueuedOutputShownBySnapshot(
   if (isOutputNext || lastCovered?.seq === outputSequences.of(stream.ptyId)) {
     // The output after the queue continues where this scan ends.
     image.signals = scan
-    image.splitTextChars = SPLIT_TEXT_CHARS
-    signals += retained.map((chunk) => splitTextSignals(image, chunk)).join('')
   }
-  if (signals || (isOutputNext && (isInSequence || before?.escapeTail))) {
-    kept.push(...signalFrames(signals))
+  if (signals || (isOutputNext && (isInSequence || before))) {
+    kept.push(signalFrame(`${LEAVE_SEQUENCE}${signals}`))
   }
-  stream.ackPendingOutput = [...kept, ...retained]
-  stream.ackPendingOutputBytes = stream.ackPendingOutput.reduce(
-    (total, chunk) => total + chunk.bytes.byteLength,
-    0
-  )
-  releaseAckPendingHoldbackIfDrained(connection, stream)
+  replaceQueue(connection, stream, [...kept, ...retained])
   noteImageBeforeQueue(stream, image)
   return (isOutputNext && openSequence) || image.pendingEscapeTailAnsi
+}
+
+function replaceQueue(
+  connection: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream,
+  queue: TerminalOutputFrameChunk[]
+): void {
+  stream.ackPendingOutput = queue
+  stream.ackPendingOutputBytes = queue.reduce((total, chunk) => total + chunk.bytes.byteLength, 0)
+  releaseAckPendingHoldbackIfDrained(connection, stream)
 }
 
 /**

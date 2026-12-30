@@ -140,7 +140,8 @@ class FakeMultiplexServer {
   }
 
   /** The host dropped output for this slow viewer and repaints it unasked. */
-  pushRecovery(): void {
+  pushRecovery(unitsAhead = 0): void {
+    this.cursorUnits += unitsAhead
     this.send(
       TerminalStreamOpcode.SnapshotStart,
       encodeTerminalStreamJson({
@@ -168,6 +169,16 @@ class FakeMultiplexServer {
     }
     void startSeq
     this.send(TerminalStreamOpcode.Output, encodeTerminalStreamText(text), this.cursorUnits)
+  }
+
+  /** Output that an image shows in part (`isRest`) or as a whole, with what the server sends in its place. */
+  coveredOutput(data: string, coveredOutput: string, isRest: boolean): void {
+    this.cursorUnits += isRest ? data.length : 0
+    this.send(
+      TerminalStreamOpcode.OutputSpan,
+      encodeTerminalStreamJson({ data, rawLength: data.length, transformed: true, coveredOutput }),
+      isRest ? this.cursorUnits : 0
+    )
   }
 
   malformedOutputSpan(): void {
@@ -239,12 +250,12 @@ describe('remote terminal frame-drop resync', () => {
 
   async function subscribeClient(): Promise<{
     data: string[]
-    metas: { seq?: number; rawLength?: number; transformed?: boolean }[]
+    metas: { seq?: number; rawLength?: number; transformed?: boolean; coveredOutput?: string }[]
     snapshots: string[]
     stream: RemoteRuntimeMultiplexedTerminal
   }> {
     const data: string[] = []
-    const metas: { seq?: number; rawLength?: number; transformed?: boolean }[] = []
+    const metas: { rawLength?: number; coveredOutput?: string }[] = []
     const snapshots: string[] = []
     const multiplexer = getRemoteRuntimeTerminalMultiplexer('env-1')
     const stream = await multiplexer.subscribeTerminal({
@@ -263,6 +274,21 @@ describe('remote terminal frame-drop resync', () => {
     await Promise.resolve()
     return { data, metas, snapshots, stream }
   }
+
+  it('gives text detectors what an image replaced, and the terminal what the server sent instead', async () => {
+    const { data, metas } = await subscribeClient()
+    server.pushRecovery('Do you tru'.length)
+    server.coveredOutput('\x07', 'Do you ', false)
+    server.coveredOutput('st this?', 'tru', true)
+    server.output(' yes')
+
+    expect(data).toEqual(['\x07', 'st this?', ' yes'])
+    expect(metas.map((meta, i) => meta.coveredOutput ?? data[i])).toEqual([
+      'Do you ',
+      'trust this?',
+      ' yes'
+    ])
+  })
 
   it('reconciles multibyte output when a delayed recovery snapshot arrives', async () => {
     const { data, snapshots, stream } = await subscribeClient()

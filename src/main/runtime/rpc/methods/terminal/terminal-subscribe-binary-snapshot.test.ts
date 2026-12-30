@@ -43,6 +43,8 @@ type PhonePublication = {
   pendingOutput?: TerminalOutputChunk[]
   /** Output from this position on that reaches the server only once the stream is live. */
   lateFrom?: number
+  /** Arrives right before the other late output. */
+  lateFirst?: { data: string; rawLength: number }
   /** Other clients of this subscription are not sent the escape their image ends in. */
   isMobile?: boolean
 }
@@ -73,6 +75,7 @@ async function publishToPhone({
   creditRecovery,
   pendingOutput = [],
   lateFrom,
+  lateFirst,
   isMobile = true
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
@@ -177,6 +180,10 @@ async function publishToPhone({
       const seq = beforeCut.length + afterCut.length
       state.pendingQuerySequences.push(...(pendingQuery ? [pendingQuery] : []))
       const numbering = runtime.parts.output.outputSequences.numberingOf(args.ptyId)
+      if (lateFirst) {
+        const meta = { seq: lateFrom, rawLength: lateFirst.rawLength, transformed: true }
+        pushLiveOutput(state, numbering, { data: lateFirst.data, bytes: 0, meta })
+      }
       pushLiveOutput(state, numbering, { data, bytes: 0, meta: { seq, rawLength: data.length } })
     }
   }
@@ -241,6 +248,22 @@ describe('phone terminal snapshot cut inside an escape', () => {
       expect(cursorReplies).toBe(1)
     }
   )
+
+  it.each([
+    ['a query the daemon saved', { data: '\x1b[6n', rawLength: 0 }],
+    ['output that was all taken out', { data: '', rawLength: 5 }]
+  ])('still draws late output once after %s', async (_what, lateFirst) => {
+    const { phone, cursorReplies } = await writePhone(
+      await publishToPhone({
+        beforeCut: 'one\r\ntwo\r\n',
+        afterCut: 'three',
+        lateFrom: 5,
+        lateFirst
+      })
+    )
+    await expectPhoneMatchesDesktop(phone, 'one\r\ntwo\r\nthree')
+    expect(cursorReplies).toBe(lateFirst.data ? 1 : 0)
+  })
 
   it.each([
     ['all of', 'one\r\n\x1b]52;c;aGk=\x07two', ' three'],

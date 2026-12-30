@@ -69,14 +69,16 @@ async function attachToHiddenPty() {
     queueOrSendOutput: (stream: TerminalMultiplexStream, arrived: TerminalOutputFrameChunk) => {
       const chunk = takeOutputAfterRecoveryImage(connection, stream, arrived)
       if (chunk) {
-        live.push(decoder.decode(chunk.bytes))
+        const text = decoder.decode(chunk.bytes)
+        live.push(chunk.opcode ? JSON.parse(text).data : text)
       }
     }
   })
   const request = {
     streamId: 1,
     terminal: 'terminal-1',
-    client: { type: 'desktop', id: 'desktop-1' }
+    client: { type: 'desktop', id: 'desktop-1' },
+    capabilities: { coveredOutput: 1 }
   } as const
   const stream = await initializeMultiplexStream(connection, request, PTY_ID, () => {})
   if (!stream) {
