@@ -9,9 +9,13 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeShow,
   handler: async (params, { runtime, clientKind, clientCapabilities }) => {
-    const worktree = await runtime.parts.catalog.showManagedWorktree(params.worktree, undefined, {
-      matchFolders: params.matchFolderWorkspaces === true
-    })
+    const worktree = await runtime.parts.catalog.showManagedWorktree(
+      params.worktree,
+      params.hostId,
+      {
+        matchFolders: params.matchFolderWorkspaces === true
+      }
+    )
     const prov = worktree.orchestrationProvenance
     // Output-only task provenance when the workspace has no saved parent of any kind (#61985).
     const shown =
