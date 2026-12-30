@@ -80,7 +80,7 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     this.legacyExitProof.record(this.legacy)
   }
 
-  /** False when a daemon's sessions could not be listed, so routes may be missing. */
+  /** False when a daemon's sessions could not be listed or a session has no single owner, so routes may be missing. */
   async discoverLegacySessions(): Promise<boolean> {
     this.drainedLegacy.dropAlreadyRetired()
     const complete = await this.ownerResolver.discoverRoutes()

@@ -168,7 +168,11 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     const inventory = await this.inventory(false, undefined, false, true)
     this.failedProviderCooldowns.clear()
     this.cachedInventory = null
-    return inventory.complete && inventory.epoch === this.epoch
+    return (
+      inventory.complete &&
+      inventory.epoch === this.epoch &&
+      [...inventory.candidatesBySessionId.keys()].every((id) => this.routes.has(id))
+    )
   }
 
   async listProcesses(

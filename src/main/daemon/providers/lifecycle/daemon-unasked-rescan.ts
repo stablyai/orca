@@ -59,7 +59,7 @@ async function rescanOlderDaemons(): Promise<boolean> {
     onLegacyRetainedForChats: (adapter) =>
       adoptRetainedRelay(runtimeDir, state.getRetainedRelayClients(), adapter)
   })
-  // An incomplete listing has no routes, so input for terminals on known older daemons would go astray.
+  // Without a route for every listed session, input for terminals on known older daemons would go astray.
   if (!(await router.discoverLegacySessions()) || !canReplace()) {
     const unused = router.getLegacyAdapters().filter((adapter) => found.includes(adapter))
     router.disposeRouterOnly()

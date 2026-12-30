@@ -284,5 +284,15 @@ describe('a pane whose terminal the host no longer has', () => {
       await getLocalPtyProvider().writeWithSettlement('known-pty', 'after rescan')
       await vi.waitFor(() => expect(known.writes).toContain('after rescan'))
     })
+
+    it('keeps input going to a known older terminal when the new daemon lists the same id', async () => {
+      const known = await serveOlderTerminal(PROTOCOL_VERSION - 1, 'known-pty')
+      await startCurrentDaemon()
+      await serveOlderTerminal(PROTOCOL_VERSION - 2, 'known-pty')
+
+      await expect(retry('missing-pty')).rejects.toThrow(HOLD)
+      await getLocalPtyProvider().writeWithSettlement('known-pty', 'after held retry')
+      await vi.waitFor(() => expect(known.writes).toContain('after held retry'))
+    })
   })
 })
