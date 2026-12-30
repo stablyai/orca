@@ -166,7 +166,7 @@ export function CheckDetailsPanel({
                       )}
                     </div>
                     {annotation.title && (
-                      <div className="mt-1 text-[12px] font-medium text-foreground">
+                      <div className="mt-1 break-words text-[12px] font-medium text-foreground">
                         {annotation.title}
                       </div>
                     )}
@@ -174,7 +174,7 @@ export function CheckDetailsPanel({
                       {annotation.message}
                     </div>
                     {annotation.rawDetails && (
-                      <pre className="mt-1 whitespace-pre-wrap rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
+                      <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
                         {annotation.rawDetails}
                       </pre>
                     )}
