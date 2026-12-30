@@ -248,7 +248,8 @@ export type StructuredAgentSessionHostDeps = {
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
-      home: AccountHome
+      home: AccountHome,
+      agentCopy?: string
     ) => Promise<UsageLimitAccountScope | undefined>
     /** Synchronous witness of every source `accountUsage` reads; an attribution holds while it does. */
     accountWitness?: (provider: AgentSessionRecord['provider']) => string

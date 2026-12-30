@@ -130,8 +130,8 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // A copy can override the provider's selected launch home.
+        const target = JSON.stringify([binding.witness, record.provider, record.agentCopy ?? null])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
@@ -166,8 +166,10 @@ export class UsageLimitAccountHolds {
         relaunchedOn = hit.relaunched && !savedMove ? home : null
         const path = agentSessionAccountHomePath(home)
         if (auto?.accountUsage && home && path) {
-          const key = JSON.stringify([binding.witness, record.provider, path])
-          const reading = this.readings.get(key) ?? auto.accountUsage(record.provider, home)
+          // A copy can bill through a token or gateway even in the same home.
+          const key = JSON.stringify([target, path])
+          const reading =
+            this.readings.get(key) ?? auto.accountUsage(record.provider, home, record.agentCopy)
           this.readings.set(key, reading)
           scope = await reading
         }

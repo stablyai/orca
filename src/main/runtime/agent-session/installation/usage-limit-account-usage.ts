@@ -1,3 +1,4 @@
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -75,6 +76,7 @@ type AccountSettings = Partial<
     | 'codexManagedAccounts'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
+    | 'agentCopies'
     | 'agentDefaultEnv'
     | 'httpProxyUrl'
     | 'httpProxyBypassRules'
@@ -129,7 +131,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   return {
     accountWitness: (provider) =>
       `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
-    accountUsage: async (provider, accountHome) => {
+    accountUsage: async (provider, accountHome, agentCopy) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()
       if ((provider !== 'claude' && provider !== 'codex') || !path || !service) {
@@ -144,7 +146,8 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           prewarm: false,
           resolveEnvironment: deps.shellEnvironment,
           resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
-          resolveAgentLaunchEnv: () => deps.claudeLaunchEnv(settings),
+          resolveAgentLaunchEnv: () =>
+            deps.claudeLaunchEnv(applyAgentCopyById(settings, agentCopy)),
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
