@@ -3,6 +3,7 @@ import type {
   HostedMergeQueueEntryState,
   HostedMergeQueueSnapshot
 } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
+import { isRecord } from '#shared/validation/record'
 import type { DepartureClassification } from './merge-queue-departures'
 
 export const GITHUB_DEFAULT_BRANCH_QUERY = `query($owner: String!, $repo: String!) {
@@ -62,10 +63,6 @@ function mapRollup(state: unknown): HostedMergeQueueEntry['checks'] {
 
 function str(value: unknown): string | null {
   return typeof value === 'string' ? value : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function obj(value: unknown): Record<string, unknown> | null {
