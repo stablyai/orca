@@ -2734,8 +2734,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Raporu kopyala",
-      "noEvents": "Henüz bağlantı olayı yok. Uygulama bu sunucuya bağlanmaya çalıştıkça olaylar görünür.",
-      "noHosts": "Eşleştirilmiş sunucu yok.",
+      "noEvents": "Henüz bağlantı olayı yok. Uygulama bu bilgisayara bağlanmaya çalıştıkça görünürler.",
+      "noHosts": "Henüz eşleştirilmiş bilgisayar yok.",
       "retrySending": "Göndermeyi yeniden dene",
       "sending": "Gönderiliyor…",
       "sent": "Tanılama bilgileri gönderildi",
@@ -2764,8 +2764,8 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Mobil web paketini getir",
       "fetching": "Paket getiriliyor…",
-      "host": "Sunucu",
-      "unknownHost": "bilinmeyen sunucu"
+      "host": "Bilgisayar",
+      "unknownHost": "bilinmeyen bilgisayar"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Çalışma alanı güncellemeleri"
@@ -2775,7 +2775,7 @@
       "checkTailnet": "Bilgisayarınızın uyku modunda olmadığını ve tailnet ağınızda bağlı göründüğünü kontrol edin.",
       "disableVpn": "Bu VPN'i devre dışı bırakın veya bölünmüş tünellemeyi / \"Allow LAN\" seçeneğini etkinleştirin.",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "100.x.x.x veya *.ts.net gibi sunucu adreslerine Tailscale üzerinden bağlanılır — Tailscale'i AÇIK tutun.",
+      "keepTailscaleOn": "100.x.x.x veya *.ts.net gibi adreslere Tailscale üzerinden bağlanılır. Açık tutun.",
       "macosFirewall": "macOS: System Settings → Network → Firewall — Orca'ya izin verin.",
       "notificationNetwork": "Hücresel bağlantıyı veya başka bir Wi-Fi ağını deneyin. Ağ değiştirdikten sonra bildirimler geliyorsa ağınız iletimi geciktiriyor olabilir.",
       "openDesktop": "Bağlantıları kabul edebilmesi için bilgisayarınızda Orca açık olmalıdır.",
@@ -2785,7 +2785,7 @@
       "restartDesktop": "Orca'yı yeniden başlatmayı deneyin — mobil bağlantı sunucusu uygulama açıldığında başlar.",
       "restartTailscale": "iOS/Android'de tünel bağlantısı fark edilmeden takılabilir: Tailscale uygulamasında Tailscale'i kapatıp yeniden açın.",
       "restrictedNetwork": "Kurum/okul ağları P2P bağlantılarını engelleyebilir — kişisel erişim noktasını deneyin.",
-      "retryHost": "Sunucu listesine dönün ve yeniden denemek için sunucunuza dokunun.",
+      "retryHost": "Bilgisayarlarınıza dönün ve yeniden denemek için birine dokunun.",
       "sameNetwork": "Her iki cihaz da aynı LAN üzerinde olmalıdır (Tailscale üzerinden bağlı değillerse).",
       "sameSubnet": "Ethernet ve WiFi aynı alt ağda olmalıdır.",
       "updateTailscale": "Tailscale uygulamasını güncelleyin — son sürümler yeniden bağlanma hatalarını giderir.",
@@ -2812,14 +2812,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Bağlı",
-      "hostDataFailed": "Sunucu verileri okunamadı",
+      "hostDataFailed": "Bilgisayarlarınızın verileri okunamadı",
       "hostTestFailed": "Test edilemedi",
       "hosts": "Bilgisayarlar",
       "internet": "İnternet",
       "noConnection": "Bağlantı yok",
       "noPairedHosts": "Yok — eşleştirmek için bir QR kodu tarayın",
-      "pairedCount": "{{count}} sunucu eşleştirildi",
-      "pairedHosts": "Eşleştirilmiş sunucular",
+      "pairedCount": "{{count}} bilgisayar eşleştirildi",
+      "pairedHosts": "Eşleştirilmiş bilgisayarlar",
       "platform": "Platform",
       "reachable": "{{endpoint}} adresinden erişilebiliyor",
       "unexpectedResponse": "Beklenmeyen yanıt"
@@ -6092,6 +6092,13 @@
       "conflictsMayRemain": "Tüm dosyalar listelenmediği için çözülmemiş çakışmalar olabilir. Bilgisayarınızda kontrol edin.",
       "pausedToResolve": "{{operation}} · çözülecek {{count}}",
       "continueOnComputerShort": "Bitirmek için bilgisayarınızda devam edin."
+    },
+    "staging": {
+      "branchChanged": "Bilgisayarınızda branch değişti.",
+      "stageFailed": "{{name}} stage edilemedi.",
+      "stageSomeFailed": "Bazı dosyalar stage edilemedi.",
+      "unstageFailed": "{{name}} stage'den çıkarılamadı.",
+      "unstageSomeFailed": "Bazı dosyalar stage'den çıkarılamadı."
     },
     "fileList": {
       "stageAll": "Tümünü stage et",

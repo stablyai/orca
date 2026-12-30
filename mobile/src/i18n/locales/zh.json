@@ -2730,8 +2730,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "复制报告",
-      "noEvents": "暂无连接事件。应用尝试连接此主机时，会显示相关事件",
-      "noHosts": "没有已配对的主机",
+      "noEvents": "暂无连接事件。应用尝试连接这台电脑时会显示",
+      "noHosts": "尚未配对电脑",
       "status": {
         "connecting": "连接中",
         "handshaking": "正在建立安全连接",
@@ -2760,15 +2760,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} 毫秒",
       "fetchBundle": "获取移动端网页资源包",
       "fetching": "正在获取资源包…",
-      "host": "主机",
-      "unknownHost": "未知主机"
+      "host": "电脑",
+      "unknownHost": "未知电脑"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "工作区更新"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "检查系统设置是否允许 Orca 发送通知，并确认专注模式或勿扰模式已关闭",
-      "checkTailnet": "确认桌面未休眠，并在 tailnet 中显示为已连接",
+      "checkTailnet": "确认电脑未休眠，并在 tailnet 中显示为已连接",
       "disableVpn": "关闭该 VPN，或启用分流功能／“允许 LAN”选项",
       "notificationsIssue": "收不到通知",
       "wifiIssue": "不在同一 Wi-Fi 下",
@@ -2778,17 +2778,17 @@
       "vpnIssue": "开启了其他 VPN",
       "firewallIssue": "端口 {{port}} 被阻止",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "100.x.x.x 或 *.ts.net 等主机地址通过 Tailscale 连接，请保持 Tailscale 开启",
+      "keepTailscaleOn": "100.x.x.x 或 *.ts.net 等地址通过 Tailscale 连接，请保持 Tailscale 开启",
       "macosFirewall": "macOS：系统设置 → 网络 → 防火墙，允许 Orca 通过",
       "notificationNetwork": "尝试切换到蜂窝网络或其他 Wi-Fi 网络。如果切换后能收到通知，则原网络可能导致通知延迟",
-      "openDesktop": "桌面上的 Orca 必须保持运行才能接受连接",
+      "openDesktop": "电脑上的 Orca 必须保持运行才能接受连接",
       "pairAfterUpdate": "更新后可能需要重新扫描二维码配对",
       "reconnectWifi": "尝试在两台设备上重新连接 WiFi",
       "restartBothApps": "如果持续超时，请重启手机端和桌面端应用",
       "restartDesktop": "尝试重启 Orca，移动端连接服务会随应用启动",
       "restartTailscale": "iOS/Android 可能在无提示的情况下导致隧道卡住：请在 Tailscale 应用中关闭 Tailscale 后再重新开启",
       "restrictedNetwork": "公司或学校网络可能阻止 P2P 连接，请尝试使用个人热点",
-      "retryHost": "返回主机列表，点按要连接的主机以重试",
+      "retryHost": "返回电脑列表，点按其中一台以重试",
       "sameNetwork": "两台设备必须处于同一 LAN（通过 Tailscale 连接时除外）",
       "sameSubnet": "以太网和 WiFi 必须位于同一子网",
       "updateTailscale": "请更新 Tailscale 应用，近期版本修复了重新连接时的问题",
@@ -2808,14 +2808,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "已连接",
-      "hostDataFailed": "无法读取主机数据",
+      "hostDataFailed": "无法读取电脑数据",
       "hostTestFailed": "无法测试",
       "hosts": "电脑",
       "internet": "互联网",
       "noConnection": "未连接",
       "noPairedHosts": "尚未配对，扫描二维码即可配对",
       "pairedCount": "已配对 {{count}} 台",
-      "pairedHosts": "已配对的主机",
+      "pairedHosts": "已配对的电脑",
       "platform": "平台",
       "reachable": "可通过 {{endpoint}} 访问",
       "unexpectedResponse": "响应异常"
@@ -6088,6 +6088,13 @@
       "conflictsMayRemain": "并非所有文件都已列出，可能仍有冲突，请在电脑上检查",
       "pausedToResolve": "{{operation}} · 有 {{count}} 个待解决",
       "continueOnComputerShort": "请在电脑上继续完成"
+    },
+    "staging": {
+      "branchChanged": "电脑上的分支已更改。",
+      "stageFailed": "无法暂存 {{name}}。",
+      "stageSomeFailed": "部分文件无法暂存。",
+      "unstageFailed": "无法取消暂存 {{name}}。",
+      "unstageSomeFailed": "部分文件无法取消暂存。"
     },
     "fileList": {
       "stageAll": "全部暂存",
