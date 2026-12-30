@@ -68,9 +68,11 @@ export function LauncherPickers(props: {
             query
           ),
           ...filterPickerOptions(
-            items.filter((item) => 'group' in item),
+            items
+              .filter((item) => 'group' in item)
+              .map((item) => ({ label: item.label, subtitle: item.detail, item })),
             query
-          )
+          ).map(({ item }) => item)
         ]}
         isSelected={(id) =>
           id === pickedProjectId ||
