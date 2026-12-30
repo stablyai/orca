@@ -37,7 +37,7 @@ function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
   const importer = useBrowserDataImport(props, sources, () => setSource(null))
   const { progress, approval } = importer
   const file =
-    files.kinds.length > 0 ? (
+    files.kinds.length > 0 || files.error ? (
       <ExportedFileRow
         files={files}
         initial={initial === 'file'}
