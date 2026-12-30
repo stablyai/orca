@@ -31,6 +31,7 @@ export type AcpTurnSend = {
   requestedAt: number
   adopted?: true
   /** The applied OMP selection, as sent and as resolved by the agent. */
+  promptSelection?: () => AcpTurnSend['answeringFor']
   answeringFor?: { input: string; original: string }
   commandSelection?: (
     options: SessionConfigOption[]
