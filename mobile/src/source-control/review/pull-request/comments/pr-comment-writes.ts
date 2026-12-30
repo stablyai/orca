@@ -118,27 +118,25 @@ function mapComments(
   return { ...details, comments: details.comments.flatMap((comment) => change(comment) ?? []) }
 }
 
-// What the write does to the shown comments before the host answers; new comments wait for the re-read.
-function applyWrite(details: GitHubWorkItemDetails, write: PrCommentWrite): GitHubWorkItemDetails {
+// What the write does to the shown comments before the host answers; new comments are drawn by their screens.
+function applyWrite(comments: readonly PRComment[], write: PrCommentWrite): PRComment[] {
   switch (write.kind) {
     case 'resolve':
-      return mapComments(details, (comment) =>
+      return comments.map((comment) =>
         comment.threadId === write.params.threadId
           ? { ...comment, isResolved: write.params.resolve }
           : comment
       )
     case 'edit':
-      return mapComments(details, (comment) =>
+      return comments.map((comment) =>
         comment.id === write.params.commentId ? { ...comment, body: write.params.body } : comment
       )
     case 'delete':
-      return mapComments(details, (comment) =>
-        comment.id === write.params.commentId ? null : comment
-      )
+      return comments.filter((comment) => comment.id !== write.params.commentId)
     case 'reply':
     case 'root':
     case 'line':
-      return details
+      return [...comments]
   }
 }
 
@@ -216,15 +214,22 @@ type CommentsRead = { comments: PRComment[] | null; order: number }
 type CommentWriteResult = CommentsRead & { commentId?: number }
 
 // Re-reads issued per details entry, and the latest one accepted: two writes' re-reads can land out of order.
-const commentReads = new Map<string, { issued: number; accepted: number }>()
+// `pending`: writes still waiting for their answer, which another write's re-read may not show yet.
+type CommentReads = { issued: number; accepted: number; pending: Set<PrCommentWrite> }
+const commentReads = new Map<string, CommentReads>()
+
+function commentReadsFor(key: QueryKey): CommentReads {
+  const slot = hashKey(key)
+  const reads = commentReads.get(slot) ?? { issued: 0, accepted: 0, pending: new Set() }
+  commentReads.set(slot, reads)
+  return reads
+}
 
 async function readComments(client: RpcClient, vars: PrCommentWriteVars): Promise<CommentsRead> {
   if (!vars.target) {
     return { comments: null, order: 0 }
   }
-  const slot = hashKey(vars.target.key)
-  const reads = commentReads.get(slot) ?? { issued: 0, accepted: 0 }
-  commentReads.set(slot, reads)
+  const reads = commentReadsFor(vars.target.key)
   reads.issued += 1
   const order = reads.issued
   if (vars.target.provider === 'gitlab') {
@@ -238,14 +243,16 @@ async function readComments(client: RpcClient, vars: PrCommentWriteVars): Promis
 
 // An older re-read than one already shown says nothing newer, so it is dropped.
 function acceptCommentsRead(queryClient: QueryClient, key: QueryKey, read: CommentsRead): void {
-  const reads = commentReads.get(hashKey(key))
-  if (reads && read.order > 0 && read.order < reads.accepted) {
+  const reads = commentReadsFor(key)
+  if (read.order > 0 && read.order < reads.accepted) {
     return
   }
-  if (reads && read.order > reads.accepted) {
-    reads.accepted = read.order
-  }
-  acceptPrComments(queryClient, key, read.comments)
+  reads.accepted = Math.max(reads.accepted, read.order)
+  acceptPrComments(
+    queryClient,
+    key,
+    read.comments && [...reads.pending].reduce(applyWrite, read.comments)
+  )
 }
 
 // A comment write re-reads only the comments: one host GitHub call instead of the whole PR.
@@ -287,6 +294,9 @@ export const prCommentWrite = defineHostMutation({
       )
     }
     if (landed === undefined || !read) {
+      if (vars.target) {
+        commentReadsFor(vars.target.key).pending.delete(vars.write)
+      }
       // Still unknown: keep the optimistic state rather than roll back a write that may have landed.
       throw markRpcDeliveryUnknown(unconfirmed())
     }
@@ -296,10 +306,17 @@ export const prCommentWrite = defineHostMutation({
     keys: (_hostId, vars) => (vars.target ? [vars.target.key] : []),
     apply: (queryClient, _hostId, vars) => {
       if (vars.target) {
-        patchPrDetails(queryClient, vars.target.key, (details) => applyWrite(details, vars.write))
+        commentReadsFor(vars.target.key).pending.add(vars.write)
+        patchPrDetails(queryClient, vars.target.key, (details) => ({
+          ...details,
+          comments: applyWrite(details.comments, vars.write)
+        }))
       }
     },
     revert: (queryClient, vars, snapshot) => {
+      if (vars.target) {
+        commentReadsFor(vars.target.key).pending.delete(vars.write)
+      }
       for (const [queryKey, before] of snapshot) {
         if (before && typeof before === 'object') {
           const snapshotEntry: unknown = 'details' in before ? before.details : before
@@ -313,6 +330,7 @@ export const prCommentWrite = defineHostMutation({
   },
   accept: (queryClient, _hostId, vars, read) => {
     if (vars.target) {
+      commentReadsFor(vars.target.key).pending.delete(vars.write)
       acceptCommentsRead(queryClient, vars.target.key, read)
     }
   }

@@ -20,6 +20,7 @@ import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-exec
 import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import type { PrThreadActions } from './PrThreadRow'
+import { usePendingPrPosts } from './use-pending-pr-posts'
 
 type PrCommentActionsInput = {
   provider?: PrSidebarProvider
@@ -65,6 +66,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
   const [postedIds, setPostedIds] = useState<readonly number[]>([])
+  const { pendingPosts, showPending } = usePendingPrPosts()
   // Guard against overlapping fires of the same key (double-tap before the write settles).
   const inFlightRef = useRef<Set<string>>(new Set())
   const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
@@ -115,6 +117,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       setBusy(key, true)
       setError(null)
       triggerSelection()
+      const endPending = showPending(change)
       try {
         const { commentId } = await mutate({
           provider,
@@ -128,8 +131,10 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         if (commentId !== undefined) {
           setPostedIds((ids) => [...ids, commentId])
         }
+        endPending?.(commentId)
         return true
       } catch (err) {
+        endPending?.()
         // Contain refusals as false with feedback; callers rely on the boolean contract.
         triggerError()
         setError(err instanceof Error ? err.message : { kind: 'actionFailed' })
@@ -139,7 +144,18 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         setBusy(key, false)
       }
     },
-    [gitlabProject, mutate, prNumber, prRepo, provider, ready, setBusy, target, worktreeId]
+    [
+      gitlabProject,
+      mutate,
+      prNumber,
+      prRepo,
+      provider,
+      ready,
+      setBusy,
+      showPending,
+      target,
+      worktreeId
+    ]
   )
 
   const reply = useCallback(
@@ -222,7 +238,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       isEditBusy,
       isDeleteBusy,
       draftKey,
-      postedIds
+      postedIds,
+      pendingPosts
     }),
     [
       reply,
@@ -234,7 +251,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       isEditBusy,
       isDeleteBusy,
       draftKey,
-      postedIds
+      postedIds,
+      pendingPosts
     ]
   )
 
@@ -249,6 +267,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     isRootBusy: busyKeys.has(ROOT_KEY),
     /** The person's own new comments and replies, oldest first. */
     postedIds,
+    pendingPosts,
     draftKey,
     addRootComment,
     toggleResolve,

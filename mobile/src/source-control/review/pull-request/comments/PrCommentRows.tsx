@@ -1,5 +1,5 @@
-import type { ReactElement, Ref } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { Fragment, type ReactNode } from 'react'
+import { Pressable, Text } from 'react-native'
 import {
   getPRCommentGroupId,
   type PRCommentGroup
@@ -18,25 +18,21 @@ export function PrCommentRows({
   row,
   pages,
   onMore,
-  keep,
-  rowRef
+  keep
 }: {
   groups: readonly PRCommentGroup[]
-  row: (group: PRCommentGroup) => ReactElement
+  row: (group: PRCommentGroup) => ReactNode
   pages: number
   onMore: () => void
   /** Rows shown even past the page. */
   keep?: (group: PRCommentGroup) => boolean
-  rowRef?: (group: PRCommentGroup) => Ref<HostInstance> | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const limit = pages * COMMENT_PAGE
   const { visible, hiddenCount } = visibleWithOverflow(groups, limit, keep)
   const rows = visible.map((group) => (
-    <View key={getPRCommentGroupId(group)} ref={rowRef?.(group)}>
-      {row(group)}
-    </View>
+    <Fragment key={getPRCommentGroupId(group)}>{row(group)}</Fragment>
   ))
   if (hiddenCount > 0) {
     rows.splice(

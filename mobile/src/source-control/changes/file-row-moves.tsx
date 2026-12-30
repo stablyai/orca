@@ -10,7 +10,7 @@ import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 
-const LEAVE_MS = 200
+export const LEAVE_MS = 200
 const ARRIVE_MS = 150
 // Past this many rows moving at once (Stage all on a big tree) the rows just move.
 const MAX_ANIMATED_MOVES = 20
