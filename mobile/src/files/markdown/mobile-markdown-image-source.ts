@@ -3,6 +3,7 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../../src/shared/file-access/cross-platform-path'
+import { fileLinkPathEnd } from '../../../../src/shared/file-links/file-link-location'
 import { translate } from '../../i18n/mobile-i18n'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
@@ -37,6 +38,11 @@ function isOutsideWorkspace(path: string): boolean {
   )
 }
 
+export function markdownImageLocalPath(href: string): string {
+  const local = href.trim()
+  return local.startsWith('#') ? '' : local.slice(0, fileLinkPathEnd(local)).trimEnd()
+}
+
 export async function loadMarkdownPreviewImage(
   client: MobileFilePreviewRpcSender | null,
   worktreeId: string,
@@ -45,7 +51,7 @@ export async function loadMarkdownPreviewImage(
 ): Promise<string> {
   if (/^https?:\/\//i.test(href)) {
     if (!client) {
-      throw new Error('Waiting for host…')
+      throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
     }
     const result = remoteImageRead.interpret(await remoteImageRead.request(client, { url: href }))
     if (result.accepted && result.value.dataUri) {
@@ -55,8 +61,7 @@ export async function loadMarkdownPreviewImage(
   }
   // Ignore #L1 on images, but preserve internal file links that start with #.
   const local = href.trim()
-  const suffix = local.search(/[?#]/)
-  const sourcePath = suffix > 0 ? local.slice(0, suffix).trimEnd() : local
+  const sourcePath = local.startsWith('#') ? local : markdownImageLocalPath(local)
   // Escape stray percent signs so the router can still decode %23 and other escapes together.
   const encoded = sourcePath.startsWith('#')
     ? sourcePath
@@ -85,7 +90,7 @@ export async function loadMarkdownPreviewImage(
     throw new Error('Unsupported image location')
   }
   if (!client) {
-    throw new Error('Waiting for host…')
+    throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
   }
   const result = await loadMobileFilePreview(client, worktreeId, relativePath)
   if (result.status === 'ready' && result.kind === 'image') {

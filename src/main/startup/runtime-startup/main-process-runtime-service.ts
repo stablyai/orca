@@ -14,7 +14,7 @@ import {
   applySessionSearchSettingsChange,
   installChildSessionSearchService
 } from '../../ai-vault-search/session-search-enablement'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { sessionSearchScopeCatalogFromStore } from '../../ai-vault-search/scope/session-search-store-scope-catalog'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -30,7 +30,7 @@ import {
   daemonOwnsFreshPersistentPtys,
   canRecoverPersistentLocalPtys
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
-import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../runtime/environments/requests/orchestration-environment-transport'
 import { createRemoteServerLayoutTransport } from '../../runtime/environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../runtime/environments/status/runtime-environment-verified-transitions'
@@ -83,7 +83,6 @@ export function initializeMainProcessRuntime(
       getProfileUserDataPath()
     ),
     agentHookServer,
-    attestAgentHookCompatibilityAuthority: true,
     servedOrcaProfileId: deps.servedOrcaProfileId,
     skillTransactionRecovery: core.skillTransactionRecovery,
     // Paired/local settings writes must reconcile the scanner child through the same path.
@@ -160,9 +159,9 @@ export function initializeMainProcessRuntime(
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
   // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired.
-  setWindowOwnershipReader(runtime.windowOwnership)
+  setWindowOwnershipReader(runtime.parts.window.windowOwnership)
   deps.registerCleanup(() => setWindowOwnershipReader(null))
-  providePairedDesktopComputerName(() => runtime.readMachineName())
+  providePairedDesktopComputerName(() => runtime.parts.host.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
   runtime.attachAgentStatusStore(agentHookServer)
   agentHookServer.subscribeEnrichedStatus((enriched) =>
@@ -217,7 +216,7 @@ export function initializeMainProcessRuntime(
   attachSharedRuntimeHostPorts(runtime, {
     desktopHost: deps.desktopHost
   })
-  runtime.startupWorkerAuthority.begin()
+  runtime.parts.orchestration.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
@@ -252,9 +251,9 @@ export function configureRuntimeServices(
     isPackaged,
     getSettings: () => store.getSettings()
   })
-  runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
+  runtime.parts.host.accounts.setServices({ claudeAccounts, codexAccounts, rateLimits })
   installWslOrcadAccountShim(store)
-  runtime.setCommitMessageAgentEnvironmentResolvers({
+  runtime.parts.host.accounts.setCommitMessageAgentEnvironment({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
     prepareForCodexLaunch: async (target) => {
       const { prepareCodexRuntimeHomeForLaunch } =

@@ -238,7 +238,7 @@ export function BotItemQuickReplyRows({
             value={other}
             onChange={setOther}
             dictation={otherDictation}
-            showSend={!multi}
+            multi={multi}
             sendDisabled={sendDisabled}
             onSend={sendOther}
             onSendToBox={sendToBox}

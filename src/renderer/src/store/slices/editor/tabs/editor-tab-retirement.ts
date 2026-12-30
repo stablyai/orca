@@ -1,13 +1,13 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import { keepEditsTypedWhileClosing } from '../closing/keep-edits-typed-while-closing'
 import type { EditorBufferKeepRequest } from '../buffers/editor-buffer-kept'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   createRecentlyClosedTabPositionIndex,
   type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
-import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
+import { prependClosedTabEntries } from '../../tabs/recently-closed-tabs'
 import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { isEditorTabContentType } from './editor-tab-content-type'
@@ -17,6 +17,11 @@ import {
   editorPlacementIndex,
   openFileIndex
 } from './workspace-editor-files'
+
+type EditorTabRetirementOptions = {
+  readonly discardUnsavedDraft?: boolean
+  readonly pinConfirmed?: boolean
+}
 
 export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editorDrafts']): boolean {
   return (
@@ -30,7 +35,7 @@ export function editorTabsRetirement(
   get: AppStoreGet,
   before: AppState,
   tabs: readonly Tab[],
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorTabRetirementOptions
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -86,8 +91,11 @@ export function editorTabsRetirement(
         ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
         counts.set(tab.worktreeId, (counts.get(tab.worktreeId) ?? 0) + 1)
       }
-      for (const [workspaceId, count] of counts) {
-        kinds = pushRecentlyClosedTabKind(kinds, workspaceId, 'editor', count)
+      if (counts.size) {
+        kinds = { ...kinds }
+        for (const [workspaceId, count] of counts) {
+          kinds[workspaceId] = prependClosedTabEntries(kinds[workspaceId], 'editor', count)
+        }
       }
       const closedIdsByWorkspace = new Map<string, Set<string>>()
       for (const { tab } of closed) {
@@ -114,7 +122,8 @@ export function editorTabsRetirement(
         placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
       ) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
-          force: discarding
+          force: discarding,
+          pinConfirmed: options?.pinConfirmed
         })
       }
     }
@@ -134,7 +143,7 @@ export function editorTabRetirement(
   get: AppStoreGet,
   before: AppState,
   tab: Tab,
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorTabRetirementOptions
 ) {
   return editorTabsRetirement(set, get, before, [tab], options)
 }

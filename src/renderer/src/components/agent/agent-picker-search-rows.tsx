@@ -9,7 +9,7 @@ import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-s
 import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   agentPickerQueryNamesOtherAgent,
   agentPickerSearchPattern,
@@ -25,6 +25,9 @@ import type { MatchRange } from '../../../../shared/palette-match/normalized-tex
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
+/** The choice the model list shows as a button beside its search. */
+export const AGENT_SETTINGS_CHOICE = 'agent-settings'
+
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
   id: string
@@ -38,6 +41,12 @@ export type AgentPickerChoice = {
   checked?: boolean
   /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
+  /** What it is, which search matches and shows beside it. */
+  searchDetail?: string
+  /** Too many to list: only a search shows it. */
+  searchOnly?: boolean
+  /** A bot or group, and what a bot runs on; one without its own model follows the user's chat default. */
+  bot?: { runsOn?: string; usesChatDefault?: boolean }
   onSelect: () => void
 }
 
@@ -58,6 +67,8 @@ export type AgentLaunchSetupSearch = {
   modelsOnly?: boolean
   /** Rows under the card, which a search also lists. */
   choices?: readonly AgentPickerChoice[]
+  /** Popovers use the command list for choices because they have no dropdown menu. */
+  choicesInList?: boolean
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
   /** The agents the results list, for the rail to mark. */
@@ -95,7 +106,16 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
     searching && search
       ? agentPickerQueryNamesOtherAgent(search.entries, query, search.paneAgent)
       : false
-  return { searching, results, agentResults, choices, choiceResults, startKey, namedOtherAgent }
+  return {
+    searching,
+    results,
+    agentResults,
+    choices: search?.choicesInList ? [] : choices,
+    listChoices: search?.choicesInList ? choices : [],
+    choiceResults,
+    startKey,
+    namedOtherAgent
+  }
 }
 
 /** Tells the rail which agents the search lists, once per change of that set. */
@@ -251,19 +271,6 @@ export function AgentPickerSearchResults({
       </CommandItem>
     )
   }
-  const renderChoice = (choice: AgentPickerChoice) => (
-    <CommandItem
-      key={`choice\u0000${choice.id}`}
-      value={`choice\u0000${choice.id}`}
-      selection="palette"
-      disabled={disabled}
-      onSelect={choice.onSelect}
-    >
-      {choice.icon}
-      <span className="min-w-0 flex-1 truncate">{choice.label}</span>
-      {choiceCheck(choice.checked)}
-    </CommandItem>
-  )
   const paneAgents = paneAgent === undefined ? [] : agents.filter((a) => a.agent === paneAgent)
   const otherAgents = paneAgent === undefined ? [] : agents.filter((a) => a.agent !== paneAgent)
   const paneResults =
@@ -284,7 +291,7 @@ export function AgentPickerSearchResults({
       <>
         {agents.length > 0 || results.length > 0 ? <CommandSeparator /> : null}
         <CommandGroup key="search-choices" variant="menu">
-          {choices.map(renderChoice)}
+          <AgentPickerCommandChoices choices={choices} disabled={disabled} />
         </CommandGroup>
       </>
     ) : null
@@ -323,6 +330,34 @@ export function AgentPickerSearchResults({
       ) : null}
       {choicesBlock}
     </div>
+  )
+}
+
+export function AgentPickerCommandChoices({
+  choices,
+  disabled
+}: {
+  choices: readonly AgentPickerChoice[]
+  disabled?: boolean
+}) {
+  return (
+    <>
+      {choices.map((choice) => (
+        <CommandItem
+          key={`choice\u0000${choice.id}`}
+          value={`choice\u0000${choice.id}`}
+          selection="palette"
+          disabled={disabled}
+          aria-current={choice.checked || undefined}
+          onMouseDown={(event) => event.preventDefault()}
+          onSelect={choice.onSelect}
+        >
+          {choice.icon}
+          <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+          {choiceCheck(choice.checked)}
+        </CommandItem>
+      ))}
+    </>
   )
 }
 

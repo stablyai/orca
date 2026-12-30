@@ -56,7 +56,10 @@ export function AgentLaunchPickerPane(
     props.variant === 'switcher' &&
     current &&
     !props.disabled &&
-    selected?.choices.model === setup.draft.choices.model
+    (selected?.choices.model === setup.draft.choices.model ||
+      (props.keptAgent === 'antigravity' &&
+        entry.agent === props.keptAgent &&
+        selected?.choices.model))
       ? selected
       : undefined
   const getEditDraft = () => {
@@ -175,6 +178,7 @@ export function AgentLaunchPickerPane(
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
         choices: props.choices,
+        choicesInList: props.inPopover,
         searchChoices: [
           ...(props.leadingChoices ?? []),
           ...(props.blankTerminal ? [props.blankTerminal] : [])

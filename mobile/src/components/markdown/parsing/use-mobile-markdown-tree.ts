@@ -20,10 +20,13 @@ import {
 } from './mobile-markdown-mentions'
 import {
   showSlackBold,
-  showSlackCodeEscapes,
-  type SlackPeople
+  showSlackCodeEscapes
 } from '../../../../../src/shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import {
+  showSlackMentionTokens,
+  type ChatPeople
+} from '../../../../../src/shared/connectors/slack-mention-tokens'
+import { replaceMdastEmojiShortcodes } from '../../../../../src/shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -89,13 +92,14 @@ function writeSettledTree(key: string, root: Root, chars: number): void {
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
  *  `slackMentions`, a Slack message's mentions, code and bold; with `slackPeople`, Slack's mention
  *  tokens. */
-export type MobileMarkdownTreeLinks = {
+type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
-  slackPeople?: SlackPeople | null
+  slackPeople?: ChatPeople | null
+  emojiShortcodes?: boolean
 }
 
 function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {
@@ -118,7 +122,8 @@ export function useMobileMarkdownTree(
     fileLinkRootName,
     githubRepo,
     slackMentions = false,
-    slackPeople = null
+    slackPeople = null,
+    emojiShortcodes = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
 ): {
@@ -148,8 +153,11 @@ export function useMobileMarkdownTree(
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
+      if (emojiShortcodes) {
+        replaceMdastEmojiShortcodes(tree)
+      }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [emojiShortcodes, fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

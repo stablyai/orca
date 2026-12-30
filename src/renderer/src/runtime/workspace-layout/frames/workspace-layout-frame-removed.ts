@@ -17,14 +17,14 @@ import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-la
 import {
   editorTabShowsFile,
   sameEditorFile
-} from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { marksWorkspaceMissing } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** Another client can close a tab right after typing here: its editor hands its text over first. */
 function flushTabsClosedElsewhere(

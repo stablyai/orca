@@ -16,12 +16,12 @@ import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-nav
 import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { openHtmlFilePreview } from '@/lib/browser/documents/open-html-file-preview'
-import type { LocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+import type { LocalFileUrl } from '#shared/file-links/html-file-url'
 import { findGroupAndWorktree } from '@/store/slices/tabs/tab-group-state'
 import {
   getNewWorkspaceDialogEligibleRepos,
   resolveNewWorkspaceDialogGitRepoId
-} from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+} from '#shared/new-workspace/new-workspace-dialog-repo'
 import {
   buildComposerHosts,
   resolveComposerHostScope
@@ -119,7 +119,10 @@ export function useWorktreeJumpPaletteQuickActions({
   const openCreateWorkspaceAction = useCallback(() => {
     prefetchCreateWorkspaceBaseForComposer()
     queueMicrotask(() =>
-      openModal('new-workspace-composer', { telemetrySource: 'command_palette' })
+      openModal('new-workspace-composer', {
+        startsWorkspace: true,
+        telemetrySource: 'command_palette'
+      })
     )
   }, [openModal, prefetchCreateWorkspaceBaseForComposer])
   const deleteActiveWorkspaceAction = useCallback(() => {
@@ -175,7 +178,9 @@ export function useWorktreeJumpPaletteQuickActions({
         activeGroupSnapshot: activeGroupSnapshotRef.current,
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
-        openNewMarkdownFile: openNewMarkdownInActiveWorkspace,
+        openNewMarkdownFile: async (groupId) => {
+          await openNewMarkdownInActiveWorkspace(groupId)
+        },
         openNewTerminalTab: openNewTerminalTabInActiveWorkspace,
         openCreateWorkspace: openCreateWorkspaceAction,
         deleteActiveWorkspace: deleteActiveWorkspaceAction,

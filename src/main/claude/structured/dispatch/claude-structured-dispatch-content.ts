@@ -1,24 +1,25 @@
 import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { extname } from 'node:path'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '../../../../shared/agent-session/agent-session-attachments'
-import { agentInlineImageMimeType } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/agent-session/agent-session-attachments'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 
@@ -141,7 +142,7 @@ async function imageContent(
       }
     )
   }
-  const mediaType = agentInlineImageMimeType(block.path)
+  const mediaType = detectImageFileSignature(data)?.mimeType ?? agentInlineImageMimeType(block.path)
   if (!mediaType) {
     throw attachmentError(`Claude does not support the image type ${extname(block.path)}`, {
       reason: 'unsupportedType'

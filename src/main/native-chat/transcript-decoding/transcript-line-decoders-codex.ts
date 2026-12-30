@@ -2,16 +2,18 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../shared/native-chat/native-chat-types'
-import { NATIVE_CHAT_NOTICE_COPY } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/native-chat/native-chat-types'
+import { NATIVE_CHAT_NOTICE_COPY } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
-import { CODEX_EVENT_TURN_ABORTED } from './transcript-turn-markers'
-import { codexRolloutItem } from '../../codex/history/rollouts/codex-rollout-item-projection'
-import { codexImageItemBody } from '../../codex/structured/items/codex-image-item-translation'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { readCodexErrorMessage } from '../../codex/app-server/codex-structured-thread-facts'
+import { redactCodexCommand } from '../../codex/history/rollouts/codex-command-presentation'
+import { CODEX_EVENT_TURN_ABORTED, CODEX_EVENT_TURN_COMPLETE } from './transcript-turn-markers'
+import { codexCompletedItemMessage, codexGeneratedImage } from './codex-completed-item-message'
 
 /** Paginated completed items own visible messages; response tools retain their legacy format. */
 export function isCodexVisibleHistoryRecord(
@@ -130,7 +132,7 @@ function codexResponseItem(
     return {
       id,
       role: 'tool',
-      blocks: [codexToolResult(payload.output, extractString(payload.call_id))],
+      blocks: [codexToolResult(payload)],
       timestamp,
       source: 'transcript'
     }
@@ -149,6 +151,20 @@ function codexEventMessage(
   timestamp: number | null,
   historyImport: boolean
 ): NativeChatMessage | null {
+  if (payload.type === CODEX_EVENT_TURN_COMPLETE && !historyImport) {
+    const message = readCodexErrorMessage(payload)
+    const text = message && providerDiagnostic(redactCodexCommand(message), 'person')?.text
+    if (!text) {
+      return null
+    }
+    return {
+      id,
+      role: 'system',
+      blocks: [{ type: 'text', text, tone: 'error' }],
+      timestamp,
+      source: 'transcript'
+    }
+  }
   if (payload.type === CODEX_EVENT_TURN_ABORTED) {
     return {
       id,
@@ -211,7 +227,7 @@ function codexCompletedTurnItem(
   }
   const blocks = codexTurnItemBlocks(item.content)
   if (blocks.length === 0) {
-    return null
+    return historyImport ? null : codexCompletedItemMessage(item, id, timestamp)
   }
   if (item.type === 'UserMessage' || item.type === 'user_message') {
     return { id, role: 'user', blocks, timestamp, source: 'transcript' }
@@ -220,14 +236,6 @@ function codexCompletedTurnItem(
     return { id, role: 'assistant', blocks, timestamp, source: 'transcript' }
   }
   return null
-}
-
-function codexGeneratedImage(raw: Record<string, unknown>, id: string, timestamp: number | null) {
-  const item = typeof raw.status === 'string' ? codexRolloutItem(raw) : null
-  const blocks = item?.type === 'imageGeneration' ? codexImageItemBody(item).blocks : null
-  return blocks
-    ? ({ id, role: 'assistant', blocks, timestamp, source: 'transcript' } as const)
-    : null
 }
 
 function codexCompactionMarker(id: string, timestamp: number | null): NativeChatMessage {
@@ -289,9 +297,20 @@ function codexCallInput(payload: Record<string, unknown>): unknown {
   return payload.input ?? payload.action ?? null
 }
 
-function codexToolResult(output: unknown, callId: string | null): NativeChatBlock {
+// Only the direct command's header carries its status. The same words in stdout are just output.
+const FAILED_COMMAND =
+  /^Chunk ID: [\da-f]+\nWall time: \d+(?:\.\d+)? seconds\nProcess exited with code -?[1-9]\d*\n(?:Original token count: \d+\n)?Output:\n/
+
+function codexToolResult(payload: Record<string, unknown>): NativeChatBlock {
+  const { output } = payload
+  const callId = extractString(payload.call_id)
   const record = asRecord(output)
-  const isError = record?.success === false || record?.is_error === true
+  const isError =
+    record?.success === false ||
+    record?.is_error === true ||
+    (payload.type === 'function_call_output' &&
+      typeof output === 'string' &&
+      FAILED_COMMAND.test(output))
   return {
     type: 'tool-result',
     output: toolResultOutput(record?.content ?? record?.output ?? output),

@@ -1,3 +1,5 @@
+import { newestModelList } from './agent-model-catalog-models'
+import { carryHermesRetry, agentModelListingExpired } from './agent-model-catalog-verification'
 import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import {
   isPersistedAgentModelCatalogEntryFresh,
@@ -8,12 +10,13 @@ import {
   verifiedDiscoveryEntry,
   type AgentModelListingReading
 } from './agent-model-catalog-discovery-verification'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
 } from './agent-model-catalog-failures'
+import type { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
@@ -24,7 +27,6 @@ import {
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
-import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -113,9 +115,87 @@ type AgentModelCatalogSuccessState = {
   efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   now: () => number
   persistenceTtlMs: number
-  inputStampFor: (fingerprint: string) => string | null | undefined
+  inputs: AgentModelCatalogInputs
   persistence: AgentModelCatalogPersistence | null
   evict: () => void
+}
+
+function retainHermesModels(
+  state: AgentModelCatalogSuccessState,
+  standing: AgentModelCatalogEntry | undefined,
+  success: AgentModelCatalogSuccess,
+  source: AgentModelCatalogSource
+):
+  | {
+      success: AgentModelCatalogSuccess
+      retention: NonNullable<AgentModelCatalogEntry['hermesRetention']>
+    }
+  | undefined {
+  if (
+    source !== 'discovery' ||
+    standing?.agent !== 'hermes' ||
+    state.dueEntries.has(standing.fingerprint)
+  ) {
+    return
+  }
+  const now = state.now()
+  const { discovered, live, hermesRetention } = standing
+  const stamp = standing.inputStamp ?? hermesRetention?.stamp
+  if (
+    !discovered ||
+    standing.unavailable ||
+    !stamp ||
+    stamp !== state.inputs.stampFor(standing.fingerprint) ||
+    success.unavailable ||
+    success.offlineFallback ||
+    (!hermesRetention?.restored && !agentModelListingExpired(standing, now))
+  ) {
+    return
+  }
+  const newest = newestModelList(discovered, live) ?? discovered
+  let at = newest === discovered ? (hermesRetention?.at ?? newest.at) : newest.at
+  if (now < newest.at || now - at >= state.persistenceTtlMs) {
+    return
+  }
+  const prior = new Map(newest.models.map((model) => [model.id, model]))
+  if (newest === discovered && hermesRetention?.added) {
+    for (const id of hermesRetention.added) {
+      prior.delete(id)
+    }
+  }
+  if (
+    hermesRetention?.recovery &&
+    newest !== discovered &&
+    prior.size < discovered.models.length &&
+    now - hermesRetention.at < state.persistenceTtlMs &&
+    discovered.models.some(({ id }) => prior.has(id))
+  ) {
+    at = hermesRetention.at
+    const provisional = new Set(hermesRetention.added)
+    for (const model of discovered.models) {
+      if (!prior.has(model.id) && !provisional.has(model.id)) {
+        prior.set(model.id, model)
+      }
+    }
+  }
+  if (success.models.length >= prior.size) {
+    return
+  }
+  // Carry the established list plus the latest additions, never an accumulation of rotating IDs.
+  const added: string[] = []
+  for (const { id } of success.models) {
+    if (!prior.delete(id)) {
+      added.push(id)
+    }
+  }
+  if (added.length === success.models.length) {
+    return
+  }
+  const missing = Array.from(prior.values(), (model) => ({ ...model, isDefault: false }))
+  return {
+    success: { ...success, models: [...success.models, ...missing], canPersistVerification: false },
+    retention: { stamp, at, ...(added.length > 0 && { added }) }
+  }
 }
 
 function recordOfflineFallback(
@@ -179,7 +259,7 @@ function keepStandingFallback(
   if (independentAgentModelCatalog(agent)) {
     return !settled || standing.discovered?.complete === true
   }
-  if (standing.inputStamp && standing.inputStamp !== state.inputStampFor(fingerprint)) {
+  if (standing.inputStamp && standing.inputStamp !== state.inputs.stampFor(fingerprint)) {
     return !settled
   }
   if (settled) {
@@ -250,6 +330,8 @@ function writeAgentModelCatalogSuccess(
     }
     return null
   }
+  const retained = retainHermesModels(state, standing, success, source)
+  success = retained?.success ?? success
   const observed =
     (unchanged && !halfFinished ? previous : undefined) ??
     createAgentModelCatalogEntryFactory(state.entries, state.retiredObservations, state.now)(
@@ -266,9 +348,9 @@ function writeAgentModelCatalogSuccess(
     return null
   }
   const factsChanged = agentModelCatalogFactsChanged(previous, observed)
-  const stamp = state.inputStampFor(fingerprint) ?? undefined
+  const stamp = state.inputs.stampFor(fingerprint) ?? undefined
   const now = state.now()
-  const entry =
+  const verified =
     source === 'live'
       ? withAgentModelCatalogVerification(observed, previous?.inputStamp, previous?.verifiedAt)
       : verifiedDiscoveryEntry(observed, success, reading, {
@@ -278,6 +360,7 @@ function writeAgentModelCatalogSuccess(
           now,
           ttlMs: state.persistenceTtlMs
         })
+  const entry = carryHermesRetry(standing, verified, retained?.retention)
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
@@ -302,6 +385,7 @@ function writeAgentModelCatalogSuccess(
 export function recordAgentModelCatalogConfiguredDefault(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
+    inputs: AgentModelCatalogInputs
     persistence: AgentModelCatalogPersistence | null
     notify: (fingerprint: string) => void
     now: () => number
@@ -311,12 +395,20 @@ export function recordAgentModelCatalogConfiguredDefault(
   source?: AgentModelCatalogEntry['live']
 ): void {
   const previous = state.entries.get(fingerprint)
-  const entry = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
-  if (!previous || !entry) {
+  const rebuilt = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
+  if (!previous || !rebuilt) {
     return
   }
+  const entry = carryHermesRetry(previous, rebuilt)
+  const inputStamp =
+    state.inputs.lastStampFor(fingerprint) ?? previous.configured?.inputStamp ?? previous.inputStamp
+  const { configured } = entry
+  if (configured && !configured.fromDiscovery && inputStamp !== configured.inputStamp) {
+    entry.configured = { ...configured, inputStamp }
+  }
   state.entries.set(fingerprint, entry)
-  if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
+  // Only the configured choice persists here. Live effort declarations are display-only.
+  if (previous.configured !== entry.configured) {
     state.persistence?.save(() => [...state.entries.values()], [entry])
   }
   state.notify(fingerprint)

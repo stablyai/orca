@@ -1,17 +1,17 @@
 import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
-import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   getTerminalQuickCommandAction,
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
-} from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   Dialog,
   DialogContent,
@@ -31,6 +31,7 @@ import { TerminalQuickCommandDialogFooter } from './TerminalQuickCommandDialogFo
 import { TerminalQuickCommandLabelField } from './TerminalQuickCommandLabelField'
 import {
   createTerminalQuickCommandDialogDraftMemory,
+  hasUnsavedTerminalQuickCommandDraft,
   switchTerminalQuickCommandDialogAction
 } from './terminal-quick-command-dialog-draft'
 import { useTranslate } from '@/i18n/use-translate'
@@ -216,6 +217,19 @@ export function TerminalQuickCommandDialog({
         className="flex max-h-[min(90dvh,52rem)] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden sm:max-w-4xl"
         showCloseButton={false}
         busy={saving}
+        onInteractOutside={(event) => {
+          // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
+          if (
+            hasUnsavedTerminalQuickCommandDraft(
+              command,
+              draft,
+              draftMemoryRef.current,
+              fallbackAgent
+            )
+          ) {
+            event.preventDefault()
+          }
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <div className="px-4 pt-4">

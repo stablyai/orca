@@ -16,10 +16,3 @@ export const fileDirectoryPageSchema = z.looseObject({
   total: z.number().int().nonnegative(),
   hasMore: z.boolean()
 })
-
-// Older hosts answer capped files.list: require files/truncated for cache construction and the cap notice; drop rows without a usable relativePath.
-// basename/kind pass through for other readers; this consumer reads neither.
-export const legacyFileListSchema = z.looseObject({
-  files: salvagingArray(z.looseObject({ relativePath: z.string() })),
-  truncated: z.boolean()
-})

@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Button } from '@/components/ui/button'
+import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
@@ -15,7 +15,13 @@ import {
   type AgentPickerAgentRailProps,
   type AgentPickerRailVariant
 } from './AgentPickerAgentRail'
-import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
+import {
+  AgentPickerChoiceRows,
+  AgentPickerCommandChoices,
+  AgentPickerEmptySearch,
+  choiceMatches,
+  type AgentPickerChoice
+} from './agent-picker-search-rows'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
 import {
   agentPickerOpeningAgent,
@@ -30,6 +36,49 @@ import type {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
+
+// A custom host's search can mount after the popover has taken focus.
+function focusLoadedSearch(input: HTMLInputElement | null) {
+  if (input && input.closest('[role="dialog"]') === input.ownerDocument.activeElement) {
+    input.focus({ preventScroll: true })
+  }
+}
+
+function PopoverChoices({
+  choices,
+  disabled
+}: {
+  choices: readonly AgentPickerChoice[]
+  disabled?: boolean
+}) {
+  const t = useTranslate()
+  const [query, setQuery] = useState('')
+  const label = t('agentPicker.searchAgents', 'Search agents…')
+  const rows = choices.filter((choice) => choiceMatches(choice, query))
+  return (
+    <Command label={label} surface="inline" density="switcher" shouldFilter={false}>
+      <CommandInput
+        ref={focusLoadedSearch}
+        variant="switcher"
+        placeholder={label}
+        aria-label={label}
+        value={query}
+        onValueChange={setQuery}
+      />
+      <CommandList>
+        <AgentPickerEmptySearch
+          mode={rows.length ? 'none' : 'search'}
+          switcher
+          label={t(
+            'auto.components.agent.AgentCombobox.579c768bde',
+            'No agents match your search.'
+          )}
+        />
+        <AgentPickerCommandChoices choices={rows} disabled={disabled} />
+      </CommandList>
+    </Command>
+  )
+}
 
 /** Height the effort column needs past the list cap: Default + levels, Ultracode and Fast without clipping. */
 const EFFORT_COLUMN_EXTRA_PX = 96
@@ -98,7 +147,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const { entries, agent, draftScope, onPaneChange, blankTerminal, variant = 'launch' } = props
   const isSwitcher = variant === 'switcher'
   const leadingChoices = props.choices?.filter((choice) => choice.leading)
-  const underChoices = props.choices?.filter((choice) => !choice.leading)
+  const underChoices = props.choices?.filter((choice) => !choice.leading && !choice.searchOnly)
+  const searchChoices = props.choices?.filter((choice) => choice.leading || choice.searchOnly)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
   const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
@@ -131,19 +181,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       return (
         <>
           {props.choices?.length ? (
-            props.choices.map((choice) => (
-              <Button
-                key={choice.id}
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start"
-                onClick={choice.onSelect}
-              >
-                {choice.icon}
-                {choice.label}
-              </Button>
-            ))
+            <PopoverChoices choices={props.choices} disabled={props.disabled} />
           ) : (
             <div role="status" className="px-2.5 py-2 text-xs text-muted-foreground">
               {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
@@ -275,10 +313,11 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           key={pane.agent}
           {...props}
           choices={underChoices}
-          leadingChoices={leadingChoices}
+          leadingChoices={searchChoices}
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           focusSearch={focusSearch}
+          searchInputRef={props.searchInputRef ?? (props.inPopover ? focusLoadedSearch : undefined)}
           searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
           onShowAgent={(next, picked) => showPane(next, true, picked)}
           onSearchQueryChange={(query) => {

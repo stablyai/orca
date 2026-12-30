@@ -2,8 +2,8 @@ import type {
   GitLabAssignableUser,
   GitLabWorkItem,
   GitLabWorkItemDetails
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import {
   derivePipelineStatus,
   mapIssueToWorkItem,
@@ -36,6 +36,7 @@ type GitLabRawIssue = Parameters<typeof mapIssueToWorkItem>[0] & {
 
 type GitLabRawPipeline = {
   id?: number
+  project_id?: number
   status?: string
   web_url?: string | null
   sha?: string | null
@@ -186,17 +187,29 @@ async function fetchMRDetails(
   })()
   const rawPipeline = mrRaw.head_pipeline ?? mrRaw.pipeline
   const pipelineId = rawPipeline?.id
+  const ownerId = rawPipeline?.project_id
+  const pipelineProjectRef =
+    typeof ownerId === 'number' &&
+    typeof mrRaw.target_project_id === 'number' &&
+    ownerId !== mrRaw.target_project_id
+      ? { ...projectRef, path: String(ownerId) }
+      : projectRef
   const pipelineJobsRead =
     typeof pipelineId === 'number'
-      ? fetchPipelineJobs(repoPath, projectRef, pipelineId, connectionId, localGitOptions).catch(
-          (error: unknown) => {
-            // A partial job list must fail the read so Checks and the dialog keep what they showed.
-            if (error instanceof GitLabIncompletePaginationError) {
-              throw error
-            }
-            return []
+      ? fetchPipelineJobs(
+          repoPath,
+          pipelineProjectRef,
+          pipelineId,
+          connectionId,
+          localGitOptions,
+          projectRef
+        ).catch((error: unknown) => {
+          // A partial job list must fail the read so Checks and the dialog keep what they showed.
+          if (error instanceof GitLabIncompletePaginationError) {
+            throw error
           }
-        )
+          return []
+        })
       : undefined
   // Checks needs pipeline/discussion data without the dialog's optional review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false

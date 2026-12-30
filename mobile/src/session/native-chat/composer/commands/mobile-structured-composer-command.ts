@@ -10,8 +10,7 @@ import {
 } from '../../input/prompts/mobile-structured-actionable-prompt'
 import {
   agentSessionConversationCommandFields,
-  type AgentSessionConversationCommand,
-  type AgentSessionConversationCommandResult
+  type AgentSessionConversationCommand
 } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import {
@@ -36,7 +35,7 @@ import { structuredAgentSessionCommandWriteRefusalCause } from '../../../../../.
 import type { MobileNativeChatSendErrorReporter } from '../delivery/use-mobile-native-chat-send-error'
 
 /** What the phone shows at keypress that holds a command; `background` also counts the strip mid-turn. */
-export type MobileStructuredCommandHolds = Readonly<
+type MobileStructuredCommandHolds = Readonly<
   Record<Exclude<StructuredAgentSessionCommandRefusalCause, 'retry'>, boolean> & {
     backgroundTasksRunning: boolean
   }
@@ -149,20 +148,19 @@ export async function dispatchMobileStructuredCommand(input: {
       const restoreClear = command === 'clear' ? input.onClearSent?.() : undefined
       let accepted = false
       try {
-        const result =
-          await requestStructuredAgentSessionMutation<AgentSessionConversationCommandResult>({
-            client: input.client,
-            sessionId: input.sessionId,
-            expectedRuntimeFence: input.fence,
-            method: 'agentSession.conversationCommand',
-            fingerprintMethod: 'agentSession.conversationCommand',
-            fields: agentSessionConversationCommandFields(command, {
-              instructions,
-              delivery: waitsInLine ? 'queue-if-active' : undefined
-            }),
-            timeoutMs: Math.max(input.timeoutMs, 195_000),
-            ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
-          })
+        const result = await requestStructuredAgentSessionMutation({
+          client: input.client,
+          sessionId: input.sessionId,
+          expectedRuntimeFence: input.fence,
+          method: 'agentSession.conversationCommand',
+          fingerprintMethod: 'agentSession.conversationCommand',
+          fields: agentSessionConversationCommandFields(command, {
+            instructions,
+            delivery: waitsInLine ? 'queue-if-active' : undefined
+          }),
+          timeoutMs: Math.max(input.timeoutMs, 195_000),
+          ...(input.hostUpdate ? { hostUpdate: input.hostUpdate } : {})
+        })
         if (
           result.status === 'unknown' ||
           (result.status === 'accepted' && result.value.state === 'unknown')

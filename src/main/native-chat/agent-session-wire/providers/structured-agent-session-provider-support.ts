@@ -1,10 +1,10 @@
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from './structured-agent-registry'
-import { agentPinsAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentPinsAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isCompatibleProviderHandleTransportMigration } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export function adapterSupportsCreate(

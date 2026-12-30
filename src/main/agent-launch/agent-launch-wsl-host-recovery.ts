@@ -1,11 +1,11 @@
 /** What a chat refused in a Windows-opened WSL folder can do instead: run it on a WSL host. */
 
-import { wslHostMovableDistroOfPath } from '../../shared/file-access/wsl-paths'
+import { wslHostMovableDistroOfPath } from '#shared/file-access/wsl-paths'
 import { wslHostsAcceptNewWork } from '../wsl/host-lifecycle/wsl-host-gate'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
-} from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 
@@ -15,11 +15,11 @@ export type WslHostChatRecovery = { wslDistro: string; nextSteps: string[] }
 
 /** Read only to word a WSL refusal's next steps. */
 // Why: callers pass narrower settings slices; isWslHostsSettingOn reads the one field it needs.
-export type WslHostChatSettingsSource = { requireStore?: () => { getSettings(): object | null } }
+export type WslHostChatSettingsSource = { requireStore(): { getSettings(): object | null } }
 
 function readWslHostsSettingOn(source: WslHostChatSettingsSource): boolean {
   try {
-    const settings: WslHostsSetting | null | undefined = source.requireStore?.().getSettings()
+    const settings: WslHostsSetting | null | undefined = source.requireStore().getSettings()
     return isWslHostsSettingOn(settings)
   } catch {
     return false

@@ -20,7 +20,7 @@ import { isPlainRecord } from '../validation/plain-record'
 export const OWNERSHIP_LAUNCH_AGENT_CHANNEL = 'ownership:launchAgent'
 export const OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL = 'ownership:launchAgentResult'
 
-export type OwnershipAgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
+type OwnershipAgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
 
 export type OwnershipWorkItemDirectLaunchPayload = {
   readonly kind: 'work-item-direct'
@@ -54,7 +54,7 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
-export type OwnershipWorktreeCreationComposerDraftImage = {
+type OwnershipWorktreeCreationComposerDraftImage = {
   readonly id: string
   readonly path: string
   readonly connectionId?: string
@@ -83,6 +83,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean
   readonly setup?: WorktreeSetupLaunch
+  readonly terminalCommand?: string
   readonly issueCommand?: { readonly command: string; readonly env?: Record<string, string> }
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly setupOnly?: boolean

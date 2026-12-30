@@ -52,7 +52,13 @@ export function filterAgentPickerEntries(
     const haystack = [entry.agent, entry.label, ...agentPickerEntryAliases(entry)]
       .join(' ')
       .toLowerCase()
-    return words.every((word) => haystack.includes(word))
+    const starts = tokens(haystack)
+    // One or two letters only start a word, so "pi" names Pi and not Copilot.
+    return words.every((word) =>
+      /^[a-z]{1,2}$/.test(word)
+        ? starts.some((start) => start.startsWith(word))
+        : haystack.includes(word)
+    )
   })
 }
 

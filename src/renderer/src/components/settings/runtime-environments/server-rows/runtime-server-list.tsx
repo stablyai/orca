@@ -2,10 +2,10 @@ import type { ComponentProps } from 'react'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -42,7 +42,7 @@ type RuntimeServerListProps = {
   activeRuntimeEnvironmentId: string | null | undefined
   remoteServerUpdates: Map<string, RemoteServerUpdateEntry>
   remoteServerUpdatesRunning: boolean
-  connectingId: string | null
+  connectingIds: ReadonlySet<string>
   switchingValue: string | null
   disconnectingId: string | null
   removingId: string | null
@@ -68,7 +68,7 @@ export function RuntimeServerList({
   activeRuntimeEnvironmentId,
   remoteServerUpdates,
   remoteServerUpdatesRunning,
-  connectingId,
+  connectingIds,
   switchingValue,
   disconnectingId,
   removingId,
@@ -116,11 +116,11 @@ export function RuntimeServerList({
           isActive: activeRuntimeEnvironmentId === environment.id,
           remoteUpdate: remoteServerUpdates.get(environment.id),
           remoteServerUpdatesRunning,
-          connecting: connectingId === environment.id,
+          connecting: connectingIds.has(environment.id),
           switching: switchingValue === environment.id,
           disconnecting: disconnectingId === environment.id,
           removing: removingId === environment.id,
-          isBusy,
+          isBusy: isBusy || connectingIds.has(environment.id),
           sshAccessApi: api ?? null,
           sshTargets: targets,
           onConnect,

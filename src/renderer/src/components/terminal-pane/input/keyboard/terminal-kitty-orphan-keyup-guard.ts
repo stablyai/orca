@@ -1,8 +1,8 @@
-import { KITTY_REPORT_EVENT_TYPES } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { KITTY_REPORT_EVENT_TYPES } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 
 type GuardedKeyEvent = Pick<KeyboardEvent, 'type' | 'code' | 'key' | 'keyCode'>
 
-export type TerminalKittyOrphanKeyupGuard = {
+type TerminalKittyOrphanKeyupGuard = {
   /** Takes the pane handler's verdict for xterm and returns the verdict xterm should get. */
   filter: (event: GuardedKeyEvent, reachesXterm: boolean, kittyKeyboardFlags: number) => boolean
 }

@@ -10,6 +10,8 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botPluginAccounts,
+  botTeamsCompanies,
   botTelegramBots
 } from '../../../../src/shared/bot-types'
 import {
@@ -57,8 +59,10 @@ export function connectorNames(bot: PhoneBot, hasHooks: boolean, t: Translate): 
         : [],
     linear: botLinearWorkspaces(bot).map(() => BOT_CONNECTOR_NAMES.linear),
     discord: botDiscordServers(bot).map(() => CONNECTOR_SOURCE_NAMES.discord),
+    teams: botTeamsCompanies(bot).map(() => CONNECTOR_SOURCE_NAMES.teams),
     telegram: botTelegramBots(bot).map(() => CONNECTOR_SOURCE_NAMES.telegram),
     lark: botLarkApps(bot).map(botLarkServiceName),
+    plugin: botPluginAccounts(bot).map(({ appName }) => appName),
     github: bot.github ? [BOT_CONNECTOR_NAMES.github] : []
   }
   return [
@@ -78,7 +82,7 @@ export function githubOrgsOf(
   )
 }
 
-export type ConnectorRowsInput = {
+type ConnectorRowsInput = {
   bot: PhoneBot
   slack: PhoneSlackView
   linear: PhoneLinearView
@@ -93,6 +97,8 @@ export type ConnectorRowsInput = {
   webhooksRow: ReactNode
   rereadComposio: () => void
   hostName: string
+  /** The host said that its Orca account doesn't have Microsoft Teams. */
+  teamsOff: boolean
   online: boolean
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
@@ -293,6 +299,8 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
       case 'discord':
       case 'telegram':
       case 'lark':
+      case 'plugin':
+      case 'teams':
         rows.push(
           <ListRow
             key={entry.key}
@@ -300,17 +308,21 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             title={title}
             subtitle={manageOn}
             subtitleLines={1}
-            navigates
-            onPress={() => setPage({ kind: 'people', key: entry.key })}
+            {...(entry.kind === 'teams' && input.teamsOff
+              ? {}
+              : {
+                  navigates: true,
+                  onPress: () => setPage({ kind: 'people', key: entry.key })
+                })}
           />
         )
         break
       case 'imessage':
-        // Only the owner can ask there, so it has no people to open.
+        // No page of its own: only the owner asks in iMessage.
         rows.push(
           <ListRow
             key={entry.key}
-            leading={<MobileConnectorLogo source="imessage" size={ICON} />}
+            leading={<MobileConnectorLogo source={entry.kind} size={ICON} />}
             title={title}
             subtitle={manageOn}
             subtitleLines={1}

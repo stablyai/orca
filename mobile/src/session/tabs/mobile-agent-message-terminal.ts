@@ -33,6 +33,11 @@ export async function openMobileAgentMessageTerminal(
       throw new Error('Opening no longer belongs to this view')
     }
     const response = await request({
+      beforeSend: () => {
+        if (!current() || Date.now() >= deadline) {
+          throw new Error('Opening cancelled')
+        }
+      },
       timeoutMs: Math.min(5000, deadline - Date.now()),
       budgetSpansConnect: true,
       failWhenDisconnected: true

@@ -1,9 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type {
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { fetchAccountsSnapshot } from './web-rate-limits-api'
 import { renameUnsupportedOnOldHost } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -156,7 +152,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
     remove: ({ accountId }) =>
       callRuntimeResult('accounts.removeClaude', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>
-      callRuntimeResult<ClaudeRateLimitAccountsState>(
+      callRuntimeResult(
         'accounts.renameClaude',
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
@@ -170,7 +166,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
           new Error(
             translate(
               'auto.components.web.preloadApi.accounts.claudeWslDefaultUnavailable',
-              'Switching a WSL lane back to the system default is only available in the desktop app.'
+              'Switching a WSL lane back to the Claude CLI login is only available in the desktop app.'
             )
           )
         )
@@ -197,7 +193,7 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     remove: ({ accountId }) =>
       callRuntimeResult('accounts.removeCodex', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>
-      callRuntimeResult<CodexRateLimitAccountsState>(
+      callRuntimeResult(
         'accounts.renameCodex',
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS

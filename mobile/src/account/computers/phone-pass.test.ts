@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RelayE2eeLink } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
+import { pairingRelay } from '../../test-support/pairing-relay-fixture'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
 import { connect } from '../../transport/rpc/direct-rpc-connect'
 import { publishConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'

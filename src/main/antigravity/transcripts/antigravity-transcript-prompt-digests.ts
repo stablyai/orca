@@ -56,7 +56,9 @@ export function transcriptPromptCandidates(
   const u = turn.user
   const list = [
     ...new Set(
-      [u.fullText, u.boundedText, u.rawBoundedText, u.altFullText].filter((s) => s !== undefined)
+      [u.fullText, u.boundedText, u.rawBoundedText, u.trimmedBoundedText, u.altFullText].filter(
+        (s) => s !== undefined
+      )
     )
   ]
   cache?.candidatesByTurn.set(turn, list)

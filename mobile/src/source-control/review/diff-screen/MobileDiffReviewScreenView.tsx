@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Text, View, type LayoutChangeEvent } from 'react-native'
+import { View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
+import { SourceControlErrorText } from '../../changes/SourceControlErrorText'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -12,6 +14,8 @@ import { PrThreadScreen } from '../pull-request/comments/PrThreadScreen'
 import { useNow } from '../../../hooks/use-now'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { RouteOfflineBanner } from '../../../components/host-connection/RouteOfflineBanner'
+import { Presence } from '../../../components/motion/AutoHeight'
 import { MobileStateButton } from '../../../components/feedback/MobileStateView'
 import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
@@ -67,6 +71,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   const partialBranchError =
     controller.filter === 'all' && item && controller.screenState.kind === 'ready'
       ? controller.screenState.branchError
+      : undefined
+  // Files listed from an earlier read stay up, so Git's message shows here as in Changes.
+  const staleReadError =
+    controller.filter !== 'branch' && item && controller.screenState.kind === 'ready'
+      ? mobileStatusReadError(controller.screenState.status)
       : undefined
   const github = controller.github
   const threadCommentActions = useMobilePrCommentActions({
@@ -146,6 +155,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           onBack={onBack}
           onOpenFiles={() => controller.openSheet({ kind: 'files' })}
         />
+        <RouteOfflineBanner
+          hasData={controller.screenState.kind === 'ready'}
+          asOf={controller.readAt}
+          resizesOnce
+        />
         <View style={{ flex: 1, flexDirection: 'row' }} onLayout={handleContentRowLayout}>
           {/* Keep diff layout full; wide sidebar and diff scroll independently. */}
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -162,18 +176,44 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {/* Each source keeps its own line, so a newer thread failure is never hidden behind older feedback. */}
             {threadCommentActions.error ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
+                <SourceControlErrorText
+                  error={threadCommentActions.error}
+                  style={styles.actionErrorText}
+                />
               </View>
             ) : null}
-            {controller.actionError ? (
+            <Presence>
+              {controller.stagingError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.stagingError}
+                    lead={controller.stagingErrorLead}
+                    onClose={controller.closeStagingError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
+            <Presence>
+              {controller.actionError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.actionError}
+                    onClose={controller.closeActionError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
+            {staleReadError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{controller.actionError}</Text>
+                <SourceControlErrorText error={staleReadError} style={styles.actionErrorText} />
               </View>
             ) : null}
             {partialBranchError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{partialBranchError}</Text>
-                {controller.retryAction ? (
+                <SourceControlErrorText error={partialBranchError} style={styles.actionErrorText} />
+                {controller.connState === 'connected' ? (
                   <MobileStateButton
                     inRow
                     label={t('common.retry', 'Retry')}
@@ -198,7 +238,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               scrollToLine={controller.scrollToLine}
               onScrolledToLine={controller.clearScrollToLine}
               onEditNote={controller.openEditComposer}
-              onRetry={controller.retryAction ?? undefined}
+              onRetry={controller.retryAction}
               offline={controller.connState !== 'connected'}
               filter={controller.filter}
               onBack={onBack}
@@ -213,7 +253,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 }
                 onClearSelection={() => controller.selectLines(null)}
                 onMarkViewed={() => void controller.markReviewed()}
-                onStageAndOpenNext={() => void controller.stageAndOpenNext()}
+                onStageAndOpenNext={controller.stageAndOpenNext}
                 onMoveFile={controller.moveFile}
               />
             ) : null}

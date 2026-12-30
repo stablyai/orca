@@ -1,9 +1,9 @@
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { PROXY_ENVIRONMENT_KEYS } from '../../shared/network/network-proxy'
-import { listeningPort } from '../../shared/network/websocket/connect-proxy.test-fixture'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
+import { listeningPort } from '#shared/network/websocket/connect-proxy.test-fixture'
 import { connectorAskerImages } from './connector-asker-images'
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])

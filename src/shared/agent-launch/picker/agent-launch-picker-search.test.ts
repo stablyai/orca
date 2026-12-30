@@ -242,7 +242,9 @@ describe('model picker search', () => {
     ]
     const agents = (query: string) =>
       filterAgentPickerEntries(shared, query).map((row) => row.agent)
-    expect(agents('co')).toEqual(['codex', 'opencode'])
+    // One or two letters only start a word, so "co" names Codex and not OpenCode.
+    expect(agents('co')).toEqual(['codex'])
+    expect(agents('op')).toEqual(['opencode'])
     expect(agents('ge')).toEqual(['gemini'])
     expect(agents('cu')).toEqual(['cursor'])
     expect(agents('an')).toEqual(['antigravity'])
@@ -265,17 +267,32 @@ describe('model picker search', () => {
   })
 
   it('keeps exact agent matches ahead of active-pane substring matches', () => {
-    const shared: AgentPickerEntry[] = [
-      entry('copilot', 'GitHub Copilot', [model('copilot-model', 'Copilot Model')]),
-      entry('pi', 'Pi', [model('pi-model', 'Pi Model')])
-    ]
-    const rows = (query: string, paneAgent?: TuiAgent) =>
+    const rows = (shared: AgentPickerEntry[], query: string, paneAgent?: TuiAgent) =>
       searchAgentPickerModels(shared, query, undefined, paneAgent).map(
         ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
       )
-    expect(rows('pi', 'copilot')).toEqual(['pi · pi-model', 'copilot · copilot-model'])
+    // "code" names Codex by prefix; OpenCode matches the same letters mid-word.
+    expect(
+      rows(
+        [
+          entry('codex', 'Codex', [model('codex-model', 'Codex Model')]),
+          entry('opencode', 'OpenCode', [model('opencode-model', 'OpenCode Model')])
+        ],
+        'code',
+        'opencode'
+      )
+    ).toEqual(['codex · codex-model', 'opencode · opencode-model'])
     // Same-level substring matches keep the active pane first.
-    expect(rows('p', 'copilot')[0]).toBe('copilot · copilot-model')
+    expect(
+      rows(
+        [
+          entry('opencode', 'OpenCode', [model('opencode-model', 'OpenCode Model')]),
+          entry('opencode2', 'OpenCode 2', [model('opencode2-model', 'OpenCode 2 Model')])
+        ],
+        'code',
+        'opencode2'
+      )[0]
+    ).toBe('opencode2 · opencode2-model')
   })
 
   it('lets an exactly named agent lead the active pane models and rows', () => {
@@ -337,7 +354,9 @@ describe('model picker search', () => {
   it('orders agent rows with explicitly named agents ahead of the active pane', () => {
     const shared: AgentPickerEntry[] = [
       entry('copilot', 'GitHub Copilot', [model('copilot-model', 'Copilot Model')]),
-      entry('pi', 'Pi', [model('pi-model', 'Pi Model')])
+      entry('pi', 'Pi', [model('pi-model', 'Pi Model')]),
+      entry('codex', 'Codex', [model('codex-model', 'Codex Model')]),
+      entry('opencode', 'OpenCode', [model('opencode-model', 'OpenCode Model')])
     ]
     const rows = (query: string, paneAgent: TuiAgent) =>
       orderAgentPickerAgentRows(
@@ -346,8 +365,8 @@ describe('model picker search', () => {
         query,
         paneAgent
       ).map((row) => row.agent)
-    expect(rows('pi', 'copilot')).toEqual(['pi', 'copilot'])
-    expect(rows('p', 'copilot')).toEqual(['copilot', 'pi'])
+    expect(rows('code', 'opencode')).toEqual(['codex', 'opencode'])
+    expect(rows('co', 'copilot')).toEqual(['copilot', 'codex'])
   })
 
   it('keeps an explicit named agent ahead of another agent literal-id bonus', () => {

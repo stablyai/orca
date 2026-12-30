@@ -1,21 +1,21 @@
-import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
+import type { SetupTrustMismatch } from '#shared/worktree/create-types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React, { useRef } from 'react'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import {
@@ -36,7 +36,7 @@ import {
 import {
   type AutomationHostFilter,
   automationHostFilterStableKey
-} from '../../../../../shared/automations/ownership/automation-host-filter'
+} from '#shared/automations/ownership/automation-host-filter'
 import type { AutomationTemplate } from '../authoring/automation-templates'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
 import { AutomationListLocalRow } from './AutomationListLocalRow'
@@ -50,7 +50,10 @@ import {
   offersAutomationTemplates,
   resolveAutomationListEmptyState
 } from './automation-list-empty-state'
-import type { AutomationListSearchCounts } from './use-automation-list-search'
+import {
+  useAutomationSearchSelection,
+  type AutomationListSearchCounts
+} from './use-automation-list-search'
 import { automationHostFilterMenu } from '../hosts/automation-host-filter-entries'
 import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
@@ -67,7 +70,7 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
-export type AutomationsListPanelProps = {
+type AutomationsListPanelProps = {
   tabs: React.ReactNode
   notice: React.ReactNode
   hasListItems: boolean
@@ -179,6 +182,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
   )
+  useAutomationSearchSelection({
+    searchActive: searchCounts.searchActive,
+    visibleItems,
+    selectedRowKey,
+    selectedExternalKey,
+    selectAutomationRow,
+    selectExternalKey
+  })
   useAutomationListFocusRecovery({
     rowKeys,
     containerRef: listRef,
@@ -256,17 +267,6 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     [hostEntries, hostKeysWithRows, listFilter.hostStableKeys, legacyScopeStableKey, t]
   )
   const showFilterPills = listFilterActive || legacyScopeStableKey !== null
-  const [renderedFilterPills, setRenderedFilterPills] = React.useState({
-    filter: listFilter,
-    hostLabel: hostFilterMenu.selectedLabel
-  })
-  if (
-    showFilterPills &&
-    (renderedFilterPills.filter !== listFilter ||
-      renderedFilterPills.hostLabel !== hostFilterMenu.selectedLabel)
-  ) {
-    setRenderedFilterPills({ filter: listFilter, hostLabel: hostFilterMenu.selectedLabel })
-  }
   const emptyStateInput = {
     resolution: hostCatalog.resolution,
     ...searchCounts,
@@ -335,20 +335,22 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         }
       />
       <div className={RAIL_PAGE_GUTTER_X}>
-        <Collapse open={Boolean(notice)}>{notice}</Collapse>
-        <Collapse open={showFilterPills}>
-          <div className="flex flex-wrap items-center gap-1.5 py-2">
-            <AutomationListFilterPills
-              filter={renderedFilterPills.filter}
-              onChange={onListFilterChange}
-              hostLabel={renderedFilterPills.hostLabel}
-              onClearHost={() => {
-                onListFilterChange({ ...listFilter, hostStableKeys: [] })
-                onSelectHost({ kind: 'all' })
-              }}
-            />
-          </div>
-        </Collapse>
+        <CollapsePresence value={notice || null}>{(shown) => shown}</CollapsePresence>
+        <CollapsePresence value={showFilterPills ? listFilter : null}>
+          {(shownFilter) => (
+            <div className="flex flex-wrap items-center gap-1.5 py-2">
+              <AutomationListFilterPills
+                filter={shownFilter}
+                onChange={onListFilterChange}
+                hostLabel={hostFilterMenu.selectedLabel}
+                onClearHost={() => {
+                  onListFilterChange({ ...listFilter, hostStableKeys: [] })
+                  onSelectHost({ kind: 'all' })
+                }}
+              />
+            </div>
+          )}
+        </CollapsePresence>
         <AutomationHostFilterNotice
           resolution={hostCatalog.resolution}
           onRecover={(action) => onRecoverHost(action)}

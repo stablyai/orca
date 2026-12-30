@@ -1,45 +1,31 @@
 import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
-import type { RpcClient } from './rpc/rpc-client-contract'
+import {
+  subscribeSharedClientEvents,
+  type SharedClientEventsClient
+} from './connection/shared-client-events'
 
-export type RuntimeClientEventHandlers = {
+type RuntimeClientEventHandlers = {
   /** Every ready; `replayed` once the stream reconnected, when changes in between sent no event. */
   onReady: (replayed: boolean) => void
   onLost?: () => void
   onEvent: (event: Exclude<RuntimeClientEventStreamMessage, { type: 'ready' | 'end' }>) => void
 }
 
-/** The host's change events, which each reader turns into its own re-reads. */
+/** The host's change events, which each reader turns into its own re-reads. Joins the connection's
+ *  shared stream: a page holds 32 streams, and one per reader filled them on busy bot chats. */
 export function subscribeRuntimeClientEvents(
-  client: Pick<RpcClient, 'subscribe'>,
+  client: SharedClientEventsClient,
   handlers: RuntimeClientEventHandlers
 ): () => void {
-  let stale = false
-  let ready = false
-  const unsubscribe = client.subscribe(
-    'runtime.clientEvents.subscribe',
-    null,
-    (payload: unknown) => {
-      if (stale || !payload || typeof payload !== 'object') {
-        return
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Stream frames are host-typed; unknown types fall through every handler.
-      const event = payload as RuntimeClientEventStreamMessage | { type: 'error' }
-      if (event.type === 'ready') {
-        const replayed = ready
-        ready = true
-        handlers.onReady(replayed)
-        return
-      }
-      if (event.type === 'end' || event.type === 'error') {
-        ready = false
-        handlers.onLost?.()
-        return
-      }
-      handlers.onEvent(event)
+  return subscribeSharedClientEvents(client, (event) => {
+    if (event.type === 'ready') {
+      handlers.onReady('replayed' in event && event.replayed === true)
+      return
     }
-  )
-  return () => {
-    stale = true
-    unsubscribe()
-  }
+    if (event.type === 'end' || event.type === 'error') {
+      handlers.onLost?.()
+      return
+    }
+    handlers.onEvent(event)
+  })
 }

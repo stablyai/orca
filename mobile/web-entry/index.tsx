@@ -74,12 +74,31 @@ import {
   renderIosTooOldPanel,
   webKitRunsThePage
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
+import { preloadBootRoutes } from '../src/navigation/boot-route-preload'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
+import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
+import { hostOs } from '../src/platform/host-os.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
+import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
+import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
+import { AppPageRpcClientProvider } from '../src/transport/connection/app-page-client-context.web'
+import { askApp } from '../src/mobile-web-shell/bridge/app-page/page-app-settings'
+import {
+  publishPageComputers,
+  type PageComputers
+} from '../src/mobile-web-shell/bridge/app-page/page-computers'
+import {
+  HOME_TAB_ROUTE_PARAM,
+  publishPageHomeTab
+} from '../src/mobile-web-shell/bridge/app-page/page-home-tab'
+import {
+  BRIDGE_ALERT_VERB,
+  alertResultSchema
+} from '../src/mobile-web-shell/bridge/native-capabilities/bridge-alert-verb'
 import { RpcClientProvider } from '../src/transport/connection/client-context.web'
 import { OrcaQueryProvider } from '../src/query/orca-query-provider.web'
 import { createOrcaQueryClient } from '../src/query/orca-query-client'
@@ -87,9 +106,9 @@ import {
   awaitFirstPaintRestore,
   startPageQueryPersistence
 } from '../src/query/page-query-persistence'
+import { publishAlertPresenter } from './alert-page'
 // Body replaced at build time: esbuild has no require.context, so the builder synthesizes one.
 import routeContext from './route-manifest'
-import { preloadBootRoutes } from './boot-route-preload'
 
 const PAGE_FRAMES = {
   requestFrame: (callback: () => void) => requestAnimationFrame(callback),
@@ -102,6 +121,7 @@ const PAGE_FRAMES = {
 // Router suspense handles pending chunks; rejected chunks belong to the outer fault boundary.
 function createRootProviders(
   client: BridgeRpcClient,
+  computers: PageComputers | null,
   target: PageMountTarget,
   queryClient: QueryClient
 ) {
@@ -114,14 +134,19 @@ function createRootProviders(
     useEffect(() => {
       stampPageMountState(target, 'mounted')
     }, [])
-    return (
-      <RpcClientProvider client={client}>
-        <OrcaQueryProvider client={queryClient}>
-          <RouteScreenPaintProvider report={reportRouteScreenPaint}>
-            {children}
-          </RouteScreenPaintProvider>
-        </OrcaQueryProvider>
-      </RpcClientProvider>
+    const screens = (
+      <OrcaQueryProvider client={queryClient}>
+        <RouteScreenPaintProvider report={reportRouteScreenPaint}>
+          {children}
+        </RouteScreenPaintProvider>
+      </OrcaQueryProvider>
+    )
+    return computers === null ? (
+      <RpcClientProvider client={client}>{screens}</RpcClientProvider>
+    ) : (
+      <AppPageRpcClientProvider client={client} computers={computers}>
+        {screens}
+      </AppPageRpcClientProvider>
     )
   }
 }
@@ -190,7 +215,8 @@ subscribeMobileUiLanguage(() => {
 })
 stampPageMountState(target, 'started')
 
-const shellClient = createShellPageClient()
+const shell = createShellPageClient((pathname) => void preloadBootRoutes(pathname))
+const shellClient = shell?.client ?? null
 bootstrapShellPage({
   target,
   client: shellClient,
@@ -201,6 +227,22 @@ bootstrapShellPage({
     // Apply before the first render so no component paints the default dark palette first.
     applyMobileColorScheme(session.colorScheme)
     client.onColorSchemeUpdate(applyMobileColorScheme)
+    applyPageTextScale(session.fontScale)
+    client.onFontScaleUpdate(applyPageTextScale)
+    // Before any screen reads the paired list, which on an app page is the app's.
+    const computers = shell === null ? null : publishPageComputers(client, shell.channels)
+    // Apps up to 0.0.89 go back from a swipe anywhere on their pages until one asks for this.
+    if (hostOs() === 'ios') {
+      void askApp({ action: 'back-from-edge-only', on: true }).catch(() => {})
+    }
+    publishPageHomeTab(session.route?.params?.[HOME_TAB_ROUTE_PARAM] ?? null)
+    publishAlertPresenter(
+      session.grants.native.includes(BRIDGE_ALERT_VERB)
+        ? async (params) =>
+            alertResultSchema.parse((await client.callNativeVerb(BRIDGE_ALERT_VERB, params)).result)
+              .pressed
+        : null
+    )
     const deviceStore = createPageDeviceStore(client)
     publishPageDeviceStore(deviceStore)
     // A shell that skipped the catalog chunks has the page read its catalog from the desktop; before the first load.
@@ -248,6 +290,9 @@ bootstrapShellPage({
       bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
     )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
+    publishContainedFaultReporter((error, componentStack) => {
+      client.notifyPageFault(error, componentStack, true)
+    })
     const canReturnConnectorLinks = session.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT)
     publishConnectorReturnReach(canReturnConnectorLinks)
     if (canReturnConnectorLinks) {
@@ -264,10 +309,12 @@ bootstrapShellPage({
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
+      motionMs: () => client.getShellSession()?.keyboardMotionMs,
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
+    startAnsweringStatusBarTaps()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(
       session.storage,
@@ -316,7 +363,7 @@ bootstrapShellPage({
               context={routeContext}
               // Pass the post-init URL explicitly; ExpoRoot’s import-time location predates bridge frames and still names /.
               location={new URL(window.location.href)}
-              wrapper={createRootProviders(client, target, queryClient)}
+              wrapper={createRootProviders(client, computers, target, queryClient)}
             />
           </PageFaultBoundary>
         )

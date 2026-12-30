@@ -1,5 +1,10 @@
 import { once } from 'node:events'
-import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import {
+  MOBILE_WEB_APP_PAGE_ROUTES,
+  MOBILE_WEB_PAGE_ROUTES
+} from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { APP_PAGE_SCENARIOS } from './mobile-web-app-page-scenarios.mjs'
+import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
 import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
@@ -15,7 +20,6 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
     '/h/[hostId]/shared/[environmentId]/[sessionId]',
@@ -101,7 +105,14 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
+  pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+  params: { name: 'manta-1' }
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  ...APP_PAGE_SCENARIOS,
+  ...GROUP_ROOM_SCENARIOS,
   {
     id: 'home-session-terminal',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
@@ -146,10 +157,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'session-native-chat',
     routes: ['/h/[hostId]/session/[worktreeId]'],
-    initialRoute: {
-      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
-      params: { name: 'manta-1' }
-    },
+    initialRoute: MOBILE_WEB_DEFAULT_SESSION_ROUTE,
     initialStorage: { 'orca:defaultSessionView': 'chat' },
     mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
     async run(ctx) {
@@ -211,7 +219,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
       await shown('narwhal-2').waitFor()
       await page
-        .getByRole('button', { name: 'Back to worktrees' })
+        .getByRole('button', { name: 'Back', exact: true })
         .locator('visible=true')
         .first()
         .click()
@@ -241,7 +249,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
       await shown('narwhal-2').waitFor()
       await page
-        .getByRole('button', { name: 'Back to worktrees' })
+        .getByRole('button', { name: 'Back', exact: true })
         .locator('visible=true')
         .first()
         .click()
@@ -310,7 +318,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
-    // An item's chat replaces the bot's chat in place, so only a saved step leads Back to the item.
+    // An item's chat is a second screen of the same session, so each Back must uncover what it was opened over.
     id: 'session-item-chat-back',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]', '/h/[hostId]/items/[worktreeId]'],
     initialRoute: {
@@ -321,6 +329,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     mockOptions: { forkedChats: true, botItems: true },
     allowedUnknownMethods: [
       'agentSession.commands',
+      'agentSession.history',
       'agentSession.modelCatalog',
       'agentSession.options',
       'bots.access.list',
@@ -437,7 +446,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       })
       await ctx.settle()
       await press('Delete')
-      const unreachable = visible(page.getByText("Couldn't reach the desktop. Try again."))
+      const unreachable = visible(page.getByText("Couldn't reach your computer. Try again."))
       await unreachable.waitFor()
       await press('OK')
       await unreachable.waitFor({ state: 'detached' })
@@ -475,7 +484,8 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await searchInput.fill('401')
       await searchInput.press('Enter')
       await page.getByText('Add offline retry notice').waitFor({ state: 'hidden' })
-      await page.getByText('Fix mobile bundle boot').waitFor()
+      // The full list waits hidden behind its results, with the same row in it.
+      await page.getByText('Fix mobile bundle boot').filter({ visible: true }).waitFor()
       await searchInput.fill('')
       await searchInput.press('Enter')
       await page.getByText('Add offline retry notice').waitFor()
@@ -570,7 +580,9 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 ]
 
 export function assertRouteCoverageCompleteness() {
-  const declared = new Set(MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname))
+  const declared = new Set(
+    [...MOBILE_WEB_PAGE_ROUTES, ...MOBILE_WEB_APP_PAGE_ROUTES].map((route) => route.pathname)
+  )
   const covered = new Set(MOBILE_WEB_SESSION_SCENARIOS.flatMap((scenario) => scenario.routes))
   const waived = new Set(MOBILE_WEB_SESSION_WAIVERS.keys())
   const problems = []

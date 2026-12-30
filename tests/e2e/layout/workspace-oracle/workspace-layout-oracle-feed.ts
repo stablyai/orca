@@ -3,19 +3,19 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   LayoutLeaf,
   LayoutTab,
   WorkspaceLayout,
   WorkspaceLayoutModel
-} from '../../../../src/shared/workspace-layout/workspace-layout-model'
-import type { PublishedWorkspaceLayout } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-published'
-import { applyWorkspaceLayoutRecordChange } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/workspace-layout-model'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { applyWorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import {
   readWorkspaceLayoutStreamFrame,
   type WorkspaceLayoutChangeFrame
-} from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 /** One published workspace and the partition it belongs to. */
 export type LiveWorkspace = {

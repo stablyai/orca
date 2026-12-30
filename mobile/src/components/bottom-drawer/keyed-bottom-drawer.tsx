@@ -4,7 +4,8 @@ import {
   InsideBottomDrawerContext,
   useBottomDrawerModalHost
 } from './bottom-drawer-modal-host-scope'
-import { SheetPageScrollContext } from '../nav-bar/sheet-page-scroll'
+import { SheetPageBarContext, SheetPageScrollContext } from '../nav-bar/sheet-page-scroll'
+import { SheetContentSwap } from './sheet-content-swap'
 
 // Own one Modal and swap only after prior unmount commit: iOS rejects second presentation even mid-close.
 
@@ -84,6 +85,7 @@ export function KeyedBottomDrawer<T>({
   if (presented === null || host?.shown === false) {
     return null
   }
+  const content = children(presented)
   return (
     <MountedBottomDrawer
       {...drawerProps}
@@ -92,9 +94,15 @@ export function KeyedBottomDrawer<T>({
       onHidden={handleHidden}
     >
       <SheetPageScrollContext.Provider value={null}>
-        <InsideBottomDrawerContext.Provider value>
-          {children(presented)}
-        </InsideBottomDrawerContext.Provider>
+        <SheetPageBarContext.Provider value={null}>
+          <InsideBottomDrawerContext.Provider value>
+            {drawerProps.contentScrollable === false ? (
+              content
+            ) : (
+              <SheetContentSwap>{content}</SheetContentSwap>
+            )}
+          </InsideBottomDrawerContext.Provider>
+        </SheetPageBarContext.Provider>
       </SheetPageScrollContext.Provider>
     </MountedBottomDrawer>
   )

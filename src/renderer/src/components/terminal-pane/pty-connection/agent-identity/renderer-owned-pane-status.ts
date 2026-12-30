@@ -4,7 +4,7 @@ import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/age
 import {
   normalizeCompatibleAgentTitleForOwner,
   resolveCompatibleAgentTypeForOwner
-} from '../../../../../../shared/agent-status/title/agent-title-owner'
+} from '#shared/agent-status/title/agent-title-owner'
 import {
   markRendererOwnedAgentStatusWrite,
   registerRendererOwnedAgentStatusPane,

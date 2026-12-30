@@ -1,8 +1,7 @@
-import type { AgentsStepId } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
-import type { FeatureWallMediaTileId } from '../../../../../shared/feature-education/explore/feature-wall-tiles'
-import type { FeatureWallWorkflowId } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
-import type { ReviewStepId } from '../../../../../shared/feature-education/explore/review-steps'
-import type { WorkbenchStepId } from '../../../../../shared/feature-education/explore/workbench-steps'
+import type { AgentsStepId } from '#shared/feature-education/explore/agents-orchestration-steps'
+import type { FeatureWallWorkflowId } from '#shared/feature-education/explore/feature-wall-workflows'
+import type { ReviewStepId } from '#shared/feature-education/explore/review-steps'
+import type { WorkbenchStepId } from '#shared/feature-education/explore/workbench-steps'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
@@ -129,21 +128,6 @@ const getStepCopyById = createLocalizedCatalog(
   })
 )
 
-const getTileTitleById = createLocalizedCatalog((): Record<FeatureWallMediaTileId, string> => ({
-  'tile-01': translate('featureWall.tiles.tile01.title', 'Parallel workspace orchestration'),
-  'tile-02': translate('featureWall.tiles.tile02.title', 'Ghostty-class terminal'),
-  'tile-03': translate('featureWall.tiles.tile03.title', 'GitHub & Linear, native'),
-  'tile-04': translate('featureWall.tiles.tile04.title', 'Supported CLI agents'),
-  'tile-05': translate('featureWall.tiles.tile05.title', 'Embedded browser + Design Mode'),
-  'tile-06': translate('featureWall.tiles.tile06.title', 'Remote workspaces'),
-  'tile-07': translate('featureWall.tiles.tile07.title', 'Monaco editor, drag-to-agent'),
-  'tile-08': translate('featureWall.tiles.tile08.title', 'Inline review, back to the agent'),
-  'tile-09': translate('featureWall.tiles.tile09.title', 'Orca CLI'),
-  'tile-10': translate('featureWall.tiles.tile10.title', 'Keyboard-native'),
-  'tile-11': translate('featureWall.tiles.tile11.title', 'Usage & rate-limit aware'),
-  'tile-12': translate('featureWall.tiles.tile12.title', 'PDFs, images, CSV, Markdown')
-}))
-
 export function getLocalizedFeatureWallWorkflowCopy(
   id: FeatureWallWorkflowId
 ): LocalizedWorkflowCopy {
@@ -152,8 +136,4 @@ export function getLocalizedFeatureWallWorkflowCopy(
 
 export function getLocalizedFeatureWallStepCopy(id: FeatureWallTourStepId): LocalizedStepCopy {
   return getStepCopyById()[id]
-}
-
-export function getLocalizedFeatureWallTileTitle(id: FeatureWallMediaTileId): string {
-  return getTileTitleById()[id]
 }

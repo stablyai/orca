@@ -18,7 +18,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { diffChangedPartitionWorkspaces } from './saved-partition-session-diff'
 import {
   buildViewWritePartitionAdvance,

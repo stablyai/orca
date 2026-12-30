@@ -3,6 +3,7 @@ import { mobileNativeChatTurnBars } from './mobile-native-chat-bot-turn-edges'
 import { useMobileNativeChatTurnDiffs } from './use-mobile-native-chat-turn-diffs'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
 import { useCallback, useMemo } from 'react'
+import { useMobileNativeChatTurnEnd } from './use-mobile-native-chat-turn-end'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
 import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -54,6 +55,7 @@ export function useMobileNativeChatTurnDisclosure({
   lineYields = false,
   receipts,
   scopeKey,
+  readerAway = false,
   showsTurnDiffs = true
 }: MobileNativeChatTurnDisclosureInput): MobileNativeChatTurnDisclosureResult {
   const {
@@ -74,13 +76,13 @@ export function useMobileNativeChatTurnDisclosure({
     noteMobileNativeChatSetupRowsSubset(ordered, messages)
     return {
       ordered,
-      rows: foldBotTurnNotes(ordered, turnKeys),
+      rows: foldBotTurnNotes(ordered, turnKeys, isWorking ? membership?.liveTurnKey : undefined),
       turnKeys,
       liveTurnKey: membership?.liveTurnKey,
       partialTurnKey: membership?.partialTurnKey,
       unresolvedRowIds: membership?.unresolvedRowIds
     }
-  }, [enabled, messages, turnJournal])
+  }, [enabled, isWorking, messages, turnJournal])
   const turnStatuses = useMobileNativeChatTurnStatus({
     turnKeys,
     liveTurnKey,
@@ -121,6 +123,18 @@ export function useMobileNativeChatTurnDisclosure({
     [enabled, quiet, rows, stopping, turnJournal]
   )
   const [expandedTurnIds, toggleExpandedTurn] = useMobileNativeChatScopedOpenKeys(scopeKey)
+  const { turnEnds, keptOpenTurnKeys, closeKeptTurn, closeKeptTurns } = useMobileNativeChatTurnEnd({
+    scopeKey,
+    isWorking: enabled && isWorking,
+    activeTurnKey,
+    completedByTurn,
+    readerAway
+  })
+  const onToggleTurn = useCallback(
+    (turnKey: string) =>
+      keptOpenTurnKeys.has(turnKey) ? closeKeptTurn(turnKey) : toggleExpandedTurn(turnKey),
+    [closeKeptTurn, keptOpenTurnKeys, toggleExpandedTurn]
+  )
   const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => mobileNativeChatTurnBars(rows, turnKeys), [rows, turnKeys])
@@ -190,6 +204,7 @@ export function useMobileNativeChatTurnDisclosure({
       markerAnswers: answers.markerAnswers,
       completedByTurn,
       expandedTurnKeys: expandedTurnIds,
+      keptOpenTurnKeys,
       liveReasoningId,
       turnDiffs: drawnDiffs,
       turnBars: { bars, quiet, active, activeTurnKey },
@@ -250,7 +265,9 @@ export function useMobileNativeChatTurnDisclosure({
         ...(linePlacement === 'merged' && turnStatus !== null && turnKey === activeTurnKey
           ? { turnStatusLive: true as const }
           : {}),
-        turnExpanded: turnKey ? expandedTurnIds.has(turnKey) : false,
+        turnExpanded: turnKey
+          ? expandedTurnIds.has(turnKey) || keptOpenTurnKeys.has(turnKey)
+          : false,
         // Pass row keys to one stable handler; per-row closures defeat memoization and render-time ref caches can leak discarded state.
         turnKey: turnKey && fold.foldableTurnKeys.has(turnKey) ? turnKey : undefined,
         ...(turnKey === message.id ? { opensTurn: true as const } : {}),
@@ -263,6 +280,7 @@ export function useMobileNativeChatTurnDisclosure({
           : {}),
         // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.
         ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
+        ...(fold.keptOpenRows.has(index) ? { keptOpen: true as const } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
@@ -301,6 +319,7 @@ export function useMobileNativeChatTurnDisclosure({
       linePlacement,
       completedByTurn,
       expandedTurnIds,
+      keptOpenTurnKeys,
       inLiveWorkingTurn,
       trailingRunIndex,
       workRuns,
@@ -325,7 +344,9 @@ export function useMobileNativeChatTurnDisclosure({
     active,
     presentation,
     activeActivityText,
-    onToggleTurn: toggleExpandedTurn,
+    onToggleTurn,
+    turnEnds,
+    onStepsLeft: keptOpenTurnKeys.size > 0 ? closeKeptTurns : undefined,
     resolveRow,
     listMessages: waiting.listMessages,
     waitingRows: waiting.waitingRows,
@@ -335,7 +356,8 @@ export function useMobileNativeChatTurnDisclosure({
     foldedPartialTurnKey:
       partialTurnKey !== undefined &&
       fold.foldableTurnKeys.has(partialTurnKey) &&
-      !expandedTurnIds.has(partialTurnKey)
+      !expandedTurnIds.has(partialTurnKey) &&
+      !keptOpenTurnKeys.has(partialTurnKey)
         ? partialTurnKey
         : undefined
   }

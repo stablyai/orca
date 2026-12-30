@@ -58,7 +58,7 @@ export async function sendBotGroupAutomationRun(
         groups,
         room,
         threadId,
-        groups.runtime.bots.list(),
+        groups.runtime.parts.bots.records.list(),
         [bot.id],
         () => run?.messageId
       )

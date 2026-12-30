@@ -1,9 +1,15 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
+import { claimedGreeting } from '../local-connectors/claim-codes'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
+import type {
+  TelegramCallbackQuery,
+  TelegramChatType,
+  TelegramMessage,
+  TelegramMessageEntity
+} from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export const telegramReplyAccount = (id: string): string => `telegram:${id}`
@@ -44,6 +50,8 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
+  /** The name its private topic gets from this, its first message. */
+  topicName?: string
 }
 
 export type TelegramRoutedCallback = {
@@ -233,11 +241,50 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
-export function stripMention(text: string, username: string) {
-  const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  // The lookbehind leaves a link that contains the bot name unchanged.
-  const mentionRe = new RegExp(`(^|[^a-z0-9_/])(?<!://\\S*)@${esc}(?=$|[^a-z0-9_])`, 'gi')
-  return text.replace(mentionRe, '$1').trim()
+/** Where a text names the bot to address it; inside code or a link, the name is content. */
+export function findStrippableMentions(
+  text: string,
+  username: string,
+  entities: readonly TelegramMessageEntity[] = []
+): { at: number; end: number }[] {
+  const mentionRe = new RegExp(
+    `(?<![a-z0-9_/])@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
+    'gi'
+  )
+  const code = entities.filter(({ type }) => type === 'code' || type === 'pre')
+  return Array.from(text.matchAll(mentionRe), ({ 0: mention, index }) => ({
+    at: index,
+    end: index + mention.length
+  })).filter(({ at }) => !code.some(({ offset, length }) => at >= offset && at < offset + length))
+}
+
+export function stripMention(
+  text: string,
+  username: string,
+  entities?: readonly TelegramMessageEntity[]
+) {
+  let out = ''
+  let from = 0
+  for (const { at, end } of findStrippableMentions(text, username, entities)) {
+    out += text.slice(from, at)
+    from = end
+  }
+  return (out + text.slice(from)).trim()
+}
+
+/** Whether a message's text says anything but the assistant's own name. */
+export function hasWordsOfItsOwn(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
+): boolean {
+  let text = msg.text ?? msg.caption ?? ''
+  const entities = msg.entities ?? msg.caption_entities ?? []
+  for (const { type, user, offset, length } of entities) {
+    if (type === 'text_mention' && String(user?.id) === telegramBotId) {
+      text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
+    }
+  }
+  return Boolean(stripMention(text, botUsername, entities))
 }
 
 export function parseTelegramCallbackDecision(
@@ -280,7 +327,7 @@ export const telegramGreetingNotice = (
   botRef,
   chatId,
   ...(messageThreadId !== undefined ? { messageThreadId } : {}),
-  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+  text: claimedGreeting(name, botName)
 })
 
 export const telegramTurnAwayNotice = (

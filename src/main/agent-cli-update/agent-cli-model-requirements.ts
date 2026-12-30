@@ -1,4 +1,4 @@
-// The CLI version each model on Orca's list needs, read from Orca's repo at most hourly.
+// The CLI version each model on Orca's list needs, read from Orca's repo at most once a minute.
 
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -11,6 +11,7 @@ import {
 } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
+  AGENT_CLI_MODEL_REQUIREMENT_AGENTS,
   AgentCliModelRequirement,
   AgentCliUpdateAgent
 } from '#shared/agent-launch/installation/agent-cli-update'
@@ -23,6 +24,7 @@ const LIST_URL =
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
+const BACKGROUND_TTL_MS = 60_000
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
@@ -50,6 +52,8 @@ export type PublishedModel = z.infer<typeof modelSchema> & { version: number[] }
 export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
+  /** The highest version any listed model needs. */
+  needs: Record<(typeof AGENT_CLI_MODEL_REQUIREMENT_AGENTS)[number], string>
   signature: string
   /** Always `toISOString()`'s form, so text order is time order; empty without such a date. */
   updatedAt: string
@@ -72,8 +76,13 @@ function parseList(value: unknown): AgentCliModelRequirementList {
   if (models.length === 0) {
     throw new Error('model list has no usable row')
   }
+  const highest = (agent: string) =>
+    models
+      .map((row) => (row.agent === agent && row.runsFrom) || '0.0.0')
+      .reduce((a, b) => (compareAppVersions(a, b) < 0 ? b : a))
   return {
     models,
+    needs: { claude: highest('claude'), codex: highest('codex') },
     newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)),
     signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value)),
     updatedAt
@@ -100,9 +109,27 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
 
+let reading: Promise<unknown> = Promise.resolve()
+
+/** The list once a background read under way has ended; starts none. */
+export const settledModelRequirements = () => reading.then(knownModelRequirements)
+
 /** The list as last read, without asking for it. */
 export const knownModelRequirements = (): AgentCliModelRequirementList =>
   readPublishedList.last() ?? BUNDLED_LIST
+
+let asked = { wall: -Infinity, steady: -Infinity }
+
+/** Reads the list again when it is over a minute old, for whoever asks next; nothing waits on it. */
+export function refreshModelRequirementsInBackground(): void {
+  const now = { wall: Date.now(), steady: performance.now() }
+  // Either clock may stand still, the wall clock when set back and the steady one in sleep.
+  if (Math.max(now.wall - asked.wall, now.steady - asked.steady) < BACKGROUND_TTL_MS) {
+    return
+  }
+  asked = now
+  reading = readPublishedList({ onDemandTtlMs: BACKGROUND_TTL_MS })
+}
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {

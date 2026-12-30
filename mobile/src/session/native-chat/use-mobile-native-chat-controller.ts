@@ -9,6 +9,7 @@ import { useMobileNativeChatMessageSend } from './transcript/sending/use-mobile-
 import { useMobileNativeChatSessionOptionController } from './input/session-options/use-mobile-native-chat-session-option-controller'
 import { useMobileNativeChatSessionLane } from './conversation/use-mobile-native-chat-session-lane'
 import { useMobileStructuredNativeChatSendBridge } from './composer/delivery/use-mobile-structured-native-chat-send-bridge'
+import { useMobileNativeChatPendingHistory } from './transcript/ingestion/use-mobile-native-chat-pending-history'
 import { useMobileNativeChatTerminalTurn } from './transcript/ingestion/use-mobile-native-chat-terminal-turn'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-bridge-chat-prompt-writes'
@@ -16,9 +17,13 @@ import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-n
 import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
 import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { agentStatusAuthorityObservedAt } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
-import { useMobileBareGitHubReferences } from './preferences/use-mobile-native-chat-bare-github-references'
-import { useMobileNativeChatTurnDiffSetting } from './preferences/use-mobile-native-chat-turn-diff-setting'
+import {
+  BARE_GITHUB_REFERENCES_SWITCH,
+  TURN_DIFFS_SWITCH,
+  useMobileNativeChatDisplaySwitch
+} from './preferences/use-mobile-native-chat-display-switch'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
 type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
@@ -40,6 +45,9 @@ type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] 
   onQueuedEditNotice?: (message: string) => void
   onSendResolved: () => void
 }
+
+/** How far a computer's clock may run behind the phone's when it has told no time of its own. */
+const CLOCK_DRIFT_MS = 60_000
 
 export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
   const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
@@ -100,7 +108,9 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend
   } = useMobileNativeChatDrafts({
     hostId,
@@ -155,6 +165,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     onSendResolved
   })
 
+  useMobileNativeChatPendingHistory(
+    showNativeChat && !activeChatStructured ? nativeChatSession : null,
+    chatPending
+  )
   const terminalTurn = useMobileNativeChatTerminalTurn({
     status: nativeChatStatus,
     resolution: activeChatResolution,
@@ -171,16 +185,32 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     () =>
       chatPending.map((entry) => ({
         ...entry,
-        pendingSend: nativeChatPendingSendPlacement(entry, workingEpoch)
+        pendingSend:
+          entry.delivery === 'rejected'
+            ? ('queued' as const)
+            : nativeChatPendingSendPlacement(entry, workingEpoch)
       })),
     [chatPending, workingEpoch]
   )
+  const statusObservedAt = nativeChatStatus
+    ? agentStatusAuthorityObservedAt(nativeChatStatus)
+    : null
   const captureTerminalSendOrigin = useCallback(
     (text: string, sentAt?: number) => {
       const origin = captureSendOrigin(text, sentAt)
-      return origin ? { ...origin, queuedDuringWorkingEpoch: workingEpoch } : null
+      if (!origin) {
+        return null
+      }
+      // No session to name a row yet: only the computer's own clock tells its history from the sent row.
+      const boundary = origin.pendingKey
+        ? origin.boundary
+        : {
+            ...origin.boundary,
+            afterMessageTimestamp: statusObservedAt ?? origin.sentAt - CLOCK_DRIFT_MS
+          }
+      return { ...origin, boundary, queuedDuringWorkingEpoch: workingEpoch }
     },
-    [captureSendOrigin, workingEpoch]
+    [captureSendOrigin, statusObservedAt, workingEpoch]
   )
 
   const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, activeChatAgent)
@@ -202,7 +232,9 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend,
     onSendError
   })
@@ -275,6 +307,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     setChatComposerText,
     getChatComposerEditGeneration,
     chatPending: placedChatPending,
+    withdrawChatSend: withdrawSend,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId
       : chatImagePreviewsByMessageId,
@@ -287,8 +320,16 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         ? structuredNativeChat.visualSource
         : null,
     nativeChatShowsCiResultLines: showsCiResultLines,
-    nativeChatShowsTurnDiffs: useMobileNativeChatTurnDiffSetting(args, showNativeChat),
-    nativeChatLinksBareGitHubReferences: useMobileBareGitHubReferences(args, showNativeChat),
+    nativeChatShowsTurnDiffs: useMobileNativeChatDisplaySwitch(
+      TURN_DIFFS_SWITCH,
+      args,
+      showNativeChat
+    ),
+    nativeChatLinksBareGitHubReferences: useMobileNativeChatDisplaySwitch(
+      BARE_GITHUB_REFERENCES_SWITCH,
+      args,
+      showNativeChat
+    ),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking
       : terminalTurn.turnActive,

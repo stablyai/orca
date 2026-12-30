@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import { AlertCircle, EyeOff, Paperclip, ServerOff, Smartphone, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
@@ -9,12 +7,6 @@ import { NativeChatActionButton } from './NativeChatActionButton'
 import { NativeChatSignInRow } from '../../host-access/NativeChatSignInRow'
 import { NativeChatDetailsDisclosure } from '../../messages/diagnostics/NativeChatProviderDetails'
 import type { NativeChatComposerNotice } from './native-chat-composer-notice'
-
-function sortNotices(
-  notices: readonly NativeChatComposerNotice[]
-): readonly NativeChatComposerNotice[] {
-  return [...notices].sort((a, b) => Number(b.kind === 'error') - Number(a.kind === 'error'))
-}
 
 /** Keep the live region mounted so screen readers announce the first notice; show errors first. */
 export function NativeChatComposerNotices({
@@ -24,39 +16,25 @@ export function NativeChatComposerNotices({
   notices: readonly NativeChatComposerNotice[]
   className?: string
 }): React.JSX.Element {
-  const ordered = notices.length > 0 ? sortNotices(notices) : []
-  const [prevNotices, setPrevNotices] = useState(notices)
-  const [shown, setShown] = useState<readonly NativeChatComposerNotice[]>(() => ordered)
-  if (notices !== prevNotices) {
-    setPrevNotices(notices)
-    if (ordered.length > 0) {
-      setShown(ordered)
-    }
+  if (notices.length === 0) {
+    return <ul aria-live="polite" />
   }
-  const visible = notices.length > 0
+  const ordered = [...notices].sort(
+    (a, b) => Number(b.kind === 'error') - Number(a.kind === 'error')
+  )
   return (
-    <>
-      <div aria-live="polite" className="sr-only">
-        {ordered.map((notice) => (
-          <p key={notice.key}>{notice.text}</p>
-        ))}
-      </div>
-      <Collapse open={visible}>
-        {shown.length > 0 ? (
-          <ul
-            className={cn(
-              'divide-y divide-border overflow-hidden rounded-md border border-border bg-card text-xs text-card-foreground',
-              shown[0]?.kind === 'error' && !shown[0].signIn && 'border-destructive/30',
-              className
-            )}
-          >
-            {shown.map((notice) => (
-              <NoticeRow key={notice.key} notice={notice} />
-            ))}
-          </ul>
-        ) : null}
-      </Collapse>
-    </>
+    <ul
+      aria-live="polite"
+      className={cn(
+        'divide-y divide-border overflow-hidden rounded-md border border-border bg-card text-xs text-card-foreground',
+        ordered[0]?.kind === 'error' && !ordered[0].signIn && 'border-destructive/30',
+        className
+      )}
+    >
+      {ordered.map((notice) => (
+        <NoticeRow key={notice.key} notice={notice} />
+      ))}
+    </ul>
   )
 }
 
@@ -66,8 +44,12 @@ export function NativeChatPromptSlotNotices({
   notices: readonly NativeChatComposerNotice[]
 }): React.JSX.Element {
   return (
-    <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 sm:px-4">
-      <NativeChatComposerNotices notices={notices} className="mt-2" />
+    <div
+      className={cn(
+        notices.length > 0 && 'mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4'
+      )}
+    >
+      <NativeChatComposerNotices notices={notices} />
     </div>
   )
 }

@@ -5,15 +5,15 @@ import {
   mcpServerWorkspaceKeyOf,
   normalizeMcpAgentId,
   type McpServerConnection
-} from '../../shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
 import type { BotController } from '../bots/core/bot-controller'
 import { botHomeFolder } from '../bots/workspaces/bot-home'
 import type { BotLookAroundStore } from '../bots/look-around/bot-look-around-store'
 import { botOfCaller, botOfToken } from '../bots/access/bot-of-caller'
 import { resolveBotMcpWorkspaceKey } from '../bots/workspaces/bot-project-session-context'
-import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import type { WorkspaceLookupsPart } from '../runtime/workspaces/catalog/workspace-lookups-part'
-import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import {
   botToolRelay,
   MCP_HOST_LIST_RELAY_OWNER,
@@ -41,9 +41,13 @@ export type McpConnectCaller = {
 }
 
 type CallerRuntime = {
-  bots: Pick<BotController, 'enabled' | 'list'>
-  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
-  parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
+  parts: {
+    bots: {
+      records: Pick<BotController, 'enabled' | 'list'>
+      lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+    }
+    catalog: Pick<WorkspaceLookupsPart, 'listRepos'>
+  }
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }
@@ -63,8 +67,8 @@ function callerTarget(
   const session = caller.callerSessionId
   if (
     session &&
-    (runtime.lookAround.botOfLook(session) !== null ||
-      runtime.lookAround.botOfTidyUp(session) !== null)
+    (runtime.parts.bots.lookAround.botOfLook(session) !== null ||
+      runtime.parts.bots.lookAround.botOfTidyUp(session) !== null)
   ) {
     throw notForCaller('A read-only session gets no MCP servers.')
   }
@@ -78,8 +82,8 @@ function callerTarget(
     byToken.kind === 'bot'
       ? byToken.bot
       : (botOfCaller(runtime, session, undefined) ??
-        (runtime.bots.enabled()
-          ? botOfHomeWorkspace(runtime.bots.list(), caller.workspaceId)
+        (runtime.parts.bots.records.enabled()
+          ? botOfHomeWorkspace(runtime.parts.bots.records.list(), caller.workspaceId)
           : null))
   if (bot) {
     if (!bot.hostMcpServers) {

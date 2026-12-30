@@ -1,9 +1,12 @@
-import { memo, useCallback } from 'react'
-import { RefreshControl, SectionList, View } from 'react-native'
+import { memo, useCallback, type RefObject } from 'react'
+import { SectionList, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SectionHeader } from '../components/list/ListGroup'
+import { MobileNoMatchState } from '../components/feedback/MobileStateView'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { MobileAgentHistorySection } from './agent-history-sections'
 import { AgentHistorySessionRow } from './AgentHistorySessionRow'
@@ -24,6 +27,8 @@ type Props = {
   onRefresh: () => Promise<void>
   /** Clears the bottom search bar floating over the list. */
   bottomPadding?: number
+  list: RefObject<SectionList<AiVaultSession, MobileAgentHistorySection> | null>
+  onClearSearch: () => void
 }
 
 function SessionHistoryList({
@@ -36,7 +41,9 @@ function SessionHistoryList({
   primaryAction,
   onLongPress,
   onRefresh,
-  bottomPadding = 0
+  bottomPadding = 0,
+  list,
+  onClearSearch
 }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -66,11 +73,12 @@ function SessionHistoryList({
 
   return (
     <SectionList
+      ref={list}
       sections={sections}
       extraData={colorScheme}
       keyExtractor={(session) => session.id}
       stickySectionHeadersEnabled={false}
-      contentContainerStyle={{ paddingBottom: spacing.xl + bottomPadding }}
+      contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.xl + bottomPadding }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -98,7 +106,14 @@ function SessionHistoryList({
       }}
       renderItem={renderItem}
       ItemSeparatorComponent={RowSeparator}
-      keyboardDismissMode="on-drag"
+      // Inside the list, so it stays mounted and comes back to its place.
+      ListEmptyComponent={
+        <MobileNoMatchState
+          message={t('agentHistory.panel.noSearchResults', 'No threads match your search.')}
+          onClear={onClearSearch}
+        />
+      }
+      {...dragDismissesKeyboard()}
       keyboardShouldPersistTaps="handled"
     />
   )
