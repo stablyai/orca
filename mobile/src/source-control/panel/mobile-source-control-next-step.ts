@@ -151,10 +151,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
         icon: 'agent',
         disabled: busy.agentLaunch || busy.agentUnavailable,
         loading: busy.agentLaunch,
-        reason: {
-          lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
-          text: brokenChecksReason(step.failedChecks, args.checks ?? [], t)
-        },
+        reason: failingChecksReason(step.failedChecks, args.checks ?? [], t),
         onPress: handlers.fixChecks
       })
     case 'merge_when_ready':
@@ -257,16 +254,26 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
 }
 
 // Fix covers cancelled checks too, but they did not fail.
-function brokenChecksReason(broken: number, checks: PRCheckDetail[], t: Translate): string {
+function failingChecksReason(
+  broken: number,
+  checks: PRCheckDetail[],
+  t: Translate
+): MobileNextStepReason | null {
   const failing = broken - (summarizeProviderChecks(checks).cancelled ?? 0)
   if (failing === 0) {
-    return t('pullRequest.checkStatus.cancelled', 'Cancelled')
+    return null
   }
-  return failing === 1
-    ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', { count: failing })
-    : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
-        count: failing
-      })
+  return {
+    lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
+    text:
+      failing === 1
+        ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', {
+            count: failing
+          })
+        : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
+            count: failing
+          })
+  }
 }
 
 function waitingReason(
