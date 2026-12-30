@@ -43,6 +43,21 @@ export async function fetchGitLabMRDetailsForChecks(args: {
   })
 }
 
+const inFlightDiscussionResolutions = new Map<string, string>()
+const inFlightDiscussionListeners = new Set<() => void>()
+const notifyInFlightDiscussions = (): void => {
+  inFlightDiscussionListeners.forEach((listener) => listener())
+}
+
+export function isGitLabDiscussionResolutionInFlight(discussionId: string): boolean {
+  return [...inFlightDiscussionResolutions.values()].includes(discussionId)
+}
+
+export function subscribeGitLabDiscussionResolutionsInFlight(listener: () => void): () => void {
+  inFlightDiscussionListeners.add(listener)
+  return () => inFlightDiscussionListeners.delete(listener)
+}
+
 export async function resolveGitLabMRDiscussionForChecks(args: {
   repoPath: string
   repoId?: string
@@ -52,12 +67,25 @@ export async function resolveGitLabMRDiscussionForChecks(args: {
   repoOwnerExecutionHostId?: string
   projectRef?: GitLabProjectRef
 }): Promise<GitLabDiscussionResolveResult> {
-  return gitLabApiFor(args).resolveMRDiscussion({
-    repoPath: args.repoPath,
-    repoId: args.repoId,
-    iid: args.iid,
-    discussionId: args.discussionId,
-    resolved: args.resolved,
-    projectRef: args.projectRef
-  })
+  const projectKey = args.projectRef ? `${args.projectRef.host}/${args.projectRef.path}` : ''
+  const inFlightKey = `${args.repoOwnerExecutionHostId ?? ''}\u0000${args.repoId ?? args.repoPath}\u0000${projectKey}\u0000${args.iid}\u0000${args.discussionId}`
+  // Why: overlapping opposite requests can settle in either order; ok keeps callers from toasting or rolling back.
+  if (inFlightDiscussionResolutions.has(inFlightKey)) {
+    return { ok: true }
+  }
+  inFlightDiscussionResolutions.set(inFlightKey, args.discussionId)
+  notifyInFlightDiscussions()
+  try {
+    return await gitLabApiFor(args).resolveMRDiscussion({
+      repoPath: args.repoPath,
+      repoId: args.repoId,
+      iid: args.iid,
+      discussionId: args.discussionId,
+      resolved: args.resolved,
+      projectRef: args.projectRef
+    })
+  } finally {
+    inFlightDiscussionResolutions.delete(inFlightKey)
+    notifyInFlightDiscussions()
+  }
 }
