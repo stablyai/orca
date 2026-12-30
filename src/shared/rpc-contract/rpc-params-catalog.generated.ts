@@ -452,7 +452,11 @@ import {
   ScreencastUnsubscribe
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
-import { ChatMoveDiscardParams, ChatMovePackParams, ChatMoveReadParams } from './chat-move-params'
+import {
+  ChatMoveDiscardParams,
+  ChatMovePackParams,
+  ChatMoveReadParams
+} from './chat-move/chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,

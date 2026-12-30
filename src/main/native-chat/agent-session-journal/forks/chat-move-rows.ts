@@ -1,7 +1,7 @@
 // Runs in the journal's workers only: a row can be tens of megabytes, so main never holds one.
 import { createHash } from 'node:crypto'
 import { closeSync, fsyncSync, openSync, writeFileSync } from 'node:fs'
-import { CHAT_MOVE_LIMIT } from '#shared/rpc-contract/chat-move-params'
+import { CHAT_MOVE_LIMIT } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalForkPreparationResult } from './journal-fork-preparation'
 
