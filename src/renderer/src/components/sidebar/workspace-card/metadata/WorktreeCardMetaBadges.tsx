@@ -5,6 +5,7 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { MetaIconBadge } from './WorktreeCardMetadataControls'
 import { ReviewIcon } from '@/components/github/review-status-icon'
+import { WorktreeReviewMergeWarning } from '../review/WorktreeReviewMergeWarning'
 import { getReviewLabel } from '../review/worktree-review-presentation'
 import type {
   WorktreeCardMetaBadgesProps,
@@ -251,6 +252,7 @@ export const WorktreeCardMetaBadges = React.forwardRef<
       ) : (
         linearBadge
       )}
+      <WorktreeReviewMergeWarning review={review} items={reviewItems} details={referenceDetails} />
       {!reviewItems.length && review && (
         <MetaIconBadge
           label={t(
