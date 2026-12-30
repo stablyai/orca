@@ -4,7 +4,7 @@ import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { ChevronDown, Check, X, LoaderCircle } from 'lucide-react'
 import { TaskPageLinearIssueAttributes } from './IssueAttributes'
@@ -82,7 +82,7 @@ export function TaskPageLinearIssueDialog({
                     {t('auto.components.TaskPage.4f3cb99f41', 'Switch Team')}
                   </div>
                   {availableTeams.map((team) => (
-                    <button
+                    <PopoverClose
                       key={team.id}
                       type="button"
                       onClick={() => setNewLinearIssueTeamId(team.id)}
@@ -92,7 +92,7 @@ export function TaskPageLinearIssueDialog({
                         {team.key} — {team.name}
                       </span>
                       {newLinearIssueTeamId === team.id && <Check className="size-3" />}
-                    </button>
+                    </PopoverClose>
                   ))}
                 </PopoverContent>
               </Popover>
