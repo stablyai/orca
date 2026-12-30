@@ -222,7 +222,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: queueCapability === 'supported' && transportState.fence !== null,
     // A running turn no longer blocks Send all; background monitoring alone still does.
     batchCurrent: readCurrent && !sending && !monitoring,
-    backgroundMonitoring: readCurrent && !sending && monitoring,
     nextWhileMonitoring: liveQueue && monitoring ? state.nextQueuedMessageId : null,
     hasPendingPrompt: prompts.length > 0,
     isWorking,

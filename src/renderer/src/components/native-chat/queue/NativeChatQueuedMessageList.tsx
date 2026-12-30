@@ -247,11 +247,7 @@ export function NativeChatQueuedMessageList({
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
               sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
-                ? {
-                    block: sendAll.block,
-                    ...(sendAll.backgroundBlocked ? { backgroundBlocked: true } : {}),
-                    onPress: () => refocusAfter(sendAll.send())
-                  }
+                ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
                 : undefined
             }
           />

@@ -3,7 +3,6 @@
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
     "working": "Wait for the agent to finish before sending the queue.",
-    "backgroundTasks": "Wait for background tasks to finish before sending the queue.",
     "unavailable": "Wait for the conversation to be ready before sending the queue.",
     "prompt": "Answer the pending request before sending the queue.",
     "editing": "Finish editing the queued message before sending the queue.",

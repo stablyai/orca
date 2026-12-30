@@ -16,13 +16,11 @@ const notes = [
 function Queue({
   count,
   paused,
-  block,
-  backgroundBlocked
+  block
 }: {
   count: number
   paused?: boolean
   block?: QueueBatchControl['block']
-  backgroundBlocked?: boolean
 }) {
   const [sent, setSent] = useState(false)
   const cards: StructuredAgentSessionQueuedMessagesController['cards'] = sent
@@ -59,7 +57,6 @@ function Queue({
       ? {
           sendAll: {
             block,
-            ...(backgroundBlocked ? { backgroundBlocked: true } : {}),
             send: async () => {
               setSent(true)
               return true
@@ -112,10 +109,6 @@ export const folded = defineFixture({
   interact: (frame) => frame.querySelector<HTMLButtonElement>('button[aria-controls]')?.click()
 })
 export const busy = defineFixture({ width: 320, render: () => <Queue count={2} block="working" /> })
-export const backgroundTasks = defineFixture({
-  width: 320,
-  render: () => <Queue count={2} block="unavailable" backgroundBlocked />
-})
 export const incompatible = defineFixture({
   width: 320,
   render: () => <Queue count={2} paused block="settings" />
