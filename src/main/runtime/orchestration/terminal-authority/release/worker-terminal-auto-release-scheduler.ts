@@ -25,15 +25,29 @@ export function getWorkerTerminalAutoReleaseScheduler(
 export class WorkerTerminalAutoReleaseScheduler {
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDeadlineMs: number | undefined
+  private pendingRetryAttempt = 0
 
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
   rearm(): void {
-    const next = this.runtime.getOrchestrationDb().nextWorkerTerminalAutoReleaseAtMs()
+    const db = this.runtime.getOrchestrationDb()
+    db.armUnarmedFailedOrStoppedWorkerAutoReleases(Date.now(), false)
+    const nextAutoRelease = db.nextWorkerTerminalAutoReleaseAtMs()
+    const hasBacklog = db.listWorkerTerminalReleaseBacklog(1).length > 0
+    const nextBacklogRetry = hasBacklog
+      ? Date.now() +
+        (this.pendingRetryAttempt === 0
+          ? 0
+          : Math.min(1_000 * 2 ** (this.pendingRetryAttempt - 1), 30_000))
+      : null
+    const next =
+      nextAutoRelease !== null && nextBacklogRetry !== null
+        ? Math.min(nextAutoRelease, nextBacklogRetry)
+        : (nextAutoRelease ?? nextBacklogRetry)
     if (this.timer && this.timerDeadlineMs === next) {
       return
     }
-    this.clear()
+    this.clearTimer()
     if (next === null) {
       return
     }
@@ -55,13 +69,18 @@ export class WorkerTerminalAutoReleaseScheduler {
 
   async releaseDue(): Promise<void> {
     try {
-      const claimed = this.runtime
-        .getOrchestrationDb()
-        .claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
-          this.runtime.isWorkerAgentInTurn(resource)
-        )
-      if (claimed > 0) {
-        await reconcileRequestedWorkerTerminalReleases(this.runtime)
+      const db = this.runtime.getOrchestrationDb()
+      const nowMs = Date.now()
+      db.armUnarmedFailedOrStoppedWorkerAutoReleases(nowMs, false)
+      const claimed = db.claimDueWorkerTerminalAutoReleases(nowMs, (resource) =>
+        this.runtime.isWorkerAgentInTurn(resource)
+      )
+      if (claimed > 0 || db.listWorkerTerminalReleaseBacklog(1).length > 0) {
+        const result = await reconcileRequestedWorkerTerminalReleases(this.runtime)
+        this.pendingRetryAttempt =
+          result.pending > 0 ? Math.min(this.pendingRetryAttempt + 1, 5) : 0
+      } else {
+        this.pendingRetryAttempt = 0
       }
     } catch (error) {
       // Claimed rows stay requested, so release recovery retries them after the next inventory.
@@ -89,6 +108,11 @@ export class WorkerTerminalAutoReleaseScheduler {
   }
 
   clear(): void {
+    this.clearTimer()
+    this.pendingRetryAttempt = 0
+  }
+
+  private clearTimer(): void {
     if (this.timer) {
       clearTimeout(this.timer)
     }

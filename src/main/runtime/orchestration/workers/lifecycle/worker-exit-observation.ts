@@ -44,12 +44,18 @@ export function observeTerminalWorkerExit(
   if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
     if (exit.processExited) {
       db.settleWorkerStop(dispatch.id)
+      if (db.workerAutoReleaseEnabled?.() !== false) {
+        db.armWorkerTerminalAutoReleaseStatement?.(dispatch.id)
+      }
     }
     return true
   }
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, exit.error, exit.options)
+    if (db.workerAutoReleaseEnabled?.() !== false) {
+      db.armWorkerTerminalAutoReleaseStatement?.(dispatch.id)
+    }
     return true
   }
   observeWorker(
@@ -62,7 +68,13 @@ export function observeTerminalWorkerExit(
       gone: { from: exit.handle, ...exit.gone },
       settle: () => {
         const settled = db.failDispatch(dispatch.id, exit.error, exit.options)?.status
-        return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
+        if (settled === 'failed' || settled === 'circuit_broken') {
+          if (db.workerAutoReleaseEnabled?.() !== false) {
+            db.armWorkerTerminalAutoReleaseStatement?.(dispatch.id)
+          }
+          return settled
+        }
+        return undefined
       }
     },
     deps

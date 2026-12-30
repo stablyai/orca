@@ -4,6 +4,11 @@ import {
   WORKER_RELEASABLE_STATES,
   WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
+import {
+  armUnarmedFailedOrStoppedWorkerAutoReleases,
+  recordWorkerTerminalReleasePendingReason,
+  requestSettledWorkerTerminalRelease
+} from '../../terminal-authority/release/settled-worker-terminal-auto-release'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 
@@ -217,6 +222,9 @@ export function getLiveWorkerTerminalAutoReleaseAt(
 export type WorkerTerminalAutoReleaseMethods = {
   getLiveWorkerTerminalAutoReleaseAt: typeof getLiveWorkerTerminalAutoReleaseAt
   armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
+  armUnarmedFailedOrStoppedWorkerAutoReleases: typeof armUnarmedFailedOrStoppedWorkerAutoReleases
+  requestSettledWorkerTerminalRelease: typeof requestSettledWorkerTerminalRelease
+  recordWorkerTerminalReleasePendingReason: typeof recordWorkerTerminalReleasePendingReason
   suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
   deferWorkerTerminalAutoRelease: typeof deferWorkerTerminalAutoRelease
@@ -229,6 +237,9 @@ export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): vo
   Object.assign(ctor.prototype, {
     getLiveWorkerTerminalAutoReleaseAt,
     armWorkerTerminalAutoReleaseStatement,
+    armUnarmedFailedOrStoppedWorkerAutoReleases,
+    requestSettledWorkerTerminalRelease,
+    recordWorkerTerminalReleasePendingReason,
     suspendWorkerTerminalAutoRelease,
     restartWorkerTerminalAutoRelease,
     deferWorkerTerminalAutoRelease,

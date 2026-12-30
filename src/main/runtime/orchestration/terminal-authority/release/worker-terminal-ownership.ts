@@ -95,7 +95,11 @@ export const WORKER_SETTLED_STATES: readonly WorkerDispatchState[] = [
   'abandoned'
 ]
 
-export const WORKER_RELEASABLE_STATES: readonly WorkerDispatchState[] = ['succeeded', 'failed']
+export const WORKER_RELEASABLE_STATES: readonly WorkerDispatchState[] = [
+  'succeeded',
+  'failed',
+  'stopped'
+]
 
 // Process accounting for worker-list; deliberately independent of Task/Dispatch outcome.
 export function deriveWorkerTerminalListState(params: {

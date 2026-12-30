@@ -12,6 +12,7 @@ import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
 import { archiveWorkerOutputBeforeStop } from './worker-stop-archive'
+import { stopAlreadySettledWorkerTerminal } from './already-settled-worker-stop'
 import {
   resolveStructuredWorkerForDispatch,
   stopStructuredWorker
@@ -130,7 +131,7 @@ export async function stopSingleWorker(
 
   const begun = db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
   if (begun.disposition === 'already_settled') {
-    return settledReceipt(dispatchId, begun.worker.state)
+    return stopAlreadySettledWorkerTerminal(runtime, db, dispatchId, begun.worker.state)
   }
   if (begun.disposition === 'context_only') {
     if (!begun.alreadySettled) {
