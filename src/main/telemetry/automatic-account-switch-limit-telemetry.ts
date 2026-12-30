@@ -2,11 +2,10 @@
 // Never include account emails, ids, display names, paths, session/thread ids, prompt or error text.
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { UsageLimitSweepDeps } from '../native-chat/agent-session-wire/recovery/structured-agent-session-host-background'
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type {
-  AutomaticSwitchAdapter,
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -18,8 +17,7 @@ import type {
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason,
   AutomaticAccountSwitchRuntime,
-  AutomaticAccountSwitchSurface,
-  AutomaticAccountSwitchingSettingSource
+  AutomaticAccountSwitchSurface
 } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import {
   clampAutomaticSwitchHop,
@@ -64,7 +62,7 @@ type Limit = {
   outcome?: AutomaticAccountSwitchAttemptProps['outcome']
   movedHop?: number
 } & (
-  | { surface: 'chat'; switchingOn: () => boolean }
+  | { surface: 'chat'; switchingOn: (provider?: string) => boolean }
   | { surface: 'terminal'; automaticSwitchingEnabled: boolean }
 )
 const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 512
@@ -106,17 +104,20 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 
   private reportLimit(limit: Limit): boolean {
-    if (limit.surface === 'chat' && !limit.switchingOn()) {
-      return false
-    }
+    const enabled =
+      limit.surface === 'terminal'
+        ? limit.automaticSwitchingEnabled
+        : limit.switchingOn(limit.provider)
     if (!limit.reported) {
+      // Keep the existing chat sample scoped to hosts with the main switch on.
+      if (limit.surface === 'chat' && !enabled && !limit.switchingOn()) {
+        return false
+      }
       limit.reported = true
-      trackAutomaticAccountSwitchLimitReached(
-        limit.surface === 'terminal' ? limit : { ...limit, automaticSwitchingEnabled: true }
-      )
+      trackAutomaticAccountSwitchLimitReached({ ...limit, automaticSwitchingEnabled: enabled })
       limit.repeatAccount = undefined
     }
-    return true
+    return enabled
   }
 
   attempt(
@@ -129,11 +130,12 @@ export class AutomaticSwitchLimitReachedDeduper {
       room?: AutomaticAccountSwitchCooldownRoom
     },
     threw = false,
-    reread?: AutomaticAccountSwitchResult['reread']
+    reread?: AutomaticAccountSwitchResult['reread'],
+    spentHost = false
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
     const provider = toAutomaticSwitchTelemetryProvider(limit?.provider)
-    if (!limit || !provider || now >= (limit.resetAt ?? Infinity)) {
+    if (!limit || !provider || (!spentHost && now >= (limit.resetAt ?? Infinity))) {
       return
     }
     const previous = limit.last
@@ -204,7 +206,17 @@ export class AutomaticSwitchLimitReachedDeduper {
       const skip = skips.get(c.id)
       if (didMove) {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
-        this.attempt(c.id, c.cut, now(), 'moved', hop, undefined, false, result?.reread)
+        this.attempt(
+          c.id,
+          c.cut,
+          now(),
+          'moved',
+          hop,
+          undefined,
+          false,
+          result?.reread,
+          !!c.spentHost
+        )
       } else if (skip && skip.reason !== 'stays-on-profile') {
         const reason = skip.timedOut ? 'timeout' : skip.reason
         this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
@@ -230,34 +242,25 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 }
 
-export function trackAutomaticAccountSwitchingSettingChanged(
-  enabled: boolean,
-  source: AutomaticAccountSwitchingSettingSource
-): void {
-  try {
-    track('automatic_account_switching_setting_changed', { enabled, source })
-  } catch {
-    // Telemetry never breaks settings persistence.
-  }
-}
-
 export function noteChatUsageLimitReached(
   deduper: AutomaticSwitchLimitReachedDeduper,
   id: string,
   cut: HostUsageLimitCut,
-  now: number,
-  store: {
-    hostId: string
-    getRecord(id: string): AgentSessionRecord | null
-  },
-  switchingOn: () => boolean,
-  adapters?: ReadonlyMap<AgentSessionRecord['provider'], AutomaticSwitchAdapter>
+  deps: UsageLimitSweepDeps,
+  startedAt: number
 ): void {
-  const record = store.getRecord(id)
-  if (!record || record.location.executionHostId !== store.hostId) {
+  if (
+    cut.signedOut ||
+    cut.switchOnly ||
+    cut.turnEndedAt === undefined ||
+    cut.turnEndedAt < startedAt
+  ) {
     return
   }
-  if (cut.turnEndedAt === undefined) {
+  const { store, usageLimitAutoContinue: auto } = deps.host
+  const now = deps.now()
+  const record = store.getRecord(id)
+  if (!record || record.location.executionHostId !== store.hostId) {
     return
   }
   const resetAt = effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, now)
@@ -273,27 +276,10 @@ export function noteChatUsageLimitReached(
       !!cut.refused &&
       payer !== undefined &&
       cut.refused[0]?.id !== payer &&
-      adapters?.get(record.provider)?.standing?.(cut.refused, now).has(payer),
+      auto?.automaticSwitchAdapters?.get(record.provider)?.standing?.(cut.refused, now).has(payer),
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',
-    switchingOn
+    switchingOn: (provider) => auto?.isAutomaticAccountSwitchingOn?.(provider) === true
   })
-}
-
-export function trackAutomaticAccountSwitchingSettingUpdate(
-  before: { automaticAccountSwitching?: boolean },
-  after: { automaticAccountSwitching?: boolean },
-  updates: { automaticAccountSwitching?: boolean | null; experimentalAccountSwitching?: boolean },
-  source: AutomaticAccountSwitchingSettingSource = 'settings'
-): void {
-  const touched =
-    updates.automaticAccountSwitching !== undefined ||
-    updates.experimentalAccountSwitching === false
-  if (
-    touched &&
-    (before.automaticAccountSwitching === true) !== (after.automaticAccountSwitching === true)
-  ) {
-    trackAutomaticAccountSwitchingSettingChanged(after.automaticAccountSwitching === true, source)
-  }
 }

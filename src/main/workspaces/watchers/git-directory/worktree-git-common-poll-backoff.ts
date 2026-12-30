@@ -3,7 +3,7 @@ import { WORKTREE_STAT_RETRY_MS } from '../stat-worker/worktree-stat-client'
 const MISSING_ROOT_MAX_INTERVAL_MS = 5 * 60_000
 const MAX_RETRY_BACKOFF_MS = 60_000
 const MAX_BACKOFF_EXPONENT = 5
-// Allow 3 fast retries so worker-crash degradation (DEGRADED_CRASH_LIMIT = 3) completes promptly before backing off.
+// Retry a brief failure quickly before backing off.
 const FAST_RETRY_ATTEMPTS = 3
 
 export function createGitCommonPollBackoff(pollIntervalMs: number) {

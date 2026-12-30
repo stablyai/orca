@@ -17,6 +17,7 @@ import {
 } from '../chat/antigravity-chat-route'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
+import { deleteAntigravitySessionSlotDir } from './antigravity-session-slot-cleanup'
 import { stageAntigravitySessionMigration } from './antigravity-session-migration'
 import {
   antigravityCanonicalAppDataDir,
@@ -127,15 +128,11 @@ export async function prepareAntigravityCopySlot(input: {
     ])
   }
   const cleanup = async () => {
-    if (!input.targetSessionId) {
-      await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
+    if (!input.targetSessionId || (!finalized && !existedBefore)) {
+      await deleteAntigravitySessionSlotDir(slotDir, input.userHome).catch(() => undefined)
       return
     }
     if (finalized) {
-      return
-    }
-    if (!existedBefore) {
-      await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
       return
     }
     await removeParentCopy()

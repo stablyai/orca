@@ -4,17 +4,27 @@
 // other agy reads. Orca publishes that login to agy's own token file, where the fallback of an agy
 // run outside Orca leaves it and every agy finds it.
 
+import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { antigravityLoginGrant } from '../accounts/native-account-usage-schema'
 import { inCredentialFileOrder } from '../../credentials/credential-file-io'
-import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import {
+  isNativeChatScratchFolderName,
+  nativeChatScratchFolderName
+} from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import {
   antigravityUsesFileStoreAsync,
   createAntigravityFileCredentialBackend,
   readAntigravityCredentialFile
 } from '../credentials/native-file-credentials'
-import { parseAntigravityNativeCredential } from '../credentials/native-credential-codec'
+import {
+  parseAntigravityNativeCredential,
+  type AntigravityNativeCredential
+} from '../credentials/native-credential-codec'
 import {
   macosCredentialTargetForSlot,
   readAntigravityMacOSCredentialPresence
@@ -102,13 +112,12 @@ async function strandedLogins(folders: readonly string[]): Promise<string[]> {
 /** The first of `folders` whose login reads whole: agy may be mid-rewrite of a newer one. */
 async function newestWholeLogin(
   folders: readonly string[]
-): Promise<{ folder: string; contents: string } | null> {
+): Promise<{ folder: string; credential: AntigravityNativeCredential } | null> {
   for (const folder of folders) {
     try {
       const contents = await readAntigravityCredentialFile(join(folder, TOKEN_FILE))
       if (contents !== null) {
-        parseAntigravityNativeCredential(contents)
-        return { folder, contents }
+        return { folder, credential: parseAntigravityNativeCredential(contents) }
       }
     } catch {
       // The next newest.
@@ -188,7 +197,7 @@ async function publishInTurn(
       const published =
         mine.includes(login.folder) &&
         (await createAntigravityFileCredentialBackend(target)
-          .write(login.contents, null)
+          .write(login.credential.contents, null)
           .then(
             () => true,
             (error: unknown) => {
@@ -239,6 +248,52 @@ export async function publishStrandedAgyLogin(
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
   join(dataDirectory, 'agy-sessions')
 
+/** Free the chat for its next launch. An unowned slot goes through the same recovery and cleanup. */
+export function moveStrandedAgyLoginAside(folder: string, userHome: string): Promise<void> {
+  return inTurn(userHome, async () => {
+    // A recovery or account removal may have claimed the login since the failed attempt.
+    if (!(await strandedLogins([folder])).length) {
+      return
+    }
+    const root = antigravitySessionSlotsRoot(getProfileUserDataPath())
+    const spare = join(root, nativeChatScratchFolderName(randomUUID()))
+    await mkdir(root, { recursive: true, mode: 0o700 })
+    await mkdir(spare, { mode: 0o700 })
+    await writeFile(marker(spare), '', { flag: 'wx', mode: 0o600 })
+    await rename(join(folder, TOKEN_FILE), join(spare, TOKEN_FILE))
+  })
+}
+
+async function chatFolders(dataDirectory: string): Promise<string[]> {
+  const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
+  const entries = await readdir(slotsRoot, { withFileTypes: true }).catch((): Dirent[] => [])
+  return (
+    entries
+      // Dirents read the entry itself, so a linked folder is never followed.
+      .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
+      .map((entry) => join(slotsRoot, entry.name))
+  )
+}
+
+/** A removed account's fallback must become an ordinary disposable copy before the next retry. */
+export async function forgetStrandedAgyLogin(removed: AntigravityNativeCredential): Promise<void> {
+  const grant = antigravityLoginGrant(removed)
+  await inTurn(homedir(), async () => {
+    const stranded = await strandedLogins(await chatFolders(getProfileUserDataPath()))
+    await inBatches(stranded, async (folder) => {
+      const login = await newestWholeLogin([folder])
+      if (
+        login &&
+        (login.credential.contents === removed.contents ||
+          (grant && antigravityLoginGrant(login.credential) === grant))
+      ) {
+        await unmarkAgyLoginAbsent(folder)
+      }
+      return null
+    })
+  })
+}
+
 /** `publishStrandedAgyLogin` over every chat slot under Orca's `dataDirectory`, for a caller that
  *  just read whether agy has its keychain item. True when a login was published. */
 export async function publishStrandedAgyLoginFromSlots(
@@ -250,13 +305,8 @@ export async function publishStrandedAgyLoginFromSlots(
   if (!(await strandsLoginsHere(env))) {
     return false
   }
-  const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
   const outcome = await inTurn(userHome, async () => {
-    const entries = await readdir(slotsRoot, { withFileTypes: true }).catch((): Dirent[] => [])
-    const folders = entries
-      // Dirents read the entry itself, so a linked folder is never followed.
-      .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
-      .map((entry) => join(slotsRoot, entry.name))
+    const folders = await chatFolders(dataDirectory)
     const found = await publishInTurn(folders, userHome, async () => keychainItem, env)
     // Signed out with nothing to recover: a login a chat still running keeps in memory and
     // strands here later is one the person signed out of.

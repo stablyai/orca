@@ -4,8 +4,10 @@ import {
   sleptScreenAfter,
   sleptScreenOfFiles,
   sleptScreenOfRefusedSave,
+  type RefusedScreen,
   type SleptScreen
 } from './daemon-slept-screen-fold'
+import { recordsOrPlaceholder } from './daemon-take-output'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
 import {
@@ -91,10 +93,7 @@ export class DaemonHeldHistoryOutput {
     return { files: await this.readFiles(sessionId, false), startsOver: true }
   }
 
-  private async readFiles(
-    sessionId: string,
-    throwIfLocked = true
-  ): Promise<ColdRestoreInfo | null> {
+  async readFiles(sessionId: string, throwIfLocked = true): Promise<ColdRestoreInfo | null> {
     if (!this.parts.historyReader) {
       return null
     }
@@ -105,20 +104,24 @@ export class DaemonHeldHistoryOutput {
       return null
     }
     const kept = this.parts.historyManager?.keptOutput(sessionId)
-    return await this.parts.historyReader.detectColdRestore(sessionId, {
+    const files = await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
       throwIfLocked,
+      isLogCut: await this.parts.historyManager?.isLogCut(sessionId),
       withoutBatchSeq: kept?.followsLog
         ? kept.seq
         : this.parts.needs.refusedScreens.get(sessionId)?.withoutBatchSeq,
       wslDistro: this.parts.sessions.wslDistros.get(sessionId)
     })
+    return files && this.parts.needs.otherShellFiles.has(sessionId)
+      ? { ...files, pendingOutputSeq: 0, lastReadSeq: 0 }
+      : files
   }
 
   async screenFor(
     sessionId: string,
     read: HistoryFilesRead,
-    take: { seq: number; snapshot: TerminalSnapshot }
+    take: RefusedScreen
   ): Promise<SleptScreen | undefined> {
     const files = read.startsOver ? null : read.files
     const { sleptScreens, refusedScreens } = this.parts.needs
@@ -185,19 +188,48 @@ export class DaemonHeldHistoryOutput {
   async foldBehindReadableFiles(
     sessionId: string,
     { files, startsOver }: HistoryFilesRead,
-    snapshot: TerminalSnapshot,
-    seq: number
+    save: RefusedScreen
   ): Promise<TerminalSnapshot> {
-    const older = startsOver ? sleptScreenOfFiles(files, null, { seq, snapshot }) : undefined
+    const older = startsOver ? sleptScreenOfFiles(files, null, save) : undefined
     const joined =
       older &&
       (await foldOnSleptScreen(
         older,
-        { records: [], overflowed: true, snapshot, seq },
+        { records: [], overflowed: true, ...save },
         sessionId,
         this.parts.historyManager?.hostingResizeModel()
       ))
-    return joined ?? snapshot
+    return joined ?? save.snapshot
+  }
+
+  /** `joining`: the live screen of a save that was to join the files it could not read. */
+  keepUntilUnlocked(
+    sessionId: string,
+    take: TakePendingOutputResult,
+    error: TerminalHistoryLockedError,
+    opts: { joining: RefusedScreen | null; refusedBefore: boolean }
+  ): void {
+    const { needs, historyManager } = this.parts
+    if (opts.joining) {
+      this.holdRefusedSave(sessionId, {
+        ...opts.joining,
+        lacksFiles: false,
+        alreadyHeld: false,
+        joinedFiles: false,
+        refusedBefore: opts.refusedBefore
+      })
+      historyManager?.keepOutput(sessionId, null, error)
+      return
+    }
+    historyManager?.keepOutput(
+      sessionId,
+      {
+        seq: take.seq,
+        records: recordsOrPlaceholder(take.drainedRecords),
+        followsLog: !needs.full.has(sessionId)
+      },
+      error
+    )
   }
 
   holdRefusedSave(
@@ -205,6 +237,7 @@ export class DaemonHeldHistoryOutput {
     save: {
       snapshot: TerminalSnapshot
       seq: number
+      lastClearSeq?: number
       lacksFiles: boolean
       alreadyHeld: boolean
       joinedFiles: boolean
@@ -212,13 +245,13 @@ export class DaemonHeldHistoryOutput {
     }
   ): void {
     const { needs } = this.parts
-    const { snapshot, seq } = save
+    const { snapshot, seq, lastClearSeq } = save
     if (save.lacksFiles) {
-      this.holdWithoutFiles(sessionId, snapshot, seq)
+      this.holdWithoutFiles(sessionId, { snapshot, seq, lastClearSeq })
     } else if (!save.alreadyHeld && save.joinedFiles) {
       needs.sleptScreens.set(sessionId, sleptScreenAfter(snapshot, seq))
     } else if (!save.alreadyHeld) {
-      needs.refusedScreens.set(sessionId, { snapshot, seq })
+      needs.refusedScreens.set(sessionId, { snapshot, seq, lastClearSeq })
     }
     needs.full.add(sessionId)
     // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
@@ -230,15 +263,14 @@ export class DaemonHeldHistoryOutput {
   }
 
   /** The files are still the only place with their rows, so the next save has to read them again. */
-  private holdWithoutFiles(sessionId: string, snapshot: TerminalSnapshot, seq: number): void {
+  private holdWithoutFiles(sessionId: string, screen: RefusedScreen): void {
     const { needs, historyManager } = this.parts
     const kept = historyManager?.keptOutput(sessionId)
+    const before = needs.refusedScreens.get(sessionId)
     needs.refusedScreens.set(sessionId, {
-      snapshot,
-      seq,
-      withoutBatchSeq: kept?.followsLog
-        ? kept.seq
-        : needs.refusedScreens.get(sessionId)?.withoutBatchSeq
+      ...screen,
+      lastClearSeq: screen.lastClearSeq ?? before?.lastClearSeq,
+      withoutBatchSeq: kept?.followsLog ? kept.seq : before?.withoutBatchSeq
     })
     historyManager?.keepOutput(sessionId, null)
   }
