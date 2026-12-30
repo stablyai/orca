@@ -1082,6 +1082,9 @@
       "detectFailed": "Couldn't look for installed browsers.",
       "folder": {
         "expired": "Choose the profile folder again to continue."
+      },
+      "files": {
+        "expired": "Choose the exported file again to continue."
       }
     },
     "docPreview": {
@@ -1154,7 +1157,12 @@
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
-      "openAnyway": "Open anyway"
+      "openAnyway": "Open anyway",
+      "toolbar": {
+        "insert": "Insert",
+        "codeBlock": "Code block",
+        "math": "Math"
+      }
     },
     "markdownPreview": {
       "tooLarge": "File is larger than the {{limit}} preview limit. Open the file to view its source.",
@@ -1221,6 +1229,11 @@
         "stoppedBySignal": "Stopped by {{signal}}.",
         "timedOut": "Timed out."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Copied Markdown",
+      "copyAsMarkdownFailed": "Couldn't copy Markdown.",
+      "copyAsMarkdown": "Copy as Markdown"
     }
   },
   "githubChecks": {
@@ -12272,6 +12285,7 @@
           "serverReplaced": "{{value0}} is not the Orca server this computer paired with: Orca connects to the host as a different SSH user, or its server was reinstalled. Open the ⋯ menu here and choose Forget…, then connect the SSH host to pair with its current server.",
           "6f303a89a3": "Switch server",
           "4ae8a4a381": "Remove server",
+          "removeForgottenWebDefault": "Removing this server also clears it as the default for new projects.",
           "removeDefaultServerRowMenuDescription": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.",
           "connectedNewProjectsRowMenuHint": "Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.",
           "removeDefaultServerRowMenuBlocked": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.",
@@ -20535,8 +20549,6 @@
           "d34a2021c8": "Heading 2",
           "abb5100a3d": "Heading 1",
           "b462641ed2": "Body text",
-          "91a843fb43": "More blocks",
-          "2cd9e0bbb3": "Headings",
           "b05e14620d": "Heading 4",
           "6bbf827ef5": "Heading 5",
           "d1bbf9a835": "Collapsible section"
@@ -21437,10 +21449,6 @@
             "3ccd29d771": "Switched to {{value0}} profile",
             "569bce8eb1": "Create",
             "bf648471c5": "Creating…",
-            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
-            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}.",
             "zoom": "Zoom",
             "zoomOut": "Zoom out",
             "zoomIn": "Zoom in",
