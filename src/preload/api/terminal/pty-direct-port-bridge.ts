@@ -26,6 +26,7 @@ let portOpen = false
 // A gap spans port replacement and pane reattachment. No key data survives the write.
 const interrupted = new Map<string, { gap: number; until: number }>()
 let gap = 0
+const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
 function endsLine(data: string): boolean {
@@ -175,6 +176,7 @@ function startPtyDelivery(): void {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
     reportDropped()
+    untilInputReturns.splice(0).forEach((run) => run())
   })
 }
 
@@ -292,6 +294,7 @@ export const ptyReconnectApi: Partial<
     | 'onDroppedReconnectInput'
     | 'reportLostPreviewInput'
     | 'onLostPreviewInput'
+    | 'whenInputReturns'
   >
 > = direct
   ? {
@@ -318,6 +321,13 @@ export const ptyReconnectApi: Partial<
       onReconnected,
       onDeliveryReset,
       onDroppedReconnectInput,
+      whenInputReturns: (run) => {
+        if (portOpen || gap === 0) {
+          run()
+        } else {
+          untilInputReturns.push(run)
+        }
+      },
       ...(readWindowKindArgument(process.argv) === 'dashboard'
         ? {
             reportLostPreviewInput: (id: string): void =>

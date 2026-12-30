@@ -9,6 +9,7 @@ vi.mock('lucide-react-native', () => ({
 }))
 
 vi.mock('react-native', () => ({
+  useWindowDimensions: () => ({ fontScale: 1 }),
   Platform: { OS: 'ios' },
   Pressable: 'Pressable',
   StyleSheet: { create: <T>(styles: T): T => styles },

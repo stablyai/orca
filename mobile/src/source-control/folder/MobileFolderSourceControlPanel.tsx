@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native'
 import { GitBranch } from 'lucide-react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
@@ -61,8 +62,16 @@ export function MobileFolderSourceControlPanel({
     }, [])
   )
   const observing = focused && !pageOpen
-  const { folder, worktrees, desktopCapabilities, serverHosts, connState, loadError, refetch } =
-    useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
+  const {
+    folder,
+    worktrees,
+    desktopCapabilities,
+    serverHosts,
+    connState,
+    readAt,
+    loadError,
+    refetch
+  } = useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
   // In a server's scope these are the server's own; otherwise the desktop's.
   const folderHostGates = useOptionalHostProtocolGates()
   const forceReconnect = useForceReconnect()
@@ -179,6 +188,7 @@ export function MobileFolderSourceControlPanel({
           {header}
         </SafeAreaView>
       )}
+      <RouteOfflineBanner hasData={folder != null} asOf={readAt} />
       <View style={styles.body}>{body}</View>
       {createFlow.toastElement}
       {createFlow.composerElement}
