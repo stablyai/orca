@@ -234,7 +234,9 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t, locale) : null
   const relativeTimestamp =
     noUpdateLabel ?? (rowAt !== null ? formatTimeAgo(rowAt, now, t, locale) : null)
-  const tsParts: string[] = noUpdateLabel ? [noUpdateLabel] : []
+  // The shown age leads the tooltip when neither line below explains it.
+  const shownApart = noUpdateLabel !== null || (rowAt !== startedAt && rowAt !== doneAt)
+  const tsParts: string[] = relativeTimestamp && shownApart ? [relativeTimestamp] : []
   if (startedTimeAgo !== null) {
     tsParts.push(
       t('auto.components.dashboard.DashboardAgentRow.startedAgo', 'started {{time}}', {

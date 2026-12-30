@@ -92,7 +92,7 @@ export function DashboardAgentRowTrailingControls({
       className={cn(
         // Reserve the disclosure height even when there are no children.
         'relative ml-auto flex h-5 shrink-0 items-center justify-end',
-        hasChildDisclosure ? 'gap-1' : hasSendTargetButton ? 'min-w-12' : 'w-12'
+        hasChildDisclosure ? 'gap-1' : 'min-w-12'
       )}
     >
       {hasSendTargetButton && (
