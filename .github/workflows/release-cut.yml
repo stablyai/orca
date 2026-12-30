@@ -3542,6 +3542,7 @@ jobs:
           retention-days: 30
 
       - name: Publish signed Windows x64 release artifacts
+        id: publish-signed-x64
         if: steps.rerun-gate.outputs.sign_x64 == 'true'
         uses: nick-fields/retry@v4
         with:
@@ -3614,9 +3615,10 @@ jobs:
             repair_manifest "latest-arm64.yml" "stable-arm64.yml"
           fi
 
-      # Both Windows installers are already on the draft: a portable failure must not block installer availability or same-run recovery.
+      # Both Windows installers run before portable publication. Preserve the portable retry artifact even if a later ARM64 upload fails so same-run retries with publish_portable_x64=true can still recover.
       - name: Package Windows x64 portable archive
-        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        id: package-portable-x64
+        if: ${{ !cancelled() && steps.rerun-gate.outputs.sign_x64 == 'true' && steps.publish-signed-x64.outcome == 'success' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != '' }}
         timeout-minutes: 20
         shell: pwsh
         env:
@@ -3625,7 +3627,7 @@ jobs:
           ./config/scripts/desktop-distribution/windows/package-windows-portable.ps1 -Version $env:TAG.Substring(1)
 
       - name: Upload signed portable archive for same-run retries
-        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        if: ${{ !cancelled() && steps.package-portable-x64.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
