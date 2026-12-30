@@ -15,8 +15,8 @@ import {
   refreshWorkspacePortScanAfterStop
 } from '@/lib/workspace-ports/workspace-port-actions'
 import {
-  getPortOpenBrowserTooltipLabel,
-  resolvePortOpenInOrcaBrowser
+  resolvePortOpenInOrcaBrowser,
+  usePortOpenBrowserTooltipLabel
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
@@ -131,6 +131,7 @@ function WorktreePortRow({
     'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
     'Open in Browser'
   )
+  const openBrowserTooltip = usePortOpenBrowserTooltipLabel(openBrowserLabel)
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -276,7 +277,7 @@ function WorktreePortRow({
         >
           <PortAction
             label={openBrowserLabel}
-            tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
+            tooltipLabel={openBrowserTooltip}
             onClick={handleOpen}
           >
             <ExternalLink className="size-3" />
