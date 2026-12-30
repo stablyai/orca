@@ -9368,8 +9368,6 @@
       "toolName": "Composio 应用"
     },
     "failures": {
-      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}",
-      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体",
       "lookUnfinished": "上次巡视没有完成",
       "lookTimedOut": "上次巡视在 {{minutes}} 分钟后被停止",
       "lookInterrupted": "上次巡视期间 Orca 停止了",
