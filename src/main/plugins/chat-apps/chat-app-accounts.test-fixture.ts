@@ -22,6 +22,7 @@ export const emptyInbox = {
   seen: async () => undefined,
   received: async () => undefined,
   moved: async () => true,
+  grew: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -162,6 +163,9 @@ export class FakePlugin {
       },
       download: async () => ({ kind: 'unknown' }),
       history: async (...asked) => this.onHistory(...asked),
+      openDirect: async () => ({ kind: 'unknown' }),
+      find: async () => ({ kind: 'unknown' }),
+      isMember: async () => ({ kind: 'unknown' }),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
