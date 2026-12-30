@@ -135,11 +135,12 @@ export class ConnectorPollClient {
   }
 
   /** Says hello again although nothing changed here: what the cloud offers did. */
-  sayAgain(): void {
+  sayAgain(): Promise<void> {
     // After a hello in flight, which would otherwise mark this one as already said.
     const forget = () => ((this.helloSaid = ''), null)
     this.saying = this.saying.then(forget, forget)
     this.sayChanged()
+    return this.helloTaken()
   }
 
   /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees

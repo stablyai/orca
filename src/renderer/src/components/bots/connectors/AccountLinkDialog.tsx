@@ -11,6 +11,7 @@ import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-con
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
@@ -117,6 +118,7 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
   const accountId = paired ? hostAccount?.userId : link.account
   const words = useAccountLinkWords(link, hostAccount?.email)
   const signIn = useConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)
+  const signedOut = useAppStoreKey('orcaProfileAuthStatus', (auth) => auth !== null && !auth.cloud)
   useConnectorSetupOpen(source, true)
   const closeButton = (
     <Button variant="ghost" onClick={closeAccountLink}>
@@ -130,7 +132,9 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
       case 'idle':
         return (
           <>
-            <p className="text-sm break-words whitespace-pre-line">{words.which}</p>
+            <p className="text-sm break-words whitespace-pre-line">
+              {signedOut && !paired ? words.error(BOT_SLACK_DESKTOP_ERRORS.signedOut) : words.which}
+            </p>
             <DialogFooter>
               {closeButton}
               <Button

@@ -14,6 +14,16 @@ const h = pollClientHarness()
 const { startClient, poll } = h
 
 describe('ConnectorPollClient', () => {
+  it('hears what the cloud offers by the time it said hello again', async () => {
+    const { client } = startClient()
+    await settle()
+    h.fake.features = ['slack.ownerSignIn']
+    const asked = client.sayAgain().then(() => client.cloudFeatures?.has('slack.ownerSignIn'))
+    await settle(1_000)
+    await expect(asked).resolves.toBe(true)
+    client.stop()
+  })
+
   it('says a share only once saved, and holds only what the cloud names, else what it took', async () => {
     const { client, machine } = startClient()
     h.fake.features = ['bots.shares']

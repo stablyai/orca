@@ -18,6 +18,7 @@ const BO_AT_CY = { ...CY, viewedBy: { accountId: 'bo' } }
 const OWNER_AT_CY = { ...CY, viewedBy: 'owner' }
 
 let features: Set<string>
+let switchedOn: string[]
 let asked: string[]
 let sent: unknown[]
 let answers: Record<string, object>
@@ -25,6 +26,7 @@ let answers: Record<string, object>
 afterEach(() => vi.unstubAllEnvs())
 beforeEach(() => {
   features = new Set(['teams', 'teams.teammateSetup'])
+  switchedOn = []
   asked = []
   sent = []
   answers = {
@@ -39,6 +41,9 @@ const cloud = {
   knownAccount: () => 'ada',
   origin: () => 'https://connect.example',
   cloudFeatures: () => features,
+  refreshCloudFeatures: async () => {
+    features = new Set([...features, ...switchedOn])
+  },
   withConnection: (run: () => Promise<unknown>) => run(),
   call: async (path: string, body?: unknown) => {
     asked.push(path)
@@ -161,7 +166,6 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
 })
 
 it('sends a Slack sign-in held to one person only to a cloud that holds it to them', async () => {
-  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
   const path = `${CONNECTOR_PATHS.slack}/connect`
   answers[path] = { ok: true, value: PAGE }
   const start = (slackPerson: object, more: object = {}) =>
@@ -170,13 +174,18 @@ it('sends a Slack sign-in held to one person only to a cloud that holds it to th
       { source: 'slack', switchAccount: false, returnTo: 'client', slackPerson, ...more },
       OWNER
     )
-  // An older cloud drops the field and would link whoever signs in.
   const off = { ok: false, error: 'slack_sign_in_off' }
+  // Without team sharing the window is told so, even where the cloud has it.
+  switchedOn = ['slack.ownerSignIn']
   expect(await start({ pressed: 'sealed' })).toEqual(off)
-  expect(await call('bots.slack.ownerSignInOffered', {}, OWNER)).toEqual(off)
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  // An older cloud drops the field and would link whoever signs in.
+  switchedOn = []
+  expect(await start({ pressed: 'sealed' })).toEqual(off)
   expect(sent).toEqual([])
 
-  features.add('slack.ownerSignIn')
+  // Switched on since this computer's last hello: it asks again rather than refuse.
+  switchedOn = ['slack.ownerSignIn']
   expect(await start({ pressed: 'sealed' })).toMatchObject({ ok: true })
   expect(await start({ teamId: 'T1' })).toMatchObject({ ok: true })
   expect(sent).toEqual([

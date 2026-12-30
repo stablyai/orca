@@ -29,6 +29,7 @@ import {
   type BotSlackResult
 } from '#shared/connector-bot-slack-contract'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { teamSharingOn } from '../../../../../bots/team-share/team-sharing-switch'
 import { requireTeamSharing } from '../access/caller-gates'
 import { withHostCloudClient } from './bots-slack'
 import { teamsRedeem } from './bots-teams'
@@ -49,7 +50,10 @@ async function withSlackOwnerSignIn<T>(
   run: () => Promise<BotSlackResult<T>>,
   expectedAccountId?: string
 ): Promise<BotSlackResult<T>> {
-  requireTeamSharing()
+  // The list to undo a link in is team sharing's too.
+  if (!teamSharingOn()) {
+    return { ok: false, error: BOT_SLACK_SIGN_IN_OFF }
+  }
   context.runtime.parts.bots.records.assertEnabled()
   const cloud = context.runtime.parts.bots.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
@@ -58,7 +62,12 @@ async function withSlackOwnerSignIn<T>(
   }
   return cloud.withConnection(
     async () => {
-      const features = cloud.cloudFeatures()
+      let features = cloud.cloudFeatures()
+      if (features && !features.has(CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE)) {
+        // Switched on since the last hello: the button in Slack is there before this computer's turn to hear of it.
+        await cloud.refreshCloudFeatures()
+        features = cloud.cloudFeatures()
+      }
       if (cloud.signedInAccount() !== (expectedAccountId ?? account)) {
         return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
       }
@@ -79,15 +88,6 @@ const keepLogin = (source: ConnectorConnectSource) =>
 
 export const BOT_CONNECT_METHODS = [
   defineMethod({
-    name: 'bots.slack.ownerSignInOffered',
-    permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
-    params: null,
-    handler: (_params, context): Promise<RpcResultByMethod['bots.slack.ownerSignInOffered']> =>
-      withSlackOwnerSignIn(context, async () => ({ ok: true, value: undefined }))
-  }),
-  defineMethod({
     name: 'bots.connect.start',
     permission: 'accounts-admin',
     share: 'not-shared',
@@ -105,8 +105,10 @@ export const BOT_CONNECT_METHODS = [
       },
       context
     ): Promise<RpcResultByMethod['bots.connect.start']> => {
-      assertConnectSourceAllowed(source, context)
       const heldTo = source === 'slack' ? slackPerson : undefined
+      if (!heldTo) {
+        assertConnectSourceAllowed(source, context)
+      }
       const start = () =>
         withHostCloudClient(context, (client) =>
           startConnectorTrip(
