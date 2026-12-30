@@ -15,7 +15,7 @@ import type { CellSeatFeedPage } from '../cell/seats/cell-seat-log.js'
 import type { RelayConfig } from '../config.js'
 import type { RelayCredentialStore } from '../credentials/credential-store.js'
 import { PhoneConnectionLog } from '../observability/phone-connection-log.js'
-import type { RelayRuntimeObserver } from '../observability/relay-observability.js'
+import type { RelayRuntimeObserver } from '../observability/relay-runtime-observer.js'
 import { HostCloseReasonMemory } from './host-close-reason-memory.js'
 import {
   type CellReserveAdmission,
