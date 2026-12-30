@@ -43,6 +43,7 @@ export const BACKEND_HEAVY_WORKER_METHOD = 'runtime-worker.control'
 export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({ op: z.literal('retry') }),
+    z.object({ op: z.literal('status') }),
     z.object({
       op: z.literal('spawn'),
       id: z.number().int().positive(),

@@ -55,11 +55,14 @@ export function createBackendHeavyWorkers(child: UtilityProcess) {
         heavyHost.retry()
         return null
       }
+      if (request.op === 'status') {
+        return heavyHost.pauseMessage
+      }
       const { id } = request
       if (request.op === 'ended') {
         jobs.get(id)?.(request.reason)
         jobs.delete(id)
-        return heavyHost.pauseMessage
+        return null
       }
       if (heavyHost.pauseMessage) {
         return heavyHost.pauseMessage
