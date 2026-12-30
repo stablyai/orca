@@ -10,7 +10,6 @@ import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -37,8 +36,6 @@ import {
   type NativeChatInstallCard
 } from './native-chat-terminal-install-card'
 
-const INSTALL_LOOK_INTERVAL_MS = 3_000
-
 export type NativeChatTerminalInstall = {
   card: NativeChatInstallCard
   pending: boolean
@@ -58,7 +55,7 @@ export function useNativeChatTerminalInstall(input: {
   /** This chat's own start found no program, which the host's last answer may not know yet. */
   startFoundNone: boolean
   layout: ManagedRuntimeInstallLayout
-}): NativeChatTerminalInstall | null {
+}): { agentFound: boolean; install: NativeChatTerminalInstall | null } {
   const t = useTranslate()
   const { target, agent, worktreeId, isVisible } = input
   // Claude and Codex keep their own words where Orca can't install them.
@@ -83,12 +80,8 @@ export function useNativeChatTerminalInstall(input: {
   const missing = applies && published?.chatProgram === 'missing' && published.state !== 'refused'
   const key = agentInstallKey(target, agent)
   const read = useCallback(() => readAgentTerminalInstall(key), [key])
-  const running = useAppViewExternalStore(subscribeAgentTerminalInstalls, read, read)
-  const phase = running?.phase ?? null
-  const tabId = running?.phase === 'running' ? running.tab?.tabId : undefined
-  const tabOpen = useAppStoreKey('tabsByWorktree', (tabs) =>
-    Boolean(tabId && worktreeId && tabs[worktreeId]?.some((tab) => tab.id === tabId))
-  )
+  const phase = useAppViewExternalStore(subscribeAgentTerminalInstalls, read, read)?.phase ?? null
+  const installing = phase === 'running'
   const terminal = useNativeChatHostCommandTerminal(input)
   const [rechecking, setRechecking] = useState(false)
   const subject = useMemo(
@@ -109,22 +102,12 @@ export function useNativeChatTerminalInstall(input: {
       void lookAgainForAgent(subject)
     }
   })
-  // A shell that doesn't report finished commands is asked while its install is on screen.
-  useEffect(() => {
-    if (phase !== 'running' || !isVisible) {
-      return
-    }
-    return installWindowVisibilityInterval({
-      run: () => lookAgain(),
-      intervalMs: INSTALL_LOOK_INTERVAL_MS
-    })
-  }, [phase, isVisible])
-  // The answer held from before the chat was left may be out of date, and closing the terminal ends an install.
+  // The answer held from before the chat was left may be out of date.
   useEffect(() => {
     if (isVisible) {
       lookAgain()
     }
-  }, [isVisible, key, tabOpen, input.startFoundNone])
+  }, [isVisible, key, input.startFoundNone])
   useEffect(() => {
     if (!missing || !isVisible) {
       return
@@ -136,14 +119,19 @@ export function useNativeChatTerminalInstall(input: {
     })
     const focused = (): void => lookAgain()
     window.addEventListener('focus', focused)
+    // Shells that don't report a finished command, and installers that end by starting the agent.
+    const stopLooking = installing
+      ? installWindowVisibilityInterval({ run: focused, intervalMs: 3_000 })
+      : undefined
     return () => {
       window.removeEventListener('focus', focused)
       stopCommands()
+      stopLooking?.()
     }
-  }, [missing, isVisible, worktreeId])
+  }, [missing, installing, isVisible, worktreeId])
 
   if (!missing || !subject || !terminal) {
-    return null
+    return { agentFound: published?.chatProgram === 'available', install: null }
   }
   const command = agentSessionInstallCommand(
     agent,
@@ -185,7 +173,7 @@ export function useNativeChatTerminalInstall(input: {
     },
     t
   )
-  return {
+  const shown = {
     card,
     pending: terminal.opening || rechecking,
     onAct: () => {
@@ -200,4 +188,5 @@ export function useNativeChatTerminalInstall(input: {
       }
     }
   }
+  return { agentFound: false, install: shown }
 }

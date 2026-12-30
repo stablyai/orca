@@ -20,7 +20,11 @@ import {
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useAppStore } from '@/store'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { hostCommandTabIsIdle, type HostCommandTab } from './native-chat-host-command-terminal'
+import {
+  isHostCommandPane,
+  readAgentInstallerProgress,
+  type HostCommandTab
+} from './native-chat-host-command-terminal'
 
 /** The availability feed of a chat's own host; null where that host publishes none.
  *  `status` is a paired host's last verified one. */
@@ -68,10 +72,13 @@ type RunningInstall = {
   /** Absent when a paired computer didn't name the terminal; any finished command there then counts. */
   tab: HostCommandTab | undefined
   ended: boolean
+  /** When the agent was last looked for because it ran in front of the installer's terminal. */
+  agentSoughtAt: number
 }
 export type AgentTerminalInstall = RunningInstall | { phase: 'failed' } | { phase: 'siteOpened' }
 
 const PUBLISH_TIMEOUT_MS = 10_000
+const AGENT_IN_FRONT_RECHECK_MS = 15_000
 
 // Kept outside the chat views: they are released while the install's terminal is in front.
 const installs = new Map<string, AgentTerminalInstall>()
@@ -104,7 +111,7 @@ export function startAgentTerminalInstall(
   tab: HostCommandTab | undefined
 ): void {
   const key = agentInstallKey(subject.target, subject.agent)
-  setAgentTerminalInstall(key, { phase: 'running', subject, tab, ended: false })
+  setAgentTerminalInstall(key, { phase: 'running', subject, tab, ended: false, agentSoughtAt: 0 })
 }
 
 let stopWatching: (() => void) | null = null
@@ -115,12 +122,12 @@ function watchRunningInstalls(): void {
     stopWatching = null
     return
   }
-  stopWatching ??= onTerminalCommandFinished(({ worktreeId, tabId }) => {
+  stopWatching ??= onTerminalCommandFinished(({ worktreeId, paneKey }) => {
     for (const install of installs.values()) {
       if (
         install.phase === 'running' &&
         install.subject.worktreeId === worktreeId &&
-        (!install.tab || install.tab.tabId === tabId)
+        (!install.tab || isHostCommandPane(install.tab, paneKey))
       ) {
         void settleEndedInstall(install)
       }
@@ -145,12 +152,26 @@ export async function lookAgainForAgent(subject: AgentInstallSubject): Promise<v
   const install = installs.get(key)
   if (install?.phase !== 'running') {
     await checkAgentProgram(subject, false)
-  } else if (
-    install.ended
-      ? !checks.has(key)
-      : install.tab && (await hostCommandTabIsIdle(install.subject.worktreeId, install.tab))
-  ) {
+    return
+  }
+  if (checks.has(key)) {
+    return
+  }
+  const progress = install.ended
+    ? 'ended'
+    : install.tab &&
+      (await readAgentInstallerProgress(install.subject.worktreeId, install.tab, subject.agent))
+  if (progress === 'ended') {
     await settleEndedInstall(install)
+  } else if (
+    progress === 'agentInFront' &&
+    Date.now() - install.agentSoughtAt >= AGENT_IN_FRONT_RECHECK_MS
+  ) {
+    install.agentSoughtAt = Date.now()
+    // Not found says nothing yet: its folder may not be on the PATH, or it is a part of the installer.
+    if ((await checkAgentProgram(install.subject, true)) === 'available') {
+      setAgentTerminalInstall(key, undefined)
+    }
   }
 }
 

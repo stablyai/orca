@@ -12,6 +12,12 @@ import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  agentInstallerProgress,
+  type AgentInstallerProgress
+} from '#shared/terminal/pty/lifecycle/agent-installer-progress'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
   inspectionShowsSameRunningCommand,
   parseExpectedCommandInvocation
 } from './host-command-invocation-match'
@@ -23,7 +29,7 @@ const UNBOUND_TAB_GRACE_MS = 3_000
 // Tracks open setup/login terminals per host, workspace, command, and account env so repeat presses
 // while that command is still running focus it instead of spawning a duplicate listener
 // (e.g., two `codex login` processes colliding on 127.0.0.1:1455).
-export type HostCommandTab = { tabId: string; createdAt: number }
+export type HostCommandTab = { tabId: string; createdAt: number; leafId?: string }
 const openCommandTabs = new BoundedMap<string, HostCommandTab>({
   maxEntries: 32
 })
@@ -86,29 +92,44 @@ export function readHostCommandTab(
   return openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))
 }
 
-/** Proven idle only: a closed terminal, or one whose shell has nothing running. */
-export async function hostCommandTabIsIdle(
+/** The pane the command was typed in: the tab's only one until somebody splits it. */
+function commandLeafId(command: HostCommandTab): string | undefined {
+  const root = useAppStore.getState().terminalLayoutsByTabId[command.tabId]?.root
+  command.leafId ??= root?.type === 'leaf' ? root.leafId : undefined
+  return command.leafId
+}
+
+export function isHostCommandPane(command: HostCommandTab, paneKey: string): boolean {
+  const pane = parsePaneKey(paneKey)
+  return pane?.tabId === command.tabId && pane.leafId === commandLeafId(command)
+}
+
+export async function readAgentInstallerProgress(
   worktreeId: string,
-  { tabId, createdAt }: HostCommandTab
-): Promise<boolean> {
+  command: HostCommandTab,
+  agent: string
+): Promise<AgentInstallerProgress> {
+  const { tabId, createdAt } = command
   if (Date.now() - createdAt < UNBOUND_TAB_GRACE_MS) {
-    return false
+    return 'running'
   }
   const store = useAppStore.getState()
   const tab = store.tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
-  if (!tab) {
-    return true
+  const leafId = commandLeafId(command)
+  const layout = store.terminalLayoutsByTabId[tabId]
+  if (!tab || (leafId && layout?.root && !collectLeafIds(layout.root).includes(leafId))) {
+    return 'ended'
   }
-  const ptyId = tab.ptyId ?? store.ptyIdsByTabId[tabId]?.[0] ?? null
+  const ptyId = (leafId && layout?.ptyIdsByLeafId?.[leafId]) || tab.ptyId
   if (!ptyId || store.pendingStartupByTabId[tabId] !== undefined) {
-    return false
+    return 'running'
   }
   const inspection = await withTimeout(
     inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true }).catch(() => null),
     COMMAND_RUNNING_PROBE_TIMEOUT_MS,
     null
   )
-  return inspection?.runningWork === 'idle' || inspection?.idleShellProven === true
+  return agentInstallerProgress(inspection, agent)
 }
 
 export type NativeChatHostCommandTerminal = {

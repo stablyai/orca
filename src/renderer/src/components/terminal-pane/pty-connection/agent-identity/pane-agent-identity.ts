@@ -224,7 +224,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     dispatchTerminalCommandFinishedEvent(
       session.deps.worktreeId,
       bestEffortExitCode,
-      session.deps.tabId
+      session.cacheKey
     )
     const state = useAppStore.getState()
     const entry = state.agentStatusByPaneKey.get(session.cacheKey)
