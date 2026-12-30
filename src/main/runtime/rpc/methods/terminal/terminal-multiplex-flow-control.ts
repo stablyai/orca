@@ -80,11 +80,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       const shown = stream.recoveryImage
       if (
         shown &&
-        shown !== imageBefore &&
+        (shown !== imageBefore || (shown.isFirst && !stream.ackRecoveryHistoryOwed)) &&
         shown.numbering === numbering &&
         (serialized.seq ?? shown.seq) < shown.seq
       ) {
-        // The viewer asked for an image meanwhile. That one is newer, and what it shows is no longer queued.
+        // The viewer asked for a newer image meanwhile, or its first one was ahead. What that shows is no longer queued.
         stream.ackPendingOutputOverflowed =
           stream.ackRecoveryImageOutdated || holdOutputLostAfterSnapshot(state, stream, shown.seq)
         return

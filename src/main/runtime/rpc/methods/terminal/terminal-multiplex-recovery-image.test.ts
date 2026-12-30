@@ -136,3 +136,30 @@ it('sends the output that only the first image showed when the app then gets an 
 
   expect(events).toEqual([[1, ' two']])
 })
+
+it('leaves no hole when a recovery image is behind the first image', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, output, screens } = runtime.parts
+  ingestion.onPtyData(stream.ptyId, 'one', NOW)
+  stream.outputBatcher.flush()
+  const numbering = output.outputSequences.numberingOf(stream.ptyId)
+  noteSentImage(state, stream, { seq: 7, numbering, isFirst: true })
+  const image = Promise.withResolvers<{
+    data: string
+    cols: number
+    rows: number
+    seq: number
+    source: 'headless'
+  }>()
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockReturnValueOnce(image.promise)
+  stream.ackPendingOutputOverflowed = true
+  const recovery = state.sendAckRecoverySnapshot(stream)
+  ingestion.onPtyData(stream.ptyId, ' two six', NOW)
+  events.length = 0
+  image.resolve({ data: 'one', cols: 80, rows: 24, seq: 3, source: 'headless' })
+  await recovery
+
+  expect(events).toEqual([[1, ' six']])
+})
