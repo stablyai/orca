@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChatPress, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
+import { PROMPT_CUT_LINE } from '../../external-conversations/cut-prompt-text'
+import { journalTruncationMarker } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { ChatAppPresses } from './chat-app-presses'
 import { ChatAppQuestions } from './chat-app-questions'
 
@@ -26,6 +28,17 @@ const DRINK = {
   ]
 }
 
+const APPROVAL = {
+  kind: 'approval',
+  promptId: 'p1',
+  tool: 'Bash',
+  summary: 'rm a <!-- and b --> for @maya',
+  options: [
+    { id: 'yes', label: 'Allow' },
+    { id: 'no', label: 'Deny' }
+  ]
+}
+
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
@@ -35,10 +48,15 @@ async function ask(
     kind: 'done',
     id: 'post-1'
   }),
-  { most = 5, prompt = DRINK }: { most?: number; prompt?: object } = {}
+  {
+    most = 5,
+    prompt = DRINK,
+    place = PLACE,
+    longest = 60
+  }: { most?: number; prompt?: object; place?: string; longest?: number } = {}
 ) {
   let tell!: ConversationWatchListener
-  const conversation = { source: 'plugin', externalId: PLACE }
+  const conversation = { source: 'plugin', externalId: place }
   const answer = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({
     outcome: 'accepted'
   }))
@@ -63,7 +81,7 @@ async function ask(
     })
   )
   const edit = vi.fn(async (..._args: unknown[]) => ({ kind: 'done' }))
-  const live = { can: ['edit'], limits: { text: { max: 60 }, buttons: { max: most } }, edit }
+  const live = { can: ['edit'], limits: { text: { max: longest }, buttons: { max: most } }, edit }
   let open = live
   const outbox = { say, connectionOf: () => open }
   const reconnect = () => (open = { ...live })
@@ -88,6 +106,7 @@ async function ask(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
   const news = (more: object) => tell({ kind: 'prompt', conversation, prompt, ...more } as never)
   news({})
+  await vi.waitFor(() => expect(say).toHaveBeenCalled())
   await vi.advanceTimersByTimeAsync(0)
   const ids = () => {
     const { buttons } = say.mock.calls[0]![3]
@@ -200,10 +219,67 @@ it('asks in words when the buttons do not fit or the app refuses them', async ()
   const few = await ask(undefined, { most: 1 })
   expect(few.say.mock.calls).toHaveLength(1)
   expect(few.say.mock.calls[0]![2]).toContain('2. Coffee')
-  // Whoever approves has to see what; that is not part of a choice.
-  const approval = { ...DRINK, kind: 'approval', tool: 'Bash' }
-  const { say } = await ask(undefined, { prompt: approval })
+})
+
+it('shows all of what is to be allowed, and takes the press only of who may', async () => {
+  const { say, press, answer } = await ask(undefined, { prompt: APPROVAL })
+  const [, , text, { buttons }] = say.mock.calls[0]!
+  expect(text).toBe('```\nBash\n\nrm a <!-- and b --> for @maya\n```')
+  expect(buttons).toMatchObject([
+    { label: 'Allow', style: 'good' },
+    { label: 'Deny', style: 'bad' }
+  ])
+  expect(await press({ id: 'k2', sender: { id: 'ben' } })).toEqual({ note: expect.any(String) })
+  expect(answer).not.toHaveBeenCalled()
+  expect(await press()).toMatchObject({ post: { text: expect.stringContaining('✓ Deny by Noor') } })
+  expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'no' }])
+})
+
+it('names on the post what a button may cut, and leaves it to Orca without room for the buttons', async () => {
+  const cut = `Always allow ${'x'.repeat(40)}`
+  for (const [option, line] of [
+    [{ label: cut }, cut],
+    [{ label: 'Always', description: '*.log*' }, 'Always: *.log*']
+  ] as const) {
+    const prompt = { ...APPROVAL, options: [{ id: 'yes', ...option }] }
+    const { say } = await ask(undefined, { prompt, longest: 200 })
+    expect(say.mock.calls[0]![2]).toContain(`\n\n• ${line}\n\`\`\``)
+  }
+  const { say } = await ask(undefined, { prompt: APPROVAL, most: 1 })
+  expect(say.mock.calls[0]![2]).toMatch(/\n```\n\nAnswer in Orca/)
   expect(say.mock.calls[0]![3].buttons).toBeUndefined()
+})
+
+it.each([
+  ['is not all of what runs', { isPartial: true }],
+  ['is too long for one post', { summary: `echo ${'x'.repeat(200)}; rm -rf .` }],
+  ['was cut before', { summary: `rm -rf .${PROMPT_CUT_LINE}` }],
+  [
+    'has a choice that was cut',
+    { options: [{ id: 'y', label: `A${journalTruncationMarker(9, '')}` }] }
+  ],
+  ['has a hidden sign', { summary: 'rm \u202etxt.a' }],
+  ['has a hidden sign on a button', { options: [{ id: 'y', label: 'A\u202ellow' }] }],
+  ['has a sign that Orca itself uses', { tool: 'rm \ufdd0' }]
+])('leaves an approval to Orca that %s, and says so in one line', async (_what, more) => {
+  const { say } = await ask(undefined, { prompt: { ...APPROVAL, ...more }, longest: 200 })
+  expect(say.mock.calls).toEqual([
+    [
+      ACCOUNT,
+      PLACE,
+      expect.stringMatching(/^This needs your approval.*\n\nAnswer in Orca/),
+      { asksIn: undefined, joins: true }
+    ]
+  ])
+})
+
+it('hides what Orca itself asks from a group, buttons too', async () => {
+  const prompt = { ...DRINK, raisedBy: 'orca' }
+  const { say } = await ask(undefined, { prompt })
+  expect(say.mock.calls[0]!.slice(2)).toEqual(['Needs attention in Orca.', expect.anything()])
+  expect(say.mock.calls[0]![3].buttons).toBeUndefined()
+  const direct = await ask(undefined, { prompt, place: `${ACCOUNT}:room:direct` })
+  expect(direct.say.mock.calls[0]![3].buttons).toHaveLength(2)
 })
 
 it('takes only a button that it sent, and none after the app refused them', async () => {
