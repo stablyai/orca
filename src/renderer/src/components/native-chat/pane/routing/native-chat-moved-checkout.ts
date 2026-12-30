@@ -54,6 +54,10 @@ export function findNativeChatMovedCheckout(
   }
   const candidates = [
     ...Object.values(worktreesByRepo).flat(),
+    // A chat keeps working in its checkout after that is hidden from the sidebar.
+    ...Object.values(catalog.detectedWorktreesByRepo).flatMap(({ worktrees }) =>
+      worktrees.filter((row) => !row.visible)
+    ),
     // A folder workspace nested in the chat's own workspace shows the same tree, not another checkout.
     ...(deepest > 0
       ? []
