@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { IApcHandler, IHandlerCollection, ApcFallbackHandlerType, IApcParser, ISubParserStackState } from './Types';
+import { IApcHandler, ApcFallbackHandlerType, IApcParser, ISubParserStackState } from './Types';
 import { ParserConstants } from './Constants';
 import { utf32ToString } from '../input/TextDecoder';
 import { IDisposable } from '../Types';
@@ -20,7 +20,7 @@ const EMPTY_HANDLERS: IApcHandler[] = [];
  * The identifier is the character code of the first byte after ESC _.
  */
 export class ApcParser implements IApcParser {
-  private _handlers: IHandlerCollection<IApcHandler> = Object.create(null);
+  private _handlers: Map<number, IApcHandler[]> | undefined = undefined;
   private _active = EMPTY_HANDLERS;
   private _ident: number = 0;
   private _handlerFb: ApcFallbackHandlerType = () => { };
@@ -36,8 +36,12 @@ export class ApcParser implements IApcParser {
    * @param handler The handler to register
    */
   public registerHandler(ident: number, handler: IApcHandler): IDisposable {
-    this._handlers[ident] ??= [];
-    const handlerList = this._handlers[ident];
+    const handlers = (this._handlers ??= new Map<number, IApcHandler[]>());
+    let handlerList = handlers.get(ident);
+    if (handlerList === undefined) {
+      handlerList = [];
+      handlers.set(ident, handlerList);
+    }
     handlerList.push(handler);
     return {
       dispose: () => {
@@ -50,7 +54,7 @@ export class ApcParser implements IApcParser {
   }
 
   public clearHandler(ident: number): void {
-    if (this._handlers[ident]) delete this._handlers[ident];
+    this._handlers?.delete(ident);
   }
 
   public setHandlerFallback(handler: ApcFallbackHandlerType): void {
@@ -58,7 +62,7 @@ export class ApcParser implements IApcParser {
   }
 
   public dispose(): void {
-    this._handlers = Object.create(null);
+    this._handlers = undefined;
     this._handlerFb = () => { };
     this._active = EMPTY_HANDLERS;
   }
@@ -83,7 +87,7 @@ export class ApcParser implements IApcParser {
     // always reset leftover handlers
     this.reset();
     this._ident = ident;
-    this._active = this._handlers[ident] || EMPTY_HANDLERS;
+    this._active = this._handlers?.get(ident) ?? EMPTY_HANDLERS;
     if (!this._active.length) {
       this._handlerFb(this._ident, 'START');
     } else {

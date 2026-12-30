@@ -27,6 +27,7 @@ const enum PlainCsi {
 
 const NO_CELLS: Uint32Array = new Uint32Array(0);
 const NO_WIDTHS: Uint8Array = new Uint8Array(0);
+const DEC_SPECIAL_CHARSET = CHARSETS['0'];
 
 /** Writes non-ASCII characters already known to be one cell wide, such as box drawing. */
 function writeNarrowCells(cells: Uint32Array, x: number, cols: number, data: Uint32Array, start: number, end: number, widths: Uint8Array, fg: number, bg: number): number {
@@ -60,13 +61,26 @@ const CSI_FINALS = [0x6d, 0x48, 0x4b, 0x41, 0x42, 0x43, 0x44, 0x47, 0x58];
 
 /** Whether xterm's own handlers are the only ones for the sequences the ground run reads. */
 function hasOnlyBuiltinHandlers(parser: EscapeSequenceParser): boolean {
+  if (parser.hasBuiltinDispatch) {
+    const csi = parser._csiHandlers;
+    const clearedCsi = parser._clearedCsi;
+    for (const final of CSI_FINALS) {
+      if ((csi !== undefined && (csi.get(final)?.length ?? 0) > 0) || clearedCsi?.has(final)) {
+        return false;
+      }
+    }
+    const esc = parser._escHandlers;
+    const clearedEsc = parser._clearedEsc;
+    return !(esc !== undefined && ((esc.get(0x2830)?.length ?? 0) > 0 || (esc.get(0x2842)?.length ?? 0) > 0))
+      && !clearedEsc?.has(0x2830) && !clearedEsc?.has(0x2842);
+  }
   for (const final of CSI_FINALS) {
-    if (parser._csiHandlers[final]?.length !== 1) {
+    if (parser._csiHandlers?.get(final)?.length !== 1) {
       return false;
     }
   }
   // ESC ( 0 and ESC ( B
-  return parser._escHandlers[0x2830]?.length === 1 && parser._escHandlers[0x2842]?.length === 1;
+  return parser._escHandlers?.get(0x2830)?.length === 1 && parser._escHandlers?.get(0x2842)?.length === 1;
 }
 
 const $charsetTables = new Map<ICharset, Uint16Array>();
@@ -284,7 +298,7 @@ export class GroundRun {
             clearSplitCell(cells, x, fg, bg);
           }
         }
-        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? CHARSETS['0'] : DEFAULT_CHARSET);
+        this._charsetService.setgCharset(0, data[i + 2] === 0x30 ? DEC_SPECIAL_CHARSET : DEFAULT_CHARSET);
         table = charsetTable(this._charsetService.charset);
         i += 3;
         segment = i;

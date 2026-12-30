@@ -72,6 +72,16 @@ const V8_ONLY_INITIALIZERS =
   /^(  public _(?:combined|extendedAttrs): SparseCells<.+> \| undefined) = undefined;[^\r\n]*/gm
 
 function dropV8OnlyInitializers(text, file) {
+  if (file === 'src/common/services/OptionsService.ts') {
+    const replaced = text.replace(
+      'const USE_STATIC_OPTIONS = false;',
+      'const USE_STATIC_OPTIONS = true;'
+    )
+    if (replaced === text) {
+      throw new Error(`Typed source: ${file} no longer declares USE_STATIC_OPTIONS`)
+    }
+    return replaced
+  }
   if (file !== 'src/common/buffer/BufferLine.ts') {
     return text
   }
@@ -79,6 +89,10 @@ function dropV8OnlyInitializers(text, file) {
     throw new Error(`Typed source: ${file} no longer sets _combined and _extendedAttrs`)
   }
   return text.replace(V8_ONLY_INITIALIZERS, '$1;')
+}
+
+function stripServiceDecorators(text) {
+  return text.replace(/@I[A-Z]\w+\s+/g, '')
 }
 
 /**
@@ -93,7 +107,10 @@ export function writeTypedSource(sourceRoot, outputDir, { packageName, implement
   }
   for (const file of collectTypedSource(sourceRoot, implementation)) {
     const text = readFileSync(path.join(sourceRoot, file), 'utf8')
-    const typed = dropV8OnlyInitializers(text, file).replaceAll('__HEADLESS_FAST_PATH__', 'true')
+    const typed = stripServiceDecorators(dropV8OnlyInitializers(text, file)).replaceAll(
+      '__HEADLESS_FAST_PATH__',
+      'true'
+    )
     write(file, rewriteApiImports(typed, file))
   }
   for (const [name, file] of Object.entries(API_FILES)) {

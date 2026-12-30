@@ -4,7 +4,7 @@
  */
 
 import { IDisposable } from '../Types';
-import { IDcsHandler, IParams, IHandlerCollection, IDcsParser, DcsFallbackHandlerType, ISubParserStackState } from './Types';
+import { IDcsHandler, IParams, IDcsParser, DcsFallbackHandlerType, ISubParserStackState } from './Types';
 import { utf32ToString } from '../input/TextDecoder';
 import { Params } from './Params';
 import { ParserConstants } from './Constants';
@@ -13,7 +13,7 @@ import { LimitedStringBuilder } from '../StringBuilder';
 const EMPTY_HANDLERS: IDcsHandler[] = [];
 
 export class DcsParser implements IDcsParser {
-  private _handlers: IHandlerCollection<IDcsHandler> = Object.create(null);
+  private _handlers: Map<number, IDcsHandler[]> | undefined = undefined;
   private _active: IDcsHandler[] = EMPTY_HANDLERS;
   private _ident: number = 0;
   private _handlerFb: DcsFallbackHandlerType = () => { };
@@ -24,14 +24,18 @@ export class DcsParser implements IDcsParser {
   };
 
   public dispose(): void {
-    this._handlers = Object.create(null);
+    this._handlers = undefined;
     this._handlerFb = () => { };
     this._active = EMPTY_HANDLERS;
   }
 
   public registerHandler(ident: number, handler: IDcsHandler): IDisposable {
-    this._handlers[ident] ??= [];
-    const handlerList = this._handlers[ident];
+    const handlers = (this._handlers ??= new Map<number, IDcsHandler[]>());
+    let handlerList = handlers.get(ident);
+    if (handlerList === undefined) {
+      handlerList = [];
+      handlers.set(ident, handlerList);
+    }
     handlerList.push(handler);
     return {
       dispose: () => {
@@ -44,7 +48,7 @@ export class DcsParser implements IDcsParser {
   }
 
   public clearHandler(ident: number): void {
-    if (this._handlers[ident]) delete this._handlers[ident];
+    this._handlers?.delete(ident);
   }
 
   public setHandlerFallback(handler: DcsFallbackHandlerType): void {
@@ -71,7 +75,7 @@ export class DcsParser implements IDcsParser {
     // always reset leftover handlers
     this.reset();
     this._ident = ident;
-    this._active = this._handlers[ident] || EMPTY_HANDLERS;
+    this._active = this._handlers?.get(ident) ?? EMPTY_HANDLERS;
     if (!this._active.length) {
       this._handlerFb(this._ident, 'HOOK', params);
     } else {

@@ -11,12 +11,110 @@ import { Terminal as TerminalCore } from '../Terminal';
 import { setFastPath } from '../../common/fast/FastPath';
 import { AddonManager } from '../../common/public/AddonManager';
 import { ITerminalOptions } from '../../common/Types';
+import { applyTerminalOptions, enumerableOptions, VIEW_SOURCE } from '../../common/services/OptionsService';
 import { Disposable } from '../../common/Lifecycle';
 import type { IEvent } from '../../common/Event';
-/**
- * The set of options that only have an effect when set in the Terminal constructor.
- */
-const CONSTRUCTOR_ONLY_OPTIONS = ['cols', 'rows'];
+
+class PublicOptionsView {
+  private readonly [VIEW_SOURCE]: TerminalCore;
+  constructor(core: TerminalCore) { this[VIEW_SOURCE] = core; }
+  get cols() { return this[VIEW_SOURCE].optionsService.rawOptions.cols; }
+  set cols(_v: any) { throw new Error('Option "cols" can only be set in the constructor'); }
+  get rows() { return this[VIEW_SOURCE].optionsService.rawOptions.rows; }
+  set rows(_v: any) { throw new Error('Option "rows" can only be set in the constructor'); }
+  get showCursorImmediately() { return this[VIEW_SOURCE].optionsService.rawOptions.showCursorImmediately; }
+  set showCursorImmediately(v) { this[VIEW_SOURCE].options.showCursorImmediately = v; }
+  get cursorBlink() { return this[VIEW_SOURCE].optionsService.rawOptions.cursorBlink; }
+  set cursorBlink(v) { this[VIEW_SOURCE].options.cursorBlink = v; }
+  get blinkIntervalDuration() { return this[VIEW_SOURCE].optionsService.rawOptions.blinkIntervalDuration; }
+  set blinkIntervalDuration(v) { this[VIEW_SOURCE].options.blinkIntervalDuration = v; }
+  get cursorStyle() { return this[VIEW_SOURCE].optionsService.rawOptions.cursorStyle; }
+  set cursorStyle(v) { this[VIEW_SOURCE].options.cursorStyle = v; }
+  get cursorWidth() { return this[VIEW_SOURCE].optionsService.rawOptions.cursorWidth; }
+  set cursorWidth(v) { this[VIEW_SOURCE].options.cursorWidth = v; }
+  get cursorInactiveStyle() { return this[VIEW_SOURCE].optionsService.rawOptions.cursorInactiveStyle; }
+  set cursorInactiveStyle(v) { this[VIEW_SOURCE].options.cursorInactiveStyle = v; }
+  get drawBoldTextInBrightColors() { return this[VIEW_SOURCE].optionsService.rawOptions.drawBoldTextInBrightColors; }
+  set drawBoldTextInBrightColors(v) { this[VIEW_SOURCE].options.drawBoldTextInBrightColors = v; }
+  get documentOverride() { return this[VIEW_SOURCE].optionsService.rawOptions.documentOverride; }
+  set documentOverride(v) { this[VIEW_SOURCE].options.documentOverride = v; }
+  get fastScrollSensitivity() { return this[VIEW_SOURCE].optionsService.rawOptions.fastScrollSensitivity; }
+  set fastScrollSensitivity(v) { this[VIEW_SOURCE].options.fastScrollSensitivity = v; }
+  get fontFamily() { return this[VIEW_SOURCE].optionsService.rawOptions.fontFamily; }
+  set fontFamily(v) { this[VIEW_SOURCE].options.fontFamily = v; }
+  get fontSize() { return this[VIEW_SOURCE].optionsService.rawOptions.fontSize; }
+  set fontSize(v) { this[VIEW_SOURCE].options.fontSize = v; }
+  get fontWeight() { return this[VIEW_SOURCE].optionsService.rawOptions.fontWeight; }
+  set fontWeight(v) { this[VIEW_SOURCE].options.fontWeight = v; }
+  get fontWeightBold() { return this[VIEW_SOURCE].optionsService.rawOptions.fontWeightBold; }
+  set fontWeightBold(v) { this[VIEW_SOURCE].options.fontWeightBold = v; }
+  get ignoreBracketedPasteMode() { return this[VIEW_SOURCE].optionsService.rawOptions.ignoreBracketedPasteMode; }
+  set ignoreBracketedPasteMode(v) { this[VIEW_SOURCE].options.ignoreBracketedPasteMode = v; }
+  get lineHeight() { return this[VIEW_SOURCE].optionsService.rawOptions.lineHeight; }
+  set lineHeight(v) { this[VIEW_SOURCE].options.lineHeight = v; }
+  get letterSpacing() { return this[VIEW_SOURCE].optionsService.rawOptions.letterSpacing; }
+  set letterSpacing(v) { this[VIEW_SOURCE].options.letterSpacing = v; }
+  get linkHandler() { return this[VIEW_SOURCE].optionsService.rawOptions.linkHandler; }
+  set linkHandler(v) { this[VIEW_SOURCE].options.linkHandler = v; }
+  get logLevel() { return this[VIEW_SOURCE].optionsService.rawOptions.logLevel; }
+  set logLevel(v) { this[VIEW_SOURCE].options.logLevel = v; }
+  get logger() { return this[VIEW_SOURCE].optionsService.rawOptions.logger; }
+  set logger(v) { this[VIEW_SOURCE].options.logger = v; }
+  get scrollback() { return this[VIEW_SOURCE].optionsService.rawOptions.scrollback; }
+  set scrollback(v) { this[VIEW_SOURCE].options.scrollback = v; }
+  get scrollbar() { return this[VIEW_SOURCE].optionsService.rawOptions.scrollbar; }
+  set scrollbar(v) { this[VIEW_SOURCE].options.scrollbar = v; }
+  get scrollOnEraseInDisplay() { return this[VIEW_SOURCE].optionsService.rawOptions.scrollOnEraseInDisplay; }
+  set scrollOnEraseInDisplay(v) { this[VIEW_SOURCE].options.scrollOnEraseInDisplay = v; }
+  get scrollOnUserInput() { return this[VIEW_SOURCE].optionsService.rawOptions.scrollOnUserInput; }
+  set scrollOnUserInput(v) { this[VIEW_SOURCE].options.scrollOnUserInput = v; }
+  get scrollSensitivity() { return this[VIEW_SOURCE].optionsService.rawOptions.scrollSensitivity; }
+  set scrollSensitivity(v) { this[VIEW_SOURCE].options.scrollSensitivity = v; }
+  get screenReaderMode() { return this[VIEW_SOURCE].optionsService.rawOptions.screenReaderMode; }
+  set screenReaderMode(v) { this[VIEW_SOURCE].options.screenReaderMode = v; }
+  get smoothScrollDuration() { return this[VIEW_SOURCE].optionsService.rawOptions.smoothScrollDuration; }
+  set smoothScrollDuration(v) { this[VIEW_SOURCE].options.smoothScrollDuration = v; }
+  get macOptionIsMeta() { return this[VIEW_SOURCE].optionsService.rawOptions.macOptionIsMeta; }
+  set macOptionIsMeta(v) { this[VIEW_SOURCE].options.macOptionIsMeta = v; }
+  get macOptionClickForcesSelection() { return this[VIEW_SOURCE].optionsService.rawOptions.macOptionClickForcesSelection; }
+  set macOptionClickForcesSelection(v) { this[VIEW_SOURCE].options.macOptionClickForcesSelection = v; }
+  get minimumContrastRatio() { return this[VIEW_SOURCE].optionsService.rawOptions.minimumContrastRatio; }
+  set minimumContrastRatio(v) { this[VIEW_SOURCE].options.minimumContrastRatio = v; }
+  get mouseEventsRequireAlt() { return this[VIEW_SOURCE].optionsService.rawOptions.mouseEventsRequireAlt; }
+  set mouseEventsRequireAlt(v) { this[VIEW_SOURCE].options.mouseEventsRequireAlt = v; }
+  get disableStdin() { return this[VIEW_SOURCE].optionsService.rawOptions.disableStdin; }
+  set disableStdin(v) { this[VIEW_SOURCE].options.disableStdin = v; }
+  get allowProposedApi() { return this[VIEW_SOURCE].optionsService.rawOptions.allowProposedApi; }
+  set allowProposedApi(v) { this[VIEW_SOURCE].options.allowProposedApi = v; }
+  get allowTransparency() { return this[VIEW_SOURCE].optionsService.rawOptions.allowTransparency; }
+  set allowTransparency(v) { this[VIEW_SOURCE].options.allowTransparency = v; }
+  get tabStopWidth() { return this[VIEW_SOURCE].optionsService.rawOptions.tabStopWidth; }
+  set tabStopWidth(v) { this[VIEW_SOURCE].options.tabStopWidth = v; }
+  get theme() { return this[VIEW_SOURCE].optionsService.rawOptions.theme; }
+  set theme(v) { this[VIEW_SOURCE].options.theme = v; }
+  get reflowCursorLine() { return this[VIEW_SOURCE].optionsService.rawOptions.reflowCursorLine; }
+  set reflowCursorLine(v) { this[VIEW_SOURCE].options.reflowCursorLine = v; }
+  get rescaleOverlappingGlyphs() { return this[VIEW_SOURCE].optionsService.rawOptions.rescaleOverlappingGlyphs; }
+  set rescaleOverlappingGlyphs(v) { this[VIEW_SOURCE].options.rescaleOverlappingGlyphs = v; }
+  get rightClickSelectsWord() { return this[VIEW_SOURCE].optionsService.rawOptions.rightClickSelectsWord; }
+  set rightClickSelectsWord(v) { this[VIEW_SOURCE].options.rightClickSelectsWord = v; }
+  get windowOptions() { return this[VIEW_SOURCE].optionsService.rawOptions.windowOptions; }
+  set windowOptions(v) { this[VIEW_SOURCE].options.windowOptions = v; }
+  get windowsPty() { return this[VIEW_SOURCE].optionsService.rawOptions.windowsPty; }
+  set windowsPty(v) { this[VIEW_SOURCE].options.windowsPty = v; }
+  get wordSeparator() { return this[VIEW_SOURCE].optionsService.rawOptions.wordSeparator; }
+  set wordSeparator(v) { this[VIEW_SOURCE].options.wordSeparator = v; }
+  get altClickMovesCursor() { return this[VIEW_SOURCE].optionsService.rawOptions.altClickMovesCursor; }
+  set altClickMovesCursor(v) { this[VIEW_SOURCE].options.altClickMovesCursor = v; }
+  get convertEol() { return this[VIEW_SOURCE].optionsService.rawOptions.convertEol; }
+  set convertEol(v) { this[VIEW_SOURCE].options.convertEol = v; }
+  get termName() { return this[VIEW_SOURCE].optionsService.rawOptions.termName; }
+  set termName(v) { this[VIEW_SOURCE].options.termName = v; }
+  get quirks() { return this[VIEW_SOURCE].optionsService.rawOptions.quirks; }
+  set quirks(v) { this[VIEW_SOURCE].options.quirks = v; }
+  get vtExtensions() { return this[VIEW_SOURCE].optionsService.rawOptions.vtExtensions; }
+  set vtExtensions(v) { this[VIEW_SOURCE].options.vtExtensions = v; }
+}
 
 export class Terminal extends Disposable implements ITerminalApi {
   // Orca: see "Fast path" in the package README.
@@ -35,32 +133,7 @@ export class Terminal extends Disposable implements ITerminalApi {
 
     this._core = this._register(new TerminalCore(options));
     this._addonManager = this._register(new AddonManager());
-
-    this._publicOptions = { ... this._core.options };
-    const getter = (propName: string): any => {
-      return this._core.options[propName];
-    };
-    const setter = (propName: string, value: any): void => {
-      this._checkReadonlyOptions(propName);
-      this._core.options[propName] = value;
-    };
-
-    for (const propName in this._core.options) {
-      const desc = {
-        get: getter.bind(this, propName),
-        set: setter.bind(this, propName)
-      };
-      Object.defineProperty(this._publicOptions, propName, desc);
-    }
-  }
-
-  private _checkReadonlyOptions(propName: string): void {
-    // Throw an error if any constructor only option is modified
-    // from terminal.options
-    // Modifications from anywhere else are allowed
-    if (CONSTRUCTOR_ONLY_OPTIONS.includes(propName)) {
-      throw new Error(`Option "${propName}" can only be set in the constructor`);
-    }
+    this._publicOptions = enumerableOptions(new PublicOptionsView(this._core));
   }
 
   private _checkProposedApi(): void {
@@ -125,9 +198,7 @@ export class Terminal extends Disposable implements ITerminalApi {
     return this._publicOptions;
   }
   public set options(options: ITerminalOptions) {
-    for (const propName in options) {
-      this._publicOptions[propName] = options[propName];
-    }
+    applyTerminalOptions(this._publicOptions, options);
   }
   public input(data: string, wasUserInput: boolean = true): void {
     this._core.input(data, wasUserInput);

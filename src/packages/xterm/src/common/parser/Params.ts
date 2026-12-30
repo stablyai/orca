@@ -118,7 +118,11 @@ export class Params implements IParams {
       const start = this._subParamsIdx[i] >> 8;
       const end = this._subParamsIdx[i] & 0xFF;
       if (end - start > 0) {
-        res.push(Array.prototype.slice.call(this._subParams, start, end));
+        const sub: number[] = [];
+        for (let k = start; k < end; k++) {
+          sub.push(this._subParams[k]);
+        }
+        res.push(sub);
       }
     }
     return res;
