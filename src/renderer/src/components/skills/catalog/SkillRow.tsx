@@ -142,14 +142,20 @@ export function SkillRow({
     }
   ]
 
-  const activate = (): void => {
+  const activate = (range = false): void => {
     if (selectionMode) {
       if (!selectionBlocked) {
-        onSelectionChange(index, !selected, rangeRef.current)
+        onSelectionChange(index, !selected, range)
       }
       return
     }
     onOpenDetail(skill)
+  }
+
+  const consumeCheckboxRange = (): boolean => {
+    const range = rangeRef.current
+    rangeRef.current = false
+    return range
   }
 
   return (
@@ -162,14 +168,15 @@ export function SkillRow({
           tabIndex={focusable ? 0 : -1}
           data-skill-row={skill.id}
           onFocus={() => onFocus(skill.id)}
-          onPointerDownCapture={(event) => {
-            rangeRef.current = event.shiftKey
+          onClick={(event) => {
+            rangeRef.current = false
+            activate(event.shiftKey)
           }}
-          onClick={activate}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              activate()
+              rangeRef.current = false
+              activate(event.shiftKey)
               return
             }
             onKeyDown(event)
@@ -183,6 +190,9 @@ export function SkillRow({
           {selectionMode ? (
             <span
               className="mt-0.5 flex shrink-0 items-center"
+              onPointerDownCapture={(event) => {
+                rangeRef.current = event.shiftKey
+              }}
               onClick={(e) => e.stopPropagation()}
             >
               <Checkbox
@@ -193,7 +203,7 @@ export function SkillRow({
                   value0: skill.name
                 })}
                 onCheckedChange={(value) =>
-                  onSelectionChange(index, value === true, rangeRef.current)
+                  onSelectionChange(index, value === true, consumeCheckboxRange())
                 }
               />
             </span>
@@ -261,6 +271,8 @@ export function SkillRow({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  // Why: transparent in other rows, where it must not be a Tab stop.
+                  tabIndex={focusable ? 0 : -1}
                   aria-label={t(
                     'auto.components.skills.SkillRow.skillActions',
                     'Actions for {{value0}}',

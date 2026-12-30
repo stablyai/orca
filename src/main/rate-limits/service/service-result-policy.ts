@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -11,6 +12,10 @@ import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+import {
+  isWslDistroNotRunningRefusal,
+  wslNotRunningRefusalDistro
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import {
   LONG_STALE_THRESHOLD_MS,
@@ -28,10 +33,22 @@ export function hasKnownProvenanceChange(
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
+  const refusedDistro = wslNotRunningRefusalDistro(fresh.error)
   return (
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
-      previousProvenance !== freshProvenance) ||
+      previousProvenance !== freshProvenance &&
+      // A stopped distro can omit a saved login, but must still flag an unreadable vault.
+      !(
+        refusedDistro !== null &&
+        !isUnattributedAntigravityReading(previous) &&
+        previousProvenance.startsWith(`${freshProvenance}:`)
+      )) ||
+    // Windows' default distro can change under a kept reading; a WSL slot without a name can't tell.
+    (previousSlot !== undefined &&
+      refusedDistro !== null &&
+      (previousSlot.runtime === 'host' || previousSlot.wslDistro !== null) &&
+      previousSlot.wslDistro?.toLowerCase() !== refusedDistro) ||
     (previousSlot !== undefined &&
       freshSlot !== undefined &&
       !isSameUsageSlot(previousSlot, freshSlot))
@@ -87,8 +104,9 @@ function mergeWithPrevious(
   }
 
   // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  const stoppedDistro = isWslDistroNotRunningRefusal(fresh.error)
   if (
-    fresh.status === 'unavailable' ||
+    (fresh.status === 'unavailable' && !stoppedDistro) ||
     (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
     isCodexUsageSignInRequired(fresh) ||
     isCodexUsageUnavailable(fresh) ||
@@ -105,7 +123,8 @@ function mergeWithPrevious(
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
-    (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
+    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe') &&
+      failureKind === 'delegated-refresh-required') ||
     isClaudeUsageWaitingForClaude(fresh) ||
     isCodexUsageWaitingForCodex(fresh)
       ? LONG_STALE_THRESHOLD_MS
@@ -129,7 +148,10 @@ function mergeWithPrevious(
       ...previous.usageMetadata,
       ...fresh.usageMetadata,
       // Error kind and attempt belong to this failure, not an older snapshot.
-      failureKind: fresh.usageMetadata?.failureKind,
+      ...(stoppedDistro && previous.usageMetadata?.authProvenance
+        ? { authProvenance: previous.usageMetadata.authProvenance }
+        : {}),
+      failureKind: stoppedDistro ? undefined : fresh.usageMetadata?.failureKind,
       refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
       attemptedAccount: fresh.usageMetadata?.attemptedAccount,
       authFailureAccount: fresh.usageMetadata?.authFailureAccount,
