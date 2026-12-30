@@ -63,7 +63,12 @@ function startFollowUp(requested: LaunchPreferences, effective = OPUS_MAX) {
 
 const NO_LAUNCHER = {
   host: {
-    accounts: { getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: null }) }
+    accounts: {
+      getClaudeAccountsSnapshot: () => ({
+        accounts: [claudeAccount('acct-b')],
+        activeAccountId: null
+      })
+    }
   },
   orchestration: {
     resolveOrchestrationWorkerServer: () => Promise.reject(new Error('no paired server'))
