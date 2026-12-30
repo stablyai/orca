@@ -146,15 +146,14 @@ export function readJournalDomainLifecycle(
     failure && typeof failure.model === 'string'
       ? [failure.model, askedModelLabel('claude', failure.asked?.toString())]
       : []
-  // A live child keeps its own marks. Only a reattachment needs what earlier fences saved.
+  // Once per reattached child, which then keeps its own marks: this reads every status row.
   const saved =
-    launchFence < fence
+    operation.input.readSavedRefusals && launchFence < fence
       ? db
           .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
       FROM journal_items INDEXED BY journal_items_kind
       WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
-        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
-        AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
+        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
           .all(...prefix, launchFence, fence)
       : []
   const next =
