@@ -281,17 +281,22 @@ export async function probePathsExistChunked(
     return []
   }
   if (filePaths.length <= PATH_EXISTENCE_BATCH_MAX) {
-    return pathsExist([...filePaths]).catch(() => [])
+    const flags = await pathsExist([...filePaths]).catch(() => [])
+    return signal?.aborted ? [] : flags
   }
   const chunks: string[][] = []
   for (let offset = 0; offset < filePaths.length; offset += PATH_EXISTENCE_BATCH_MAX) {
     chunks.push(filePaths.slice(offset, offset + PATH_EXISTENCE_BATCH_MAX))
   }
-  const results = await Promise.all(chunks.map((chunk) => pathsExist(chunk).catch(() => [])))
-  if (signal?.aborted) {
+  const results = await Promise.all(chunks.map((chunk) => pathsExist(chunk))).catch(() => null)
+  if (
+    signal?.aborted ||
+    !results ||
+    results.some((chunkFlags, idx) => chunkFlags.length !== chunks[idx].length)
+  ) {
     return []
   }
-  return chunks.flatMap((chunk, idx) => chunk.map((_, i) => Boolean(results[idx][i])))
+  return results.flat()
 }
 
 export async function resolveFirstExistingCandidatePaths(

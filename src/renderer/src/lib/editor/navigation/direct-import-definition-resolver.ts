@@ -17,7 +17,7 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
-import { findLanguageImportMatch, pythonPackageImportsName } from './language-import-match'
+import { findLanguageImportMatch } from './language-import-match'
 import { importCandidates, type LanguageImportMatch } from './language-import-resolvers'
 import { findPythonReexportAlias, scanSameFileDefinitions } from './navigation-worker-client'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
@@ -26,7 +26,10 @@ import {
   findPythonAbsoluteSymbolImport,
   stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
-import { resolvePythonFromImport } from './python-from-import-resolver'
+import {
+  resolvePythonFromImport,
+  resolveRelativePythonPackageMember
+} from './python-from-import-resolver'
 import { loadPythonWorkspaceRoots } from './python-workspace-roots'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -164,26 +167,17 @@ export async function resolveDirectImportDefinitions(
       !params.passive &&
       family === 'python' &&
       localImport.specifier.startsWith('.') &&
-      (!resolvedImport || PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)) &&
-      !(
-        targetContent &&
-        resolvedImport &&
-        pythonPackageImportsName(
-          targetContent,
-          localImport.importedName,
-          resolvedImport.relativePath
-        )
-      )
+      (!resolvedImport || PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath))
     ) {
-      const subSpecifier = localImport.specifier.endsWith('.')
-        ? `${localImport.specifier}${localImport.importedName}`
-        : `${localImport.specifier}.${localImport.importedName}`
-      const subTarget = await resolveSpecifierFrom(relativePath, subSpecifier)
-      if (signal?.aborted) {
-        return []
-      }
-      if (subTarget) {
-        return [toModuleStartTarget(subTarget)]
+      const memberHits = await resolveRelativePythonPackageMember(
+        { localImport, resolvedImport, targetContent, resolveFrom: resolveSpecifierFrom },
+        params,
+        pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+          ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+          : null
+      )
+      if (signal?.aborted || memberHits.length > 0) {
+        return memberHits
       }
     }
   }

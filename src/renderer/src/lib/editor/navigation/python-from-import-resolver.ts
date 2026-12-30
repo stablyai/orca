@@ -5,8 +5,13 @@ import {
   probePathsExistChunked,
   toModuleStartTarget
 } from './import-candidate-paths'
-import { MAX_PASSIVE_PROBES } from './import-path-resolver'
-import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
+import {
+  findLocalSymbolImport,
+  MAX_PASSIVE_PROBES,
+  type LocalSymbolImport,
+  type resolveImportTargetPath
+} from './import-path-resolver'
+import { hasPythonStarImport, resolvePythonNamedBinding } from './language-import-match'
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { scanSameFileDefinitions } from './navigation-worker-client'
 import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
@@ -85,33 +90,37 @@ export async function resolvePythonFromImport(
     if (!parentPath.endsWith(`/${PYTHON_PACKAGE_INIT_FILE}`)) {
       return { targets: [], foundExisting, ...probed }
     }
-    if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
-      // Hover cannot follow an explicit re-export, which may hide the submodule.
-      if (
-        params.passive &&
-        findPythonNamedBinding(
-          stripPythonTripleQuotedStrings(parentSource),
-          importedName,
-          parentPath
-        ) === 'reexport'
-      ) {
-        return { targets: [], foundExisting, ...probed }
-      }
-      // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
-      const reexported = followReexport
-        ? await followModuleScopeReexport(
-            parentPath,
-            parentSource,
-            importedName,
-            params,
-            followReexport
-          )
-        : []
+    if (parentSource !== null) {
+      const parentImportText = stripPythonTripleQuotedStrings(parentSource)
+      const binding = await resolvePythonNamedBinding(parentImportText, importedName, parentPath, {
+        worktreePath,
+        pathsExist: host.pathsExist,
+        signal
+      })
       if (signal?.aborted) {
         return { targets: [], foundExisting, ...probed }
       }
-      if (reexported.length > 0) {
-        return { targets: reexported, foundExisting, ...probed }
+      if (binding === 'reexport' || hasPythonStarImport(parentImportText)) {
+        // Hover cannot follow an explicit re-export, which may hide the submodule.
+        if (params.passive && binding === 'reexport') {
+          return { targets: [], foundExisting, ...probed }
+        }
+        // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
+        const reexported = followReexport
+          ? await followModuleScopeReexport(
+              parentPath,
+              parentSource,
+              importedName,
+              params,
+              followReexport
+            )
+          : []
+        if (signal?.aborted) {
+          return { targets: [], foundExisting, ...probed }
+        }
+        if (reexported.length > 0) {
+          return { targets: reexported, foundExisting, ...probed }
+        }
       }
     }
     packageDir = parentPath.slice(0, -PYTHON_PACKAGE_INIT_FILE.length)
@@ -147,6 +156,53 @@ export async function resolvePythonFromImport(
   return { targets: [], foundExisting, ...probed }
 }
 
+type RelativePythonPackageMember = {
+  localImport: LocalSymbolImport
+  resolvedImport: { filePath: string; relativePath: string } | null
+  targetContent: string | null
+  resolveFrom: (path: string, specifier: string) => ReturnType<typeof resolveImportTargetPath>
+}
+
+export async function resolveRelativePythonPackageMember(
+  { localImport, resolvedImport, targetContent, resolveFrom }: RelativePythonPackageMember,
+  params: ResolveDirectImportParams,
+  followReexport: FollowReexport | null
+): Promise<SymbolDefinitionTarget[]> {
+  const { host, relativePath, signal, worktreePath } = params
+  if (targetContent && resolvedImport) {
+    const initImportText = stripPythonTripleQuotedStrings(targetContent)
+    const binding = await resolvePythonNamedBinding(
+      initImportText,
+      localImport.importedName,
+      resolvedImport.relativePath,
+      { worktreePath, pathsExist: host.pathsExist, signal }
+    )
+    if (signal?.aborted) {
+      return []
+    }
+    if (binding === 'reexport' || hasPythonStarImport(initImportText)) {
+      // Follow module-scope re-exports, skipping renamed relative aliases already checked by `resolvePythonPackageAlias`.
+      const relBinding = findLocalSymbolImport(initImportText, localImport.importedName, 'python')
+      if (followReexport && (!relBinding || relBinding.importedName === localImport.importedName)) {
+        const reexported = await followModuleScopeReexport(
+          resolvedImport.relativePath,
+          targetContent,
+          localImport.importedName,
+          params,
+          followReexport
+        )
+        return signal?.aborted ? [] : reexported
+      }
+      return []
+    }
+  }
+  const subSpecifier = localImport.specifier.endsWith('.')
+    ? `${localImport.specifier}${localImport.importedName}`
+    : `${localImport.specifier}.${localImport.importedName}`
+  const subTarget = await resolveFrom(relativePath, subSpecifier)
+  return signal?.aborted || !subTarget ? [] : [toModuleStartTarget(subTarget)]
+}
+
 async function followModuleScopeReexport(
   initRelativePath: string,
   initContent: string,
@@ -170,9 +226,16 @@ async function followModuleScopeReexport(
   if (params.signal?.aborted) {
     return []
   }
-  const binding =
-    importStatementsText &&
-    findPythonNamedBinding(importStatementsText, importedName, initRelativePath)
+  const binding = importStatementsText
+    ? await resolvePythonNamedBinding(importStatementsText, importedName, initRelativePath, {
+        worktreePath: params.worktreePath,
+        pathsExist: params.host.pathsExist,
+        signal: params.signal
+      })
+    : null
+  if (params.signal?.aborted) {
+    return []
+  }
   if (!binding) {
     return resolvePythonStarReexport(init, importedName, params, followReexport)
   }

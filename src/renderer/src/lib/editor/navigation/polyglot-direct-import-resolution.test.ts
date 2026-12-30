@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearComposerPsr4Cache } from './language-import-resolvers'
 import { findLocalSymbolImport } from './import-path-resolver'
-import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
+import {
+  findPythonNamedBinding,
+  pythonPackageImportsName,
+  resolvePythonNamedBinding
+} from './language-import-match'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
@@ -710,7 +714,107 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1, isModule: true }
     ])
   })
+
+  it('fails closed when an earlier pathsExist chunk rejects across >128 workspace candidates', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+      '/repo/app.py': 'from pkg import target\ntarget()\n'
+    }
+    for (let i = 1; i <= 18; i += 1) {
+      const member = `m${String(i).padStart(2, '0')}`
+      files[`/repo/libs/${member}/${member}/__init__.py`] = ''
+    }
+    files['/repo/libs/m18/pkg/__init__.py'] = 'def target():\n    return 1\n'
+    files['/repo/libs/m18/pkg/target.py'] = 'VALUE = 2\n'
+
+    let rejectFirstChunk = true
+    let sawFullChunk = false
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => {
+        if (paths.length === 128) {
+          sawFullChunk = true
+          if (rejectFirstChunk) {
+            throw new Error('chunk 1 failed')
+          }
+        }
+        return paths.map((p) => p in files)
+      },
+      listDir: createVirtualListDir(files)
+    }
+    const req = createPyReq(files, 'app.py', 'target()', 1, 'target')
+
+    expect(await resolveSymbolDefinitions(req, host)).toEqual([])
+    expect(sawFullChunk).toBe(true)
+
+    clearDefinitionResolutionCache()
+    rejectFirstChunk = false
+    expect(await resolveSymbolDefinitions(req, host)).toMatchObject([
+      { relativePath: 'libs/m18/pkg/__init__.py', line: 1 }
+    ])
+  })
+
+  it('classifies shadowed nested Python self-imports as re-exports and fails closed on probe errors', async () => {
+    const files: Record<string, string> = {
+      '/repo/myapp/__init__.py': '',
+      '/repo/myapp/users.py': 'class User:\n    """Root app user."""\n    pass\n',
+      '/repo/backend/python/app/myapp/__init__.py': 'from myapp import users\n',
+      '/repo/backend/python/app/myapp/users.py':
+        'class User:\n    """Nested app user."""\n    pass\n',
+      '/repo/backend/python/app/main.py': 'from .myapp import users\nusers\n',
+      '/repo/entry.py': 'from backend.python.app.myapp import users\nusers.User\n'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: createVirtualListDir(files)
+    }
+    const mainReq = createPyReq(files, 'backend/python/app/main.py', 'users', 1, 'users')
+    const entryReq = createPyReq(files, 'entry.py', 'users.User', 1, 'users')
+    const hoverReq = createPyReq(files, 'entry.py', 'users.User', 7, 'User')
+
+    expect(await resolveSymbolDefinitions(mainReq, host)).toMatchObject([
+      { relativePath: 'myapp/users.py', line: 1, isModule: true }
+    ])
+    expect(await resolveSymbolDefinitions(entryReq, host)).toMatchObject([
+      { relativePath: 'myapp/users.py', line: 1, isModule: true }
+    ])
+    expect(await resolveSymbolHoverPreview(hoverReq, host, () => 'python')).toBeNull()
+
+    const initPath = 'backend/python/app/myapp/__init__.py'
+    expect(
+      await resolvePythonNamedBinding('from myapp import users', 'users', initPath, {
+        worktreePath: '/repo',
+        pathsExist: async () => {
+          throw new Error('probe failed')
+        }
+      })
+    ).toBe('reexport')
+  })
 })
+
+function createPyReq(
+  files: Record<string, string>,
+  relativePath: string,
+  lineText: string,
+  column: number,
+  symbolName: string
+) {
+  return {
+    worktreePath: '/repo',
+    filePath: `/repo/${relativePath}`,
+    relativePath,
+    languageId: 'python',
+    sourceText: files[`/repo/${relativePath}`],
+    lineText,
+    lineNumber: 2,
+    column,
+    symbolName,
+    disableWorkspaceSearch: true
+  }
+}
 
 function createVirtualListDir(files: Record<string, string>) {
   return async (dirPath: string) => {
