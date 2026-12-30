@@ -3,12 +3,12 @@ import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type FeatureWallUsageProviderConnection = {
+type FeatureWallUsageProviderConnection = {
   connected: boolean
   label: string
 }
 
-export function hasFeatureWallProviderUsageTracking(provider: ProviderRateLimits | null): boolean {
+function hasFeatureWallProviderUsageTracking(provider: ProviderRateLimits | null): boolean {
   if (!provider) {
     return false
   }
