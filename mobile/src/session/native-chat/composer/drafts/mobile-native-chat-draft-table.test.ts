@@ -295,3 +295,51 @@ it("gives a gone terminal's draft only to a chat that opens in its place", () =>
   followMovedTerminalDrafts('host', 'gone', [other, older, unnamed], [other, older, named])
   expect(at('chat-tab')).toBe('typed on the phone')
 })
+
+it('shares one prior-ID set per removal batch, expires cleanly, and indexes delivery once', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  const at = (w: string, id: string) => readMobileNativeChatDraftText(`host\0${w}\0${id}`)
+  const follow = followMovedTerminalDrafts
+  const stay = [chatTab('stay', 'stay-conv')]
+  const prior = [
+    ...Array.from({ length: 20 }, (_, i) => {
+      setMobileNativeChatDraftText(`host\0batch\0t${i}`, `draft-${i}`)
+      const nativeChatIdentity = { ...movedTerminal.nativeChatIdentity, sessionId: `c${i}` }
+      return { ...movedTerminal, id: `t${i}`, nativeChatIdentity }
+    }),
+    ...stay
+  ]
+  try {
+    const mapSpy = vi.spyOn(prior, 'map')
+    expect(follow('host', 'batch', prior, stay)).toHaveLength(20)
+    expect(mapSpy).toHaveBeenCalledTimes(1)
+    expect(follow('host', 'batch', stay, [...stay, chatTab('new-0', 'c0')])).toHaveLength(19)
+    expect(at('batch', 'new-0')).toBe('draft-0')
+    now.mockReturnValue(45_000)
+    expect(follow('host', 'unrelated', stay, stay)).toEqual([])
+    expect(follow('host', 'batch', stay, [...stay, chatTab('late-1', 'c1')])).toEqual([])
+    expect(at('batch', 'late-1')).toBe('')
+    for (let i = 0; i < 20; i++) {
+      const w = holdTerminalWords('host', 'deliver', `term-${i}`, `conv-${i}`)
+      await w.keep(`words-${i}`)
+      w.leave()
+    }
+    let idReads = 0
+    const tabs = Array.from({ length: 20 }, (_, i) => {
+      const base = chatTab(`shown-${i}`, i === 5 ? 'conv-5' : `other-${i}`)
+      return Object.defineProperty({ ...base }, 'id', {
+        get: () => {
+          idReads += 1
+          return base.id
+        }
+      })
+    })
+    await deliverTerminalWords('host', 'deliver', tabs)
+    expect(idReads).toBe(20)
+    expect(at('deliver', 'shown-5')).toBe('words-5')
+    await deliverTerminalWords('host', 'deliver', [chatTab('later-6', 'conv-6')])
+    expect(at('deliver', 'later-6')).toBe('words-6')
+  } finally {
+    now.mockRestore()
+  }
+})

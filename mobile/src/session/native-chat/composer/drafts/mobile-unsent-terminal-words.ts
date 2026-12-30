@@ -22,11 +22,9 @@ import {
 
 const scopeOf = (hostId: string, worktreeId: string, tabId: string): string =>
   mobileNativeChatScopeKey(hostId, worktreeId, tabId)!
-
 const hasUnsent = (scope: string): boolean =>
   hasMobileNativeChatDraftDestination(scope) || readMobileNativeChatOfflineSends(scope).length > 0
 
-/** One save holds both sides, so a write that fails leaves the draft saved where it was. */
 function moveUnsent(from: string, to: string): void {
   if (hasUnsent(from)) {
     moveMobileNativeChatTabDraft(from, to)
@@ -34,45 +32,32 @@ function moveUnsent(from: string, to: string): void {
   }
   forgetKeptUnsentScope(from)
 }
-
-// Words whose terminal may still take them back: a tab list must not put them in a composer yet.
 const held = new Set<string>()
-
 export type HeldTerminalWords = {
-  /** False unless storage has every word seen so far; a line that reads empty takes none back. */
   keep: (words: string) => Promise<boolean>
-  /** The terminal stays: words its line still shows need no copy, the rest go to its composer. */
   stay: (line: string | null) => void
-  /** The terminal closed: its words and its composer's draft wait for this chat, or for the one
-   *  that shows its conversation. */
   leave: (sessionId?: string) => void
-  /** Nobody can say which: only the words wait for the chat. */
   wait: () => void
 }
-
-/** Saves words typed in a terminal before anything there is cleared or closed. `key` is the
- *  terminal's tab, or the conversation that outlives it. */
+/** Saves words typed in a terminal before clear or close; `key` is the tab or conversation id. */
 export function holdTerminalWords(
-  hostId: string,
-  worktreeId: string,
+  host: string,
+  worktree: string,
   tabId: string,
   key = tabId
 ): HeldTerminalWords {
-  const scope = scopeOf(hostId, worktreeId, keptUnsentTabId(key))
-  const tabScope = scopeOf(hostId, worktreeId, tabId)
+  const scope = scopeOf(host, worktree, keptUnsentTabId(key))
+  const tabScope = scopeOf(host, worktree, tabId)
   let before = ''
   let kept = ''
   held.add(scope)
   return {
     keep: async (words) => {
       if (words && words !== kept) {
-        if (!(await loadMobileNativeChatDrafts(hostId, worktreeId).catch(() => false))) {
+        if (!(await loadMobileNativeChatDrafts(host, worktree).catch(() => false))) {
           return false
         }
-        // Only a line that still has the saved words takes their place.
-        if (!kept || !words.includes(kept)) {
-          before = readMobileNativeChatDraftText(scope)
-        }
+        before = kept && words.includes(kept) ? before : readMobileNativeChatDraftText(scope)
         setMobileNativeChatDraftText(scope, appendReturnedDraftText(before, words))
         noteKeptUnsentScope(scope)
         kept = words
@@ -91,78 +76,108 @@ export function holdTerminalWords(
       held.delete(scope)
       moveUnsent(tabScope, scope)
       if (sessionId) {
-        moveUnsent(scope, scopeOf(hostId, worktreeId, keptUnsentTabId(sessionId)))
+        moveUnsent(scope, scopeOf(host, worktree, keptUnsentTabId(sessionId)))
       }
     },
     wait: () => void held.delete(scope)
   }
 }
 
-type ListedTab = Pick<MobileSessionTab, 'type' | 'id'> &
+type Tab = Pick<MobileSessionTab, 'type' | 'id'> &
   Partial<
     Pick<Extract<MobileSessionTab, { type: 'agent-session' }>, 'conversationId' | 'sessionId'> &
       Pick<Extract<MobileSessionTab, { type: 'terminal' }>, 'agentStatus' | 'nativeChatIdentity'>
   >
-
 /** Gives kept words to the tab that shows their terminal or chat, also after a restart. */
-export async function deliverTerminalWords(
-  hostId: string,
-  worktreeId: string,
-  tabs: readonly ListedTab[]
-): Promise<void> {
-  if (!(await loadMobileNativeChatDrafts(hostId, worktreeId).catch(() => false))) {
+export async function deliverTerminalWords(host: string, worktree: string, tabs: readonly Tab[]) {
+  if (!tabs.length || !(await loadMobileNativeChatDrafts(host, worktree).catch(() => false))) {
     return
   }
-  for (const [scope, key] of keptUnsentKeys(hostId, worktreeId)) {
-    const tab = tabs.find((shown) =>
-      [shown.type === 'terminal' ? shown.id : shown.sessionId, shown.conversationId].includes(key)
-    )
-    if (tab && !held.has(scope)) {
-      moveUnsent(scope, scopeOf(hostId, worktreeId, tab.id))
+  const ready = keptUnsentKeys(host, worktree).filter(([scope]) => !held.has(scope))
+  if (!ready.length) {
+    return
+  }
+  const byKey = new Map<string, string>()
+  for (const { id, type, sessionId, conversationId } of tabs) {
+    for (const key of [type === 'terminal' ? id : sessionId, conversationId]) {
+      if (key && !byKey.has(key)) {
+        byKey.set(key, id)
+      }
+    }
+  }
+  for (const [scope, key] of ready) {
+    const tabId = byKey.get(key)
+    if (tabId) {
+      moveUnsent(scope, scopeOf(host, worktree, tabId))
     }
   }
 }
-
-/** Terminals with a draft that went, maybe because another device moved them to a chat. */
 type GoneTerminal = { conversationId: string; until: number; otherTabs: ReadonlySet<string> }
-const gone = new Map<string, GoneTerminal>()
-
-/** Hands a gone terminal's draft to the chat that opened in its place, never to a tab that was
- *  already there; returns the terminals still waiting for theirs. */
+const gone = new Map<string, Map<string, GoneTerminal>>()
+function pruneExpiredGone(now: number): void {
+  for (const [owner, bucket] of gone) {
+    for (const [id, entry] of bucket) {
+      if (now <= entry.until) {
+        return
+      }
+      bucket.delete(id)
+    }
+    gone.delete(owner)
+  }
+}
+/** Hands a gone terminal's draft to a newly opened matching chat; returns still-waiting tab IDs. */
 export function followMovedTerminalDrafts(
-  hostId: string,
-  worktreeId: string,
-  before: readonly ListedTab[],
-  after: readonly ListedTab[]
+  host: string,
+  worktree: string,
+  before: readonly Tab[],
+  after: readonly Tab[]
 ): string[] {
-  const prefix = `${hostId}\0${worktreeId}\0`
+  const prefix = `${host}\0${worktree}\0`
   const listed = new Set(after.map((tab) => tab.id))
+  const now = Date.now()
+  const until = now + MOVED_TERMINAL_WAIT_MS
+  let otherTabs: Set<string> | undefined
+  let bucket: Map<string, GoneTerminal> | undefined
   for (const tab of before.filter(({ id, type }) => type === 'terminal' && !listed.has(id))) {
     const conversationId = tab.agentStatus?.providerSession?.id ?? tab.nativeChatIdentity?.sessionId
-    const scope = `${prefix}${tab.id}`
-    if (conversationId && hasUnsent(scope)) {
-      const otherTabs = new Set(before.map((other) => other.id))
-      gone.set(scope, { conversationId, until: Date.now() + MOVED_TERMINAL_WAIT_MS, otherTabs })
+    if (conversationId && hasUnsent(`${prefix}${tab.id}`)) {
+      if (!otherTabs || !bucket) {
+        pruneExpiredGone(now)
+        otherTabs = new Set(before.map((other) => other.id))
+        bucket = gone.get(prefix) ?? new Map()
+        gone.delete(prefix)
+        gone.set(prefix, bucket)
+      }
+      bucket.delete(tab.id)
+      bucket.set(tab.id, { conversationId, until, otherTabs })
+    }
+  }
+  const ours = gone.get(prefix)
+  if (!ours?.size) {
+    return []
+  }
+  const chats = new Map<string, string[]>()
+  for (const { type, id, conversationId } of after) {
+    if (type === 'agent-session' && conversationId && !chats.get(conversationId)?.push(id)) {
+      chats.set(conversationId, [id])
     }
   }
   const waiting: string[] = []
-  const ours = [...gone].filter(([scope]) => scope.startsWith(prefix))
-  for (const [scope, { conversationId, until, otherTabs }] of ours) {
-    const tabId = scope.slice(prefix.length)
-    const chat = after.find(
-      (tab) =>
-        tab.type === 'agent-session' &&
-        tab.conversationId === conversationId &&
-        !otherTabs.has(tab.id)
-    )
-    if (chat) {
-      moveMobileNativeChatTabDraft(scope, scopeOf(hostId, worktreeId, chat.id))
-    }
-    if (chat || listed.has(tabId) || Date.now() > until) {
-      gone.delete(scope)
+  for (const [tabId, entry] of ours) {
+    if (now > entry.until || listed.has(tabId)) {
+      ours.delete(tabId)
     } else {
-      waiting.push(tabId)
+      const chatId = chats.get(entry.conversationId)?.find((id) => !entry.otherTabs.has(id))
+      if (chatId) {
+        moveMobileNativeChatTabDraft(`${prefix}${tabId}`, scopeOf(host, worktree, chatId))
+        ours.delete(tabId)
+      } else {
+        waiting.push(tabId)
+      }
     }
+  }
+  if (!ours.size) {
+    gone.delete(prefix)
   }
   return waiting
 }
