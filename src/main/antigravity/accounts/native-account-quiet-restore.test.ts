@@ -10,6 +10,10 @@ import {
   ANTIGRAVITY_LEGACY_TOKEN_FILE,
   ANTIGRAVITY_UNIFIED_TOKEN_FILE
 } from '../credentials/native-credential-slot'
+import {
+  AntigravityKeychainAccessError,
+  keychainAccessIsBrief
+} from '../credentials/native-macos-credentials'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
@@ -146,6 +150,23 @@ privateTest('a vault edit queued during first use sees the committed folder rene
   expect(await edit).toBe(renewed)
   expect(row().displayName).toBe('Work')
 })
+
+privateTest(
+  'a first chat gives the keychain brief access without blocking another account',
+  async () => {
+    const { a, b, reopen, file } = await privateAccounts()
+    await reopen().prepareProfile(b)
+    const service = reopen(async () => {
+      expect(keychainAccessIsBrief()).toBe(true)
+      await service.selectAccount(null)
+      await service.prepareProfile(b, 'chat')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered', true)
+    })
+    await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/locked/)
+    expect((await service.readSelection()).selectedAccountId).toBeNull()
+    await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+)
 
 privateTest('leaves first use pending until the computer login is readable', async () => {
   const { a, h, reopen, row, file } = await privateAccounts()

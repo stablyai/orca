@@ -1,3 +1,7 @@
+import {
+  AntigravityKeychainAccessError,
+  withBriefKeychainAccess
+} from '../credentials/native-macos-credentials'
 import type {
   AntigravityAccountSwitchedCallback,
   AntigravityCredentialBackend as NativeBackend
@@ -40,11 +44,50 @@ export async function selectPrivateAccount(
   return vault
 }
 
+class ProfileImportRequired extends Error {}
+
 export async function prepareAccountProfile(
   userData: string,
   id: string,
   { store, backend }: { store: AntigravityAccountStore; backend: ProfileBackend },
-  now: () => number
+  now: () => number,
+  purpose: 'chat' | undefined,
+  locked: <T>(operation: () => Promise<T>) => Promise<T>
+) {
+  const read = async () => {
+    if (!backend.readForImport) {
+      throw new Error('The computer’s Antigravity login could not be read.')
+    }
+    return backend.readForImport()
+  }
+  const sync = (firstUse?: NativeBackend['read']) =>
+    locked(() => syncAccountProfile(userData, id, store, now, firstUse))
+  if (purpose !== 'chat') {
+    return sync(read)
+  }
+  try {
+    return await sync()
+  } catch (error) {
+    if (!(error instanceof ProfileImportRequired)) {
+      throw error
+    }
+  }
+  // A keychain dialog must hold neither queue. Recheck the row and folder when it answers.
+  const current = await withBriefKeychainAccess(read).catch((error: unknown) => {
+    if (error instanceof AntigravityKeychainAccessError && error.locked) {
+      throw new Error('The macOS keychain is locked. Unlock it and try again.')
+    }
+    throw error
+  })
+  return sync(async () => current)
+}
+
+async function syncAccountProfile(
+  userData: string,
+  id: string,
+  store: AntigravityAccountStore,
+  now: () => number,
+  read?: NativeBackend['read']
 ) {
   const { syncProfileCredential } = await import('../profiles/antigravity-profile-credential')
   const { ensureAntigravityProfileDir, withAntigravityProfileLock } =
@@ -57,10 +100,10 @@ export async function prepareAccountProfile(
   const { profileDir } = await ensureAntigravityProfileDir(userData, id)
   return withAntigravityProfileLock(profileDir, async () => {
     const next = await syncProfileCredential(profileDir, row, async () => {
-      if (!backend.readForImport) {
-        throw new Error('The computer’s Antigravity login could not be read.')
+      if (!read) {
+        throw new ProfileImportRequired()
       }
-      const current = await backend.readForImport()
+      const current = await read()
       const owner = current && resolveAntigravityLogin(vault.accounts, current)
       return owner?.status === 'match' && owner.account === row ? current : null
     })

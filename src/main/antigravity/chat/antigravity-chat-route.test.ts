@@ -12,6 +12,8 @@ import {
   noteAgyLoginChanged
 } from './antigravity-chat-route'
 import { antigravityChatSignIn } from './antigravity-chat-account'
+import * as selection from '../accounts/agy-account-selection'
+import { prepareChatProfile } from '../profiles/antigravity-profile-session'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../acp/antigravity-acp-launch-spec'
 import {
   forgetAntigravityHostAcpChecks,
@@ -127,6 +129,31 @@ const gatewayInput = (antigravityChatAuth: AntigravityChatAuthConfig): AcpHostBa
   stateDirectory: tmpdir(),
   settings: { antigravityChatAuth },
   startsProgram: true
+})
+
+it('keeps a System default wrapper on its own login', async () => {
+  using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+  selection.AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  const env = { HOME: tmpdir(), USERPROFILE: tmpdir(), AGY_ADC_AUTH: '0', AGY_LLM_GATEWAY_URL: '' }
+  const prepared = await ANTIGRAVITY_LAUNCH_SPEC.account.prepare(
+    env,
+    undefined,
+    undefined,
+    'chat',
+    [],
+    {
+      command: 'wrapper',
+      prefixArgs: ['agy']
+    }
+  )
+  expect(prepared).toEqual({ foreign: true })
+})
+
+it('refuses unverifiable saved-account launches separately from outdated agy', async () => {
+  using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+  const account = { key: 'a', target: 'a' }
+  await expect(prepareChatProfile(account)).rejects.toThrow(/could not check/i)
+  await expect(prepareChatProfile(account, '1.5.15')).rejects.toThrow(/update agy/i)
 })
 
 it('does not let a superseded command probe overwrite a newer command auth result', async () => {
