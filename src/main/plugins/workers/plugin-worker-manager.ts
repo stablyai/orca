@@ -32,6 +32,9 @@ import { PluginWorkerRestartingError } from './worker-supervision/plugin-worker-
 import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
 import { PluginWorkerIdleClock } from './worker-supervision/plugin-worker-idle-clock'
 
+/** Longer than a close and a kill take. */
+const PREDECESSOR_LATE_MS = 10_000
+
 export type PluginWorkerManagerOptions = {
   entryPath: string
   maxActive?: number
@@ -175,7 +178,12 @@ export class PluginWorkerManager {
       start: async () => {
         const predecessor = this.closing.get(spec.pluginKey)
         if (predecessor) {
-          await predecessor.done
+          const late = setTimeout(
+            () =>
+              log('warn', 'the process before has not ended yet; the plugin starts once it has'),
+            PREDECESSOR_LATE_MS
+          )
+          await predecessor.done.finally(() => clearTimeout(late))
         }
         const worker = await startPluginWorkerAttempt({
           spec,

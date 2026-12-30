@@ -1,5 +1,4 @@
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
-import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
 import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
@@ -113,7 +112,7 @@ function paneInputGuard(session: PtyInputForwardSession) {
       (typed && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
   }
   if (inputAvailable === undefined) {
-    api.onInputAvailability?.(inputAvailabilityChanged, () => [...ptyDataHandlers.keys()])
+    api.onInputAvailability?.(inputAvailabilityChanged)
   }
   let unboundId: string | undefined
   const syncBinding = session.syncPanePtyLayoutBinding
@@ -154,9 +153,8 @@ function paneInputGuard(session: PtyInputForwardSession) {
       return !inputAvailable
     }
     if (!id) {
-      const previous = previousPtyId(session)
-      const key = previous ?? session.cacheKey
-      if (inputAvailable && !(previous && api.awaitingInputAttach?.(previous))) {
+      const key = previousPtyId(session) ?? session.cacheKey
+      if (inputAvailable) {
         if (api.refuseLineSuffix?.(unboundId ?? key, data)) {
           return true
         }

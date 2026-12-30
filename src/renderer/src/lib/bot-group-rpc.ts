@@ -1,4 +1,4 @@
-import type { BotGroup, BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import type { BotGroup, BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { stampBotGroupHost } from './bot-group-catalog-snapshot'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
