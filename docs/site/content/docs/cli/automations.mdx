@@ -160,6 +160,8 @@ orca automations runs --id <automationId> --json
 
 If a run fails before it opens a workspace or reconnects to its target, open that run in Orca and click **Rerun** to retry that run. The retry keeps the original scheduled time, timezone and event, and tells the agent about them, so “yesterday” in a daily report still means the day before the failed run. A prompt that is a slash command, such as `/goal clear`, is sent as saved, without that note, unless the run has an event, including one replayed by **Run now**. In that case, the event details and the note follow the command. **Run now** and `orca automations run` always start a new run for the current time.
 
+To inspect recent runs, use `orca automations runs --id <automationId> --limit 10 --json`. You get the newest runs first. Pass the same ID and `--cursor <nextCursor>` to continue. Either option requests a single page of up to 100 runs. Omitting both reads the entire history.
+
 ## Next steps
 
 - [Orca CLI overview](/docs/cli/overview) — see the rest of the CLI surface for worktrees, terminals, and browser control.
