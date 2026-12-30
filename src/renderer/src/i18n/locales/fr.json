@@ -23364,6 +23364,8 @@
         "claudeEffortInvalid": "L’effort Claude n’est pas valide ; choisissez low, medium, high, xhigh ou max, puis renvoyez le message.",
         "providerUnavailable": "{{agent}} n’a pas pu répondre car le service est occupé. Choisissez un autre modèle ou patientez un peu, puis renvoyez le message.",
         "providerSafetyStopped": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Vérifiez votre demande et renvoyez-la.",
+        "providerSafetyStoppedInChat": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Reformulez votre message. Si cela se reproduit, envoyez /clear pour repartir de zéro.",
+        "providerSafetyStoppedInGroup": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Reformulez votre message. Si cela se reproduit, démarrez un nouveau fil.",
         "providerResponseFailed": "{{agent}} n’a pas pu terminer cette réponse. Ouvrez les détails pour en savoir plus.",
         "providerResponseFailedQuoted": "{{agent}} n’a pas pu terminer cette réponse : {{detail}}.",
         "modelUnavailable": "{{agent}} n'a pas pu utiliser {{detail}}. Choisissez un autre modèle, puis renvoyez le message.",
@@ -23446,6 +23448,19 @@
         "modelUnavailableUpdate": "{{agent}} n’a pas pu utiliser {{detail}}. Mettez {{agent}} à jour vers {{minimumVersion}} ou une version ultérieure pour le conserver après un redémarrage, ou choisissez un autre modèle et renvoyez.",
         "modelNotSelected": "Aucun modèle n’est sélectionné pour {{agent}}. Vérifiez votre sélection de modèle et votre connexion à {{agent}}, puis renvoyez.",
         "claudeBackgroundSessionOwned": "Claude exécute déjà cette conversation dans une session en arrière-plan ; pour continuer ici, trouvez-la avec `claude agents` et arrêtez-la, ce qui interrompt son travail.",
+        "startProgramMissing": "Un programme nécessaire est introuvable sur l'ordinateur qui exécute ce chat.",
+        "startProgramMissingStep": "Vérifiez que {{agent}} y démarre dans un terminal, puis renvoyez votre message.",
+        "startNotAllowed": "Orca n'a pas été autorisé à exécuter un programme ou à utiliser un dossier sur l'ordinateur qui exécute ce chat.",
+        "startNotAllowedStep": "Vérifiez-y les autorisations, puis renvoyez votre message.",
+        "startStorageFull": "Orca n'a plus d'espace de stockage sur l'ordinateur qui exécute ce chat.",
+        "startStorageFullStep": "Libérez-en, puis renvoyez votre message.",
+        "startFolderNotPrivate": "Le dossier {{folder}} du dossier de données d'Orca n'est pas privé.",
+        "startFolderNotPrivateStep": "Faites en sorte que seul l'utilisateur qui exécute Orca en soit propriétaire et puisse l'ouvrir, puis renvoyez votre message.",
+        "startNoAnswer": "L'ordinateur qui exécute ce chat a mis trop de temps à répondre.",
+        "startNoAnswerStep": "Vérifiez s'il est surchargé, puis renvoyez votre message.",
+        "startNoAnswerHint": "Sous Linux, son service utilisateur (systemd) ne répond peut-être pas.",
+        "startServiceRestarted": "Le service d'arrière-plan d'Orca a redémarré pendant le démarrage de ce chat.",
+        "startServerLog": "Le journal du serveur en dit plus : logs/orcad.trace.ndjson dans le dossier de données d'Orca sur cet ordinateur.",
         "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
         "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
         "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
@@ -23982,6 +23997,7 @@
       "loadEarlierFailed": "Impossible de charger les messages précédents.",
       "loadEarlierRetry": "Réessayer",
       "loadingEarlierMessages": "Chargement des messages précédents…",
+      "loadingLatestMessages": "Chargement des derniers messages…",
       "prompt": {
         "collapse": "Réduire",
         "expand": "Développer"
@@ -34215,6 +34231,7 @@
       "kindGithub": "Fil GitHub",
       "kindAutomation": "Exécution d’automatisation",
       "kindSide": "Chat annexe",
+      "kindPlugin": "App de discussion",
       "waiting": "En attente de votre réponse",
       "closedOn": "fermé le {{date}}",
       "sayHi": "Dire bonjour à {{name}}",
@@ -34530,6 +34547,7 @@
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
       "reachLark": "Publier sur Feishu / Lark en tant que {{name}}",
+      "reachChatApp": "Publier dans cette app de discussion en tant que {{name}}",
       "reachTeams": "Publier dans Microsoft Teams en tant que {{name}}"
     },
     "accessRequest": {
@@ -36545,6 +36563,17 @@
       },
       "setupTitle": "Configurer Telegram"
     },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Vous pourrez ajouter ici les personnes qui ont écrit à {{name}} dans {{app}}."
+      },
+      "removeTitle": "Retirer {{app}} ?",
+      "removeNote": "La connexion est supprimée et plus personne ne peut y interroger {{name}}. Le plugin reste installé.",
+      "removeConfirm": "Retirer",
+      "removeFailed": "Impossible de retirer {{app}}.",
+      "through": "Via le plugin {{plugin}}",
+      "removeAction": "Retirer {{app}}…"
+    },
     "lark": {
       "setup": {
         "isIn": "{{name}} est sur {{service}}",
@@ -38038,6 +38067,14 @@
     "chatCopyNotOnHost": "Ce chat n’a aucune conversation enregistrée disponible sur cet hôte.",
     "chatCopyAfterRewind": "Envoyez un message après avoir rembobiné ce chat, puis ouvrez-le dans un terminal.",
     "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée.",
+    "branchNoLongerAvailable": "Cette branche n’est plus disponible. Actualisez la liste des branches et choisissez-en une autre.",
+    "branchRemotesUnreadable": "Orca n’a pas pu lire les remotes de ce dépôt. Vérifiez leur configuration dans un terminal, puis réessayez.",
+    "branchRemoteNotConfigured": "Ce remote n’est plus configuré. Faites un fetch depuis un remote configuré, puis réessayez.",
+    "branchAlreadyExists": "Une branche locale nommée {{branch}} existe déjà. Passez plutôt à cette branche.",
+    "branchCheckedOutElsewhere": "Extraite dans {{path}}. Ouvrez cet espace de travail ou changez sa branche dans un terminal, puis réessayez.",
+    "branchTrackingNotFetched": "Orca n’a pas pu configurer le suivi de {{branch}}, car cette branche distante n’est pas incluse dans la configuration de fetch du remote. Modifiez cette configuration, faites un fetch de la branche, puis réessayez.",
+    "branchTrackingBusy": "Orca n’a pas pu configurer le suivi, car une autre action Git met à jour ce dépôt. Attendez qu’elle se termine, puis réessayez.",
+    "branchSwitchFailed": "Orca n’a pas pu changer de branche. Vérifiez ce dépôt dans un terminal, puis réessayez.",
     "workspacePortInvalidTarget": "Processus ou port non valide.",
     "workspacePortCannotStopSelf": "Orca ne peut pas arrêter son propre processus.",
     "workspacePortOwnershipTimeout": "La vérification de la propriété du port a expiré. Relancez l’analyse et réessayez.",

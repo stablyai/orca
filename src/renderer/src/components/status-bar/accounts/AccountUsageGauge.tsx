@@ -4,6 +4,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
 import {
   getProviderDisplayName,
   isSpendWithoutLimit
@@ -158,17 +159,16 @@ export function AccountUsageGauge({
         ? getTopScopedSection(limits, t)
         : getUrgentScopedSection(limits, t)
       : null
-  const secondaryPoolLabel = secondary
-    ? formatSummaryPoolGroupLabel(limits, secondary.window)
-    : null
+  const secondaryPoolLabel =
+    secondary && isGroupedUsagePool(secondary.window) ? secondary.label : null
   const windowLabel = formatHeadlineWindowLabel(limits, headline, t)
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
+    resetCaption,
     secondary && secondaryPoolLabel
       ? `${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-      : null,
-    resetCaption
+      : null
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
@@ -206,6 +206,14 @@ export function AccountUsageGauge({
           className="w-9 shrink-0 text-right text-xs font-medium"
         />
       </div>
+      {resetCaption ? (
+        <span
+          data-usage-reset-caption
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {resetCaption}
+        </span>
+      ) : null}
       {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
@@ -213,14 +221,6 @@ export function AccountUsageGauge({
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
-        </span>
-      ) : null}
-      {resetCaption ? (
-        <span
-          data-usage-reset-caption
-          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
-        >
-          {resetCaption}
         </span>
       ) : null}
     </div>
