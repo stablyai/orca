@@ -275,6 +275,10 @@ OLDER   Added before any run, same request: #94591 (Retry looks again for older 
           Run 52714579921 (arm64), v1.4.327 only, to find script faults; nothing judged. The rows work. Fault: the last count in S1 and S2 took B's old shell, which lives on for a
           while after its service was ended, for a second shell of A. The script now counts A's shells, as the rule says; how long B's old shell lives is recorded.
           v1.4.327: H and S2 keep A's message (no search yet), S1 brings A back with one Retry, S3's Restart leaves the older service and A alive, so the PR's must too.
+          Run 52722498300 (arm64), PR build 1.4.328-adhoc.20261230090626 of 00a5b18372b: H, S1 node, S1 bun and S2 passed. S3 FAILED one line, "A has its same shell without a
+          click", and stays on record as failed because of the script: it typed while A still said "Restoring terminal", the first characters were lost, and A's shell ran the rest,
+          "> file", which then swallowed every later line (the file holds them). A's shell and the older service lived on and no second shell of A came. Now the script waits until the
+          pane is restored, presses Ctrl-C before each try and takes only a number as the answer. Rules unchanged. S3 alone is run once more, v1.4.327 first in the same job.
 
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.

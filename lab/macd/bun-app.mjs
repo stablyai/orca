@@ -531,6 +531,8 @@ async function older() {
   const rows = [['H healthy', 'node'], ['S1 silent', 'node'], ['S1 silent', 'bun'], ['S2 silent, back late', 'node'], ['S3 silent, older one found', 'node']]
   // S3 with v1.4.327 in the same job is what the PR's Restart is compared with.
   if (fix) rows.splice(4, 0, ['S3 silent, older one found', 'node', BEFORE])
+  const only = process.env.HANG_EXTRA
+  if (only && only !== '0') rows.splice(0, rows.length, ...rows.filter(([row]) => row.startsWith(only)))
   let today = null
   for (const [row, runtime, app = NEW] of rows) {
     const judged = fix && app === NEW
@@ -599,12 +601,17 @@ async function older() {
       const typed = async (ms = 20_000) => {
         const f = file(`older-${kind.trim()}-${runtime}-${k}`), name = `older-${kind.trim()}-${runtime}-${k++}`
         rmSync(f, { force: true })
+        // Keys typed while a pane is restored can be lost in part, and half a line is another command.
+        const restored = await until(async () => !(await p.getByText('Restoring terminal').filter({ visible: true }).count()), ms, 250)
+        if (!restored) say(`OLDER ${why}: the pane still says Restoring terminal after ${ms} ms`)
+        await delay(1000)
         await until(async () => {
           await p.locator('.xterm-helper-textarea:visible').last().focus({ timeout: 1000 }).catch(() => {})
+          await p.keyboard.press('Control+C')
           await p.keyboard.type(`echo $$ > ${f}`)
           await p.keyboard.press('Enter')
           await delay(700)
-          return existsSync(f)
+          return Number(got(name)) > 0
         }, ms, 300)
         return Number(got(name)) || 0
       }
