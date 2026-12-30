@@ -10316,7 +10316,7 @@
                 "unverified": "Eski host çalışma zamanı terminal kapanışını doğrulayamadı. Çalışma alanı açık tutuldu; host'u güncelleyip tekrar deneyin."
               },
               "output": {
-                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Boş disk alanını kontrol edip tekrar deneyin."
+                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Diskte boş alan olduğunu ve Orca'nın veri klasörüne erişebildiğini kontrol edip tekrar deneyin."
               },
               "twin": {
                 "unattributed": "Orca, bu çalışma alanının terminallerinin hangi ana makinede çalıştığını belirleyemediğinden çalışma alanı açık tutuldu. Ana makinelerini yeniden bağlayıp tekrar deneyin."
@@ -14741,7 +14741,6 @@
             "0acdc17891": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi ailesi.",
             "33031c1465": "metin boyutu",
             "0fe0073f0c": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi boyutu.",
-            "ask_before_closing_running_terminals_description": "Etkin komutu veya ajanı olan bir terminali kapatmadan önce onay isteyin.",
             "scrollSpeed": {
               "description": "Normal, hızlı ve tam ekran terminal kaydırmasını ayarlayın.",
               "dd481aaad2": "Kaydırma Hızı"
@@ -14758,11 +14757,6 @@
             "wheel": "tekerlek",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "onayla",
-            "close_terminal": "kapat",
-            "running": "çalışıyor",
-            "command": "komut",
-            "agent": "ajan",
             "process": "işlem",
             "prompt": "prompt",
             "stop": "durdur",
@@ -23345,8 +23339,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} işlenirken ana makine değişti; çalışıp çalışmadığını görmek için yenileyin.",
-        "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor.",
-        "remoteDownloadUpdateRequired": "Uzak dosya indirme için daha yeni bir Orca sunucusu gerekiyor. Başsız sunucuyu güncelleyip yeniden deneyin."
+        "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} daha",
@@ -23943,13 +23936,18 @@
         "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
-        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
+        "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yeni bir sürüm gerektirir.",
+        "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} sürümü gerektirir.",
+        "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
+        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
       },
       "composer": {
         "planMode": "Planla",
         "send": "Gönder",
         "sendShortcutHint": "Göndermek için {{shortcut}}",
         "alternateSteerHint": "Yönlendirmek için {{shortcut}}",
+        "escapeAgainToStop": "Durdurmak için Esc'ye tekrar basın",
         "alternateInterruptHint": "Kesip göndermek için {{shortcut}}",
         "previewQueue": "Sıraya al",
         "previewSteer": "Yönlendir",
@@ -26495,6 +26493,15 @@
         "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} veya {{shiftShortcut}} seçeneğini belirleyin.",
         "sendShortcutSearchNewLine": "yeni satır",
         "sendShortcutSearchShortcut": "klavye kısayolu",
+        "escapeToStopTitle": "Esc ile durdur",
+        "escapeToStopCopy": "Ajanı durdurmak için mesaj kutusunda Esc'ye kaç kez basılacağı. Durdur düğmesi her zaman tek tıklamayla çalışır.",
+        "escapeToStopOptionStop": "Bir kez bas",
+        "escapeToStopOptionConfirm": "İki kez bas",
+        "escapeToStopOptionIgnore": "Hiçbir şey yapma",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "durdur",
+        "escapeToStopSearchTwice": "iki kez bas",
+        "escapeToStopSearchNothing": "hiçbir şey yapma",
         "followUpBehaviorCopy": "Mesajları ve görselleri tur bitene kadar bekletin. Cmd/Ctrl+Enter, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
         "behaviorTitle": "Davranış",
         "resumeSearchUpdate": "güncelle",
@@ -27621,6 +27628,7 @@
       "redoDeleteKeptChanges": "Geri alma ile geri yüklendikten sonra “{{name}}” değiştiği için yineleme sırasında korundu."
     },
     "agentNotes": {
+      "customCliUnavailable": "Notlarınız düzenlenebilir kalır. Varsa yerleşik bir ajan seçin.",
       "targetSelected": "seçili",
       "targetActive": "etkin",
       "empty": "Gönderilecek not yok.",
@@ -29311,6 +29319,9 @@
     "switchSessions": {
       "notChecked": "Çalışan {{agent}} oturumları kontrol edilemedi. Hâlâ çalışanlar, yeniden başlatana kadar önceki hesapta kalır."
     },
+    "usage": {
+      "otherAccount": "Başka bir hesap"
+    },
     "cliLogin": {
       "add": "Orca'ya ekle",
       "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın.",
@@ -30598,7 +30609,8 @@
     "compat": {
       "clientTooOld": "Bu Orca istemcisi seçilen sunucu için çok eski. Bu bilgisayardaki Orca'yı güncelleyin. İstemci protokolü: {{clientProtocol}}; sunucunun gerektirdiği istemci protokolü: {{requiredProtocol}}.",
       "compatible": "Çalışma zamanı istemcisi ve sunucusu uyumlu.",
-      "serverTooOld": "Bu uygulama için {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor. O bilgisayarda orca.dev/download adresini açın ve Orca’yı eski sürümün üzerine kurun. O zamana kadar orada çalışan her şey çalışmaya devam eder."
+      "serverTooOld": "Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. O bilgisayarda orca.dev/download adresini açın, Orca’yı eski sürümün üzerine kurun ve yeniden başlatın. O zamana kadar orada çalışan her şey çalışmaya devam eder.",
+      "serverTooOldOpenUpdates": "Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. Güncellemek veya nasıl yapılacağını görmek için durum çubuğundaki “Güncellemeler” bölümünü açın. O zamana kadar orada çalışan her şey çalışmaya devam eder."
     },
     "health": {
       "available": "Bağlandı",
@@ -35649,6 +35661,7 @@
       "removeNote": "Oturum bilgileri silinir ve artık kimse orada {{name}} ile iletişime geçemez. Eklenti yüklü kalır.",
       "removeConfirm": "Kaldır",
       "removeFailed": "{{app}} kaldırılamadı.",
+      "unreachable": "Şu anda {{app}} uygulamasına bağlanılamıyor. Orca denemeye devam ediyor.",
       "through": "{{plugin}} eklentisi üzerinden",
       "removeAction": "{{app}} uygulamasını kaldır…",
       "notRunning": "{{plugin}} eklentisi çalışmıyor.",
@@ -37001,6 +37014,8 @@
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
       "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
+      "limitReached": "Sınıra ({{limit}}) ulaşıldı · {{usage}}",
+      "modelWeekly": "{{model}} haftalık",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },
