@@ -123,7 +123,8 @@ function mergeWithPrevious(
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
-    (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
+    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe') &&
+      failureKind === 'delegated-refresh-required') ||
     isClaudeUsageWaitingForClaude(fresh) ||
     isCodexUsageWaitingForCodex(fresh)
       ? LONG_STALE_THRESHOLD_MS
