@@ -61,12 +61,12 @@ const CSI_FINALS = [0x6d, 0x48, 0x4b, 0x41, 0x42, 0x43, 0x44, 0x47, 0x58];
 /** Whether xterm's own handlers are the only ones for the sequences the ground run reads. */
 function hasOnlyBuiltinHandlers(parser: EscapeSequenceParser): boolean {
   for (const final of CSI_FINALS) {
-    if (parser._csiHandlers[final]?.length !== 1) {
+    if (parser._csiHandlers.get(final)?.length !== 1) {
       return false;
     }
   }
   // ESC ( 0 and ESC ( B
-  return parser._escHandlers[0x2830]?.length === 1 && parser._escHandlers[0x2842]?.length === 1;
+  return parser._escHandlers.get(0x2830)?.length === 1 && parser._escHandlers.get(0x2842)?.length === 1;
 }
 
 const $charsetTables = new Map<ICharset, Uint16Array>();

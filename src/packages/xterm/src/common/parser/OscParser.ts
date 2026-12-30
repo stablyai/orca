@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { IOscHandler, IHandlerCollection, OscFallbackHandlerType, IOscParser, ISubParserStackState } from './Types';
+import { IOscHandler, OscFallbackHandlerType, IOscParser, ISubParserStackState } from './Types';
 import { OscState, ParserConstants } from './Constants';
 import { utf32ToString } from '../input/TextDecoder';
 import { IDisposable } from '../Types';
@@ -15,7 +15,8 @@ export class OscParser implements IOscParser {
   private _state = OscState.START;
   private _active = EMPTY_HANDLERS;
   private _id = -1;
-  private _handlers: IHandlerCollection<IOscHandler> = Object.create(null);
+  // Orca: Map avoids sparse numeric Object.create(null) storage and `delete` (`changed-shape` in Bun AOT).
+  private _handlers: Map<number, IOscHandler[]> = new Map();
   private _handlerFb: OscFallbackHandlerType = () => { };
   private _stack: ISubParserStackState = {
     paused: false,
@@ -24,8 +25,11 @@ export class OscParser implements IOscParser {
   };
 
   public registerHandler(ident: number, handler: IOscHandler): IDisposable {
-    this._handlers[ident] ??= [];
-    const handlerList = this._handlers[ident];
+    let handlerList = this._handlers.get(ident);
+    if (!handlerList) {
+      handlerList = [];
+      this._handlers.set(ident, handlerList);
+    }
     handlerList.push(handler);
     return {
       dispose: () => {
@@ -37,14 +41,14 @@ export class OscParser implements IOscParser {
     };
   }
   public clearHandler(ident: number): void {
-    if (this._handlers[ident]) delete this._handlers[ident];
+    this._handlers.delete(ident);
   }
   public setHandlerFallback(handler: OscFallbackHandlerType): void {
     this._handlerFb = handler;
   }
 
   public dispose(): void {
-    this._handlers = Object.create(null);
+    this._handlers.clear();
     this._handlerFb = () => { };
     this._active = EMPTY_HANDLERS;
   }
@@ -67,7 +71,7 @@ export class OscParser implements IOscParser {
   }
 
   private _start(): void {
-    this._active = this._handlers[this._id] || EMPTY_HANDLERS;
+    this._active = this._handlers.get(this._id) || EMPTY_HANDLERS;
     if (!this._active.length) {
       this._handlerFb(this._id, 'START');
     } else {

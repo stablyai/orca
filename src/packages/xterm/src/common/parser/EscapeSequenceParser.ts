@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { IParsingState, IDcsHandler, IEscapeSequenceParser, IParams, IOscHandler, IHandlerCollection, CsiHandlerType, OscFallbackHandlerType, IOscParser, EscHandlerType, IDcsParser, DcsFallbackHandlerType, IFunctionIdentifier, ExecuteFallbackHandlerType, CsiFallbackHandlerType, EscFallbackHandlerType, PrintHandlerType, PrintFallbackHandlerType, ExecuteHandlerType, IParserStackState, ParserStackType, ResumableHandlersType, IApcHandler, IApcParser, ApcFallbackHandlerType } from './Types';
+import { IParsingState, IDcsHandler, IEscapeSequenceParser, IParams, IOscHandler, CsiHandlerType, OscFallbackHandlerType, IOscParser, EscHandlerType, IDcsParser, DcsFallbackHandlerType, IFunctionIdentifier, ExecuteFallbackHandlerType, CsiFallbackHandlerType, EscFallbackHandlerType, PrintHandlerType, PrintFallbackHandlerType, ExecuteHandlerType, IParserStackState, ParserStackType, ResumableHandlersType, IApcHandler, IApcParser, ApcFallbackHandlerType } from './Types';
 import { ParserState, ParserAction } from './Constants';
 import { Disposable, toDisposable } from '../Lifecycle';
 import { IDisposable } from '../Types';
@@ -274,11 +274,12 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   // handler lookup containers
   protected _printHandler: PrintHandlerType;
-  protected _executeHandlers: { [flag: number]: ExecuteHandlerType };
+  // Orca: Maps avoid sparse numeric Object.create(null) storage and `delete` (`changed-shape` in Bun AOT).
+  protected _executeHandlers: Map<number, ExecuteHandlerType>;
   // fast path for EXE bytes < 0x18
   protected _executeHandlersArr: (ExecuteHandlerType | undefined)[];
-  public _csiHandlers: IHandlerCollection<CsiHandlerType>;
-  public _escHandlers: IHandlerCollection<EscHandlerType>;
+  public _csiHandlers: Map<number, CsiHandlerType[]>;
+  public _escHandlers: Map<number, EscHandlerType[]>;
   protected readonly _oscParser: IOscParser;
   protected readonly _dcsParser: IDcsParser;
   protected readonly _apcParser: IApcParser;
@@ -319,15 +320,15 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     this._escHandlerFb = (ident: number): void => { };
     this._errorHandlerFb = (state: IParsingState): IParsingState => state;
     this._printHandler = this._printHandlerFb;
-    this._executeHandlers = Object.create(null);
+    this._executeHandlers = new Map();
     this._executeHandlersArr = new Array(0x18).fill(undefined);
-    this._csiHandlers = Object.create(null);
-    this._escHandlers = Object.create(null);
+    this._csiHandlers = new Map();
+    this._escHandlers = new Map();
     this._register(toDisposable(() => {
-      this._csiHandlers = Object.create(null);
-      this._executeHandlers = Object.create(null);
+      this._csiHandlers.clear();
+      this._executeHandlers.clear();
       this._executeHandlersArr = new Array(0x18).fill(undefined);
-      this._escHandlers = Object.create(null);
+      this._escHandlers.clear();
     }));
     this._oscParser = this._register(new OscParser());
     this._dcsParser = this._register(new DcsParser());
@@ -393,8 +394,11 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   public registerEscHandler(id: IFunctionIdentifier, handler: EscHandlerType): IDisposable {
     const ident = this._identifier(id, [0x30, 0x7e]);
-    this._escHandlers[ident] ??= [];
-    const handlerList = this._escHandlers[ident];
+    let handlerList = this._escHandlers.get(ident);
+    if (!handlerList) {
+      handlerList = [];
+      this._escHandlers.set(ident, handlerList);
+    }
     handlerList.push(handler);
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
@@ -407,7 +411,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     };
   }
   public clearEscHandler(id: IFunctionIdentifier): void {
-    if (this._escHandlers[this._identifier(id, [0x30, 0x7e])]) delete this._escHandlers[this._identifier(id, [0x30, 0x7e])];
+    this._escHandlers.delete(this._identifier(id, [0x30, 0x7e]));
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setEscHandlerFallback(handler: EscFallbackHandlerType): void {
@@ -416,12 +420,12 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   public setExecuteHandler(flag: string, handler: ExecuteHandlerType): void {
     const code = flag.charCodeAt(0);
-    this._executeHandlers[code] = handler;
+    this._executeHandlers.set(code, handler);
     if (code < 0x18) this._executeHandlersArr[code] = handler;
   }
   public clearExecuteHandler(flag: string): void {
     const code = flag.charCodeAt(0);
-    if (this._executeHandlers[code]) delete this._executeHandlers[code];
+    this._executeHandlers.delete(code);
     if (code < 0x18) this._executeHandlersArr[code] = undefined;
   }
   public setExecuteHandlerFallback(handler: ExecuteFallbackHandlerType): void {
@@ -430,8 +434,11 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   public registerCsiHandler(id: IFunctionIdentifier, handler: CsiHandlerType): IDisposable {
     const ident = this._identifier(id);
-    this._csiHandlers[ident] ??= [];
-    const handlerList = this._csiHandlers[ident];
+    let handlerList = this._csiHandlers.get(ident);
+    if (!handlerList) {
+      handlerList = [];
+      this._csiHandlers.set(ident, handlerList);
+    }
     handlerList.push(handler);
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
@@ -444,7 +451,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     };
   }
   public clearCsiHandler(id: IFunctionIdentifier): void {
-    if (this._csiHandlers[this._identifier(id)]) delete this._csiHandlers[this._identifier(id)];
+    this._csiHandlers.delete(this._identifier(id));
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setCsiHandlerFallback(callback: (ident: number, params: IParams) => void): void {
@@ -742,16 +749,18 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           } else if (ch === 0x3a) {
             this._params.addSubParam(-1);
           } else if (ch >= 0x40 && ch <= 0x7e) {
-            const handlers = this._csiHandlers[this._collect << 8 | ch];
-            let j = handlers ? handlers.length - 1 : -1;
-            for (; j >= 0; j--) {
-              handlerResult = handlers[j](this._params);
-              if (handlerResult === true) {
-                break;
-              } else if (handlerResult instanceof Promise) {
-                transition = ParserAction.CSI_DISPATCH << TableAccess.TRANSITION_ACTION_SHIFT | ParserState.GROUND;
-                this._preserveStack(ParserStackType.CSI, handlers, j, transition, k);
-                return handlerResult;
+            const handlers = this._csiHandlers.get(this._collect << 8 | ch);
+            let j = -1;
+            if (handlers) {
+              for (j = handlers.length - 1; j >= 0; j--) {
+                handlerResult = handlers[j](this._params);
+                if (handlerResult === true) {
+                  break;
+                } else if (handlerResult instanceof Promise) {
+                  transition = ParserAction.CSI_DISPATCH << TableAccess.TRANSITION_ACTION_SHIFT | ParserState.GROUND;
+                  this._preserveStack(ParserStackType.CSI, handlers, j, transition, k);
+                  return handlerResult;
+                }
               }
             }
             if (j < 0) {
@@ -797,11 +806,13 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           this._printHandler(data, i, c);
           i = c - 1;
           break;
-        case ParserAction.EXECUTE:
-          if (this._executeHandlers[code]) this._executeHandlers[code]();
+        case ParserAction.EXECUTE: {
+          const executeHandler = this._executeHandlers.get(code);
+          if (executeHandler) executeHandler();
           else this._executeHandlerFb(code);
           this.precedingJoinState = 0;
           break;
+        }
         case ParserAction.IGNORE:
           break;
         case ParserAction.ERROR:
@@ -819,17 +830,19 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           break;
         case ParserAction.CSI_DISPATCH:
           // Trigger CSI Handler
-          const handlers = this._csiHandlers[this._collect << 8 | code];
-          let j = handlers ? handlers.length - 1 : -1;
-          for (; j >= 0; j--) {
-            // true means success and to stop bubbling
-            // a promise indicates an async handler that needs to finish before progressing
-            handlerResult = handlers[j](this._params);
-            if (handlerResult === true) {
-              break;
-            } else if (handlerResult instanceof Promise) {
-              this._preserveStack(ParserStackType.CSI, handlers, j, transition, i);
-              return handlerResult;
+          const handlers = this._csiHandlers.get(this._collect << 8 | code);
+          let j = -1;
+          if (handlers) {
+            for (j = handlers.length - 1; j >= 0; j--) {
+              // true means success and to stop bubbling
+              // a promise indicates an async handler that needs to finish before progressing
+              handlerResult = handlers[j](this._params);
+              if (handlerResult === true) {
+                break;
+              } else if (handlerResult instanceof Promise) {
+                this._preserveStack(ParserStackType.CSI, handlers, j, transition, i);
+                return handlerResult;
+              }
             }
           }
           if (j < 0) {
@@ -858,17 +871,19 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           this._collect |= code;
           break;
         case ParserAction.ESC_DISPATCH:
-          const handlersEsc = this._escHandlers[this._collect << 8 | code];
-          let jj = handlersEsc ? handlersEsc.length - 1 : -1;
-          for (; jj >= 0; jj--) {
-            // true means success and to stop bubbling
-            // a promise indicates an async handler that needs to finish before progressing
-            handlerResult = handlersEsc[jj]();
-            if (handlerResult === true) {
-              break;
-            } else if (handlerResult instanceof Promise) {
-              this._preserveStack(ParserStackType.ESC, handlersEsc, jj, transition, i);
-              return handlerResult;
+          const handlersEsc = this._escHandlers.get(this._collect << 8 | code);
+          let jj = -1;
+          if (handlersEsc) {
+            for (jj = handlersEsc.length - 1; jj >= 0; jj--) {
+              // true means success and to stop bubbling
+              // a promise indicates an async handler that needs to finish before progressing
+              handlerResult = handlersEsc[jj]();
+              if (handlerResult === true) {
+                break;
+              } else if (handlerResult instanceof Promise) {
+                this._preserveStack(ParserStackType.ESC, handlersEsc, jj, transition, i);
+                return handlerResult;
+              }
             }
           }
           if (jj < 0) {

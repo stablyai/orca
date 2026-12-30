@@ -1187,7 +1187,8 @@ export class InputHandler extends Disposable implements IInputHandler {
   public tabClear(params: IParams): boolean {
     const param = params.params[0];
     if (param === 0) {
-      delete this._activeBuffer.tabs[this._activeBuffer.x];
+      // Orca: assign undefined instead of `delete` to avoid Bun AOT `changed-shape` deopts; all readers test truthiness.
+      this._activeBuffer.tabs[this._activeBuffer.x] = undefined;
     } else if (param === 3) {
       this._activeBuffer.tabs = __HEADLESS_FAST_PATH__ ? [] : {};
     }

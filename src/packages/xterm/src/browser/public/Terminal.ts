@@ -5,7 +5,7 @@
 
 import * as Strings from '../LocalizableStrings';
 import { CoreBrowserTerminal as TerminalCore } from '../CoreBrowserTerminal';
-import { IBufferRange, ITerminal } from '../Types';
+import { IBufferRange } from '../Types';
 import { Disposable } from '../../common/Lifecycle';
 import { ITerminalOptions } from '../../common/Types';
 import { AddonManager } from '../../common/public/AddonManager';
@@ -15,51 +15,21 @@ import { UnicodeApi } from '../../common/public/UnicodeApi';
 import { IBufferNamespace as IBufferNamespaceApi, IDecoration, IDecorationOptions, IDisposable, ILinkProvider, ILocalizableStrings, IMarker, IModes, IParser, IRenderDimensions, ITerminalAddon, Terminal as ITerminalApi, ITerminalInitOnlyOptions, IUnicodeHandling } from '@xterm/xterm';
 import type { IEvent } from '../../common/Event';
 
-/**
- * The set of options that only have an effect when set in the Terminal constructor.
- */
-const CONSTRUCTOR_ONLY_OPTIONS = ['cols', 'rows'];
-
 let $value = 0;
 
 export class Terminal extends Disposable implements ITerminalApi {
-  private _core: ITerminal;
+  // Orca: narrow to TerminalCore to access OptionsService without a cast.
+  private _core: TerminalCore;
   private _addonManager: AddonManager;
   private _parser: IParser | undefined;
   private _buffer: BufferNamespaceApi | undefined;
-  private _publicOptions: Required<ITerminalOptions>;
+  private _publicOptions: Required<ITerminalOptions> | undefined;
 
   constructor(options?: ITerminalOptions & ITerminalInitOnlyOptions) {
     super();
 
     this._core = this._register(new TerminalCore(options));
     this._addonManager = this._register(new AddonManager());
-
-    this._publicOptions = { ... this._core.options };
-    const getter = (propName: string): any => {
-      return this._core.options[propName];
-    };
-    const setter = (propName: string, value: any): void => {
-      this._checkReadonlyOptions(propName);
-      this._core.options[propName] = value;
-    };
-
-    for (const propName in this._core.options) {
-      const desc = {
-        get: getter.bind(this, propName),
-        set: setter.bind(this, propName)
-      };
-      Object.defineProperty(this._publicOptions, propName, desc);
-    }
-  }
-
-  private _checkReadonlyOptions(propName: string): void {
-    // Throw an error if any constructor only option is modified
-    // from terminal.options
-    // Modifications from anywhere else are allowed
-    if (CONSTRUCTOR_ONLY_OPTIONS.includes(propName)) {
-      throw new Error(`Option "${propName}" can only be set in the constructor`);
-    }
   }
 
   private _checkProposedApi(): void {
@@ -127,12 +97,14 @@ export class Terminal extends Disposable implements ITerminalApi {
   public get dimensions(): IRenderDimensions | undefined {
     return this._core.dimensions;
   }
+  // Orca: lazily materialize the 48-accessor public facade on first `.options` access.
   public get options(): Required<ITerminalOptions> {
-    return this._publicOptions;
+    return (this._publicOptions ??= this._core.optionsService.createPublicOptionsView());
   }
   public set options(options: ITerminalOptions) {
+    const publicOptions = this.options;
     for (const propName in options) {
-      this._publicOptions[propName] = options[propName];
+      publicOptions[propName] = options[propName];
     }
   }
   public blur(): void {

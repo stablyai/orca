@@ -68,7 +68,8 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
   public readonly mouseStateService: IMouseStateService;
   public readonly coreService: ICoreService;
   public readonly unicodeService: IUnicodeService;
-  public readonly optionsService: IOptionsService;
+  // Orca: typed as OptionsService so public Terminal facades access createPublicOptionsView() directly.
+  public readonly optionsService: OptionsService;
 
   protected _inputHandler: InputHandler;
   private _writeBuffer: WriteBuffer;
