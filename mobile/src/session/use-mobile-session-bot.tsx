@@ -13,6 +13,7 @@ import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
+  BOT_SETTINGS_OPEN_PANE_KEY,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
@@ -260,11 +261,18 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+    } else if (paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY) {
+      openedPaneRequest.current = paneRequest
+      openBotPanel({
+        settings: undefined,
+        ...(initial?.paneRequest === paneRequest ? { only: true } : {})
+      })
     }
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
+  const opensSettings = initial?.paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY
   const coverBot = useCoverUntilBotItemsPage(
     pageKey,
-    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+    Boolean(initial?.accessId || opensSettings || botItemUidOfPaneKey(initial?.paneRequest?.value))
   )
   const now = useNow(60_000, routeBot !== null)
 
@@ -426,6 +434,9 @@ export function useMobileSessionBot(
   return {
     routeBot,
     coverBot,
+    coverTitle: opensSettings
+      ? t('common.loading', 'Loading…')
+      : t('session.routeScreen.openingItem', 'Opening item'),
     botStatus,
     itemsOnPhone,
     botPanel,

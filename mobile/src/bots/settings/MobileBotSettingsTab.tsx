@@ -8,12 +8,12 @@ import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete } from '../core/bot-sheet-operations'
 import { useBotSettingSaves } from './use-bot-setting-saves'
-import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
@@ -87,7 +87,11 @@ export function MobileBotSettingsTab(props: {
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const locked = saving || !props.online
-  const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const offlineBanner = (
+    <RouteOfflineBanner
+      host={{ name: props.hostName, client: props.client, online: props.online }}
+    />
+  )
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined

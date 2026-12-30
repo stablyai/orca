@@ -1640,6 +1640,8 @@
     "automaticUpdates": {
       "title": "업데이트 동작",
       "description": "백그라운드에서 업데이트를 확인하거나, 적용 가능한 업데이트를 자동 설치하거나, 업데이트를 끕니다.",
+      "serverTitle": "{{host}} 자동으로 업데이트",
+      "serverDescription": "Orca가 새 버전을 설치하고 실행 중인 작업이 없을 때만 다시 시작합니다.",
       "saveFailed": "자동 업데이트 설정을 저장하지 못했습니다.",
       "modeOff": "끔",
       "modeNotify": "확인",
