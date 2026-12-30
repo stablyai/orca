@@ -153,6 +153,10 @@ const STATIC_TITLE_COPY = {
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
   'chat.stop': () => translate('components.native-chat.stop', 'Stop the agent'),
+  'chat.increaseEffort': () =>
+    translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
+  'chat.decreaseEffort': () =>
+    translate('keybindings.title.chatDecreaseEffort', 'Decrease reasoning effort'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),

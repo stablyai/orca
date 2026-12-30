@@ -247,10 +247,7 @@ function installWillQuitHandler(): void {
             await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
             await state.backend?.stop()
           })()
-          coreTeardowns = [
-            { name: 'backend', promise: backendStop },
-            { name: 'browser-startup', promise: hub ?? Promise.resolve() }
-          ]
+          coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
@@ -306,7 +303,7 @@ function installWillQuitHandler(): void {
         if (teardownsFulfilled && !isDevParentShutdownRequested() && state.core.runtime) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+          await maintainOrchestrationDbAtQuit(state.core.runtime.parts.orchestration, {
             convert: !state.isServeMode && !updateQuitInProgress
           })
         }

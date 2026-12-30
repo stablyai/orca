@@ -154,7 +154,7 @@ export async function resolveLarkTopicTurnContext(params: {
   const { routed, existingThread, stateStore, seam, host, externalId, containerId } = params
   let context: ConnectorContextItem[] | undefined
   let senderName = routed.senderName
-  let historyFailed = false
+  let retryHistory = false
   let usedWatermark = false
   let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
@@ -166,6 +166,8 @@ export async function resolveLarkTopicTurnContext(params: {
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
     if (history.status === 'ok') {
       loggedHistoryFailure.delete(routed.app.appId)
+      // Advancing the watermark here would skip the missing root on later turns.
+      retryHistory = history.rootUnavailable
       const buffered = routed.teammateContext.filter(
         (line) =>
           !history.items.some((item, idx) => {
@@ -182,7 +184,7 @@ export async function resolveLarkTopicTurnContext(params: {
       context = [...history.items, ...larkTeammateItems(routed, buffered)]
       senderName = history.senderName ?? senderName
     } else {
-      historyFailed = true
+      retryHistory = true
       if (!loggedHistoryFailure.has(routed.app.appId)) {
         loggedHistoryFailure.add(routed.app.appId)
         console.warn('[lark-bridge] topic history read failed; continuing without topic context', {
@@ -216,7 +218,7 @@ export async function resolveLarkTopicTurnContext(params: {
     if (!routed.isGroup) {
       return
     }
-    if (historyFailed) {
+    if (retryHistory) {
       if (resettingChat) {
         stateStore.recordThreadHandled(routed.app.appId, containerId, null, params.now())
       }
@@ -258,6 +260,9 @@ export async function deliverLarkTopicTurn(params: {
     params.text ||
     (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
   const routed = { ...params.routed, text }
+  const forwarded = params.routed.event.msgType === 'merge_forward'
+  // Their own files are named in the text; other pictures are the quoted message's.
+  const wordless = !params.text
   const input = {
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
@@ -267,7 +272,8 @@ export async function deliverLarkTopicTurn(params: {
       account: larkReplyAccount(routed.app.appId),
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(forwarded || wordless ? { notAnAnswer: true as const } : {})
   }
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
   if (routed.isGroup && !routed.event.threadId && !routed.senderName) {
