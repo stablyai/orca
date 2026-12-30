@@ -54,11 +54,11 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   let [diskCnt, timer, trimP]: [number | null, Tmr, Promise<void> | null] = [null, null, null]
   const [leg, uLeg] = Array.from({ length: 2 }, (): Leg => ({ fp: null, v: new Set() }))
   const mrk: Src<readonly [Set<string>, Set<string>]> = { fp: null, v: [new Set(), new Set()] }
-  const ops = new Map<string, { p: Promise<void>; op: Op }>()
-  const [fail, keepT] = [new Map<string, { op: Op; left: number }>(), new Set<string>()]
+  const [ops, keepT] = [new Map<string, { p: Promise<void>; op: Op }>(), new Set<string>()]
+  const [fail, retryQ] = [new Map<string, Op>(), new Map<string, number>()]
   const stopT = () => void (timer && (clearTimeout(timer), (timer = null)))
-  const maxLeft = () => [...fail.values()].reduce((m, f) => (f.left > m ? f.left : m), 0)
-  const clearF = (k: string) => void (fail.delete(k) && !maxLeft() && stopT())
+  const dropR = (k: string) => void (retryQ.delete(k) && !retryQ.size && stopT())
+  const clearF = (k: string) => void (fail.delete(k), dropR(k))
   const sync = <T>(s: Src<T>, p: string, d: boolean, emp: () => T, rd: (p: string) => T | Err) => {
     const n = statFp(p, d)
     if (isErr(n) || n === s.fp) {
@@ -84,31 +84,31 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
         current.clear()
         mrk.v[0].forEach((k) => current.add(k))
         leg.v.forEach((k) => void (!mrk.v[1].has(k) && current.add(k)))
-        fail.forEach((f, k) => void (f.op === 'latch' ? current.add(k) : current.delete(k)))
+        fail.forEach((op, k) => void (op === 'latch' ? current.add(k) : current.delete(k)))
         ops.forEach((e, k) => void (e.op === 'latch' ? current.add(k) : current.delete(k)))
       }
     }
     latched = current
     return current
   }
-  const retry = () => {
-    const m = !disposed && !timer ? maxLeft() : 0
-    const go = () =>
-      fail.forEach((f, k) => void (f.left > 0 && !ops.has(k) && enqueue(k, f.op, --f.left)))
-    const fn = () => void ((timer = null), !disposed && go())
-    void (m && (timer = setTimeout(fn, RETRY_MS[3 - m])).unref?.())
+  const retry = (k: string, left: number) => {
+    const go = (n: number, j: string, op = fail.get(j)) =>
+      void (retryQ.delete(j), op && !ops.has(j) && enqueue(j, op, n - 1))
+    const fn = () => void ((timer = null), !disposed && retryQ.forEach((n, j) => go(n, j)))
+    const arm = () => void (!timer && (timer = setTimeout(fn, RETRY_MS[3 - left])).unref?.())
+    void (!disposed && left > 0 && (retryQ.set(k, left), arm()))
   }
   const trim = (key?: string) => {
-    if (!dir || disposed || (key && keepT.add(key), trimP)) {
+    if (!dir || (key && keepCap(keepT, key), trimP)) {
       return void (trimP && (trimAgain = true))
     }
     const step = async (): Promise<void> => {
       const s = new Set(keepT)
-      const b = (k: string) => s.has(k) || ops.get(k)?.op === 'latch' || fail.get(k)?.op === 'latch'
+      const b = (k: string) => s.has(k) || ops.get(k)?.op === 'latch' || fail.get(k) === 'latch'
       const [del, cnt] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b))
       const rm = (k: string) => !b(k) && (!leg.v.has(k) || mrk.v[1].has(k)) && latched?.delete(k)
       del.forEach((k) => void (mrk.v[0].delete(k), rm(k)))
-      return (([diskCnt, writes] = [cnt, 0]), trimAgain && !disposed ? step() : undefined)
+      return (([diskCnt, writes] = [cnt, 0]), trimAgain ? step() : undefined)
     }
     const done = (e?: unknown) => void (e && warn('trim', e), (trimP = null))
     trimP = step().then(() => done(), done)
@@ -123,8 +123,8 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
       void (add && (diskCnt === null || diskCnt >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k))
     }
     const err = (e: unknown) =>
-      void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, { op, left }), retry()))
-    p = (ops.get(k)?.p ?? Promise.resolve())
+      void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, op), retry(k, left)))
+    p = (dropR(k), ops.get(k)?.p ?? Promise.resolve())
       .then(() => (filePath && dir ? persistKey(dir, filePath, k, op, leg, uLeg) : false))
       .then(ok, err)
       .finally(() => void (ops.get(k)?.p === p && ops.delete(k)))
@@ -134,22 +134,22 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const [k, add, mem] = [norm(raw), op === 'latch', filePath ? latched : (latched ??= new Set())]
     const chg = k ? (mem ? (add ? !mem.has(k) : mem.delete(k) || Boolean(filePath)) : true) : false
     const cur = k ? (void (add && mem?.add(k)), ops.get(k)?.op) : undefined
-    if (filePath && dir && k && cur !== op && (chg || fail.get(k)?.op === op || cur)) {
-      void (fail.get(k)?.op !== op && clearF(k), enqueue(k, op))
+    if (filePath && dir && k && cur !== op && (chg || fail.get(k) === op || cur)) {
+      void (fail.get(k) !== op && clearF(k), enqueue(k, op))
     }
   }
   return {
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
       load()
-      void (mrk.v[0].size > MAX_LATCHED_HOSTS && trim())
+      void (!disposed && mrk.v[0].size > MAX_LATCHED_HOSTS && trim())
     },
     // Why never null: the file read is synchronous, so the answer is always known.
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
     latch: (k) => mutate(k, 'latch'),
     unlatch: (k) => mutate(k, 'unlatch'),
     flush: async (stop = false) => {
-      for (void (stop && ((disposed = true), stopT())); ops.size || trimP;) {
+      for (void (stop && ((disposed = true), stopT(), retryQ.clear())); ops.size || trimP;) {
         await Promise.allSettled([...Array.from(ops.values(), (e) => e.p), trimP])
       }
     }
@@ -253,6 +253,8 @@ function b32Dec(enc: string): string | null {
     i === enc.length && out.length <= MAX_HOST_KEY_LENGTH ? Buffer.from(out).toString() : ''
   return dec && b32Enc(dec) === enc ? dec : null
 }
+const keepCap = (s: Set<string>, k: string, max = MAX_LATCHED_HOSTS) =>
+  void (s.delete(k), s.size >= max && s.delete(s.values().next().value ?? k), s.add(k))
 const ign = (c: string) => (e: unknown) => (code(e) === c ? undefined : Promise.reject(e))
 const warn = (o: string, e: unknown) => console.warn(`[remote-runtime] Could not ${o} E2EE v2:`, e)
 const norm = (k: unknown): string | null =>
