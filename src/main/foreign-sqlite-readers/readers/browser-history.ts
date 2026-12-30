@@ -159,6 +159,19 @@ function queryHistoryRows(
     timeout: 250
   })
   try {
+    // A picked folder can contain arbitrary SQLite files. Never run a view as a history table.
+    const tables =
+      format === 'chromium'
+        ? ['urls']
+        : format === 'firefox'
+          ? ['moz_places']
+          : ['history_items', 'history_visits']
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE name = ? AND type = 'table' AND sql LIKE 'CREATE TABLE %'"
+    )
+    if (!tables.every((name) => table.get(name))) {
+      throw new Error('Unsupported history schema')
+    }
     if (format === 'chromium') {
       return db
         .prepare(
