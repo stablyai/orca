@@ -42,6 +42,8 @@ const month = {
   billingPeriodStart: '2026-12-01T00:00:00+00:00',
   billingPeriodEnd: '2027-01-01T00:00:00+00:00'
 }
+const expiredSessionAtMs = 0
+const freshSessionAtMs = Date.UTC(2100, 0, 1)
 
 function fetchWithBilling(credits: object, defaultView: object) {
   fetchMock.mockImplementation(async (url: string) =>
@@ -120,14 +122,14 @@ it.each(rereadCursorIdentities)(
     rereadMocks.refreshGrokCliSession.mockClear()
     rereadMocks.readGrokAuthSessionAsync.mockResolvedValue({
       status: 'ok',
-      session: grokSession(email, userId, Date.now() + 60 * 60 * 1000),
+      session: grokSession(email, userId, freshSessionAtMs),
       cursorIssued: true
     })
 
     const result = await fetchGrokRateLimits({
       authReadResult: {
         status: 'ok',
-        session: grokSession('a@example.com', null, Date.now() - 1000)
+        session: grokSession('a@example.com', null, expiredSessionAtMs)
       },
       onBeforeAuthReread: async () => {}
     })
@@ -137,3 +139,23 @@ it.each(rereadCursorIdentities)(
     expect(fetchMock).not.toHaveBeenCalled()
   }
 )
+
+it('returns unavailable when the reread finds Grok auth missing', async () => {
+  fetchMock.mockClear()
+  rereadMocks.refreshGrokCliSession.mockClear()
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValue({ status: 'missing' })
+
+  const result = await fetchGrokRateLimits({
+    authReadResult: {
+      status: 'ok',
+      session: grokSession('a@example.com', null, expiredSessionAtMs)
+    },
+    onBeforeAuthReread: async () => {}
+  })
+
+  expect(result).toMatchObject({
+    status: 'unavailable',
+    error: 'Not signed in to Grok — run grok login'
+  })
+  expect(fetchMock).not.toHaveBeenCalled()
+})

@@ -267,6 +267,9 @@ export async function fetchGrokRateLimits(
         return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
       }
       const refreshed = await readGrokAuthSessionAsync()
+      if (refreshed.status === 'missing') {
+        return result('unavailable', 'Not signed in to Grok — run grok login')
+      }
       if (refreshed.status === 'ok') {
         loginSession = refreshed.session
         if (!refreshed.cursorIssued) {
