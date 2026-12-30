@@ -4,8 +4,8 @@ import {
   pluginKillListSchema,
   type PluginKillList,
   type PluginKillListEntry
-} from '../../../shared/plugins/catalog/plugin-kill-list'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/catalog/plugin-kill-list'
+import { errorMessage } from '#shared/errors/error-message'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { PluginKillListStore } from './plugin-kill-list-store'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'

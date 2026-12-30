@@ -65,12 +65,17 @@ export const WSL_MOVE_LEFT_OUT_REASON_VALUES = [
   'outside_workspace_tabs',
   'saved_state_blocked',
   'shared_automation_blocked',
-  'saved_state_clash'
+  'saved_state_clash',
+  // Too much for one move with the others: the next move takes it.
+  'next_move'
 ] as const
 
 /** Each reason once, however many projects have it: one row says all of them. */
 const leftOutReasonsSchema = lazyZodSchema(() =>
-  z.array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES)).min(1).max(4)
+  z
+    .array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES))
+    .min(1)
+    .max(WSL_MOVE_LEFT_OUT_REASON_VALUES.length)
 )
 
 /** Each value once, as above. Why a terminal or chat couldn't be checked, by `terminals_blocked`. */

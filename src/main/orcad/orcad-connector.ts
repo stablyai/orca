@@ -10,7 +10,8 @@ export function installOrcadConnector(
   runtime: OrcaRuntimeService,
   store: Store,
   sharedHosts: ServerSharedBotHosts | null,
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  kind: 'desktop' | 'serve'
 ): { connect: () => void; fence: () => void } {
   let stopping = false
   // orcad loads the bot subsystems before it builds its runtime.
@@ -18,7 +19,7 @@ export function installOrcadConnector(
     runtime,
     store,
     userDataPath: getAppEnvironment().getPath('userData'),
-    kind: 'serve',
+    kind,
     isFenced: () => stopping
   })
   const fence = (): void => {
@@ -39,6 +40,9 @@ export function installOrcadConnector(
         // Records of which Slack drawing each bot shows get one bounded last try before exit.
         await runtime.parts.bots.records.slackIcons.shownRecords.finalSave()
       })
+      if (kind === 'desktop') {
+        host.startPhoneAccess()
+      }
       runtime.parts.bots.getConnectorCloud()?.connect()
       sharedHosts?.start(runtime, () => stopping)
     }

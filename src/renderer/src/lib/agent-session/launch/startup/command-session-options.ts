@@ -1,4 +1,4 @@
-import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 
 type CommandStartup = {
   command?: string
