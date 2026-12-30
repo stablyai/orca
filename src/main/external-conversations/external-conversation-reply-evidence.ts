@@ -140,7 +140,8 @@ export async function readReplyEvidence(
       !turnOpenedBy(claim)
     ) {
       // If no further account takes the cut, its last refusal is why it stopped.
-      await journal.recut(claim, cut, rejectionOf(send).failure)
+      const root = send.usageLimitContinuation?.turnItemId
+      await journal.recut(claim, root ? { ...cut, turnId: root } : cut, rejectionOf(send).failure)
     }
   }
   // Its turn's opener, a send answered into that turn, or the cut send itself (and
@@ -251,7 +252,12 @@ export async function claimCut(
     // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
     // when the continuation is the cut send itself.
     for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+      const opened = view.turnOpenedBy(claim)
+      if (
+        claim === cut.turnId ||
+        opened?.turnId === cut.turnId ||
+        opened?.row.itemId === cut.turnId
+      ) {
         await journal.recut(claim, cut)
       }
     }

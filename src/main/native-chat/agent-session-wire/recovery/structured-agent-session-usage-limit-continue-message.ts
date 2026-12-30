@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { nativeChatUsageLimitContinueMessage } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { connectorClaimFor } from './structured-agent-session-connector-claims'
 import {
@@ -12,12 +12,16 @@ import {
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
   sessionId: string
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> & SwitchReset
   at: number
   expectedRuntimeFence: number
+  stopsCommands?: boolean
 }) {
   const { sessionId, cut } = input
-  const claim = await connectorClaimFor(sessionId, { turnId: cut.turnItemId, kind: 'usage_limit' })
+  // The walk keeps its original turn, but the latest spent turn holds the reply.
+  const turnId =
+    cut.signedOut?.cause === 'quota' ? (cut.signedOut.turnItemId ?? cut.turnItemId) : cut.turnItemId
+  const claim = await connectorClaimFor(sessionId, { turnId, kind: 'usage_limit' })
   return structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: usageLimitContinueMessageId(
@@ -29,7 +33,9 @@ export async function usageLimitContinueMutation(input: {
     body: {
       kind: 'message',
       role: 'user',
-      blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }],
+      blocks: [
+        { type: 'text', text: nativeChatUsageLimitContinueMessage(input.stopsCommands === true) }
+      ],
       ...(claim ? { connectorClaim: claim } : {})
     },
     usageLimitContinuationOfTurnItemId: cut.turnItemId,
