@@ -48,7 +48,7 @@ export function preferListedQuickOpenTarget(
 ): QuickOpenQueryTarget {
   const typed = query.trim()
   const text = quickOpenPathText(query)
-  const listedName = [typed, text].find(
+  const listedName = [...new Set([typed, text])].find(
     (name) => name !== parsed.pathQuery && namesListedFile(name, files)
   )
   return listedName === undefined ? parsed : { pathQuery: listedName }
