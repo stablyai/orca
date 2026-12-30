@@ -296,7 +296,7 @@ export class AntigravityAccountService {
     }
     return this.serialize(async () => {
       const { vault: initial, current } = await this.reconcile()
-      stateHelpers.assertRemovable(initial, id, current, this.resolveLogin)
+      const account = stateHelpers.assertRemovable(initial, id, current, this.resolveLogin)
       const vault = await this.withVaultWrite(() =>
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
