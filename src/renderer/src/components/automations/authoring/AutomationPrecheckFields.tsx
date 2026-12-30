@@ -7,7 +7,10 @@ import {
 } from '@/components/ui/select'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import type { AutomationDraft } from './AutomationEditorDialog'
+import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
 import { useTranslate } from '@/i18n/use-translate'
+
+const PRECHECK_TIMEOUT_PRESETS = [30, 60, 120, 300, 600]
 
 type AutomationPrecheckFieldsProps = {
   draft: AutomationDraft
@@ -27,6 +30,34 @@ export function AutomationPrecheckFields({
     'auto.components.automations.AutomationPrecheckFields.c2a762a180',
     'Precheck'
   )
+  const timeoutLabels: Record<number, string> = {
+    30: t('auto.components.automations.AutomationPrecheckFields.51e28cdad9', '30 sec'),
+    60: t('auto.components.automations.AutomationPrecheckFields.c820119736', '1 min'),
+    120: t('auto.components.automations.AutomationPrecheckFields.d84d3765fd', '2 min'),
+    300: t('auto.components.automations.AutomationPrecheckFields.bf49585b3c', '5 min'),
+    600: t('auto.components.automations.AutomationPrecheckFields.d2a2ac89ac', '10 min')
+  }
+  const formatSavedTimeout = (seconds: number): string =>
+    seconds % 60 === 0
+      ? t('auto.components.automations.AutomationPrecheckFields.timeoutMinutes', '{{count}} min', {
+          count: seconds / 60
+        })
+      : t('auto.components.automations.AutomationPrecheckFields.timeoutSeconds', '{{count}} sec', {
+          count: seconds
+        })
+  // A CLI-saved value outside the presets would otherwise leave the trigger blank.
+  const saved =
+    draft.precheckTimeoutSeconds.trim() === '' ? 0 : Number(draft.precheckTimeoutSeconds)
+  const timeoutOptions = [...PRECHECK_TIMEOUT_PRESETS]
+  if (
+    Number.isInteger(saved) &&
+    saved >= 1 &&
+    saved <= MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS &&
+    !timeoutOptions.includes(saved)
+  ) {
+    timeoutOptions.push(saved)
+    timeoutOptions.sort((a, b) => a - b)
+  }
   return (
     <Field
       label={
@@ -54,21 +85,11 @@ export function AutomationPrecheckFields({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" side="bottom" align="end" sideOffset={4}>
-                <SelectItem value="30">
-                  {t('auto.components.automations.AutomationPrecheckFields.51e28cdad9', '30 sec')}
-                </SelectItem>
-                <SelectItem value="60">
-                  {t('auto.components.automations.AutomationPrecheckFields.c820119736', '1 min')}
-                </SelectItem>
-                <SelectItem value="120">
-                  {t('auto.components.automations.AutomationPrecheckFields.d84d3765fd', '2 min')}
-                </SelectItem>
-                <SelectItem value="300">
-                  {t('auto.components.automations.AutomationPrecheckFields.bf49585b3c', '5 min')}
-                </SelectItem>
-                <SelectItem value="600">
-                  {t('auto.components.automations.AutomationPrecheckFields.d2a2ac89ac', '10 min')}
-                </SelectItem>
+                {timeoutOptions.map((seconds) => (
+                  <SelectItem key={seconds} value={String(seconds)}>
+                    {timeoutLabels[seconds] ?? formatSavedTimeout(seconds)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </span>
