@@ -34,6 +34,7 @@ type Ask = {
   unanswered: boolean
   shown: boolean
   revision: number
+  menuCheck?: PromiseWithResolvers<boolean>
   target: RuntimeClientTarget
   hostName: string | null
 }
@@ -50,6 +51,10 @@ function askOnce(
     return
   }
   const ask: Ask = { ...host, unanswered: false, shown: false, revision: 0, target, hostName }
+  if (previous?.menuCheck) {
+    ask.menuCheck = previous.menuCheck
+    previous.menuCheck = undefined
+  }
   asks.set(hostKey, ask)
   // A newer run of the host, or its removal, takes over.
   const current = () => asks.get(hostKey) === ask
@@ -83,16 +88,25 @@ async function refreshOffer(hostKey: string, ask: Ask): Promise<'shown' | 'none'
     () => {
       ask.shown = false
       ask.revision++
+      ask.menuCheck?.resolve(true)
+      ask.menuCheck = undefined
     },
     async () => {
       if (!ask.shown || asks.get(hostKey) !== ask) {
         return false
       }
-      return (await refreshOffer(hostKey, ask)) === 'shown'
+      // The latest read settles the menu, even if a background recheck overtook its own read.
+      ask.menuCheck ??= Promise.withResolvers<boolean>()
+      void refreshOffer(hostKey, ask)
+      return ask.menuCheck.promise
     }
   )
-  if (current() && outcome !== 'failed') {
-    ask.shown = outcome === 'shown'
+  if (current()) {
+    ask.menuCheck?.resolve(outcome !== 'failed')
+    ask.menuCheck = undefined
+    if (outcome !== 'failed') {
+      ask.shown = outcome === 'shown'
+    }
   }
   return outcome
 }
