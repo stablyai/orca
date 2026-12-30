@@ -246,7 +246,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       sentSnapshotOutputSeq = serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
-      if (typeof requestId === 'number' && sentSnapshotOutputSeq !== undefined) {
+      if (
+        typeof requestId === 'number' &&
+        sentSnapshotOutputSeq !== undefined &&
+        stream.readsCoveredOutput
+      ) {
         stream.answeredImage = { seq: sentSnapshotOutputSeq, numbering }
       }
       sendSnapshotFrames((opcode, payload) => state.sendFrame(stream.streamId, opcode, payload), {
