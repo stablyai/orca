@@ -5,6 +5,7 @@ import { BRIDGE_MAX_HOST_FIELD_CHARS, BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../pr
 import { BridgeAppSettingsSchema } from './bridge-app-settings'
 import { DICTATION_ENGINE_PREFERENCES } from '../native-capabilities/bridge-speech-verbs'
 import { BRIDGE_STORE_MAX_KEYS } from '../native-capabilities/bridge-store-verb'
+import { ThreadPutAsideNoticeSchema } from '../page-lifecycle/bridge-thread-put-aside'
 import { BridgeInitHostSchema } from '../protocol/bridge-init-host'
 
 export { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from './bridge-app-page-names'
@@ -65,7 +66,9 @@ export const BridgeAppFactsSchema = z.object({
   returns: z.number().int().nonnegative().catch(0),
   /** Where the user tapped the picture this launch opened with, in the page's px. */
   launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional(),
-  sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional()
+  sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional(),
+  /** What was last put away in a session, for the Home it goes back to. */
+  putAside: salvagedOptional('putAside', ThreadPutAsideNoticeSchema).optional()
 })
 export type BridgeAppFacts = z.infer<typeof BridgeAppFactsSchema>
 

@@ -20,13 +20,14 @@ import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styl
 import { MobileHomeSectionHeading } from '../home/MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { closeSwipedRow } from '../components/list/swiped-row'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { prStateWord } from '../source-control/review/pull-request/checks/pr-checks-presentation'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
-import { NO_PULL_REQUEST, type AgentListGroupBy } from './agent-list-model'
+import { isThreadPlaceSection, NO_PULL_REQUEST, type AgentListGroupBy } from './agent-list-model'
 import {
   AGENT_LIST_PAGE,
   GROUPS_PER_PAGE,
@@ -74,6 +75,8 @@ export function MobileAgentSectionList(props: {
   onClearDone?: () => void
   tabTitle: MobileHomeTabTitleState
   empty: ReactElement | null
+  /** Stands where the open threads would, over Snoozed and Done. */
+  header: ReactElement | null
   refreshControl: ReactElement
   contentContainerStyle: StyleProp<ViewStyle>
 }) {
@@ -133,26 +136,73 @@ export function MobileAgentSectionList(props: {
     [actions, handlers, hostById, styles, phaseOf, reduced]
   )
 
-  const renderSectionHeader = useCallback(
-    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => (
-      <View style={styles.inset}>
-        <AgentSectionHeading
-          entry={section}
-          host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
-          nameDesktop={props.nameDesktop}
-          first={section.key === listWindow.sections[0]?.key}
-          onToggle={
-            section.disclosureKey
-              ? () => {
-                  beginFold(section.key)
-                  actions.onToggleSection(section)
-                }
-              : undefined
-          }
+  const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
+  const count = { count: groupsShown }
+  const one = groupsShown === 1
+  const groupsLabel = {
+    none: undefined,
+    status: undefined,
+    'pull-request': undefined,
+    workspace: one
+      ? t('agents.list.showMoreWorkspaces_one', 'Show {{count}} more workspace', count)
+      : t('agents.list.showMoreWorkspaces_other', 'Show {{count}} more workspaces', count),
+    project: one
+      ? t('agents.list.showMoreProjects_one', 'Show {{count}} more project', count)
+      : t('agents.list.showMoreProjects_other', 'Show {{count}} more projects', count),
+    agent: one
+      ? t('agents.list.showMoreAgents_one', 'Show {{count}} more agent', count)
+      : t('agents.list.showMoreAgents_other', 'Show {{count}} more agents', count),
+    desktop: one
+      ? t('agents.list.showMoreComputers_one', 'Show {{count}} more computer', count)
+      : t('agents.list.showMoreComputers_other', 'Show {{count}} more computers', count)
+  }[props.groupBy]
+  const groupsMore =
+    listWindow.groupsRemaining > 0 ? (
+      <View style={[styles.cell, styles.groupsMore]}>
+        <MorePager
+          shown={groupsShown}
+          remaining={listWindow.groupsRemaining}
+          inset={HOME_ROW_TEXT_INSET}
+          label={groupsLabel}
+          onPress={actions.onShowMoreGroups}
         />
       </View>
+    ) : undefined
+
+  // Before Snoozed and Done, which end the list.
+  const firstAside = listWindow.sections.find(({ section }) => isThreadPlaceSection(section))?.key
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => (
+      <>
+        {section.key === firstAside ? groupsMore : null}
+        <View style={styles.inset}>
+          <AgentSectionHeading
+            entry={section}
+            host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
+            nameDesktop={props.nameDesktop}
+            first={section.key === listWindow.sections[0]?.key}
+            onToggle={
+              section.disclosureKey
+                ? () => {
+                    beginFold(section.key)
+                    actions.onToggleSection(section)
+                  }
+                : undefined
+            }
+          />
+        </View>
+      </>
     ),
-    [actions, beginFold, hostById, listWindow.sections, props.nameDesktop, styles]
+    [
+      actions,
+      beginFold,
+      firstAside,
+      groupsMore,
+      hostById,
+      listWindow.sections,
+      props.nameDesktop,
+      styles
+    ]
   )
 
   const { onClearDone } = props
@@ -189,44 +239,12 @@ export function MobileAgentSectionList(props: {
     [actions, styles, onClearDone, t, phaseOf, reduced]
   )
 
-  const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
-  const count = { count: groupsShown }
-  const one = groupsShown === 1
-  const groupsLabel = {
-    none: undefined,
-    status: undefined,
-    'pull-request': undefined,
-    workspace: one
-      ? t('agents.list.showMoreWorkspaces_one', 'Show {{count}} more workspace', count)
-      : t('agents.list.showMoreWorkspaces_other', 'Show {{count}} more workspaces', count),
-    project: one
-      ? t('agents.list.showMoreProjects_one', 'Show {{count}} more project', count)
-      : t('agents.list.showMoreProjects_other', 'Show {{count}} more projects', count),
-    agent: one
-      ? t('agents.list.showMoreAgents_one', 'Show {{count}} more agent', count)
-      : t('agents.list.showMoreAgents_other', 'Show {{count}} more agents', count),
-    desktop: one
-      ? t('agents.list.showMoreComputers_one', 'Show {{count}} more computer', count)
-      : t('agents.list.showMoreComputers_other', 'Show {{count}} more computers', count)
-  }[props.groupBy]
-  const groupsMore =
-    listWindow.groupsRemaining > 0 ? (
-      <View style={[styles.cell, styles.groupsMore]}>
-        <MorePager
-          shown={groupsShown}
-          remaining={listWindow.groupsRemaining}
-          inset={HOME_ROW_TEXT_INSET}
-          label={groupsLabel}
-          onPress={actions.onShowMoreGroups}
-        />
-      </View>
-    ) : undefined
-
   return (
     <AgentRowVisibilityContext value={viewability.store}>
       <Animated.SectionList<AgentListWindowItem, AgentListWindowSection>
         {...props.tabTitle.scrollProps}
         {...viewability.listProps}
+        onScrollBeginDrag={closeSwipedRow}
         sections={folds.sections}
         extraData={colorScheme}
         keyExtractor={(item) => item.key}
@@ -234,7 +252,8 @@ export function MobileAgentSectionList(props: {
         renderSectionHeader={renderSectionHeader}
         renderSectionFooter={renderSectionFooter}
         ListEmptyComponent={props.empty ?? undefined}
-        ListFooterComponent={groupsMore}
+        ListHeaderComponent={props.header ?? undefined}
+        ListFooterComponent={firstAside === undefined ? groupsMore : undefined}
         initialNumToRender={12}
         maxToRenderPerBatch={10}
         windowSize={5}
@@ -320,9 +339,11 @@ function AgentSectionHeading(props: {
     recent: t('agents.sections.recent', 'Recent'),
     failed: t('agents.sections.failed', 'Failed'),
     working: t('agents.sections.working', 'Working'),
-    done: t('agents.sections.done', 'Done'),
+    done: t('agents.sections.finished', 'Finished'),
     idle: t('agents.sections.idle', 'Idle'),
     search: t('agents.sections.results', 'Results'),
+    snoozed: t('agents.sections.snoozed', 'Snoozed'),
+    'thread-done': t('agents.sections.done', 'Done'),
     'pull-request':
       section.title === NO_PULL_REQUEST
         ? t('agents.sections.noPullRequest', 'No pull request')
@@ -348,7 +369,8 @@ function AgentSectionHeading(props: {
   return (
     <MobileHomeSectionHeading
       title={titles[section.kind] ?? section.title ?? ''}
-      // No plain count: the red needs-you count is the one that matters.
+      // The red needs-you count is the one that matters; only what is folded away says how much it holds.
+      count={isThreadPlaceSection(section) ? entry.total : undefined}
       flush
       prominent
       aside={aside}
