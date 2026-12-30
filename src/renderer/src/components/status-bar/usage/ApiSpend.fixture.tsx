@@ -8,8 +8,8 @@ import type {
   ProviderApiSpend,
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
 

@@ -1,11 +1,8 @@
 import { toast } from 'sonner'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import {
-  mergeGitHubLabelColors,
-  setGitHubLabelColor
-} from '../../../../../shared/github/work-items/label-colors'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { mergeGitHubLabelColors, setGitHubLabelColor } from '#shared/github/work-items/label-colors'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 
 type IssueUpdateRun = (
