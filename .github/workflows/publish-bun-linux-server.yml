@@ -200,6 +200,7 @@ jobs:
       # With this list the tag builds the same bytes again.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.renewed-minimal.outcome == 'success'
+        continue-on-error: true
         with:
           name: orcad-layout-list-${{ matrix.tag }}-${{ matrix.arch }}
           path: out/orca-server-renewed/orcad-aot.order
