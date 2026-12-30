@@ -88,8 +88,9 @@ export async function createOrcadProfileStateStartup(
     runtime: 'orcad',
     storageAuthority: 'runtime',
     leaveUsageSharingUnset: !desktopProfile,
+    desktopProfile,
     serverProfile: !desktopProfile,
-    writerIdleStopMs: orcadProfileWriterIdleStopMs(),
+    writerIdleStopMs: desktopProfile ? undefined : orcadProfileWriterIdleStopMs(),
     onPersistenceFailure,
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
