@@ -18,6 +18,7 @@ export function withWslMoveOrchestratorState(
       WslMoveOrchestratorRecord,
       | 'attempts'
       | 'oneMoreTryUsed'
+      | 'lostMove'
       | 'appVersion'
       | 'answer'
       | 'userAsked'

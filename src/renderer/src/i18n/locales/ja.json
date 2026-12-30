@@ -3974,8 +3974,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。",
-        "managementUnsupported": "接続されているランタイムは、ワークスペースのポート管理にまだ対応していません。"
+        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。"
       }
     },
     "hooks": {
@@ -7960,9 +7959,7 @@
           "confirmHost": "対象ホスト: {{host}}。",
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
-          "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
           "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
-          "hostUpdateRequired": "スキルを削除するには、選択したマシンの Orca を更新してください。",
           "nothingOne": "そのスキルはここから削除できません。",
           "placementSummaryParts": "{{roots}} にある {{parts}} を削除します。",
           "placementJoin": " と ",
@@ -10988,12 +10985,6 @@
           "ed3e3f069d": "保存済みサーバーを Orca から削除します。新規プロジェクトの既定ホストは変わりません。",
           "d25f0688b1": "削除",
           "4b5c6d7e8f": "報告された機能はありません",
-          "hostModelCapabilityUnknown": "ホストモデル対応: サーバー機能を確認中",
-          "hostModelCapabilitySupported": "ホストモデル対応: 準備完了",
-          "hostModelCapabilityMissing": "ホストモデル対応: {{value0}} にはサーバーの更新が必要です",
-          "hostModelCapabilityProjectSetup": "プロジェクト設定",
-          "hostModelCapabilityTaskSourceContext": "タスクソースコンテキスト",
-          "hostModelCapabilityWorkspaceRunContext": "ワークスペース実行コンテキスト",
           "serverConnected": "接続済み",
           "serverChecking": "確認中…",
           "serverDisconnected": "切断済み",
@@ -17664,6 +17655,13 @@
             "createInProgress": "PR を作成中…",
             "workspaceHostUnresolved": "ワークスペースのホストを特定できません。ワークスペースを更新して再試行してください。",
             "branchDiscoveryFailed": "ブランチの検出に失敗しました。"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "ベースブランチ、{{value0}}",
+            "pushAndCreateDraft": "プッシュして下書きの {{value0}} を作成",
+            "createDraft": "下書きの {{value0}} を作成",
+            "generate": "タイトルと説明を生成",
+            "stop": "タイトルと説明の生成を停止"
           }
         }
       },
@@ -21243,7 +21241,6 @@
         "selectedProjectCount_other": "選択したプロジェクト {{count}} 件",
         "currentAccount": "現在のアカウント",
         "statusCheckingCapabilities": "サーバーの機能を確認中",
-        "statusServerUpdateForTaskSources": "タスクソースの利用にはサーバーの更新が必要",
         "statusProviderAuthNeeded": "プロバイダー認証が必要",
         "statusSourceToolUnavailable": "ソースツールが利用不可",
         "statusProviderUnsupported": "このホストではプロバイダー未対応",
@@ -23075,6 +23072,7 @@
       },
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
+        "hook": "フック: {{reason}}",
         "compaction": "コンテキストを圧縮しました",
         "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
         "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
@@ -26404,6 +26402,10 @@
         "close": "閉じる",
         "closeAgent": "Agent を閉じる"
       }
+    },
+    "paneHeader": {
+      "split": "分割",
+      "buttons": "ヘッダーのボタン"
     }
   },
   "dashboardPopout": {
@@ -31652,8 +31654,7 @@
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
         "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
         "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {
@@ -35633,6 +35634,8 @@
       "answerTooOld": "{{app}} が 1 日以内に受け付けませんでした。回答は Orca にあります。",
       "answerMayMiss": "{{app}} で {{bot}} の回答の一部が欠けている可能性があります",
       "answerUnsure": "{{app}} が次の部分の受信を確認しませんでした:",
+      "chatClosed": "ほかの人が参加したため、ボットはそこでの読み書きをやめました。一緒に続けるには、ボットを入れた新しいグループを作成してください。",
+      "chatStopped": "{{bot}} は {{app}} のダイレクトチャットで停止しました",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
       "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",
@@ -35967,7 +35970,8 @@
       "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
       "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、このコンピューターのすべての Agent について、すべてのログイン情報を入力し直す必要があります。",
       "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループでメンションしてください。メッセージに返信して続けられます。",
-      "says": "{{app}} からのメッセージ: {{text}}"
+      "says": "{{app}} からのメッセージ: {{text}}",
+      "codeExpired": "コードの有効期限が切れました。"
     },
     "lark": {
       "setup": {

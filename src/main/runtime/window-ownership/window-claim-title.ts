@@ -1,9 +1,11 @@
 import path from 'node:path'
+import { hostRepoCatalogSnapshotFromRepoList } from '#shared/execution-host/host-repo-catalog-snapshot'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -67,6 +69,15 @@ export function describeWindowClaimTitles(params: {
     repoNameByHostAndId.set(`${getRepoExecutionHostId(repo)}|${repo.id}`, name)
     if (!repoNameById.has(repo.id)) {
       repoNameById.set(repo.id, name)
+    }
+  }
+  const pairedCatalogs =
+    store?.parts.hostRepoCatalogSnapshots?.getHostRepoCatalogSnapshots?.() ?? {}
+  for (const [environmentId, saved] of Object.entries(pairedCatalogs)) {
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    for (const repo of hostRepoCatalogSnapshotFromRepoList(saved)?.repos ?? []) {
+      const name = repo.displayName.trim() || path.basename(repo.path) || repo.id
+      repoNameByHostAndId.set(`${hostId}|${repo.id}`, name)
     }
   }
 
