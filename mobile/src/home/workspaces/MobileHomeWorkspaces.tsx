@@ -16,6 +16,7 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import { useOrderHold, useStillWhileHeld } from '../tabs/use-list-order-hold'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
@@ -60,7 +61,11 @@ export function MobileHomeWorkspaces(props: {
       ),
     [data.keptWorkspaces, edits]
   )
-  const worktreeInfo = useWhileActive(editedInfo, props.active)
+  const orderHold = useOrderHold(props.active, props.tabTitle.scrollProps.onScroll)
+  const worktreeInfo = useStillWhileHeld(
+    useWhileActive(editedInfo, props.active),
+    orderHold.holding
+  )
   const { value, settings } = props.workspaceView
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
@@ -246,6 +251,7 @@ export function MobileHomeWorkspaces(props: {
         byComputer={value.groupByComputer}
         computerOf={computerOfRow}
         tabTitle={props.tabTitle}
+        holdProps={orderHold.scrollProps}
         onOpen={open}
         onOpenMenu={openMenu}
         onDelete={askDelete}

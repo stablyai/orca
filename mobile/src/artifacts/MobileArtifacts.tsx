@@ -18,6 +18,7 @@ import {
   ListRow,
   SectionHeader
 } from '../components/list/ListGroup'
+import { ListMoves } from '../components/motion/ListMoves'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useNow } from '../hooks/use-now'
@@ -241,74 +242,77 @@ function ArtifactLibrary({
           action={{ label: retry, onPress: refresh }}
         />
       ) : (
-        <SectionList
-          sections={groups}
-          stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) => (
-            <SectionHeader
-              title={section.title}
-              count={needle ? section.data.length : undefined}
-              accessibilityLabel={section.title}
-              first={section === groups[0]}
-            />
-          )}
-          keyExtractor={(item) => item.artifact.slug}
-          style={[styles.column, { maxWidth: contentMaxWidth }]}
-          contentContainerStyle={styles.content}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
-          ListEmptyComponent={
-            needle ? (
-              <MobileStateView
-                icon={SearchX}
-                title={t('artifacts.noResults', 'No matches in loaded artifacts')}
-                action={{
-                  label: t('artifacts.clear', 'Clear search'),
-                  onPress: () => setSearch('')
-                }}
+        <>
+          <SectionList
+            sections={groups}
+            stickySectionHeadersEnabled={false}
+            renderSectionHeader={({ section }) => (
+              <SectionHeader
+                title={section.title}
+                count={needle ? section.data.length : undefined}
+                accessibilityLabel={section.title}
+                first={section === groups[0]}
               />
-            ) : (
-              <MobileStateView
-                icon={Files}
-                title={t('artifacts.empty', 'No artifacts yet')}
-                message={t(
-                  'artifacts.emptyHint',
-                  'HTML and Markdown files you publish from Orca will appear here.'
-                )}
-              />
-            )
-          }
-          ListFooterComponent={
-            query.hasNextPage ? (
-              <ListRow
-                accent
-                busy={query.isFetching}
-                title={
-                  query.isFetchingNextPage
-                    ? t('artifacts.loading', 'Loading artifacts…')
-                    : query.isFetchNextPageError
-                      ? t('artifacts.retryMore', 'Try loading more again')
-                      : t('artifacts.more', 'Load more artifacts')
-                }
-                onPress={() => void fetchNextPage({ cancelRefetch: false })}
-              />
-            ) : undefined
-          }
-          renderItem={({ item, index, section }) => (
-            <View
-              style={[
-                styles.row,
-                index === 0 && styles.first,
-                index === section.data.length - 1 && styles.last
-              ]}
-            >
-              {index > 0 && <View style={styles.separator} />}
-              <ArtifactRow item={item} onSelect={onSelect} />
-            </View>
-          )}
-        />
+            )}
+            keyExtractor={(item) => item.artifact.slug}
+            style={[styles.column, { maxWidth: contentMaxWidth }]}
+            contentContainerStyle={styles.content}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
+            ListEmptyComponent={
+              needle ? (
+                <MobileStateView
+                  icon={SearchX}
+                  title={t('artifacts.noResults', 'No matches in loaded artifacts')}
+                  action={{
+                    label: t('artifacts.clear', 'Clear search'),
+                    onPress: () => setSearch('')
+                  }}
+                />
+              ) : (
+                <MobileStateView
+                  icon={Files}
+                  title={t('artifacts.empty', 'No artifacts yet')}
+                  message={t(
+                    'artifacts.emptyHint',
+                    'HTML and Markdown files you publish from Orca will appear here.'
+                  )}
+                />
+              )
+            }
+            ListFooterComponent={
+              query.hasNextPage ? (
+                <ListRow
+                  accent
+                  busy={query.isFetching}
+                  title={
+                    query.isFetchingNextPage
+                      ? t('artifacts.loading', 'Loading artifacts…')
+                      : query.isFetchNextPageError
+                        ? t('artifacts.retryMore', 'Try loading more again')
+                        : t('artifacts.more', 'Load more artifacts')
+                  }
+                  onPress={() => void fetchNextPage({ cancelRefetch: false })}
+                />
+              ) : undefined
+            }
+            renderItem={({ item, index, section }) => (
+              <View
+                style={[
+                  styles.row,
+                  index === 0 && styles.first,
+                  index === section.data.length - 1 && styles.last
+                ]}
+              >
+                {index > 0 && <View style={styles.separator} />}
+                <ArtifactRow item={item} onSelect={onSelect} />
+              </View>
+            )}
+          />
+          <ListMoves data={needle ? undefined : groups} />
+        </>
       )}
     </ArtifactClock.Provider>
   )

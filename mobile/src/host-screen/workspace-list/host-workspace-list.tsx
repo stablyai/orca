@@ -34,6 +34,7 @@ import { HostListSkeleton } from './host-list-skeleton'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -414,6 +415,7 @@ export function HostWorkspaceList({
             // React Native Web dismisses on-drag for any scroll, including one caused by narrowing search.
             keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
+            {...controller.listHoldProps}
             {...userScrollHandlers}
             contentContainerStyle={[
               styles.list,
@@ -434,6 +436,9 @@ export function HostWorkspaceList({
               />
             }
             renderItem={renderItem}
+          />
+          <ListMoves
+            data={isSearching || activeWorktreeScroll.placing ? undefined : lineage.sections}
           />
         </ArrivalFade>
       )}

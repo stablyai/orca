@@ -259,6 +259,7 @@ function MobileAgentSessionHistoryPanelContent({
           ) : (
             <MobileAgentSessionHistoryList
               sections={sections}
+              searching={query.trim() !== ''}
               activeWorktreePath={activeWorktreePath}
               refreshing={refreshing}
               showCurrentWorktreeBadges={shouldShowMobileCurrentWorktreeBadge(scope)}

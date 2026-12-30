@@ -7,6 +7,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import { closeSwipedRow } from '../../components/list/SwipeRowActions'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { useRepoLookById } from '../../host-screen/catalog/host-repo-looks'
@@ -28,6 +29,7 @@ import type {
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
 import { homeRepoKey } from './use-home-repo-catalogs'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import type { OrderHoldProps } from '../tabs/use-list-order-hold'
 import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { useSimpleWorkspaceList } from '../list-style/use-simple-workspace-list'
 
@@ -43,6 +45,7 @@ export function MobileHomeWorkspaceList(props: {
   /** The paired computer a row came from: two computers may list the same workspace id. */
   computerOf: (row: Worktree) => string | undefined
   tabTitle: MobileHomeTabTitleState
+  holdProps: OrderHoldProps
   onOpen: (row: Worktree, computerId?: string, paneKey?: string) => void
   onOpenMenu: (row: Worktree, computerId?: string) => void
   onDelete: (row: Worktree, computerId?: string) => void
@@ -129,30 +132,37 @@ export function MobileHomeWorkspaceList(props: {
     renderBotItem
   })
   return (
-    <Animated.SectionList<WorkspaceListItem, Section>
-      {...props.tabTitle.scrollProps}
-      sections={simpleList.sections}
-      extraData={colorScheme}
-      // An opening project adds 16 rows at once; what sits under it must stay mounted or it blinks.
-      initialNumToRender={22}
-      maxToRenderPerBatch={12}
-      windowSize={7}
-      // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
-      removeClippedSubviews={false}
-      keyExtractor={({ row, view: rowView }) =>
-        `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
-      }
-      stickySectionHeadersEnabled={false}
-      onScrollBeginDrag={closeSwipedRow}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-      renderSectionHeader={simpleList.renderSectionHeader}
-      renderSectionFooter={simpleList.renderSectionFooter}
-      ListEmptyComponent={props.empty ?? undefined}
-      refreshControl={props.refreshControl}
-      contentContainerStyle={[styles.list, props.contentContainerStyle]}
-      renderItem={simpleList.renderItem}
-    />
+    <>
+      <Animated.SectionList<WorkspaceListItem, Section>
+        {...props.tabTitle.scrollProps}
+        {...props.holdProps}
+        sections={simpleList.sections}
+        extraData={colorScheme}
+        // An opening project adds 16 rows at once; what sits under it must stay mounted or it blinks.
+        initialNumToRender={22}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        // Avoid Android blanking clipped subviews inside a display:none tab pane on re-show.
+        removeClippedSubviews={false}
+        keyExtractor={({ row, view: rowView }) =>
+          `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
+        }
+        stickySectionHeadersEnabled={false}
+        onScrollBeginDrag={(event) => {
+          closeSwipedRow()
+          props.holdProps.onScrollBeginDrag?.(event)
+        }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+        renderSectionHeader={simpleList.renderSectionHeader}
+        renderSectionFooter={simpleList.renderSectionFooter}
+        ListEmptyComponent={props.empty ?? undefined}
+        refreshControl={props.refreshControl}
+        contentContainerStyle={[styles.list, props.contentContainerStyle]}
+        renderItem={simpleList.renderItem}
+      />
+      <ListMoves data={searching ? undefined : simpleList.sections} />
+    </>
   )
 }
 

@@ -5,6 +5,7 @@ import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SectionHeader } from '../components/list/ListGroup'
+import { ListMoves } from '../components/motion/ListMoves'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { MobileAgentHistorySection } from './agent-history-sections'
 import { AgentHistorySessionRow } from './AgentHistorySessionRow'
@@ -15,6 +16,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = {
   sections: MobileAgentHistorySection[]
+  searching: boolean
   activeWorktreePath: string | null
   refreshing: boolean
   showCurrentWorktreeBadges: boolean
@@ -29,6 +31,7 @@ type Props = {
 
 function SessionHistoryList({
   sections,
+  searching,
   activeWorktreePath,
   refreshing,
   showCurrentWorktreeBadges,
@@ -66,42 +69,45 @@ function SessionHistoryList({
   )
 
   return (
-    <SectionList
-      sections={sections}
-      extraData={colorScheme}
-      keyExtractor={(session) => session.id}
-      stickySectionHeadersEnabled={false}
-      contentContainerStyle={{ paddingBottom: spacing.xl + bottomPadding }}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void onRefresh()}
-          tintColor={colors.textSecondary}
-        />
-      }
-      renderSectionHeader={({ section }) => {
-        // A folder section shares one normalized cwd, so announce its workspace once visually.
-        const current =
-          showCurrentWorktreeBadges &&
-          section.data[0] &&
-          isSessionInActiveWorktree(section.data[0], activeWorktreePath)
-        return (
-          <SectionHeader
-            title={section.label}
-            trailing={
-              current
-                ? `${t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')} · ${section.data.length}`
-                : String(section.data.length)
-            }
-            first={section === sections[0]}
+    <>
+      <SectionList
+        sections={sections}
+        extraData={colorScheme}
+        keyExtractor={(session) => session.id}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={{ paddingBottom: spacing.xl + bottomPadding }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            tintColor={colors.textSecondary}
           />
-        )
-      }}
-      renderItem={renderItem}
-      ItemSeparatorComponent={RowSeparator}
-      keyboardDismissMode="on-drag"
-      keyboardShouldPersistTaps="handled"
-    />
+        }
+        renderSectionHeader={({ section }) => {
+          // A folder section shares one normalized cwd, so announce its workspace once visually.
+          const current =
+            showCurrentWorktreeBadges &&
+            section.data[0] &&
+            isSessionInActiveWorktree(section.data[0], activeWorktreePath)
+          return (
+            <SectionHeader
+              title={section.label}
+              trailing={
+                current
+                  ? `${t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')} · ${section.data.length}`
+                  : String(section.data.length)
+              }
+              first={section === sections[0]}
+            />
+          )
+        }}
+        renderItem={renderItem}
+        ItemSeparatorComponent={RowSeparator}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+      />
+      <ListMoves data={searching ? undefined : sections} />
+    </>
   )
 }
 

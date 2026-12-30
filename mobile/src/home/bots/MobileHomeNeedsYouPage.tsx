@@ -7,6 +7,7 @@ import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -323,19 +324,22 @@ function NeedsYouFullPage({
             bottomInset={fullSearchable ? barHeight : bottomInset}
           />
         ) : (
-          <FlatList<HomeBotRow>
-            {...orderHold.scrollProps}
-            data={rows}
-            keyExtractor={rowKey}
-            renderItem={renderRow}
-            contentContainerStyle={listStyle}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            initialNumToRender={12}
-            maxToRenderPerBatch={10}
-            windowSize={5}
-            removeClippedSubviews={false}
-          />
+          <>
+            <FlatList<HomeBotRow>
+              {...orderHold.scrollProps}
+              data={rows}
+              keyExtractor={rowKey}
+              renderItem={renderRow}
+              contentContainerStyle={listStyle}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              initialNumToRender={12}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              removeClippedSubviews={false}
+            />
+            <ListMoves data={query.trim() === '' ? rows : undefined} />
+          </>
         )}
         {fullSearchable ? (
           <MobileHomeBotsBottomBar
