@@ -35,6 +35,14 @@ export function isAbandonedWorkerChildError(error: unknown): boolean {
     : false
 }
 
+/** The worker died or could not take the launch; says nothing about the program itself. */
+export function isWorkerLossError(error: unknown): boolean {
+  return (
+    isAbandonedWorkerChildError(error) ||
+    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
+  )
+}
+
 export class WorkerThreadChildProcessHost {
   private readonly host: LazyWorkerThreadHost<WorkerThreadServerEvent>
   private readonly children = new Map<number, WorkerThreadChildProcess>()

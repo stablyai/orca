@@ -39,6 +39,10 @@ import {
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import * as ownership from '@/lib/workspace/ownership/window-ownership-identity'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
+import { makeWorktree } from '../../slices/worktrees/worktree.test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 const WS_KEY = 'repo-a::/ws/alpha'
@@ -175,10 +179,11 @@ function deliverOwnerTransfer(
 function deliverRecordsUpdate(
   target: SimulatedWindow,
   nextSession: WorkspaceSessionState,
-  holds = NO_HOLDS
+  holds = NO_HOLDS,
+  filesInOtherWindows?: string[]
 ): void {
   const before = target.cache[WS_KEY]
-  const next = publishFromMainSession(nextSession)
+  const next = { ...publishFromMainSession(nextSession), filesInOtherWindows }
   const change = before
     ? diffPublishedLayouts(WS_KEY, indexPublishedLayout(before), indexPublishedLayout(next), next)
     : ({ key: WS_KEY, change: 'layout', layout: next } as const)
@@ -558,9 +563,9 @@ describe('layout-frame editor draft hydration across window moves', () => {
     }
   })
 
-  // Another window or client may hold the text, or the user gave it up: only this window's copy goes.
+  // Another window or tab holds the text, or the user gave it up: only this window's copy goes.
   it.each([
-    ['its tab moved to another window or was closed by another client', [FILE_A, FILE_B], [FILE_B]],
+    ['its workspace moved to another window', [FILE_A, FILE_B], [FILE_B], 'moved'],
     ['its split group moved to another window', [FILE_A, FILE_B], [FILE_B], 'split'],
     ['one of two tabs was closed', [FILE_A, FILE_B], [FILE_B], 'second-view'],
     ["it was closed with Don't Save", [FILE_A, FILE_B], [FILE_B], 'dropped']
@@ -628,7 +633,16 @@ describe('layout-frame editor draft hydration across window moves', () => {
       if (variant === 'dropped') {
         markEditsDropped([FILE_A])
       }
-      deliverRecordsUpdate(win, session(after))
+      deliverRecordsUpdate(
+        win,
+        session(after),
+        {
+          ...NO_HOLDS,
+          isShownInAnotherWindow: (_key, isFileElsewhere) =>
+            variant === 'moved' || isFileElsewhere === true
+        },
+        variant === 'split' ? [FILE_A] : undefined
+      )
       unmarkDroppedEdits()
       const state = win.store.getState()
       expect(state.openFiles.map((file) => file.id).toSorted()).toEqual(
@@ -638,6 +652,61 @@ describe('layout-frame editor draft hydration across window moves', () => {
         variant === 'second-view' ? 'typed here' : undefined
       )
       expect(state.strandedEditorDrafts).toEqual({})
+    }
+  )
+
+  it.each([
+    ['this window owns', 'workspace-b', ['typed here']],
+    ['another window owns', 'workspace-c', []]
+  ] as const)(
+    'recovers unsaved text of a direct SSH workspace %s once another client closed its tab',
+    (_name, owner, recovered) => {
+      vi.stubGlobal('window', { api: { ownership: { windowKey: 'workspace-b' } } })
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+        setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+      })
+      setWindowOwnershipSnapshot(
+        { claims: [], ownerByWorkspace: { [`ssh:box|${WS_KEY}`]: owner } },
+        { hydrated: true }
+      )
+      const win = createWindow('workspace-b')
+      win.store.setState({
+        repos: [
+          {
+            id: 'repo-a',
+            path: '/ws/alpha',
+            displayName: 'alpha',
+            badgeColor: '#000',
+            addedAt: 1,
+            connectionId: 'box',
+            executionHostId: 'ssh:box'
+          }
+        ],
+        worktreesByRepo: {
+          'repo-a': [
+            makeWorktree({ id: WS_KEY, repoId: 'repo-a', path: '/ws/alpha', hostId: 'ssh:box' })
+          ]
+        }
+      })
+      const other = { filePath: FILE_B, relativePath: 'config.ts' }
+      deliverOwnerTransfer(
+        null,
+        win,
+        buildMainSession([{ filePath: FILE_A, relativePath: 'server.ts' }, other])
+      )
+      win.store.getState().setEditorDraft(FILE_A, 'typed here')
+      win.store.getState().markFileDirty(FILE_A, true)
+      deliverRecordsUpdate(
+        win,
+        buildMainSession([other]),
+        layoutFrameSourceHolds(LOCAL_LAYOUT_FRAMES, win.store.getState(), new Map())
+      )
+      const state = win.store.getState()
+      expect(state.openFiles.map((file) => file.id)).toEqual([FILE_B])
+      expect((state.strandedEditorDrafts[WS_KEY] ?? []).map((f) => f.dirtyDraftContent)).toEqual(
+        recovered
+      )
     }
   )
 

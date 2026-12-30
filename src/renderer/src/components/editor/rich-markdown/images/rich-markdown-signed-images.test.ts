@@ -30,7 +30,9 @@ describe('signed images in rich Markdown', () => {
     const editor = createEditor()
     const signed = `${source}?signature=temporary`
     setRichMarkdownImageResolverContext(editor, { filePath: '', imageUrls: { [source]: signed } })
-    expect(editor.view.dom.querySelector('img')?.src).toBe(signed)
+    // ProseMirror puts a separator image before this one in Safari, which happy-dom reports to be.
+    const image = editor.view.dom.querySelector<HTMLImageElement>('img:not(.ProseMirror-separator)')
+    expect(image?.src).toBe(signed)
     editor.commands.insertContentAt(1, 'Edited ')
     expect(editor.getMarkdown()).toContain(`![Screenshot](${source})`)
     expect(editor.getMarkdown()).toContain('Edited Before')

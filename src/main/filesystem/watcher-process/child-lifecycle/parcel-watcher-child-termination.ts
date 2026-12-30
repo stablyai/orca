@@ -4,7 +4,7 @@ import {
   resolvePendingWatcherUnsubscribes
 } from '../supervision/parcel-watcher-host-subscriptions'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import { RUNTIME_FILE_WATCH_EXIT_DEADLINE_MS as WATCHER_PROCESS_EXIT_DEADLINE_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
+import { RUNTIME_FILE_WATCH_EXIT_DEADLINE_MS as WATCHER_PROCESS_EXIT_DEADLINE_MS } from '#shared/file-watch/runtime-file-watch-limits'
 
 export const WATCHER_PROCESS_HARD_KILL_DELAY_MS = 5_000
 

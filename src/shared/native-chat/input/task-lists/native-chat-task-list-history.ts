@@ -67,6 +67,14 @@ export function nativeChatTaskListPredecessors(
   const previous: NativeChatTaskListPredecessors = {}
   const activeByKey = new Map<string, NativeChatToolCallBlock>()
   for (const message of messages) {
+    const first = message.blocks[0]
+    if (first?.type === 'text' && first.harnessSwitch) {
+      const { fromAgent, toAgent } = first.harnessSwitch
+      if ((fromAgent === 'dsh') !== (toAgent === 'dsh')) {
+        delete previous.todowrite
+        snapshot = undefined
+      }
+    }
     const clearedPlanId = removedTaskListPlanId(message)
     if (clearedPlanId) {
       const key = `plan:${clearedPlanId}`
@@ -122,7 +130,7 @@ export function buildNativeChatTaskListRows(
     }
     const tool = nativeChatTaskListTool(call.name)
     const list = taskListFromCall(call)
-    if (tool && list) {
+    if (tool && list && !call.taskInputShortened) {
       previous.set(planKey(tool, list), list)
     }
   }
@@ -136,8 +144,16 @@ export function buildNativeChatTaskListRows(
       continue
     }
     const key = planKey(tool, list)
-    rows.set(call, { list, previous: previous.get(key) })
-    previous.set(key, list)
+    if (call.taskInputShortened) {
+      previous.delete(key)
+      if (!list.tasks.length) {
+        continue
+      }
+      rows.set(call, { list })
+    } else {
+      rows.set(call, { list, previous: previous.get(key) })
+      previous.set(key, list)
+    }
     if (result) {
       consumedResults.add(result)
     }

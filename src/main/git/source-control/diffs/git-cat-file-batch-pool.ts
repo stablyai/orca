@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'

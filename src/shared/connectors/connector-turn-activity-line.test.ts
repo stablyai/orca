@@ -74,6 +74,33 @@ describe('connectorTurnActivityLine', () => {
       expect(line).not.toContain(INVENTED_USER)
     }
   )
+
+  it.each([
+    ['view_file', { file_path: 'src/a.ts' }, 'Reading src/a.ts'],
+    ['list_dir', { directory: 'src/connectors' }, 'Listing src/connectors'],
+    [
+      'list_dir',
+      { variant: 'ListDir', target_directory: 'src/connectors' },
+      'Listing src/connectors'
+    ],
+    ['list_directory', { path: 'src/connectors' }, 'Listing src/connectors'],
+    ['read_url_content', { url: 'https://example.com/docs' }, 'Reading https://example.com/docs'],
+    ['write_to_file', { file_path: 'src/new.ts' }, 'Writing src/new.ts'],
+    ['edit_file', { file_path: 'src/a.ts' }, 'Editing src/a.ts'],
+    ['replace_file_content', { file_path: 'src/a.ts' }, 'Editing src/a.ts'],
+    ['multi_replace_file_content', { file_path: 'src/a.ts' }, 'Editing src/a.ts'],
+    ['search_replace', { file_path: 'src/a.ts' }, 'Editing src/a.ts']
+  ])('formats %s %j with a plain reader verb', (name, input, expected) => {
+    expect(lineFor(name, input)).toBe(expected)
+  })
+
+  it.each([
+    ['write_to_file', { content: 'private notes' }, 'Using write_to_file'],
+    ['edit_file', [{ content: 'private notes' }], 'Using edit_file'],
+    ['Read', { file_path: '[id].tsx' }, 'Reading [id].tsx']
+  ])('never shows the raw input of %s %j', (name, input, expected) => {
+    expect(connectorTurnActivityLine(name, describeToolInput(input))?.text).toBe(expected)
+  })
 })
 
 describe('connectorTurnActivityStepTitle', () => {

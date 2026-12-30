@@ -49,11 +49,14 @@ export type CreateWorktreeCallOptions = {
     draft?: string
   }
   legacyStartup?: () => WorktreeStartupLaunch | undefined
+  /** Agent this window starts after the create, so its host can refuse it before. */
+  agentStartedLater?: TuiAgent
   setupOnly?: boolean
   hookTrustContext?: 'vm'
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  setupNotChecked?: true | 'unreadable'
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
   displayNameKind?: CreateWorktreeArgs['displayNameKind']
@@ -274,6 +277,7 @@ export function buildRuntimeWorktreeCreateParams(
       ? { creationId: request.creationId }
       : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
+    ...(options?.agentStartedLater ? { agentStartedLater: options.agentStartedLater } : {}),
     ...(creationAgentLaunch
       ? {
           ...(creationAgentLaunch.draft

@@ -1,4 +1,4 @@
-import type { BrowserViewportScrollState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportScrollState } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 
 /** How far each page's pane can pan over a size larger than itself, as its renderer reports. */

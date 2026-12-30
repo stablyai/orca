@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,

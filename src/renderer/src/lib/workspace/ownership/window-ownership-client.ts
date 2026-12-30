@@ -147,6 +147,25 @@ export const currentWindowWorkspaceClaims = (
 ): readonly WorkspaceWindowClaim[] =>
   isSecondarySidebarWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
 
+/** Tab windows have no section bar. A bot window gains one when it also owns a workspace. */
+export function windowSupportsWorkspaceHeader(snapshot = currentSnapshot): boolean {
+  if (!isSecondarySidebarWindow()) {
+    return !isTabWindow()
+  }
+  return (
+    currentWindowWorkspaceClaims(snapshot).length > 0 ||
+    (!isBotWindow() && currentWindowBotClaims(snapshot).length === 0)
+  )
+}
+
+export function useWindowSupportsWorkspaceHeader(): boolean {
+  return useSyncExternalStore(
+    subscribeWindowOwnershipSnapshot,
+    windowSupportsWorkspaceHeader,
+    windowSupportsWorkspaceHeader
+  )
+}
+
 /** Whether this window renders the bottom status bar: main, project, or any sidebar window holding bots. */
 export const useWindowSupportsStatusBar = (): boolean => {
   const snapshot = useWindowOwnershipSnapshot()
@@ -298,6 +317,15 @@ export function isWorkspaceOwnedByThisWindow(
   }
   return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot) === thisKey
 }
+
+/** Whether selecting the workspace shows it here, rather than raising the window that owns it. */
+export const opensInThisWindow = (
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): boolean =>
+  isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId, snapshot) ||
+  isCurrentTabWindowWorkspace(workspaceKey, executionHostId, snapshot)
 
 /** Route selection to the workspace's owning window when this window does not own it; returns true if routed elsewhere. */
 export function routeWorkspaceSelectionToOwner(

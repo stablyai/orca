@@ -1,7 +1,11 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { projectionDebtSchema, markProjectionCandidate } from './orchestration-projection-debt'
+import { DISPATCH_CONTEXT_COLUMNS } from '../db/row-column-lists'
 import { projectionMutationTriggers } from '../db/projection-mutation-triggers'
 
+const assignmentColumns = DISPATCH_CONTEXT_COLUMNS.filter(
+  (column) => !['last_heartbeat_at', 'progress_note', 'progress_updated_at'].includes(column)
+).join(', ')
 const table = 'orchestration_projection'
 const pane = (value: string) => `substr(${value}, instr(${value}, ':') + 1)`
 const tracked = (key: string) => `INSERT OR IGNORE INTO ${table}_dirty(key)
@@ -11,15 +15,20 @@ export function installProjectionInvalidations(db: OrchestrationDb): void {
   const specifications = [
     {
       table: 'dispatch_contexts',
+      mark: (r: string) => `${markProjectionCandidate(r)}${tracked(`'dispatch:' || ${r}.id`)}`
+    },
+    {
+      table: 'dispatch_contexts',
+      name: 'dispatch_assignments',
+      columns: assignmentColumns,
       mark: (r: string) =>
-        `${markProjectionCandidate(r)}${[
-          `'dispatch:' || ${r}.id`,
+        [
           `'task:' || ${r}.task_id`,
           `'handle:' || ${r}.assignee_handle`,
           `'session:' || ${r}.assignee_orca_session_id`
         ]
           .map(tracked)
-          .join(' ')}`
+          .join(' ')
     },
     { table: 'tasks', mark: (r: string) => tracked(`'task:' || ${r}.id`) },
     {
@@ -74,12 +83,16 @@ export function projectionDirtyKeys(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.key === 'string' ? [row.key] : []))
 }
 
-export function trackProjectionKey(db: OrchestrationDb, key: string, retained: boolean): void {
+export function trackProjectionKeys(
+  db: OrchestrationDb,
+  keys: readonly string[],
+  retained: boolean
+): void {
   db.db
     .prepare(
       retained
-        ? `INSERT OR IGNORE INTO temp.${table}_tracked VALUES (?)`
-        : `DELETE FROM temp.${table}_tracked WHERE key = ?`
+        ? `INSERT OR IGNORE INTO temp.${table}_tracked SELECT value FROM json_each(?)`
+        : `DELETE FROM temp.${table}_tracked WHERE key IN (SELECT value FROM json_each(?))`
     )
-    .run(key)
+    .run(JSON.stringify(keys))
 }

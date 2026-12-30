@@ -92,6 +92,7 @@ export class KittyImageStorage implements IDisposable {
 
   public reset(): void {
     this._nextImageId = 1;
+    this.releaseBitmaps();
     this._images.clear();
     this._physicalPlacements.clear();
     this._storageIdToKittyId.clear();
@@ -130,7 +131,7 @@ export class KittyImageStorage implements IDisposable {
     // overshoots by at most one payload (itself bounded by kittySizeLimit) rather
     // than being dropped after an OK ack.
     const byteLimit = this._storage.getLimit() * 1000000;
-    this._images.delete(imageId);
+    this._forgetImage(imageId);
     let retainedBytes = 0;
     for (const image of this._images.values()) retainedBytes += image.data.size;
     if (retainedBytes + imageData.data.size > byteLimit) {
@@ -175,6 +176,33 @@ export class KittyImageStorage implements IDisposable {
     for (const [storageId, id] of [...this._physicalPlacements.get(kittyId) ?? []]) {
       if (!placementId || id === placementId) this._storage.deleteImage(storageId);
     }
+  }
+
+  private _forgetImage(kittyId: number): void {
+    const image = this._images.get(kittyId);
+    if (image) this._releaseBitmap(image);
+    this._images.delete(kittyId);
+  }
+
+  /** Orca: keep a decoded image for its next placements. Older ones go once all of them exceed the storage limit. */
+  public keepBitmap(image: IKittyImageData, bitmap: ImageBitmap): void {
+    image.bitmap = bitmap;
+    let room = this._storage.getLimit() * 1000000 - bitmap.width * bitmap.height * 4;
+    for (const other of [...this._images.values()].reverse()) {
+      if (other === image || !other.bitmap) continue;
+      room -= other.bitmap.width * other.bitmap.height * 4;
+      if (room < 0) this._releaseBitmap(other);
+    }
+  }
+
+  /** Placements hold their own pixels, so this only costs a new decode for the next one. */
+  public releaseBitmaps(): void {
+    for (const image of this._images.values()) this._releaseBitmap(image);
+  }
+
+  private _releaseBitmap(image: IKittyImageData): void {
+    image.bitmap?.close();
+    image.bitmap = undefined;
   }
 
   public getImage(kittyId: number): IKittyImageData | undefined {
@@ -225,7 +253,7 @@ export class KittyImageStorage implements IDisposable {
   public deleteById(kittyId: number, placementId?: number): void {
     this.deletePlacementsById(kittyId, placementId);
     if (!this._isPlaced(kittyId)) {
-      this._images.delete(kittyId);
+      this._forgetImage(kittyId);
     }
   }
 
@@ -245,7 +273,7 @@ export class KittyImageStorage implements IDisposable {
 
   public deleteUnplacedImages(): void {
     for (const kittyId of [...this._images.keys()]) {
-      if (!this._isPlaced(kittyId)) this._images.delete(kittyId);
+      if (!this._isPlaced(kittyId)) this._forgetImage(kittyId);
     }
   }
 
@@ -263,7 +291,7 @@ export class KittyImageStorage implements IDisposable {
         break;
       }
       if (!this._isPlaced(kittyId)) {
-        this._images.delete(kittyId);
+        this._forgetImage(kittyId);
         this._virtualPlacements.delete(kittyId);
       }
     }

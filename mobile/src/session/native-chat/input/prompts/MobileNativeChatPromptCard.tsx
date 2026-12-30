@@ -14,9 +14,11 @@ import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import { mobileChatPermissionKey, type MobileChatPermission } from './mobile-native-chat-permission'
 import {
+  type TerminalAskWait,
   dropMobileNativeChatPromptDraft,
   mobileNativeChatAskDrafts,
-  mobileNativeChatPromptDraftKey
+  mobileNativeChatPromptDraftKey,
+  useMobileNativeChatAskCardOccurrence
 } from './mobile-native-chat-prompt-drafts'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
@@ -39,7 +41,7 @@ export function MobileNativeChatPromptCard({
   askSendSource,
   answering = false,
   askKey,
-  askStartedAt,
+  askWait,
   onDismissAsk,
   onAnswerAsk,
   requiresTerminal = false,
@@ -67,8 +69,8 @@ export function MobileNativeChatPromptCard({
   // The keyboard is up for this card's reply, so it may take the whole conversation area.
   answering?: boolean
   askKey?: string | null
-  /** The host wait's start; tells one asking of the same question from the next. */
-  askStartedAt?: number | null
+  /** Identifies a repeated question without treating a relay replay as a new wait. */
+  askWait?: TerminalAskWait | null
   onDismissAsk?: () => void
   onAnswerAsk?: (
     prompt: AskPrompt,
@@ -95,16 +97,17 @@ export function MobileNativeChatPromptCard({
     ask && sendSurfaceId
       ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
       : undefined
+  const askOccurrence = useMobileNativeChatAskCardOccurrence(askDraftKey, askWait ?? null)
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
         // Two chats can ask the same thing: each card keeps its own answer.
-        key={`${sendSurfaceId}\0${askKey ?? 'ask'}`}
+        key={`${sendSurfaceId}\0${askKey ?? 'ask'}\0${askOccurrence}`}
         prompt={ask}
         questionKeys={ask.questions.map((_, index) => String(index))}
-        drafts={mobileNativeChatAskDrafts(askDraftKey, askStartedAt)}
+        drafts={mobileNativeChatAskDrafts(askDraftKey, askWait)}
         answerPending={askPending}
         answerSendSource={askSendSource}
         onAnswer={async (selections, hooks) => {

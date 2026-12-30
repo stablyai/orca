@@ -1,6 +1,6 @@
 import Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { journalSqlReads, type JournalSqlReads } from '../journal-sql-reads'
 import { readJournalSqlPoint, type JournalSqlPointReadResult } from '../journal-sql-point-read'

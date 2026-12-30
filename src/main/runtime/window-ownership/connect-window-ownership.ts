@@ -58,7 +58,7 @@ export function connectWindowOwnership(
       refreshResolvedWorktrees: () => catalog.listResolvedWorktrees(),
       getPendingCreatedWorktrees: () => workspaceCreation.pendingCreatedWorktrees,
       getOwnInstallationId: () => host.ownStoreInstallationId,
-      areBotsEnabled: () => bots.bots.enabled(),
+      areBotsEnabled: () => bots.records.enabled(),
       getPairedBotRosters: () => bots.pairedBotRosters.lastRead(),
       getLocalBotGroups
     })
@@ -124,7 +124,7 @@ function watchClaimedMembership(
   })
   const stopBotsOff = watchBotsDisabledForOwnership({
     onClientEvent: (listener, options) => events.clientEvents.on(listener, options),
-    isBotsEnabled: () => bots.bots.enabled(),
+    isBotsEnabled: () => bots.records.enabled(),
     onBotsDisabled: () => void windowOwnership.dropAllBotClaims()
   })
   const onCommitted = (): void => windowOwnership.groups.noteLayoutCommitted()

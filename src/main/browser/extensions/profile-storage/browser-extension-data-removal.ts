@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   getChromeExtensionOrigin,
   isChromeExtensionId
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import { runBrowserExtensionNativePage } from '../api-runtime/browser-extension-native-page'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { getBrowserExtensionDnrStore } from '../declarative-net-request/session/browser-extension-dnr-store'
@@ -182,14 +182,19 @@ async function removeUninstalledData(
   scope: RemovalScope
 ): Promise<ReadonlySet<string>> {
   const states = getBrowserExtensionProfileStateStore()
-  const previousIds = Object.keys(states.readProfile(profileId)).filter(isChromeExtensionId)
+  const saved = states.readProfile(profileId)
+  // Why skip: unread removal generations look stale, which would wipe a current install's data.
+  if (!saved) {
+    return new Set()
+  }
+  const previousIds = Object.keys(saved).filter(isChromeExtensionId)
   const allRemovals = getBrowserExtensionInstallStore().removalGenerations()
   const removals = new Map(
     [...allRemovals].filter(([id]) => !('extensionId' in scope) || id === scope.extensionId)
   )
   const stale = new Set(
     [...removals]
-      .filter(([id, generation]) => states.read(profileId, id).removalGeneration !== generation)
+      .filter(([id, generation]) => (saved[id]?.removalGeneration ?? 0) !== generation)
       .map(([id]) => id)
   )
   const storagePath = sess.getStoragePath()

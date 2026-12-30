@@ -1,6 +1,7 @@
 import React from 'react'
 import { ChevronDown, CircleDashed } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { Collapse } from '@/components/ui/collapse'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import {
   CHECK_COLOR,
@@ -61,9 +62,9 @@ export function CheckRow({
           )}
         />
       </button>
-      {expanded && (
+      <Collapse open={expanded}>
         <CheckDetailsPanel check={check} state={detailsState} onRetry={onRetryDetails} />
-      )}
+      </Collapse>
     </div>
   )
 }

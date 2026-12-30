@@ -70,7 +70,7 @@ function resolveReleasedWorker(
   ) {
     return undefined
   }
-  const lineage = store.getWorktreeLineage?.(worktree.id)
+  const lineage = store.getWorktreeLineage(worktree.id)
   const coordinator = lineage
     ? repoWorktrees.find((candidate) =>
         isValidResolvedWorktreeLineageEdge(worktree, candidate, lineage)

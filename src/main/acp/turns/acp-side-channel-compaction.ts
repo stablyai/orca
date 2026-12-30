@@ -1,7 +1,7 @@
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { AcpAgentError, AcpCompactionExitUnprovenError } from '../transport/acp-errors'
 import type { AcpEarlierPromptAnswer } from './acp-structured-turn-settlement'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Tracks a side-channel compaction's abort handle, exit proof, and retryable close across Stop and teardown. */
 export class AcpSideChannelCompaction {

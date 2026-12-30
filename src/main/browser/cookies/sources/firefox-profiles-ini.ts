@@ -1,9 +1,8 @@
+import { firefoxRegisteredName } from '../../../../shared/browser/import/firefox-profile-labels'
 import { createHash } from 'node:crypto'
 import { join, posix, win32 } from 'node:path'
 
 export const MAX_PROFILES_INI_BYTES = 1024 * 1024
-
-const CUSTOM_PROFILE_ID_RE = /^custom-[0-9a-f]{16}$/
 
 export type FirefoxInstallLocation = {
   iniDir: string
@@ -12,7 +11,7 @@ export type FirefoxInstallLocation = {
 }
 
 export type FirefoxIniProfile = {
-  name: string
+  name?: string
   // Resolved absolute profile folder; stays in main process.
   folder: string
   isDefault: boolean
@@ -163,7 +162,7 @@ export function parseFirefoxProfilesIni(
       } else if (key === 'isrelative') {
         currentProfile.isRelative = value
       } else if (key === 'name') {
-        currentProfile.name = value
+        currentProfile.name = firefoxRegisteredName(value)
       } else if (key === 'default') {
         currentProfile.isDefault = value === '1'
       }
@@ -171,7 +170,6 @@ export function parseFirefoxProfilesIni(
   }
   flushDraft()
 
-  const pathApi = isWin32Platform(platform) ? win32 : posix
   const profiles: FirefoxIniProfile[] = []
   for (const section of profileSections) {
     if (!section.path || (section.isRelative !== '0' && section.isRelative !== '1')) {
@@ -186,9 +184,8 @@ export function parseFirefoxProfilesIni(
     if (!folder) {
       continue
     }
-    const name = section.name || pathApi.basename(folder) || folder
     profiles.push({
-      name,
+      name: section.name,
       folder,
       isDefault: section.isDefault
     })
@@ -205,17 +202,15 @@ export function firefoxProfileFolderKey(
   return isWin32 ? resolved.toLowerCase() : resolved
 }
 
-export function isFirefoxCustomProfileId(id: string): boolean {
-  return CUSTOM_PROFILE_ID_RE.test(id)
-}
-
 export function firefoxCustomProfileId(
   canonicalFolder: string,
   platform: NodeJS.Platform = process.platform
 ): string {
-  const digest = createHash('sha256')
-    .update(firefoxProfileFolderKey(canonicalFolder, platform))
-    .digest('hex')
+  return firefoxCustomProfileIdFromKey(firefoxProfileFolderKey(canonicalFolder, platform))
+}
+
+export function firefoxCustomProfileIdFromKey(key: string): string {
+  const digest = createHash('sha256').update(key).digest('hex')
   return `custom-${digest.slice(0, 16)}`
 }
 

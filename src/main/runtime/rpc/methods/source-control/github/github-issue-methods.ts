@@ -8,6 +8,7 @@ import {
   IssueComment,
   UpdateIssue
 } from '../../../../../../shared/rpc-contract/github/github-issue-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const GITHUB_ISSUE_METHODS = [
   defineMethod({
@@ -16,7 +17,7 @@ export const GITHUB_ISSUE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: UploadGitHubAttachment,
-    handler: (params, ctx) =>
+    handler: (params, ctx): Promise<RpcResultByMethod['github.uploadAttachment']> =>
       ctx.runtime.uploadGitHubAttachment(
         params,
         claimClipboardImageUpload(params.uploadId, ctx),
@@ -70,20 +71,22 @@ export const GITHUB_ISSUE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      params.type
-        ? runtime.addRepoIssueComment(
-            params.repo,
-            params.number,
-            params.body,
-            params.prRepo ?? null,
-            params.type
-          )
-        : runtime.addRepoIssueComment(
-            params.repo,
-            params.number,
-            params.body,
-            params.prRepo ?? null
-          )
+    handler: (params, context) =>
+      rememberClientWrite('github.addIssueComment', params.clientWriteId, context, async () =>
+        params.type
+          ? context.runtime.addRepoIssueComment(
+              params.repo,
+              params.number,
+              params.body,
+              params.prRepo ?? null,
+              params.type
+            )
+          : context.runtime.addRepoIssueComment(
+              params.repo,
+              params.number,
+              params.body,
+              params.prRepo ?? null
+            )
+      )
   })
 ]

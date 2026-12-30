@@ -143,7 +143,7 @@ export async function worker({
     const fields = prompt
       ? { prompt: { itemId: input.turn!.promptIds[0], expectedRevision: 1 } }
       : { turnId: 'work' }
-    return rig.host.cancel(QUEUED_RIG_CALLER, {
+    return rig.host.mutations.cancel(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: rig.envelope(fields, 'agentSession.cancel', hostTestOperationId())
     })

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -17,6 +18,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type State = {
   snapshot: WorkerDockSnapshot | null
@@ -39,6 +41,7 @@ class WorkerDockFeed {
   private aging: ReturnType<typeof setTimeout> | undefined
   private generation = 0
   private active = false
+  private clockOffsetMs = 0
   get unused(): boolean {
     return this.listeners.size === 0
   }
@@ -47,6 +50,31 @@ class WorkerDockFeed {
     readonly target: RuntimeClientTarget,
     readonly party: string
   ) {}
+  /** Dates a paired host's run times on this computer's clock; changedAt stays on the host's, because it sorts beside the chat's own rows. */
+  private onClientClock(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
+    if (this.target.kind === 'local' || snapshot.hostNow === undefined) {
+      return snapshot
+    }
+    const offset = Date.now() - snapshot.hostNow
+    // Delivery jitter must not date unchanged rows anew.
+    if (Math.abs(offset - this.clockOffsetMs) >= 1000) {
+      this.clockOffsetMs = offset
+    }
+    const shift = this.clockOffsetMs
+    if (shift === 0) {
+      return snapshot
+    }
+    return {
+      ...snapshot,
+      rows: snapshot.rows.map((row) => ({
+        ...row,
+        startedAt: row.startedAt === null ? null : row.startedAt + shift,
+        ...(row.progressUpdatedAt === undefined
+          ? {}
+          : { progressUpdatedAt: row.progressUpdatedAt + shift })
+      }))
+    }
+  }
   private publish(snapshot: WorkerDockSnapshot | null, available: boolean): void {
     if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
       return
@@ -132,7 +160,11 @@ class WorkerDockFeed {
       this.stop = undefined
       this.publish(null, false)
       const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-      if (code !== 'method_not_found' && code !== 'forbidden' && code !== 'unsupported_method') {
+      if (
+        !isMethodMissing(error, HOSTS_BEFORE.v1_4_272) &&
+        code !== 'forbidden' &&
+        code !== 'unsupported_method'
+      ) {
         this.retry = setTimeout(() => this.open(), 5000)
       }
     }
@@ -147,7 +179,7 @@ class WorkerDockFeed {
           }
           const parsed = WorkerDockSnapshot.safeParse(value)
           if (parsed.success) {
-            this.publish(parsed.data, !parsed.data.unavailable)
+            this.publish(this.onClientClock(parsed.data), !parsed.data.unavailable)
           } else {
             lose({ code: 'invalid_runtime_response' })
           }
@@ -226,7 +258,7 @@ class WorkerDockFeed {
         currentOnly: true
       })
       if (generation === this.generation && this.listeners.size) {
-        this.publish(WorkerDockSnapshot.parse(result), true)
+        this.publish(this.onClientClock(WorkerDockSnapshot.parse(result)), true)
       }
     } catch {
       if (generation === this.generation && this.state.snapshot?.revision === revision) {
@@ -236,8 +268,6 @@ class WorkerDockFeed {
   }
 }
 const feeds = new Map<string, WorkerDockFeed>()
-const noopSubscribe = () => () => {}
-
 export function getOrCreateWorkerDockFeed(
   target: RuntimeClientTarget,
   sessionId: string,
@@ -279,7 +309,7 @@ export function useWorkerDockFeed(
     (listener: () => void) =>
       visible && windowVisible && presence && feed
         ? feed.subscribe(listener, detailed)
-        : noopSubscribe(),
+        : subscribeToNothing(),
     [feed, visible, windowVisible, presence, detailed]
   )
   const read = useCallback(() => feed?.read() ?? EMPTY, [feed])

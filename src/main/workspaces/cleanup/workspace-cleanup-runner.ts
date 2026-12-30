@@ -85,7 +85,7 @@ export class WorkspaceCleanupRunner {
       this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
       this.oldOrcaChats.rememberEnabledParts()
     }
-    this.unsubscribe = this.deps.runtime.onClientEvent(
+    this.unsubscribe = this.deps.runtime.parts.events.clientEvents.on(
       (event) => {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
           this.noteRulesChanged()
@@ -321,7 +321,7 @@ export class WorkspaceCleanupRunner {
       this.runGate.reportedRunning = false
       if (shouldNotify) {
         const { rows: _rows, ...summary } = run
-        this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+        this.deps.runtime.parts.events.notifyWorkspaceCleanupRunFinished(summary)
       }
     }
     return run

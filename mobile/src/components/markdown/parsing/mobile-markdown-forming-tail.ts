@@ -1,5 +1,6 @@
 import remend, { INCOMPLETE_IMAGE_PLACEHOLDER, type RemendOptions } from 'remend'
 import { markdownMathCloser } from '../../../../../src/shared/markdown/markdown-math-rules'
+import { maskCodexFileCitations } from '../../../../../src/shared/native-chat/file-access/codex-file-citation'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import type { MathEnv } from '../math/mobile-markdown-math'
 import { mathClosed, UNCLOSED_MATH } from '../math/mobile-markdown-math-nodes'
@@ -244,7 +245,8 @@ export function withLastBlockClosed(
     inTail = token.map ? token.map[0] >= lastBlock : inTail
     return inTail
   })
-  const chatMath = source.env.chatMath && /\\[[(]/.test(tail)
+  const maskedTail = source.env.chatMath ? maskCodexFileCitations(tail) : null
+  const chatMath = source.env.chatMath && /\\[[(]/.test(maskedTail?.text ?? tail)
   let openMath = ''
   for (const token of tailTokens) {
     const unclosed = token.children?.find((child) => child.type === UNCLOSED_MATH)
@@ -263,20 +265,36 @@ export function withLastBlockClosed(
   const spans = hasMath ? finishedSpans(tokens) : []
   let withoutForming: MarkdownRead | null = null
   const math = misreadMath(tailTokens)
+  // Keep remend from scanning plain prose for links and emphasis on every update.
+  const canCloseLinks = !openMath && trimmed.text.includes('[')
+  const hasEmphasisMarker =
+    trimmed.text.includes('*') || trimmed.text.includes('_') || trimmed.text.includes('~')
   // Where closing links would still change finished math or a finished link beside it, only emphasis
   // and code are closed.
   for (const all of [true, false]) {
     const options: RemendOptions = {
       linkMode: 'text-only',
-      links: all && !openMath,
-      images: all && !openMath,
+      links: all && canCloseLinks,
+      images: all && canCloseLinks,
       katex: false,
       singleTilde: all,
       // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
       setextHeadings: !trimmed.inTable && !openMath
     }
-    const close = (text: string): string =>
-      hasMath ? closeWithoutMath(text, math, chatMath, options) : remend(text, options)
+    if (!hasEmphasisMarker) {
+      options.bold = false
+      options.italic = false
+      options.boldItalic = false
+      options.strikethrough = false
+    }
+    const close = (text: string): string => {
+      const masked = maskedTail && text !== tail ? maskCodexFileCitations(text) : maskedTail
+      const input = masked?.text ?? text
+      const repaired = hasMath
+        ? closeWithoutMath(input, math, chatMath, options)
+        : remend(input, options)
+      return masked?.restore(repaired) ?? repaired
+    }
     const closed = openMath
       ? closeBeforeOpenMath(trimmed.text, openMath, close)
       : close(trimmed.text)

@@ -4,8 +4,8 @@ import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 const TOOL_VERSIONS_DIR = /^(.*[/\\](?:installs[/\\][^/\\]+|http-tarballs))[/\\]/

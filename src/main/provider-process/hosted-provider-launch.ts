@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   HostedProviderSpawn,
   HostedProviderSpawnResult

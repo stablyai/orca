@@ -11,11 +11,11 @@ const EMPTY_OPEN_ROW_KEYS: ReadonlySet<string> = new Set()
 
 const SIGNATURE_SEPARATOR = '::'
 
-const ROW_AREAS = [...SOURCE_CONTROL_AREAS, 'branch'] as const
+const ROW_AREAS = [...SOURCE_CONTROL_AREAS, 'branch', 'submodule-index'] as const
 
 /** Use a primitive diffSource::relativePath signature so selectors stay stable across unrelated store updates. */
 export function buildActiveOpenFileSignature(
-  diffSource: DiffSource | undefined,
+  diffSource: DiffSource | 'submodule-index' | undefined,
   relativePath: string,
   branchCompare?: BranchCompareSnapshot,
   branchSummary?: GitBranchCompareSummary | null,
@@ -70,7 +70,7 @@ export function buildActiveOpenRowKeys(
     foldsUnicodeSpellings
   )
 
-  if (diffSource === 'staged' || diffSource === 'branch') {
+  if (diffSource === 'staged' || diffSource === 'submodule-index' || diffSource === 'branch') {
     return filterAvailableRowKeys([`${diffSource}::${path}`], availableRowKeys)
   }
 
@@ -89,7 +89,7 @@ export function buildActiveOpenRowKeys(
     if (availableWorkingTreeKeys.size > 0 || !availableRowKeys) {
       return availableWorkingTreeKeys
     }
-    return filterAvailableRowKeys([`staged::${path}`], availableRowKeys)
+    return filterAvailableRowKeys([`staged::${path}`, `submodule-index::${path}`], availableRowKeys)
   }
 
   return EMPTY_OPEN_ROW_KEYS

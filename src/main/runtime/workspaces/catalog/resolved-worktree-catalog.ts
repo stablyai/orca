@@ -137,7 +137,7 @@ export class ResolvedWorktreeCatalog {
     this.rowMemo.retainRepos(
       new Set(this.host.requireStore().getRepos().map(worktreeRowMemoRepoKey))
     )
-    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
+    const lineageById = this.store.getAllWorktreeLineage()
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
     return { worktrees, platformByRepoId }
   }
@@ -318,5 +318,15 @@ export class ResolvedWorktreeCatalog {
    *  that host's metadata. Null when no repo is registered on that host. */
   forHost(worktreeId: string, hostId: ExecutionHostId): ResolvedWorktree | null {
     return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
+  }
+
+  /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */
+  savedLocal(worktreeId: string): ResolvedWorktree | null {
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
+    const row =
+      owner?.hostId === LOCAL_EXECUTION_HOST_ID
+        ? this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+        : null
+    return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
   }
 }

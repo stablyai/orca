@@ -6,7 +6,7 @@ import {
   appendMainHeldPtyInput,
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import { deliverHeldInputToCurrentOwners } from './window-ownership-commit'
 import { ownerOfTab, ptyTabResolver } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'

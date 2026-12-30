@@ -29,6 +29,7 @@ export type LarkCardFace = {
   kind: LarkCardKind
   description: string
   status: BotConnectorStatus | null
+  overQuota?: boolean
   live: ConnectorLarkAppStatus | null
 }
 
@@ -165,8 +166,16 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
+  // Neutral: the owner can't fix a used-up plan here, so it stays out of Needs you.
+  const { overQuota } = live
+  const status: BotConnectorStatus | null = overQuota
+    ? {
+        label: translate('bots.lark.connection.cantSendReplies', 'Can’t send replies'),
+        tone: 'neutral'
+      }
+    : null
   if (live.groupMsgStatus === 'pending_admin') {
-    return { kind: 'pending-admin', description: desc, status: null, live }
+    return { kind: 'pending-admin', description: desc, status, overQuota, live }
   }
-  return { kind: 'connected', description: desc, status: null, live }
+  return { kind: 'connected', description: desc, status, overQuota, live }
 }

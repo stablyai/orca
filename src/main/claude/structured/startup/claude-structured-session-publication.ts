@@ -8,6 +8,7 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { claudeBackgroundUsageRecorder } from '../../../usage/background-run-usage'
 import { claudeProviderHandleLink } from '../lifecycle/claude-structured-owner-identity'
 import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
@@ -188,7 +189,7 @@ export function createClaudeSessionPublication(input: {
         childWork.workflowMembers.has(id)
       ),
       childWork,
-      schedules: new ClaudeLiveSchedules(),
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
@@ -206,7 +207,9 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
-      ...(input.launch.readOnly ? { readOnly: true } : {}),
+      ...(input.launch.readOnly
+        ? { readOnly: true, recordUsage: claudeBackgroundUsageRecorder(input.launch.cwd) }
+        : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

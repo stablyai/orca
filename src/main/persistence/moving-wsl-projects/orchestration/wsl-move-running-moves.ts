@@ -2,10 +2,7 @@
  * The WSL moves this process is running, one per distro; the journal's compare-and-swap orders a
  * run against other processes.
  */
-import {
-  isWslMoveCutoverFinished,
-  wslMoveJournalKey
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import { isWslMoveCutoverFinished, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import {
   isWslMoveCwdFenced,

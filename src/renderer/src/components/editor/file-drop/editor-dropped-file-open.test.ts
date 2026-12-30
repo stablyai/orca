@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -107,4 +108,50 @@ it('uploads nothing once the workspace changes host during the drop', async () =
   await drop()
   expect(opened()).toEqual([])
   expect(uploaded()).toEqual([])
+})
+
+it('uploads an OS drop into the selected host copy of a folder workspace', async () => {
+  useAppStore.setState({
+    repos: [],
+    worktreesByRepo: {},
+    projectGroups: [
+      {
+        id: 'g',
+        name: 'Folders',
+        parentPath: '/srv',
+        executionHostId: 'runtime:wsl',
+        parentGroupId: null,
+        createdFrom: 'manual',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ],
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: 'fw',
+        projectGroupId: 'g',
+        folderPath: '/srv/first',
+        executionHostId: 'runtime:wsl'
+      }),
+      makeFolderWorkspace({
+        id: 'fw',
+        projectGroupId: 'g',
+        folderPath: '/srv/second',
+        executionHostId: 'runtime:other'
+      })
+    ],
+    activeWorktreeId: 'folder:fw',
+    activeWorkspaceExecutionHostId: 'runtime:other'
+  })
+  uploadToHost.mockResolvedValue({
+    results: [{ status: 'imported', kind: 'file', destPath: '/srv/second/.orca/drops/shot.png' }]
+  })
+
+  await captureEditorFileDropOpen({ worktreeId: 'folder:fw' })([ON_WINDOWS])
+
+  expect(uploadToHost.mock.calls[0]?.[2]).toBe('/srv/second/.orca/drops')
+  expect(opened()).toEqual(['/srv/second/.orca/drops/shot.png'])
 })

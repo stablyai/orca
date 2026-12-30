@@ -6,6 +6,7 @@ import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
+import { TASK_CREATOR_COLUMN_LIST, taskCreatorJoinSql } from '../task-creator-lineage'
 import {
   countTasksByStatus,
   countTasksWithStatus,
@@ -18,20 +19,9 @@ const TASK_COLUMN_LIST = selectColumns(TASK_COLUMNS)
 
 // Hoist the explicit lineage query to reuse its statement-cache entry.
 const TASK_RUNTIME_LINEAGE_SQL = `SELECT ${selectColumns(TASK_COLUMNS, 't')},
-         creator.id AS creator_dispatch_id,
-         creator.run_id AS creator_dispatch_run_id,
-         creator.assignee_pane_key AS creator_dispatch_pane_key,
-         creator.process_incarnation AS creator_dispatch_process_incarnation
+         ${TASK_CREATOR_COLUMN_LIST}
        FROM tasks t
-       LEFT JOIN dispatch_contexts creator ON creator.rowid = (
-         SELECT candidate.rowid
-         FROM dispatch_contexts candidate
-         WHERE candidate.assignee_handle = t.created_by_terminal_handle
-           AND candidate.run_id = ?
-           AND candidate.status IN ('pending', 'dispatched')
-         ORDER BY candidate.rowid DESC
-         LIMIT 1
-       )
+       ${taskCreatorJoinSql('?')}
        WHERE t.id = ?`
 
 export class TaskStore extends OrchestrationStore {

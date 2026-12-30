@@ -3,6 +3,7 @@ import { access, constants } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { deferredMacQuitCancelled } from '../updater-service-slot'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { commitServeSupervisorParkOnQuit } from '../lifecycle/serve-supervisor-install-park'
 import { prepareThisProcessShipItStaging, shipItRequestPath } from './shipit-leftover-recovery'
@@ -72,8 +73,10 @@ export function registerMacUpdaterEvents({
     if (!shouldDeferMacQuitForInstall()) {
       return
     }
+    quitDeferred = false
     // A second quit must not tear down services during install preflight.
     if (macInstallPreflightInProgress) {
+      quitDeferred = true
       event.preventDefault()
       return
     }
@@ -93,6 +96,7 @@ export function registerMacUpdaterEvents({
         'quit'
       )
     ) {
+      quitDeferred = true
       recordUpdaterLifecycle('macos_before_quit_deferred', {
         version: getPendingInstallVersion()
       })
@@ -104,6 +108,7 @@ export function registerMacUpdaterEvents({
 let macInstallerReady: { version: string | null } | null = null
 let shipItHoldsUpdate = false
 let macInstallPreflightInProgress = false
+let quitDeferred = false
 
 export function setMacInstallPreflightInProgress(value: boolean): void {
   macInstallPreflightInProgress = value
@@ -132,6 +137,22 @@ export function resetMacInstallState(): void {
   quitAndInstallInFlight = false
   bypassMacInstallGuardUntilNextAttempt = false
   clearPendingQuitTimeout()
+  cancelDeferredMacQuit()
+}
+
+function cancelDeferredMacQuit(): void {
+  if (!quitDeferred) {
+    return
+  }
+  quitDeferred = false
+  try {
+    deferredMacQuitCancelled.notify()
+  } catch (error) {
+    console.warn(
+      '[updater] Could not resume after a cancelled quit:',
+      error instanceof Error ? error.name : typeof error
+    )
+  }
 }
 
 export function beginMacUpdateDownload(): void {
@@ -161,6 +182,9 @@ export function abandonDeferredMacInstall(): void {
   if (requestedActionAfterSquirrelReady === 'install') {
     // A quit asked for during the wait still has its own time limit running.
     requestedActionAfterSquirrelReady = pendingQuitTimeout ? 'quit' : null
+    if (!pendingQuitTimeout) {
+      cancelDeferredMacQuit()
+    }
   }
 }
 
@@ -266,8 +290,8 @@ function handleMacInstallerReady(
     void Promise.resolve()
       .then(() => onReadyToInstall())
       .catch((error) => {
-        requestedActionAfterSquirrelReady = null
         setMacInstallPreflightInProgress(false)
+        abandonDeferredMacInstall()
         recordUpdaterLifecycle(
           'macos_deferred_install_handoff_failed',
           { errorType: error instanceof Error ? error.name : typeof error },
@@ -277,7 +301,7 @@ function handleMacInstallerReady(
     return
   }
 
-  requestedActionAfterSquirrelReady = null
+  abandonDeferredMacInstall()
   if (hasNewerDownloadedVersion) {
     onReadyToReportDownloaded()
   }

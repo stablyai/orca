@@ -1,13 +1,13 @@
 // Reload only the workspaces a write reported, plus every workspace sharing a Loader ref with them; null whenever the partial result could differ from a whole load.
 // Clean sliced commits project directly from the records just written, and merging large partition maps is deferred until `loaded` is read.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { isTransientEditorContentType } from '../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { isTransientEditorContentType } from '#shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 import {
   loadWorkspaceLayoutParts,
   workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+} from '#shared/workspace-layout/persistence/workspace-layout-load'
 import {
   addLoadedShareRefs,
   legacyStoredShareRefs,
@@ -15,10 +15,10 @@ import {
   storedShareRefs,
   type StoredShareRefs,
   workspaceMembership
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { projectCommittedSliceRecords } from './committed-slice-partition-projection'
 import {
   buildPendingMerge,

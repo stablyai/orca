@@ -1,8 +1,8 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type QuotaLimit = {
   type?: unknown

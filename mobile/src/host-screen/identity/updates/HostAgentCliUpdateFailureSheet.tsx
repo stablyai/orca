@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
 import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
@@ -18,12 +19,26 @@ export type HostAgentCliUpdateFailure = {
   recovery: 'manual' | 'retry' | null
 }
 
+export function hostAgentCliUpdateFailure(
+  row: AgentCliUpdateHostRow | undefined
+): HostAgentCliUpdateFailure | null {
+  return row?.run?.phase === 'failed'
+    ? {
+        agent: row.agent,
+        output: row.run.output,
+        ...(row.run.command ? { command: row.run.command } : {}),
+        recovery: !row.update ? null : row.update.runnable ? 'retry' : 'manual'
+      }
+    : null
+}
+
 /** What an agent CLI update ran on the computer and what it printed, with one way forward. */
 export function HostAgentCliUpdateFailureSheet(props: {
   failure: HostAgentCliUpdateFailure | null
   hostName: string
   online: boolean
   onClose: () => void
+  onAfterClose?: () => void
   copiedCommand: string | undefined
   onCopy: (command: string) => void
   onTryAgain: (agent: AgentCliUpdateAgent) => void
@@ -35,7 +50,11 @@ export function HostAgentCliUpdateFailureSheet(props: {
   const copied = props.copiedCommand === failure?.command
   const CopyIcon = copied ? Check : Copy
   return (
-    <BottomDrawer visible={failure !== null} onClose={props.onClose}>
+    <BottomDrawer
+      visible={failure !== null}
+      onClose={props.onClose}
+      onAfterClose={props.onAfterClose}
+    >
       {failure ? (
         <View>
           <SheetHeader

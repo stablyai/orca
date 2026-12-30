@@ -11,10 +11,19 @@ export type LegacyAgentSessionAccountHome = {
   variable: string
   /** Host-resolved absolute path in the execution host's own path syntax. */
   path: string
+  /** ZCode can keep multiple session databases under the same storage root. */
+  zcodeSessionDbPath?: string
+}
+
+export function offersOpenCodeProviders(
+  available: readonly string[],
+  required?: readonly string[]
+): boolean {
+  return required?.every((key) => available.includes(key)) ?? false
 }
 
 export type OpenCodeAccountLocator =
-  | { kind: 'managed'; managedProfileId: string }
+  | { kind: 'managed'; managedProfileId: string; requiredIntegrations?: string[] }
   // The user's own environment, read at every launch.
   | { kind: 'unmanaged' }
 
@@ -31,7 +40,8 @@ export type AgentSessionAccountHome =
 export type SwitchAccountHomeResolver = (
   agent: StructuredAgentId,
   record: AgentSessionRecord,
-  permissionMode?: string
+  permissionMode?: string,
+  model?: string
 ) => Promise<AgentSessionAccountHome>
 
 export function isLegacyAgentSessionAccountHome(
@@ -61,7 +71,8 @@ export function agentSessionAccountHomesEqual(
     return (
       isLegacyAgentSessionAccountHome(right) &&
       left.variable === right.variable &&
-      left.path === right.path
+      left.path === right.path &&
+      left.zcodeSessionDbPath === right.zcodeSessionDbPath
     )
   }
   if (isLegacyAgentSessionAccountHome(right)) {
@@ -181,7 +192,10 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
       typeof value.variable === 'string' &&
       ENVIRONMENT_VARIABLE_NAME.test(value.variable) &&
       'path' in value &&
-      isBoundedAccountString(value.path, MAX_PATH_LENGTH)
+      isBoundedAccountString(value.path, MAX_PATH_LENGTH) &&
+      (!('zcodeSessionDbPath' in value) ||
+        (value.variable === 'ZCODE_STORAGE_DIR' &&
+          isBoundedAccountString(value.zcodeSessionDbPath, MAX_PATH_LENGTH)))
     )
   }
   if (
@@ -199,7 +213,11 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
     return (
       'managedProfileId' in locator &&
       typeof locator.managedProfileId === 'string' &&
-      PROFILE_ID.test(locator.managedProfileId)
+      PROFILE_ID.test(locator.managedProfileId) &&
+      (!('requiredIntegrations' in locator) ||
+        (Array.isArray(locator.requiredIntegrations) &&
+          locator.requiredIntegrations.length <= 64 &&
+          locator.requiredIntegrations.every((id) => typeof id === 'string')))
     )
   }
   return locator.kind === 'unmanaged'

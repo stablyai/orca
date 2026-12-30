@@ -24,6 +24,7 @@ import { createProjectCatalogTestHosts } from '../mobile-desktop-relay/mobile-re
 import { PairedServerRelay } from '../rpc/server/paired-server-relay'
 import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
 import { OrcaRuntimeService } from '../orca-runtime'
+import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -171,12 +172,31 @@ const flushMicrotasks = async (): Promise<void> => {
 }
 
 describe('WindowOwnershipService project-window invariants', () => {
+  it('releases only the removed project reservations while another host is offline', async () => {
+    const { service, live } = makeHarness([])
+    const offline = { ...wsClaim(WS_B), hostId: 'runtime:offline' } as const
+    const remoteTwin = workspaceIdentityOf(offline.hostId, WS_2)
+    live.add('mixed')
+    await service.beginRestore(Promise.resolve([restoreRecord('mixed', wsClaim(WS_1), offline)]), {
+      [ID_2]: 'mixed',
+      [remoteTwin]: 'mixed',
+      [ID_B]: 'mixed'
+    })
+    expect(service.ownerOf(ID_2)).toBe('mixed')
+    service.itemGone({ kind: 'project', hostId: HOST, repoId: REPO_A })
+    await service.reconcileMembershipNow()
+    expect(service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(remoteTwin)).toBe('mixed')
+    expect(service.ownerOf(ID_B)).toBe('mixed')
+  })
+
   it('gives a server project window the workspaces the server lists, now and later', async () => {
     const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
-    runtime.windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    runtime.parts.window.windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const upstream: RemoteLayoutUpstreamCallbacks[] = []
     const status = verifiedServerStatus('box')
-    runtime.remoteServerLayouts.attachTransport({
+    runtime.parts.layout.remoteServerLayouts.attachTransport({
       getInitialStatuses: () => [status],
       getStatus: () => status,
       onStatusChanged: () => () => {},
@@ -193,10 +213,10 @@ describe('WindowOwnershipService project-window invariants', () => {
       layout: { worktreeId: key, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
     })
     const owner = (key: string) =>
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
+      runtime.parts.window.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
     send({ type: 'snapshot', seq: 1, epoch: 'e', workspaces: [entry(WS_1), entry(WS_B)] })
 
-    const claimed = await runtime.windowOwnership.claim(
+    const claimed = await runtime.parts.window.windowOwnership.claim(
       { kind: 'project', hostId: 'runtime:box', repoId: REPO_A },
       'new-window',
       { cause: 'user' }
@@ -231,13 +251,19 @@ describe('WindowOwnershipService project-window invariants', () => {
     })
     const runtime = new OrcaRuntimeService(store)
     vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
-    const { windowOwnership } = runtime
+    const { windowOwnership } = runtime.parts.window
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
+      events: runtime.parts.events,
+      sidebar: runtime.parts.sidebar,
+      window: runtime.parts.window,
+      workers: runtime.parts.workers,
+      workspaces: runtime.parts.workspaces,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
-      nativeChatDefault: () => false
+      nativeChatDefault: () => false,
+      savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId)
     })
     const { hosts, pairingRevisions, watches } = createProjectCatalogTestHosts(['box', 'other'])
     let runtimeId = 'rt-box'
@@ -290,10 +316,12 @@ describe('WindowOwnershipService project-window invariants', () => {
       }
       await vi.waitFor(() => expect(owner(WS_1)).toBe(claim.windowKey))
       const box = () =>
-        runtime.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
+        runtime.parts.sidebar.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
       const listedId = () => box()?.host?.installationId
       expect(listedId()).toBe(parentId)
-      await runtime.noteWorkspaceCreated(row(WS_B, REPO_B, { instanceId: 'child' }))
+      await runtime.parts.workspaceCreation.noteWorkspaceCreated(
+        row(WS_B, REPO_B, { instanceId: 'child' })
+      )
       await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey))
       worktrees.push({ worktreeId: WS_2, repoId: REPO_A })
       watches.get('box')?.callbacks.onChange({ catalog: false })
@@ -306,12 +334,12 @@ describe('WindowOwnershipService project-window invariants', () => {
 
       const relist = async () => {
         rowsReply = Promise.withResolvers()
-        await runtime.ownershipRows.sync()
+        await runtime.parts.sidebar.ownershipRows.sync()
         await windowOwnership.reconcileMembershipNow()
       }
       const answer = async () => {
         rowsReply.resolve()
-        await runtime.ownershipRows.refresh('box')
+        await runtime.parts.sidebar.ownershipRows.refresh('box')
         await windowOwnership.reconcileMembershipNow()
       }
       const childOwners: string[] = []
@@ -338,8 +366,10 @@ describe('WindowOwnershipService project-window invariants', () => {
 
       installationId = '00000000-0000-4000-8000-000000000002'
       const notifiedIds: (string | null | undefined)[] = []
-      const stop = runtime.ownershipRows.revision.onChange(() => notifiedIds.push(listedId()))
-      await runtime.ownershipRows.sync()
+      const stop = runtime.parts.sidebar.ownershipRows.revision.onChange(() =>
+        notifiedIds.push(listedId())
+      )
+      await runtime.parts.sidebar.ownershipRows.sync()
       stop()
       expect(notifiedIds[0]).toBe(installationId)
       expect(listedId()).toBe(installationId)
@@ -348,7 +378,7 @@ describe('WindowOwnershipService project-window invariants', () => {
       await windowOwnership.handleWindowClosing(claim.windowKey, null)
       expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
       expect(owner(WS_2)).toBe(MAIN_WINDOW_KEY)
-      expect(runtime.ownershipRows.peekSnapshot().servers).toEqual([])
+      expect(runtime.parts.sidebar.ownershipRows.peekSnapshot().servers).toEqual([])
       expect(watches.has('other')).toBe(false)
       expect(watches.get('box')?.closed).toBe(true)
     } finally {

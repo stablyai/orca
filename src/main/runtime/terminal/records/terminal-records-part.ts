@@ -1,4 +1,5 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { everyHandleOf } from '../identity/every-terminal-handle'
 import type { TerminalHandleLeaves } from '../identity/terminal-handle-leaves'
@@ -8,8 +9,7 @@ import { PtyLifecycleGenerations } from '../lifecycle/pty-lifecycle-generations'
 import type { TerminalSpawnCommit } from '../lifecycle/terminal-run-facts'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { TerminalListHostScope } from '../query/terminal-list-host-scope'
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { mainDecidesLeafLiveness } from '../surface/main-terminal-surfaces'
+import { mainPaneRecordFacts } from '../surface/main-pane-record-change'
 import { PaneStartFacts } from '../surface/pane-start-facts'
 import { leafPaneKey } from './leaf-pane-key'
 import { indexLeavesByPty } from './leaves-by-pty'
@@ -43,7 +43,10 @@ export class TerminalRecordsPart implements Records {
   readonly terminalRunFacts = new TerminalRunFactsRegister()
   readonly ptyGenerations = new PtyLifecycleGenerations()
   readonly leafPtyAbsence = new LeafPtyAbsence(() => this.deps.ptyHost().ptyController)
-  readonly paneStarts = new PaneStartFacts((ref) => this.deps.layout().markPaneLiveTitlesDirty(ref))
+  readonly paneStarts = new PaneStartFacts((paneKey) => {
+    this.releaseFinishedHandle(paneKey)
+    this.deps.layout().markPaneLiveTitlesDirty(paneKey)
+  })
   readonly terminalHostScope = new TerminalListHostScope({
     getStore: () => this.deps.host.store,
     tryGetExecutionHostIdForWorktree: (id) => this.deps.sessions().findExecutionHostId(id)
@@ -93,7 +96,7 @@ export class TerminalRecordsPart implements Records {
   get leaves() {
     return this.terminalIdentity.leaves
   }
-  get tabs() {
+  get windowTabs() {
     return this.terminalIdentity.tabs
   }
   get graphSequence() {
@@ -244,6 +247,25 @@ export class TerminalRecordsPart implements Records {
   readonly tabWorkspaceOf: Records['tabWorkspaceOf'] = (of) =>
     typeof of === 'string' ? of : of.worktreeId
 
+  /** A finished command keeps its handle when its pane starts again; the next process gets its own. */
+  private releaseFinishedHandle(paneKey: string): void {
+    const pane = parsePaneKey(paneKey)
+    if (!pane || this.paneStarts.startStatuses.peek(paneKey)?.status !== 'starting') {
+      return
+    }
+    const leafKey = runtimeLeafKey(pane.tabId, pane.leafId)
+    const leaf = this.leaves.get(leafKey)
+    const handle = this.handleByLeafKey.get(leafKey)
+    if (
+      leaf?.ptyId === null &&
+      handle &&
+      this.handles.get(handle)?.ptyId &&
+      !this.sleptLeafHandles.isSleptBinding(handle, leaf)
+    ) {
+      this.terminalHandleRetirement.retireLeaf(leafKey)
+    }
+  }
+
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[] {
     return this.leavesByPtyId.get(ptyId) ?? []
   }
@@ -284,11 +306,7 @@ export class TerminalRecordsPart implements Records {
     if (!prior?.connected && connected) {
       this.deps.registry().onPtyConnectedLive(pty.ptyId)
     }
-    noteMainPaneRecordChange(this.deps.host.service, prior, pty)
-  }
-
-  mainDecidesLiveness(worktreeId: string): boolean {
-    return mainDecidesLeafLiveness(this.deps.host.service, worktreeId)
+    this.deps.mainSurfaces.terminalRecordChanged(prior, pty)
   }
 
   getTerminalTopologyRevision(worktreeId: string): number {

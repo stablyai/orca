@@ -1,13 +1,31 @@
 // Real Git: deleting dead/prunable worktrees whose directory still exists on disk without `.git`.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, symlink, unlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rmdir,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import {
+  markAntigravityWorkspaceTrusted,
+  markCodexProjectTrusted
+} from '../../../agent-launch/trust/agent-trust-presets'
+import { listDetectedWorktreesForCapturedRepo } from '../../../ipc/worktrees/listing/detected-provider-listing'
+import { Store } from '../../../persistence/loading-store/store'
+import type * as PathPresence from '../../catalog/local-worktree-path-presence'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -27,6 +45,17 @@ import type { WorktreeRemovalContext } from './worktree-removal-request'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
 const execFileAsync = promisify(execFile)
+const duringParentCheck = vi.hoisted((): { run?: () => Promise<void> } => ({}))
+vi.mock('../../catalog/local-worktree-path-presence', async (importOriginal) => {
+  const actual = await importOriginal<typeof PathPresence>()
+  return {
+    ...actual,
+    localWorktreePathPresence: async (path: string) => {
+      await duringParentCheck.run?.()
+      return actual.localWorktreePathPresence(path)
+    }
+  }
+})
 installRealWorkerThreadChildProcesses()
 
 let scratchDir = ''
@@ -67,12 +96,17 @@ function createTestContext(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
-      closeFileWatchersForRemoval: async () => {},
-      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
-      clearOptimisticReconcileToken: () => {},
-      publishWorktreeRemovalChange: () => {},
-      releaseRemovedWorktreeHostSessions: () => {}
+      parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
+        commands: {
+          acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
+          closeFileWatchersForRemoval: async () => {}
+        },
+        ptyHost: { getPtyLivenessVerdict: () => null },
+        stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
+        workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}
@@ -84,6 +118,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  duringParentCheck.run = undefined
+  vi.unstubAllEnvs()
   pendingWorktreeRemovals.clear()
   failedWorktreeRemovals.clear()
   await closeWorktreeRemovalRecords()
@@ -188,6 +224,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const result = await recoverPartialLocalWorktreeRemoval({
       error: new Error('verification listing timed out'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},
@@ -202,6 +239,132 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       branchDeleteOutcome: 'deleted'
     })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
+  })
+
+  it.runIf(process.platform === 'darwin')(
+    'finishes a markerless leftover whose only remaining file is .DS_Store',
+    async () => {
+      const repoPath = join(scratchDir, 'repo')
+      const worktreePath = join(scratchDir, 'dsstore-recovery')
+      await initRepo(repoPath)
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/dsstore-recovery'], repoPath)
+      const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+      await unlink(join(worktreePath, '.git'))
+      for (const name of await readdir(worktreePath)) {
+        await unlink(join(worktreePath, name))
+      }
+      await writeFile(join(worktreePath, '.DS_Store'), 'x')
+      await git(['worktree', 'prune'], repoPath)
+
+      const result = await recoverPartialLocalWorktreeRemoval({
+        error: Object.assign(new Error('failed to delete worktree: Directory not empty'), {
+          code: 255
+        }),
+        force: false,
+        leftoverRefusal: new Error('leftover'),
+        canonicalWorktreePath: worktreePath,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: { branch: 'refs/heads/feature/dsstore-recovery', head },
+        deleteBranch: true,
+        closeWatcher: async () => {}
+      })
+
+      expect(result).toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
+      expect(existsSync(worktreePath)).toBe(false)
+    }
+  )
+
+  it('deletes a gone worktree whose row the scan already dropped, unless its drive may be unplugged', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const drivePath = join(scratchDir, 'drive')
+    const worktreePath = join(drivePath, 'gone')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/gone'], repoPath)
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    const purges: string[] = []
+    const remove = (): ReturnType<typeof executeWorktreeRemoval> =>
+      executeWorktreeRemoval(
+        createTestContext(repo, () => purges.push('purged')),
+        { worktreeId: `repo::${worktreePath}` },
+        repo,
+        'repo',
+        worktreePath,
+        'local'
+      )
+
+    await expect(remove()).resolves.toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
+    expect(purges).toEqual(['purged'])
+
+    await rmdir(drivePath)
+    await expect(remove()).rejects.toThrow('its directory is already gone')
+    expect(purges).toEqual(['purged'])
+  })
+
+  it('keeps the row, but not the old agent trust, of a checkout recreated while a delete without a row is being proven', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'recreated')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/recreated'], repoPath)
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(scratchDir, 'user-data'))
+    const agentHome = join(scratchDir, 'agent-home')
+    const codexConfig = join(agentHome, '.codex', 'config.toml')
+    await mkdir(join(agentHome, '.codex'), { recursive: true })
+    const readTrust = async () => ({
+      antigravity: JSON.parse(
+        await readFile(join(agentHome, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')
+      ).trustedWorkspaces,
+      codex: [...(await readFile(codexConfig, 'utf8')).matchAll(/^\[projects\."(.*)"\]$/gm)].map(
+        ([, path]) => path
+      )
+    })
+    for (const path of [repoPath, worktreePath]) {
+      markAntigravityWorkspaceTrusted(path, agentHome)
+      await markCodexProjectTrusted(path, [codexConfig])
+    }
+    expect(await readTrust()).toEqual({
+      antigravity: [repoPath, worktreePath],
+      codex: [repoPath, worktreePath]
+    })
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    const worktreeId = `repo::${worktreePath}`
+    const state = getDefaultPersistedState(scratchDir)
+    state.repos = [{ ...repo, externalWorktreeVisibility: 'show' }]
+    const store = new Store({
+      dataFile: join(scratchDir, 'orca-state.json'),
+      profileStateAuthority: {
+        readSerializedState: () => JSON.stringify(state),
+        writeSerializedState: () => {}
+      }
+    })
+    const readRow = () => store.getWorktreeMetaForHost(worktreeId, 'local')
+    expect(readRow()).toBeUndefined()
+
+    let discoveredRow: ReturnType<typeof readRow>
+    duringParentCheck.run = async () => {
+      await git(['worktree', 'add', '-q', worktreePath, 'feature/recreated'], repoPath)
+      await listDetectedWorktreesForCapturedRepo(store, store.getRepos()[0], () => true)
+      discoveredRow = readRow()
+    }
+    const result = await executeWorktreeRemoval(
+      { ...createTestContext(repo, () => {}), store },
+      { worktreeId },
+      store.getRepos()[0],
+      'repo',
+      worktreePath,
+      'local'
+    )
+
+    expect(discoveredRow).toBeDefined()
+    expect(readRow()).toEqual(discoveredRow)
+    expect(await readTrust()).toEqual({ antigravity: [repoPath], codex: [repoPath] })
+    expect(result).toEqual({ replacementCheckoutAtPath: true })
+    expect(existsSync(join(worktreePath, '.git'))).toBe(true)
   })
 
   it('refuses archiving a dead worktree whose .git link is missing', async () => {

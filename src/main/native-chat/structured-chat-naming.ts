@@ -22,9 +22,9 @@ import type { StructuredAgentSessionConversationNaming } from './agent-session-w
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
 import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
+import { sleep } from '#shared/timers/sleep'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
-const waitFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
   const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
@@ -123,8 +123,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
           return result.name
         }
         failure = 'error' in result ? result : chatNamingFailure('noName')
-      } catch (error) {
-        warn(record.sessionId, error)
+      } catch {
+        // The exception can quote the prompt or agent output; the log keeps only this fixed line.
+        logger.warn('Chat name generation failed', { scope: 'conversation-name' })
         failure = chatNamingFailure('agentNotRun')
       }
       if (!stillCurrent()) {
@@ -137,7 +138,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         }
         return null
       }
-      await (deps.wait ?? waitFor)(delay)
+      await (deps.wait ?? sleep)(delay)
       if (!stillCurrent()) {
         return null
       }

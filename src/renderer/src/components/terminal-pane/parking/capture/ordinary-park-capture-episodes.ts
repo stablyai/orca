@@ -69,6 +69,9 @@ export class OrdinaryParkCaptureEpisodes {
         // Buffer capture is optional recovery evidence; parking must still commit.
       }
     }
+    // Stored captures need no abort; their listeners would retain disposed terminals while parked.
+    episode.aborter.abort()
+    episode.aborter = new AbortController()
     return mounted.length === request.tabIds.length ? 'complete' : 'partial'
   }
 

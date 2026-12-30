@@ -1,5 +1,5 @@
 import { protocol } from 'electron'
-import { DOC_PREVIEW_SCHEME } from '../../../shared/document-preview/doc-preview-scheme'
+import { DOC_PREVIEW_SCHEME } from '#shared/document-preview/doc-preview-scheme'
 
 /** Register before Electron readiness freezes scheme privileges. */
 export function registerDocPreviewSchemePrivileges(

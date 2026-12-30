@@ -42,7 +42,14 @@ import {
   type Host
 } from './harness-mvp-object'
 import { writeDevVars } from './dev-server'
-import { drainCheck, heartbeatCheck, keepaliveCheck, keepaliveExpiredSilentCheck, keepaliveProbeCheck, objectHealthCheck } from './mvp-object-hardening'
+import {
+  drainCheck,
+  heartbeatCheck,
+  keepaliveCheck,
+  keepaliveExpiredSilentCheck,
+  keepaliveProbeCheck,
+  objectHealthCheck
+} from './mvp-object-hardening'
 import { replayCheck, rotationCheck } from './mvp-object-replay'
 
 async function mainRemote(): Promise<void> {
@@ -52,14 +59,22 @@ async function mainRemote(): Promise<void> {
   await run(newHost(), privateKey, () => 1, true)
   const stray = await phoneOutcome(newHost().relayHostId, b64url(randomBytes(32)))
   await waitFor(() => stray.state.closed !== null, 3000)
-  record('E11 phone for an unpushed host: relay-hello{ok:false,4409}, close 4409', stray.state.hello?.code === 4409 && stray.state.closed === 4409, `close=${stray.state.closed}`)
+  record(
+    'E11 phone for an unpushed host: relay-hello{ok:false,4409}, close 4409',
+    stray.state.hello?.code === 4409 && stray.state.closed === 4409,
+    `close=${stray.state.closed}`
+  )
   const failed = results.filter((r) => !r.ok)
   console.log(`\n${results.length - failed.length}/${results.length} passed (${ORIGIN})`)
-  if (failed.length) { process.exitCode = 1 }
+  if (failed.length) {
+    process.exitCode = 1
+  }
 }
 
 async function main(): Promise<void> {
-  if (REMOTE) { return mainRemote() }
+  if (REMOTE) {
+    return mainRemote()
+  }
   const host = newHost()
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const jwk = { ...(await exportJWK(publicKey)), kid: 'mvp', alg: 'ES256', use: 'sig' }
@@ -99,19 +114,37 @@ async function main(): Promise<void> {
   try {
     for (let i = 0; ; i++) {
       try {
-        if ((await fetch(`${ORIGIN}/health`)).ok) { break }
+        if ((await fetch(`${ORIGIN}/health`)).ok) {
+          break
+        }
       } catch {}
-      if (i > 120) { throw new Error(`wrangler dev did not start:\n${devLog}`) }
+      if (i > 120) {
+        throw new Error(`wrangler dev did not start:\n${devLog}`)
+      }
       await sleep(500)
     }
     await run(host, privateKey, () => jwksHits)
-    await Promise.all([heartbeatCheck(privateKey), keepaliveCheck(privateKey), keepaliveProbeCheck(privateKey), keepaliveExpiredSilentCheck(privateKey), drainCheck(privateKey), replayCheck(), rotationCheck()])
+    await Promise.all([
+      heartbeatCheck(privateKey),
+      keepaliveCheck(privateKey),
+      keepaliveProbeCheck(privateKey),
+      keepaliveExpiredSilentCheck(privateKey),
+      drainCheck(privateKey),
+      replayCheck(),
+      rotationCheck()
+    ])
     await sweepCheck()
     await preAuthCheck(stateDir)
     await objectHealthCheck(stateDir)
   } catch (error) {
     console.error(error)
-    console.error(devLog.split('\n').filter((l) => /error|exception/i.test(l)).slice(-20).join('\n'))
+    console.error(
+      devLog
+        .split('\n')
+        .filter((l) => /error|exception/i.test(l))
+        .slice(-20)
+        .join('\n')
+    )
     process.exitCode = 1
   } finally {
     restoreDevVars()
@@ -122,29 +155,60 @@ async function main(): Promise<void> {
   }
   const failed = results.filter((r) => !r.ok)
   console.log(`\n${results.length - failed.length}/${results.length} passed`)
-  if (failed.length) { process.exitCode = 1 }
+  if (failed.length) {
+    process.exitCode = 1
+  }
 }
 
-async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = false): Promise<void> {
+async function run(
+  host: Host,
+  key: KeyLike,
+  jwksHits: () => number,
+  remote = false
+): Promise<void> {
   const jwt = await mint(key, host.relayHostId)
   const id = host.relayHostId
 
   // Admin calls are authenticated, bound to their body and op, and epochs only move forward.
   {
-    const body = { userId: USER, relayHostId: id, cellId: 'edge', assignmentEpoch: EPOCH, devices: [] }
+    const body = {
+      userId: USER,
+      relayHostId: id,
+      cellId: 'edge',
+      assignmentEpoch: EPOCH,
+      devices: []
+    }
     const wrongKey = await adminCall('assign', body, { key: randomBytes(36).toString('base64url') })
-    const otherBody = await adminCall('assign', body, { tokenBody: JSON.stringify({ ...body, assignmentEpoch: 99 }) })
+    const otherBody = await adminCall('assign', body, {
+      tokenBody: JSON.stringify({ ...body, assignmentEpoch: 99 })
+    })
     const otherOp = await adminCall('assign', body, { tokenOp: 'erase' })
-    record('P2 forged key, other body, other op: all 401', wrongKey.status === 401 && otherBody.status === 401 && otherOp.status === 401, `${wrongKey.status}/${otherBody.status}/${otherOp.status}`)
+    record(
+      'P2 forged key, other body, other op: all 401',
+      wrongKey.status === 401 && otherBody.status === 401 && otherOp.status === 401,
+      `${wrongKey.status}/${otherBody.status}/${otherOp.status}`
+    )
     const before = control(host, jwt)
     const r = await before.client.connect().catch((e: Error) => e)
     await waitFor(() => before.events.closes.length > 0, 3000)
-    record('P2 no pushed assignment: hello closes 4409 (desktop re-asks the director)', r instanceof Error && before.events.closes.includes(4409), `closes=${before.events.closes}`)
+    record(
+      'P2 no pushed assignment: hello closes 4409 (desktop re-asks the director)',
+      r instanceof Error && before.events.closes.includes(4409),
+      `closes=${before.events.closes}`
+    )
     const ok = await adminCall('assign', body)
     const again = await adminCall('assign', body)
     const stale = await assign(id, 'edge', EPOCH - 1)
     const conflict = await assign(id, 'c10', EPOCH)
-    record('P2 push applied; retry unchanged; older epoch 409 stale; same epoch other cell 409', ok.json?.outcome === 'applied' && again.json?.outcome === 'unchanged' && stale.status === 409 && stale.json?.outcome === 'stale' && conflict.status === 409, `${ok.json?.outcome}/${again.json?.outcome}/${stale.status}:${stale.json?.outcome}/${conflict.status}`)
+    record(
+      'P2 push applied; retry unchanged; older epoch 409 stale; same epoch other cell 409',
+      ok.json?.outcome === 'applied' &&
+        again.json?.outcome === 'unchanged' &&
+        stale.status === 409 &&
+        stale.json?.outcome === 'stale' &&
+        conflict.status === 409,
+      `${ok.json?.outcome}/${again.json?.outcome}/${stale.status}:${stale.json?.outcome}/${conflict.status}`
+    )
   }
 
   // Fetched JWKS + issuer; wrong issuer is 401 before the upgrade (local only: the deployed
@@ -153,12 +217,21 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     const bad = new WebSocket(`${WS_ORIGIN}/v1/host/control`, {
       headers: { authorization: `Bearer ${await mint(key, id, 'https://evil.invalid')}` }
     })
-    const status = await new Promise<number>((res) => bad.on('unexpected-response', (_q, r) => res(r.statusCode ?? 0)))
-    record('E1 JWKS fetched from URL; wrong issuer refused 401', status === 401 && jwksHits() >= 1, `status=${status} jwksFetches=${jwksHits()}`)
+    const status = await new Promise<number>((res) =>
+      bad.on('unexpected-response', (_q, r) => res(r.statusCode ?? 0))
+    )
+    record(
+      'E1 JWKS fetched from URL; wrong issuer refused 401',
+      status === 401 && jwksHits() >= 1,
+      `status=${status} jwksFetches=${jwksHits()}`
+    )
   }
   // Frames over the cells' limits close 1009 (control 1 MiB; splices 8 MiB).
   {
-    const big = new WebSocket(`${WS_ORIGIN}/v1/host/control`, { headers: { authorization: `Bearer ${jwt}` }, perMessageDeflate: false })
+    const big = new WebSocket(`${WS_ORIGIN}/v1/host/control`, {
+      headers: { authorization: `Bearer ${jwt}` },
+      perMessageDeflate: false
+    })
     big.on('error', () => {})
     const code = await new Promise<number>((res) => {
       big.on('open', () => big.send('x'.repeat(1024 * 1024 + 1)))
@@ -171,77 +244,168 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     const wrong = control(host, jwt, EPOCH - 1)
     const r = await wrong.client.connect().catch((e: Error) => e)
     await waitFor(() => wrong.events.closes.length > 0, 3000)
-    record('E1 hello at a stale epoch closes 4409', r instanceof Error && wrong.events.closes.includes(4409), `closes=${wrong.events.closes}`)
+    record(
+      'E1 hello at a stale epoch closes 4409',
+      r instanceof Error && wrong.events.closes.includes(4409),
+      `closes=${wrong.events.closes}`
+    )
   }
   const main = control(host, jwt)
   const ack = await main.client.connect()
   main.attach(ack.generation)
-  record('E1 hello at the pushed epoch is accepted (shipped client)', ack.generation >= 1, `generation=${ack.generation}`)
+  record(
+    'E1 hello at the pushed epoch is accepted (shipped client)',
+    ack.generation >= 1,
+    `generation=${ack.generation}`
+  )
 
   // On object storage: invite, install, resume, confirm (shipped strict parsers).
   const invite = await main.client.createInvite('device-a').catch((e: Error) => e)
-  record('E2 invite-create returns a strict invite-created', !(invite instanceof Error) && typeof invite.inviteToken === 'string', invite instanceof Error ? invite.message : `max=${invite.maxAttempts}`)
-  if (invite instanceof Error) { return }
+  record(
+    'E2 invite-create returns a strict invite-created',
+    !(invite instanceof Error) && typeof invite.inviteToken === 'string',
+    invite instanceof Error ? invite.message : `max=${invite.maxAttempts}`
+  )
+  if (invite instanceof Error) {
+    return
+  }
   const invitePhone = await phoneOutcome(id, invite.inviteToken)
   const inviteConnId = main.events.opens.at(-1)?.connId ?? ''
-  record('E2 invite phone admitted, relay-hello(invite) strict-parses', RelayPhoneHelloSchema.safeParse(invitePhone.state.hello).success && invitePhone.state.hello?.credentialKind === 'invite', JSON.stringify(invitePhone.state.hello))
+  record(
+    'E2 invite phone admitted, relay-hello(invite) strict-parses',
+    RelayPhoneHelloSchema.safeParse(invitePhone.state.hello).success &&
+      invitePhone.state.hello?.credentialKind === 'invite',
+    JSON.stringify(invitePhone.state.hello)
+  )
   const resumeToken = b64url(randomBytes(32))
-  const install = { reqId: 'install-1', relayDeviceId: 'device-a', newResumeTokenHash: sha(resumeToken), authorization: { mode: 'relay-basis' as const, basisConnId: inviteConnId } }
+  const install = {
+    reqId: 'install-1',
+    relayDeviceId: 'device-a',
+    newResumeTokenHash: sha(resumeToken),
+    authorization: { mode: 'relay-basis' as const, basisConnId: inviteConnId }
+  }
   const first = await main.client.installCredential(install).catch((e: Error) => e)
   const again = await main.client.installCredential(install).catch((e: Error) => e)
-  const status = await main.client.credentialInstallStatus('device-a', 'install-1').catch((e: Error) => e)
-  record('E2 install on relay basis; idempotent; status committed', !(first instanceof Error) && JSON.stringify(first) === JSON.stringify(again) && !(status instanceof Error) && status.state === 'committed', first instanceof Error ? first.message : `version=${first.currentVersion}`)
+  const status = await main.client
+    .credentialInstallStatus('device-a', 'install-1')
+    .catch((e: Error) => e)
+  record(
+    'E2 install on relay basis; idempotent; status committed',
+    !(first instanceof Error) &&
+      JSON.stringify(first) === JSON.stringify(again) &&
+      !(status instanceof Error) &&
+      status.state === 'committed',
+    first instanceof Error ? first.message : `version=${first.currentVersion}`
+  )
   invitePhone.ws.close()
   const resumePhone = await phoneOutcome(id, resumeToken)
   const resumeConnId = main.events.opens.at(-1)?.connId ?? ''
-  record('E2 resume phone admitted, relay-hello(resume) strict-parses', RelayPhoneHelloSchema.safeParse(resumePhone.state.hello).success && resumePhone.state.hello?.credentialKind === 'resume', JSON.stringify(resumePhone.state.hello))
+  record(
+    'E2 resume phone admitted, relay-hello(resume) strict-parses',
+    RelayPhoneHelloSchema.safeParse(resumePhone.state.hello).success &&
+      resumePhone.state.hello?.credentialKind === 'resume',
+    JSON.stringify(resumePhone.state.hello)
+  )
   const c1 = await main.client.confirmResume(resumeConnId, 'confirm-1').catch((e: Error) => e)
   const c2 = await main.client.confirmResume(resumeConnId, 'confirm-1').catch((e: Error) => e)
-  record('E2 resume-confirm commits; same reqId returns the stored result', !(c1 instanceof Error) && JSON.stringify(c1) === JSON.stringify(c2), c1 instanceof Error ? c1.message : `acceptedAs=${c1.acceptedAs}`)
+  record(
+    'E2 resume-confirm commits; same reqId returns the stored result',
+    !(c1 instanceof Error) && JSON.stringify(c1) === JSON.stringify(c2),
+    c1 instanceof Error ? c1.message : `acceptedAs=${c1.acceptedAs}`
+  )
   const unknown = await phoneOutcome(id, b64url(randomBytes(32)))
   await waitFor(() => unknown.state.closed !== null, 2000)
-  record('E2 unknown credential: relay-hello{ok:false,4401} and close 4401', unknown.state.hello?.code === 4401 && unknown.state.closed === 4401, `close=${unknown.state.closed}`)
+  record(
+    'E2 unknown credential: relay-hello{ok:false,4401} and close 4401',
+    unknown.state.hello?.code === 4401 && unknown.state.closed === 4401,
+    `close=${unknown.state.closed}`
+  )
 
   // Credentials survive a move away and back. The director exports (refused while the desktop
   // is connected; freezes the host), writes Postgres, places the host, then fences the edge.
   const leftover = await main.client.createInvite('device-b').catch((e: Error) => e)
   const busyExport = await adminCall('export', { relayHostId: id })
-  record('P3 export refused 409 busy while the desktop is connected', busyExport.status === 409 && busyExport.json?.outcome === 'busy', `${busyExport.status}:${busyExport.json?.outcome}`)
+  record(
+    'P3 export refused 409 busy while the desktop is connected',
+    busyExport.status === 409 && busyExport.json?.outcome === 'busy',
+    `${busyExport.status}:${busyExport.json?.outcome}`
+  )
   main.client.closeNow()
   await sleep(800)
   const exported = await adminCall('export', { relayHostId: id })
-  const devices = (exported.json?.devices ?? []) as { relay_device_id: string; current_hash: string }[]
-  record('P3 export returns the installed device', exported.json?.outcome === 'exported' && devices.length === 1 && devices[0].relay_device_id === 'device-a' && devices[0].current_hash === sha(resumeToken), JSON.stringify(devices.map((d) => d.relay_device_id)))
+  const devices = (exported.json?.devices ?? []) as {
+    relay_device_id: string
+    current_hash: string
+  }[]
+  record(
+    'P3 export returns the installed device',
+    exported.json?.outcome === 'exported' &&
+      devices.length === 1 &&
+      devices[0].relay_device_id === 'device-a' &&
+      devices[0].current_hash === sha(resumeToken),
+    JSON.stringify(devices.map((d) => d.relay_device_id))
+  )
   const frozenHello = control(host, jwt)
   const fh = await frozenHello.client.connect().catch((e: Error) => e)
   await waitFor(() => frozenHello.events.closes.length > 0, 3000)
   const frozenPhone = await phoneOutcome(id, resumeToken)
   await waitFor(() => frozenPhone.state.closed !== null, 2000)
-  record('P3 while frozen: hello 4409, phone 4409 (nothing changes after the snapshot)', fh instanceof Error && frozenHello.events.closes.includes(4409) && frozenPhone.state.closed === 4409, `hello=${frozenHello.events.closes} phone=${frozenPhone.state.closed}`)
+  record(
+    'P3 while frozen: hello 4409, phone 4409 (nothing changes after the snapshot)',
+    fh instanceof Error &&
+      frozenHello.events.closes.includes(4409) &&
+      frozenPhone.state.closed === 4409,
+    `hello=${frozenHello.events.closes} phone=${frozenPhone.state.closed}`
+  )
   const away = await assign(id, 'c10', EPOCH + 1)
   const movedPhone = await phoneOutcome(id, resumeToken)
   await waitFor(() => movedPhone.state.closed !== null, 2000)
-  record('P3 fence to another cell applied; phone 4409', away.json?.outcome === 'applied' && movedPhone.state.closed === 4409, `${away.json?.outcome} phone=${movedPhone.state.closed}`)
+  record(
+    'P3 fence to another cell applied; phone 4409',
+    away.json?.outcome === 'applied' && movedPhone.state.closed === 4409,
+    `${away.json?.outcome} phone=${movedPhone.state.closed}`
+  )
   const behind = await assign(id, 'edge', EPOCH)
-  record('P3 a push below the edge epoch is 409 stale and names the edge epoch', behind.status === 409 && behind.json?.outcome === 'stale' && behind.json?.assignmentEpoch === EPOCH + 1, JSON.stringify(behind.json))
+  record(
+    'P3 a push below the edge epoch is 409 stale and names the edge epoch',
+    behind.status === 409 &&
+      behind.json?.outcome === 'stale' &&
+      behind.json?.assignmentEpoch === EPOCH + 1,
+    JSON.stringify(behind.json)
+  )
   const backPush = await assign(id, 'edge', EPOCH + 2, devices)
   const back = control(host, jwt, EPOCH + 2)
   const ack2 = await back.client.connect()
   back.attach(ack2.generation)
   const returned = await phoneOutcome(id, resumeToken)
-  record('P3 move back with the exported devices: hello ok, same resume token admitted', backPush.json?.outcome === 'applied' && returned.state.hello?.credentialKind === 'resume', JSON.stringify(returned.state.hello))
+  record(
+    'P3 move back with the exported devices: hello ok, same resume token admitted',
+    backPush.json?.outcome === 'applied' && returned.state.hello?.credentialKind === 'resume',
+    JSON.stringify(returned.state.hello)
+  )
   returned.ws.close()
   if (!(leftover instanceof Error)) {
     const stalePhone = await phoneOutcome(id, leftover.inviteToken)
     await waitFor(() => stalePhone.state.closed !== null, 2000)
-    record('P3 an invite from the earlier stay is void after the move back (4401)', stalePhone.state.closed === 4401, `close=${stalePhone.state.closed}`)
+    record(
+      'P3 an invite from the earlier stay is void after the move back (4401)',
+      stalePhone.state.closed === 4401,
+      `close=${stalePhone.state.closed}`
+    )
   }
 
   // Revoke; the revoked token is refused.
-  const revoked = await back.client.revokeDevice('device-a').then(() => 'ok').catch((e: Error) => e.message)
+  const revoked = await back.client
+    .revokeDevice('device-a')
+    .then(() => 'ok')
+    .catch((e: Error) => e.message)
   const afterRevoke = await phoneOutcome(id, resumeToken)
   await waitFor(() => afterRevoke.state.closed !== null, 2000)
-  record('E2 revoke, then the revoked token is refused 4401', revoked === 'ok' && afterRevoke.state.closed === 4401, `revoke=${revoked} close=${afterRevoke.state.closed}`)
+  record(
+    'E2 revoke, then the revoked token is refused 4401',
+    revoked === 'ok' && afterRevoke.state.closed === 4401,
+    `revoke=${revoked} close=${afterRevoke.state.closed}`
+  )
 
   // Erasure refused while live; then everything goes.
   const busy = await adminCall('erase', { userId: USER, relayHostId: id })
@@ -251,8 +415,16 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   // Local: the erasure job's own key erases; it cannot push (the deployed env has no erase key).
   const eraser = remote ? {} : { key: ERASE_KEY, issuer: ERASER }
   if (!remote) {
-    const pushAsEraser = await adminCall('assign', { userId: USER, relayHostId: id, cellId: 'edge', assignmentEpoch: 99 }, eraser)
-    record('P4 the erasure key cannot push assignments (401)', pushAsEraser.status === 401, `${pushAsEraser.status}`)
+    const pushAsEraser = await adminCall(
+      'assign',
+      { userId: USER, relayHostId: id, cellId: 'edge', assignmentEpoch: 99 },
+      eraser
+    )
+    record(
+      'P4 the erasure key cannot push assignments (401)',
+      pushAsEraser.status === 401,
+      `${pushAsEraser.status}`
+    )
   }
   const erased = await adminCall('erase', { userId: USER, relayHostId: id }, eraser)
   const afterErase = await adminCall('export', { relayHostId: id })
@@ -261,7 +433,13 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   await waitFor(() => ghost.events.closes.length > 0, 3000)
   record(
     'P4 erase: busy while live, mismatch for another user, then erased; no data left; hello 4409',
-    busy.json?.outcome === 'busy' && otherUser.json?.outcome === 'mismatch' && erased.json?.outcome === 'erased' && afterErase.json?.assignment === null && (afterErase.json.devices as unknown[]).length === 0 && g instanceof Error && ghost.events.closes.includes(4409),
+    busy.json?.outcome === 'busy' &&
+      otherUser.json?.outcome === 'mismatch' &&
+      erased.json?.outcome === 'erased' &&
+      afterErase.json?.assignment === null &&
+      (afterErase.json.devices as unknown[]).length === 0 &&
+      g instanceof Error &&
+      ghost.events.closes.includes(4409),
     `${busy.json?.outcome}/${otherUser.json?.outcome}/${erased.json?.outcome} left=${JSON.stringify(afterErase.json)} hello=${ghost.events.closes}`
   )
 }
@@ -272,13 +450,20 @@ async function sweepCheck(): Promise<void> {
   const away = await assign(id, 'c10', 5)
   await sleep(11_000)
   const after = await assign(id, 'edge', 1)
-  record('E10 sweep wipes an object whose host left past the retention (older epoch now applies)', away.json?.outcome === 'applied' && after.json?.outcome === 'applied', `${away.json?.outcome}/${after.json?.outcome}`)
+  record(
+    'E10 sweep wipes an object whose host left past the retention (older epoch now applies)',
+    away.json?.outcome === 'applied' && after.json?.outcome === 'applied',
+    `${away.json?.outcome}/${after.json?.outcome}`
+  )
 }
 
 // Local only: a phone for a host nobody pushed is sent to the director without any object
 // storage; unauthenticated upgrades are limited per source (local limit 60/min).
 async function preAuthCheck(stateDir: string): Promise<void> {
-  const list = () => readdirSync(stateDir, { recursive: true }).map(String).filter((f) => f.endsWith('.sqlite'))
+  const list = () =>
+    readdirSync(stateDir, { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith('.sqlite'))
   const beforeList = new Set(list())
   const stray = await phoneOutcome(newHost().relayHostId, b64url(randomBytes(32)))
   await waitFor(() => stray.state.closed !== null, 3000)
@@ -290,8 +475,16 @@ async function preAuthCheck(stateDir: string): Promise<void> {
     const db = new DatabaseSync(join(stateDir, f), { readOnly: true })
     try {
       // Any table at all (KV puts land in _cf_KV), or any row in one, is a write.
-      return db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '__miniflare%'").all().map((r) => String(r.name))
-        .map((name) => `${name}:${Number((db.prepare(`SELECT count(*) AS n FROM "${name}"`).get() as { n: number }).n)}`)
+      return db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '__miniflare%'"
+        )
+        .all()
+        .map((r) => String(r.name))
+        .map(
+          (name) =>
+            `${name}:${Number((db.prepare(`SELECT count(*) AS n FROM "${name}"`).get() as { n: number }).n)}`
+        )
     } finally {
       db.close()
     }
@@ -303,7 +496,9 @@ async function preAuthCheck(stateDir: string): Promise<void> {
   )
   const id = newHost().relayHostId
   const statuses: number[] = []
-  for (let i = 0; i < 70; i++) { statuses.push((await fetch(`${ORIGIN}/v1/connect/${id}`)).status) }
+  for (let i = 0; i < 70; i++) {
+    statuses.push((await fetch(`${ORIGIN}/v1/connect/${id}`)).status)
+  }
   const data = (await fetch(`${ORIGIN}/v1/host/data/x`)).status
   record(
     'E11 unauthenticated phone upgrades past the per-source limit get 429; data sockets count apart',

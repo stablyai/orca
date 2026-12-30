@@ -1,4 +1,4 @@
-import { unpairedToolResultIndices } from './native-chat-tool-pairs'
+import { keepPending, unpairedToolResultIndices } from './native-chat-tool-pairs'
 import type { NativeChatBlock, NativeChatMessage } from '../native-chat-types'
 
 export type NativeChatOrphanOrigin = { row: NativeChatMessage; sourceId: string }
@@ -54,6 +54,7 @@ export class FoldedToolResultSources {
         continue
       }
       const blocks = message.blocks.filter((_block, index) => !unpaired.has(index))
+      keepPending(message.blocks, blocks)
       retained ??= Array.from(rows)
       retained[rowIndex] = blocks.length > 0 ? { ...message, blocks } : null
       unpairedByRow.set(rowIndex, unpaired)

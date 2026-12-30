@@ -1,7 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import type { LookupFunction } from 'node:net'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { REDIRECT_STATUSES, wrapDecodedStream } from '../network/node-env-proxy-request'

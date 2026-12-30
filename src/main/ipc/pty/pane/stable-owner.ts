@@ -7,6 +7,7 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import type { Store } from '../../../persistence/loading-store/store'
 import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RuntimeTerminalResolvePane } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { getPtySshConnectionId } from '../../../providers/pty/registry'
@@ -64,11 +65,11 @@ export function resolveStablePaneOwner(
   if (!paneKey || !worktreeId) {
     return null
   }
-  let resolved: ReturnType<OrcaRuntimeService['resolveTerminalPane']> | null = null
-  let resolvedHandleCandidate: ReturnType<OrcaRuntimeService['resolveTerminalPane']> | null = null
-  if (runtime && typeof runtime.resolveTerminalPane === 'function') {
+  let resolved: RuntimeTerminalResolvePane | null = null
+  let resolvedHandleCandidate: RuntimeTerminalResolvePane | null = null
+  if (runtime) {
     try {
-      const candidate = runtime.resolveTerminalPane(paneKey, worktreeId)
+      const candidate = runtime.parts.queries.resolveTerminalPane(paneKey, worktreeId)
       resolvedHandleCandidate = candidate
       resolved = candidate.connected === false ? null : candidate
     } catch (error) {

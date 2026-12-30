@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, realpath, rm, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import { prepareAcpLaunch } from '../launch/acp-structured-launch-preparation'

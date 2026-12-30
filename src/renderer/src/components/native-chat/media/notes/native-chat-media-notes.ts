@@ -319,7 +319,8 @@ export function nativeChatPathFileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
 
-/** Output size within the edge limit, keeping the aspect ratio. */
+/** Output size within the edge limit, keeping the aspect ratio; a tiny image is enlarged, or its
+ *  numbers would cover it. */
 export function nativeChatNoteImageSize(
   width: number,
   height: number
@@ -327,7 +328,9 @@ export function nativeChatNoteImageSize(
   width: number
   height: number
 } {
-  const scale = Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / Math.max(width, height))
+  const longest = Math.max(width, height)
+  const scale =
+    longest < 240 ? 256 / longest : Math.min(1, NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE / longest)
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale))

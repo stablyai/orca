@@ -193,7 +193,6 @@ export function LinearAgentSkillSetupPrompt({
         open
         showSuccess={showSuccessModal}
         successDescription={successDescription}
-        missingLabel={missingLabel}
         updateSkillName={updateSkillName}
         terminalRuntime={agentRuntime}
         installed={skill.installed}

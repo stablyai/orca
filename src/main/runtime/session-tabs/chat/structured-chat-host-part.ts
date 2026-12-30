@@ -57,7 +57,8 @@ export class StructuredChatHostPart implements StructuredChatHost {
     resolveWorkspacePath: (selector) => this.worktreePathOf(selector),
     getLaunchEnv: (...args) => this.structuredAgentLaunchEnv(...args),
     resolveLocation: (...args) => this.structuredSessionLocations.resolve(...args),
-    getAccountHomeResolver: (...args) => this.structuredAccountHomes.resolverFor(...args)
+    getAccountHomeResolver: (...args) => this.structuredAccountHomes.resolverFor(...args),
+    getAgentProviderSessionRows: () => this.deps.agents.getAgentProviderSessionRows()
   })
 
   private readonly structuredSessionCreates = new StructuredSessionCreates({
@@ -155,7 +156,7 @@ export class StructuredChatHostPart implements StructuredChatHost {
     }
     const support = await structuredAgentCreateSupportAt({
       agent,
-      runtime: this.deps.host.service,
+      runtime: this.deps.host,
       location: this.structuredSessionLocations.ofRepo(repo, workspace),
       workspacePath: async () => workspace?.path ?? repo.path,
       accountHome: () => this.resolveStructuredAgentAccountHome(agent, 'read'),

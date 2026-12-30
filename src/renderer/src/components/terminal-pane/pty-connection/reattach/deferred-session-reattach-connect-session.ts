@@ -5,6 +5,7 @@ export type DeferredSessionReattachConnectSession = PaneSessionBase &
   PaneAttachAttempt &
   Pick<
     ConnectPanePtySession,
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'

@@ -2,6 +2,13 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWritesSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitHistoryResult } from '../../../../../../shared/git/history/git-history-types'
 import type {
@@ -12,6 +19,7 @@ import { useSourceControlCommitAction } from '../commit/use-commit-action'
 import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import { recordFailedRemoteAction } from '../sync/settle-worktree-notices'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
+import { keepCreateReviewFields, readCreateReviewDraft } from './worktree-operation-store'
 
 const STAGED: GitStatusEntry = {
   path: 'a.ts',
@@ -223,4 +231,31 @@ it.each([
 
   await landStatus(worktreeId, 'local', 'c3', [], 0)
   expect(notices(panel.result)).toEqual([null, undefined])
+})
+
+it('brings typed commit and pull request texts back on the next run, also when they load late', async () => {
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  await hydrateNativeChatComposerDrafts()
+  selectHost('restart', SERVER)
+  const { result } = mountPanel('restart')
+  act(() => result.current.updateCommitDraft('fix: half typed'))
+  const { operationStore } = result.current
+  act(() => keepCreateReviewFields(operationStore, 'add-vat', { body: 'half typed' }, { body: 1 }))
+  window.dispatchEvent(new Event('beforeunload'))
+  await nativeChatComposerDraftWritesSettled()
+
+  // A new run starts with empty memory and the same disk.
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(disk)
+  act(() => operationStore.setState({ draft: '', createReviewDraft: null }))
+  await act(() => hydrateNativeChatComposerDrafts())
+  expect(operationStore.getState().draft).toBe('fix: half typed')
+  expect(readCreateReviewDraft(operationStore, 'add-vat')).toEqual({
+    branch: 'add-vat',
+    fields: { body: 'half typed' },
+    revisions: { body: 1 }
+  })
+  expect(readCreateReviewDraft(operationStore, 'other')).toBeNull()
+  clearNativeChatComposerDraftsForTests()
 })

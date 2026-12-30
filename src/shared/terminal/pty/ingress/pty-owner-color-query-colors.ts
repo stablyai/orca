@@ -2,6 +2,10 @@ import {
   terminalOscColorQueryReplies,
   type TerminalOscColorQueryReplyColors
 } from '../../protocol/queries/terminal-osc-color-reply'
+import {
+  validateTerminalViewAttributes,
+  type TerminalViewAttributes
+} from '../../protocol/queries/terminal-view-attributes'
 import { resolveConfiguredTerminalColors } from '../../../terminal-themes/terminal-theme-selection'
 
 // Last resort before this process is told anything: Orca's default dark terminal theme.
@@ -55,6 +59,38 @@ export function setPtyOwnerHostColors(value: unknown): void {
 
 export function getPtyOwnerHostColors(): TerminalOscColorQueryReplyColors | null {
   return hostColors
+}
+
+// Each connected paired device's current theme; the PTYs it created answer with it.
+const deviceThemes = new Map<string, TerminalViewAttributes>()
+
+export function getPtyOwnerDeviceThemes(): ReadonlyMap<string, TerminalViewAttributes> {
+  return deviceThemes
+}
+
+/** Travels beside `colors` in setColorQueryReplyColors; older daemons ignore it. */
+export type PtyOwnerDeviceThemesUpdate = {
+  /** By device id; null forgets the device. */
+  deviceThemes?: unknown
+  /** Also forget every device the update leaves out. */
+  replaceDeviceThemes?: boolean
+}
+
+export function applyPtyOwnerDeviceThemes(update: PtyOwnerDeviceThemesUpdate): void {
+  if (!update.deviceThemes || typeof update.deviceThemes !== 'object') {
+    return
+  }
+  if (update.replaceDeviceThemes) {
+    deviceThemes.clear()
+  }
+  for (const [deviceId, value] of Object.entries(update.deviceThemes)) {
+    const theme = validateTerminalViewAttributes(value)
+    if (theme) {
+      deviceThemes.set(deviceId, theme)
+    } else {
+      deviceThemes.delete(deviceId)
+    }
+  }
 }
 
 /** A launching client's theme pins its PTY; otherwise the host-wide viewer theme overrides spawn colors so old panes

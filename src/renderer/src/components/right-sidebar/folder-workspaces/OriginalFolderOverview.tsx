@@ -120,7 +120,7 @@ export function OriginalFolderOverview({
           {t('sourceControl.multiRepo.createWorkspace', 'Create workspace')}
         </Button>
       </div>
-      <div className="scrollbar-sleek min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+      <div className="worktree-sidebar-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto py-2 pl-2">
         {typeof result === 'string' ? (
           <p role="alert" className="wrap-anywhere text-xs text-destructive">
             {result}

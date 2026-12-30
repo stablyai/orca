@@ -22,7 +22,7 @@ import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
 } from './returned-session-tab-groups'
-import type { SessionTabListsDeps } from './session-tab-lists-contract'
+import type { SessionTabLists, SessionTabListsDeps } from './session-tab-lists-contract'
 import type { SessionTabsFrameCacheInputs } from './session-tabs-inventory-frame-coalescer'
 import type { SessionTitlePublishers } from './session-title-publisher'
 
@@ -30,6 +30,8 @@ type ProjectionSources = {
   readonly lists: HeldTabLists
   readonly titles: SessionTitlePublishers
   readonly theme: HostMobileTerminalTheme
+  /** Where a finished tab icon republishes. */
+  readonly tabs: Pick<SessionTabLists, 'touchSessionTabList'>
   captureMainOwnership(): (worktreeId: string) => boolean
 }
 
@@ -95,7 +97,7 @@ export class SessionTabProjection {
       ...this.providerRowReaders(),
       ...this.terminalReaders(ptyLookup),
       getRendererStatus: (paneKey) => agents.paneAgentStatuses.windowStatus(paneKey),
-      tabs: records.tabs,
+      tabs: records.windowTabs,
       leaves: records.leaves,
       ptysById: records.ptysById,
       getLeafKey: (tabId, leafId) => records.getLeafKey(tabId, leafId),
@@ -117,10 +119,10 @@ export class SessionTabProjection {
     rows: RuntimeMobileSessionTabsSnapshot,
     projectionHost?: RuntimeMobileSessionProjectionHost
   ): RuntimeMobileSessionTabsResult {
-    const { store, service } = this.deps.host
+    const { store } = this.deps.host
     return titledSessionTabs(
       store,
-      inlineRuntimeBrowserTabFavicons(service, rows),
+      inlineRuntimeBrowserTabFavicons(this.sources.tabs, rows),
       this.savedWorkspaceTabs(rows.worktree),
       () => projectionHost ?? this.captureHost()
     )

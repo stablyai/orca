@@ -1,7 +1,7 @@
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId, PhysicalModifierToken } from '#shared/keybindings/types'
 import { matchesRecentTabSwitcherChord } from '../../../../../shared/keybindings/window-shortcut-policy'
 import { useAppStore } from '../../../store/index'
 import {
@@ -30,7 +30,8 @@ import type { TerminalActivationController } from '../tab-lifecycle/use-terminal
 export function handleTerminalWorkspaceKeyDown(
   event: KeyboardEvent,
   controller: TerminalActivationController,
-  shortcutPlatform: NodeJS.Platform
+  shortcutPlatform: NodeJS.Platform,
+  doubleTapModifier?: PhysicalModifierToken
 ): void {
   const {
     activeWorktreeId,
@@ -48,10 +49,12 @@ export function handleTerminalWorkspaceKeyDown(
   if (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]')) {
     return
   }
-  const context = getKeybindingContext(event.target)
+  // Bare modifiers send no terminal bytes, so a double tap matches as an app key even in a terminal.
+  const context = doubleTapModifier ? 'app' : getKeybindingContext(event.target)
+  const shortcutInput = doubleTapModifier ? { doubleTapModifier } : event
   const floatingWorkspaceFocused = isFloatingWorkspaceKeyTarget(event.target)
   const matchShortcut = (actionId: KeybindingActionId): boolean =>
-    keybindingMatchesAction(actionId, event, shortcutPlatform, keybindings, {
+    keybindingMatchesAction(actionId, shortcutInput, shortcutPlatform, keybindings, {
       context,
       terminalShortcutPolicy
     })

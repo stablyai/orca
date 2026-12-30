@@ -76,6 +76,10 @@ export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
   }
 }
 
+export function hasLiveBatchTurn(journal: AgentSessionJournal, id: string): boolean {
+  return liveBatchTurns.get(journal)?.has(id) ?? false
+}
+
 const pickedSteers = new WeakMap<AgentSessionJournal, Set<string>>()
 
 /** A card picked to steer joins the running turn on that turn's settings; with none it opens its own. */

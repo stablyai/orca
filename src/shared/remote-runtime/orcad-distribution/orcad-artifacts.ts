@@ -25,6 +25,20 @@ export const ORCAD_WORKTREE_COW_CLONE_SLOT_FILE = 'worktree-cow-clone/orca-workt
 export const orcadTargetShipsWorktreeCowClone = (target: string): boolean =>
   target.startsWith('linux-') && target.endsWith('-glibc')
 
+/** native/process-query-macos: without it a Mac server falls back to rationed ps reads, and chat starts can fail. */
+export const ORCAD_PROCESS_QUERY_FILENAME = 'bin/orca-process-query'
+/** Read before each start of the helper, so altered bytes never run. */
+export const ORCAD_PROCESS_QUERY_SHA256_FILENAME = `${ORCAD_PROCESS_QUERY_FILENAME}.sha256`
+export const ORCAD_PROCESS_QUERY_SLOT_FILE = 'process-query/orca-process-query'
+export const orcadTargetShipsProcessQuery = (target: string): boolean =>
+  target.startsWith('darwin-')
+
+/** The version hash covers the process reader by its checksum file: a lost or altered one must not stop the server. */
+export const orcadIdentityFilenames = (filenames: readonly string[]): string[] =>
+  filenames.includes(ORCAD_PROCESS_QUERY_SHA256_FILENAME)
+    ? filenames.filter((filename) => filename !== ORCAD_PROCESS_QUERY_FILENAME)
+    : [...filenames]
+
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export const isOrcadExecutableArtifact = (filename: string): boolean =>
   /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar|orca-worktree-cow-clone)$/.test(
@@ -114,10 +128,15 @@ export const ORCAD_PARCEL_WATCHER_ENTRY = 'node_modules/@parcel/watcher/index.js
 export const ORCAD_PARCEL_WATCHER_NATIVE = 'node_modules/@parcel/watcher/watcher.node'
 export const ORCAD_EMOJI_SHORTCODE_DATASET =
   'node_modules/emojibase-data/en/shortcodes/emojibase.json'
+/** pdf.js's CJK character maps in one file; the PDF worker beside it unpacks them on first use. */
+export const ORCAD_PDF_CHARACTER_MAPS_FILENAME = 'google-pdf-character-maps.br'
 
 export const ORCAD_VERSION = '0.1.0'
 export const ORCAD_LAUNCHER_FILENAME = 'orcad.js'
 export const ORCAD_SERVER_ENTRY_FILENAME = 'orcad-server.js'
+export const ORCAD_BOOT_FILENAME = 'orcad-boot.js'
+/** Set by the launcher on the server it starts and stays attached to. */
+export const ORCAD_BUNDLED_LAUNCHER_ENV = 'ORCA_BUNDLED_LAUNCHER_CHANNEL'
 
 // Equals FOREIGN_SQLITE_READER_ENTRY_FILENAME; that module is not loadable under type stripping.
 export const ORCAD_FOREIGN_SQLITE_READER_ENTRY = 'foreign-sqlite-reader-entry.js'
@@ -239,7 +258,12 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
   if (!Array.isArray(catalogs)) {
     throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} catalogs is not a list`)
   }
-  const filenames = [...assets, ...catalogs].flatMap((asset: unknown) => {
+  const app = manifest && typeof manifest === 'object' && 'app' in manifest ? manifest.app : null
+  const appAssets = app && typeof app === 'object' && 'assets' in app ? app.assets : []
+  if (!Array.isArray(appAssets)) {
+    throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} app assets is not a list`)
+  }
+  const filenames = [...assets, ...appAssets, ...catalogs].flatMap((asset: unknown) => {
     const entry = asset && typeof asset === 'object' ? asset : {}
     const path = 'path' in entry ? entry.path : undefined
     if (typeof path !== 'string' || !isOrcadMobileWebAssetPath(path)) {
@@ -269,6 +293,8 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_CLI_ENTRY_FILENAME },
   { filename: ORCAD_CLI_PACKAGE_FILENAME },
   { filename: ORCAD_LAUNCHER_FILENAME },
+  // Loaded by the launcher on the pinned Node; it verifies and starts the server.
+  { filename: ORCAD_BOOT_FILENAME },
   { filename: ORCAD_SERVER_ENTRY_FILENAME },
   // Forked so a native @parcel/watcher fault kills the child, not the server.
   { filename: 'parcel-watcher-process-entry.js' },
@@ -316,6 +342,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `orca drive read`.
   { filename: 'google-pdf-text-worker-entry.js' },
+  { filename: ORCAD_PDF_CHARACTER_MAPS_FILENAME },
   // Lists sites with cookies in a source browser profile off the event loop.
   { filename: 'browser-cookie-source-sites-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
@@ -359,7 +386,10 @@ export function orcadArtifactFilenames(
     : [
         ORCAD_PROVIDER_EXEC_FILENAME,
         ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : []),
-        ...(orcadTargetShipsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_FILENAME] : [])
+        ...(orcadTargetShipsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_FILENAME] : []),
+        ...(orcadTargetShipsProcessQuery(target)
+          ? [ORCAD_PROCESS_QUERY_FILENAME, ORCAD_PROCESS_QUERY_SHA256_FILENAME]
+          : [])
       ]
   return [
     ...ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map((a) => a.filename),

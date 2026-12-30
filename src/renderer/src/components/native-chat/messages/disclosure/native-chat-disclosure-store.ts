@@ -17,6 +17,7 @@ import {
   type NativeChatViewTab,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type NativeChatDisclosureStore = {
   deferToolRunMount?: boolean
@@ -37,6 +38,8 @@ export const NativeChatDisclosureContext = createContext<NativeChatDisclosureSto
 export const MAX_NATIVE_CHAT_DISCLOSURES = 512
 
 const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
+
+const disclosureSlot = (memoryKey = ''): string => `disclosures:${memoryKey}`
 
 // One tab listener per transcript. Scrolling and other changes to the tab leave every disclosure alone.
 function observeDisclosures(tab: NativeChatViewTab, slot: string) {
@@ -66,7 +69,22 @@ function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   return { read: (key: string) => read()?.get(key), subscribe }
 }
 
-const noSubscription = () => () => {}
+/** Reads what a chat tab remembers of being opened, without rerendering as it changes. */
+export function useNativeChatDisclosureReader(
+  memoryKey?: string
+): (key: string) => boolean | undefined {
+  const tab = useContext(NativeChatViewTabContext)
+  return useCallback(
+    (key) =>
+      tab
+        ? readNativeChatViewMemory<ReadonlyMap<string, boolean>>(
+            tab,
+            disclosureSlot(memoryKey)
+          )?.get(key)
+        : undefined,
+    [tab, memoryKey]
+  )
+}
 
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
 export function useNativeChatDisclosures(
@@ -74,7 +92,7 @@ export function useNativeChatDisclosures(
   deferToolRunMount = false
 ): NativeChatDisclosureStore {
   const tab = useContext(NativeChatViewTabContext)
-  const slot = `disclosures:${memoryKey ?? ''}`
+  const slot = disclosureSlot(memoryKey)
   const [open, setOpen] = useNativeChatViewState<ReadonlyMap<string, boolean>>(
     slot,
     NO_DISCLOSURES,
@@ -141,7 +159,7 @@ export function useNativeChatDisclosure(
     local.key === key && local.initialOpen === initialOpen ? local.open : initialOpen
   const read = () => (isStored ? store.read(key) : undefined)
   const saved = useSyncExternalStore(
-    isStored && store.subscribe ? store.subscribe : noSubscription,
+    isStored && store.subscribe ? store.subscribe : subscribeToNothing,
     read,
     read
   )

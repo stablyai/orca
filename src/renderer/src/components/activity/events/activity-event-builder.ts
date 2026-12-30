@@ -79,6 +79,34 @@ export type BuildActivityEventsArgs = {
   now: number
 }
 
+export function activityPaneContext(
+  args: BuildActivityEventsArgs,
+  cache?: ActivityEventBuildCache,
+  t?: Translate
+) {
+  const { indexes: tabIndexes, changedTabIds } = resolveActivityTabIndexes(args, cache)
+  const { context: tabContext, hosts: tabHostIndex } = tabIndexes
+  const owners = resolveActivityOwnerCache(args, tabIndexes, cache, t)
+  const ownerCache = owners.entries
+  const ownerGeneration = owners.generation
+  const representedTabs = args.structuredTabs
+    ? structuredTabsByPaneKey(args.structuredTabs)
+    : getStructuredAgentSessionTabsByPaneKey(args.unifiedTabsByWorktree)
+  const ptyIdsByTabId = args.ptyIdsByTabId ?? EMPTY_PTY_IDS_BY_TAB_ID
+  const paneBuildCtx: LivePaneBuildContext = {
+    args,
+    cache,
+    tabContext,
+    tabHostIndex,
+    ownerCache,
+    ownerGeneration,
+    representedTabs,
+    ptyIdsByTabId,
+    t
+  }
+  return { paneBuildCtx, changedTabIds }
+}
+
 export function buildActivityEvents(
   args: BuildActivityEventsArgs,
   cache?: ActivityEventBuildCache,
@@ -94,16 +122,10 @@ export function buildActivityEvents(
     cache.lastLive = undefined
     cache.lastResult = undefined
   }
-  const { indexes: tabIndexes, changedTabIds } = resolveActivityTabIndexes(args, cache)
-  const { context: tabContext, hosts: tabHostIndex } = tabIndexes
-  const owners = resolveActivityOwnerCache(args, tabIndexes, cache, t)
-  const ownerCache = owners.entries
-  const ownerGeneration = owners.generation
+  const { paneBuildCtx, changedTabIds } = activityPaneContext(args, cache, t)
+  const { tabContext, tabHostIndex, ownerCache, ownerGeneration, representedTabs, ptyIdsByTabId } =
+    paneBuildCtx
   const hasUnsupported = hasOwnEntry(args.migrationUnsupportedByPtyId)
-  const representedTabs = args.structuredTabs
-    ? structuredTabsByPaneKey(args.structuredTabs)
-    : getStructuredAgentSessionTabsByPaneKey(args.unifiedTabsByWorktree)
-  const ptyIdsByTabId = args.ptyIdsByTabId ?? EMPTY_PTY_IDS_BY_TAB_ID
   const hasReadMarkAliases = hasLoadedChatReadMarkAliases()
 
   const diff = diffActivityBuildInputs({
@@ -143,17 +165,6 @@ export function buildActivityEvents(
     return result.output
   }
 
-  const paneBuildCtx: LivePaneBuildContext = {
-    args,
-    cache,
-    tabContext,
-    tabHostIndex,
-    ownerCache,
-    ownerGeneration,
-    representedTabs,
-    ptyIdsByTabId,
-    t
-  }
   const buildLivePane = (
     paneKey: string,
     entry: AgentStatusEntry,

@@ -1,13 +1,13 @@
-import type { UnreadAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { UnreadAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalMessageBody,
   type AgentJournalContentVerdict
-} from '../../../../shared/agent-session/journal/agent-session-journal-body-admission'
-import { isJournalTag } from '../../../../shared/agent-session/journal/agent-session-journal-open-union'
+} from '#shared/agent-session/journal/agent-session-journal-body-admission'
+import { isJournalTag } from '#shared/agent-session/journal/agent-session-journal-open-union'
 import type { JournalRowBase } from '../durable-rows/journal-row-schema'
 // Queue facts share the chat journal/reducer; no second stored copy may drift behind dispatch state.
 

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { codexToolTurnKey } from '../../../native-chat/agent-session-journal/provider-history/journal-codex-tool-turn'
 import * as cut from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 

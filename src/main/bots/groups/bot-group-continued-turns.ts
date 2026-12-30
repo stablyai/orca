@@ -1,14 +1,11 @@
-import {
-  botGroupCompletedReply,
-  botGroupTurnEndFields
-} from '../../../shared/bots/groups/bot-group'
-import { indexBotGroupTurnStretches } from '../../../shared/bots/groups/bot-group-journal'
-import { botGroupTurnContinued } from '../../../shared/bots/groups/bot-group-turn-operations'
+import { botGroupCompletedReply, botGroupTurnEndFields } from '#shared/bots/groups/bot-group'
+import { indexBotGroupTurnStretches } from '#shared/bots/groups/bot-group-journal'
+import { botGroupTurnContinued } from '#shared/bots/groups/bot-group-turn-operations'
 import {
   botGroupSendOperation,
   type BotGroupTakesOver
-} from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group-turn-takeovers'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 type TurnSnapshot = Parameters<typeof botGroupTurnContinued>[0]

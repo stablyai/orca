@@ -42,6 +42,29 @@ describe('discardStagedChanges', () => {
     await rm(repo, { recursive: true, force: true })
   })
 
+  it('keeps edits hidden by index flags while discarding ordinary staged changes', async () => {
+    await write('settings.json', 'original\n')
+    commitAll()
+    await write('settings.json', 'staged\n')
+    await write('notes.txt', 'staged\n')
+    await write('ordinary.txt', 'staged\n')
+    git('add', '-A')
+    git('update-index', '--assume-unchanged', 'settings.json')
+    git('update-index', '--skip-worktree', 'notes.txt')
+    await write('settings.json', 'local settings\n')
+    await write('notes.txt', 'new draft\n')
+
+    const paths = ['settings.json', 'notes.txt', 'ordinary.txt']
+    expect((await discardStagedChanges(repo, paths)).keptWorktreePaths).toEqual([
+      'settings.json',
+      'notes.txt'
+    ])
+    expect(await read('settings.json')).toBe('local settings\n')
+    expect(await read('notes.txt')).toBe('new draft\n')
+    expect(exists('ordinary.txt')).toBe(false)
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+  })
+
   it('only unstages a file that also has unstaged edits, keeping the working copy', async () => {
     await write('file.txt', 'initial\n')
     commitAll()
@@ -161,6 +184,35 @@ describe('discardStagedChanges', () => {
     expect(exists('library/old.txt')).toBe(false)
     expect(await read('library/work.txt')).toBe('only in the nested repo\n')
   })
+
+  it.each(['update', 'removal'])(
+    'preserves the child index and working copy when discarding a staged submodule %s',
+    async (change) => {
+      await stageNestedRepo()
+      git('config', '-f', '.gitmodules', 'submodule.library.path', 'library')
+      git('config', 'submodule.library.active', 'true')
+      git('config', 'submodule.recurse', 'true')
+      commitAll()
+      if (change === 'update') {
+        git('config', 'submodule.library.ignore', 'dirty')
+        await write('library/work.txt', 'next version\n')
+        commitAll('library')
+        git('add', 'library')
+      } else {
+        git('rm', '--cached', '-q', 'library')
+      }
+      await write('library/work.txt', 'child index\n')
+      git('-C', 'library', 'add', 'work.txt')
+      await write('library/work.txt', 'local draft\n')
+
+      const result = await discardStagedChanges(repo, ['library'])
+
+      expect(await read('library/work.txt')).toBe('local draft\n')
+      expect(git('-C', 'library', 'show', ':work.txt')).toBe('child index\n')
+      expect(git('diff', '--cached', '--name-only')).toBe('')
+      expect(result.keptWorktreePaths).toEqual(['library'])
+    }
+  )
 
   it('keeps an untracked file that sits at a staged deletion', async () => {
     await write('file.txt', 'committed\n')

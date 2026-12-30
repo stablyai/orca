@@ -7,7 +7,6 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
 import { botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 export type SheetBot = PhoneBot
 
@@ -18,6 +17,17 @@ export const botUpdate = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('sheet-bot-updated', phoneBotReply)
+  })
+)
+
+/** A teammate's change to one place the shared bot is in. */
+export const botConnectionSet = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.connection.set',
+    method: 'bots.connection.set',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-connection-set', phoneBotReply)
   })
 )
 
@@ -130,30 +140,4 @@ export async function saveRemovingMembers<U extends object>(
     }
   }
   return save(updates)
-}
-
-/** Keep only me: one removal each, on the host, so a concurrent edit is kept and an older host
- *  takes it. Resolves to the names of whoever couldn't be removed. */
-export async function removeEveryoneWhoCanAsk(
-  client: RpcClient,
-  bot: { id: string; members: readonly BotMember[] },
-  onBot: (bot: PhoneBot) => void
-): Promise<string[]> {
-  const failed: string[] = []
-  for (const member of bot.members) {
-    try {
-      onBot(
-        botUpdate.interpret(
-          await botUpdate.request(
-            client,
-            { botId: bot.id, updates: memberRemoval(member) },
-            { failWhenDisconnected: true }
-          )
-        ).bot
-      )
-    } catch {
-      failed.push(member.name || member.id)
-    }
-  }
-  return failed
 }

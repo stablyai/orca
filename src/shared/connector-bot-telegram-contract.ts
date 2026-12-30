@@ -46,9 +46,7 @@ export type ConnectorTelegramBotStatus = {
   canReadAllGroupMessages?: boolean
   canJoinGroups?: boolean
   hasTopicsEnabled?: boolean
-  webhookConflictUrl?: string
   pollState: TelegramPollState
-  lastError?: string
 }
 
 export type ConnectorTelegramState = {
@@ -134,6 +132,8 @@ export type ConnectorTelegramPerson = {
   userId: string
   name: string
   username?: string
+  /** Another bot. */
+  app?: true
 }
 
 export type ConnectorTelegramPeopleResult = {

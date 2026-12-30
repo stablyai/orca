@@ -24,10 +24,9 @@ export function bearsBotHomeName(conversation: {
   )
 }
 
-export type BotHomeHost = Pick<
-  StructuredAgentSessionHost,
-  'setUserConversationName' | 'isSessionTabVisible' | 'setSessionTabVisibility'
-> & {
+export type BotHomeHost = {
+  mutations: Pick<StructuredAgentSessionHost['mutations'], 'setUserConversationName'>
+  tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible' | 'setSessionTabVisibility'>
   deps: {
     store: Pick<
       StructuredAgentSessionHost['deps']['store'],
@@ -70,11 +69,11 @@ export async function nameNewHome(
   replaced: string | null | undefined
 ): Promise<void> {
   if (of === 'owner') {
-    await host.setUserConversationName(sessionId, BOT_HOME_NAME, 'rename')
+    await host.mutations.setUserConversationName(sessionId, BOT_HOME_NAME, 'rename')
   }
   // A teammate's Home has no host tab of its own: one there is the owner's, opened by him.
-  if (of === 'owner' && replaced && host.isSessionTabVisible(replaced)) {
-    await host.setSessionTabVisibility(replaced, false)
+  if (of === 'owner' && replaced && host.tabs.isSessionTabVisible(replaced)) {
+    await host.tabs.setSessionTabVisibility(replaced, false)
   }
   if (replaced && of !== 'owner') {
     for (const name of legacyTeammateHomeNames(bot, of)) {
@@ -108,7 +107,7 @@ export async function releaseReplacedHomes(host: BotHomeHost, bot: Bot): Promise
 
 /** Naming is metadata: a chat that cannot be renamed keeps its name, blocking nothing. */
 async function releaseName(host: BotHomeHost, sessionId: string, name: string): Promise<void> {
-  await host
+  await host.mutations
     .setUserConversationName(sessionId, name, 'release')
     .catch((error: unknown) => console.warn('[bots] renaming a replaced Home Chat failed:', error))
 }

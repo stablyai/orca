@@ -1,12 +1,12 @@
 /** Adds the tabs of a workspace that stayed on the desktop at a move to the host's saved session. */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   editorTabShowsFile,
   sameEditorFile
-} from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { OrcadStayedTabNotTaken } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import { SESSION_FOCUS_FIELDS } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { OrcadStayedTabNotTaken } from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import { SESSION_FOCUS_FIELDS } from '#shared/workspace-session/workspace-session-host-field-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { applyCommandToSession } from '../../terminal-topology/pane-admission/terminal-pane-admission'
 import { prepareOrcadMigrationWorkspaceSession } from '../destination/orcad-destination-workspace-session'
 

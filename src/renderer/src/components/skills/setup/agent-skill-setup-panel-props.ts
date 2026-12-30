@@ -29,9 +29,9 @@ export type AgentSkillSetupPanelProps = {
   showInstallWhenInstalled?: boolean
   showRecheckWhenInstalled?: boolean
   installLabel?: string
-  installedInstallLabel?: string
   // Modal footers can promote Install to the primary action.
   installVariant?: ComponentProps<typeof Button>['variant']
+  // COMPAT(wsl-bridge): shown by the WSL panel only.
   actionHint?: ReactNode
   footer?: ReactNode | ((plan: BundledSkillPlan | undefined) => ReactNode)
   onRecheck: () => void | Promise<unknown>

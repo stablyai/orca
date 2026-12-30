@@ -149,10 +149,19 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
       isOrcadExecutableArtifact(filename)
     )
   }
-  // Hashed like a desktop slot without the optional browser, which this tarball omits.
+  // Templates omit this optional driver unless their build asks for it.
+  const { browserName = null, browserSha256 } = targetManifest
+  if (browserName) {
+    copyVerified(
+      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target, browserName),
+      join(slotDir, browserName),
+      browserSha256,
+      true
+    )
+  }
   const version = computeOrcadFullVersion(slotDir, {
     target,
-    agentBrowserFilename: null,
+    agentBrowserFilename: browserName,
     standalone
   })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)

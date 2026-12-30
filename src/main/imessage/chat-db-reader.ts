@@ -3,7 +3,7 @@ import { readProblem, isTransientReadError } from './imessage-retry'
 import { createHmac } from 'node:crypto'
 import { withMessagesSnapshot, type Source } from './messages-snapshot'
 import type SyncDatabase from '../sqlite/sync-database'
-import type { IMessageConnection } from '../../shared/connector-imessage-contract'
+import type { IMessageConnection } from '#shared/connector-imessage-contract'
 import {
   reconcileCursor,
   isAccessPause,
@@ -13,7 +13,7 @@ import {
   type SelfChat
 } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
-import { canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer } from '#shared/imessage-address'
 import { decodeBody, MAX_BODY_BYTES } from './text-codec'
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1)

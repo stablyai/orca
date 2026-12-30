@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
+import { pluginHostVersion } from '#shared/plugins/installation/plugin-host-version'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-bundled-approval'

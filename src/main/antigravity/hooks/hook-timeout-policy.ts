@@ -6,7 +6,7 @@ import {
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Matches agy's own 30 s default; Windows AV/EDR and PowerShell startup under load routinely pass 10 s (#55439).
 export const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30

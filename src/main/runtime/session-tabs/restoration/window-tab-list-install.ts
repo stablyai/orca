@@ -9,7 +9,6 @@ import type {
   RemovedMobileSessionWorktree
 } from '../../construction/runtime-session-state-types'
 import type { MobileSessionTabsAgentStatusHeartbeat } from '../../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { withAcceptedBrowserPageInventory } from '../inventory/mobile-session-inventory-base'
 import { windowOwns } from '../person/person-workspace-target'
 import type { HeldTabLists } from '../publication/held-tab-lists'
@@ -104,7 +103,7 @@ class WindowTabListInstall {
   constructor(
     private readonly deps: Pick<
       SessionTabListsDeps,
-      'window' | 'host' | 'records' | 'sessions' | 'browser' | 'startupPrompts'
+      'mainSurfaces' | 'window' | 'host' | 'records' | 'sessions' | 'browser' | 'startupPrompts'
     >,
     private readonly tabs: InstallableTabLists,
     private readonly report: WindowTabListReport
@@ -131,7 +130,7 @@ class WindowTabListInstall {
     for (const worktreeId of this.blockedWorktreeIds) {
       this.tracker.markNext(worktreeId, this.tabs.lists.byWorkspace.has(worktreeId))
     }
-    const mainOwned = startedMainTerminalSurfaces(this.deps.host.service)?.ownedWorkspaces() ?? null
+    const mainOwned = this.deps.mainSurfaces.started?.ownedWorkspaces() ?? null
     this.keepUnchangedLists(mainOwned)
     this.installFrames()
     this.settleUnlistedWorkspaces(mainOwned)

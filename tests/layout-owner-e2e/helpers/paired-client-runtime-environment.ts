@@ -1,6 +1,6 @@
 import type { Page } from '@stablyai/playwright-test'
 import type { PairedElectronClient, RuntimeDesktopPairingOffer } from './paired-electron-client'
-import { revealPairedClientWindow } from './paired-client-window-reveal'
+import { revealPairedClientWindow } from '../../e2e/remote/paired-runtime/client-hosts/paired-client-window-reveal'
 
 // Reuse stored pairing on relaunch; re-pairing would mint a second credential/device identity.
 export async function selectPairedRuntimeEnvironment(

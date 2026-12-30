@@ -278,7 +278,7 @@ async function retireCapturedWorkspaceTabs(
   if (!admitted.length || getStructuredAgentSessionHost() !== host) {
     return
   }
-  host.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
+  host.tabs.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
   for (let i = 0; i < admitted.length; i++) {
     // Each hidden notice can synchronously scan active dispatches.
     if (i > 0) {

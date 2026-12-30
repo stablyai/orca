@@ -42,7 +42,8 @@ export function readJournalSqlAttachmentClaims(
       return {
         kind: 'session-attachments',
         uploadIds: db
-          .prepare('SELECT upload_id FROM agent_session_attachment_claims WHERE session_id=?')
+          .prepare(`SELECT upload_id FROM agent_session_attachment_claims
+            WHERE session_id=? ORDER BY claimed_at DESC, rowid DESC`)
           .all(operation.sessionId)
           .map((row) => String(row.upload_id))
       }

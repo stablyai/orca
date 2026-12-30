@@ -1,7 +1,10 @@
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
 import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
 import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
-import { sortWorkItemsByNumber } from '../../../../shared/work-items/work-item-order'
+import {
+  limitWorkItems,
+  sortWorkItemsByNumber
+} from '../../../../shared/work-items/work-item-order'
 import { classifyListIssuesError, classifyListPrsError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -19,19 +22,34 @@ import {
   type PartialWorkItemsResult,
   type WorkItemRestGate
 } from './work-item-list-request'
+import { withNamedWorkItem } from './named-work-item'
+import { canGroupSearchText } from './work-item-search-query'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
-export async function listRecentWorkItems(
-  repoPath: string,
-  issueOwnerRepo: OwnerRepo | null,
-  prOwnerRepo: OwnerRepo | null,
-  limit: number,
-  page: number,
-  connectionId?: string | null,
-  noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {},
+
+type WorkItemPageRequest = {
+  repoPath: string
+  issueOwnerRepo: OwnerRepo | null
+  prOwnerRepo: OwnerRepo | null
+  limit: number
+  page: number
+  connectionId?: string | null
+  noCache?: boolean
+  localGitOptions?: LocalGitExecOptions
   runRest?: WorkItemRestGate
-): Promise<PartialWorkItemsResult> {
+}
+
+export async function listRecentWorkItems({
+  repoPath,
+  issueOwnerRepo,
+  prOwnerRepo,
+  limit,
+  page,
+  connectionId,
+  noCache,
+  localGitOptions = {},
+  runRest
+}: WorkItemPageRequest): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
   const recentQuery = parseTaskQuery('is:open')
@@ -77,6 +95,7 @@ export async function listRecentWorkItems(
   }
 
   let prs: MainWorkItem[] = []
+  let prsError: ClassifiedError | undefined
   if (prsSettled.status === 'fulfilled') {
     prs = prsSettled.value
     prs = await hydrateWorkItemRepositoryMergeMetadata(
@@ -94,27 +113,36 @@ export async function listRecentWorkItems(
         issuesError.message
       )
     }
-    throw prsSettled.reason
+    // Without issue rows, a partial result would look like an empty success.
+    if (issues.length === 0) {
+      throw prsSettled.reason
+    }
+    prsError = classifyListPrsError(errorMessage(prsSettled.reason))
   }
 
   return {
     items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
-    issuesError
+    issuesError,
+    prsError
   }
 }
 
-export async function listQueriedWorkItems(
-  repoPath: string,
-  issueOwnerRepo: OwnerRepo | null,
-  prOwnerRepo: OwnerRepo | null,
-  query: ParsedTaskQuery,
-  limit: number,
-  page?: number,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {},
-  noCache?: boolean,
-  runRest?: WorkItemRestGate
-): Promise<PartialWorkItemsResult> {
+export async function listQueriedWorkItems({
+  repoPath,
+  issueOwnerRepo,
+  prOwnerRepo,
+  query,
+  limit,
+  page,
+  connectionId,
+  noCache,
+  skipExhausted,
+  localGitOptions = {},
+  runRest
+}: WorkItemPageRequest & {
+  query: ParsedTaskQuery
+  skipExhausted?: boolean
+}): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
   const hasPrOnlyFilter =
@@ -138,18 +166,20 @@ export async function listQueriedWorkItems(
       return { items: [] }
     }
     try {
-      const items = await listIssueWorkItemPage({
+      const request = {
         repoPath,
         ownerRepo: issueOwnerRepo,
         query,
         limit,
-        page: page ?? 1,
+        page,
         options: { ...ghOptions, ...githubHostExecOptions(issueOwnerRepo) },
         connectionId,
         localGitOptions,
         noCache,
+        skipExhausted: query.scope === 'issue' && skipExhausted,
         runRest
-      })
+      }
+      const items = await withNamedWorkItem('issue', request, listIssueWorkItemPage(request))
       successfulRequestCount += 1
       return { items }
     } catch (err) {
@@ -171,15 +201,20 @@ export async function listQueriedWorkItems(
       return []
     }
     try {
-      const mapped = await listPullRequestWorkItemPage({
+      const request = {
+        repoPath,
         ownerRepo: prOwnerRepo,
         limit,
         query,
-        page: page ?? 1,
+        page,
         options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
+        connectionId,
+        localGitOptions,
         noCache,
+        skipExhausted: skipExhausted && query.scope === 'pr' && canGroupSearchText(query.freeText),
         runRest
-      })
+      }
+      const mapped = await withNamedWorkItem('pr', request, listPullRequestWorkItemPage(request))
       const hydrated = await hydrateWorkItemRepositoryMergeMetadata(
         mapped,
         prOwnerRepo,
@@ -210,7 +245,7 @@ export async function listQueriedWorkItems(
     throw availabilityError
   }
   return {
-    items: sortWorkItemsByNumber([...issueResult.items, ...prItems]).slice(0, limit),
+    items: limitWorkItems(sortWorkItemsByNumber([...issueResult.items, ...prItems]), limit),
     issuesError: issueResult.issuesError,
     prsError
   }

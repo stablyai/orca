@@ -27,7 +27,7 @@ it('never runs a copy that arrives after its send was closed as never taken', as
         refusal: { details: { reason: 'operationRefusedEarlier' } }
       })
     }
-    expect(await rig.host.sendAnswer(SESSION, lostId)).toEqual({ kind: 'absent' })
+    expect(await rig.host.reads.sendAnswer(SESSION, lostId)).toEqual({ kind: 'absent' })
 
     const recorded = rig.send('was taken')
     expect(await recorded.result).toMatchObject({ ok: true })

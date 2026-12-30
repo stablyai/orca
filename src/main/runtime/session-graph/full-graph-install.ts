@@ -35,7 +35,7 @@ export class FullGraphInstall {
   install(incoming: IncomingWindowGraph): AppliedGraph {
     const { window, records, sessions } = this.deps
     this.installed.beginFull()
-    const { tabs: previousTabs, leaves: previousLeaves } = records
+    const { windowTabs: previousTabs, leaves: previousLeaves } = records
     const graphWasReady = window.graphStatus === 'ready'
     records.terminalIdentity.replaceTabs(incoming.graph.tabs)
     const syncedLeaves = sessions.sessionSurfaceMembership.fenceLeaves(incoming.graph.leaves)
@@ -53,10 +53,15 @@ export class FullGraphInstall {
     const leavesChanged = this.replaceLeaves(walk.leaves, previousLeaves)
     records.followExportedPaneKeys()
     records.terminalHandles.reconcileIncarnations()
-    if (records.tabs !== previousTabs || leavesChanged) {
+    if (records.windowTabs !== previousTabs || leavesChanged) {
       bumpGraphOnlyTabLists(
         this.deps.tabs,
-        visibleGraphChangedWorktrees(previousTabs, previousLeaves, records.tabs, records.leaves),
+        visibleGraphChangedWorktrees(
+          previousTabs,
+          previousLeaves,
+          records.windowTabs,
+          records.leaves
+        ),
         changedMobileWorktrees
       )
     }

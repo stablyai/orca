@@ -1,5 +1,6 @@
 import type { NativeImage, WebContents } from 'electron'
 import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
+import { sleep } from '#shared/timers/sleep'
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
 export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
@@ -133,8 +134,6 @@ async function captureUntilDrawn(
   }
   return image
 }
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * The PNG of exactly that rect, at one image pixel per window point. Why the guest separately:

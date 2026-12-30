@@ -29,26 +29,50 @@ function requiredAdapterMethods(
 }
 
 export class StructuredAgentRegistry {
-  private readonly byAgent: ReadonlyMap<string, StructuredAgentRegistration>
+  private readonly byAgent: Map<string, StructuredAgentRegistration>
+  private readonly builtInAgents: ReadonlySet<string>
 
   constructor(registrations: readonly StructuredAgentRegistration[]) {
     const byAgent = new Map<string, StructuredAgentRegistration>()
     for (const registration of registrations) {
-      const { agent, capabilities } = registration.definition
+      this.assertValidRegistration(registration)
+      const { agent } = registration.definition
       if (byAgent.has(agent)) {
         throw new Error(`structured agent ${agent} is registered twice`)
-      }
-      const missing = requiredAdapterMethods(capabilities, registration.adapter).find(
-        (method) => !registration.adapter[method]
-      )
-      if (missing) {
-        throw new Error(
-          `structured agent ${agent} declares a capability its adapter has no ${missing} for`
-        )
       }
       byAgent.set(agent, registration)
     }
     this.byAgent = byAgent
+    this.builtInAgents = new Set(byAgent.keys())
+  }
+
+  private assertValidRegistration(registration: StructuredAgentRegistration): void {
+    const { agent, capabilities } = registration.definition
+    const missing = requiredAdapterMethods(capabilities, registration.adapter).find(
+      (method) => !registration.adapter[method]
+    )
+    if (missing) {
+      throw new Error(
+        `structured agent ${agent} declares a capability its adapter has no ${missing} for`
+      )
+    }
+  }
+
+  /** Adds or replaces a dynamic registration; never shadows a built-in agent. */
+  setDynamic(registration: StructuredAgentRegistration): void {
+    const { agent } = registration.definition
+    if (this.builtInAgents.has(agent)) {
+      throw new Error(`structured agent ${agent} is built in and cannot be replaced dynamically`)
+    }
+    this.assertValidRegistration(registration)
+    this.byAgent.set(agent, registration)
+  }
+
+  deleteDynamic(agent: string): boolean {
+    if (this.builtInAgents.has(agent)) {
+      return false
+    }
+    return this.byAgent.delete(agent)
   }
 
   registration(agent: string): StructuredAgentRegistration | null {

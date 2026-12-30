@@ -14,8 +14,8 @@ import {
   loadedBotMemoryLines,
   onlyBotMemoryFactsChanged,
   unknownBotMemoryLineCount
-} from '../../../shared/bot-memory-lines'
-import { fenceQuotedText } from '../../../shared/quoted-text-fence'
+} from '#shared/bot-memory-lines'
+import { fenceQuotedText } from '#shared/quoted-text-fence'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { quotedBotMemory } from '../turns/bot-preamble'
 

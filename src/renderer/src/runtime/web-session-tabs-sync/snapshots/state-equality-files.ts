@@ -26,7 +26,8 @@ export function openFileEqual(a: OpenFile, b: OpenFile): boolean {
     a.mirroredFromRuntimeSession === b.mirroredFromRuntimeSession &&
     a.mode === b.mode &&
     a.diffSource === b.diffSource &&
-    a.branchOldPath === b.branchOldPath
+    a.branchOldPath === b.branchOldPath &&
+    a.stagedInSubmodule === b.stagedInSubmodule
   )
 }
 

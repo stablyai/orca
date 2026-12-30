@@ -14,7 +14,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -98,7 +98,7 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
       agents.push(next)
       return new FakeAcpChild(input, options, next)
     },
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
   const registry = new StructuredAgentRegistry([

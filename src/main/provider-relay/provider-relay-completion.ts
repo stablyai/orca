@@ -1,6 +1,6 @@
 import type { ProviderRelayAttachResult } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import {
   captureProviderRelayObservation,
   tracksProviderRelayOwnership

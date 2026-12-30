@@ -60,13 +60,18 @@ export class AgentPromptActivities {
         )
       : undefined
     const waitInputs = this.host.readInputs(handle, ptyId, waitText)
-    const status =
+    const status = lifecycleIsNewer ? lifecycle.status : (explicit?.status ?? ptyStatus ?? null)
+    const screenPermission =
       resolveAuthoritativeWaitPermission(waitInputs.terminal, explicit, waitInputs.lifecycle) !==
       null
-        ? 'permission'
-        : lifecycleIsNewer
-          ? lifecycle.status
-          : (explicit?.status ?? ptyStatus ?? null)
+    const permissionSource =
+      status === 'permission'
+        ? lifecycleIsNewer || !explicit
+          ? 'title'
+          : 'hook'
+        : screenPermission
+          ? 'screen'
+          : undefined
     return {
       generation: this.host.getLifecycleGeneration(ptyId),
       permissionSequence: this.lifecycles.permissionSequence(ptyId),
@@ -76,7 +81,8 @@ export class AgentPromptActivities {
         explicit?.status === 'working' ? explicit.mainAgentWorkingStartedAt : null,
       explicitRestedAt: explicit?.mainAgentRestedAt ?? null,
       outputSequence,
-      status
+      permissionSource,
+      status: screenPermission ? 'permission' : status
     }
   }
 }

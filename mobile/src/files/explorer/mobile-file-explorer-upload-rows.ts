@@ -1,7 +1,7 @@
 import type { FileExplorerRow } from './file-tree'
 import type { UploadRow } from './mobile-file-explorer-upload-queue'
 
-/** An upload shown inside the folder it goes to, until the real row replaces it. */
+/** Upload progress shown near the destination until the file appears. */
 export type UploadNode = {
   id: string
   relativePath: string
@@ -11,11 +11,11 @@ export type UploadNode = {
   showDestination?: true
 }
 
-/** Keep uploads in their folder when visible, and surface otherwise hidden errors at the top. */
+/** Search has no collapsed folders. Keep progress visible when its destination falls out of results. */
 export function withUploadRows(
   rows: FileExplorerRow[],
   uploads: readonly UploadRow[],
-  expanded: ReadonlySet<string>
+  view: ReadonlySet<string> | 'search'
 ): FileExplorerRow[] {
   if (uploads.length === 0) {
     return rows
@@ -30,10 +30,22 @@ export function withUploadRows(
   const merged: FileExplorerRow[] = []
   const placed = new Set<string>()
   for (const row of rows) {
-    merged.push(row)
-    if (row.kind === 'directory' && expanded.has(row.folderChain?.[0] ?? row.relativePath)) {
+    const open =
+      row.kind === 'directory' &&
+      (view === 'search' || view.has(row.folderChain?.[0] ?? row.relativePath))
+    // Place uploads to folded parents above the folder so its children stay together.
+    if (open && row.folderChain) {
       for (const upload of uploads) {
-        if (upload.parent === row.relativePath || row.folderChain?.includes(upload.parent)) {
+        if (upload.parent !== row.relativePath && row.folderChain.includes(upload.parent)) {
+          merged.push({ ...node(upload, row.depth), showDestination: true })
+          placed.add(upload.id)
+        }
+      }
+    }
+    merged.push(row)
+    if (open) {
+      for (const upload of uploads) {
+        if (upload.parent === row.relativePath) {
           merged.push(node(upload, row.depth + 1))
           placed.add(upload.id)
         }
@@ -46,7 +58,11 @@ export function withUploadRows(
       topLevel.push(node(upload, 0))
     } else if (
       !placed.has(upload.id) &&
-      (upload.status === 'failed' || upload.status === 'unconfirmed')
+      (view === 'search' ||
+        upload.status === 'clash' ||
+        upload.status === 'offline' ||
+        upload.status === 'failed' ||
+        upload.status === 'unconfirmed')
     ) {
       topLevel.push({ ...node(upload, 0), showDestination: true })
     }

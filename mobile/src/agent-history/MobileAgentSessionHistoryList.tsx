@@ -1,5 +1,6 @@
 import { memo, useCallback } from 'react'
-import { RefreshControl, SectionList, View } from 'react-native'
+import { SectionList, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -7,6 +8,8 @@ import { SectionHeader } from '../components/list/ListGroup'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { MobileAgentHistorySection } from './agent-history-sections'
 import { AgentHistorySessionRow } from './AgentHistorySessionRow'
+import { isSessionInActiveWorktree } from './agent-history-session-card'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './agent-history-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -37,6 +40,7 @@ function SessionHistoryList({
   bottomPadding = 0
 }: Props) {
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
 
   const renderItem = useCallback(
@@ -44,7 +48,7 @@ function SessionHistoryList({
       <AgentHistorySessionRow
         session={item}
         activeWorktreePath={activeWorktreePath}
-        showCurrentWorktreeBadge={showCurrentWorktreeBadges}
+        announceCurrentWorktree={showCurrentWorktreeBadges}
         resumingSessionId={resumingSessionId}
         onResume={onResume}
         primaryAction={primaryAction}
@@ -75,13 +79,24 @@ function SessionHistoryList({
           tintColor={colors.textSecondary}
         />
       }
-      renderSectionHeader={({ section }) => (
-        <SectionHeader
-          title={section.label}
-          trailing={String(section.data.length)}
-          first={section === sections[0]}
-        />
-      )}
+      renderSectionHeader={({ section }) => {
+        // A folder section shares one normalized cwd, so announce its workspace once visually.
+        const current =
+          showCurrentWorktreeBadges &&
+          section.data[0] &&
+          isSessionInActiveWorktree(section.data[0], activeWorktreePath)
+        return (
+          <SectionHeader
+            title={section.label}
+            trailing={
+              current
+                ? `${t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')} · ${section.data.length}`
+                : String(section.data.length)
+            }
+            first={section === sections[0]}
+          />
+        )
+      }}
       renderItem={renderItem}
       ItemSeparatorComponent={RowSeparator}
       keyboardDismissMode="on-drag"

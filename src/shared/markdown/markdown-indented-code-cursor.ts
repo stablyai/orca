@@ -7,7 +7,7 @@ import {
 } from './markdown-fence-scanner'
 
 // List items and footnotes own the indented lines after them, so those lines read as prose.
-const INDENTED_CONTENT_OWNER = /^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)|\[\^[^\]]+\]:)/
+export const INDENTED_CONTENT_OWNER = /^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)|\[\^[^\]]+\]:)/
 const UNINDENTED_TEXT = /^[^ \t]/
 
 /**

@@ -2,8 +2,8 @@
 // with one shared ref-counted watcher while any setup run awaits a key on an engine tab.
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { googleSetupAwaitsKey, type GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { errorMessage } from '../../shared/errors/error-message'
+import { googleSetupAwaitsKey, type GoogleSetupRun } from '#shared/google/google-setup-run'
+import { errorMessage } from '#shared/errors/error-message'
 import { parseGoogleClientFile } from './google-client-file'
 import {
   findGoogleKeyInFolder,

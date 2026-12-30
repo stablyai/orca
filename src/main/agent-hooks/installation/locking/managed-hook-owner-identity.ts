@@ -7,7 +7,7 @@ import {
   windowsPowerShellPath,
   windowsSystem32Binary
 } from '@orca/process-host/windows-system-binary'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 const runtimeHostIdentity = `runtime:${randomUUID()}`
 const runtimeProcessIdentity = `runtime:${randomUUID()}`

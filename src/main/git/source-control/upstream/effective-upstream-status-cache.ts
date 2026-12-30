@@ -1,6 +1,6 @@
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { resolvedUpstreamNameCache } from './resolved-upstream-name-cache'

@@ -92,7 +92,7 @@ export function openBotItemFile(
   // `notes.md:12` opens notes.md at line 12; `file:///` URIs decode once while preserving encoded colons.
   const parsedPath = splitFilePathLineSuffix(path)
   const { path: filePath, line, column } = parsedPath
-  const displayPath = /^file:\//i.test(path) ? filePath : path
+  const displayPath = line === null || /^file:\//i.test(path) ? filePath : path
   const openInFolder = (folderWorktreeId: string, relativePath: string): void =>
     navigateToMobileFilePreview(
       router,

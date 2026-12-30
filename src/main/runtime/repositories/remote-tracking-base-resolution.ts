@@ -1,5 +1,5 @@
-import { isShowRefNoMatchError } from '../../../shared/git/refs/git-show-ref-no-match'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { canQueryRemoteBranchName } from '../../git/refs/resolution/branch-conflict-ref-probes'
@@ -89,6 +89,27 @@ export async function resolveRemoteTrackingBase(
 /** Whether a base may be a bare branch name, not a commit id, full ref or revision expression. */
 export function canNameRemoteBranch(base: string): boolean {
   return !base.startsWith('refs/') && !isFullGitObjectId(base) && canQueryRemoteBranchName(base)
+}
+
+/** The already fetched branch a saved bare name means: origin's, else the only remote's. */
+export async function findFetchedRemoteBase(
+  repoPath: string,
+  branch: string,
+  gitOptions: LocalGitExecOptions
+): Promise<RemoteTrackingBase | null> {
+  if (branch === 'HEAD' || !canNameRemoteBranch(branch)) {
+    return null
+  }
+  const remotes = await verifiedRemoteNames(repoPath, gitOptions)
+  const remote = remotes.length === 1 ? remotes[0] : remotes.find((name) => name === 'origin')
+  const base =
+    remote &&
+    (await resolveRemoteTrackingBase(repoPath, `refs/remotes/${remote}/${branch}`, gitOptions))
+  if (!base || base.remote !== remote) {
+    return null
+  }
+  const { status } = await probeLocalExactCommitRef(repoPath, base.ref, gitOptions)
+  return status === 'present' ? base : null
 }
 
 /** The remote branch meant by a bare name this clone has no branch, tag or commit for. */

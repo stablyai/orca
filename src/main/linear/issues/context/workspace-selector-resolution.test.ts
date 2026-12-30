@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import {
   assertResolvedIssueMatchesOrganization,
   resolveWorkspaceSelector

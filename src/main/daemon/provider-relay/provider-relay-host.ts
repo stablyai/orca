@@ -2,6 +2,7 @@ import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-rela
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type * as protocol from '../protocol/daemon-provider-relay-protocol'
+import { ProviderRelayError } from '../protocol/provider-relay-error'
 import { ProviderRelay } from './provider-relay'
 import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
@@ -97,7 +98,8 @@ export class ProviderRelayHost {
     agent?: unknown,
     keep?: unknown,
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
-    toolGrants?: unknown
+    toolGrants?: unknown,
+    useOwnerScope = true
   ): Promise<protocol.ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
     const unavailable = () =>
@@ -139,6 +141,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
+        useOwnerScope,
         ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
@@ -155,6 +158,7 @@ export class ProviderRelayHost {
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
         windowsRootExit: managed.exitPromise,
+        captureBeforeEof: agent === 'codex-app-server',
         ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
         log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
@@ -184,17 +188,24 @@ export class ProviderRelayHost {
     if (spec.spawnFence) {
       this.cap.spawned(relay)
     }
-    return finishSpawn(relay, spec.spawnFence !== undefined, acceptsWork, (result) => {
+    let retryUnscoped = false
+    const spawned = await finishSpawn(relay, !!spec.spawnFence, acceptsWork, (result, failed) => {
       if ('relayId' in result) {
         this.options.log('relay-spawned', { relayId, pid: result.pid })
         if (!spec.spawnFence) {
           this.cap.spawned(relay)
         }
       } else {
+        retryUnscoped = failed === true && !relay.clientClosed
         this.remove(relay)
       }
       return result
     })
+    if (!retryUnscoped) {
+      return spawned
+    }
+    this.options.log('provider-scope-failed', { relayId, stderr: managed.stderrTail() })
+    return this.spawn(spec, chatKey, policy, agent, keep, toolGrants, false)
   }
 
   /** A second attach takes the relay over; the earlier stream simply stops receiving it. */
@@ -230,6 +241,12 @@ export class ProviderRelayHost {
     }
   }
 
+  async captureBeforeDelete(clientId: string, relayId: unknown): Promise<void> {
+    if (this.platform === 'win32') {
+      await this.requireAttached(clientId, relayId).captureBeforeDelete()
+    }
+  }
+
   write(clientId: string, relayId: unknown, data: unknown): void {
     if (typeof data !== 'string') {
       throw new Error('Invalid relay write')
@@ -255,8 +272,10 @@ export class ProviderRelayHost {
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
-  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
+  async close(relayId: unknown, grace: unknown, finishedOnly = false, waitForLogin = true) {
     const relay = this.requireRelay(relayId)
+    relay.waitForLogin = waitForLogin
+    relay.clientClosed = true
     if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
     }
@@ -303,7 +322,7 @@ export class ProviderRelayHost {
   private requireRelay(relayId: unknown): ProviderRelay {
     const relay = typeof relayId === 'string' ? this.relays.get(relayId) : undefined
     if (!relay) {
-      throw new Error('Relay not found')
+      throw new ProviderRelayError('relay_not_found')
     }
     return relay
   }
@@ -311,7 +330,7 @@ export class ProviderRelayHost {
   private requireAttached(clientId: string, relayId: unknown): ProviderRelay {
     const relay = this.requireRelay(relayId)
     if (relay.attachedClientId !== clientId) {
-      throw new Error('Relay not attached to this client')
+      throw new ProviderRelayError('relay_not_attached')
     }
     return relay
   }

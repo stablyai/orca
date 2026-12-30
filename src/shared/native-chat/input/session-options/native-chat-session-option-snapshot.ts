@@ -116,6 +116,9 @@ function optionDescriptor(args: {
       kind: {
         type: 'select',
         ...(currentValue === undefined ? {} : { currentValue }),
+        ...(choices.length > option.kind.choices.length
+          ? { offeredChoices: option.kind.choices }
+          : {}),
         choices
       },
       valueSource,
@@ -233,6 +236,7 @@ export function nativeChatSessionOptionDescriptors(args: {
   modelLabel: string
   liveTransport: NativeChatLiveOptionTransport
   model: NativeChatShownModel
+  controlsModelId?: string | null
   controls: readonly CatalogOption[]
   values: Readonly<Record<string, TrackedNativeChatSessionOption | undefined>>
   modelIsCliDefault: boolean
@@ -261,6 +265,9 @@ export function nativeChatSessionOptionDescriptors(args: {
             kind: {
               type: 'select',
               ...(model.currentId ? { currentValue: model.currentId } : {}),
+              ...(!model.currentId && args.controlsModelId
+                ? { controlsModelId: args.controlsModelId }
+                : {}),
               choices: modelChoices
             },
             valueSource: model.valueSource,

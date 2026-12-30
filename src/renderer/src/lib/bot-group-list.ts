@@ -14,6 +14,7 @@ import {
   readBotGroupsOnHost,
   subscribeToBotGroupChanges
 } from './bot-group-catalog-snapshot'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 let watchers = 0
 const requests = new Map<ExecutionHostId, Promise<void>>()
@@ -191,8 +192,6 @@ function refresh(hostId: ExecutionHostId): void {
 }
 const NO_GROUPS: readonly BotGroup[] = []
 const readNoGroups = (): readonly BotGroup[] => NO_GROUPS
-const subscribeToNothing = (): (() => void) => () => {}
-
 /** Every listed host's groups; while `enabled` is false, none, and nothing is read. */
 export function useBotGroups(enabled = true): readonly BotGroup[] {
   const read = enabled ? readBotGroups : readNoGroups

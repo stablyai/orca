@@ -2,6 +2,8 @@ import type {
   OrcadHealth,
   PairingOfferUnavailableReason
 } from '../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+import { WSL_PROJECTS_NEED_APP_CODE } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { describePtyProcessCeiling } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export type ServePairingUnavailableReason = PairingOfferUnavailableReason | 'disabled_by_operator'
@@ -30,6 +32,15 @@ export type ServeReadiness = {
   pairing: ServePairingReadiness
   /** Optional for older/Electron hosts: absence means unreported, never healthy. Carries build identity, Node ABI and terminal-daemon self-test. */
   health?: OrcadHealth
+  /** What this server can't do for the profile's projects, one sentence each. */
+  notices?: string[]
+}
+
+/** Only what the person starting the server must act on; `orca status` lists every degradation. */
+export function serveNotices(status: Pick<RuntimeStatus, 'degradations'>): string[] {
+  return (status.degradations ?? [])
+    .filter(({ code }) => code === WSL_PROJECTS_NEED_APP_CODE)
+    .map(({ message }) => message)
 }
 
 export type ServeReadinessOutput =
@@ -84,7 +95,8 @@ export function renderServeReadiness(
       advertisedEndpoint: readiness.advertisedEndpoint,
       managedWslCliReconciliation: readiness.managedWslCliReconciliation,
       pairing: readiness.pairing,
-      ...(readiness.health ? { health: readiness.health } : {})
+      ...(readiness.health ? { health: readiness.health } : {}),
+      ...(readiness.notices?.length ? { notices: readiness.notices } : {})
     })
   }
   return renderHumanReadiness(readiness)
@@ -123,6 +135,7 @@ function renderHumanReadiness(readiness: ServeReadiness): string {
     lines.push(`Pairing unavailable: ${readiness.pairing.reason}`)
     lines.push(`Pairing guidance: ${readiness.pairing.guidance}`)
   }
+  lines.push(...(readiness.notices ?? []).map((notice) => `Note: ${notice}`))
   return lines.join('\n')
 }
 

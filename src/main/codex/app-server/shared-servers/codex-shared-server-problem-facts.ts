@@ -1,5 +1,5 @@
 import { isAbsolute, join } from 'node:path'
-import { CODEX_PROBLEM_VERSION_PATTERN } from '../../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { CODEX_PROBLEM_VERSION_PATTERN } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { resolveStoredAuthMode } from '../../../codex-accounts/credentials/codex-account-identity'
 import {
   openLocalRegularFile,

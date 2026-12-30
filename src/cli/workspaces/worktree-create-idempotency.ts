@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeWorktreeCreateResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { followUpEnvironmentArgs } from '../hosts/remote-server-selection'
 import { renderCommand } from '../orchestration/recovery/orchestration-mutation-recovery'
 import {
@@ -54,7 +54,7 @@ export async function createWorktreeIdempotently(args: {
   flags: ReadonlyMap<string, string | boolean>
   rawArgs?: readonly string[]
   retryRequestId?: string
-}): Promise<RuntimeRpcSuccess<RuntimeWorktreeCreateResult>> {
+}): Promise<RuntimeRpcSuccess<RpcResultByMethod['worktree.create']>> {
   const clientMutationId = args.retryRequestId ?? randomUUID()
   const payload = {
     ...args.create,
@@ -103,7 +103,7 @@ export async function createWorktreeIdempotently(args: {
       }
     : undefined
   return withSetupDecisionRecovery(
-    callNamingParentEnvironment<RuntimeWorktreeCreateResult>(
+    callNamingParentEnvironment(
       args.client,
       'worktree.create',
       payload,

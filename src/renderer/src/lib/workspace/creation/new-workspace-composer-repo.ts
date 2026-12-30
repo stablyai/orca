@@ -6,7 +6,6 @@ import {
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
-  getOrcadSshDeployment,
   isEphemeralVmRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -30,14 +29,7 @@ function isPerWorkspaceRuntimeRepo(
     return false
   }
   const environment = runtimeEnvironments.find((entry) => entry.id === host.environmentId)
-  if (!environment) {
-    return false
-  }
-  // Why: the server Orca deploys over a recipe VM's SSH target is saved without the ephemeral-vm source.
-  return (
-    isEphemeralVmRuntimeEnvironment(environment) ||
-    isRuntimeOwnedSshTargetId(getOrcadSshDeployment(environment)?.sshTargetId)
-  )
+  return environment !== undefined && isEphemeralVmRuntimeEnvironment(environment)
 }
 
 /** Map hidden per-workspace-runtime repos to their visible project sibling so composer selection cannot fall back to another project. */

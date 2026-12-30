@@ -27,7 +27,7 @@ import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-s
 import type { AppState } from '../types'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { drawnTabsSession } from './wsl-moved-folder-chats'
-import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
+import { wslMovedLocalChatIds } from '@/runtime/workspace-layout/server/wsl-moved-host-chat-copies'
 import { isWslMovedChatTab, movedProjectForKey } from './wsl-moved-projects'
 
 // The tab bar alone: hydration picks a chat-only workspace's focus from its groups.

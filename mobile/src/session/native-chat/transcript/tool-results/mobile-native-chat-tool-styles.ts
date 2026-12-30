@@ -35,7 +35,7 @@ export function diffGutterWidth(gutterChars: number, fontSize: number): number {
   )
 }
 
-export const toolStylesSheet = themedStyleSheet((colors) => ({
+export const toolStylesSheet = themedStyleSheet((colors, scheme) => ({
   run: {},
   viewedImages: {
     flexDirection: 'row',
@@ -238,8 +238,9 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   countAdded: {
     color: colors.gitDecorationAdded
   },
+  // Dark's decoration red is under 4.5:1 as text on the chat.
   countRemoved: {
-    color: colors.gitDecorationDeleted
+    color: scheme === 'dark' ? colors.diffDeletedSign : colors.gitDecorationDeleted
   },
   // The list's 8 pt between a row and its card; the coloured lines run to the card's edges on every side.
   diffBody: {

@@ -3,6 +3,7 @@ import { botPanelPage, fixtureCos } from '../../../../../component-fixtures/fixt
 import { stubBots } from '../../../../../component-fixtures/fixture-bots'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { Button } from '@/components/ui/button'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import NativeChatView from '../../../NativeChatView'
 import {
   getOrCreateStructuredReadOwner,
@@ -48,7 +49,9 @@ function completionFixture(isBot: boolean) {
     },
     setup: () => {
       stubBots(
-        isBot ? [{ ...fixtureCos, name: 'Release assistant', chatSessionId: sessionId }] : []
+        isBot ? [{ ...fixtureCos, name: 'Release assistant', chatSessionId: sessionId }] : [],
+        undefined,
+        { results: { 'pairedServerAsks.list': { cards: [] } } }
       )
       const nonce = Date.now()
       const message = (sequence: number, text: string): AgentJournalRenderItem => ({
@@ -84,6 +87,7 @@ function completionFixture(isBot: boolean) {
         retainHistory: noSubscription,
         subscribeCommandsChanged: noSubscription,
         trimHistory: () => {},
+        keepPageFrom: () => {},
         dispose: () => {},
         loadOlder: async () => 'exhausted',
         admit: async () => {},
@@ -175,7 +179,7 @@ function completionFixture(isBot: boolean) {
       }
     },
     render: () => (
-      <>
+      <ConfirmationDialogProvider>
         <Button onClick={() => finish()}>Complete fixture worker</Button>
         <div className="h-[640px]">
           <NativeChatView
@@ -188,7 +192,7 @@ function completionFixture(isBot: boolean) {
             isFocusedGroup
           />
         </div>
-      </>
+      </ConfirmationDialogProvider>
     )
   })
 }

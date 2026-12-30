@@ -5,7 +5,6 @@ import type { TerminalHandles } from '../identity/terminal-handles'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import { ptyRecordForPaneKey } from '../query/pty-pane-record'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
-import { mainSurfacesPtysForPane } from '../surface/main-terminal-surfaces'
 import {
   paneOfPty,
   type PtyPane,
@@ -20,7 +19,10 @@ import type { TerminalRecordsDeps } from './terminal-records-contract'
 /** Which pane holds each terminal, and which terminal a pane key stands for. */
 export class PaneTerminals {
   constructor(
-    private readonly deps: Pick<TerminalRecordsDeps, 'host' | 'ptyHost' | 'sessions' | 'tabs'>,
+    private readonly deps: Pick<
+      TerminalRecordsDeps,
+      'mainSurfaces' | 'host' | 'ptyHost' | 'sessions'
+    >,
     private readonly identity: TerminalIdentitySource,
     private readonly terminalHandles: TerminalHandles,
     private readonly sleptLeafHandles: SleptLeafHandles
@@ -28,12 +30,12 @@ export class PaneTerminals {
 
   // Main's index answers with or without a window's graph: each layout write is a new partition.
   of(pty: PtyPaneSource | null | undefined): PtyPane {
-    return paneOfPty(pty, (ptyId) => this.deps.tabs().mainSurfaces().findPaneForPty(ptyId))
+    return paneOfPty(pty, (ptyId) => this.deps.mainSurfaces.publisher().findPaneForPty(ptyId))
   }
 
   /** One lookup over today's layout, for a pass that asks about many terminals. */
   captureReader(): PtyPaneOf {
-    const mainPane = this.deps.tabs().mainSurfaces().capturePaneLookup()
+    const mainPane = this.deps.mainSurfaces.publisher().capturePaneLookup()
     return (pty) => paneOfPty(pty, mainPane)
   }
 
@@ -53,7 +55,7 @@ export class PaneTerminals {
         leafKey: runtimeLeafKey,
         capturePaneOf: () => this.captureReader(),
         leavesForId: (id) => this.identity.paneCandidates.leavesForId(id),
-        ptysForPane: (pane) => mainSurfacesPtysForPane(this.deps.host.service, pane)
+        ptysForPane: (pane) => this.deps.mainSurfaces.ptysForPane(pane)
       },
       context
     )

@@ -7,7 +7,7 @@ import {
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Send } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import type { AgentSendPopoverTargetMode } from '@/store/slices/ui/ui-slice-contract-core'
 import {
   DropdownMenu,
@@ -183,12 +183,15 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         return false
       }
       const current = readOwnedDiffComments(useAppStore.getState(), owner)
-      const pendingKeys = new Set(
-        current?.filter((note) => !note.sentAt).map((note) => diffCommentSendKey(owner, note))
+      // A prepared prompt still names the old file. Only a send already handed off follows a rename.
+      const pendingPaths = new Map(
+        current
+          ?.filter((note) => !note.sentAt)
+          .map((note) => [diffCommentSendKey(owner, note), note.filePath])
       )
       return notes.every((note) => {
         const key = diffCommentSendKey(owner, note)
-        return pendingKeys.has(key) && !isNoteInFlight(key)
+        return pendingPaths.get(key) === note.filePath && !isNoteInFlight(key)
       })
     },
     [owner]

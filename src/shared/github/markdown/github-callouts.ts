@@ -12,7 +12,7 @@ export const GITHUB_CALLOUT_SANITIZE_ATTRIBUTE: [string, ...string[]] = [
 // GitHub only reads a marker that has its line to itself: `> [!NOTE] aside` stays a quote.
 const GITHUB_CALLOUT_MARKER = /^\[!([a-z]+)\](?:[ \t]*\r?\n|$)/i
 // GitHub reads the marker past leading comment-only HTML: `> <!-- c -->\n> [!NOTE]` is an alert.
-const HTML_COMMENTS_ONLY = /^\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)+$/
+export const HTML_COMMENTS_ONLY = /^\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)+$/
 
 export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null {
   return GITHUB_CALLOUT_KINDS.find((kind) => kind === value) ?? null

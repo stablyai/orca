@@ -154,7 +154,6 @@ export function MobileSharedAgentChat() {
                 imageSource={{ client: page.client, worktreeId: chat.worktreeId }}
                 worktreePath={null}
                 connState={SHARED_AGENT_CHAT_CONNECTION}
-                onOpenFile={noop}
                 images={chat.images}
                 structuredComposer={chat.structuredComposer}
                 {...dictation.mic}

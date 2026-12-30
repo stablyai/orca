@@ -12,14 +12,11 @@ import {
 } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasExactKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 const MAX_FACT_KEY_LENGTH = 256
 const MAX_FACT_STRING_LENGTH = 4_096
 const FACT_KEY_PREFIX = 'agent-status-fact-v1:'
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
 
 function parseFactValue(value: unknown): AgentStatusFactValue | undefined {
   if (value === null || typeof value === 'boolean') {
@@ -44,7 +41,7 @@ export function parseAgentStatusFactInput(value: unknown): AgentStatusFactInput 
 }
 
 export function parseAgentStatusFactRecord(value: unknown): AgentStatusFactRecord | null {
-  if (!isPlainRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isNonNegativeSafeInteger(value.revision)) {
     return null
   }
   const input = { ...value }

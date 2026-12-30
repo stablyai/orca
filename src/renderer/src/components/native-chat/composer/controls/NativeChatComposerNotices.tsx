@@ -116,17 +116,19 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
             isHostWarning && 'text-destructive'
           )}
         />
-        <p
-          className={cn(
-            'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere]',
-            'text-muted-foreground',
-            isError && 'text-foreground',
-            isHostWarning && 'text-destructive'
-          )}
-        >
-          {notice.content ?? notice.text}
-        </p>
-        {notice.action ? <NoticeAction {...notice.action} /> : null}
+        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
+          <p
+            className={cn(
+              'min-w-0 flex-1 basis-56 select-text py-px leading-5 [overflow-wrap:anywhere]',
+              'text-muted-foreground',
+              isError && 'text-foreground',
+              isHostWarning && 'text-destructive'
+            )}
+          >
+            {notice.content ?? notice.text}
+          </p>
+          {notice.action ? <NoticeAction {...notice.action} /> : null}
+        </div>
         {notice.onDismiss ? (
           <Button
             type="button"

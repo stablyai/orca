@@ -45,6 +45,8 @@ export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
   /** The primary thread's model, for a rejection that names none. */
   model?: () => string | undefined
+  /** The version of the person's own Codex this chat runs; undefined for any other or unproven copy. */
+  ownCliVersion?: () => string | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink
@@ -128,6 +130,7 @@ export type CodexJournalTranslator = {
 export type CodexKeptTurnState = {
   id: string
   running: boolean
+  refusedPrompt?: true
   /** A running turn's saved start and opener, so its end keeps the turn's timing and prompt. */
   startedAt?: number
   requestOrigin?: CodexJournalRequestOrigin

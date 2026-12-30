@@ -237,7 +237,7 @@ export async function listOwnedAutomationRunsPage(
   availability: AutomationActionAvailability,
   authority: AutomationAuthorityRef,
   automationId: string,
-  options: { limit?: number; cursor?: string }
+  options: { limit?: number; cursor?: string; omitOutput?: boolean }
 ): Promise<AutomationActionResult<AutomationRunsPage>> {
   return await attempt(
     availability,

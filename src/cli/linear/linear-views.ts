@@ -1,12 +1,6 @@
-import type { LinearIssue } from '../../shared/linear/issue-types'
-import { LINEAR_ISSUE_LIST_MAX } from '../../shared/linear/issue-read-limits'
-import { linearPriorityLabel } from '../../shared/linear/priority-label'
-import type {
-  LinearCustomViewModel,
-  LinearCustomViewSummary,
-  LinearProjectSummary
-} from '../../shared/linear/project-types'
-import type { LinearCollectionResult } from '../../shared/linear/workspace-types'
+import { LINEAR_ISSUE_LIST_MAX } from '#shared/linear/issue-read-limits'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
+import type { LinearCustomViewModel } from '#shared/linear/project-types'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -48,7 +42,7 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
     const models: LinearCustomViewModel[] = model === 'all' ? ['issue', 'project'] : [model]
     const responses = await Promise.all(
       models.map((entryModel) =>
-        client.call<LinearCollectionResult<LinearCustomViewSummary>>('linear.listCustomViews', {
+        client.call('linear.listCustomViews', {
           model: entryModel,
           limit: effectiveLimit,
           workspaceId: explicitWorkspace
@@ -104,7 +98,7 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
     const response = await readLinearView(
       target,
       () =>
-        client.call<LinearCollectionResult<LinearIssue>>('linear.listCustomViewIssues', {
+        client.call('linear.listCustomViewIssues', {
           viewId,
           limit: effectiveLimit,
           workspaceId: target.workspaceId
@@ -148,7 +142,7 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
     const response = await readLinearView(
       target,
       () =>
-        client.call<LinearCollectionResult<LinearProjectSummary>>('linear.listCustomViewProjects', {
+        client.call('linear.listCustomViewProjects', {
           viewId,
           limit: effectiveLimit,
           workspaceId: target.workspaceId

@@ -10,7 +10,7 @@ import {
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { typography } from '../../../../theme/mobile-theme'
+import { type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
@@ -131,5 +131,5 @@ export function MobileBotMemoryUpdatedRow({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   removed: { textDecorationLine: 'line-through', color: colors.textSecondary },
-  mono: { fontFamily: typography.monoFamily, fontSize: typography.metaSize }
+  mono: { fontFamily: typography.monoFamily, fontSize: type.chatMeta.fontSize }
 }))

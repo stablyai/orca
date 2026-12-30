@@ -1,4 +1,4 @@
-import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '../../shared/document-preview/doc-preview-content-security-policy'
+import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '#shared/document-preview/doc-preview-content-security-policy'
 
 // Keep this literal: shared imports emit chunk requires the sandboxed preload cannot load.
 export const PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL = 'docPreview:networkBlocked'

@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   isSameClaudeUsageReset,
@@ -38,14 +39,13 @@ export function mergeFetchAlongsideLive(options: {
   fresh: ProviderRateLimits
   before: ProviderRateLimits | null
   current: ProviderRateLimits | null
-  claudeResetInFlight: boolean
   now: number
   applyStalePolicy: (
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ) => ProviderRateLimits
 }): ProviderRateLimits {
-  const { fresh, before, current, claudeResetInFlight, now, applyStalePolicy } = options
+  const { fresh, before, current, now, applyStalePolicy } = options
   const checked = fresh.provider === 'claude' && fresh.status === 'ok'
   const changedAccount = hasKnownProvenanceChange(current, fresh)
   if (checked && current && !changedAccount) {
@@ -64,6 +64,7 @@ export function mergeFetchAlongsideLive(options: {
     current.usageMetadata?.source !== 'live-session' ||
     changedAccount ||
     fresh.status === 'unavailable' ||
+    hasNoClaudePlan(fresh) ||
     isClaudeNonSubscriptionUsage(fresh) ||
     (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
   ) {
@@ -77,7 +78,6 @@ export function mergeFetchAlongsideLive(options: {
   ): boolean =>
     Boolean(
       checked &&
-      !claudeResetInFlight &&
       liveWin &&
       settledWin &&
       settledWin.usedPercent > 0 &&
