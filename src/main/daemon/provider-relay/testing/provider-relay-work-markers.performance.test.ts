@@ -48,4 +48,18 @@ describe('provider relay work markers on streamed ACP output', () => {
     expect(parsesOfStreamedOutput(100)).toBe(0)
     expect(parsesOfStreamedOutput(1000)).toBe(0)
   })
+
+  // #91359: a marker nested in a reply must not trigger a full payload parse.
+  it('skips marker-shaped result and error bodies', () => {
+    const reader = new ProviderRelayWorkReader([CALL_END])
+    const data = {
+      method: 'session/update',
+      sessionUpdate: 'tool_call_update',
+      status: 'completed'
+    }
+    const parse = vi.spyOn(JSON, 'parse')
+    reader.read(JSON.stringify({ jsonrpc: '2.0', result: data, id: 1 }))
+    reader.read(JSON.stringify({ id: '2', error: { code: -1, message: 'failed', data } }))
+    expect(parse).not.toHaveBeenCalled()
+  })
 })

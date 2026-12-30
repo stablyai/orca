@@ -3,30 +3,29 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotAgentChatDefault, BotAgentSetup } from '../chats/BotAgentLaunchPicker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { savedChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { newBotAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
 import { offerAgentUnpicked } from '#shared/bots/create/bot-offer-access'
+import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
 /** The owner's permission for the bot, whichever agent it ends up on: a mode, or the chats' own. */
 export type BotPermissionIntent = AgentChatPermissionMode | 'inherit'
 
-function offersPermissions(agent: BotAgent): boolean {
-  return Boolean(agentChatPermissionModes(agent)?.modes.length)
+function offersPermissions(agent: BotAgent, hostId: ExecutionHostId): boolean {
+  return Boolean(botAgentPermissionSupport(agent, hostId)?.modes.length)
 }
 
 /** The mode a bot with `intent` runs in on `agent`, as its chats resolve a saved override: the mode
  *  itself where the agent offers it, else Ask. None for the chats' own or an agent without modes. */
 function effectiveMode(
   agent: BotAgent,
-  intent: BotPermissionIntent
+  intent: BotPermissionIntent,
+  hostId: ExecutionHostId
 ): AgentChatPermissionMode | undefined {
-  const support = agentChatPermissionModes(agent)
+  const support = botAgentPermissionSupport(agent, hostId)
   return support?.modes.length && intent !== 'inherit'
     ? savedChatPermissionMode(support, intent)
     : undefined
@@ -34,9 +33,13 @@ function effectiveMode(
 
 /** `setup` showing what `intent` runs as on its agent, so the picker never shows the chats' own for a
  *  kept mode the agent lacks. */
-function withIntent(setup: BotAgentSetup, intent: BotPermissionIntent): BotAgentSetup {
+function withIntent(
+  setup: BotAgentSetup,
+  intent: BotPermissionIntent,
+  hostId: ExecutionHostId
+): BotAgentSetup {
   const { permissionMode: _shown, ...rest } = setup
-  const mode = effectiveMode(setup.agent, intent)
+  const mode = effectiveMode(setup.agent, intent, hostId)
   return mode ? { ...rest, permissionMode: mode } : rest
 }
 
@@ -49,16 +52,17 @@ function nextIntent(
   intent: BotPermissionIntent,
   current: BotAgentSetup,
   next: BotAgentSetup,
-  permissionPicked: boolean
+  permissionPicked: boolean,
+  hostId: ExecutionHostId
 ): BotPermissionIntent {
   if (permissionPicked) {
     return next.permissionMode ?? 'inherit'
   }
-  if (!offersPermissions(next.agent)) {
+  if (!offersPermissions(next.agent, hostId)) {
     return intent
   }
   if (next.agent !== current.agent) {
-    return next.permissionMode && next.permissionMode !== effectiveMode(next.agent, intent)
+    return next.permissionMode && next.permissionMode !== effectiveMode(next.agent, intent, hostId)
       ? next.permissionMode
       : intent
   }
@@ -114,7 +118,7 @@ export function useBotAgentSetup(
         : ('swapped' as const)
   // The team's rule must feed `setup`: the compiler caches it by its inputs, in an open dialog too.
   const shown = intent === 'full-access' && fullAccessBlocked ? 'ask' : intent
-  const setup = shown === undefined ? followed : withIntent(followed, shown)
+  const setup = shown === undefined ? followed : withIntent(followed, shown, hostId)
   // The kept permission would change on an agent the owner didn't pick.
   const unpicked = offerAgentUnpicked(setup.agent, ownPick ? own.agent : initialAgent, intent)
   return {
@@ -147,7 +151,7 @@ export function useBotAgentSetup(
     setSetup: (next: BotAgentSetup, permissionPicked = false) => {
       // Confirming the agent it moved to says nothing about the permission.
       if (intent !== undefined && (permissionPicked || !unpicked)) {
-        setIntent(nextIntent(intent, setup, next, permissionPicked))
+        setIntent(nextIntent(intent, setup, next, permissionPicked, hostId))
       }
       setPicked({ hostId, setup: next })
     },
@@ -160,10 +164,12 @@ export function useBotAgentSetup(
 
 /** Edit on a card that named a permission: what the bot will run as, null while none is named.
  *  Create waits for a named one, since this computer can't know another's default for certain. */
-export function offeredBotAccess({
-  setup,
-  unpicked
-}: Pick<ReturnType<typeof useBotAgentSetup>, 'setup' | 'unpicked'>) {
-  const mode = offersPermissions(setup.agent) ? (setup.permissionMode ?? null) : 'full-access'
+export function offeredBotAccess(
+  { setup, unpicked }: Pick<ReturnType<typeof useBotAgentSetup>, 'setup' | 'unpicked'>,
+  hostId: ExecutionHostId
+) {
+  const mode = offersPermissions(setup.agent, hostId)
+    ? (setup.permissionMode ?? null)
+    : 'full-access'
   return { unpicked, mode, blocked: unpicked || !mode }
 }

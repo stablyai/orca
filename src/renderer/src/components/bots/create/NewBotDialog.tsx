@@ -115,7 +115,7 @@ export function NewBotDialogBody({
       : undefined
   const keptPermission = fromShare ? 'ask' : proposal?.permissionMode
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, keptPermission, runnable)
-  const offeredAccess = proposal?.permissionMode ? offeredBotAccess(agentSetup) : undefined
+  const offeredAccess = proposal?.permissionMode ? offeredBotAccess(agentSetup, hostId) : undefined
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
