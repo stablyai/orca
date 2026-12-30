@@ -12,7 +12,7 @@ it('reads a not-yet-installed plugin’s link routes from the previewed manifest
     publisher: 'acme',
     name: 'Routes',
     version: '1.0.0',
-    engines: { orca: '>=1.4.325' },
+    engines: { orca: '>=1.4.328' },
     capabilities: [],
     contributes: { linkRoutes }
   })
