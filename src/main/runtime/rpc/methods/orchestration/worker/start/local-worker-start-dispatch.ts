@@ -20,6 +20,7 @@ export function createLocalWorkerStartDispatch(
     coordinator,
     callerSession,
     callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     helperCreator,
@@ -106,7 +107,7 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
+    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
     maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,

@@ -118,7 +118,12 @@ function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>)
   return `${stage}:${reason}`
 }
 
-const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+const BOT_CAPS = {
+  opencode_account_removed_continued: 20,
+  bot_agent_switch: 4,
+  slack_question_card: 8,
+  bot_workspace_cleanup_run: 4
+}
 export type BotOutcomeEvent = keyof typeof BOT_CAPS
 const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
 let sessionGeneration = 0
