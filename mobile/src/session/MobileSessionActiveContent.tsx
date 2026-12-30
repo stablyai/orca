@@ -153,7 +153,6 @@ export function MobileSessionActiveContent(props: {
     controller
   )
   const { presentedConnState, showOfflineState } = controller.presentation
-  const { forceReconnectHost } = controller.connection
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
@@ -171,7 +170,6 @@ export function MobileSessionActiveContent(props: {
         loading={showLoadingState}
         creating={controller.panelRoutes.createTabBusy}
         createError={createError}
-        onReconnect={forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         onRetryTabs={() => void retryPendingTerminalRecovery()}
         onNewTab={controller.panelRoutes.handleOpenNewTab}
       />

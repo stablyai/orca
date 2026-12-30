@@ -4,6 +4,8 @@ import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
+import { useAskedRefresh } from '../components/list/use-asked-refresh'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useAutomationPageStack } from './use-automation-page-stack'
@@ -293,6 +295,9 @@ export function AutomationManager(props: {
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
     : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+  const [pulling, pull] = useAskedRefresh(() =>
+    runsTab ? history.reload() : catalog.refresh(true)
+  )
   const listPage = (
     <View style={styles.screen}>
       {header(listBar)}
@@ -301,6 +306,9 @@ export function AutomationManager(props: {
         contentContainerStyle={[styles.grouped, covered !== null && { paddingBottom: covered }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl refreshing={pulling} onRefresh={pull} enabled={!disabled} />
+        }
       >
         {notes(loadFailed)}
         {loadFailed ? null : runsTab ? (

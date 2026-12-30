@@ -42,7 +42,7 @@ export function useMobileSessionPresentation(
   const { created, hostId, worktreeId, router } = scope.route
   const { hostName, hostEndpoint } = scope.hostDetails
   const { insets } = scope.screenLayout
-  const { connState, presentedConnState, client, forceReconnectHost } = scope.connection
+  const { connState, presentedConnState, client, pairedHostState } = scope.connection
   const { terminalsLoaded } = scope.terminalState
   const { activeHandle } = scope.tabState
   const { creating, creatingBrowser, creatingMarkdown } = scope.creation
@@ -82,8 +82,11 @@ export function useMobileSessionPresentation(
   )
   // Errors, refused pairings included, keep the title block visible beside side-rail tabs.
   const connectionEscalated = isSessionErrorVerdict(connectionVerdict)
-  const showConnectionRetry = sessionRetryAvailable(connectionVerdict, forceReconnectHost !== null)
 
+  const showConnectionRetry = sessionRetryAvailable(
+    connectionVerdict,
+    pairedHostState === 'connected' ? 'connected' : presentedConnState
+  )
   const hostRequestStalled = useHostRequestStalled(client, connState)
   // A session with nothing to draw says it is offline instead of showing an empty frame.
   const showOfflineState = presentedConnState !== 'connected' && nothingActive

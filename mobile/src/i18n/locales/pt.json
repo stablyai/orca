@@ -96,7 +96,6 @@
       "antigravitySwitched": "Conta alterada para {{account}}. Os novos chats já usam essa conta. Os chats com um turno em andamento mudam na próxima mensagem.",
       "antigravitySwitchFailed": "Falha ao atualizar a conta do Antigravity.",
       "weeklyWindow": "7d",
-      "pairingInvalidMessage": "Emparelhe novamente este telefone com seu desktop para ver suas contas.",
       "signedOut": "Desconectado",
       "addAccount": "Adicionar conta",
       "signIn": "Entrar"
@@ -2028,8 +2027,7 @@
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
-      "waiting": "Aguardando host",
-      "message": "Verifique se o host está ativado e se o Orca está em execução.",
+      "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar"
     },
     "noMatch": {
@@ -3615,6 +3613,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
+      "automatic": "Atualizar automaticamente",
+      "automaticOnNote": "Reinicia somente quando não há nada em execução.",
+      "automaticOffNote": "As novas versões aparecem aqui para você instalar.",
+      "automaticNotSaved": "Não foi possível salvar a configuração",
       "alreadyCurrent": "O Orca está atualizado",
       "olderThanClient": "Mais antigo que este app",
       "olderThanHost": "Mais antigo que {{host}}",
@@ -4748,7 +4750,6 @@
     "header": {
       "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
-      "reconnectToDesktop": "Reconectar ao desktop",
       "showSidebar": "Mostrar barra lateral",
       "terminalTitle": "Terminal",
       "terminalLayout": "Layout do terminal",
@@ -6408,7 +6409,6 @@
       "startWorkspace": "Iniciar espaço de trabalho",
       "moreActions": "Mais ações",
       "addCommentFailed": "Falha ao adicionar comentário",
-      "addLinearCommentFailed": "Falha ao adicionar comentário no Linear",
       "copyLinkFailed": "Falha ao copiar link",
       "copyTextFailed": "Falha ao copiar texto",
       "githubMergeConflicts": "O GitHub informa conflitos de merge. Abra no GitHub para continuar.",
