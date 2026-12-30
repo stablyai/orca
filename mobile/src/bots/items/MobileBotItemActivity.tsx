@@ -2,7 +2,7 @@
 // agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import {
@@ -36,16 +36,10 @@ import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
+import { useBotItemEarlierPlace } from './use-bot-item-earlier-place'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
-
-/** Where a card starts within the Activity, whatever the scroll. The page only draws on the web. */
-function topWithin(root: unknown, card: unknown): number | null {
-  return root instanceof HTMLElement && card instanceof HTMLElement
-    ? card.getBoundingClientRect().top - root.getBoundingClientRect().top
-    : null
-}
 
 export function MobileBotItemActivity({
   viewer,
@@ -132,28 +126,10 @@ export function MobileBotItemActivity({
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
-  const root = useRef<HostInstance>(null)
-  // The first comment shown when the reader asked for earlier activity, and its place in the Activity.
-  const kept = useRef<{ id: string; top: number; from: string } | null>(null)
-  const shownFrom = `${earlierFolded}:${events[0]?.id}`
-  const keepPlace = () => {
-    const id = shownEntries.find((entry) => cards.current.has(entry.key))?.key
-    const top = id === undefined ? null : topWithin(root.current, cards.current.get(id))
-    kept.current = id === undefined || top === null ? null : { id, top, from: shownFrom }
-  }
-  useLayoutEffect(() => {
-    const place = kept.current
-    const top = place && topWithin(root.current, cards.current.get(place.id))
-    if (!place || top === null) {
-      return
-    }
-    // Until the earlier entries are drawn, anything else that moves the comment only changes its place.
-    if (place.from === shownFrom) {
-      place.top = top
-      return
-    }
-    kept.current = null
-    onEarlierShown?.(top - place.top)
+  const { root, keepPlace } = useBotItemEarlierPlace({
+    cards,
+    shownFrom: `${earlierFolded}:${events[0]?.id}`,
+    onEarlierShown
   })
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
@@ -281,7 +257,7 @@ export function MobileBotItemActivity({
   const loadEarlier =
     hasEarlier && onLoadEarlier
       ? () => {
-          keepPlace()
+          keepPlace(shownEntries)
           onExpandEarlier?.()
           setFoldVisit('open')
           onLoadEarlier()
@@ -295,7 +271,7 @@ export function MobileBotItemActivity({
           accessibilityRole="button"
           accessibilityState={{ expanded: false }}
           onPress={() => {
-            keepPlace()
+            keepPlace(shownEntries)
             onExpandEarlier?.()
             setFoldVisit('open')
           }}
