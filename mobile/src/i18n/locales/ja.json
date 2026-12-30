@@ -250,7 +250,6 @@
       "missingCode": "ペアリングコードがありません"
     },
     "pairConfirm": {
-      "backToHome": "ホームに戻る",
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
@@ -4608,7 +4607,6 @@
       "requestFailed": "リクエストに失敗しました: {{method}}"
     },
     "header": {
-      "backToWorktrees": "ワークツリー一覧に戻る",
       "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
       "reconnectToDesktop": "デスクトップに再接続",

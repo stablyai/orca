@@ -20,11 +20,11 @@ import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
-import { TAKE_PENDING_OUTPUT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  DRAINED_RECORDS_PROTOCOL_VERSION,
+  TAKE_PENDING_OUTPUT_PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
-
-// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
-const DRAINED_RECORDS_PROTOCOL_VERSION = 34
 
 type CheckpointPersistenceParts = {
   client: Pick<DaemonClient, 'protocolVersion' | 'request'>
@@ -449,6 +449,7 @@ export class DaemonPtyCheckpointPersistence {
       return liveSnapshot
     }
     try {
+      const isLogCut = (await this.parts.historyManager?.isLogCut(sessionId)) === true
       const fold = {
         historyReader: this.parts.historyReader,
         sessionId,
@@ -456,7 +457,9 @@ export class DaemonPtyCheckpointPersistence {
         pendingRecords,
         isFirstTake: opts.isFirstTake,
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
-        joinsOverGap: opts.joinsOverGap,
+        isLogCut,
+        // Compaction would otherwise put the live screen alone in place of a log that takes no more.
+        joinsOverGap: opts.joinsOverGap || isLogCut,
         lastClearSeq: opts.lastClearSeq,
         isOtherShell: this.parts.needs.otherShellFiles.has(sessionId),
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
