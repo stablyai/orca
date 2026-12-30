@@ -11,10 +11,7 @@ export type ChatMoveRun = { params: ChatMoveStartParams; result?: ChatMoveResult
 const runs = new Map<string, ChatMoveRun>()
 const listeners = new Set<() => void>()
 
-function setRun(sessionId: string, run: ChatMoveRun): void {
-  runs.set(sessionId, run)
-  listeners.forEach((listener) => listener())
-}
+const notify = () => listeners.forEach((listener) => listener())
 
 export const readChatMoveRun = (sessionId: string) => runs.get(sessionId)
 
@@ -27,7 +24,7 @@ export function subscribeChatMoveRuns(listener: () => void): () => void {
 export function clearChatMoveRun(sessionId: string): void {
   if (runs.get(sessionId)?.result) {
     runs.delete(sessionId)
-    listeners.forEach((listener) => listener())
+    notify()
   }
 }
 
@@ -38,7 +35,8 @@ export async function runChatMove(params: ChatMoveStartParams): Promise<void> {
   if (current && !current.result) {
     return
   }
-  setRun(sessionId, { params })
+  runs.set(sessionId, { params })
+  notify()
   const { promise, resolve } = Promise.withResolvers<ChatMoveResult>()
   const failed = () => resolve({ state: 'failed', reason: 'invalid' })
   const stream = subscribeRuntimeRpc({ kind: 'local' }, 'chatMove.start', params, {
@@ -52,6 +50,7 @@ export async function runChatMove(params: ChatMoveStartParams): Promise<void> {
     onClose: failed
   })
   stream.catch(failed)
-  setRun(sessionId, { params, result: await promise })
+  runs.set(sessionId, { params, result: await promise })
+  notify()
   void stream.then(({ unsubscribe }) => unsubscribe(), failed)
 }

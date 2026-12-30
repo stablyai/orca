@@ -82,12 +82,7 @@ async function pointOldCopies(ctx: RpcContext, host: Host, arrived: ChatMoveIden
       host.deps.store.moveChat({
         action: 'point',
         identity: ChatMoveIdentity.strip().parse(copy),
-        target: {
-          sessionId,
-          installationId,
-          targetInstallationId: arrived.targetInstallationId,
-          targetSessionId: arrived.targetSessionId
-        },
+        target: { ...arrived, sessionId, installationId },
         label: ctx.runtime.parts.host.readMachineName()
       })
     )

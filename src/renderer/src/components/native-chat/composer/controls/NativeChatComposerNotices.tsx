@@ -100,10 +100,10 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
         ? Smartphone
         : notice.kind === 'hidden-characters'
           ? EyeOff
-          : notice.kind === 'move'
-            ? MonitorUp
-            : isError
-              ? AlertCircle
+          : isError
+            ? AlertCircle
+            : notice.kind === 'move'
+              ? MonitorUp
               : Paperclip
   const dismissLabel = t('components.native-chat.notices.dismiss', 'Dismiss')
   return (
