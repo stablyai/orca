@@ -13373,7 +13373,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "custom"
             },
-            "ask_before_closing_running_terminals_description": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인합니다.",
             "scrollSpeed": {
               "description": "일반, 빠른 및 전체 화면 터미널 스크롤을 조절합니다.",
               "dd481aaad2": "스크롤 속도"
@@ -13390,11 +13389,6 @@
             "wheel": "휠",
             "trackpad": "트랙패드",
             "tui": "TUI",
-            "a0c44061ee": "확인",
-            "close_terminal": "닫다",
-            "running": "실행 중",
-            "command": "명령",
-            "agent": "에이전트",
             "process": "프로세스",
             "prompt": "프롬프트",
             "stop": "중지",

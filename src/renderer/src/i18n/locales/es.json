@@ -13603,7 +13603,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "personalizado"
             },
-            "ask_before_closing_running_terminals_description": "Confirma antes de cerrar un terminal con un comando o agente activo.",
             "scrollSpeed": {
               "description": "Ajusta el desplazamiento normal, rápido y de pantalla completa del terminal.",
               "dd481aaad2": "Velocidad de desplazamiento"
@@ -13614,8 +13613,6 @@
               "329882bdda": "Modo del tema"
             },
             "39ea7c0d28": "Terminal",
-            "close_terminal": "cerrar",
-            "agent": "agente",
             "d31ed1ac1c": "rcfile",
             "d9e29543a1": "wrapper",
             "50ba80b6dd": "login",
@@ -13632,9 +13629,6 @@
             "speed": "velocidad",
             "wheel": "rueda",
             "trackpad": "panel táctil",
-            "a0c44061ee": "confirmar",
-            "running": "en ejecución",
-            "command": "comando",
             "tui": "tui",
             "process": "proceso",
             "prompt": "prompt",
