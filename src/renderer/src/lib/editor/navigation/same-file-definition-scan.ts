@@ -372,7 +372,17 @@ function isPlainName(node: Node): boolean {
   return (
     /^(?:identifier|shorthand_property_identifier)$/.test(node.type) &&
     !(parent?.type === 'attribute' && parent.childForFieldName('attribute')?.id === node.id) &&
-    !(parent?.type === 'keyword_argument' && parent.childForFieldName('name')?.id === node.id)
+    !(parent?.type === 'keyword_argument' && parent.childForFieldName('name')?.id === node.id) &&
+    !(parent?.type === 'keyword_pattern' && parent.firstNamedChild?.id === node.id) &&
+    !(parent?.type === 'dotted_name' && !startsPlainDottedName(node, parent))
+  )
+}
+
+/** False for `RED` in `case Color.RED` and for the exported `load` in `from fast import load as run`. */
+function startsPlainDottedName(node: Node, dotted: Node): boolean {
+  return (
+    dotted.firstNamedChild?.id === node.id &&
+    !/^(?:aliased_import|import_statement|import_from_statement)$/.test(dotted.parent?.type ?? '')
   )
 }
 

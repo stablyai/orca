@@ -759,6 +759,12 @@ it('opens the parameter or local variable that a plain name means, not a same-na
       'function run(opts) {\n  return () => {\n    if (x) { var ^opts = 1 }\n    |opts\n  }\n}'
     ],
     ['a.py', 'class A:\n    def ^|opts(self, opts):\n        pass'],
+    ['a.py', 'def run(opts):\n    from .other import |opts as alias'],
+    [
+      'a.py',
+      'class A:\n    def ^opts(self): pass\ndef run(opts):\n    match x:\n        case A.|opts: pass'
+    ],
+    ['a.py', 'def run(^opts):\n    match x:\n        case |opts.VALUE: pass'],
     ['a.py', '^opts = 1\nclass A:\n    opts = 2\n    x = [|opts for _ in y]'],
     ['a.py', 'def run(^opts):\n    return [opts for opts in |opts.all]'],
     ['a.py', '^opts = 1\ndef run(opts=|opts):\n    pass'],
