@@ -28,23 +28,13 @@ const OBJECT_TYPE_MEMBERS = `(object_type [
   (property_signature name: (property_identifier) @outline_name)
 ])`
 
-// Intersections and unions nest to the left, so queries enumerate up to four levels of each.
-const TYPE_COMPOSITION_DEPTHS = [0, 1, 2, 3, 4]
-const INTERSECTION_OBJECT_TYPES = TYPE_COMPOSITION_DEPTHS.map(
-  (depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth)
-).join('\n  ')
+// Unions and intersections nest to the left, so members are found up to four levels deep. Nesting the pattern keeps huge unions fast.
+const nestLeft = (type: string, branches: string, depth: number): string =>
+  depth === 0 ? branches : `${branches} (${type} [${nestLeft(type, branches, depth - 1)}])`
 
-const UNION_OBJECT_BRANCHES = `[
-  ${INTERSECTION_OBJECT_TYPES}
-  (parenthesized_type [${INTERSECTION_OBJECT_TYPES}])
-]`
-
-const ALIASED_OBJECT_TYPES = [
-  INTERSECTION_OBJECT_TYPES,
-  ...TYPE_COMPOSITION_DEPTHS.slice(1).map(
-    (depth) => '(union_type '.repeat(depth) + UNION_OBJECT_BRANCHES + ')'.repeat(depth)
-  )
-].join('\n  ')
+const INTERSECTION_OBJECT_TYPES = nestLeft('intersection_type', OBJECT_TYPE_MEMBERS, 4)
+const UNION_OBJECT_BRANCHES = `${INTERSECTION_OBJECT_TYPES} (parenthesized_type [${INTERSECTION_OBJECT_TYPES}])`
+const ALIASED_OBJECT_TYPES = `${INTERSECTION_OBJECT_TYPES} (union_type [${nestLeft('union_type', UNION_OBJECT_BRANCHES, 3)}])`
 
 const OBJECT_FUNCTIONS = `(object (pair
   key: (property_identifier) @outline_name
