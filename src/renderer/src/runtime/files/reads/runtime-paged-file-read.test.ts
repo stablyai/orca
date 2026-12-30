@@ -4,6 +4,7 @@ import { readFileInChunks } from './runtime-paged-file-read'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
   fsCancelDownloadedFile,
+  fsFinishDownloadedFile,
   fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
@@ -149,6 +150,8 @@ describe('remote reads larger than one RPC reply', () => {
     }))
 
     await expect(download).rejects.toThrow('Remote file read returned an invalid chunk')
+    expect(fsCancelDownloadedFile).toHaveBeenCalledWith({ transferId: 'save' })
+    expect(fsFinishDownloadedFile).not.toHaveBeenCalled()
   })
 
   it.each([
