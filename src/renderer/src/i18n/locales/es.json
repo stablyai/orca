@@ -923,8 +923,8 @@
     "followSymlinkedDirectories": "Seguir enlaces simbólicos a directorios",
     "followSymlinkedDirectoriesDescription": "Incluye carpetas enlazadas en Apertura rápida y expande enlaces locales en el Explorador de archivos.",
     "accounts": {
-      "codexRemoveHome": "Orca elimina la carpeta de Codex de esta cuenta en {{host}}, incluidos su inicio de sesión y los inicios de sesión de MCP. Esta acción no se puede deshacer. Si está seleccionada, el próximo Codex que inicies usará el valor predeterminado del sistema.",
-      "claudeRemoveProfile": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en {{host}}. Tu inicio de sesión predeterminado del sistema y el historial de chat compartido con él se conservan. Si está seleccionada, el próximo Claude que inicies usará el valor predeterminado del sistema.",
+      "codexRemoveHome": "Orca elimina la carpeta de Codex de esta cuenta en {{host}}, incluidos su inicio de sesión y los inicios de sesión de MCP. Esta acción no se puede deshacer. Si está seleccionada, el próximo Codex que inicies usará el inicio de sesión de Codex CLI.",
+      "claudeRemoveProfile": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en {{host}}. Tu inicio de sesión de Claude CLI y el historial de chat compartido con él se conservan. Si está seleccionada, el próximo Claude que inicies usará el inicio de sesión de Claude CLI.",
       "search": {
         "region": "región",
         "group": "grupo"
@@ -3586,7 +3586,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Predeterminado del sistema",
             "9f0b1c2d3e": "Cuenta de Codex"
           }
         }
@@ -9922,13 +9921,10 @@
           "973741a871": "Mantén disponibles las sesiones existentes de Gemini CLI. Las credenciales de Gemini no sirven para iniciar sesión en Antigravity.",
           "0c64dc2a64": "Gemini CLI (heredado)",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
-          "589eba1eee": "Necesita volver a autenticarse",
-          "b4c9450319": "{{value0}} usa su inicio de sesión predeterminado de Codex hasta que añadas una cuenta aquí.",
-          "93c47b333a": "Necesita iniciar sesión",
-          "f2a265f8c7": "Predeterminado del sistema",
+          "b4c9450319": "{{value0}} usa el inicio de sesión de Codex CLI hasta que añadas una cuenta aquí.",
           "94d351af4a": "Cuentas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa su inicio de sesión predeterminado de Claude hasta que añadas una cuenta aquí.",
+          "3fe7862418": "{{value0}} usa el inicio de sesión de Claude CLI hasta que añadas una cuenta aquí.",
           "fcc4093fc1": "Usar el inicio de sesión de Codex en {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Error al actualizar la cuenta de Claude.",
@@ -9942,10 +9938,7 @@
           "0b4591ff93": "Elige dónde ver y añadir cuentas de Claude y Codex.",
           "0c67a2a1aa": "WSL no está disponible en esta máquina.",
           "2cd197025c": "Consulta y añade cuentas en {{value0}} o WSL.",
-          "fd62f37c24": "El inicio de sesión de Codex en {{value0}} está desactualizado.",
           "e4a28e8894": "Vuelve a iniciar sesión en Codex en {{value0}} antes de iniciar nuevas sesiones.",
-          "75ca9b718e": "Codex informó que la cuenta activa requiere un inicio de sesión nuevo. Reautentícala antes de iniciar nuevas sesiones de Codex.",
-          "e05d0ff737": "Usar el inicio de sesión de Claude en {{value0}}.",
           "8e6f0cb1d8": "La cookie de MiniMax no se guardó.",
           "8d61637a77": "Cookie de MiniMax guardada.",
           "b43e761fe5": "No se pudo actualizar la cookie de MiniMax.",
@@ -9980,8 +9973,8 @@
           "remoteServerFallback": "el servidor remoto",
           "loadAccountsFailed": "No se pudieron cargar las cuentas de proveedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa su inicio de sesión predeterminado de Claude. Añade cuentas en ese servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa su inicio de sesión predeterminado de Codex. Añade cuentas en ese servidor.",
+          "remoteEmptyClaudeAccounts": "{{value0}} usa el inicio de sesión de Claude CLI. Añade cuentas en ese servidor.",
+          "remoteEmptyCodexAccounts": "{{value0}} usa el inicio de sesión de Codex CLI. Añade cuentas en ese servidor.",
           "codexSystemDefaultCustomProvider": "Proveedor personalizado — no se registra el uso.",
           "codexSystemDefaultNeedsSignIn": "No se encontró ningún inicio de sesión de Codex para {{value0}}.",
           "codexConfigSyncMissingSource": "Codex todavía usa la configuración que sincronizó por última vez porque falta {{value0}}. Restaura ese archivo para reanudar la sincronización.",
@@ -18815,7 +18808,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Seguimiento no configurado",
-                  "cc39a87288": "Conectado · Predeterminado del sistema",
                   "00087eecb2": "Conectado · {{value0}}"
                 }
               },
@@ -21895,7 +21887,7 @@
           },
           "accounts": {
             "signInHostOnly": "Agregar una cuenta o volver a iniciar sesión en ella solo está disponible en la app de escritorio del equipo que ejecuta Orca.",
-            "claudeWslDefaultUnavailable": "Volver a cambiar una cuenta WSL al predeterminado del sistema solo está disponible en la app de escritorio."
+            "claudeWslDefaultUnavailable": "Volver a cambiar una cuenta WSL al inicio de sesión de Claude CLI solo está disponible en la app de escritorio."
           },
           "copilotAccounts": {
             "hostOnly": "Los detalles de inicio de sesión de Copilot CLI solo se pueden leer en el equipo que ejecuta Orca."
@@ -22656,7 +22648,7 @@
         "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
         "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
-        "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
+        "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
         "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
@@ -28203,7 +28195,8 @@
       "removeOpenCodeTerminalHistory": "Se eliminarán las conversaciones de las terminales de OpenCode de esta cuenta.",
       "systemHistory": "OpenCode los guardará entonces en el historial propio de este equipo.",
       "removeDescription": "Detén primero los agentes que usan este perfil. Al eliminarlo se borran sus credenciales y conversaciones guardadas. Tu inicio de sesión del sistema no cambia.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "system": "Predeterminada del sistema"
     },
     "antigravity": {
       "chatCancel": "Cancelar",
@@ -28276,7 +28269,6 @@
       "adcTitle": "Credenciales de gcloud",
       "environment": "Entorno",
       "googleLogin": "Inicio de sesión de Google",
-      "expired": "Caducado",
       "expiredUnused": "Caducó el {{date}} · no guardado",
       "expiredOn": "Caducó el {{date}}",
       "signInAgain": "Volver a iniciar sesión",
@@ -28372,13 +28364,10 @@
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",
       "nextLaunch": "{{value0}} → {{value1}}. El próximo terminal de Claude que inicies usará esta cuenta. Los terminales de Claude en ejecución conservan su cuenta.",
-      "systemDefault": "Predeterminado del sistema",
       "unnamedAccount": "Cuenta de Claude",
-      "systemDefaultNamed": "Predeterminado del sistema: {{value0}}",
       "systemDefaultMissingSignIn": "No se encontró ningún inicio de sesión de Claude para {{value0}}.",
       "systemDefaultExpiredSignIn": "En {{value0}}, vuelve a iniciar sesión en Claude.",
-      "systemDefaultSignInHelp": "Abre una nueva terminal en {{value0}}, ejecuta claude auth login y luego actualiza el uso.",
-      "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
+      "systemDefaultIsSaved": "El inicio de sesión de Claude CLI corresponde a {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona «Inicio de sesión de Claude CLI» y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
       "signInRequired": "Inicia sesión de nuevo para usar esta cuenta",
       "usageSignInLabel": "Iniciar sesión de nuevo",
@@ -28458,14 +28447,15 @@
       "organizationSuffix": "Organización ···{{suffix}}",
       "personalOrganization": "Personal",
       "signedInAsOther": "Se inició sesión como {{value0}} en su lugar. Inicia sesión de nuevo para usar esta cuenta",
-      "signedInAsOtherInfo": "Requiere atención · Se inició sesión como {{value0}} en su lugar",
-      "signedInAsOtherShort": "Se inició sesión como {{value0}} en su lugar"
+      "signedInAsOtherShort": "Se inició sesión como {{value0}} en su lugar",
+      "systemDefaultSignInSteps": "Ejecuta esto en una terminal nueva en {{value0}} y luego actualiza el uso."
     },
     "codex": {
       "usageSignInLabel": "Sesión cerrada",
       "usageSignInMessage": "Inicia sesión para ver el uso.",
       "usageSignInSettingsMessage": "Abre Ajustes → Cuentas para iniciar sesión.",
-      "signInAgain": "Volver a iniciar sesión"
+      "signInAgain": "Volver a iniciar sesión",
+      "signInBeforeSessions": "Vuelve a iniciar sesión antes de abrir nuevas sesiones de Codex."
     },
     "hostSignIn": {
       "continue": "Continuar",
@@ -28488,7 +28478,7 @@
     },
     "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Todavía no se puede volver desde aquí a la cuenta predeterminada del sistema en el WSL de este host.",
+      "claudeRemoteWslDefaultUnavailable": "Todavía no se puede volver desde aquí al inicio de sesión de Claude CLI en el WSL de este host.",
       "claudeSwitchesHostOnly": "Solo cambia el host. WSL mantiene su cuenta de Claude actual.",
       "claudeWslLanesNotReset": "Las cuentas de Claude en WSL aún no se pueden restablecer desde aquí.",
       "codexSystemDefaultIncludingWsl": "Usar el inicio de sesión de Codex en {{value0}}, incluido WSL.",
@@ -28515,8 +28505,7 @@
       "drag": "Arrastra para definir la prioridad"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
-      "noOtherCodexAccount": "{{agent}} alcanzó su límite de uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
+      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Orca no encontró otra cuenta de {{agent}} guardada a la que cambiar.",
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de {{model}}. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de este modelo. Este chat continuará cuando se reinicie el límite de una de ellas.",
@@ -28530,7 +28519,9 @@
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",
       "title": "Cambiar de cuenta automáticamente",
-      "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
+      "offForOne": "Desactivado para {{value0}}",
+      "offForTwo": "Desactivado para {{value0}} y {{value1}}",
+      "offForMany": "Desactivado para {{value0}} proveedores"
     },
     "pause": {
       "badge": "En pausa",
@@ -28612,6 +28603,13 @@
     },
     "usage": {
       "otherAccount": "Otra cuenta"
+    },
+    "cliLogin": {
+      "add": "Añadir a Orca",
+      "addHint": "Inicia sesión una vez más para que el cambio automático pueda usar esta cuenta.",
+      "name": "Inicio de sesión de {{agent}} CLI",
+      "foundHere": "La cuenta de {{agent}} CLI encontrada en tu sistema. El cambio automático solo usa cuentas guardadas en Orca.",
+      "foundOnHost": "La cuenta de {{agent}} CLI encontrada en {{host}}. El cambio automático solo usa cuentas guardadas en Orca."
     }
   },
   "osDocumentOpen": {
@@ -29272,10 +29270,10 @@
       "dismiss": "Descartar"
     },
     "claudeOldTerminalBanner": {
-      "title": "Esta terminal se abrió antes de la actualización de cuentas de Claude de Orca, así que claude usa aquí la cuenta «Predeterminado del sistema».",
+      "title": "Esta terminal se abrió antes de la actualización de cuentas de Claude de Orca, así que claude usa aquí el inicio de sesión de Claude CLI.",
       "dialogTitle": "Por qué claude aquí no usa la cuenta seleccionada",
       "dialogDescription": "Ahora Orca guarda cada cuenta de Claude en su propia carpeta, y claude en una terminal nueva sigue la cuenta que selecciones.",
-      "dialogCause": "Las terminales abiertas antes de esta actualización no lo hacen, así que claude usa aquí la cuenta «Predeterminado del sistema». Abre una terminal nueva para usar la cuenta seleccionada."
+      "dialogCause": "Las terminales abiertas antes de esta actualización no lo hacen, así que claude usa aquí el inicio de sesión de Claude CLI. Abre una terminal nueva para usar la cuenta seleccionada."
     },
     "fileDrop": {
       "copyUploadedPaths": "Copiar rutas",
@@ -31598,6 +31596,7 @@
       "whyHost": "El trabajo se ejecuta entonces dentro de Linux, junto a tus archivos, así que las terminales, Git y los cambios de archivos son más rápidos y fiables. Tus proyectos no cambian.",
       "staysUsable": "Mientras tanto, puedes seguir usando estos proyectos desde Windows.",
       "projects": "Proyectos en {{distro}}",
+      "inParts": "Juntos, estos proyectos contienen demasiado para un solo traslado. Mueve primero los marcados y luego los demás.",
       "folderBadge": "Carpeta",
       "notMoving": "No se mueve",
       "checking": "Comprobando los proyectos seleccionados…",
@@ -31827,6 +31826,13 @@
       "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
       "autoMovedNotice": "Orca movió tus proyectos de {{distro}} a su host de WSL mientras no estabas.",
       "autoMovedNoticeDetail": "Ahora se abren desde el host. La barra lateral los muestra en Movidos a hosts de WSL.",
+      "autoMovedPartNotice": "Orca movió algunos de tus proyectos de {{distro}} a su host de WSL mientras no estabas.",
+      "autoMovedPartNoticeDetail": "Juntos contienen demasiado para un solo traslado.",
+      "autoMovedPartNoticeNext_one": "Orca lo intentará con el otro la próxima vez que no estés.",
+      "autoMovedPartNoticeNext_many": "Orca lo intentará con los otros {{count}} la próxima vez que no estés.",
+      "autoMovedPartNoticeNext_other": "Orca lo intentará con los otros {{count}} la próxima vez que no estés.",
+      "movedPartNotice": "Algunos de tus proyectos de {{distro}} se movieron a su host de WSL.",
+      "movedPartNoticeNext": "Para mover los demás, ve a Ajustes y elige Mover proyectos en el host {{distro}}.",
       "autoMovedNoticeOk": "Aceptar",
       "autoStoppedNotice": "Orca dejó de mover tus proyectos de {{distro}} por su cuenta.",
       "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Ajustes y luego selecciona «Verificar de nuevo».",
@@ -38023,7 +38029,7 @@
     "codexAppServerTimedOut": "La sesión de codex app-server superó {{limit}}.",
     "codexNoSignInLink": "Codex no devolvió un enlace de inicio de sesión.",
     "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
-    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando el inicio de sesión de la CLI de Codex para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
     "claudeCommandExited": "El comando de Claude salió con el código {{code}}.",
     "claudeCommandExitedWithoutCode": "El comando de Claude salió con un código desconocido.",
     "claudeSignInDenied": "Se denegó el inicio de sesión de Claude. Inténtalo de nuevo.",
