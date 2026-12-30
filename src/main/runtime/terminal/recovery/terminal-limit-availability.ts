@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { AutomaticSwitchProvider as Provider } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
@@ -28,10 +29,25 @@ export type TerminalLimitLifecycle = {
   refreshAvailability: Refresh
 }
 
+export function clearDisabledTerminalSwitches(
+  updates: Settings,
+  clear: (provider?: Provider) => void
+) {
+  if ('automaticAccountSwitching' in updates && !isAutomaticSwitchingOn(updates)) {
+    clear()
+  } else if (updates.automaticAccountSwitchingByProvider) {
+    for (const provider of ['claude', 'codex', 'antigravity'] as const) {
+      if (updates.automaticAccountSwitchingByProvider[provider] === false) {
+        clear(provider)
+      }
+    }
+  }
+}
+
 export function bindTerminalLimitAvailability(
   store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>,
   limit: TerminalLimitLifecycle,
-  mover: { clearHolderSnapshots: () => void },
+  mover: { clearHolderSnapshots: (provider?: Provider) => void },
   noteClaude: () => void
 ): void {
   const unsubSettings = store.onSettingsChanged?.((updates) => {
@@ -39,15 +55,13 @@ export function bindTerminalLimitAvailability(
     if (keys.some((key) => claudeSelection.test(key))) {
       noteClaude()
     }
-    if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
-      mover.clearHolderSnapshots()
-    }
+    clearDisabledTerminalSwitches(updates, mover.clearHolderSnapshots)
     if (keys.some((key) => allScopes.test(key))) {
       return limit.refreshAvailability()
     }
     const providers = new Set<Provider>()
     for (const [provider, route] of routes) {
-      if (keys.some((key) => route.test(key))) {
+      if ('automaticAccountSwitchingByProvider' in updates || keys.some((key) => route.test(key))) {
         providers.add(provider)
       }
     }

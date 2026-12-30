@@ -328,7 +328,7 @@ const AgentBranch = React.memo(function AgentBranch({
     timerActive && row !== undefined && row.rowSource !== 'subagent' && !(root && context.threads),
     row?.entry.observation?.origin === 'title'
   )
-  const archive = useRowArchive(paneKey)
+  const archive = useRowArchive(paneKey, Boolean(row?.entry.orchestration))
   const t = useTranslate()
   if (!row) {
     return null

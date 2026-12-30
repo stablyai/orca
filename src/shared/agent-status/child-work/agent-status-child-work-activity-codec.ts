@@ -20,7 +20,7 @@ import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 const RESIDENCY_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_RESIDENCIES)
 const OPERATION_BASIS_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_OPERATION_BASES)
 
-export type AgentChildWorkActivityFields = Pick<
+type AgentChildWorkActivityFields = Pick<
   AgentChildWorkInput,
   'parentChildWorkId' | 'residency' | 'operation' | 'lastMessage'
 >

@@ -1,7 +1,7 @@
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-export type EmulatorPermissionRequest = {
+type EmulatorPermissionRequest = {
   op: 'grant' | 'revoke' | 'reset'
   packageName?: string
   permission?: string
