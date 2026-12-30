@@ -56,10 +56,12 @@ export function PRActionsMergeMenu({
               ) : (
                 <GitMerge className="size-3.5" />
               )}
-              {mergePresentation.autoMergeAction?.label ??
-                (mergePresentation.directMergeAvailable
-                  ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
-                  : mergePresentation.label)}
+              <span className="py-1">
+                {mergePresentation.autoMergeAction?.label ??
+                  (mergePresentation.directMergeAvailable
+                    ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
+                    : mergePresentation.label)}
+              </span>
               <ChevronDown className="size-3 opacity-60" />
             </Button>
           </DropdownMenuTrigger>

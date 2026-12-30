@@ -194,7 +194,7 @@ export function ChecksTabCompactHeader({
               {t('auto.components.GitHubItemDialog.4bd1f5b055', 'Checks')}
             </div>
             {listLength > 0 || showSummary ? (
-              <div className="w-0 min-w-full truncate text-[11px] leading-4 text-muted-foreground">
+              <div className="truncate text-[11px] leading-4 text-muted-foreground">
                 {summaryLabel}
               </div>
             ) : summaryLoading ? (

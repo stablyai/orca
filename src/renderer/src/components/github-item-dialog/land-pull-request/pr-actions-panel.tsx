@@ -158,9 +158,11 @@ export function PRActionsPanel({
           ) : (
             <CircleDot className="size-3.5" />
           )}
-          {nextState === 'closed'
-            ? t('auto.components.GitHubItemDialog.21860b58d0', 'Close pull request')
-            : t('auto.components.GitHubItemDialog.ec5c4b3ab2', 'Reopen PR')}
+          <span className="py-1">
+            {nextState === 'closed'
+              ? t('auto.components.GitHubItemDialog.21860b58d0', 'Close pull request')
+              : t('auto.components.GitHubItemDialog.ec5c4b3ab2', 'Reopen PR')}
+          </span>
         </Button>
       </div>
     </aside>

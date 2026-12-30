@@ -192,7 +192,7 @@ export function ChecksCompactHeader({
               {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
             </div>
             {listLength > 0 || showSummary ? (
-              <div className="w-0 min-w-full truncate text-[11px] leading-4 text-muted-foreground">
+              <div className="truncate text-[11px] leading-4 text-muted-foreground">
                 {summaryLabel}
               </div>
             ) : summaryLoading ? (
