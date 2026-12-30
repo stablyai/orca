@@ -233,6 +233,9 @@ export class ThreadChanges {
     const { row } = located ?? {}
     const { thread } = located ?? change
     const before = this.saved(thread, row)
+    if (row) {
+      this.deps.keepLook(thread.pane)
+    }
     this.restore({ ...change, thread })
     return { change: this.remember({ thread, before, after: this.saved(thread, row) }) }
   }

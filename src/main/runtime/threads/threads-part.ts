@@ -505,7 +505,7 @@ export class ThreadsPart implements Threads {
       ...identity,
       ...(prior && !deleted ? { choice: prior } : {}),
       last: unchanged ?? {
-        title: (title || prior?.last?.title || formatAgentTypeLabel(identity.agent)).slice(
+        title: (title || record?.last?.title || formatAgentTypeLabel(identity.agent)).slice(
           0,
           MAX_TITLE_CHARS
         ),
