@@ -48,6 +48,19 @@ export async function prestageDaemonJitRuntime(nextVersion: string): Promise<voi
   await prestage?.(nextVersion)
 }
 
+async function wasLastCheck(
+  userDataPath: string,
+  version: string,
+  error: unknown
+): Promise<boolean> {
+  const checks = await countUnfinishedDaemonJitCheck(userDataPath, version).catch(() => 1)
+  console.warn(
+    `[daemon-jit] ${version}: check ${checks} of ${MAX_UNFINISHED_CHECKS} ran out of time`,
+    error
+  )
+  return checks >= MAX_UNFINISHED_CHECKS
+}
+
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
   // A temporary override must not delete downloads that the next launch can use.
@@ -139,13 +152,8 @@ export function startDaemonJitDelivery(): void {
       let isPermanent = PERMANENT_FAILURES.has(code)
       if (isUnfinishedCheck(error)) {
         waitingForNextStart.add(version)
-        const checks = await countUnfinishedDaemonJitCheck(userDataPath, version).catch(() => 1)
-        isPermanent = checks >= MAX_UNFINISHED_CHECKS
+        isPermanent = await wasLastCheck(userDataPath, version, error)
         code = isPermanent ? `${code}_gave_up` : code
-        console.warn(
-          `[daemon-jit] ${version}: check ${checks} of ${MAX_UNFINISHED_CHECKS} ran out of time`,
-          error
-        )
       }
       if (!failures.has(version)) {
         console.warn(`[daemon-jit] ${version} not installed: ${code}`)
