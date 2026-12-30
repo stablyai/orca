@@ -1,5 +1,6 @@
+import type { ReactElement } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import { Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
@@ -33,6 +34,8 @@ export function MobileAgentSimpleRowContent(props: {
   feedLead?: FeedRowLead
   /** A Threads row's right-hand slot; without one the row shows its age and no pull request, as Feed's do. */
   slot?: AgentRowSlot
+  /** A Threads row goes by its own title, over this: its project and host. */
+  origin?: string
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -51,12 +54,12 @@ export function MobileAgentSimpleRowContent(props: {
           onToggle: props.onToggleWorkers
         }
   const { agent } = row.entry
-  // The age or word sits under the mark, so the right edge scans for recency.
+  // The age or word keeps to the right edge, which scans for recency.
   const slot =
     props.slot === 'working' || row.timeAt <= 0 ? null : (
       <SimpleRowSlot row={row} slot={props.slot} />
     )
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+  const lines = rowLines(props)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -91,7 +94,7 @@ export function MobileAgentSimpleRowContent(props: {
       ]}
       numberOfLines={1}
     >
-      {row.forked && lines.chatTitle ? <MobileForkMarkedName name={row.title} /> : lines.title}
+      {row.forked && lines.chatTitle ? <MobileForkMarkedName name={lines.title} /> : lines.title}
     </Text>
   )
   const title = pullRequest ? (
@@ -104,6 +107,7 @@ export function MobileAgentSimpleRowContent(props: {
   ) : (
     name
   )
+  const { first, second } = rowEnds(props.slot, slot, mark, styles.end)
   // Keep the text parent mounted on Android when a reconnect clears stale opacity (RN #60018).
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
   if (!where && !workers) {
@@ -114,8 +118,8 @@ export function MobileAgentSimpleRowContent(props: {
       >
         {title}
         <View style={styles.side}>
-          {mark}
-          {slot}
+          {first}
+          {second}
         </View>
       </View>
     )
@@ -124,10 +128,10 @@ export function MobileAgentSimpleRowContent(props: {
     <View collapsable={Platform.OS !== 'android'} style={[styles.text, row.stale && styles.stale]}>
       <View style={styles.titleLine}>
         {title}
-        {mark}
+        {first}
       </View>
-      {where || slot ? (
-        <View style={styles.whereLine}>
+      {where || second ? (
+        <View style={[styles.whereLine, props.slot && styles.whereLineMarked]}>
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
               {lines.detail}
@@ -139,7 +143,7 @@ export function MobileAgentSimpleRowContent(props: {
               {lines.detail ? `\u00A0· ${lines.place}` : lines.place}
             </Text>
           ) : null}
-          {slot}
+          {second}
         </View>
       ) : null}
       {workers ? (
@@ -171,6 +175,41 @@ export function MobileAgentSimpleRowContent(props: {
       ) : null}
     </View>
   )
+}
+
+function rowLines(props: Parameters<typeof MobileAgentSimpleRowContent>[0]): SimpleSessionLines {
+  const { row, origin } = props
+  return origin === undefined
+    ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+    : {
+        title: markdownPreviewLine(row.title) || row.title,
+        chatTitle: true,
+        detail: origin || null,
+        place: null
+      }
+}
+
+/** What ends each line. On Threads the first says what is up, so its time or word stands there, over the
+ *  agent. The time a snooze ends would cut the title short, so it goes below. */
+function rowEnds(
+  kind: AgentRowSlot | undefined,
+  slot: ReactElement | null,
+  mark: ReactElement | null,
+  style: StyleProp<ViewStyle>
+): { first: ReactElement | null; second: ReactElement | null } {
+  if (kind === undefined) {
+    return { first: mark, second: slot }
+  }
+  const below = kind === 'until'
+  return {
+    first: below ? null : slot,
+    second: (
+      <View style={style}>
+        {below ? slot : null}
+        {mark}
+      </View>
+    )
+  }
 }
 
 /** One word, when a snooze ends, or how long ago; Feed's rows always say how long ago. */
@@ -224,6 +263,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   lone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  whereLineMarked: { alignItems: 'center' },
+  end: {
+    marginLeft: 'auto',
+    paddingLeft: spacing.sm,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A chat or request stops well short of the age, so long ones don't run the width of the row.
   whereCapped: { maxWidth: '80%' },
