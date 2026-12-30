@@ -235,11 +235,7 @@ export function useSourceControlCreatePrIntentReview({
                   openChecks
                 }
               )
-              if (
-                openChecks &&
-                currentDefaults.openAfterCreate &&
-                createPrIntentIsForeground()
-              ) {
+              if (openChecks && currentDefaults.openAfterCreate && createPrIntentIsForeground()) {
                 openAppHttpLink(result.url, { worktreeId: token.worktreeId })
               }
               setCreatePrIntentNotice(operationStore, null)
