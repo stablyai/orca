@@ -26,6 +26,7 @@ import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
 import { registerRustLanguage } from '@/lib/monaco-languages/register-rust'
 import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
+import { registerSqlLanguage } from '@/lib/monaco-languages/register-sql'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
 import { registerSvelteLanguage } from '../../monaco-languages/register-svelte'
 import { registerSwiftLanguage } from '../../monaco-languages/register-swift'
@@ -128,6 +129,7 @@ runMonacoSetupSteps([
   ['PHP language registration', () => registerPhpLanguage(monaco)],
   ['Rust language registration', () => registerRustLanguage(monaco)],
   ['Shell language registration', () => registerShellLanguage(monaco)],
+  ['SQL language registration', () => registerSqlLanguage(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
