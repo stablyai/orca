@@ -17,7 +17,7 @@ import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
 import { routeBotMail } from './bot-chat-address'
-import { prepareSessionRecipient, recheckMovingRecipient } from './session-recipient'
+import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
@@ -153,7 +153,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         params
       )
       const sentSessionRequest = capture && (await capture)
-      const lockRevision = db.inbox.chatLockRevision
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -269,18 +268,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
-        }
-        // Routing can predate the lock. Recheck after the last await, next to storage.
-        let closing = db.inbox.closingChat(to)
-        while (closing) {
-          await closing.done
-          closing = db.inbox.closingChat(to)
-        }
-        if (lockRevision !== db.inbox.chatLockRevision) {
-          const refusal = recheckMovingRecipient(to, db)
-          if (refusal) {
-            throw sendRecipientRefusal(db, to, refusal)
-          }
         }
         const sent = sendPointToPointMessage({
           params,

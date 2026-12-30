@@ -64,18 +64,19 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   const { location } = host.deps.store.requireWritableRecord(sessionId)
   const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const root = createChatOrcaSessionIdResolver()(sessionId)
-  const address = `orca_session_id:${root}`
+  const hasUnreadMail = () => db.inbox.hasUnreadMessages(`orca_session_id:${root}`)
   if (
     location.wslDistro ||
     (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) ||
     isBotGroupMemberSession(sessionId) ||
     botOfSession(ctx.runtime.parts.bots.records, sessionId, host) ||
+    hasUnreadMail() ||
     chatWorkerDispatches(sessionId, db).length ||
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
   ) {
     throw new Error('chat_move_busy')
   }
-  return { inbox: db.inbox, address }
+  return hasUnreadMail
 }
 
 async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'source' | 'target') {
@@ -116,8 +117,17 @@ export const CHAT_MOVE_METHODS = [
           const state = host.deps.store.chatMove(sessionId)
             ? await lock()
             : await host.withClosedMoveJournal(sessionId, async () => {
-                const { inbox, address } = await checkSource(ctx, host, sessionId)
-                return inbox.lockChat(address, label, lock)
+                const hasUnreadMail = await checkSource(ctx, host, sessionId)
+                const saved = await lock()
+                // Mail can land while the journal worker saves the lock.
+                if (saved === 'locked' && hasUnreadMail()) {
+                  const released = await host.deps.store.moveChat({ action: 'release', identity })
+                  if (released !== 'released') {
+                    throw new Error('chat_move_changed')
+                  }
+                  throw new Error('chat_move_busy')
+                }
+                return saved
               })
           if (state !== 'locked' && state !== 'moved') {
             throw new Error('chat_move_changed')
@@ -242,10 +252,7 @@ export const CHAT_MOVE_METHODS = [
     handler: ({ sessionId }, ctx) =>
       forPerson(ctx, async () => {
         const host = await requireInstalledStructuredHost(ctx, sessionId)
-        const { inbox, address } = await checkSource(ctx, host, sessionId)
-        if (inbox.hasUnreadMessages(address)) {
-          throw new Error('chat_move_busy')
-        }
+        await checkSource(ctx, host, sessionId)
         return packChat(
           host.deps.journalDatabase,
           sessionId,
