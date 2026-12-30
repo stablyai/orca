@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { readNodeFileSyncWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { readSupportedZcodeV2Selection } from './zcode-v2-personal-overlay'
@@ -121,13 +120,10 @@ export function readZcodeV2PlanCredential(
 ): ZcodeV2PlanCredential {
   const base = userPath(host.env.ZCODE_DATA_BASE_DIR ?? host.home, host.home)
   const v2Dir = join(base, '.zcode', 'v2')
-  const personalConfigOverride = readEnvironmentVariable(
-    host.env,
-    'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE'
-  )?.trim()
   const configPath =
-    (personalConfigOverride ? userPath(personalConfigOverride, host.home) : '') ||
-    join(v2Dir, 'provider_config.json')
+    (host.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE?.trim()
+      ? userPath(host.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE.trim(), host.home)
+      : '') || join(v2Dir, 'provider_config.json')
   let rawConfig: string
   try {
     rawConfig = readNodeFileSyncWithinLimit(configPath, MAX_V2_FILE_BYTES, {

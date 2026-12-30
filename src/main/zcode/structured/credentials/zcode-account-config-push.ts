@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import {
   ZCODE_PLAN_SITE_BASE_URLS,
   type ZcodePlanSite
@@ -83,36 +83,43 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
   if (!isAbsolute(entry)) {
     return null
   }
-  let dir: string
+  const dir = dirname(await realpath(entry))
+  const candidates = runtime.bundlePath
+    ? [join(dir, '..', 'config', 'provider', 'zcode-builtin.json')]
+    : [
+        join(dir, '..', 'vendor', 'provider', 'zcode-builtin.json'),
+        join(dir, 'node_modules', 'zcode-app-cli', 'vendor', 'provider', 'zcode-builtin.json')
+      ]
+  candidates.push(join(dir, 'provider', 'zcode-builtin.json'))
+  for (const path of candidates) {
+    try {
+      return await readCatalog(path)
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    }
+  }
+  return null
+}
+
+/** ZCode Desktop's own program looks for its catalog in other folders and exits without it. */
+async function overriddenDesktopCatalog(runtime: ResolvedZcodeRuntime) {
+  const entry = zcodeRuntimeEntry(runtime)
+  if (!isAbsolute(entry)) {
+    return null
+  }
   try {
-    dir = dirname(await realpath(entry))
+    const program = await realpath(entry)
+    return basename(program) === 'zcode.cjs'
+      ? await readCatalog(join(dirname(program), '..', 'config', 'provider', 'zcode-builtin.json'))
+      : null
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
   }
-  // Probe every supported layout regardless of runtime.kind or agentCmdOverrides.
-  const candidates = [
-    join(dir, 'provider', 'zcode-builtin.json'),
-    join(dir, '..', 'config', 'provider', 'zcode-builtin.json'),
-    join(dir, '..', 'vendor', 'provider', 'zcode-builtin.json'),
-    join(dir, 'node_modules', 'zcode-app-cli', 'vendor', 'provider', 'zcode-builtin.json')
-  ]
-  let firstInvalidError: unknown = null
-  for (const path of candidates) {
-    try {
-      return await readCatalog(path)
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        firstInvalidError ??= error
-      }
-    }
-  }
-  if (firstInvalidError !== null) {
-    throw firstInvalidError
-  }
-  return null
 }
 
 async function resolveCatalog(
@@ -132,20 +139,18 @@ async function resolveCatalog(
     }
     return readCatalog(explicit)
   }
-  const catalog = await builtinCatalog(runtime)
-  if (catalog || !settings.agentCmdOverrides?.zcode?.trim()) {
+  const overridden = Boolean(settings.agentCmdOverrides?.zcode?.trim())
+  if (!hasCredentials && runtime.kind === 'standalone-cli') {
+    return overridden ? overriddenDesktopCatalog(runtime) : null
+  }
+  const catalog =
+    (await builtinCatalog(runtime)) ?? (overridden ? await overriddenDesktopCatalog(runtime) : null)
+  if (catalog || !overridden) {
     return catalog
   }
   // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.
-  try {
-    const cli = await resolveZcodeCli(env)
-    return cli.command === runtime.command ? null : await builtinCatalog(cli)
-  } catch (error) {
-    if (!hasCredentials) {
-      return null
-    }
-    throw error
-  }
+  const cli = await resolveZcodeCli(env)
+  return cli.command === runtime.command ? null : builtinCatalog(cli)
 }
 
 export type ZcodeAccount = {
@@ -176,7 +181,7 @@ export async function prepareZcodeAccount(
   const providerEnv = {
     ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: catalog.path,
     ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:
-      readEnvironmentVariable(env, 'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE')?.trim() ||
+      env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE?.trim() ||
       join(home, '.zcode', 'v2', 'provider_config.json')
   }
   if (!credentials) {
