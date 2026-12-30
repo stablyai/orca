@@ -4111,7 +4111,7 @@
         "automationsTitle": "自动化",
         "automationsDescription": "安排智能体工作，并控制侧边栏是否显示自动化",
         "shareSkillsTitle": "分享技能",
-        "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装"
+        "shareSkillsDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装"
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "粘贴内容过大"
@@ -7882,7 +7882,7 @@
           "manageLinks": "管理链接",
           "noExecutableContent": "无脚本或可执行文件",
           "newVersionDescriptionPlain": "向现有链接添加新版本",
-          "accessSummaryPlain": "非公开链接——任何拥有链接的人都可以安装",
+          "accessSummaryPlain": "不公开列出的链接——任何拥有链接的人都可以安装",
           "script_other": "{{count}} 个脚本",
           "executable_other": "{{count}} 个可执行文件",
           "script_one": "{{count}} 个脚本",
@@ -11004,6 +11004,7 @@
           "serverReplaced": "{{value0}} 不是此计算机配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
           "4ae8a4a381": "删除服务器",
+          "removeForgottenWebDefault": "移除此服务器后，它也将不再是新项目的默认主机",
           "removeDefaultServerRowMenuDescription": "此服务器是新项目的默认主机。请先通过某个服务器的 ⋯ 菜单更改默认主机，再移除此服务器。主机上的现有会话不受影响。",
           "connectedNewProjectsRowMenuHint": "已连接到 {{value0}}。若要默认在此创建新项目，请在此服务器的 ⋯ 菜单中选择“在此打开新项目”。",
           "removeDefaultServerRowMenuBlocked": "此服务器是新项目的默认主机。请先通过某个服务器的 ⋯ 菜单更改默认主机，再移除此服务器。",
@@ -14786,7 +14787,7 @@
           "9cb6e73d53": "打开自动化"
         },
         "shareSkills": {
-          "description": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
+          "description": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "allowAgentPublishing": "允许智能体和 Orca CLI 发布技能链接",
           "allowAgentPublishingDescription": "允许命令发布指定名称的技能。由于文件夹可能包含脚本、设置或密钥，此项默认关闭。",
           "allowAgentPublishingWebDescription": "仅限桌面端，请在主机设备上打开“设置 → 分享技能”更改此设置",
@@ -14794,11 +14795,11 @@
           "selectDescription": "打开“技能”，选择“分享技能”，然后选择要通过同一链接打包的技能",
           "reviewTitle": "检查并发布",
           "reviewDescription": "上传不可变的技能包前，请检查其中的文件、脚本和可执行文件",
-          "copyTitle": "复制非公开链接",
+          "copyTitle": "复制不公开列出的链接",
           "copyDescription": "任何拥有链接的人无需登录即可查看并安装全部或所选技能",
           "manageTitle": "管理或撤销链接",
           "manageDescription": "撤销链接会阻止后续访问，已安装到其他设备的技能仍会保留",
-          "linkTitle": "非公开技能链接",
+          "linkTitle": "不公开列出的技能链接",
           "linkDescription": "技能包不会公开列出。任何持有链接的人都有访问权限，请仅与信任的人分享。",
           "signInTitle": "登录以分享技能",
           "signInWebDescription": "请在 Orca 桌面应用中发布和管理链接",
@@ -14808,7 +14809,7 @@
           "howToTitle": "如何分享技能",
           "howToDescription": "通过一个链接发布单个技能或包含多个技能的技能包",
           "openSkillsDescription": "发布技能包、从链接安装，或管理已安装和已分享的技能",
-          "searchDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
+          "searchDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
           "linksUnavailable": "分享链接当前不可用",
           "linkRevoked": "链接已撤销",
@@ -21691,7 +21692,7 @@
         "6e3f1a9c5b": "Orca Relay",
         "4b7d2e8f1a": "通过蜂窝网络或任意 Wi-Fi 将 Orca Mobile 连接到此桌面",
         "9a4c6b2d7e": "技能分享",
-        "3d8e5f1b9c": "通过非公开链接分享技能，并在你使用的任何计算机上安装",
+        "3d8e5f1b9c": "通过不公开列出的链接分享技能，并在你使用的任何计算机上安装",
         "c5b3e8a17d": "登录 Orca"
       },
       "web": {
@@ -27612,7 +27613,12 @@
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
-      "openAnyway": "仍然打开"
+      "openAnyway": "仍然打开",
+      "toolbar": {
+        "insert": "插入",
+        "codeBlock": "代码块",
+        "math": "数学公式"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "主机找不到此文件所属的工作区，该工作区可能已被移除，或者主机尚未识别它，请重试，或从标签栏关闭此标签页",
@@ -27679,6 +27685,11 @@
         "stoppedBySignal": "已因信号 {{signal}} 停止。",
         "timedOut": "已超时。"
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "已复制 Markdown",
+      "copyAsMarkdownFailed": "无法复制 Markdown",
+      "copyAsMarkdown": "复制为 Markdown"
     }
   },
   "featureTips": {

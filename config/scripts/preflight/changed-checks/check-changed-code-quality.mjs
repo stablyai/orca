@@ -77,8 +77,9 @@ export const OXLINT_SCANS = [
     ]
   },
   {
-    // Gate added lines against existing renderer design debt (~4.7k findings).
+    // The design-system config enables rules only in TSX overrides.
     label: 'design system',
+    matches: (files) => files.some((file) => file.endsWith('.tsx')),
     args: ['--config', 'config/oxlint-design-system.json']
   }
 ]
@@ -529,6 +530,9 @@ export function main(
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
   for (const scan of OXLINT_SCANS) {
+    if (scan.matches && !scan.matches(files)) {
+      continue
+    }
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)
       : [{ files, env: process.env }]

@@ -280,7 +280,10 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (parsed.channel === 'settings:file-status-changed') {
+  if (
+    parsed.channel === 'settings:file-status-changed' ||
+    parsed.channel === 'agentHooks:changed'
+  ) {
     options.broadcastToWindows(parsed.channel, parsed.args)
     return
   }

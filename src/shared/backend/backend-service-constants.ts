@@ -1,6 +1,11 @@
+import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
-import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
+import {
+  DEFAULT_CHANNEL_BUCKET,
+  defaultBackendRpcChannel,
+  type BackendChannelLimits
+} from './backend-port-rpc-limits'
 
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
@@ -94,6 +99,7 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   agentHookEndpointNamespace?: string
+  orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
   backendRestarted?: boolean
@@ -125,17 +131,11 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
     : { services: ['usage'], requiredCapabilities: [...BACKEND_USAGE_CAPABILITIES] }
 }
 
-export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
-  // A burst of input must leave room to open a replacement preview.
-  resolveChannel: (method) =>
-    method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
-  channels: { pty: 64, terminalPreview: 32, 'terminalPreview:input': 32 },
-  requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
-}
-
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
+    'runtime-browser': 128,
+    'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
     'runtime-stream': 256,
@@ -149,6 +149,21 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   neverWait: ['runtime-subscribe']
 }
 
+export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
+  ...BACKEND_RUNTIME_RPC_LIMITS,
+  neverWait: [...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []), DEFAULT_CHANNEL_BUCKET],
+  // A burst of input must leave room to open a replacement preview.
+  resolveChannel: (method) =>
+    method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
+  channels: {
+    ...BACKEND_RUNTIME_RPC_LIMITS.channels,
+    pty: 64,
+    terminalPreview: 32,
+    'terminalPreview:input': 32
+  },
+  requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
+}
+
 export type AutomationUsageInput = {
   worktreeId: string | null
   terminalSessionId: string | null
@@ -159,4 +174,14 @@ export type AutomationUsageInput = {
 }
 export type AutomationUsageClient = {
   getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage>
+}
+
+export function backendRoleMessages(role: BackendSupervisorRole) {
+  const n = role === 'runtime' ? 'Orca backend' : 'Usage'
+  const a = role === 'runtime' ? 'restarting it' : 'refreshing the usage view'
+  return {
+    disconnected: `${n} disconnected. Try again after it reconnects.`,
+    startFailed: `${n} could not start. Try ${a}.`,
+    unavailableTimeout: `${n} is still unavailable. Try ${a}.`
+  }
 }
