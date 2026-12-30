@@ -3,7 +3,8 @@ import {
   replaceEqualDeep,
   skipToken,
   useQuery,
-  useQueryClient
+  useQueryClient,
+  type QueryClient
 } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
@@ -52,6 +53,41 @@ type TaskListView = Parameters<typeof taskListParams>[0] &
 // Drawn by the screen, never fetched; the meta makes the write-behind keep it.
 const LAST_LIST_META = { streamBacked: true, persist: taskLastListStorage.persist }
 
+/** Lists an earlier launch stored on the phone, handed over once its store answers. */
+function useStoredTaskLists(queryClient: QueryClient) {
+  // The stored list a read or the not-yet-ready screen is waiting on; any later begin or settle drops it.
+  const awaitingStoredRef = useRef<object | null>(null)
+  // Calls `paint` with a list an earlier launch stored once the phone's store answers, unless something else landed first.
+  const whenStored = useCallback(
+    (
+      key: HostQueryKey,
+      paint: (snapshot: TaskListSnapshot) => void,
+      missing?: () => void
+    ): object => {
+      const awaiting = {}
+      awaitingStoredRef.current = awaiting
+      const stored = persistedHostQueryKey(taskListStorage, key)
+      void restoreStoredHostQueries(queryClient, stored ? [stored] : [])
+        .catch(() => {})
+        .then(() => {
+          const snapshot = queryClient.getQueryData<TaskListSnapshot>(key)
+          if (awaitingStoredRef.current !== awaiting) {
+            return
+          }
+          if (snapshot) {
+            awaitingStoredRef.current = null
+            paint(snapshot)
+          } else {
+            missing?.()
+          }
+        })
+      return awaiting
+    },
+    [queryClient]
+  )
+  return { awaitingStoredRef, whenStored }
+}
+
 /** The lists each filter read last, and which of them a read in flight is standing on. */
 export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   const queryClient = useQueryClient()
@@ -84,8 +120,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   useLayoutEffect(() => {
     shownRowsRef.current = view.items
   }, [view.items])
-  // The stored list a read or the not-yet-ready screen is waiting on; any later begin or settle drops it.
-  const awaitingStoredRef = useRef<object | null>(null)
+  const { awaitingStoredRef, whenStored } = useStoredTaskLists(queryClient)
   const { data: lastList } = useQuery<HostQueryParams>({
     queryKey: taskLastListKey(hostId, provider),
     queryFn: skipToken,
@@ -116,35 +151,6 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
       if (underRead) {
         setRevalidating(true)
       }
-    },
-    [queryClient]
-  )
-
-  // Calls `paint` with a list an earlier launch stored once the phone's store answers, unless something else landed first.
-  const whenStored = useCallback(
-    (
-      key: HostQueryKey,
-      paint: (snapshot: TaskListSnapshot) => void,
-      missing?: () => void
-    ): object => {
-      const awaiting = {}
-      awaitingStoredRef.current = awaiting
-      const stored = persistedHostQueryKey(taskListStorage, key)
-      void restoreStoredHostQueries(queryClient, stored ? [stored] : [])
-        .catch(() => {})
-        .then(() => {
-          const snapshot = queryClient.getQueryData<TaskListSnapshot>(key)
-          if (awaitingStoredRef.current !== awaiting) {
-            return
-          }
-          if (snapshot) {
-            awaitingStoredRef.current = null
-            paint(snapshot)
-          } else {
-            missing?.()
-          }
-        })
-      return awaiting
     },
     [queryClient]
   )
