@@ -14,7 +14,7 @@ const NO_WISHES: readonly BotWish[] = []
 
 /** An older host keeps none, and somebody who may not decide has none: either may say forbidden. */
 export const isBotWishGone = (error: unknown): boolean =>
-  isMethodMissing(error, HOSTS_BEFORE.v1_4_329) ||
+  isMethodMissing(error, HOSTS_BEFORE.v1_4_330) ||
   hasErrorCode(error, 'not_found') ||
   hasErrorCode(error, 'forbidden')
 

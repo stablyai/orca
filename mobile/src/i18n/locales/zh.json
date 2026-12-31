@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "无法更新通知设置。请重试",
       "progress": "入门引导进度",
       "saveChoiceFailed": "无法保存选择。请重试",
+      "saveChoiceUnconfirmed": "Orca 无法确认你的选择是否已保存",
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
@@ -3624,6 +3625,7 @@
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
       "muteNotifications": "静音通知",
+      "muteUnconfirmed": "Orca 无法确认你的通知更改是否已保存",
       "unmuteNotifications": "取消静音通知",
       "status": "状态",
       "handOff": "移交",
@@ -3632,6 +3634,7 @@
       "workspaceKept": "已保留“{{name}}”"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "检查项：已取消",
       "checksFailing": "检查项：未通过",
       "checksPassing": "检查项：已通过",
       "checksPending": "检查项：等待中",
@@ -4090,6 +4093,10 @@
       "reopenMr": "重新打开合并请求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "合为一个提交",
+      "rebaseDetailNoBase": "依次重放每个提交",
+      "subtitleNoBase": "合并到 PR 的目标分支",
+      "subtitleMrNoBase": "合并到合并请求的目标分支",
       "squashDetail": "在 {{base}} 上合为一个提交",
       "mergeDetail": "保留所有提交",
       "rebaseDetail": "将每个提交依次重放到 {{base}} 上",
@@ -5351,6 +5358,7 @@
       "selectAll": "全选"
     },
     "terminalInput": {
+      "notSentAsking": "未发送，智能体有问题要问你",
       "notSentReconnecting": "未发送，正在重新连接"
     }
   },
@@ -9580,7 +9588,13 @@
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
       "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
       "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
-      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。",
+      "deleteChatsUnavailable": "Orca 目前无法打开这个机器人的聊天，因此没有删除任何内容",
+      "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的 worker 在运行。请先停止它，再删除机器人",
+      "deleteSharedWorkspace": "另一个机器人正在使用这个机器人的工作区，因此无法删除",
+      "deleteTrashFailed": "无法将它的文件移到废纸篓，因此未删除任何内容",
+      "deleteRecycleBinFailed": "无法将它的文件移到回收站，因此未删除任何内容",
+      "deleteUnfinished": "这个机器人的一个聊天无法删除。请再次删除机器人以完成操作"
     },
     "setup": {
       "for": "用于 {{name}}",
@@ -10268,6 +10282,18 @@
         "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。",
         "noMatchDetail": "只能添加与你和 {{name}} 同在一个团队的人。其他人会收到一条私密消息，提示他们来找你。"
       }
+    },
+    "delete": {
+      "chats": "这将永久删除 {{name}} 及其所有聊天",
+      "chatsShared": "这将永久删除 {{name}} 以及所有人与它的聊天",
+      "trash": "它的文件将移到废纸篓",
+      "recycleBin": "它的文件将移到回收站",
+      "noTrash": "它的文件会留在那台电脑上",
+      "inUse": "它的文件夹会保留，因为其中有项目或工作区",
+      "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
+      "changed": "情况有变，因此 {{name}} 尚未删除",
+      "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
     }
   },
   "hostMutation": {

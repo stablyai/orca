@@ -3196,6 +3196,7 @@
       "updateHost": "Atualize este servidor para editar as configurações de inicialização dos agentes.",
       "readFailed": "Não foi possível ler as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
       "saveFailed": "Não foi possível salvar as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
+      "choiceSaveUnconfirmed": "O Orca não conseguiu confirmar se sua escolha foi salva.",
       "hostDefaults": "Padrões para novos agentes no host selecionado.",
       "save": "Salvar",
       "autoUnsupported": "Aprovar por mim requer uma versão mais recente do Orca neste host.",
@@ -32232,6 +32233,26 @@
       "replaceDetails": "Isso substitui o nome, o prompt, o agendamento e o período de tolerância da automação.",
       "discardNamed": "As alterações em “{{name}}” serão perdidas.",
       "discardDetails": "Fechar o editor excluirá este rascunho."
+    },
+    "batch": {
+      "failed": "Não foi possível alterar {{names}}: {{reason}}",
+      "deleteTitle_one": "Excluir {{count}} automação?",
+      "deleteTitle_many": "Excluir {{count}} automações?",
+      "deleteTitle_other": "Excluir {{count}} automações?",
+      "deleteDescription": "Também exclui o histórico de execuções. Os espaços de trabalho são mantidos.",
+      "more": "e mais {{count}}",
+      "deleteConfirm_one": "Excluir {{count}} automação",
+      "deleteConfirm_many": "Excluir {{count}} automações",
+      "deleteConfirm_other": "Excluir {{count}} automações",
+      "pause_one": "Pausar {{count}} automação",
+      "pause_many": "Pausar {{count}} automações",
+      "pause_other": "Pausar {{count}} automações",
+      "resume_one": "Retomar {{count}} automação",
+      "resume_many": "Retomar {{count}} automações",
+      "resume_other": "Retomar {{count}} automações",
+      "delete_one": "Excluir {{count}} automação…",
+      "delete_many": "Excluir {{count}} automações…",
+      "delete_other": "Excluir {{count}} automações…"
     }
   },
   "codeHost": {
@@ -33882,7 +33903,8 @@
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
-      "permissionNeeded": "Permissão necessária"
+      "permissionNeeded": "Permissão necessária",
+      "deleteDescriptionNoPath": "A pasta dele continua em {{host}}, com a alma e a memória."
     },
     "items": {
       "view": {
@@ -34826,7 +34848,8 @@
       "picked": "Escolhidos: {{count}}",
       "filter": "Filtrar bots",
       "pickTwo": "Escolha 2 ou mais bots",
-      "sameComputer": "Bots em um grupo precisam estar no mesmo computador.",
+      "changeOnGroupComputer": "Para adicionar ou remover bots que não estão em {{host}}, abra este grupo no Orca lá.",
+      "notChangeableHere": "Bots que não estão no computador do grupo não podem ser alterados daqui.",
       "homeUnavailable": "O espaço de trabalho principal de “{{name}}” em {{host}} não está disponível.",
       "createdNotOpened": "“{{name}}” foi criado, mas não foi possível abri-lo.",
       "retryOpen": "Tentar de novo",
@@ -35612,7 +35635,13 @@
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa.",
       "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los.",
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
-      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
+      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento.",
+      "deleteChatsUnavailable": "O Orca não consegue abrir os chats deste bot agora, então nada foi excluído.",
+      "deleteWorkerRunning": "Um worker que ele não iniciou ainda está em execução na pasta dele. Pare-o e depois exclua o bot.",
+      "deleteSharedWorkspace": "Outro bot usa o espaço de trabalho deste bot, então ele não pode ser excluído.",
+      "deleteTrashFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteRecycleBinFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteUnfinished": "Não foi possível excluir um dos chats deste bot. Exclua o bot de novo para concluir."
     },
     "google": {
       "bot": {
@@ -36787,13 +36816,36 @@
       "deleteTitle_one": "Excluir {{count}} bot?",
       "deleteTitle_many": "Excluir {{count}} bots?",
       "deleteTitle_other": "Excluir {{count}} bots?",
-      "deleteDescription": "As pastas permanecem no disco, com sua alma e memória: {{names}}.",
       "deleteConfirm_one": "Excluir {{count}} bot",
       "deleteConfirm_many": "Excluir {{count}} bots",
       "deleteConfirm_other": "Excluir {{count}} bots",
       "andMore": "{{names}} e mais {{count}}",
       "muteCount": "Silenciar notificações ({{count}})",
-      "unmuteCount": "Reativar notificações ({{count}})"
+      "unmuteCount": "Reativar notificações ({{count}})",
+      "trash": "Os arquivos deles vão para a Lixeira.",
+      "recycleBin": "Os arquivos deles vão para a Lixeira.",
+      "noTrash": "Os arquivos deles continuam nesse computador.",
+      "deleted": "Excluídos: {{names}}.",
+      "notDeleted": "Não excluídos: {{names}}.",
+      "unclear_other": "Não foi possível confirmar que {{names}} foram excluídos.",
+      "unclear_one": "Não foi possível confirmar que {{names}} foi excluído.",
+      "unclear_many": "Não foi possível confirmar que {{names}} foram excluídos.",
+      "chats_one": "Isto exclui para sempre este bot e todos os chats dele.",
+      "chats_many": "Isto exclui para sempre estes {{count}} bots e todos os chats deles.",
+      "chats_other": "Isto exclui para sempre estes {{count}} bots e todos os chats deles.",
+      "chatsShared_one": "Isto exclui para sempre este bot e os chats de todos com ele.",
+      "chatsShared_many": "Isto exclui para sempre estes {{count}} bots e os chats de todos com eles.",
+      "chatsShared_other": "Isto exclui para sempre estes {{count}} bots e os chats de todos com eles.",
+      "botsOnly_one": "Isto exclui para sempre este bot.",
+      "botsOnly_many": "Isto exclui para sempre estes {{count}} bots.",
+      "botsOnly_other": "Isto exclui para sempre estes {{count}} bots.",
+      "bothBins": "Os arquivos deles vão para a Lixeira.",
+      "filesStay": "Os arquivos deles continuam onde estão.",
+      "someFilesStay": "Alguns dos arquivos deles continuam onde estão.",
+      "olderStay": "Os chats e arquivos deles continuam.",
+      "olderExcept": "Os chats deles também são excluídos, exceto em computadores com um Orca mais antigo.",
+      "changed": "Algo mudou, então estes bots ainda não foram excluídos.",
+      "olderExceptShared": "Os chats de todos com eles também são excluídos, exceto em computadores com um Orca mais antigo."
     },
     "sideChats": "Chats paralelos",
     "imessage": {
@@ -37106,6 +37158,19 @@
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
       "teamOwnerLeft": "{{owner}} não está mais em {{team}}, por isso você não pode usar {{bot}} no momento."
+    },
+    "delete": {
+      "chats": "Isto exclui para sempre {{name}} e todos os chats dele.",
+      "chatsShared": "Isto exclui para sempre {{name}} e os chats de todos com ele.",
+      "trash": "Os arquivos dele vão para a Lixeira.",
+      "recycleBin": "Os arquivos dele vão para a Lixeira.",
+      "noTrash": "Os arquivos dele continuam nesse computador.",
+      "inUse": "A pasta dele continua, porque há um projeto ou espaço de trabalho dentro.",
+      "notItsOwn": "A pasta dele continua, porque talvez outra coisa a use.",
+      "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
+      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
+      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     }
   },
   "speechModelUpdate": {
@@ -37894,7 +37959,9 @@
     },
     "looseFilesAcrossDrives": "O Orca não conseguiu vincular alguns arquivos fora do Git entre unidades diferentes. Abra-os na pasta do projeto ou crie um espaço de trabalho na mesma unidade do projeto.",
     "looseFilesUnavailable": "O Orca não conseguiu vincular alguns arquivos fora do Git a este espaço de trabalho. Abra-os na pasta do projeto.",
-    "memberOnOtherFilesystem": "“{{member}}” está em {{memberPlace}}, mas a pasta deste espaço de trabalho está em {{rootPlace}}, onde o checkout dele não funcionaria. Escolha uma pasta de espaços de trabalho em {{memberPlace}} nas configurações deste projeto ou deixe “{{member}}” de fora e tente novamente."
+    "memberOnOtherFilesystem": "“{{member}}” está em {{memberPlace}}, mas a pasta deste espaço de trabalho está em {{rootPlace}}, onde o checkout dele não funcionaria. Escolha uma pasta de espaços de trabalho em {{memberPlace}} nas configurações deste projeto ou deixe “{{member}}” de fora e tente novamente.",
+    "wslHomeUnreadable": "Não foi possível ler a pasta pessoal da distribuição WSL {{distro}}, onde ficam as novas worktrees deste projeto. Tente novamente ou, nas configurações do projeto, informe em “Local da Worktree” um caminho relativo, como ../worktrees.",
+    "wslHomeUnreadableRetry": "Não foi possível ler a pasta pessoal da distribuição WSL {{distro}}, onde ficam as novas worktrees deste projeto. Tente novamente."
   },
   "orchestration": {
     "progressNote": {

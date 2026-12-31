@@ -241,6 +241,7 @@
       "notificationSettingsFailed": "알림 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
       "progress": "온보딩 진행 상황",
       "saveChoiceFailed": "선택 사항을 저장하지 못했습니다. 다시 시도하세요.",
+      "saveChoiceUnconfirmed": "Orca가 선택 사항이 저장되었는지 확인하지 못했습니다.",
       "stepProgress": "{{total}}단계 중 {{step}}단계"
     },
     "notifications": {
@@ -3699,6 +3700,7 @@
       "markRead": "읽음으로 표시",
       "markUnread": "읽지 않음으로 표시",
       "muteNotifications": "알림 음소거",
+      "muteUnconfirmed": "Orca가 알림 변경 사항이 저장되었는지 확인하지 못했습니다.",
       "unmuteNotifications": "알림 음소거 해제",
       "status": "상태",
       "handOff": "넘기기",
@@ -3707,6 +3709,7 @@
       "workspaceKept": "\"{{name}}\"을(를) 유지했습니다"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "체크: 취소됨",
       "checksFailing": "체크: 실패",
       "checksPassing": "체크: 통과",
       "checksPending": "체크: 대기 중",
@@ -4200,6 +4203,10 @@
       "reopenMr": "MR 다시 열기"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "커밋 하나로 합침",
+      "rebaseDetailNoBase": "각 커밋을 다시 적용",
+      "subtitleNoBase": "PR의 대상 브랜치로",
+      "subtitleMrNoBase": "MR의 대상 브랜치로",
       "squashDetail": "{{base}}에 커밋 하나로 합침",
       "mergeDetail": "모든 커밋 유지",
       "rebaseDetail": "각 커밋을 {{base}} 위에 다시 적용",
@@ -5426,6 +5433,7 @@
       "selectAll": "모두 선택"
     },
     "terminalInput": {
+      "notSentAsking": "전송되지 않음, 에이전트가 질문했습니다",
       "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
     }
   },
@@ -10065,7 +10073,13 @@
       "composioKeyNeedsPermission": "이 Composio 키에 권한이 하나 빠져 있습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다.",
       "agentDisabledWithAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 이 호스트에서 사용할 수 있는 에이전트: {{agents}}.",
-      "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다."
+      "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다.",
+      "deleteChatsUnavailable": "지금 이 봇의 채팅을 열 수 없어 아무것도 삭제하지 않았습니다.",
+      "deleteWorkerRunning": "이 봇이 시작하지 않은 워커가 아직 폴더에서 실행 중입니다. 중지한 다음 봇을 삭제하세요.",
+      "deleteSharedWorkspace": "다른 봇이 이 봇의 워크스페이스를 사용하고 있어 삭제할 수 없습니다.",
+      "deleteTrashFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteRecycleBinFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteUnfinished": "이 봇의 채팅 하나를 삭제하지 못했습니다. 봇을 다시 삭제하면 마무리됩니다."
     },
     "automations": {
       "couldNotFinish": "완료하지 못함",
@@ -10472,6 +10486,18 @@
         "notYet": "Teams에서 {{name}}에게 요청할 수 있는 사람을 고르려면 먼저 설정을 완료하세요.",
         "noMatchDetail": "{{name}}와(과) 함께 속한 팀의 사람만 추가할 수 있습니다. 그 외 사람은 나에게 문의하라는 비공개 메시지를 받습니다."
       }
+    },
+    "delete": {
+      "chats": "{{name}} 봇과 모든 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared": "{{name}} 봇과 모든 사람이 이 봇과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "trash": "파일은 휴지통으로 이동합니다.",
+      "recycleBin": "파일은 휴지통으로 이동합니다.",
+      "noTrash": "파일은 그 컴퓨터에 남습니다.",
+      "inUse": "안에 프로젝트나 워크스페이스가 있어 폴더는 남습니다.",
+      "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
+      "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
+      "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     }
   },
   "sidebar": {

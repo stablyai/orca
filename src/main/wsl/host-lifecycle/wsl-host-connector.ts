@@ -274,7 +274,7 @@ export function createWslHostConnector(options: {
         ? 'available'
         : coldReachability(distro, environmentId),
     disconnect: (distro) => liveness.stop(distro),
-    stopServer: async (distro, environmentId) => {
+    stopServer: async (distro, environmentId, stopOptions) => {
       const reachability = await coldReachability(distro, environmentId)
       if (reachability === 'unavailable') {
         return {
@@ -292,6 +292,7 @@ export function createWslHostConnector(options: {
       const target = targetFor(distro)
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
+        refuseFirst: { unknownCount: stopOptions?.toRestart ?? false },
         closeBridge: () => liveness.stop(distro),
         decommission: decommissionWslHostOrcad(
           target,

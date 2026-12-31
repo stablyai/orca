@@ -15,7 +15,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
-import { bunAotDaemonTrimRemove, runBunAotBuild } from './bun-aot-compile.mjs'
+import {
+  BUN_AOT_UNSHIPPED_MODULES,
+  bunAotDaemonTrimRemove,
+  runBunAotBuild
+} from './bun-aot-compile.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
@@ -77,7 +81,7 @@ try {
         __ORCA_BUN_AOT__: 'true',
         __ORCA_DAEMON_VERSION__: JSON.stringify(appVersion)
       },
-      external: ['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features'],
+      externalIfImported: BUN_AOT_UNSHIPPED_MODULES,
       compile: {
         outfile: outFile,
         aot: true,
