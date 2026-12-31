@@ -29,6 +29,7 @@ import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-di
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { nameStartedCodexChatWorker } from '../../codex-worker-thread'
+import { terminalTaskAccountCheck } from '../worker-bot-account'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
@@ -72,9 +73,8 @@ export async function deliverWorkerDispatchPreamble(args: {
 }> {
   const { runtime, structuredSession, terminalHandle } = args
   // A reused structured worker is a chat too, though its handle is not an Orca session ID.
-  const chat = structuredSession
-    ? null
-    : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const assignee = resolveDispatchAssigneeParty(terminalHandle, args.db)
+  const chat = structuredSession ? null : chatAssigneeOf(assignee)
   const cliTarget = await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
@@ -154,6 +154,11 @@ export async function deliverWorkerDispatchPreamble(args: {
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const startedAgent = args.launchedAgent ?? args.wokenAgent
   const briefGuard = createWorkerBriefWriteGuard(runtime, startedAgent, !!startedAgent)
+  const assertKeepsBotAccount = terminalTaskAccountCheck(
+    runtime,
+    args.dispatchId,
+    () => startedAgent ?? runtime.parts.mail.orchestrationSenderNames.liveAgentOf(assignee)
+  )
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
@@ -191,7 +196,10 @@ export async function deliverWorkerDispatchPreamble(args: {
         withholdSubmitOnDialog: true,
         refuseComposerDraft: !args.launchedAgent,
         expectedBinding: args.reusedProcess,
-        assertContinuation: args.bindReusedTerminal,
+        assertContinuation: () => {
+          assertKeepsBotAccount()
+          args.bindReusedTerminal?.()
+        },
         turn
       })
   )

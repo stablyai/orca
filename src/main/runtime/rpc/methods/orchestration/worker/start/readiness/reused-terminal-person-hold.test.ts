@@ -24,6 +24,9 @@ import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
+import { failWorkerStartWithReceipt } from '../worker-start-receipt'
+import { BotSessionAccounts } from '../../../../../../../bots/accounts/bot-session-accounts'
+import type { BotAccounts } from '#shared/bots/settings/bot-accounts'
 import { stopSingleWorker } from '../../stop/single-worker-stop'
 
 const DEADLINE_MS = 10 * 60_000
@@ -233,6 +236,20 @@ async function followUp(
     earlierId,
     custody: (id: string) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
     state: () => db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
+    failAsStart: (error: unknown) =>
+      failWorkerStartWithReceipt({
+        runtime,
+        structuredSession: null,
+        db,
+        runId: run.id,
+        taskId: task.id,
+        dispatchId: dispatch.id,
+        failedStage: 'dispatch_input',
+        error,
+        setup: SETUP,
+        launch: createWorkerLaunchReceipt({ agent }),
+        mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '' }
+      }),
     failStart: () =>
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
@@ -623,4 +640,48 @@ it('fails a follow-up a restart cuts before its brief is typed, and says so once
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')
   expect(worker.mail()).toHaveLength(1)
+})
+
+// Else a bot's Task runs on another account than the one its owner chose while it waited.
+it.each<[string, BotAccounts | undefined, boolean]>([
+  ['types no brief once its bot has an account for that agent', { claude: 'one' }, false],
+  ['types the brief when its bot has only another agent’s account', { codex: 'one' }, true],
+  ['types the brief when its bot has no account', undefined, true]
+])('%s', async (_name, chosen, typed) => {
+  const screen = CLAUDE_REST_TITLE + CLAUDE_QUESTION
+  const worker = await followUp(screen, true, 'claude', 'waiting', true, true)
+  worker.fail.mockImplementation(async (error) => void (await worker.failAsStart(error)))
+  let accounts: BotAccounts | undefined
+  Object.assign(worker.runtime.parts.chatHost, {
+    botSessionAccounts: new BotSessionAccounts({
+      bots: () => [{ id: 'bot', name: 'Bot', folderWorkspaceId: 'bot-home', accounts }],
+      accounts: { settings: () => ({}), launchEnv: () => ({}) },
+      groupSeatBotId: () => undefined,
+      chatRoot: (id) => id,
+      workspaceOfSession: () => 'folder:bot-home',
+      dispatchOfWorker: () => undefined,
+      dispatchById: (id) =>
+        id === worker.dispatchId
+          ? {
+              id,
+              creator_orca_session_id: 'home-chat',
+              creator_pane_key: null,
+              creator_dispatch_id: null
+            }
+          : undefined
+    })
+  })
+  await vi.advanceTimersByTimeAsync(2 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  accounts = chosen
+  worker.postHook('done')
+  await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(briefsTyped(worker)).toBe(typed ? 1 : 0)
+  if (!typed) {
+    expect(worker.write).not.toHaveBeenCalled()
+    expect(worker.state()).toBe('failed')
+    expect(JSON.stringify(worker.mail().at(-1))).toContain('has its own Claude account')
+    expect(worker.custody(worker.earlierId)?.ownership_state).toBe('owned')
+  }
 })

@@ -84,6 +84,22 @@ export function assertAssigneeKeepsBotAccount(
   })
 }
 
+/** Checked once, as a Task is about to be typed into a terminal: the bot's account may have been
+ *  chosen while it waited. */
+export function terminalTaskAccountCheck(
+  runtime: OrcaRuntimeService,
+  dispatchId: string,
+  agent: () => string | null
+): () => void {
+  let checked = false
+  return () => {
+    if (!checked) {
+      runtime.parts.chatHost.botSessionAccounts.assertStartable(agent(), { dispatchId }, 'terminal')
+      checked = true
+    }
+  }
+}
+
 function reopenedChatSession(handle: string, db: OrchestrationDb): string | null {
   const identity = resolveStructuredWorkerIdentity(handle, db)
   const running = identity && structuredWorkerSession(identity)

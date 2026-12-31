@@ -34,7 +34,10 @@ import {
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
-import { assertAssigneeKeepsBotAccount } from '../worker/start/worker-bot-account'
+import {
+  assertAssigneeKeepsBotAccount,
+  terminalTaskAccountCheck
+} from '../worker/start/worker-bot-account'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
@@ -263,6 +266,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               input: runtime.parts.input,
               handle: to,
               refuseComposerDraft: true,
+              assertContinuation: terminalTaskAccountCheck(runtime, ctx.id, () =>
+                assigneeParty
+                  ? runtime.parts.mail.orchestrationSenderNames.liveAgentOf(assigneeParty)
+                  : observedAgent
+              ),
               turn
             })
           }
