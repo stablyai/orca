@@ -12,7 +12,7 @@ import {
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayRoute } from '../../../../provider-relay/provider-relay-route'
 import {
   sharedRelayVerdict,

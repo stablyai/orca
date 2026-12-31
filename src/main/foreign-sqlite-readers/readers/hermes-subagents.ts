@@ -7,7 +7,7 @@ import {
 } from '../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { tableExists } from '../../opencode-usage/schema-helpers'
+import { tableExists } from '../../sqlite/sqlite-schema-probes'
 import SyncDatabase from '../../sqlite/sync-database'
 import type {
   HermesSubagentMessageDelta,
@@ -209,13 +209,13 @@ function resolveChildState(
 
 function sumTokens(segments: readonly SubagentSessionRow[]): number {
   let total = 0
+  // Hermes counts cache reads and writes as input. Reasoning is already part of output.
   for (const seg of segments) {
     total +=
       (seg.input_tokens ?? 0) +
       (seg.output_tokens ?? 0) +
       (seg.cache_read_tokens ?? 0) +
-      (seg.cache_write_tokens ?? 0) +
-      (seg.reasoning_tokens ?? 0)
+      (seg.cache_write_tokens ?? 0)
   }
   return Math.max(0, Math.trunc(total))
 }
@@ -317,6 +317,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         segmentIds,
         startedAt,
         ...(endedAt !== undefined ? { endedAt } : {}),
+        ...(tip.last_activity_at !== null ? { lastActivityAt: tip.last_activity_at } : {}),
         state,
         ...(label ? { label } : {}),
         ...(error ? { error } : {}),

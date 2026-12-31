@@ -78,9 +78,9 @@ export type PairedServerAskRow = {
 
 const ROUTED_TABLES = ['paired_server_access', 'paired_server_asks'] as const
 
-export type PairedServerAccessState = 'allowed' | 'dismissed'
+type PairedServerAccessState = 'allowed' | 'dismissed'
 
-export type PairedServerAccess = { state: PairedServerAccessState; environmentId: string }
+type PairedServerAccess = { state: PairedServerAccessState; environmentId: string }
 
 /** A person's choice about one server: allowed (always allow), or dismissed/null (ask each time). */
 export function getPairedServerAccess(
@@ -242,7 +242,7 @@ export function forgetServerRoute(db: OrchestrationDb, environmentId: string): v
   }
 }
 
-export type AnnouncedPairing = {
+type AnnouncedPairing = {
   environmentId: string
   pairingFingerprint: string
   serverSeenFingerprint: string

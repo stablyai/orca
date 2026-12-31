@@ -1,10 +1,10 @@
-import type { SidebarFeedDomains } from '../../../../shared/sidebar-list/feed/sidebar-feed-domains'
+import type { SidebarFeedDomains } from '#shared/sidebar-list/feed/sidebar-feed-domains'
 import {
   indexPendingVmCheckouts,
   isPendingVmCheckout,
   type PendingVmCheckout,
   type PendingVmCheckoutIndex
-} from '../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+} from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 type CheckoutRow = { repoId: string; path: string; isMainWorktree?: boolean }
 
@@ -19,6 +19,7 @@ const cleanedHides = new Set<number>()
 let nextHideId = 1
 /** The other windows' sets as main last sent them; this window's own live in `hides`. */
 let otherWindows: PendingVmCheckout[] = []
+let checkoutRevision = 0
 let hidden: PendingVmCheckoutIndex = indexPendingVmCheckouts([])
 let detachMain: (() => void) | null = null
 const listeners = new Set<() => void>()
@@ -56,12 +57,26 @@ export function attachHiddenVmCheckoutsToMain(): void {
     api.publishPendingCheckouts?.([])
   }
   detachMain = api.onPendingCheckoutsChanged((checkouts) => {
+    checkoutRevision++
     otherWindows = checkouts
     republish()
   })
-  void api
-    .listPendingCheckouts?.()
+  readOtherCheckouts()
+}
+
+export function restoreHiddenVmCheckouts(): void {
+  window.api.ephemeralVm?.publishPendingCheckouts?.([...hides.values()])
+  readOtherCheckouts()
+}
+
+function readOtherCheckouts(): void {
+  const revision = ++checkoutRevision
+  void window.api.ephemeralVm
+    ?.listPendingCheckouts?.()
     .then((checkouts) => {
+      if (revision !== checkoutRevision) {
+        return
+      }
       otherWindows = checkouts
       republish()
     })

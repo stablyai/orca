@@ -1,13 +1,13 @@
 // The bounded read behind a connector conversation's working state: only its workers that may still
 // run, read off the runtime's thread, then projected with the runtime's liveness evidence.
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
 import type { ConnectorWorkerCandidate } from '../../../../orchestration/db/connector-workers/connector-worker-candidates'
 import {
   ORCHESTRATION_FLEET_PAGE_MAX,
   type FleetDurableWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { fleetWorkerIdentity } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { fleetWorkerIdentity } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { projectWorkerAttentionInput } from '../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'

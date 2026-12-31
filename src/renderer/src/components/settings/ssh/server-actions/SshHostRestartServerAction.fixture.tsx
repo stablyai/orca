@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { SshManagedServerStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshManagedServerStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { SshHostRestartServerDialog } from './SshHostRestartServerAction'
 import {
   clickDialogConfirm,

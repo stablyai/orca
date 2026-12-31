@@ -102,16 +102,13 @@ export function useMobileSessionNativeChatHostOutage(
     return null
   }
   if (connection.pairedHostState !== 'connected') {
-    const { forceReconnectHost, pairedHostClient } = connection
-    // A page in the app shell doesn't own the connection and can only nudge it.
-    const onReconnect = forceReconnectHost
-      ? () => void forceReconnectHost(route.hostId)
-      : () => pairedHostClient?.notifyForeground('app-resume')
     return {
       text: hostName
         ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', { host: hostName })
         : t('chat.offlineQueue.waiting', 'Sends when the desktop is back'),
-      ...(sessionRetryAvailable(verdict, true) ? { onReconnect } : {})
+      ...(sessionRetryAvailable(verdict, presentedConnState)
+        ? { onReconnect: () => void connection.forceReconnectHost(route.hostId) }
+        : {})
     }
   }
   return mobileNativeChatHostOutage(

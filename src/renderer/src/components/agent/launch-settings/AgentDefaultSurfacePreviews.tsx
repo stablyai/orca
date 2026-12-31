@@ -7,13 +7,13 @@ import {
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
+import { buildFontFamily } from '#shared/styles/monospace-font-family'
 import {
   resolveEffectiveTerminalAppearance,
   terminalSettingsUnderForcedColors
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { MiniWindow } from './ChatSurfacePreview'
 
 export { ChatSurfacePreview } from './ChatSurfacePreview'

@@ -18,12 +18,12 @@ const ANSWER_LIMIT_MS = 1_000
 
 type Waiting = { webContentsId: number; settle: (spot: TabWorkspaceSpot | null) => void }
 
-export function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
+function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
   if (!isPlainRecord(raw) || typeof raw.workspaceKey !== 'string' || !raw.workspaceKey) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
-  const { workspaceKey, groupId, afterTabId, splitSide, opening } = raw
+  const { workspaceKey, groupId, afterTabId, splitSide } = raw
   if (!hostId) {
     return null
   }
@@ -34,8 +34,7 @@ export function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
     ...(typeof afterTabId === 'string' || afterTabId === null ? { afterTabId } : {}),
     ...(splitSide === 'left' || splitSide === 'right' || splitSide === 'up' || splitSide === 'down'
       ? { splitSide }
-      : {}),
-    ...(opening === true ? { opening } : {})
+      : {})
   }
 }
 

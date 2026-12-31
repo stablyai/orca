@@ -118,17 +118,25 @@ export class IntervalTimer implements IDisposable {
     this._disposable = undefined;
   }
 
-  public cancelAndSet(runner: () => void, interval: number, context: Window | typeof globalThis = globalThis): void {
+  public cancelAndSet(runner: () => void, interval: number, context?: Window | typeof globalThis): void {
     if (this._isDisposed) {
       throw new Error('Calling cancelAndSet on a disposed IntervalTimer');
     }
     this.cancel();
-    const handle = context.setInterval(() => {
-      runner();
-    }, interval);
+    const handle = context
+      ? context.setInterval(() => {
+          runner();
+        }, interval)
+      : setInterval(() => {
+          runner();
+        }, interval);
     this._disposable = {
       dispose: () => {
-        context.clearInterval(handle as any);
+        if (context) {
+          context.clearInterval(handle as any);
+        } else {
+          clearInterval(handle as any);
+        }
         this._disposable = undefined;
       }
     };

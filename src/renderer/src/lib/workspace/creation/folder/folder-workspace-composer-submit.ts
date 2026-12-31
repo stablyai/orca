@@ -17,6 +17,7 @@ import {
   toFolderWorkspaceLinkedTask
 } from './folder-workspace-source-selection'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
 import { planFolderWorkspaceLaunch } from './folder-workspace-launch-planning'
@@ -48,6 +49,10 @@ export async function submitFolderWorkspaceCreate(
   const launch = await planFolderWorkspaceLaunch(
     params.noteIsPrompt ? { ...params, linkedWorkItem: null } : params
   )
+  // Planning can wait for a paired host's settings, and creating also runs setup.
+  if (params.isCancelled?.()) {
+    throw new DOMException('Folder workspace create cancelled', 'AbortError')
+  }
   const { agentArgs, sessionOptions } = launch
   // Show pending rename only when the submitted prompt can produce a naming message.
   const pendingFirstAgentMessageRename =
@@ -76,7 +81,7 @@ export async function submitFolderWorkspaceCreate(
     connectionId: projectGroup.connectionId ?? null,
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
-    ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(quickAgent && isTuiAgent(quickAgent) ? { createdWithAgent: quickAgent } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {

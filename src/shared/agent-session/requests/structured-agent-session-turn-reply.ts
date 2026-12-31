@@ -15,7 +15,7 @@ import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 /** `question`: on a question asked without waiting, its words without the choices. */
 type ReplyPart = { text: string; question?: string }
 
-function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undefined {
+export function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undefined {
   if (body.kind !== 'message') {
     return undefined
   }

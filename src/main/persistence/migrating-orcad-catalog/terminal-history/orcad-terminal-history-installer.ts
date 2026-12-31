@@ -64,7 +64,7 @@ export function assertOrcadMigrationTerminalHistoryValid(
   }
 }
 
-export type OrcadMigrationTerminalHistoryInstall = {
+type OrcadMigrationTerminalHistoryInstall = {
   migration: OrcadMigrationRequestIdentity
   root: string
   /** This host's daemon history folder (`getDaemonHistoryDir()`). */

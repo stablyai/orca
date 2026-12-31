@@ -7,14 +7,15 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import type { BotRef } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
+import type { Bot } from '#shared/bot-types'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { botActivityRowTitle } from '../work/bot-activity-row-title'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { openBotItemList } from '../items/opening/bot-item-open'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 /** Asks listed by name; the rest are counted. */
 const SHOWN = 3
@@ -60,7 +61,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
       return {
         key: need.key,
         icon: <UserPlus className={cn(GLYPH, 'text-agent-question')} />,
-        title: need.request.requester.name || need.request.requester.handle,
+        title: accessRequestPerson(need.request),
         detail: t('bots.hover.access', 'Asked for access')
       }
     case 'paired-ask':

@@ -1,7 +1,7 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
@@ -32,8 +32,9 @@ import {
   type HostedTerminalQuickCommand,
   useTerminalQuickCommandHosts
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+import { getQuickCommandScopeRepos } from '@/lib/terminal/quick-commands/quick-command-scope-repos'
 import {
-  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
@@ -182,9 +183,8 @@ export function TabBarQuickCommandsButton({
   const editorPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     editor ? getTerminalQuickCommandHostPromptMaxLength(statuses, editor.hostId) : undefined
   )
-  const editorRepos = editor?.hostId.startsWith('runtime:')
-    ? repos.filter((repo) => getRepoExecutionHostId(repo) === editor.hostId)
-    : repos
+  // The dialog stays on screen while it closes, after `editor` is cleared.
+  const editorRepos = getQuickCommandScopeRepos(repos, editor?.hostId ?? LOCAL_EXECUTION_HOST_ID)
 
   // Hide without a repo run target, including folder workspaces and floating terminals, or when no commands exist.
   if (!repoId || (!hasAnyCommands && !hasOpenedEditor)) {

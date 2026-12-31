@@ -1,20 +1,26 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { ImageFadeIn } from '../../../../components/motion/ImageFadeIn'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
-import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
-import type { NativeChatViewedImage } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
+import { classifyRemoteImageRefBlock } from '#shared/native-chat/media/remote-chat-image-url'
+import type { NativeChatViewedImage } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   MobileNativeChatImageRowContext,
   MobileNativeChatRowOverlaysContext,
   type MobileNativeChatViewedImage
 } from '../message-actions/mobile-native-chat-row-overlays'
 import {
+  CHAT_IMAGE_TOO_LARGE,
   isRenderableImageUri,
   readHostChatImage,
   type MobileNativeChatImageSource
 } from '../../visual/mobile-native-chat-image-preview'
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
-import { chatMetaType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import {
+  CHAT_IMAGE_ASPECT_RATIO,
+  chatMetaType,
+  stylesSheet
+} from '../messages/mobile-native-chat-message-styles'
 import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -98,12 +104,19 @@ function ImageAttachmentContent({
     const unmounted = new AbortController()
     const connectedAt = imageSource.client.getLastConnectedAt()
     const readHost = async (): Promise<void> => {
-      const file = await readHostChatImage(imageSource, hostPath, unmounted.signal)
-      const fileFailed = file === null
-      const uri =
-        fileFailed && fallbackPath
-          ? await readHostChatImage(imageSource, fallbackPath, unmounted.signal)
-          : file
+      // Only the saved copy is cached, so page a large original only when no copy can be shown.
+      const file = await readHostChatImage(imageSource, hostPath, unmounted.signal, {
+        pageOversized: !fallbackPath
+      })
+      let uri = file === CHAT_IMAGE_TOO_LARGE ? null : file
+      let fileFailed = uri === null
+      if (uri === null && fallbackPath) {
+        uri = await readHostChatImage(imageSource, fallbackPath, unmounted.signal)
+        if (uri === null && file === CHAT_IMAGE_TOO_LARGE) {
+          uri = await readHostChatImage(imageSource, hostPath, unmounted.signal)
+          fileFailed = uri === null
+        }
+      }
       if (!unmounted.signal.aborted) {
         setHostRead({ source: imageSource, path: hostPath, round, uri, fileFailed, connectedAt })
       }
@@ -234,7 +247,9 @@ function ImageAttachmentContent({
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" onError={onError} />
+      <View style={styles.imageThumb}>
+        <ImageFadeIn uri={uri} aspectRatio={CHAT_IMAGE_ASPECT_RATIO} onError={onError} />
+      </View>
     </Pressable>
   )
 }

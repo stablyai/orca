@@ -1,3 +1,4 @@
+import { resolveRuntimeSelection } from '../runtime-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
@@ -11,6 +12,11 @@ export type CodexResetCreditExpectedScope = {
   accountRevision: number
   offerRevision: string
 }
+
+/** The offer a local reset click was made on; the system login has no saved account to name. */
+export type ShownCodexResetOffer =
+  | CodexResetCreditExpectedScope
+  | { target: RateLimitRuntimeTarget; accountId: null; offerRevision: string }
 
 type BuildCodexResetCreditExpectedScopeOptions = {
   target: RateLimitRuntimeTarget
@@ -28,7 +34,7 @@ function windowRevision(window: RateLimitWindow | null): readonly unknown[] | nu
   return [window.usedPercent, window.windowMinutes, window.resetsAt]
 }
 
-function buildOfferRevision(limits: ProviderRateLimits): string {
+export function buildCodexResetOfferRevision(limits: ProviderRateLimits): string {
   const credits = limits.rateLimitResetCredits
   const creditRows = [...(credits?.credits ?? [])]
     .map((credit) => [credit.status, credit.expiresAt, credit.grantedAt] as const)
@@ -84,13 +90,13 @@ export function buildCodexResetCreditExpectedScope({
       !targetDistro ||
       targetDistro.length > 255 ||
       accountRuntime !== 'wsl' ||
-      accountDistro !== targetDistro
+      accountDistro?.toLowerCase() !== targetDistro.toLowerCase()
     ) {
       return null
     }
   }
 
-  const offerRevision = buildOfferRevision(limits)
+  const offerRevision = buildCodexResetOfferRevision(limits)
   if (offerRevision.length > 4_096) {
     return null
   }
@@ -104,6 +110,24 @@ export function buildCodexResetCreditExpectedScope({
     accountRevision: account.updatedAt,
     offerRevision
   }
+}
+
+export function buildShownCodexResetOffer({
+  target,
+  accountId,
+  accounts,
+  limits
+}: {
+  target: RateLimitRuntimeTarget
+  accountId: string | null
+  accounts: readonly NonNullable<BuildCodexResetCreditExpectedScopeOptions['account']>[]
+  limits: ProviderRateLimits | null
+}): ShownCodexResetOffer | null {
+  if (accountId === null) {
+    return limits && { target, accountId, offerRevision: buildCodexResetOfferRevision(limits) }
+  }
+  const account = accounts.find((candidate) => candidate.id === accountId) ?? null
+  return buildCodexResetCreditExpectedScope({ target, account, limits })
 }
 
 type CodexResetScopeSnapshot = {
@@ -129,7 +153,11 @@ export function getActiveCodexAccountIdForRateLimitTarget(
     return target.wslDistro === null ? selection.host : null
   }
   const distro = target.wslDistro?.trim()
-  return distro ? (selection.wsl[distro] ?? null) : null
+  if (!distro) {
+    return null
+  }
+  const result = resolveRuntimeSelection(selection, target)
+  return result.kind === 'selected' ? result.accountId : null
 }
 
 /** Scope a reset to the account a host's accounts snapshot shows usage for. */

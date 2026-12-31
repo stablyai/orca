@@ -68,6 +68,24 @@ it('links @file mentions in the person words only, not in prepended context bloc
   ).toEqual([])
 })
 
+it('links adjacent file mentions in order and keeps a real comma-delimited name intact', async () => {
+  const { dir } = await files()
+  await writeFile(join(dir, 'notes.txt'), 'decoy')
+  await writeFile(join(dir, 'my @notes.txt here'), 'notes')
+  const list = user('Compare @recap.txt,@own.txt、@"my @notes.txt here"')
+  expect(await linkedFiles(list, list, dir)).toEqual(['recap.txt', 'own.txt', 'my @notes.txt here'])
+
+  await writeFile(join(dir, 'recap.txt,@own.txt'), 'one file')
+  await writeFile(join(dir, 'own.txt!'), 'punctuated')
+  const mixed = user('@own.txt!,@notes.txt,@recap.txt,@own.txt,@recap.txt')
+  expect(await linkedFiles(mixed, mixed, dir)).toEqual([
+    'own.txt!',
+    'notes.txt',
+    'recap.txt,@own.txt',
+    'recap.txt'
+  ])
+})
+
 it.each([
   ['請比較 @recap.txt 和 @own.txt。', ['recap.txt', 'own.txt']],
   ['看 @recap.txt，和 @own.txt！', ['recap.txt', 'own.txt']],

@@ -4,7 +4,7 @@ import {
 } from './agent-process-recognition'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
-export type ForegroundProcessCandidate = {
+type ForegroundProcessCandidate = {
   pid: number
   ppid: number
   command: string

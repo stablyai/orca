@@ -7,10 +7,7 @@ import {
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getProjectMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PaletteItem } from '../worktree-jump-palette-model'
 
 export function routeJumpWorkspaceToOwner(

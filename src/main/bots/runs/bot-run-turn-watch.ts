@@ -1,21 +1,24 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
-} from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
+} from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
@@ -25,6 +28,10 @@ import {
   resolveRunBackgroundWork,
   type BackgroundWaitScope
 } from './bot-run-background-work'
+import {
+  createLimitFollower,
+  type LimitContinuationHost
+} from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
@@ -32,6 +39,8 @@ import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-
 export type BotRunUnavailable =
   /** Its queued message left the queue before it went. */
   | 'removed'
+  /** Group Stop returned its unsent message to the queue. */
+  | 'stopped'
   /** Its queued message was edited before it went, so the answer is to another prompt. */
   | 'edited'
   /** Another message went, or may have gone, into the turn that answered it. */
@@ -41,9 +50,11 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd =
+export type BotTurnEnd = { followedLimit?: true } & (
   | {
       outcome: AgentJournalTurnOutcome
+      turnItemId?: string
+      shared?: boolean
       message: string
       error?: string
       /** The provider's redacted words behind a failed turn. */
@@ -58,6 +69,7 @@ export type BotTurnEnd =
       interrupted?: true
     }
   | { unavailable: BotRunUnavailable }
+)
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -87,6 +99,23 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
+/** A returned card waits for a person to send it again, but a stopped group turn never runs. */
+function unsentRunEnd(
+  send: BotRunSend,
+  card: Awaited<ReturnType<typeof observeStructuredSend>>['card']
+): BotTurnEnd | null {
+  if (!card) {
+    return unavailable('removed')
+  }
+  if (card.state !== 'returned' || !isBotGroupMemberSession(send.sessionId)) {
+    return null
+  }
+  const rejection = readAgentSessionFailureFact(card.returnedRejection)
+  return rejection?.kind === 'cancelled' && rejection.neverReachedAgent === true
+    ? unavailable('stopped')
+    : null
+}
+
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
@@ -100,8 +129,12 @@ async function readRunTurn(
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
-  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
-  const queued = observed.card !== null
+  const observed = await observeStructuredSend(
+    host,
+    send,
+    { caller: 'automation-watch', withoutToolOutput: true },
+    { signal }
+  )
   const { items, cursor } = observed.journal
   if (undecidedIn !== undefined && undecidedIn !== cursor.epoch) {
     // The chat was reset before the other message was placed, so nothing can place it now.
@@ -111,7 +144,7 @@ async function readRunTurn(
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
-      return queued ? null : unavailable('removed')
+      return unsentRunEnd(send, observed.card)
     case 'edited':
       return unavailable('edited')
     case 'shared':
@@ -166,6 +199,7 @@ async function readRunTurn(
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {
     outcome,
+    ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
       ? {
@@ -220,6 +254,7 @@ function batchChangesTurnEvidence(
 
 type WatchOptions = {
   waitForBackgroundWork?: boolean
+  followsLimit?: LimitContinuationHost
   power?: Pick<BackgroundRunPower, 'awakeNow'>
   backgroundWaitLimitMs?: number
 }
@@ -317,8 +352,18 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
+        stopLimit?.()
         unsubscribe()
       }
+      const followed = options?.followsLimit
+      const limit = followed && createLimitFollower(followed, send.sessionId)
+      let shared = false
+      const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
+        if (!id || id === send.sessionId) {
+          changes += 1
+          wake()
+        }
+      })
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {
@@ -336,7 +381,29 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.arm(end)
             undecidedIn = end.undecidedIn
           } else if (end && !ended) {
-            return end
+            const next =
+              limit && 'outcome' in end && end.outcome === 'failure'
+                ? await waitForPromiseWithSignal(
+                    limit.after(end.turnItemId, send.clientMessageId),
+                    abort.signal
+                  )
+                : null
+            if (limit && (ended || before !== seen())) {
+              continue
+            }
+            if (next && next !== 'waiting') {
+              shared ||= 'shared' in end && end.shared === true
+              const { clientMessageId, payloadFingerprint: fingerprint } = next
+              send = { ...send, clientMessageId, fingerprint }
+              continue
+            }
+            if (next !== 'waiting') {
+              const result =
+                shared && 'outcome' in end && end.outcome === 'success'
+                  ? unavailable('shared')
+                  : end
+              return limit?.followed ? { ...result, followedLimit: true } : result
+            }
           }
           while (!ended && seen() === before) {
             await new Promise<void>((resolve) => (wake = resolve))

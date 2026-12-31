@@ -1,4 +1,4 @@
-import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profiles/orca-profiles'
+import type { ConnectCurrentOrcaProfileResult } from '#shared/orca-profiles/orca-profiles'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { exchangeOrcaCloudAuthCode } from './profile-cloud-client'
 import { cloudSignInFailure } from './profile-cloud-request-error'

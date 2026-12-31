@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
-import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import { isRemoteExecutionHostId } from '#shared/execution-host/execution-host'
+import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { firstParam } from '../../navigation/route-param-reader'
+import { ScreenSideArea } from '../../layout/screen-side-area'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
@@ -19,6 +20,8 @@ type Props = {
   children: ReactNode
   /** For a route drawn over another screen: nothing shows while status is pending, not a spinner. */
   transparentWhilePending?: boolean
+  /** Shown while status is pending, in place of the spinner. */
+  pendingView?: ReactNode
   /** In place of the block screen, for a route that hands a blocked host to the host list. */
   blocked?: ReactNode
 }
@@ -30,6 +33,7 @@ export function HostProtocolGate({
   hostId,
   children,
   transparentWhilePending = false,
+  pendingView,
   blocked: blockedView
 }: Props) {
   const colors = useMobileColors()
@@ -55,7 +59,7 @@ export function HostProtocolGate({
     !isRemoteExecutionHostId(firstParam(executionHost))
   const pending = statusPending && resolvedHostIdRef.current !== hostKey && !pageRoute
   const holdBack = pending && mountedHostIdRef.current !== hostKey
-  const covered = pending && !transparentWhilePending
+  const covered = pending && !transparentWhilePending && pendingView === undefined
 
   // Latch committed outcomes only; discarded/replayed React renders cannot count as mounted.
   useEffect(() => {
@@ -70,8 +74,8 @@ export function HostProtocolGate({
     }
   })
 
-  if (holdBack && transparentWhilePending) {
-    return null
+  if (holdBack && (transparentWhilePending || pendingView !== undefined)) {
+    return pendingView ?? null
   }
   if (holdBack) {
     // Hold new host routes until verdict so mount effects cannot send RPCs prematurely.
@@ -81,14 +85,20 @@ export function HostProtocolGate({
           color={colors.textSecondary}
           accessibilityLabel={t(
             'components.hostProtocolGate.checkingCompatibility',
-            'Checking host compatibility'
+            'Checking computer'
           )}
         />
       </View>
     )
   }
   if (blocked) {
-    return blockedView ?? <ProtocolBlockScreen verdict={compatVerdict} />
+    return (
+      blockedView ?? (
+        <ScreenSideArea>
+          <ProtocolBlockScreen verdict={compatVerdict} />
+        </ScreenSideArea>
+      )
+    )
   }
   const settingsEventsSupported = gates.hostCapabilities.includes(
     SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY
@@ -119,7 +129,7 @@ export function HostProtocolGate({
               color={colors.textSecondary}
               accessibilityLabel={t(
                 'components.hostProtocolGate.checkingCompatibility',
-                'Checking host compatibility'
+                'Checking computer'
               )}
             />
           </View>

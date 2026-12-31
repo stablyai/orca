@@ -1,16 +1,23 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import * as telemetry from '../../telemetry/client'
+import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
+import { AutomaticSwitchContinuationTracker } from '../../telemetry/automatic-account-switch-telemetry'
 import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   createManagedAuth,
   encodeJwtPart
 } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
@@ -20,6 +27,12 @@ import {
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
+import {
+  createAgyHarness,
+  DESTINATION,
+  stopAgyHarnessRateLimits
+} from './automatic-antigravity-account-switch.test-fixture'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -36,8 +49,7 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
-const NOW = 1_800_000_000_000
-const HOUR = 60 * 60_000
+const UNTIL = NOW + 24 * HOUR
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -45,6 +57,93 @@ afterEach(() => {
   vi.mocked(fetchCodexRateLimits).mockReset()
   vi.mocked(fetchInactiveClaudeAccountUsage).mockReset()
   installClaudeProfileRouter(undefined)
+})
+
+async function startLateChat(...args: Parameters<typeof createRenewalRig>) {
+  const rig = await createRenewalRig(...args)
+  onTestFinished(() => rig.dispose())
+  return rig
+}
+
+it('reports the current reset after the selected account runs out during a long hold', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  const limit = t.host.usageLimitContinue
+  t.readInactive('b', 5, UNTIL)
+  t.enable()
+  t.setOpenWork(() => true)
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  await t.sweep()
+  await eventually(() => expect(t.active()).toBe('b'))
+  await t.sweep()
+  t.setClock(NOW + 75_000)
+  await t.sweep()
+  expect(await limit.noticeAt(SESSION, root)).toBe('held')
+  t.readLive(100, NOW + 5 * HOUR)
+  t.setOpenWork(() => false)
+  t.setClock(t.now() + 10_000)
+  await t.sweep()
+  expect(t.sends()).toBe(0)
+  const app = await t.host.readUsageLimitContinue(SESSION)
+  expect(app?.state).toBe('scheduled')
+  expect(await limit.noticeAt(SESSION, root)).toBe(
+    app?.switchResetAt ?? app?.continueAt ?? app?.resetsAt
+  )
+})
+
+it.each(['claude', 'codex'] as const)(
+  'continues a late %s stop once past a spent selection',
+  async (provider) => {
+    const t = await startLateChat(provider, ['a', 'b', 'c'], 'b', {})
+    const thread = t.thread()
+    t.readLive(100, UNTIL)
+    t.readInactive('c', 5, UNTIL)
+    await t.stop(SESSION, NOW + HOUR, NOW + 10)
+    t.enable()
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.sweep()
+    expect(t.moves).toEqual(['c'])
+    expect(t.thread()).toBe(thread)
+    expect(t.sends()).toBe(1)
+    expect(t.marks()).toEqual({ 'v1:m:a:all': NOW + HOUR })
+  }
+)
+
+it('rechecks a late limit when the old process retires during selection', async () => {
+  const t = await startLateChat('claude', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL })
+  await t.select('b', () => {})
+  const before = t.record().lease.runtimeFence
+  await t.stop(SESSION, NOW + HOUR, NOW)
+  t.lookup.mockImplementationOnce(() =>
+    t.host.releaseOffAccount(SESSION, () => true).then(t.launchHome)
+  )
+  t.enable()
+  await t.sweep()
+  expect(t.record().lease.runtimeFence).not.toBe(before)
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends()).toBe(1))
+})
+
+it('moves the selected chat even when its backup cannot serve a late follower’s model', async () => {
+  const t = await startLateChat('claude', ['a', 'b', 'c'], 'b', { 'v1:m:c:c.fableWeekly': UNTIL })
+  await t.attachOn('session-b', 'b')
+  const { store } = t.host.deps
+  const read = store.getRecord.bind(store)
+  vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+    const record = read(id)
+    const model = id === SESSION ? 'claude-fable-5' : 'claude-sonnet-5'
+    return record && { ...record, options: { ...record.options, model } }
+  })
+  t.readLive(100, UNTIL)
+  t.readInactive('c', 5, UNTIL)
+  await t.stop(SESSION, NOW + HOUR, NOW + 10)
+  await t.stop('session-b', UNTIL, NOW + 20, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['c'])
+  await eventually(() => expect(t.sends('session-b')).toBe(1))
 })
 
 function codexSubscription(email: string, accountId: string): string {
@@ -114,6 +213,38 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
     }
   }
 }
+
+it.each(['claude', 'codex', 'antigravity'] as const)(
+  'reports a late %s move and start after the source reset',
+  (provider) => {
+    const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+    const limits = new AutomaticSwitchLimitReachedDeduper()
+    const now = () => NOW + 2 * HOUR
+    const starts = new AutomaticSwitchContinuationTracker(now)
+    const c = makeCut('/a', 'late', NOW)
+    c.record = agentSessionRecordFixture({ sessionId: c.id, provider })
+    c.spentHost = () => false
+    const key = `chat:${c.id}:${c.cut.turnItemId}`
+    limits.emitOnce(key, {
+      provider,
+      runtime: 'local',
+      surface: 'chat',
+      switchingOn: () => true,
+      resetAt: c.cut.resetsAt
+    })
+    limits.batch(undefined, undefined, false, now)(c, true, key)
+    starts.noteMoved(key, c, undefined)
+    starts.emit(key, 'turn_started', false)
+    expect(track.mock.calls).toEqual([
+      ['automatic_account_switch_limit_reached', expect.objectContaining({ provider })],
+      ['automatic_account_switch_attempt', expect.objectContaining({ provider, outcome: 'moved' })],
+      [
+        'automatic_account_switch_continued',
+        expect.objectContaining({ provider, result: 'turn_started' })
+      ]
+    ])
+  }
+)
 
 it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick & late rollback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-auto-switch-ban-safety-'))
@@ -423,3 +554,110 @@ it.each([true, false])(
     }
   }
 )
+
+async function setupAgyChatSwitchTest() {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+  const root = mkdtempSync(join(tmpdir(), 'orca-agy-chat-stall-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    stopAgyHarnessRateLimits()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const h = await createAgyHarness(root, { now: () => Date.now() })
+  await h.service.automaticSelectionBlock()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  return { h, root }
+}
+
+it('keeps an Antigravity chat busy during a 17 s stalled read and moves to B on retry', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-stalled-17s', 'a', 'gemini-4-neon-high')
+  const [readStarted, releaseRead] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const stalledRead = h.service.runPromptFreeUsageOp(async () => {
+    readStarted.resolve()
+    await releaseRead.promise
+  })
+  await readStarted.promise
+
+  let firstSettledAt = -1
+  const firstPromise = h.runSwitch([cut], Date.now()).then((result) => {
+    firstSettledAt = Date.now() - NOW
+    return result
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  const secondPromise = h.runSwitch([cut], Date.now())
+  await vi.advanceTimersByTimeAsync(7_000)
+  releaseRead.resolve()
+  await stalledRead
+  await vi.advanceTimersByTimeAsync(3_000)
+  const [first, second] = await Promise.all([firstPromise, secondPromise])
+  const third = await h.runSwitch([cut], Date.now())
+
+  expect(firstSettledAt).toBe(0)
+  expect(first).toEqual({ reasons: [], deferred: [cut] })
+  expect(second).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual([])
+  expect(third).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+})
+
+it('does not make a person wait on their own chat message behind a mid-switch stalled read', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-person-wait', 'a', 'gemini-4-neon-high')
+  let chatQueue = Promise.resolve()
+  const inChatQueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chatQueue.then(fn, fn)
+    chatQueue = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
+  }
+
+  let stalledRead: Promise<unknown> | undefined
+  let personMsg: Promise<number> | undefined
+  const releaseRead = Promise.withResolvers<void>()
+  const switching = h.switchRequest(
+    {
+      provider: 'antigravity',
+      hostId: 'local',
+      cuts: [cut],
+      isCurrent: () => true,
+      stop: (reason) => {
+        h.stops.push(reason)
+      },
+      commitAtCut: (_trigger, run) =>
+        inChatQueue(async () => {
+          const readStarted = Promise.withResolvers<void>()
+          stalledRead = h.service.runPromptFreeUsageOp(async () => {
+            readStarted.resolve()
+            await releaseRead.promise
+          })
+          await readStarted.promise
+          const sentAt = Date.now()
+          personMsg = inChatQueue(async () => Date.now() - sentAt)
+          return run()
+        })
+    },
+    Date.now()
+  )
+
+  await vi.advanceTimersByTimeAsync(6_000)
+  releaseRead.resolve()
+  const [result, waitMs] = await Promise.all([switching, personMsg!])
+  await stalledRead
+
+  expect(waitMs).toBe(0)
+  expect(result).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual(['could-not-check'])
+  expect(h.vault().selectedAccountId).toBe('a')
+
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(await h.runSwitch([cut], Date.now())).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+})

@@ -9,16 +9,17 @@ import {
 import { useStaleFileListReload } from './use-stale-file-list-reload'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { isQuickOpenRemoteQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
-import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../../../shared/quick-open/quick-open-listing-limits'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { isQuickOpenRemoteQueryTooLarge } from '#shared/quick-open/quick-open-path-search'
+import { QUICK_OPEN_LISTING_MAX_RESULTS } from '#shared/quick-open/quick-open-listing-limits'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles,
   searchRuntimeFilePaths
 } from '@/runtime/files/search/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   cappedNameFilter,
   isRemoteFileListingNearByteLimit,
@@ -75,6 +76,7 @@ function resolveCappedHostSearch(
 export function useRuntimeFileListForWorktree({
   enabled,
   worktreeId,
+  folderHostId,
   query,
   whenCapped,
   recentPaths,
@@ -85,6 +87,8 @@ export function useRuntimeFileListForWorktree({
 }: {
   enabled: boolean
   worktreeId: string | null
+  /** Names a folder's host when the folder is not the selected workspace. */
+  folderHostId?: ExecutionHostId
   query?: string
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host,
@@ -100,7 +104,7 @@ export function useRuntimeFileListForWorktree({
   reloadWhenStale?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
-  const worktree = useFileListWorktree(worktreeId)
+  const worktree = useFileListWorktree(worktreeId, folderHostId)
   const worktreePath = workspaceFileRoot(worktree)
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
@@ -110,7 +114,6 @@ export function useRuntimeFileListForWorktree({
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
     kind: 'unresolved'
   })
-  const consumedRefreshNonceRef = useRef(refreshNonce)
 
   const target = useMemo(
     () => getRuntimeFileListTarget(worktreeId, worktreePath, repoWorktrees),
@@ -118,7 +121,7 @@ export function useRuntimeFileListForWorktree({
   )
   const excludeRequest = useKeyedExcludeRequest(target.excludeRequest)
 
-  const operationOwner = useFileListOperationOwner(worktreeId)
+  const operationOwner = useFileListOperationOwner(worktreeId, folderHostId)
   const operationOwnerKey = JSON.stringify(operationOwner)
   const operationOwnerRef = useRef(operationOwner)
   operationOwnerRef.current = operationOwner
@@ -260,11 +263,8 @@ export function useRuntimeFileListForWorktree({
       }))
     const request =
       usesRuntimePathSearch && remoteQuery.length > 0
-        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () => {
-            // Why: only the first search that runs after a Refresh click bypasses the legacy cache.
-            const refresh = refreshNonce !== consumedRefreshNonceRef.current
-            consumedRefreshNonceRef.current = refreshNonce
-            return searchRuntimeFilePaths(requestContext, {
+        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
+            searchRuntimeFilePaths(requestContext, {
               includeIgnored,
               ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
               followSymlinks,
@@ -274,10 +274,9 @@ export function useRuntimeFileListForWorktree({
               scopePath: hostScopePath,
               hideDotfiles: hostHideDotfiles,
               ...(connectionId ? { requestToken } : {}),
-              refresh,
               signal: requestAbortController.signal
             })
-          })
+          )
         : hostNameFilter
           ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
               listFiles(hostNameFilter)
