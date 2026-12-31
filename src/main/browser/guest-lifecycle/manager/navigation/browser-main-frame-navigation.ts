@@ -38,7 +38,7 @@ export type PendingMainFrameNavigation = {
   documentLoad: MainFrameDocumentLoad | null
 }
 
-export type MainFrameDocumentLoad = {
+type MainFrameDocumentLoad = {
   currentUrl: string
   /** The address of a start with no initiator, before redirects; a page may still have picked it. */
   sentToUrl: string | null
