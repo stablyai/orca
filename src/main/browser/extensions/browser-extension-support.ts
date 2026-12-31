@@ -1,7 +1,7 @@
 import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-channels'
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
 import { isFileMissing } from '#shared/errors/errno-code'
 
