@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import type { PaneSessionBase } from '../pane-session-field-groups'

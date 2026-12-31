@@ -1,4 +1,4 @@
-export type HostClientOpenTicket = {
+type HostClientOpenTicket = {
   cancelled: boolean
   generation: number
   promise: Promise<void>

@@ -1,4 +1,5 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { everyHandleOf } from '../identity/every-terminal-handle'
 import type { TerminalHandleLeaves } from '../identity/terminal-handle-leaves'
@@ -42,7 +43,10 @@ export class TerminalRecordsPart implements Records {
   readonly terminalRunFacts = new TerminalRunFactsRegister()
   readonly ptyGenerations = new PtyLifecycleGenerations()
   readonly leafPtyAbsence = new LeafPtyAbsence(() => this.deps.ptyHost().ptyController)
-  readonly paneStarts = new PaneStartFacts((ref) => this.deps.layout().markPaneLiveTitlesDirty(ref))
+  readonly paneStarts = new PaneStartFacts((paneKey) => {
+    this.releaseFinishedHandle(paneKey)
+    this.deps.layout().markPaneLiveTitlesDirty(paneKey)
+  })
   readonly terminalHostScope = new TerminalListHostScope({
     getStore: () => this.deps.host.store,
     tryGetExecutionHostIdForWorktree: (id) => this.deps.sessions().findExecutionHostId(id)
@@ -243,6 +247,25 @@ export class TerminalRecordsPart implements Records {
   readonly tabWorkspaceOf: Records['tabWorkspaceOf'] = (of) =>
     typeof of === 'string' ? of : of.worktreeId
 
+  /** A finished command keeps its handle when its pane starts again; the next process gets its own. */
+  private releaseFinishedHandle(paneKey: string): void {
+    const pane = parsePaneKey(paneKey)
+    if (!pane || this.paneStarts.startStatuses.peek(paneKey)?.status !== 'starting') {
+      return
+    }
+    const leafKey = runtimeLeafKey(pane.tabId, pane.leafId)
+    const leaf = this.leaves.get(leafKey)
+    const handle = this.handleByLeafKey.get(leafKey)
+    if (
+      leaf?.ptyId === null &&
+      handle &&
+      this.handles.get(handle)?.ptyId &&
+      !this.sleptLeafHandles.isSleptBinding(handle, leaf)
+    ) {
+      this.terminalHandleRetirement.retireLeaf(leafKey)
+    }
+  }
+
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[] {
     return this.leavesByPtyId.get(ptyId) ?? []
   }
@@ -294,6 +317,10 @@ export class TerminalRecordsPart implements Records {
       this.topologyRevisionByRepo.get(repoId) ??
       0
     )
+  }
+
+  lastCommandFinishSequence(ptyId: string): number {
+    return this.deps.output().titleTrackers.get(ptyId)?.lastCommandFinishSequence ?? 0
   }
 
   nextTitleObservationSequence(): number {

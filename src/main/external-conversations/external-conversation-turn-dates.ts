@@ -3,7 +3,7 @@
 // Once the turn ends they name the ended turn, so a row still showing one of them is that turn read
 // again, never a new one. A real next turn shows its own date, whatever its clock.
 
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { conversationWorking, leadOf } from './external-conversation-turn-state'
 
 // Re-dates of one turn are few; past this the oldest after the told start go.

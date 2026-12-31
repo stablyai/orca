@@ -5,7 +5,7 @@ import { View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { CircleCheck, CircleSlash } from 'lucide-react-native'
 import type { BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -29,7 +29,7 @@ export function MobileBotItemStatusIcon({
       return <View style={[styles.dot, box, stale ? styles.needStale : styles.need]} />
     case 'working':
       return live ? (
-        <LoadingSpinner size={size} color={colors.statusAmber} />
+        <AgentWorkingSpinner size={size} />
       ) : (
         <View style={[styles.dot, box, styles.ring]} />
       )

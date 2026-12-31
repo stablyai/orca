@@ -1,11 +1,10 @@
 import { ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
-import {
-  COMPOSIO_PAGES,
-  type ComposioAppSignIn
-} from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_PAGES, type ComposioAppSignIn } from '#shared/composio/composio-apps'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { cancelComposioConnect, openComposioPage } from './composio-client'
 import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 
@@ -80,7 +79,11 @@ export function ComposioConnectCardBody({
             <Button
               size="xs"
               variant="ghost"
-              onClick={() => void cancelComposioConnect(bot, app.slug)}
+              onClick={() =>
+                void cancelComposioConnect(bot, app.slug).catch((caught: unknown) =>
+                  toast.error(botToolErrorMessage(caught))
+                )
+              }
             >
               {t('bots.composio.cancel', 'Cancel')}
             </Button>

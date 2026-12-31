@@ -2,21 +2,19 @@ import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow
 } from '../../host/full-window-broadcast-port'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeProjectsPart } from '../../runtime/repositories/runtime-projects-part'
 import type { WorkspaceChangeNotices } from '../../runtime/workspaces/catalog/workspace-change-notices'
 import { notifyWorktreesChanged } from './worktree-change-notifications'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
-type WorktreeCatalogRemoteClientNotifier = Pick<
-  OrcaRuntimeService,
-  'enrichMissingRepoGitRemoteIdentities'
-> & {
+type WorktreeCatalogRemoteClientNotifier = {
   readonly workspaceChanges: Pick<
     WorkspaceChangeNotices,
     | 'notifyWorktreeCatalogChangedForRemoteClients'
     | 'notifyWorktreeHeadsPatchedForRemoteClients'
     | 'notifyGitStatusChangedForRemoteClients'
   >
+  readonly projects: Pick<RuntimeProjectsPart, 'enrichMissingRepoGitRemoteIdentities'>
 }
 
 let remoteClientNotifier: WorktreeCatalogRemoteClientNotifier | null = null
@@ -40,13 +38,7 @@ export function notifyWatchedWorktreeCatalogSettled(
   mainWindow: BroadcastableWindow | null,
   repoId: string
 ): void {
-  if (mainWindow) {
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('worktrees:changed', { repoId })
-    }
-  } else {
-    broadcastToFullWindowsOrFallback(null, 'worktrees:changed', { repoId })
-  }
+  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
   notifyWatchedWorktreeHeadsPatched(repoId)
 }
 
@@ -91,7 +83,7 @@ export function notifyGitStatusChangedForRemoteClients(
 /** A project's shared Git config may have changed, for example by `git remote add`. */
 export function recheckWatchedRepoGitRemote(repoId: string): void {
   try {
-    remoteClientNotifier?.enrichMissingRepoGitRemoteIdentities(repoId)
+    remoteClientNotifier?.projects.enrichMissingRepoGitRemoteIdentities(repoId)
   } catch (error) {
     console.error('[worktrees] failed to re-check a project for a new Git remote', error)
   }

@@ -1,15 +1,15 @@
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import { prChecksDone } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { prChecksDone } from '#shared/github/pull-requests/refresh/pr-quiet-refresh'
 import {
   getPRAutoRefreshCadence,
   reviewRefreshIntervalMs,
   scaleReviewRefreshInterval,
   type PRAutoRefreshCadence
-} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 
@@ -35,6 +35,7 @@ const YIELDING_PR_WATCH_PRIORITY = 30
 // A watch skipped while its repo's WSL distro is stopped looks again later, without starting it.
 const PR_WATCH_SKIPPED_RETRY_MS = 15 * 60_000
 const HEAD_CHECKS_INTERVAL_MS = 120_000
+const MERGED_LONG_AGO_MS = 60 * 60_000
 
 /** What a watch's next read is planned from, so a cadence change derives it again from the same
  *  anchor: a read of the PR (when, and the state it showed), an earlier head's read, or the
@@ -76,7 +77,10 @@ export function prWatchReadPlan(
       state: pr?.state ?? null,
       checksStatus: pr && !prChecksDone(pr) ? 'pending' : (pr?.checksStatus ?? null),
       hasReview: pr !== null,
-      selected: false
+      selected: false,
+      // updatedAt is never before the merge, so this can only underestimate its age.
+      mergedLongAgo:
+        pr?.state === 'merged' && outcome.fetchedAt - Date.parse(pr.updatedAt) > MERGED_LONG_AGO_MS
     }
   }
 }

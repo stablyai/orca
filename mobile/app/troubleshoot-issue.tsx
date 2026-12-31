@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useShownRead } from '../src/account/computers/use-account-computers'
 import { ListRow } from '../src/components/list/ListGroup'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { troubleshootCommonIssues } from '../src/diagnostics/troubleshoot-common-issues'
@@ -13,13 +13,7 @@ export default function TroubleshootIssueScreen() {
   const router = useRouter()
   const id = firstParam(useLocalSearchParams<{ id?: string }>().id)
   // The firewall issue names each paired computer's port, as the list it came from does.
-  const [endpoints, setEndpoints] = useState<string[]>([])
-  useEffect(() => {
-    void loadHostCatalog().then(
-      (hosts) => setEndpoints(hosts.map((host) => host.endpoint)),
-      () => {}
-    )
-  }, [])
+  const endpoints = useShownRead(loadHostCatalog)?.map((host) => host.endpoint) ?? []
   const issue = troubleshootCommonIssues(t, endpoints).find((entry) => entry.id === id)
   return (
     <SettingsScreen

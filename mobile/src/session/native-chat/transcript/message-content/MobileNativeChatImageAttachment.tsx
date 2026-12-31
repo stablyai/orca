@@ -1,8 +1,9 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { ImageFadeIn } from '../../../../components/motion/ImageFadeIn'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
-import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
-import type { NativeChatViewedImage } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
+import { classifyRemoteImageRefBlock } from '#shared/native-chat/media/remote-chat-image-url'
+import type { NativeChatViewedImage } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   MobileNativeChatImageRowContext,
   MobileNativeChatRowOverlaysContext,
@@ -14,10 +15,14 @@ import {
   type MobileNativeChatImageSource
 } from '../../visual/mobile-native-chat-image-preview'
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import {
+  CHAT_IMAGE_ASPECT_RATIO,
+  chatMetaType,
+  stylesSheet
+} from '../messages/mobile-native-chat-message-styles'
 import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export function ImageAttachment({
@@ -173,9 +178,7 @@ function ImageAttachmentContent({
         <Text style={[styles.imageRef, { fontSize: chatReadingSize().body * fontScale }]}>
           {placeholder}
         </Text>
-        <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
-          {loading}
-        </Text>
+        <Text style={[styles.imageRetry, chatMetaType(fontScale)]}>{loading}</Text>
       </View>
     )
   }
@@ -211,7 +214,7 @@ function ImageAttachmentContent({
         <Text style={[styles.imageRef, { fontSize: chatReadingSize().body * fontScale }]}>
           {placeholder}
         </Text>
-        <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
+        <Text style={[styles.imageRetry, chatMetaType(fontScale)]}>
           {t('chat.nativeChatProse.imageRetry', "Couldn't load image · Tap to retry")}
         </Text>
       </Pressable>
@@ -236,7 +239,9 @@ function ImageAttachmentContent({
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" onError={onError} />
+      <View style={styles.imageThumb}>
+        <ImageFadeIn uri={uri} aspectRatio={CHAT_IMAGE_ASPECT_RATIO} onError={onError} />
+      </View>
     </Pressable>
   )
 }

@@ -15,9 +15,9 @@ import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draf
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WslHostStatus } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const disk = vi.hoisted(() => ({
@@ -275,7 +275,7 @@ it('says where a text opened out of view, and shows it without starting a stoppe
   await vi.waitFor(() => expect(shown()).toHaveLength(1))
   expect(shown()[0]).toMatchObject({
     title: 'Recovered unsaved text from other',
-    description: 'Opened in other: a.ts'
+    description: 'Opened in other: recovered-1.ts'
   })
   const switches: [string | null, boolean][] = []
   const stop = useAppStore.subscribe(({ activeWorktreeId }, { activeWorktreeId: previous }) => {

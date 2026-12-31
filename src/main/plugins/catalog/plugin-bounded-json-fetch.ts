@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** GETs a public JSON file with a byte cap and timeout; no cookies, no query, no identifiers. */
 export async function fetchBoundedJson(

@@ -167,7 +167,11 @@ export type IPtyProvider = {
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
-  writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  writeWithSettlement: (
+    id: string,
+    data: string,
+    policy?: 'typing'
+  ) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
@@ -220,6 +224,8 @@ export type IPtyProvider = {
   closeStartupQueryAuthority?: (id: string) => Promise<number> | number
   /** Host-wide viewer colours the PTY owner answers OSC 10/11 from. */
   setColorQueryReplyColors?: (colors: TerminalOscColorQueryReplyColors) => void
+  /** Sends an owner in another process one paired device's changed theme, or without an id every device's. */
+  syncDeviceThemes?: (deviceId?: string) => void
   acknowledgeDataEvent(id: string, charCount: number): void
   hasChildProcesses(id: string): Promise<boolean>
   supportsForegroundObservation?(id: string): boolean

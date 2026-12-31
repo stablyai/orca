@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FrameDecoder } from './relay-frame-decoder'
-import { FrameDecoderContinuationError } from '../../../shared/remote-runtime/relay/relay-frame-decoder-contract'
-import {
-  HEADER_LENGTH,
-  MAX_MESSAGE_SIZE
-} from '../../../shared/remote-runtime/relay/relay-frame-decoder'
+import { FrameDecoderContinuationError } from '#shared/remote-runtime/relay/relay-frame-decoder-contract'
+import { HEADER_LENGTH, MAX_MESSAGE_SIZE } from '#shared/remote-runtime/relay/relay-frame-decoder'
 import { MessageType, encodeFrame } from './protocol'
 
 function createScheduler(): {

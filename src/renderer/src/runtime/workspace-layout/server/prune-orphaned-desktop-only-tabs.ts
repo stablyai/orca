@@ -1,9 +1,9 @@
 // Prune orphaned desktop-only browser tabs on the server after a snapshot flush confirms this desktop has no URL for them.
 
 import type { AppState } from '@/store/types'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutStreamFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutStreamFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,

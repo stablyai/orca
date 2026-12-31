@@ -12,7 +12,9 @@ import {
 import {
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
-  resolveKeybindingOverrides
+  omitRivalKeybindingOverrides,
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
 import type {
@@ -71,14 +73,39 @@ function migrateWebSearchKeybindings(): void {
     ONBOARDING_STORAGE_KEY,
     GITHUB_CACHE_STORAGE_KEY
   ].some((key) => window.localStorage.getItem(key) !== null)
+  if (isChromeOs()) {
+    legacySearchDefaults &&= window.localStorage.getItem(SEARCH_DEFAULTS_STORAGE_KEY) !== 'done'
+    carryOverChromeOsMacKeybindings()
+  }
   window.localStorage.setItem(storageKey, legacySearchDefaults ? 'legacy' : 'done')
 }
 
-function getWebDefaultOverrides(): KeybindingOverrides {
-  return legacySearchDefaults ? getLegacySearchBindings(getWebKeybindingPlatform()) : {}
+function isChromeOs(): boolean {
+  return navigator.userAgent.includes('CrOS')
 }
 
-export function createEmptyWebKeybindingDocument(): WebKeybindingDocument {
+/** ChromeOS was once detected as a Mac, so its saved shortcuts are in the Mac section. */
+function carryOverChromeOsMacKeybindings(): void {
+  if (window.localStorage.getItem(KEYBINDINGS_STORAGE_KEY) === null) {
+    return
+  }
+  const document = readWebKeybindingDocument()
+  const platforms = normalizeWebPlatformOverrides(document.platforms, [])
+  writeJson(KEYBINDINGS_STORAGE_KEY, {
+    ...document,
+    platforms: { ...platforms, linux: { ...platforms.darwin, ...platforms.linux } }
+  })
+}
+
+function getWebDefaultOverrides(): KeybindingOverrides {
+  if (!legacySearchDefaults) {
+    return {}
+  }
+  // Existing ChromeOS browsers were seeded with the Mac chords.
+  return getLegacySearchBindings(isChromeOs() ? 'darwin' : getWebKeybindingPlatform())
+}
+
+function createEmptyWebKeybindingDocument(): WebKeybindingDocument {
   return {
     version: 1,
     keybindings: {},
@@ -90,11 +117,11 @@ export function createEmptyWebKeybindingDocument(): WebKeybindingDocument {
   }
 }
 
-export function getWebKeybindingPlatform(): KeybindingPlatform {
+function getWebKeybindingPlatform(): KeybindingPlatform {
   return getKeybindingPlatform(getBrowserPlatform())
 }
 
-export function readWebKeybindingDocument(): WebKeybindingDocument {
+function readWebKeybindingDocument(): WebKeybindingDocument {
   const document = readJson(KEYBINDINGS_STORAGE_KEY, createEmptyWebKeybindingDocument())
   return {
     version: 1,
@@ -133,17 +160,22 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     diagnostics
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
-  const conflictIgnoredActionIds = readConflictIgnoredActionIds(
-    readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
-  )
+  const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+  const conflictIgnoredActionIds = readConflictIgnoredActionIds(settings)
   snapshotConflictIgnoredKey = conflictIgnoredActionIds.join()
   const overrides = removeConflictingWebOverrides(
     platform,
-    resolveKeybindingOverrides(
+    resolveStoredKeybindingOverrides(
       platform,
-      { ...commonOverrides, ...platformOverrides[platform] },
+      omitRivalKeybindingOverrides(
+        platform,
+        { ...commonOverrides, ...platformOverrides[platform] },
+        diagnostics,
+        conflictIgnoredActionIds
+      ),
       getWebDefaultOverrides(),
-      WEB_INACTIVE_ACTION_IDS
+      WEB_INACTIVE_ACTION_IDS,
+      getUnavailableKeybindingActionIds(settings)
     ),
     diagnostics,
     conflictIgnoredActionIds
@@ -195,6 +227,7 @@ export function writeWebKeybindingAction(
   } else {
     candidateOverrides[actionId] = normalizedBindings
   }
+  const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const blockingConflict = findKeybindingConflicts(
     platform,
     resolveKeybindingOverrides(
@@ -203,9 +236,19 @@ export function writeWebKeybindingAction(
       getWebDefaultOverrides(),
       WEB_INACTIVE_ACTION_IDS
     ),
-    { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
+    {
+      includeMainProcessInterception: true,
+      includeWorkspaceCapture: true,
+      ignoredActionIds: [...WEB_INACTIVE_ACTION_IDS, ...hiddenKeybindingActionIds(settings)]
+    }
   ).find((conflict) =>
-    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      getUnavailableKeybindingActionIds(settings)
+    )
   )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
@@ -235,7 +278,7 @@ export function writeWebKeybindingAction(
   return snapshot
 }
 
-export function notifyWebKeybindingListeners(snapshot: KeybindingFileSnapshot): void {
+function notifyWebKeybindingListeners(snapshot: KeybindingFileSnapshot): void {
   for (const listener of webKeybindingListeners) {
     listener(snapshot)
   }

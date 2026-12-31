@@ -1,7 +1,7 @@
 import type {
   BrowserClientPageRendererOutcome as RendererOutcome,
   BrowserClientPageRendererRequest as RendererRequest
-} from '../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import {
   BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL,
   BROWSER_CLIENT_PAGE_RENDERER_REQUEST_CHANNEL,

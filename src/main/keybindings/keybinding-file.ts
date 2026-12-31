@@ -9,7 +9,9 @@ import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybin
 import {
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
-  resolveKeybindingOverrides
+  omitRivalKeybindingOverrides,
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
 import type {
@@ -41,7 +43,7 @@ export type KeybindingReadOptions = {
   floatingWorkspaceShortcutsActive?: boolean
   /** Actions Settings hides: their stored chords stay in the map but never count as conflicts. */
   hiddenActionIds?: readonly KeybindingActionId[]
-  /** Switched-off actions: on read their chords take no key; on write they still reserve it, as their row can clear it. */
+  /** Switched-off actions: their chords take no key, but only an action already holding such a chord may save it. */
   unavailableActionIds?: readonly KeybindingActionId[]
 }
 
@@ -71,11 +73,12 @@ export function readKeybindingFile(
       exists: readResult.exists,
       defaultOverrides,
       floatingWorkspaceShortcutsActive,
-      overrides: resolveKeybindingOverrides(
+      overrides: resolveStoredKeybindingOverrides(
         platform,
         fallbackOverrides,
         defaultOverrides,
-        ignoredActionIds
+        ignoredActionIds,
+        options.unavailableActionIds
       ),
       commonOverrides: {},
       platformOverrides: {},
@@ -101,11 +104,21 @@ export function readKeybindingFile(
     ...commonOverrides,
     ...platformOverrides[keybindingPlatform]
   }
+  const readIgnoredActionIds = [
+    ...conflictIgnoredActionIds(options),
+    ...(options.unavailableActionIds ?? [])
+  ]
   const overrides = removeConflictingOverrides(
     keybindingPlatform,
-    resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
+    resolveStoredKeybindingOverrides(
+      platform,
+      omitRivalKeybindingOverrides(platform, mergedOverrides, diagnostics, readIgnoredActionIds),
+      defaultOverrides,
+      ignoredActionIds,
+      options.unavailableActionIds
+    ),
     diagnostics,
-    [...conflictIgnoredActionIds(options), ...(options.unavailableActionIds ?? [])]
+    readIgnoredActionIds
   )
 
   return {
@@ -250,9 +263,15 @@ export function writeKeybindingOverride(
   const blockingConflict = findKeybindingConflicts(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, candidateOverrides, defaultOverrides, ignoredActionIds),
-    { includeMainProcessInterception: true, ignoredActionIds }
+    { includeMainProcessInterception: true, includeWorkspaceCapture: true, ignoredActionIds }
   ).find((conflict) =>
-    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      options.unavailableActionIds
+    )
   )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, keybindingPlatform))

@@ -99,6 +99,10 @@ export class SelectionModel {
         // Keep the whole wrapped word/line selected if the content wraps multiple lines
         const startPlusLength = this.selectionStart[0] + this.selectionStartLength;
         if (startPlusLength > this._bufferService.cols) {
+          // Orca: match the right-edge guard above so dragging on the first row does not include a trailing EOL.
+          if (startPlusLength % this._bufferService.cols === 0) {
+            return [this._bufferService.cols, this.selectionStart[1] + Math.floor(startPlusLength / this._bufferService.cols) - 1];
+          }
           return [startPlusLength % this._bufferService.cols, this.selectionStart[1] + Math.floor(startPlusLength / this._bufferService.cols)];
         }
         return [Math.max(startPlusLength, this.selectionEnd[0]), this.selectionEnd[1]];

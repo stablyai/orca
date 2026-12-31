@@ -6,9 +6,9 @@ import type { WebContents } from 'electron'
 import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
+type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
 type ElementFunctionOptions = {
   args?: unknown[]

@@ -1,6 +1,6 @@
-import { decodeTerminalStreamJson } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { parseTerminalSnapshotUnavailableReason } from '../../../../../shared/terminal/replay/terminal-snapshot-unavailability'
-import { parseTerminalKittyKeyboardFlags } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { decodeTerminalStreamJson } from '#shared/terminal/stream/terminal-stream-protocol'
+import { parseTerminalSnapshotUnavailableReason } from '#shared/terminal/replay/terminal-snapshot-unavailability'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import type { RemoteRuntimeSnapshotInfo } from './remote-terminal-snapshot-contracts'
 
 export function concatBytes(chunks: Uint8Array<ArrayBufferLike>[]): Uint8Array<ArrayBufferLike> {
@@ -23,6 +23,7 @@ export function decodeSnapshotInfo(
     seq?: unknown
     source?: unknown
     requestId?: unknown
+    reason?: unknown
     truncated?: unknown
     unavailable?: unknown
     pendingEscapeTailAnsi?: unknown
@@ -30,6 +31,7 @@ export function decodeSnapshotInfo(
     alternateScreen?: unknown
     terminalOwner?: unknown
     lastTitle?: unknown
+    mode2031Subscribed?: unknown
     scrollbackRows?: unknown
   }>(payload)
   if (!raw) {
@@ -48,7 +50,9 @@ export function decodeSnapshotInfo(
         : undefined,
     terminalOwner: raw.terminalOwner === 'shell' ? raw.terminalOwner : undefined,
     lastTitle: typeof raw.lastTitle === 'string' ? raw.lastTitle : undefined,
+    mode2031Subscribed: raw.mode2031Subscribed === true,
     requestId: typeof raw.requestId === 'number' ? raw.requestId : undefined,
+    pushedAfterOverflow: raw.reason === 'ack-pending-overflow',
     truncated: raw.truncated === true,
     unavailable: parseTerminalSnapshotUnavailableReason(raw.unavailable),
     scrollbackRows:

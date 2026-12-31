@@ -1,9 +1,9 @@
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { isRendererViewShowingPty, ptySizes } from '../delivery/visibility-state'
-import { isHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
+import { isRendererViewShowingPty, ptySizes } from '../../../pty/delivery/visibility-state'
+import { isHiddenRendererPty } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { hideRuntimeOwnedRendererDelivery } from './spawn-hidden-delivery'
 import { seedAttachedRuntimeTerminal } from './seed-attached-runtime-terminal'
 import { rendererSerializerReadiness } from '../pane/serializer-state'
@@ -67,20 +67,24 @@ export async function attachPtyFromRuntimeController(
     hideRuntimeOwnedRendererDelivery(deps, ptyId)
   }
   try {
-    const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
+    const sequenceBeforeProviderAttach = deps.runtime?.parts.output.getPtyOutputSequence(ptyId) ?? 0
     const sizeBeforeAttach = ptySizes.get(ptyId)
     const attachResult = await provider.attach(ptyId)
     if (attachResult?.providerSequence) {
-      deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
+      deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
         ptyId,
         attachResult.providerSequence,
         sequenceBeforeProviderAttach
       )
     }
     if (attachResult) {
+      deps.runtime?.parts.ptyHost.daemonLaunchNotes.recordMainAttach(ptyId, attachResult)
       seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
+    if (attachResult) {
+      deps.options?.onRuntimePtyAttached?.(ptyId, attachResult.incarnationId, provider)
+    }
     return true
   } catch {
     return false

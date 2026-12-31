@@ -3,7 +3,7 @@ import {
   TERMINAL_MULTIPLEX_PENDING_MAX_BYTES,
   TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES,
   TERMINAL_MULTIPLEX_ACK_TOTAL_MAX_WINDOW_BYTES
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import type { TerminalMultiplexConnectionBase } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { PACED_WINDOW_MIN_BYTES } from './terminal-multiplex-link-estimate'
@@ -20,7 +20,8 @@ type AckWindowConnection = Pick<
 // Only alternate-screen output is paced: its frames supersede each other, while normal-screen output stays byte-exact.
 function isPacedStream(connection: AckWindowConnection, stream: TerminalMultiplexStream): boolean {
   return (
-    connection.linkEstimate.enabled && connection.runtime.isTerminalAlternateScreen(stream.ptyId)
+    connection.linkEstimate.enabled &&
+    connection.runtime.parts.screens.isTerminalAlternateScreen(stream.ptyId)
   )
 }
 

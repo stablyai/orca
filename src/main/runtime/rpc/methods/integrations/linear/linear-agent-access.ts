@@ -1,13 +1,14 @@
 import { defineMethod } from '../../../core'
 import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
-import { isLinearUuid } from '../../../../../../shared/linear/uuid'
+import type { LinearAgentWriteTarget } from '../../../../integrations/linear/linear-agent-write-target'
+import { isLinearUuid } from '#shared/linear/uuid'
 import {
   isSameLinearIssue,
   WAKING_PLACE_REFUSAL,
   wakingLinearIssue,
   withAskedBy
 } from '../../../../../bots/access/bot-owner-writes'
-import { readBotWriteTurn } from '../../bot-write-turn'
+import { readBotWriteTurn } from '../../bots/access/write-turn'
 import {
   AgentIssueContext,
   AgentSearchIssues,
@@ -25,7 +26,7 @@ import {
   LinearSaveIssue,
   LinearTeamLookup,
   LinearWorkspaceRead
-} from '../../../../../../shared/rpc-contract/linear/linear-agent-access-params'
+} from '#shared/rpc-contract/linear/linear-agent-access-params'
 
 function parseLinearWriteId(writeId: string | undefined): string | undefined {
   if (writeId === undefined) {
@@ -164,9 +165,10 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
       )
       // Only a run a Linear issue woke pays for this read: its answer there is `orca bot reply`.
       const waking = wakingLinearIssue(write)
+      let target: LinearAgentWriteTarget | undefined
       if (waking) {
-        const { issue } = await runtime.resolveLinearAgentWriteTarget(params, signal)
-        if (isSameLinearIssue(waking, issue.identifier)) {
+        target = await runtime.resolveLinearAgentWriteTarget(params, signal)
+        if (isSameLinearIssue(waking, target.issue.identifier)) {
           throw linearError('linear_waking_issue', WAKING_PLACE_REFUSAL)
         }
       }
@@ -176,7 +178,8 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
           body: withAskedBy(params.body, write),
           writeId: parseLinearWriteId(params.writeId)
         },
-        signal
+        signal,
+        target
       )
     }
   }),

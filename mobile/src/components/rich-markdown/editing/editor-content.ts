@@ -1,3 +1,4 @@
+import { createBlockMarkdownCache } from '../serialization/block-markdown-cache'
 import { blocksMarkdown } from '../serialization/html-block-markdown'
 import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { escapeLiteralHtml } from '../serialization/markdown-escaping'
@@ -9,20 +10,13 @@ import {
 import { post } from '../document/host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
-import {
-  detectDominantEol,
-  restoreEol,
-  toLf
-} from '../../../../../src/shared/editor/saving/editor-line-endings'
+import { detectDominantEol, restoreEol, toLf } from '#shared/editor/saving/editor-line-endings'
 import {
   extractFrontMatter,
   frontMatterLineEnding,
   prependFrontMatter
-} from '../../../../../src/shared/markdown/markdown-front-matter'
-import {
-  splitByteOrderMark,
-  withByteOrderMarkOf
-} from '../../../../../src/shared/text/byte-order-mark'
+} from '#shared/markdown/markdown-front-matter'
+import { splitByteOrderMark, withByteOrderMarkOf } from '#shared/text/byte-order-mark'
 
 const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
 const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
@@ -33,7 +27,8 @@ export function currentMarkdown(scope: RichMarkdownEditorScope): string {
   const metadata = scope.frontMatter
     ? editor.querySelector(`pre[${FRONT_MATTER_ATTRIBUTE}][contenteditable="false"]`)
     : null
-  const body = blocksMarkdown(editor, 'document', false, metadata).trimEnd()
+  scope.blockMarkdown ??= createBlockMarkdownCache(editor)
+  const body = blocksMarkdown(editor, 'document', false, metadata, scope.blockMarkdown).trimEnd()
   // Two body delimiters around ordinary text must not reopen as read-only metadata.
   if (scope.frontMatter || !extractFrontMatter(body)) {
     return body
@@ -57,7 +52,7 @@ function ownTaskText(node: Node): string {
 }
 
 /** Keep task controls named from their own live text and unavailable in read-only documents. */
-export function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
+function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
   editorElement(scope)
     .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     .forEach((input) => {
@@ -166,6 +161,8 @@ function showWorkspaceImages(scope: RichMarkdownEditorScope) {
 export function stopEditorContent(scope: RichMarkdownEditorScope) {
   scope.clearTimer(scope.inputTimer)
   scope.inputTimer = null
+  scope.blockMarkdown?.stop()
+  scope.blockMarkdown = null
 }
 
 export function setEditable(scope: RichMarkdownEditorScope, editable: boolean) {

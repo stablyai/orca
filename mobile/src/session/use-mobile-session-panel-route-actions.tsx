@@ -5,6 +5,7 @@ import { Bot } from 'lucide-react-native'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { noteUserOpen } from '../query/user-open-intent'
+import { formatDiffCommentsForTyping } from '../source-control/review/review-notes/mobile-diff-comments'
 import { gitStatusOpenKey } from '../source-control/changes/mobile-git-status-query'
 import {
   type ActivePanel,
@@ -44,7 +45,7 @@ export function useMobileSessionPanelRouteActions(
   const { hostId, worktreeId, isFolderWorkspaceRoute, isFloatingWorkspaceRoute, router } =
     scope.route
   const { worktreeName, prRepoContextLoaded, prIsGithubRepo } = scope.workspace
-  const { activePanel, setActivePanel, setSessionContentRowWidth, canDockPanel } =
+  const { activePanel, setActivePanel, setSessionContentRowWidth, canDockPanel, canDockItems } =
     scope.screenLayout
   const { pendingDiffNotesDelivery, setPendingDiffNotesDelivery } = scope.diffNotes
   const { creating, creatingBrowser, creatingMarkdown, setCreateError } = scope.creation
@@ -64,18 +65,22 @@ export function useMobileSessionPanelRouteActions(
   const createTabAgentStatusRow = agentStatusRow(
     t('session.usePanelRouteActions.checkHostHint', 'Check the host connection')
   )
-  const sendDiffNotesStatusRow = agentStatusRow(
-    t('session.usePanelRouteActions.copyNotesHint', 'Copy notes instead')
-  )
+  const diffNotesAgents = createTabAgentOptions.filter((option) => !option.custom)
+  const sendDiffNotesStatusRow = mobileAgentLoadStatusRow({
+    loadState: createTabAgentLoadState,
+    optionCount: diffNotesAgents.length,
+    errorHint: t('session.usePanelRouteActions.copyNotesHint', 'Copy notes instead'),
+    t
+  })
   const sendDiffNotesAgentActions: ActionSheetAction[] =
     pendingDiffNotesDelivery === null
       ? []
       : sendDiffNotesStatusRow
         ? [sendDiffNotesStatusRow]
-        : createTabAgentOptions.map((option) => ({
+        : diffNotesAgents.map((option) => ({
             id: `agent:${option.agent}`,
             label: option.label,
-            hint: t('session.usePanelRouteActions.newSessionHint', 'New agent session'),
+            hint: t('session.usePanelRouteActions.newSessionHint', 'New agent thread'),
             icon: Bot,
             onPress: () => {
               const delivery = pendingDiffNotesDelivery
@@ -87,6 +92,7 @@ export function useMobileSessionPanelRouteActions(
                 await handleCreateTerminal(option.agent, {
                   chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
+                  typedPrompt: formatDiffCommentsForTyping(delivery.comments),
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })
               })
@@ -95,13 +101,17 @@ export function useMobileSessionPanelRouteActions(
 
   const handleSessionContentRowLayout = useCallback((event: LayoutChangeEvent) => {
     const width = Math.round(event.nativeEvent.layout.width)
+    if (width <= 0) {
+      return
+    }
     setSessionContentRowWidth((prev) => (prev === width ? prev : width))
   }, [])
 
   // `params` say where a pushed panel opens; a docked one is told by its own state.
   const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
     const action = resolvePanelAction({
-      canDock: canDockPanel && params?.[ITEM_ONLY_PARAM] !== '1',
+      canDock:
+        (tapped === 'items' ? canDockItems : canDockPanel) && params?.[ITEM_ONLY_PARAM] !== '1',
       tapped,
       current: activePanel
     })

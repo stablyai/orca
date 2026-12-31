@@ -1,11 +1,11 @@
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getProjectedWorktreeLineageChildrenByParentId } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
-import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getProjectedWorktreeLineageChildrenByParentId } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
 import {
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 type WorkspaceDeleteLineage = {
   directChildren: Worktree[]

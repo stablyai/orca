@@ -1,5 +1,5 @@
 import { watchChatSwitchSend } from '../../../telemetry/native-chat-switch-outcome'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredSendAnswer } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { conversationCommandInFlight } from './structured-conversation-command-admission'
 import { sendStructuredAgentSessionTurn } from './structured-agent-session-host-mutations'
@@ -23,7 +23,9 @@ export class StructuredConversationCommandController {
   private readonly closedSends = new Set<string>()
   constructor(
     private readonly context: () => StructuredAgentSessionMutationContext,
-    private readonly host: Pick<StructuredAgentSessionHost, 'waitForSendSettlement' | 'sendAnswer'>
+    private readonly host: Pick<StructuredAgentSessionHost, 'waitForSendSettlement'> & {
+      reads: Pick<StructuredAgentSessionHost['reads'], 'sendAnswer'>
+    }
   ) {}
   /** Refuse only first-run sends during clear; recorded IDs still replay their answers. */
   send = async (
@@ -74,7 +76,7 @@ export class StructuredConversationCommandController {
     this.closedSends.add(key)
     let absent = false
     try {
-      const answer = await this.host.sendAnswer(sessionId, operationId)
+      const answer = await this.host.reads.sendAnswer(sessionId, operationId)
       absent = answer.kind === 'absent'
       return answer
     } finally {

@@ -2,9 +2,9 @@
  * without requiring recovery state from producers. New activity appears immediately; never-live or confirmed-sleep rows get no grace. */
 
 // Why 1.5s: covers a remote rebind over a slow link while a real sleep still reads as prompt.
-export const SLEEPING_SWEEP_SETTLE_MS = 1_500
+const SLEEPING_SWEEP_SETTLE_MS = 1_500
 
-export type SleepingSweepRetentionState = {
+type SleepingSweepRetentionState = {
   /** Workspaces observed live at least once; only these earn a grace window. */
   seenActiveIds: Set<string>
   /** worktreeId -> epoch ms it first read inactive after having been live. */
@@ -24,7 +24,7 @@ export function cloneSleepingSweepRetentionState(
   }
 }
 
-export type SleepingSweepRetentionResult = {
+type SleepingSweepRetentionResult = {
   /** Ids the sweep must skip this pass. */
   retainedIds: ReadonlySet<string>
   /** ms until the soonest grace window expires, or null when none is open. */

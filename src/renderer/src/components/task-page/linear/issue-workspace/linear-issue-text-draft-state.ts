@@ -1,13 +1,24 @@
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
 import type { LinearIssueTextField } from './linear-issue-text-save-plan'
 
 type LinearIssueTextDraftSource = Pick<LinearIssue, 'description' | 'title'>
 type LinearIssueText = Record<LinearIssueTextField, string>
+/** What an edit started from, for the merge with what others wrote since. */
+type LinearDescriptionStart = Required<
+  Pick<LinearIssueUpdate, 'baseDescription' | 'unconfirmedDescriptions'>
+>
+type LinearDescriptionEdit = {
+  typedOver: string
+  /** Pending while that text is still being saved, so every open editor learns how the save ended. */
+  start: Promise<LinearDescriptionStart>
+}
 
-export type LinearIssueTextDraftState = LinearIssueText & {
+type LinearIssueTextDraftState = LinearIssueText & {
   draftKey: string
   source: LinearIssueText
+  descriptionEdit: LinearDescriptionEdit
   /** Refused text nobody edited since; it yields when the issue's own text changes. */
   refused: Partial<LinearIssueText>
 }
@@ -22,20 +33,48 @@ export function linearIssueTextDraftKey(
 
 const textFields = ['title', 'description'] as const
 
-type RefusedLinearIssueText = { text: string; typedOver: string }
+type RefusedLinearIssueText = {
+  text: string
+  typedOver: string
+  descriptionEdit: LinearDescriptionEdit
+}
 // Text refused after its editor closed; the next editor with that draft key shows it once.
 const refusedAfterClose = new Map<
   string,
   Partial<Record<LinearIssueTextField, RefusedLinearIssueText>>
 >()
 
-type LinearIssueTextSave = { draftKey: string; field: LinearIssueTextField }
+type LinearIssueTextSave = {
+  draftKey: string
+  field: LinearIssueTextField
+  text: string
+  /** Pending until the save before this one has ended. */
+  start: Promise<LinearDescriptionStart>
+  /** What the next edit starts from once this save has ended. */
+  next: Promise<LinearDescriptionStart>
+  settle: (stored: boolean) => void
+}
 // Saves can settle out of order; only the last one started for a field may bring its text back.
 const latestSaves = new Map<string, LinearIssueTextSave>()
-const latestSaveKey = ({ draftKey, field }: LinearIssueTextSave): string => `${field}:${draftKey}`
+const latestSaveKey = ({
+  draftKey,
+  field
+}: Pick<LinearIssueTextSave, 'draftKey' | 'field'>): string => `${field}:${draftKey}`
 
 function getLinearIssueText(issue: LinearIssueTextDraftSource): LinearIssueText {
   return { title: issue.title, description: issue.description ?? '' }
+}
+
+/** The text shown for an issue can be a save on its way, which Linear may still refuse. */
+function editOver(draftKey: string, description: string): LinearDescriptionEdit {
+  const save = latestSaves.get(latestSaveKey({ draftKey, field: 'description' }))
+  return {
+    typedOver: description,
+    start:
+      save?.text.trimEnd() === description.trimEnd()
+        ? save.next
+        : Promise.resolve({ baseDescription: description, unconfirmedDescriptions: [] })
+  }
 }
 
 export function createLinearIssueTextDraftState(
@@ -45,12 +84,16 @@ export function createLinearIssueTextDraftState(
   const source = getLinearIssueText(issue)
   const kept = refusedAfterClose.get(draftKey)
   const refused: Partial<LinearIssueText> = {}
+  let descriptionEdit = editOver(draftKey, source.description)
   for (const field of textFields) {
     if (kept?.[field]?.typedOver === source[field]) {
       refused[field] = kept[field].text
+      if (field === 'description') {
+        descriptionEdit = kept[field].descriptionEdit
+      }
     }
   }
-  return { draftKey, source, refused, ...source, ...refused }
+  return { draftKey, source, descriptionEdit, refused, ...source, ...refused }
 }
 
 export function resolveLinearIssueTextDraftState(
@@ -72,34 +115,91 @@ export function resolveLinearIssueTextDraftState(
     }
     if (state[field] === state.source[field] || state[field] === state.refused[field]) {
       next[field] = source[field]
+      if (field === 'description') {
+        next.descriptionEdit = editOver(draftKey, source.description)
+      }
     }
     delete next.refused[field]
   }
   return next
 }
 
+export function editLinearDescription(
+  state: LinearIssueTextDraftState,
+  description: string
+): LinearIssueTextDraftState {
+  const { draftKey, source, descriptionEdit } = state
+  const isBackToNewerText =
+    source.description !== descriptionEdit.typedOver &&
+    description.trimEnd() === source.description.trimEnd()
+  return {
+    ...state,
+    description,
+    descriptionEdit: isBackToNewerText ? editOver(draftKey, source.description) : descriptionEdit
+  }
+}
+
+export function withSentLinearIssueText(
+  state: LinearIssueTextDraftState,
+  save: LinearIssueTextSave
+): LinearIssueTextDraftState {
+  return state.draftKey === save.draftKey && save.field === 'description'
+    ? { ...state, descriptionEdit: { ...state.descriptionEdit, start: save.next } }
+    : state
+}
+
 /** The rollback of a refused save resets the draft, so the text goes back unless it was edited since. */
 export function restoreRefusedLinearIssueText(
   state: LinearIssueTextDraftState,
-  draftKey: string,
   issue: LinearIssueTextDraftSource,
-  field: LinearIssueTextField,
-  text: string
+  save: LinearIssueTextSave
 ): LinearIssueTextDraftState {
+  const { draftKey, field, text } = save
   const editedSince = state[field] !== state.source[field] && state[field] !== text
   if (state.draftKey !== draftKey || editedSince) {
     return state
   }
   const source = { ...state.source, [field]: getLinearIssueText(issue)[field] }
-  return { ...state, source, refused: { ...state.refused, [field]: text }, [field]: text }
+  return {
+    ...state,
+    source,
+    descriptionEdit:
+      field === 'description'
+        ? { typedOver: source.description, start: save.next }
+        : state.descriptionEdit,
+    refused: { ...state.refused, [field]: text },
+    [field]: text
+  }
 }
 
+/** Null while the same text is on its way: closing the window saves it, and so does the blur that follows. */
 export function startLinearIssueTextSave(
   draftKey: string,
-  field: LinearIssueTextField
-): LinearIssueTextSave {
-  const save = { draftKey, field }
-  latestSaves.set(latestSaveKey(save), save)
+  field: LinearIssueTextField,
+  text: string,
+  descriptionEdit: LinearDescriptionEdit
+): LinearIssueTextSave | null {
+  const key = latestSaveKey({ draftKey, field })
+  const previous = latestSaves.get(key)
+  if (previous?.text === text) {
+    return null
+  }
+  const start = previous ? previous.next.then(() => descriptionEdit.start) : descriptionEdit.start
+  const { promise: stored, resolve: settle } = Promise.withResolvers<boolean>()
+  const sent = text.trimEnd()
+  const next = Promise.all([start, stored]).then(([from, isStored]) =>
+    isStored
+      ? { baseDescription: sent, unconfirmedDescriptions: [] }
+      : {
+          ...from,
+          unconfirmedDescriptions: [
+            ...from.unconfirmedDescriptions.filter((other) => other !== sent),
+            sent
+          ]
+        }
+  )
+  const save = { draftKey, field, text, start, next, settle }
+  latestSaves.set(key, save)
   delete refusedAfterClose.get(draftKey)?.[field]
   return save
 }
@@ -115,15 +215,14 @@ export function endLinearIssueTextSave(save: LinearIssueTextSave): void {
 }
 
 export function keepRefusedLinearIssueText(
-  draftKey: string,
   issue: LinearIssueTextDraftSource,
-  field: LinearIssueTextField,
-  text: string
+  save: LinearIssueTextSave
 ): void {
+  const { draftKey, field, text } = save
   const typedOver = getLinearIssueText(issue)[field]
   refusedAfterClose.set(draftKey, {
     ...refusedAfterClose.get(draftKey),
-    [field]: { text, typedOver }
+    [field]: { text, typedOver, descriptionEdit: { typedOver, start: save.next } }
   })
 }
 

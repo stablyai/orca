@@ -6,8 +6,8 @@ import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { PopoverContent } from '@/components/ui/popover'
 
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   ReviewerPickerList,
   ReviewerPickerRowContent
@@ -86,11 +86,15 @@ export function TaskPageGitHubReviewerPicker({
           aria-label={t('auto.components.TaskPage.0b9b04f4b5', 'Type or choose a user')}
           aria-autocomplete="list"
           onKeyDown={(event) =>
-            handleReviewerPickerKeyDown(event, rows, {
-              onSelect: (reviewer) => void requestReviewer(reviewer),
-              onSubmitInput: () => void handleRequestReview(),
-              onClose: () => handleReviewerPickerOpenChange(false)
-            })
+            handleReviewerPickerKeyDown(
+              event,
+              { ...rows, loading: reviewerMetadataLoading },
+              {
+                onSelect: (reviewer) => void requestReviewer(reviewer),
+                onSubmitInput: () => void handleRequestReview(),
+                onClose: () => handleReviewerPickerOpenChange(false)
+              }
+            )
           }
         />
         {reviewerField.hint}

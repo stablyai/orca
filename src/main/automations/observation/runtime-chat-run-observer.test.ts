@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
@@ -87,26 +87,33 @@ type Chat = {
   afterSnapshot?: () => void
   afterQueued?: () => void
   failureDetail?: string | Error
+  refusedContinue?: boolean
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
-      chat.reads = (chat.reads ?? 0) + 1
-      const { snapshot } = chat
-      chat.afterSnapshot?.()
-      const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
-        [messageId, ...inputIds].includes(id)
-      )
-      return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+    usageLimitContinue: { onDispositionChange: () => () => {}, awaitLimitSwitch: async () => null },
+    reads: {
+      automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
+        chat.reads = (chat.reads ?? 0) + 1
+        const { snapshot } = chat
+        chat.afterSnapshot?.()
+        const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
+          [messageId, ...inputIds].includes(id)
+        )
+        return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+      },
+      queuedSendAnswer: async () => {
+        const { queued } = chat
+        chat.afterQueued?.()
+        return queued ?? null
+      }
     },
-    queuedSendAnswer: async () => {
-      const { queued } = chat
-      chat.afterQueued?.()
-      return queued ?? null
-    },
+
     journalReads: async () => ({
+      turnContinuation: async () => (chat.refusedContinue ? chat.snapshot.submissions[1] : null),
+      usageLimitSweepCut: async () => null,
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
           throw chat.failureDetail
@@ -121,9 +128,11 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
                 kind: 'status',
                 tone: 'error',
                 text: "Claude couldn't respond.",
-                failure: agentSessionFailureFact('providerUnavailable', {
-                  detail: { text: chat.failureDetail ?? '', audience: 'log' }
-                })
+                failure: chat.refusedContinue
+                  ? agentSessionFailureFact('usageLimitReached', { usageLimit: {} })
+                  : agentSessionFailureFact('providerUnavailable', {
+                      detail: { text: chat.failureDetail ?? '', audience: 'log' }
+                    })
               }
             }
           ]
@@ -151,11 +160,17 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
   const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
-    openAgentSessionRecordStore: async () => ({
-      getOperationRow: () => chat.operationRow,
-      getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
-    })
+    parts: {
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          getOperationRow: () => chat.operationRow,
+          getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
+        }),
+        requireStore: () => ({ listAutomations: () => [] })
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const controller = new AbortController()
   chat.cancel = () => controller.abort()
@@ -236,4 +251,22 @@ it('settles a run whose turn ends right after the run was read as still going', 
   await observerIdle()
   expect(seen.settled?.status).toBe('completed')
   expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+it('keeps the real turn failure when a linked Continue never started after restart', async () => {
+  const snapshot = chatWith(derivedId, 'failure')
+  snapshot.submissions.push({
+    ...snapshot.submissions[0]!,
+    clientMessageId: 'continue',
+    continuesTurnItemId: 'turn-1',
+    dispatchState: 'rejected',
+    rejection: agentSessionFailureFact('hostStopped', {})
+  })
+  const result = await observeAfterRestart(
+    { snapshot, working: false, refusedContinue: true },
+    true
+  )
+  expect(result.status).toBe('dispatch_failed')
+  expect(result.error).toMatch(/usage limit/i)
+  expect(result.error).not.toMatch(/again|never received/i)
 })

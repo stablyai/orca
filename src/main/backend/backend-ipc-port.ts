@@ -1,11 +1,8 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import process from 'node:process'
-import {
-  decodeStructuredValue,
-  encodeStructuredValue
-} from '../../shared/runtime/structured-json-codec'
-import { errorMessage } from '../../shared/errors/error-message'
+import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
+import { errorMessage } from '#shared/errors/error-message'
 import type { BackendNativePort } from './backend-message-port'
 
 type BackendIpcEnvelope =

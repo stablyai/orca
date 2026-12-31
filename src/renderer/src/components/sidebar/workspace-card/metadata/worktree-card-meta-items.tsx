@@ -2,6 +2,7 @@ import React from 'react'
 import { AlertCircle, AlertTriangle } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { conflictOperationLabel } from './worktree-conflict-label'
 import { getDirectoryName } from '../controller/worktree-card-model'
@@ -72,7 +73,7 @@ export function WorktreeCardDeleteFailed({ error }: { error: string }): React.JS
         </div>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8} className="max-w-72 break-words">
-        {error}
+        {localizeWorktreeRemovalWarning(error, t)}
       </TooltipContent>
     </Tooltip>
   )

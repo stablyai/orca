@@ -2,14 +2,14 @@
 
 import { readFile, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import {
   classifyReadAgainstCache,
   isStatCleanUnchanged,
   type CachedFileStat
 } from '../transcripts/antigravity-racy-stat'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const MAX_MEMBERS_BYTES = 256 * 1024
 
@@ -39,7 +39,7 @@ export type SwarmMemberSnapshot = {
   state: NativeChatSubagentState
 }
 
-export type SwarmMembersReadResult =
+type SwarmMembersReadResult =
   | { kind: 'missing' | 'invalid' | 'error' }
   | { kind: 'unchanged'; stat?: CachedFileStat }
   | {

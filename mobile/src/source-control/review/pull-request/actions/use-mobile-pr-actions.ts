@@ -17,11 +17,8 @@ import {
 } from '../../github-operations/github-pr-draft-mutations'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type {
-  GitLabAssignableUser,
-  GitLabProjectRef
-} from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitLabAssignableUser, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import {
   createGitLabPrActionMutations,
   createGitLabReviewerMutationQueue
