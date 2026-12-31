@@ -42,7 +42,7 @@ type Applied =
 const SALVAGE_RECORD_LIMIT_MS = 10_000
 // Models decorate or fence the sentinel; then it must be the whole reply, or a cut-off draft would count.
 const TIDY_UP_UNCHANGED_REPLY =
-  /^MEMORY\.md unchanged\b|^(?:```\w*)?[^\p{L}\p{N}]*MEMORY\.md[`*_]*\s+unchanged[^\p{L}\p{N}]*$/iu
+  /^MEMORY\.md unchanged\b|^(?:```[^\n]*\n)?[^\p{L}\p{N}]*MEMORY\.md[`*_]*\s+unchanged[^\p{L}\p{N}]*$/iu
 
 export async function applyTidyUpDraft(
   deps: ApplyDeps,
