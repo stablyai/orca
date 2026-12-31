@@ -51,7 +51,6 @@ export type WebhookOperationContext = {
     generation: number
     statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
   }>
-  peekDeviceStatus: (deviceId: string) => DeliveryDeviceAuthOutcome
   markConfirmedRevoked: (id: string) => void
   onDeleted: (id: string) => void
   triggerReconcile: () => void
@@ -156,18 +155,11 @@ export async function executeWebhookList(
 ): Promise<OutboundWebhookView[]> {
   await ctx.ensureLoaded()
   ctx.store.assertReadable()
-  const unsealIds = includeDisabled
-    ? undefined
-    : [...ctx.store.getSnapshot().values()]
-        .filter((r) => r.enabled && !r.revoked && !ctx.isRevokedFenced(r.id))
-        .map((r) => r.id)
-  await ctx.store.retryUnsealMissing(unsealIds)
-  const records = [...ctx.store.getSnapshot().values()]
-  const needsAuth =
-    callerDeviceId !== null ||
-    records.some(
-      (r) => r.createdByDeviceId !== null && (includeDisabled || (r.enabled && !r.revoked))
-    )
+  const initialRecords = [...ctx.store.getSnapshot().values()]
+  const scoped = includeDisabled
+    ? initialRecords
+    : initialRecords.filter((r) => r.enabled && !r.revoked && !ctx.isRevokedFenced(r.id))
+  const needsAuth = callerDeviceId !== null || scoped.some((r) => r.createdByDeviceId !== null)
   const authSnapshot = needsAuth ? await ctx.readFreshSnapshot() : null
   if (callerDeviceId !== null) {
     const callerStatus = authSnapshot!.statusFor(callerDeviceId)
@@ -185,22 +177,32 @@ export async function executeWebhookList(
       )
     }
   }
+  const missingUnsealIds = scoped
+    .filter((r) => r.url === null || r.secret === null)
+    .map((r) => r.id)
+  if (missingUnsealIds.length > 0) {
+    await ctx.store.retryUnsealMissing(missingUnsealIds)
+  }
+  const liveSnapshot = ctx.store.getSnapshot()
   let needsReconcile = false
-  const views = records.map((record) => {
+  const views: OutboundWebhookView[] = []
+  for (const initial of scoped) {
+    const record = liveSnapshot.get(initial.id)
+    if (!record) {
+      continue
+    }
     const authStatus: DeliveryDeviceAuthOutcome =
       record.createdByDeviceId === null
         ? 'authorized'
-        : authSnapshot
-          ? authSnapshot.statusFor(record.createdByDeviceId)
-          : ctx.peekDeviceStatus(record.createdByDeviceId)
+        : authSnapshot!.statusFor(record.createdByDeviceId)
     if (authStatus === 'revoked') {
       ctx.markConfirmedRevoked(record.id)
       if (!record.revoked) {
         needsReconcile = true
       }
     }
-    return ctx.viewOf(record, authStatus)
-  })
+    views.push(ctx.viewOf(record, authStatus))
+  }
   if (needsReconcile) {
     ctx.triggerReconcile()
   }
@@ -215,11 +217,11 @@ export async function executeWebhookUpdate(
   ctx.assertNotDisposed()
   await ctx.ensureLoaded()
   ctx.store.assertWritable()
-  if (input.enabled !== false || input.secret !== undefined || input.rotateSecret === true) {
-    await ctx.store.retryUnsealMissing([input.id])
-  }
   if (callerDeviceId) {
     await ctx.assertDeviceAuthorized(callerDeviceId)
+  }
+  if (input.enabled !== false || input.secret !== undefined || input.rotateSecret === true) {
+    await ctx.store.retryUnsealMissing([input.id])
   }
   let nextSecret: string | undefined
   let generatedSecret: string | undefined
@@ -242,12 +244,24 @@ export async function executeWebhookUpdate(
       let effectiveRevision = authRevision
       const requiredDevices = callerDeviceId ? [callerDeviceId] : []
       let ownerAuthStatus: DeliveryDeviceAuthOutcome = 'authorized'
+      let ownerSnapshot: {
+        generation: number
+        statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
+      } | null = null
       if (current.createdByDeviceId !== null && current.createdByDeviceId !== callerDeviceId) {
-        const ownerSnapshot = await ctx.readFreshSnapshot()
+        ownerSnapshot = await ctx.readFreshSnapshot()
         ownerAuthStatus = ownerSnapshot.statusFor(current.createdByDeviceId)
         if (ownerAuthStatus === 'revoked') {
           ctx.markConfirmedRevoked(current.id)
           if (input.enabled === true) {
+            for (const rec of snapshot.values()) {
+              if (
+                rec.createdByDeviceId &&
+                ownerSnapshot.statusFor(rec.createdByDeviceId) === 'revoked'
+              ) {
+                ctx.markConfirmedRevoked(rec.id)
+              }
+            }
             ctx.triggerReconcile()
           }
         } else if (ownerAuthStatus === 'indeterminate') {
@@ -262,6 +276,7 @@ export async function executeWebhookUpdate(
           requiredDevices.push(current.createdByDeviceId)
         }
       }
+      const timestamp = ctx.now()
       const { updated, deliveryChanged } = buildUpdatedWebhookRecord({
         current,
         input,
@@ -269,16 +284,34 @@ export async function executeWebhookUpdate(
           current.revoked || ctx.isRevokedFenced(current.id) || ownerAuthStatus === 'revoked',
         nextSecret,
         nextSealedSecret,
-        timestamp: ctx.now(),
+        timestamp,
         nextGeneration: ctx.store.peekNextGeneration()
       })
       const next = new Map(snapshot).set(updated.id, updated)
+      let extraRevokedIds: string[] = []
+      if (ownerAuthStatus === 'revoked' && ownerSnapshot) {
+        const planned = planRevokedSubscriptions({
+          snapshot: next,
+          statusFor: ownerSnapshot.statusFor,
+          timestamp,
+          nextGeneration: Math.max(ctx.store.peekNextGeneration(), updated.generation + 1)
+        })
+        extraRevokedIds = planned.revokedIds
+        if (planned.nextSnapshot) {
+          for (const [subId, rec] of planned.nextSnapshot) {
+            next.set(subId, rec)
+          }
+        }
+      }
       await ctx.commit(next, requiredDevices, effectiveRevision, () => {
         if (deliveryChanged) {
           ctx.delivery.cancelSubscription(
             updated.id,
             updated.revoked ? 'device_revoked' : 'subscription_cancelled'
           )
+        }
+        for (const subId of extraRevokedIds) {
+          ctx.markConfirmedRevoked(subId)
         }
       })
       return { committed: updated, ownerAuthStatus }

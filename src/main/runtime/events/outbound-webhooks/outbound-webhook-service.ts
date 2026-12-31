@@ -284,7 +284,6 @@ export class OutboundWebhookService {
       assertNotDisposed: () => this.assertNotDisposed(),
       assertDeviceAuthorized: (deviceId) => this.assertDeviceAuthorized(deviceId),
       readFreshSnapshot: () => this.authProvider.readFreshSnapshot(),
-      peekDeviceStatus: (deviceId) => this.authProvider.peekStatus(deviceId),
       markConfirmedRevoked: (id) => this.markConfirmedRevoked(id),
       onDeleted: (id) => {
         this.delivery.cancelSubscription(id)
