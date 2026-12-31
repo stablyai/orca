@@ -206,7 +206,9 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       ...mobile,
+      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
       windowRestoresTerminals: config.windowRestoresTerminals,
+      pluginShortcuts: config.pluginShortcuts,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
       },
@@ -385,6 +387,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     ),
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
+      plugins: activatedServices.plugins,
       control,
       store,
       runtime,
