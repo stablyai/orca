@@ -4,6 +4,11 @@ import {
   type AgentSessionAccountHome
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { BotAccountError } from '../../../bots/accounts/bot-account-error'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
@@ -95,6 +100,20 @@ export function chosenAccountLaunchError(error: unknown): unknown {
         { reason: 'launchPreparationFailed' }
       )
     : error
+}
+
+/** That refusal as a message's or command's own outcome. */
+export function wrongAccountRejection(detail: string) {
+  return {
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('launchPreparationFailed', {
+        detail: providerDiagnostic(detail, 'person'),
+        neverReachedAgent: true
+      }),
+      { surface: 'rejection' }
+    )
+  }
 }
 
 /** Why a running agent must not take this chat's next message; null when it is on the right account. */

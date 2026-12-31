@@ -9,6 +9,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { SavedAccountProviders } from '../../saved-accounts/saved-account-providers'
 import { chosenAccountInputRefusal } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-chosen-account'
+import { handOverStructuredAgentSessionCommand } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { performThreadGoalChange } from '../../native-chat/agent-session-wire/operations/structured-agent-session-thread-goal'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatNamingAgentTarget } from '../../runtime/agent-session/naming/structured-chat-naming-agent-launch'
 import { structuredChatNamingDeps } from '../../runtime/agent-session/naming/structured-chat-naming-runtime'
@@ -80,14 +82,19 @@ it('runs a bot and its workers on a later provider’s account from its registry
   const workers = new Map([
     ['worker', dispatch('d1', 'home-chat')],
     ['workers-worker', dispatch('d2', 'worker')],
-    ['orphan', dispatch('d3', 'deleted-chat')]
+    ['orphan', dispatch('d3', 'deleted-chat')],
+    ['worker-in-other-home', dispatch('d4', 'home-chat')],
+    ['persons-worker', dispatch('d5', 'own-chat')]
   ])
   const workspaces = new Map([
     ['home-chat', 'folder:bot-home'],
     ['worker', 'repo::/w1'],
     ['workers-worker', 'repo::/w2'],
     ['orphan', 'repo::/w3'],
-    ['own-chat', 'repo::/w1']
+    ['own-chat', 'repo::/w1'],
+    ['worker-in-other-home', 'folder:other-home'],
+    ['persons-worker', 'folder:bot-home'],
+    ['others-chat', 'folder:other-home']
   ])
   const sources: BotSessionAccountSources = {
     bots: () => [
@@ -112,6 +119,10 @@ it('runs a bot and its workers on a later provider’s account from its registry
   await expect(accountOf('worker')).resolves.toEqual(two)
   await expect(accountOf('workers-worker')).resolves.toEqual(two)
   await expect(accountOf('own-chat')).resolves.toBeNull()
+  // In another bot's home, a worker keeps its starter's account and everything else that bot's.
+  await expect(accountOf('worker-in-other-home')).resolves.toEqual(two)
+  await expect(accountOf('others-chat')).resolves.toBeNull()
+  await expect(accountOf('persons-worker')).resolves.toEqual(two)
   await expect(accountOf('home-chat', 'codex')).resolves.toBeNull()
   await expect(accountOf('orphan')).rejects.toThrow("can't tell which bot started this chat")
 
@@ -143,15 +154,15 @@ it('keeps the other providers refusing when one of an unreadable choice is set a
   const unreadable = BotAccountsSchema.parse('damaged')
   const change = (account: string | null) =>
     changedBotAccounts(unreadable, { provider: 'acme', account }, host, providers)
-  expect(change('one')).toEqual({ acme: 'one', other: null, unrecognized: null })
-  expect(change(null)).toEqual({ other: null, unrecognized: null })
+  expect(change('one')).toEqual({ acme: 'one', other: null, unrecognized: 'acme,other' })
+  expect(change(null)).toEqual({ other: null, unrecognized: 'acme,other' })
 
   // The lost value may have named an account for an agent only a newer Orca ties to a provider.
-  const pinsNewerAgent = (accounts: BotAccounts | undefined) =>
+  const pins = (accounts: BotAccounts | undefined, provider: string, known = providers) =>
     new BotSessionAccounts({
       bots: () => [{ id: 'bot', name: 'Bot', folderWorkspaceId: 'bot-home', accounts }],
       accounts: host,
-      providers,
+      providers: known,
       groupSeatBotId: () => undefined,
       chatRoot: (id) => id,
       workspaceOfSession: () => 'folder:bot-home',
@@ -159,15 +170,24 @@ it('keeps the other providers refusing when one of an unreadable choice is set a
       dispatchById: () => undefined
     }).pins({
       sessionId: 'chat',
-      provider: 'newer-agent',
+      provider,
       location: { workspaceId: 'folder:bot-home', wslDistro: null }
     })
-  expect(pinsNewerAgent(change('one'))).toBe(true)
+  expect(pins(change('one'), 'newer-agent')).toBe(true)
   const settle = (accounts: BotAccounts | undefined, provider: string) =>
     changedBotAccounts(accounts, { provider, account: null }, host, providers)
   const settled = settle(change('one'), 'unrecognized')
   expect(settled).toEqual({ acme: 'one', other: null })
-  expect(pinsNewerAgent(settled)).toBe(false)
+  expect(pins(settled, 'newer-agent')).toBe(false)
+
+  // The Orca that knows that provider still refuses it, until its owner settles it too.
+  const newer = { ...providers, newer: { ...acme(new Set()).acme!, agents: ['newer-agent'] } }
+  const saved = BotAccountsSchema.parse(JSON.parse(JSON.stringify(change(null))))
+  expect(pins(saved, 'newer-agent', newer)).toBe(true)
+  expect(pins(saved, 'acme-cli', newer)).toBe(false)
+  const reset = changedBotAccounts(saved, { provider: 'newer', account: null }, host, newer)
+  expect(pins(reset, 'newer-agent', newer)).toBe(false)
+  expect(pins(reset, 'other', newer)).toBe(true)
 })
 
 it('keeps the chosen accounts out of an agent’s and a plugin’s look at a changed bot', async () => {
@@ -289,6 +309,69 @@ it('refuses a message when the choice changes while its account is being checked
   await expect(chosenAccountInputRefusal(accounts, record, home('one'))).resolves.toContain(
     'changed'
   )
+})
+
+it('starts no goal and no compaction on an agent that left its bot’s account', async () => {
+  let wrong: string | null = 'Not on the chosen account.'
+  const changeThreadGoal = vi.fn(async () => ({ ok: true }))
+  const compact = vi.fn(async () => ({ state: 'admitted' }))
+  const settleCommand = vi.fn(async (_settled: object) => {})
+  const work = {
+    activeTurn: null,
+    liveFence: null,
+    restatedSubmissions: [],
+    commandAdmission: { promptPending: false, handoverOwesSend: false }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a goal status change and a compaction read only these fields
+  const ctx = {
+    sessionId: 'chat',
+    fence: 1,
+    agent: 'muse',
+    adapter: { changeThreadGoal, compact },
+    agents: {
+      capabilities: () => ({ threadGoal: true, compact: true }),
+      definition: () => undefined
+    },
+    record: () => ({ provider: 'muse', lease: {} }),
+    childWork: () => [],
+    childWorkOpen: () => false,
+    readWork: async () => ({ state: work }),
+    journal: {
+      cursor: () => ({ epoch: 'e', sequence: 1 }),
+      openCommand: async () => ({ turn: {}, running: {} }),
+      settleCommand
+    },
+    wrongAccount: async () => wrong
+  } as unknown as Parameters<typeof performThreadGoalChange>[0] &
+    Parameters<typeof handOverStructuredAgentSessionCommand>[0]
+  const goal = (status: 'active' | 'paused') =>
+    performThreadGoalChange(ctx, {
+      clientOperationId: 'op',
+      change: { kind: 'status', status },
+      wrongAccount: async () => wrong
+    })
+  const compaction = () =>
+    handOverStructuredAgentSessionCommand(
+      ctx,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a compaction reads only these fields
+      { clientMessageId: 'm1', submittedAt: 1 } as Parameters<
+        typeof handOverStructuredAgentSessionCommand
+      >[1],
+      { kind: 'message', role: 'user', blocks: [], command: { name: 'compact' } }
+    )
+  await expect(goal('active')).resolves.toMatchObject({ ok: false })
+  await compaction()
+  expect(changeThreadGoal).not.toHaveBeenCalled()
+  expect(compact).not.toHaveBeenCalled()
+  expect(JSON.stringify(settleCommand.mock.calls)).toContain('Not on the chosen account.')
+
+  // Stopping a goal starts no work, so it always goes through.
+  await expect(goal('paused')).resolves.toMatchObject({ ok: true })
+  wrong = null
+  await expect(goal('active')).resolves.toMatchObject({ ok: true })
+  await compaction()
+  expect(changeThreadGoal).toHaveBeenCalledTimes(2)
+  expect(compact).toHaveBeenCalledOnce()
 })
 
 it('never names a chat with an API key that would replace its bot’s account', async () => {

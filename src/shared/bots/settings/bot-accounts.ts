@@ -11,7 +11,8 @@ export type BotAccounts = Record<string, string | null>
 export const BOT_ACCOUNTS_UNREADABLE = '*'
 
 /** What stays of an unreadable value once its known providers are settled one by one: it may have
- *  named a provider only a newer Orca knows, so agents tied to no known one keep refusing. */
+ *  named a provider only a newer Orca knows. Its value lists the providers known since the repair,
+ *  comma-separated; every other one keeps refusing. */
 export const BOT_ACCOUNTS_UNRECOGNIZED = 'unrecognized'
 
 function readBotAccounts(value: unknown): BotAccounts | undefined {
@@ -46,6 +47,37 @@ export const BotAccountEditSchema = lazyZodSchema(() =>
 )
 export type BotAccountEdit = z.infer<typeof BotAccountEditSchema>
 
+const providersKnownSinceRepair = (accounts: BotAccounts): string[] =>
+  accounts[BOT_ACCOUNTS_UNRECOGNIZED]?.split(',') ?? []
+
+/** An unreadable value taken apart, so each provider can be settled on its own. */
+export function repairedBotAccounts(providers: readonly string[]): BotAccounts {
+  return {
+    ...Object.fromEntries(providers.map((provider) => [provider, null])),
+    [BOT_ACCOUNTS_UNRECOGNIZED]: providers.join(',')
+  }
+}
+
+/** One provider's saved account id; null for a choice that can't be read, undefined for none. */
+export function botAccountChoice(
+  accounts: BotAccounts | undefined,
+  provider: string
+): string | null | undefined {
+  if (!accounts) {
+    return undefined
+  }
+  if (Object.hasOwn(accounts, BOT_ACCOUNTS_UNREADABLE)) {
+    return null
+  }
+  if (Object.hasOwn(accounts, provider)) {
+    return accounts[provider]
+  }
+  return Object.hasOwn(accounts, BOT_ACCOUNTS_UNRECOGNIZED) &&
+    !providersKnownSinceRepair(accounts).includes(provider)
+    ? null
+    : undefined
+}
+
 /** `accounts` after one provider's change; undefined once no provider has its own account. */
 export function withBotAccount(
   accounts: BotAccounts | undefined,
@@ -59,6 +91,10 @@ export function withBotAccount(
   )
   if (accountId !== null) {
     next[provider] = accountId
+  }
+  if (Object.hasOwn(next, BOT_ACCOUNTS_UNRECOGNIZED)) {
+    const known = new Set([...providersKnownSinceRepair(next), provider])
+    next[BOT_ACCOUNTS_UNRECOGNIZED] = [...known].join(',')
   }
   return Object.keys(next).length > 0 ? next : undefined
 }

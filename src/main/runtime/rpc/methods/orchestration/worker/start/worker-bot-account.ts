@@ -5,6 +5,12 @@ import { OrchestrationError } from '../../../../../orchestration/orchestration-e
 import type { BotSessionStarter } from '../../../../../../bots/accounts/bot-session-accounts'
 import { BotAccountError } from '../../../../../../bots/accounts/bot-account-error'
 import { readAgentSessionRecordStore } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  resolveStructuredWorkerIdentity,
+  structuredWorkerSession
+} from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 
 function starterOf(
@@ -62,8 +68,30 @@ export function assertWorkerKeepsBotAccount(
   }
 }
 
-/** The same for a worker on this computer: one handed to an open terminal or chat, or a new one in
- *  a terminal. A new chat is held to the account when it launches. */
+/** The same for a Task handed to an agent that is already open. */
+export function assertAssigneeKeepsBotAccount(
+  runtime: OrcaRuntimeService,
+  assignee: OrchestrationPartyIdentity,
+  chat: string | null,
+  from: string | undefined,
+  callerSession: OrchestrationEntryCaller | undefined
+): void {
+  assertWorkerKeepsBotAccount(runtime, {
+    agent: runtime.parts.mail.orchestrationSenderNames.liveAgentOf(assignee),
+    from,
+    callerSession,
+    place: chat ? { chat } : 'terminal'
+  })
+}
+
+function reopenedChatSession(handle: string, db: OrchestrationDb): string | null {
+  const identity = resolveStructuredWorkerIdentity(handle, db)
+  const running = identity && structuredWorkerSession(identity)
+  return running?.kind === 'here' ? running.sessionId : (identity?.sessionId ?? null)
+}
+
+/** The same for a worker on this computer: one handed to an open terminal or chat, a closed chat
+ *  brought back, or a new one in a terminal. A new chat is held to the account when it launches. */
 export function assertLocalWorkerKeepsBotAccount(
   runtime: OrcaRuntimeService,
   worker: {
@@ -71,13 +99,16 @@ export function assertLocalWorkerKeepsBotAccount(
     chat: string | null
     agent: string | undefined
     mode: string
-    followUp: { reopensTerminal?: unknown } | undefined
+    followUp: Pick<WorkerFollowUp, 'reopensTerminal' | 'reopensChat'> | undefined
     from: string | undefined
     callerSession: OrchestrationEntryCaller | undefined
   }
 ): void {
-  const { terminal, chat, agent, mode, followUp, from, callerSession } = worker
-  if (terminal || (agent && (followUp?.reopensTerminal || mode === 'terminal'))) {
+  const { terminal, agent, mode, followUp, from, callerSession } = worker
+  const chat = followUp?.reopensChat
+    ? reopenedChatSession(followUp.reopensChat, runtime.parts.orchestration.getOrchestrationDb())
+    : worker.chat
+  if (terminal || chat || (agent && (followUp?.reopensTerminal || mode === 'terminal'))) {
     assertWorkerKeepsBotAccount(runtime, {
       agent: terminal
         ? runtime.parts.mail.orchestrationSenderNames.liveAgentOf(terminal)

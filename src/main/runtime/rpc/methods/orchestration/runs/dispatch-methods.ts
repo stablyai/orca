@@ -34,6 +34,7 @@ import {
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
+import { assertAssigneeKeepsBotAccount } from '../worker/start/worker-bot-account'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
@@ -171,6 +172,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       if (params.inject && chatSession) {
         await refuseChatInStoppedDistro(chatSession.sessionId)
+      }
+
+      if (params.inject && assigneeParty) {
+        assertAssigneeKeepsBotAccount(
+          runtime,
+          assigneeParty,
+          chatSession?.sessionId ?? null,
+          params.from,
+          orchestrationCaller
+        )
       }
 
       revalidateLegacyCoordinator?.()

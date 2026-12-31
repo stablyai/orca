@@ -6,6 +6,9 @@ import {
   mintStructuredWorkerPaneKey,
   structuredWorkerProcessIncarnation
 } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   ADDRESS_X,
   createSessionCallerHarness,
@@ -56,6 +59,7 @@ const worktree = {
   lastActivityAt: 0
 }
 
+const PERSONS_CHAT = testOrcaSessionId('1d2c3b4a-5f6e-4789-8abc-def012345678')
 const paneKey = mintStructuredWorkerPaneKey(SESSION_Y)
 const processIncarnation = structuredWorkerProcessIncarnation(SESSION_Y)
 const hostScope = JSON.stringify({ kind: 'local', hostId: 'local' })
@@ -259,6 +263,50 @@ describe('follow-up custody for retained worker chats', () => {
       effective: { agent: 'claude', model: 'opus', effort: 'high' },
       effectiveSource: 'session'
     })
+  })
+
+  // Else a bot's Task runs on another account than its owner chose for it.
+  it('takes a bot’s Task only into a chat held to the account chosen for that bot', async () => {
+    const home = h.records.get(SESSION_X)!
+    home.location = { ...home.location, workspaceId: 'folder:bot-home' }
+    vi.spyOn(h.runtime.parts.bots.records, 'list').mockReturnValue([
+      makeTestBot({ folderWorkspaceId: 'bot-home', accounts: { claude: 'one' } })
+    ])
+    const own = h.db.dispatchLookup.creatingDispatchOfWorkerSession(SESSION_Y, processIncarnation)!
+    const startedBy = vi.spyOn(h.db.dispatchLookup, 'creatingDispatchOfWorkerSession')
+    h.records.set(PERSONS_CHAT, sessionRecord(PERSONS_CHAT))
+    startedBy.mockImplementation((session) =>
+      session === SESSION_Y ? { ...own, creator_orca_session_id: PERSONS_CHAT } : undefined
+    )
+    expect(JSON.stringify(await send())).toContain("isn't set to use")
+    visible.add(PERSONS_CHAT)
+    const task = resultOf(
+      await h.dispatch(
+        orchestrationRequest(
+          'orchestration.taskCreate',
+          { from: ADDRESS_X, spec: 'Next work', run: runId },
+          { sessionId: SESSION_X }
+        )
+      )
+    ).task
+    const injected = await h.dispatch(
+      orchestrationRequest(
+        'orchestration.dispatch',
+        {
+          from: ADDRESS_X,
+          task: idOf(task),
+          to: formatOrcaSessionAddress(PERSONS_CHAT),
+          inject: true
+        },
+        { sessionId: SESSION_X }
+      )
+    )
+    expect(JSON.stringify(injected)).toContain("isn't set to use")
+    expect(deliveredTo).toEqual([])
+
+    startedBy.mockRestore()
+    expect(resultOf(await send())).toMatchObject({ delivery: 'reopened' })
+    expect(deliveredTo).toHaveLength(1)
   })
 
   it('stores a competing send on the follow-up that published the tab first', async () => {

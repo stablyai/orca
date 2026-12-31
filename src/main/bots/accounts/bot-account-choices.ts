@@ -2,6 +2,8 @@
 import {
   BOT_ACCOUNTS_UNREADABLE,
   BOT_ACCOUNTS_UNRECOGNIZED,
+  botAccountChoice,
+  repairedBotAccounts,
   withBotAccount,
   type BotAccountEdit,
   type BotAccountProviderChoice,
@@ -108,14 +110,14 @@ export function changedBotAccounts(
   // An unreadable value is settled one provider at a time: the others keep refusing to start.
   const accounts =
     saved && provider !== BOT_ACCOUNTS_UNREADABLE && hasOwnProvider(saved, BOT_ACCOUNTS_UNREADABLE)
-      ? Object.fromEntries(
-          [...Object.keys(providers), BOT_ACCOUNTS_UNRECOGNIZED].map((key) => [key, null])
-        )
+      ? repairedBotAccounts(Object.keys(providers))
       : saved
   // Whatever is saved can be cleared, even for a provider this version doesn't know.
   if (
     wanted === null &&
-    (provider === BOT_ACCOUNTS_UNREADABLE || hasOwnProvider(accounts ?? {}, provider))
+    (provider === BOT_ACCOUNTS_UNREADABLE ||
+      hasOwnProvider(accounts ?? {}, provider) ||
+      (hasOwnProvider(providers, provider) && botAccountChoice(accounts, provider) === null))
   ) {
     return withBotAccount(accounts, provider, null)
   }

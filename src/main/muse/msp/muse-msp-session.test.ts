@@ -699,6 +699,18 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         accountHome: { variable: 'XDG_DATA_HOME', path: '/tmp/a' }
       })
       expect(generated).toBe('Muse native chat title')
+      // The chat's account may change while the connection opens.
+      const asked = vi
+        .fn(() => true)
+        .mockReturnValueOnce(true)
+        .mockReturnValue(false)
+      const stale = await textAdapter.generateText!({
+        agent: 'muse',
+        prompt: 'Title this chat',
+        accountHome: { variable: 'XDG_DATA_HOME', path: '/tmp/a' },
+        shouldExecute: asked
+      })
+      expect(stale).toBeNull()
       expect(idleLaunches.at(-1)).toContain('--no-session-log')
     } finally {
       await h.adapter.closeAll()

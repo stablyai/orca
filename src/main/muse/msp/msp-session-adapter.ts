@@ -372,6 +372,10 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
+      // Asked again: the chat's account can change while the connection opens.
+      if (input.shouldExecute?.() === false) {
+        return null
+      }
       await connection.request(
         'model/complete',
         {

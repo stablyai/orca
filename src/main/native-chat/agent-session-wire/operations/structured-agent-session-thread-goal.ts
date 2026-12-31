@@ -71,7 +71,13 @@ function objectiveIdentity(clientOperationId: string): AgentJournalItemIdentity 
 
 export async function performThreadGoalChange(
   ctx: AgentSessionTurnContext,
-  input: { clientOperationId: string; change: AgentSessionThreadGoalChange; signal?: AbortSignal }
+  input: {
+    clientOperationId: string
+    change: AgentSessionThreadGoalChange
+    signal?: AbortSignal
+    /** Why the running agent must not take this goal: it is on another account than chosen. */
+    wrongAccount?: () => Promise<string | null>
+  }
 ): Promise<TurnOutcome<AgentSessionThreadGoalResult>> {
   if (
     !ctx.adapter.changeThreadGoal ||
@@ -141,6 +147,11 @@ export async function performThreadGoalChange(
       await withdrawObjective()
       throw error
     }
+    const wrongAccount = startsGoalWork(change) ? await input.wrongAccount?.() : null
+    if (wrongAccount) {
+      await withdrawObjective()
+      return refused('providerRejected', wrongAccount)
+    }
     // A lost response cannot prove non-application; retain the objective for provider reconciliation.
     const result = await ctx.adapter.changeThreadGoal({
       sessionId: ctx.sessionId,
@@ -167,6 +178,7 @@ export function threadGoalPlan(params: {
   envelope: AgentSessionMutationEnvelope
   change: AgentSessionThreadGoalChange
   signal?: AbortSignal
+  wrongAccount?: () => Promise<string | null>
 }): MutationPlan<AgentSessionThreadGoalResult> {
   const value: AgentSessionThreadGoalResult = { change: params.change.kind }
   return {
@@ -176,7 +188,8 @@ export function threadGoalPlan(params: {
       performThreadGoalChange(ctx, {
         clientOperationId: params.envelope.clientOperationId,
         change: params.change,
-        signal: params.signal
+        signal: params.signal,
+        wrongAccount: params.wrongAccount
       }),
     // Current state cannot identify an old operation after a later user action changed the goal.
     replay: (_ctx, outcome) => (outcome.status === 'succeeded' ? value : null)

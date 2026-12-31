@@ -9,10 +9,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
-import {
-  BOT_ACCOUNTS_UNREADABLE,
-  type BotAccountProviderChoice
-} from '#shared/bots/settings/bot-accounts'
+import { botAccountChoice, type BotAccountProviderChoice } from '#shared/bots/settings/bot-accounts'
 import type { Bot } from '#shared/bot-types'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 
@@ -48,8 +45,7 @@ export function BotAccountRow({
     return null
   }
   const { provider, label, accounts } = choice
-  const unreadable = bot.accounts !== undefined && BOT_ACCOUNTS_UNREADABLE in bot.accounts
-  const chosen = unreadable ? null : bot.accounts?.[provider]
+  const chosen = botAccountChoice(bot.accounts, provider)
   if (accounts.length === 0 && chosen === undefined) {
     return null
   }

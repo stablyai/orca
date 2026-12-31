@@ -18,6 +18,7 @@ import type {
   AgentSessionThreadGoalResult
 } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionPromptRequest } from './structured-agent-session-turns-prompt'
+import { chosenAccountInputRefusal } from '../acquisition/structured-agent-session-chosen-account'
 import { prepareThreadGoalAgent, threadGoalPlan } from './structured-agent-session-thread-goal'
 import {
   mutateStructuredAgentSession,
@@ -302,7 +303,16 @@ export async function changeStructuredAgentSessionThreadGoal(
           run: (ctx) => {
             // Asked again: a pause can land while the agent starts.
             prepareThreadGoalAgent(context, params, ctx.agent)
-            return threadGoalPlan({ ...params, signal: selection.signal }).run(ctx)
+            return threadGoalPlan({
+              ...params,
+              signal: selection.signal,
+              wrongAccount: () =>
+                chosenAccountInputRefusal(
+                  context.deps.chosenAccounts,
+                  context.deps.store.getRecord(ctx.sessionId),
+                  context.sessions.get(ctx.sessionId)?.child?.accountHome
+                )
+            }).run(ctx)
           }
         },
         openWithReadyStructuredAgentSessionChild(context, params.envelope, selection)

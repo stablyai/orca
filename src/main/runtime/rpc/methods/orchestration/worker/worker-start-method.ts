@@ -319,6 +319,7 @@ export async function prepareWorkerStart(
       reopen,
       reopensTerminal,
       retainedChat,
+      reopensChat,
       earlierWork,
       ...launchPlacement
     } = placement
@@ -326,7 +327,7 @@ export async function prepareWorkerStart(
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, reopensChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)

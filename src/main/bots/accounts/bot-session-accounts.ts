@@ -2,7 +2,7 @@
 // the bot whose chat started it as a worker, however many workers up. Never the computer's selection.
 import type { Bot } from '#shared/bot-types'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
-import { BOT_ACCOUNTS_UNREADABLE, type BotAccounts } from '#shared/bots/settings/bot-accounts'
+import { botAccountChoice, type BotAccounts } from '#shared/bots/settings/bot-accounts'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import {
   SAVED_ACCOUNT_PROVIDERS,
@@ -130,7 +130,7 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
     const label =
       savedAccountProviderOfAgent(chat.provider, this.providers)?.entry.label ?? chat.provider
     throw new BotAccountError(
-      `This bot has its own ${label} account, which the chat --terminal names isn't set to use. Start a new worker without --terminal.`
+      `This bot has its own ${label} account, which that chat isn't set to use. Start a new worker for it, without --terminal.`
     )
   }
 
@@ -144,17 +144,11 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
   private pinFor(agent: string, botOf: () => BotOnAccounts | null): string | null | undefined {
     const provider = savedAccountProviderOfAgent(agent, this.providers)?.key ?? null
     const choice = (accounts: BotAccounts | undefined): string | null | undefined => {
-      if (!accounts) {
-        return undefined
-      }
-      if (hasOwnProvider(accounts, BOT_ACCOUNTS_UNREADABLE)) {
-        return null
-      }
       if (provider !== null) {
-        return hasOwnProvider(accounts, provider) ? accounts[provider] : undefined
+        return botAccountChoice(accounts, provider)
       }
       // An agent this version ties to no account may be the one a newer Orca saved a choice for.
-      return Object.keys(accounts).some((key) => !hasOwnProvider(this.providers, key))
+      return Object.keys(accounts ?? {}).some((key) => !hasOwnProvider(this.providers, key))
         ? null
         : undefined
     }
@@ -184,53 +178,53 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
     return { label, sessions, accountId: pin }
   }
 
-  private botOf(start: BotSessionStarter, workspaceId?: string): BotOnAccounts | null {
-    const bots = this.sources.bots()
-    const seen = new Set<string>()
-    let at: BotSessionStarter = start
-    let workspace = workspaceId
-    for (;;) {
-      let row: StarterRow | undefined
-      if ('sessionId' in at) {
-        const { sessionId } = at
-        const seat = this.sources.groupSeatBotId(sessionId)
-        const seated = seat && bots.find(({ id }) => id === seat)
-        const root = this.sources.chatRoot(sessionId)
-        workspace ??=
-          this.sources.workspaceOfSession(sessionId) ?? this.sources.workspaceOfSession(root)
-        const own = seated || botOfHomeWorkspace(bots, workspace)
-        if (own) {
-          return own
-        }
-        row = this.sources.dispatchOfWorker(root)
-        if (!row) {
-          // A chat that is gone can't show whether it was a bot's.
-          if (workspace === undefined) {
-            throw new BotAccountError(UNKNOWN_STARTER)
-          }
-          return null
-        }
-      } else {
-        row = this.sources.dispatchById(at.dispatchId)
-        if (!row) {
-          throw new BotAccountError(UNKNOWN_STARTER)
-        }
-      }
-      if (seen.has(row.id)) {
+  /** A worker belongs to the bot whose chat started it, wherever it works; every other chat, and a
+   *  worker a person started, to the bot whose home it is in. */
+  private botOf(
+    start: BotSessionStarter,
+    workspaceId?: string,
+    seen = new Set<string>()
+  ): BotOnAccounts | null {
+    if ('dispatchId' in start) {
+      const row = this.sources.dispatchById(start.dispatchId)
+      if (!row) {
         throw new BotAccountError(UNKNOWN_STARTER)
       }
-      seen.add(row.id)
-      const creator =
-        row.creator_orca_session_id ??
-        (row.creator_pane_key ? chatPaneKeySessionId(row.creator_pane_key) : null)
-      workspace = undefined
-      if (creator) {
-        at = { sessionId: creator }
-      } else if (row.creator_dispatch_id) {
-        at = { dispatchId: row.creator_dispatch_id }
-      } else {
-        return null
-      }
+      return this.starterBotOf(row, seen)
     }
+    const { sessionId } = start
+    const bots = this.sources.bots()
+    const seat = this.sources.groupSeatBotId(sessionId)
+    const seated = seat && bots.find(({ id }) => id === seat)
+    if (seated) {
+      return seated
+    }
+    const root = this.sources.chatRoot(sessionId)
+    const workspace =
+      workspaceId ??
+      this.sources.workspaceOfSession(sessionId) ??
+      this.sources.workspaceOfSession(root)
+    const row = this.sources.dispatchOfWorker(root)
+    // A chat that is gone can't show whether it was a bot's.
+    if (!row && workspace === undefined) {
+      throw new BotAccountError(UNKNOWN_STARTER)
+    }
+    return (row && this.starterBotOf(row, seen)) || botOfHomeWorkspace(bots, workspace) || null
+  }
+
+  private starterBotOf(row: StarterRow, seen: Set<string>): BotOnAccounts | null {
+    if (seen.has(row.id)) {
+      throw new BotAccountError(UNKNOWN_STARTER)
+    }
+    seen.add(row.id)
+    const creator =
+      row.creator_orca_session_id ??
+      (row.creator_pane_key ? chatPaneKeySessionId(row.creator_pane_key) : null)
+    if (creator) {
+      return this.botOf({ sessionId: creator }, undefined, seen)
+    }
+    return row.creator_dispatch_id
+      ? this.botOf({ dispatchId: row.creator_dispatch_id }, undefined, seen)
+      : null
   }
 }

@@ -21,11 +21,11 @@ import { structuredAgentSessionStartFailure } from '../startup/structured-agent-
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
-import { chosenAccountInputRefusal } from '../acquisition/structured-agent-session-chosen-account'
 import {
-  agentSessionFailureFact,
-  providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+  chosenAccountInputRefusal,
+  wrongAccountRejection
+} from '../acquisition/structured-agent-session-chosen-account'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
@@ -237,16 +237,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
     binding.accountHome
   )
   if (wrongAccount !== null) {
-    throw new StructuredAgentSessionInputNotAdmitted({
-      state: 'rejected',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('launchPreparationFailed', {
-          detail: providerDiagnostic(wrongAccount, 'person'),
-          neverReachedAgent: true
-        }),
-        { surface: 'rejection' }
-      )
-    })
+    throw new StructuredAgentSessionInputNotAdmitted(wrongAccountRejection(wrongAccount))
   }
   if (deps.chosenAccounts) {
     await assertChildReady(false)
