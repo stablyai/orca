@@ -62,7 +62,7 @@ export async function loadMonacoUiLocalePack(
 let installation: Promise<void> | undefined
 
 /** Installs Monaco's pack for the UI language once per page load; a language switch applies to Monaco after a restart. */
-export function installMonacoUiLocale(): Promise<void> {
+function installMonacoUiLocale(): Promise<void> {
   installation ??= (async () => {
     const loadPack = MONACO_UI_LOCALE_PACKS[await resolveSettledUiLocale()]
     if (loadPack) {

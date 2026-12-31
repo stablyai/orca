@@ -10,7 +10,7 @@ export type NewBrowserTabPopupRequest = {
   referrer?: Electron.Referrer
 }
 
-export function isUnnamedBrowserPopupFrame(frameName: string): boolean {
+function isUnnamedBrowserPopupFrame(frameName: string): boolean {
   return frameName === '' || frameName.toLowerCase() === '_blank'
 }
 

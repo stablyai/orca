@@ -1,6 +1,7 @@
 import { hashKey, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { githubSearchFieldText } from '../screen/github-task-search-field'
@@ -212,10 +213,12 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
             const read = entry.start()
             reads.set(entry.key, read)
             const failure = await read
+            const dropped = failure !== '' && (await failedWithConnection(client))
             if (reads.get(entry.key) === read) {
               reads.delete(entry.key)
-              // A read that a newer one or a mutation replaced has nothing to say.
+              // A read that a newer one or a mutation replaced, or a drop cut short, has nothing to say.
               if (
+                !dropped &&
                 getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
                   entry.startedEpoch &&
                 clientRef.current === client
@@ -301,6 +304,9 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     /** Every source has rows or an error, so a tab with none is empty rather than unread. */
     streamsSettled: tasksView === 'board' || settled,
     streamsReading: reading,
+    githubStreamFailed: streams.some(
+      (stream) => stream.provider === 'github' && failureOf(stream) !== undefined
+    ),
     streamNotice: pagination.streamLoadMoreNotice || (streams.map(failureOf).find(Boolean) ?? ''),
     lastServerRepoSyncRef,
     refreshTaskStreams,

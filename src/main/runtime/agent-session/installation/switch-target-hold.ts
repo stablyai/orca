@@ -1,16 +1,16 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
-import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { SwitchProvider } from '#shared/agent-accounts/usage-limited-switch'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   ProviderRateLimits,
   AntigravityAccountUsage
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
-import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import * as dE from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { overageCarriesTurns } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   cooldownHolds,
   effectiveProviderCooldowns

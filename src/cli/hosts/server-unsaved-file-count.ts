@@ -1,4 +1,4 @@
-import { SERVER_UNSAVED_FILES_METHOD } from '../../shared/remote-runtime/host-catalog/server-unsaved-files'
+import { SERVER_UNSAVED_FILES_METHOD } from '#shared/remote-runtime/host-catalog/server-unsaved-files'
 import type { EnvironmentRemoveResult } from '../runtime/pairing/environments'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'

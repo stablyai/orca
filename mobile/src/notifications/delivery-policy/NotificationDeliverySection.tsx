@@ -6,11 +6,10 @@ import type { NotificationDeliveryPreferences } from './notification-delivery-pr
 
 type Props = {
   value: NotificationDeliveryPreferences
-  disabled?: boolean
   onChange: (value: NotificationDeliveryPreferences) => void
 }
 
-export function NotificationDeliverySection({ value, disabled, onChange }: Props) {
+export function NotificationDeliverySection({ value, onChange }: Props) {
   const t = useMobileTranslation()
   const row = (key: keyof NotificationDeliveryPreferences, label: string, hint?: string) => (
     <ListRow
@@ -22,7 +21,6 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
           accessibilityLabel={label}
           testID={`notification-${key}`}
           value={value[key]}
-          disabled={disabled}
           onValueChange={(enabled) => onChange({ ...value, [key]: enabled })}
         />
       }

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { interruptAcpTurn } from '../turns/acp-structured-stop'
 import { isAcpReadySession } from './children/acp-structured-child'
@@ -20,7 +22,7 @@ const TextStep = z.object({
 })
 
 beforeEach(() => {
-  // Neither the quiet timer nor a busy retry ever fires here.
+  // The quiet timer and busy retries fire only when a case advances them.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 
@@ -29,12 +31,9 @@ afterEach(async () => {
   await removeScriptedAcpRunFolders()
 })
 
-/** A Kimi chat whose first prompt has settled, so what it streams next is its own turn. */
-async function wakeRun() {
-  const { session, agent, steps } = await acquireScriptedAcpRun({
-    toolFree: false,
-    spec: KIMI_LAUNCH_SPEC
-  })
+/** A chat whose first prompt has settled, so what it streams next is its own turn. */
+async function wakeRun(spec: AcpLaunchSpec = KIMI_LAUNCH_SPEC) {
+  const { session, agent, steps } = await acquireScriptedAcpRun({ toolFree: false, spec })
   if (!isAcpReadySession(session)) {
     throw new Error('expected ready ACP session')
   }
@@ -67,6 +66,8 @@ async function wakeRun() {
     session,
     lane,
     send,
+    steps,
+    update,
     startBackgroundCall,
     say: (text: string) => chunk('agent_message_chunk', 'msg_2_1', text),
     think: (block: number, text: string) =>
@@ -141,5 +142,32 @@ it("ends Kimi's own turn, and its settled tasks, on the usage report Kimi closes
     msg_2_1: 'Finished.',
     thought_2_1: 'It is done.',
     'thought_2_1#2': ' Really.'
+  })
+})
+
+it('keeps the late failure of a DSH call still running when its self-started turn ends', async () => {
+  const { lane, steps, update, startBackgroundCall } = await wakeRun(DSH_LAUNCH_SPEC)
+  await startBackgroundCall('call-1')
+  vi.advanceTimersByTime(119_999)
+  expect(lane.openTurnId).not.toBeNull()
+  vi.advanceTimersByTime(1)
+  expect(lane.openTurnId).toBeNull()
+
+  await update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'call-1',
+    status: 'failed',
+    content: [{ type: 'content', content: { type: 'text', text: 'late error' } }]
+  })
+  lane.flush()
+  expect(steps.at(-1)).toMatchObject({
+    resolution: {
+      body: {
+        blocks: [
+          { type: 'text', text: 'late error' },
+          { type: 'background-task', taskId: 'call-1', state: 'blocked', error: 'late error' }
+        ]
+      }
+    }
   })
 })

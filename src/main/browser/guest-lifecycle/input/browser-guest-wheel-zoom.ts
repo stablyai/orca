@@ -7,7 +7,7 @@ const MAC_COMMAND_MODIFIERS = new Set(['meta', 'command', 'cmd'])
 const WHEEL_ZOOM_BLOCKING_MODIFIERS = new Set(['alt', 'shift'])
 const GUEST_WHEEL_ZOOM_DEDUPE_MS = 250
 
-export type GuestWheelZoomDirection = Exclude<BrowserPageZoomDirection, 'reset'>
+type GuestWheelZoomDirection = Exclude<BrowserPageZoomDirection, 'reset'>
 
 const recentGuestWheelZoomByGuest = new WeakMap<
   Electron.WebContents,
@@ -42,7 +42,7 @@ function hasModifier(mouse: Electron.MouseInputEvent, modifiers: ReadonlySet<str
   return mouse.modifiers?.some((modifier) => modifiers.has(modifier)) ?? false
 }
 
-export function resolveGuestMouseWheelZoomDirection(
+function resolveGuestMouseWheelZoomDirection(
   mouse: Electron.MouseInputEvent,
   platform: NodeJS.Platform = process.platform
 ): GuestWheelZoomDirection | null {

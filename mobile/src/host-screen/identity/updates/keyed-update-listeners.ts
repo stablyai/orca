@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Listeners for a keyed store: a row follows one key, so a write to another key never wakes it;
  *  `subscribe` hears every change but `keyOnly` ones, for views over many keys. */

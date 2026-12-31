@@ -1,6 +1,6 @@
-import type { SetupTrustMismatch } from '../../../../src/shared/worktree/create-types'
+import type { SetupTrustMismatch } from '#shared/worktree/create-types'
 import { readSetupTrustMismatch } from './created-worktree-setup-review'
-import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
+import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '#shared/hashing/orca-hook-content-hash'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -14,7 +14,7 @@ import {
   getClientWorktreeCreateCandidate,
   getGeneratedWorktreeCreateRetryCandidate,
   isRetryableWorktreeCreateConflict
-} from '../../../../src/shared/new-workspace/worktree-create-retry-policy'
+} from '#shared/new-workspace/worktree-create-retry-policy'
 import {
   agentLaunchCreateParams,
   isAgentLaunchUnsupportedRefusal,
@@ -24,13 +24,14 @@ import {
 import {
   classifyAgentLaunchReplayRefusal,
   isAgentLaunchReplayUnsupportedRefusal
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-replay-refusal'
+} from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../src/shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import {
   hostCreateCapacityMessage,
   uncertainCreateMessage
 } from './runtime/new-workspace-create-copy'
+import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from './create-error-words'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 import type { RepoChoices, WorkspaceCreateParams } from './workspace-create-params'
 import type {
@@ -41,9 +42,6 @@ import {
   sendReplayingAmbiguousDelivery,
   type AmbiguousDeliveryReplay
 } from './replay-on-ambiguous-delivery'
-
-/** The create's error when the workspace's host can't take a branch choice: a code, which the form shows as the update notice. */
-export const BRANCH_CHOICE_NEEDS_NEWER_HOST = 'branch_choice_needs_newer_host'
 
 // Branches and remote PRs outlive worktrees and escape local preflight dedupe; retry host collision errors with numeric suffixes.
 

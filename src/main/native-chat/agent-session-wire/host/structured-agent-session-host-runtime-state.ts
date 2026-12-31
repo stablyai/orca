@@ -6,8 +6,8 @@ import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cu
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { createRestartReconciler } from '../recovery/structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   createDeferredStructuredAgentSessionEventSink,
   type DeferredStructuredAgentSessionEventSink,
@@ -22,7 +22,7 @@ import { StructuredAgentSessionStartFlights } from '../startup/structured-agent-
 import { StructuredAgentSessionLeaseRenewer } from './structured-agent-session-lease-renewer'
 import { resolveStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-resolution'
 import { recordAgentSessionStartup } from '../../../observability/agent-session-instrumentation'
-import { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
+import { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-deadlines'
 
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'

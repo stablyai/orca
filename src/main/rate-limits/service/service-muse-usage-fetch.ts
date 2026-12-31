@@ -27,7 +27,7 @@ export function resolveMuseDisabledSnapshot(
 }
 
 /** Keeps the same login's weekly figure until it resets; an unknown login or reset time keeps nothing. */
-export function withEarlierMuseWeekly(
+function withEarlierMuseWeekly(
   fresh: ProviderRateLimits,
   previous: ProviderRateLimits | null,
   now = Date.now()
@@ -134,7 +134,7 @@ export function startMuseUsageFetch(options: {
   return prepareMuseUsageFetch(options.signal, options.enabled, beforeFetch)
 }
 
-export function prepareMuseUsageFetch(
+function prepareMuseUsageFetch(
   signal: AbortSignal,
   enabled: boolean,
   previous: ProviderRateLimits

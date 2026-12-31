@@ -126,7 +126,7 @@ export class WslMoveScopeChangedError extends Error {
 
 const UNSIGNED_DIGEST = '0'.repeat(64)
 
-export type WslMoveManifestExportStore = Pick<
+type WslMoveManifestExportStore = Pick<
   Store,
   'getRepos' | 'getSettings' | 'getFolderWorkspaces' | 'getProjectGroups'
 > &

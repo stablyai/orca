@@ -34,7 +34,7 @@ function isNoAnswer(error: unknown): boolean {
 }
 
 /** One tracker per read kind, so one kind answering never clears another kind's refusal. */
-export function createWslReadRefusals(): WslReadRefusals {
+function createWslReadRefusals(): WslReadRefusals {
   const worktrees = new Map<string, WorktreeReads>()
   const ranListeners = new Map<string, Set<(fromRestart: boolean) => void>>()
 
