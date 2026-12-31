@@ -159,12 +159,13 @@ export async function requestAutomationDispatch(
     }
     return target
   }
-  const refuse = (failure: AutomationRunFailure) => {
+  const refuse = (failure: AutomationRunFailure, retryable = false) => {
     ctx.onRunRefused?.(automation, failure.error)
     return ctx.runs.updateRun({
       runId: run.id,
       status: 'skipped_unavailable',
       workspaceId: automation.workspaceId,
+      ...(retryable ? { retryableStartFailure: true as const } : {}),
       ...failure
     })
   }
@@ -203,6 +204,11 @@ export async function requestAutomationDispatch(
     error: null
   })
 
+  // Checked before the precheck: a one-shot precheck would not pass again on the retry.
+  const lockRefusal = refusalLosesRun(ctx.store, automation, run)
+    ? null
+    : await describeExistingWorkspaceIndexLockRefusal(ctx.store, automation, resolveCurrentTarget())
+
   run = readRun()
   if (run.status !== 'dispatching') {
     return returnDurable(run)
@@ -212,6 +218,9 @@ export async function requestAutomationDispatch(
   const lateRefusal = describeScheduledRefusal({ target, canDispatch: true })
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
+  }
+  if (lockRefusal) {
+    return refuse(lockRefusal, run.trigger === 'scheduled')
   }
   // Launch in main, rechecking what a long precheck can invalidate.
   const launchInMain = <Target extends RunTarget>(
@@ -241,38 +250,6 @@ export async function requestAutomationDispatch(
         }
       },
       dispatcher: async (request) => {
-        const assertTarget = (aborted = false): RunTarget => {
-          if (aborted || readRun().status !== 'dispatching') {
-            throw new AutomationDispatchCancelledError(
-              'The run changed before its agent could launch.'
-            )
-          }
-          const latest = resolveCurrentTarget()
-          if (!latest.ok) {
-            if ('bot' in launchTarget) {
-              ctx.onRunRefused?.(automation, latest.error)
-            }
-            // A bot paused or removed during the precheck skips the run, as it would at the claim.
-            const { ok: _ok, ...failure } = latest
-            throw 'bot' in launchTarget
-              ? new AutomationDispatchRefusedError(failure)
-              : new AutomationDispatchCancelledError(latest.error)
-          }
-          return latest
-        }
-        // Without a later retry, a refusal would lose the run for good.
-        if ('repo' in launchTarget && !refusalLosesRun(ctx.store, automation, run)) {
-          const lock = await describeExistingWorkspaceIndexLockRefusal(
-            ctx.store,
-            automation,
-            resolveCurrentTarget(),
-            request.gate.signal
-          )
-          assertTarget(request.gate.signal.aborted)
-          if (lock) {
-            throw new AutomationDispatchRefusedError(lock, run.trigger === 'scheduled')
-          }
-        }
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()
         // The chat can hit a limit or a card while the precheck runs.
@@ -282,7 +259,22 @@ export async function requestAutomationDispatch(
         ) {
           throw new AutomationDispatchRefusedError(automationRunFailure('earlierRunQueued'))
         }
-        const latestTarget = assertTarget()
+        if (readRun().status !== 'dispatching') {
+          throw new AutomationDispatchCancelledError(
+            'The run changed before its agent could launch.'
+          )
+        }
+        const latestTarget = resolveCurrentTarget()
+        if (!latestTarget.ok) {
+          if ('bot' in launchTarget) {
+            ctx.onRunRefused?.(automation, latestTarget.error)
+          }
+          // A bot paused or removed during the precheck skips the run, as it would at the claim.
+          const { ok: _ok, ...failure } = latestTarget
+          throw 'bot' in launchTarget
+            ? new AutomationDispatchRefusedError(failure)
+            : new AutomationDispatchCancelledError(latestTarget.error)
+        }
         // Recheck WSL moves after a potentially long precheck so refusal remains a skip.
         const latestRefusal = describeScheduledRefusal({
           target: latestTarget,

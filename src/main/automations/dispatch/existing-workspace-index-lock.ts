@@ -18,10 +18,10 @@ import { automationRunPlaces, type AutomationRunPlace } from './automation-run-p
 // Covers the shared lock wait (up to 1 s) and a slow disk; past it the run launches unchecked.
 const INDEX_LOCK_CHECK_LIMIT_MS = 3_000
 
-async function indexLockPersists(
-  { path: folder, wslDistro }: AutomationRunPlace,
-  signal: AbortSignal
-): Promise<boolean> {
+async function indexLockPersists({
+  path: folder,
+  wslDistro
+}: AutomationRunPlace): Promise<boolean> {
   // A folder workspace can sit inside a checkout.
   const checkout = await findEnclosingGitDir(folder, { wslDistro })
   if (!checkout) {
@@ -31,15 +31,14 @@ async function indexLockPersists(
   if (!(await pathExists(lockPath))) {
     return false
   }
-  await waitForIndexLockRelease(checkout.worktreeRoot, { wslDistro, signal })
+  await waitForIndexLockRelease(checkout.worktreeRoot, { wslDistro })
   return pathExists(lockPath)
 }
 
 export async function describeExistingWorkspaceIndexLockRefusal(
   store: Store,
   automation: Automation,
-  target: AutomationRunTargetResult,
-  signal: AbortSignal
+  target: AutomationRunTargetResult
 ): Promise<AutomationRunFailure | null> {
   if (
     automation.workspaceMode !== 'existing' ||
@@ -52,6 +51,6 @@ export async function describeExistingWorkspaceIndexLockRefusal(
   const [place] = automationRunPlaces(store, automation, target)
   const locked =
     place !== undefined &&
-    (await withTimeout(indexLockPersists(place, signal), INDEX_LOCK_CHECK_LIMIT_MS, false))
+    (await withTimeout(indexLockPersists(place), INDEX_LOCK_CHECK_LIMIT_MS, false))
   return locked ? automationRunFailure('gitIndexLocked') : null
 }

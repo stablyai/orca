@@ -54,10 +54,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
 
 /** Record dispatch refusals as skips. */
 export class AutomationDispatchRefusedError extends Error {
-  constructor(
-    readonly failure: AutomationRunFailure,
-    readonly retryable = false
-  ) {
+  constructor(readonly failure: AutomationRunFailure) {
     super(failure.error)
   }
 }
@@ -153,9 +150,6 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           : {}),
         ...(retryableStart
           ? { notStarted: true as const, retryableStartFailure: true as const }
-          : {}),
-        ...(error instanceof AutomationDispatchRefusedError && error.retryable
-          ? { retryableStartFailure: true as const }
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
         precheckResult,

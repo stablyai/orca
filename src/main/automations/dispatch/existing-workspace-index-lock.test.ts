@@ -77,7 +77,9 @@ function initGitRepoWithWorktree(): void {
   })
 }
 
-type ScheduleOverrides = Partial<Pick<AutomationCreateInput, 'missedRunGraceMinutes' | 'rrule'>>
+type ScheduleOverrides = Partial<
+  Pick<AutomationCreateInput, 'missedRunGraceMinutes' | 'precheck' | 'rrule'>
+>
 
 async function mainRepoAutomation(schedule: ScheduleOverrides = {}) {
   const store = await createStore()
@@ -244,7 +246,7 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
     expect(launch).toHaveBeenCalledTimes(3)
   })
 
-  it('cancels instead of recording gitIndexLocked when the automation changes during the lock wait', async () => {
+  it('refuses the changed automation instead of recording gitIndexLocked when the automation changes during the lock wait', async () => {
     const { store, auto, launch, service } = await mainRepoAutomation()
 
     const mainLock = join(repoPath, '.git', 'index.lock')
@@ -257,9 +259,8 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
     try {
       const settled = await waitForSettledRun(store, await service.runNow(auto.id))
       expect(waitCalls).toBe(1)
-      expect(settled?.status).toBe('dispatch_failed')
-      expect(settled?.errorCode).toBeUndefined()
-      expect(settled?.error).toBe('The automation changed before this run could launch.')
+      expect(settled?.status).toBe('skipped_unavailable')
+      expect(settled?.errorCode).toBe('automationChanged')
       expect(existsSync(mainLock)).toBe(true)
       expect(launch).not.toHaveBeenCalled()
     } finally {
@@ -268,11 +269,14 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
   })
 
   it('starts a scheduled run on its retry after a commit held the lock', async () => {
-    const { store, auto, launch, service, slot, mainLock } = await scheduledRunAtLockedSlot()
+    const { store, auto, launch, service, slot, mainLock } = await scheduledRunAtLockedSlot({
+      precheck: { command: 'mkdir passes-once', timeoutSeconds: 300 }
+    })
     try {
       const refused = await waitForSettledRun(store, store.listAutomationRuns(auto.id)[0]!)
       expect(refused?.status).toBe('skipped_unavailable')
       expect(refused?.errorCode).toBe('gitIndexLocked')
+      expect(existsSync(join(repoPath, 'passes-once'))).toBe(false)
       const retryAt = Math.max(refused!.createdAt, refused!.startedAt!) + 2 * 60_000
       expect(scheduledStartRetryDue([refused!], retryAt - 1)).toBeNull()
       expect(scheduledStartRetryDue([refused!], retryAt)).toBe(slot)
