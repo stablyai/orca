@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a thread.",
-      "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho."
+      "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho.",
+      "oldFolder": "Esta conversa foi executada em {{folder}}, e o espaço de trabalho dela pode ter sido movido desde então. Para retomá-la, use o Orca no seu computador."
     },
     "interrupted": {
       "failed": "Não foi possível retomar os chats interrompidos.",
@@ -4476,6 +4477,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Conta do {{agent}} removida",
+      "removedDetail": "A conversa deste terminal foi excluída com ela.",
+      "unreadable": "Não foi possível ler a conta do {{agent}}",
+      "tryAgain": "Tentar novamente"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Ocultar teclado",
       "sendKey": "Enviar {{label}}",
@@ -11119,6 +11126,15 @@
   },
   "whatsNew": {
     "title": "Novidades",
-    "page": "Página {{number}} de {{count}}"
+    "page": "Página {{number}} de {{count}}",
+    "threads": {
+      "listTitle": "Threads, agora no seu celular",
+      "listBody": "Todos os chats de todos os computadores em uma lista. Os que precisam de você ficam no topo.",
+      "doneTitle": "Deslize quando terminar",
+      "doneBody": "Deslize uma thread para a esquerda para marcá-la como concluída e fechar a aba dela. Experimente com esta.",
+      "snoozeTitle": "Adie para depois",
+      "snoozeBody": "Ela volta na hora que você escolher, ou antes se precisar de você.",
+      "open": "Abrir Threads"
+    }
   }
 }
