@@ -1,17 +1,29 @@
+import type { PaneLinkTooltip } from '@/lib/pane-manager/terminal-links/pane-link-tooltip'
+import { useContext, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import { NativeChatLinkPeekProvider } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
+import {
+  NativeChatLinkPeekContext,
+  NativeChatLinkPeekProvider
+} from '@/components/native-chat/links/previews/native-chat-link-peek-context'
+import { prefetchLinkPeek } from '@/components/native-chat/links/previews/link-hover-prefetch'
 import { previewableWebUrl } from '@/components/native-chat/links/previews/native-chat-web-link-preview'
 import { useUrlPeekBody } from '@/components/native-chat/links/previews/use-url-peek-body'
 import { CARD_OFFSET, WINDOW_MARGIN } from '@/components/native-chat/links/previews/link-peek-side'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { TerminalUrlPreview } from './terminal-url-hover'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import type {
+  TerminalUrlPreview,
+  TerminalUrlTarget
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 
 export default function TerminalUrlCard({
   preview,
+  linkTooltip,
   worktreeId
 }: {
-  preview: TerminalUrlPreview
+  /** Only a target until the hover has lasted long enough to open the card. */
+  preview: TerminalUrlTarget | TerminalUrlPreview
+  linkTooltip: PaneLinkTooltip
   worktreeId: string
 }): React.ReactNode {
   // GitHub parsing drops credentials, so check the original destination before routing.
@@ -28,14 +40,32 @@ export default function TerminalUrlCard({
         runtimeEnvironmentId: preview.runtimeEnvironmentId
       }}
     >
-      <Card preview={preview} />
+      {'contentRef' in preview ? (
+        <Card preview={preview} linkTooltip={linkTooltip} />
+      ) : (
+        <Prefetch href={preview.href} />
+      )}
     </NativeChatLinkPeekProvider>
   )
 }
 
-function Card({ preview }: { preview: TerminalUrlPreview }): React.ReactNode {
+function Prefetch({ href }: { href: string }): null {
+  const peek = useContext(NativeChatLinkPeekContext)
+  useEffect(() => prefetchLinkPeek(peek, href, { routing: 'known' }), [peek, href])
+  return null
+}
+
+function Card({
+  preview,
+  linkTooltip
+}: {
+  preview: TerminalUrlPreview
+  linkTooltip: PaneLinkTooltip
+}): React.ReactNode {
   const { left, top, height, href, contentRef } = preview
   const body = useUrlPeekBody(href, { githubRouting: 'known' })
+  const hasBody = Boolean(body)
+  useLayoutEffect(() => (hasBody ? linkTooltip.cover() : undefined), [hasBody, linkTooltip])
   if (!body) {
     return null
   }

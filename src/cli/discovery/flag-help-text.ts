@@ -3,6 +3,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   switch: '--switch               Replace the Orca account this host is already signed in to',
   'external-worktree-visibility':
     '--external-worktree-visibility show|hide|inherit  Override or inherit non-Orca worktree visibility',
+  upstream: "--upstream none       Clear this repo's GitHub project link",
   'browser-profile':
     '--browser-profile <id>|inherit  Browser profile for new tabs in this repo, or inherit the Browser setting',
   agent: '--agent <id>          Launch a known TUI agent in the first terminal',
@@ -35,6 +36,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   focus: '--focus                Reveal the created terminal session in Orca',
   headless:
     '--headless             On a server or SSH host, open the tab in its own headless browser',
+  'on-this-device':
+    "--on-this-device       Open the tab in the Orca desktop here, on this computer's network",
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
@@ -58,6 +61,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
   'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
+  member:
+    '--member <id-or-name>  Git repository member to include in a Multi-Repo Project workspace; repeat for several',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',
@@ -147,7 +152,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   expression: '--expression <js>     JavaScript expression to evaluate',
   amount: '--amount <pixels>      Scroll distance in pixels',
   index: '--index <n>            Tab index to switch to',
-  page: '--page <id>            Stable browser page id from `orca tab list --json`',
+  page: '--page <id>            Stable browser page id from `orca browser tab list --json`',
   'expect-url':
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',

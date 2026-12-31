@@ -2,7 +2,7 @@ import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-se
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { interruptCodexTurn } from '../turns/codex-structured-turn-cancellation'
 
-export type CodexSubagentTurn = { threadId: string; turnId: string }
+type CodexSubagentTurn = { threadId: string; turnId: string }
 
 /** Report surviving refusals; throw unknown transport failures only when no survivor is known. */
 export async function interruptCodexSubagents(

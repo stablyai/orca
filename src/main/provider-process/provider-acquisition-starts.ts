@@ -18,14 +18,30 @@ export type ProviderStartAttempt<Connection extends ProviderAcquisitionConnectio
 
 export class ProviderAcquisitionStarts<Connection extends ProviderAcquisitionConnection> {
   private readonly failed = new Map<string, Connection>()
+  private readonly active = new Map<
+    ProviderStartAttempt<Connection>,
+    { controller: AbortController; detachExternal?: () => void }
+  >()
 
   /** Install cancellation before acquisition can yield. */
   begin(signal: AbortSignal | undefined): ProviderStartAttempt<Connection> {
+    const controller = new AbortController()
+    let detachExternal: (() => void) | undefined
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort(signal.reason)
+      } else {
+        const onExternalAbort = (): void => controller.abort(signal.reason)
+        signal.addEventListener('abort', onExternalAbort, { once: true })
+        detachExternal = () => signal.removeEventListener('abort', onExternalAbort)
+      }
+    }
     const attempt: ProviderStartAttempt<Connection> = {
-      signal: signal ?? new AbortController().signal,
+      signal: controller.signal,
       connection: null,
       stopConnection: () => void attempt.connection?.close().catch(() => false)
     }
+    this.active.set(attempt, { controller, detachExternal })
     attempt.signal.addEventListener('abort', attempt.stopConnection, { once: true })
     return attempt
   }
@@ -41,6 +57,26 @@ export class ProviderAcquisitionStarts<Connection extends ProviderAcquisitionCon
   /** Session Stop owns cancellation after handoff; this listener would make it look like a crash. */
   end(attempt: ProviderStartAttempt<Connection>): void {
     attempt.signal.removeEventListener('abort', attempt.stopConnection)
+    const entry = this.active.get(attempt)
+    if (entry) {
+      entry.detachExternal?.()
+      this.active.delete(attempt)
+    }
+  }
+
+  /** Abort all in-flight start attempts and close any connections already spawned by them. */
+  async abortActive(): Promise<void> {
+    const entries = [...this.active.entries()]
+    const closes: Promise<unknown>[] = []
+    for (const [attempt, { controller }] of entries) {
+      controller.abort(new Error('Provider adapter retired'))
+      if (attempt.connection) {
+        closes.push(attempt.connection.close().catch(() => false))
+      }
+    }
+    if (closes.length > 0) {
+      await Promise.allSettled(closes)
+    }
   }
 
   retainFailed(sessionId: string, connection: Connection): void {

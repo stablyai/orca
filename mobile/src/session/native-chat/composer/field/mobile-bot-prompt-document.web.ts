@@ -3,23 +3,20 @@ import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
 import { Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
-import { createPromptTextMapping } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-text'
-import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
+import * as botMention from '#shared/native-chat/input/composer/dom/bot-mention'
+import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
+import { NativeChatPromptPillKeys } from '#shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   IMAGE_REFERENCE_NODE,
   imageMarker,
-  imageMarkersAt,
   indexDraftLines,
   lineContent,
   mobilePromptDocument,
-  promptLines,
-  promptLinesIn,
   sameLine
 } from './mobile-bot-prompt-lines'
 
 export const DRAFT_SYNC = 'mobileDraftSync'
-export { IMAGE_REFERENCE_NODE, imageMarkersAt, mobilePromptDocument, promptLines, promptLinesIn }
+export { IMAGE_REFERENCE_NODE, mobilePromptDocument }
 
 const leafText = (node: ProseMirrorNode): string =>
   node.type.name === botMention.BOT_MENTION_NODE
@@ -28,7 +25,7 @@ const leafText = (node: ProseMirrorNode): string =>
       ? imageMarker(node.attrs.number)
       : (node.text ?? '')
 
-export const { promptText, promptTextOffset, promptTextPosition } =
+export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(leafText)
 
 export const promptSliceText = (slice: Slice): string =>
@@ -141,7 +138,7 @@ export function createBotPillViews() {
 }
 
 type FieldState = { skill: string; locked: boolean }
-const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+export const fieldKey = new PluginKey<FieldState>('mobileFieldState')
 const pillFlushKey = new PluginKey('mobilePillFlush')
 const SKILL_STYLE =
   'color: var(--mobile-skill-token); background-color: var(--mobile-skill-surface)'

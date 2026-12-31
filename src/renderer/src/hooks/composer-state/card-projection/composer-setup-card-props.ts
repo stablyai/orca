@@ -1,32 +1,27 @@
-import { getDefaultSetupDecision } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 
-export function composerSetupCardProps(state: ComposerModel) {
+export function composerSetupCardProps(
+  groups: Pick<
+    ComposerGroups,
+    'runtimeTargetSelection' | 'setupAgentStartupPolicy' | 'groupSetup' | 'setupScript'
+  >
+) {
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
+  const { groupSetup, setupScript } = groups
+  const { policy, changePolicy } = groups.setupAgentStartupPolicy
+  const setup = isProjectGroupTarget ? groupSetup : setupScript
+
   return {
-    setupConfig: state.isProjectGroupTarget ? state.groupSetup.setupConfig : state.setupConfig,
-    requiresExplicitSetupChoice: state.isProjectGroupTarget
-      ? state.groupSetup.requiresExplicitSetupChoice
-      : state.requiresExplicitSetupChoice,
-    setupDecision: state.isProjectGroupTarget ? state.groupSetup.decision : state.setupDecision,
-    defaultSetupDecision: state.isProjectGroupTarget
-      ? null
-      : state.shouldWaitForSetupCheck
-        ? null
-        : getDefaultSetupDecision(Boolean(state.setupConfig), state.setupPolicy),
-    onSetupDecisionChange: state.isProjectGroupTarget
-      ? state.groupSetup.setDecision
-      : state.setSetupDecision,
-    setupAgentStartupPolicy: state.isProjectGroupTarget
-      ? state.groupSetup.startupPolicy
-      : state.setupAgentStartupPolicy,
-    onSetupAgentStartupPolicyChange: state.isProjectGroupTarget
-      ? state.groupSetup.setStartupPolicy
-      : state.handleSetupAgentStartupPolicyChange,
-    shouldWaitForSetupCheck: state.isProjectGroupTarget
-      ? state.groupSetup.shouldWaitForSetupCheck
-      : state.shouldWaitForSetupCheck,
-    resolvedSetupDecision: state.isProjectGroupTarget
-      ? state.groupSetup.resolvedSetupDecision
-      : state.resolvedSetupDecision
+    setupConfig: setup.setupConfig,
+    requiresExplicitSetupChoice: setup.requiresExplicitSetupChoice,
+    setupDecision: setup.decision,
+    defaultSetupDecision: isProjectGroupTarget ? null : setupScript.defaultDecision,
+    onSetupDecisionChange: setup.setDecision,
+    setupAgentStartupPolicy: isProjectGroupTarget ? groupSetup.startupPolicy : policy,
+    onSetupAgentStartupPolicyChange: isProjectGroupTarget
+      ? groupSetup.setStartupPolicy
+      : changePolicy,
+    shouldWaitForSetupCheck: setup.shouldWaitForSetupCheck,
+    resolvedSetupDecision: setup.resolvedSetupDecision
   }
 }

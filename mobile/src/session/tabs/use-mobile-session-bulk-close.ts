@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useEffect, useState } from 'react'
 import {
   createBulkCloseSheetActions,
@@ -6,36 +7,47 @@ import {
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
+import { countMobileSessionDesktopTabs, mobileSessionTabStatus } from './mobile-session-tab-rows'
+import { mobileSessionTabKeepsRunning, mobileSessionTabStopKind } from './mobile-session-tab-stop'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import type { MobileSessionCloseActionsModel } from './use-mobile-session-close-actions'
+import { agentDotState } from '../../worktree/agent-lineage/agent-row-display'
 
-export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel) {
+export function useMobileSessionBulkClose(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'documents'
+    | 'selection'
+    | 'feedback'
+    | 'tabApplication'
+    | 'tabReconciliation'
+    | 'tabSwitching'
+    | 'closeActions'
+  >
+) {
   const t = useMobileTranslation()
+  const { worktreeId } = scope.route
+  const { client, connState } = scope.connection
+  const { sessionTabs, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
+  const { markdownDocsRef } = scope.documents
+  const { orphanedMarkdownTabIdsRef, applySessionTabs } = scope.tabApplication
+  const { pendingTerminalActivationAttemptRef, activeSessionTab } = scope.selection
+  const { scheduleDelayedAction } = scope.feedback
   const {
-    worktreeId,
-    client,
-    connState,
-    sessionTabs,
-    sessionTabsRef,
-    activeSessionTabIdRef,
-    markdownDocs,
-    orphanedMarkdownTabIdsRef,
-    pendingTerminalActivationAttemptRef,
-    activeSessionTab,
-    scheduleDelayedAction,
-    applySessionTabs,
     fetchSessionTabs,
-    switchSessionTab,
-    handleCloseSessionTab,
     pendingTerminalRecoveryContextKey,
     parkedPendingTerminalContext,
     retryPendingTerminalRecovery
-  } = scope
+  } = scope.tabReconciliation
+  const { switchSessionTab } = scope.tabSwitching
+  const { handleCloseSessionTab } = scope.closeActions
   const [answerBulkClose, setAnswerBulkClose] = useState<((confirmed: boolean) => void) | null>(
     null
   )
   // Kept once answered, so the confirm's words hold still while it slides away.
-  const [bulkCloseCount, setBulkCloseCount] = useState(0)
+  const [{ count: bulkCloseCount, stopping }, setBulkClosing] = useState({ count: 0, stopping: 0 })
   const resolveBulkCloseConfirm = (confirmed: boolean) => {
     answerBulkClose?.(confirmed)
     setAnswerBulkClose(null)
@@ -50,6 +62,17 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
         : t('session.bulkTabClose.titleOthers_other', 'Close {{count}} other tabs?', {
             count: bulkCloseCount
           }),
+    message:
+      stopping > 0
+        ? t(
+            'session.bulkTabClose.stops',
+            "{{count}} agents haven't finished. Closing stops them.",
+            {
+              count: stopping,
+              defaultValue_one: "{{count}} agent hasn't finished. Closing stops it."
+            }
+          )
+        : undefined,
     confirmLabel:
       bulkCloseCount === 1
         ? t('session.bulkTabClose.confirm_one', 'Close {{count}} tab', { count: bulkCloseCount })
@@ -62,14 +85,26 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
   }
   const bulkCloseActions = createBulkCloseSheetActions({
     sessionTabsRef,
-    markdownDocs,
+    markdownDocsRef,
     orphanedMarkdownTabIdsRef,
     activeSessionTabIdRef,
     switchSessionTab,
-    closeSessionTab: handleCloseSessionTab,
-    confirmBulkClose: (count) =>
+    closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),
+    confirmBulkClose: (closing) =>
       new Promise<boolean>((resolve) => {
-        setBulkCloseCount(count)
+        const now = Date.now()
+        setBulkClosing({
+          // A split counts once, as the bar and the sheet count it.
+          count: countMobileSessionDesktopTabs(closing.map((tab) => ({ tab }))),
+          stopping: closing.filter((tab) => {
+            const status = mobileSessionTabStatus(tab)
+            return (
+              status !== undefined &&
+              mobileSessionTabStopKind(agentDotState(status, now)) !== null &&
+              !mobileSessionTabKeepsRunning(client, tab)
+            )
+          }).length
+        })
         setAnswerBulkClose(() => resolve)
       })
   })
@@ -148,6 +183,3 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
     retryPendingTerminalRecovery
   }
 }
-
-export type MobileSessionBulkCloseModel = MobileSessionCloseActionsModel &
-  ReturnType<typeof useMobileSessionBulkClose>

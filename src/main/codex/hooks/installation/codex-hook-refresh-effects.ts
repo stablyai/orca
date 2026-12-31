@@ -20,14 +20,16 @@ import {
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A user-hook refresh pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
 export function writeCodexRuntimeUserHookRefreshEffects(
-  runtimeHomePath: string
+  runtimeHomePath: string,
+  launchPromotion?: boolean
 ): CodexHookPassEffects {
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
-  let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
+  let complete = launchPromotion ?? promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
   const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     // Malformed runtime hooks must not prevent legacy cleanup during disabled launch prep.
@@ -59,17 +61,19 @@ export function writeCodexRuntimeUserHookRefreshEffects(
   }
   config.hooks = hookPlan.hooks
   invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
-  writeCodexHooksJson(configPath, hookPlan.hooks)
+  writeCodexHooksJson(configPath, hookPlan.hooks, { managedHome: true })
 
   try {
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
     // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
     const trustEntries = hookPlan.trustEntries.map(({ entry, enabled }) => ({ ...entry, enabled }))
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
-    complete = mirrored && complete
+    if (launchPromotion === undefined) {
+      const mirrored = syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath,
+        systemHomePath: getSystemCodexHomePath()
+      })
+      complete = mirrored && complete
+    }
     // Write current user hashes before stale cleanup removes managed trust with status hooks unavailable.
     upsertHookTrustEntries(tomlPath, trustEntries)
     removeStaleRuntimeHookTrustEntries(tomlPath, configPath, trustEntries)
@@ -81,7 +85,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
         state: 'error',
         configPath,
         managedHooksPresent: false,
-        detail: `User hooks refreshed but trust entries could not be written: ${error instanceof Error ? error.message : String(error)}. Run /hooks in Codex to approve.`
+        detail: `User hooks refreshed but trust entries could not be written: ${errorMessage(error)}. Run /hooks in Codex to approve.`
       }
     }
   }

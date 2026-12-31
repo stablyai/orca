@@ -21,7 +21,6 @@ type LinearAgentSkillSetupDialogProps = {
   open: boolean
   showSuccess: boolean
   successDescription: string
-  missingLabel: string
   terminalRuntime?: AgentSkillSetupPanelProps['terminalRuntime']
   updateSkillName: string
   installed: boolean
@@ -37,7 +36,6 @@ export function LinearAgentSkillSetupDialog({
   open,
   showSuccess,
   successDescription,
-  missingLabel,
   updateSkillName,
   terminalRuntime,
   installed,
@@ -51,10 +49,10 @@ export function LinearAgentSkillSetupDialog({
   const t = useTranslate()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[640px]">
+      <DialogContent size="flush" scrollable className="flex flex-col sm:max-w-[640px]">
         {showSuccess ? (
           <>
-            <div className="px-6 pt-6 pr-14">
+            <div className="shrink-0 px-6 pt-6 pr-14">
               <DialogHeader className="gap-2">
                 <DialogTitle>
                   {t(
@@ -64,6 +62,8 @@ export function LinearAgentSkillSetupDialog({
                 </DialogTitle>
                 <DialogDescription>{successDescription}</DialogDescription>
               </DialogHeader>
+            </div>
+            <div className="shrink-0 px-6 pr-14">
               <div className="mt-4 flex items-center gap-2">
                 <CheckCircle2 className="size-4 shrink-0 text-muted-foreground" />
                 <IntegrationStatusPill tone="connected">
@@ -74,15 +74,17 @@ export function LinearAgentSkillSetupDialog({
                 </IntegrationStatusPill>
               </div>
             </div>
-            <DialogFooter className="px-6 pt-5 pb-6">
-              <Button type="button" size="sm" onClick={onDone}>
-                {t('auto.components.sidebar.LinearAgentSkillSetupPrompt.done', 'Done')}
-              </Button>
-            </DialogFooter>
+            <div className="shrink-0 px-6 pt-5 pb-6">
+              <DialogFooter>
+                <Button type="button" size="sm" onClick={onDone}>
+                  {t('auto.components.sidebar.LinearAgentSkillSetupPrompt.done', 'Done')}
+                </Button>
+              </DialogFooter>
+            </div>
           </>
         ) : (
           <>
-            <div className="px-6 pt-6 pr-20">
+            <div className="shrink-0 px-6 pt-6 pr-20">
               <DialogHeader>
                 <DialogTitle className="sr-only">
                   {t(
@@ -108,14 +110,14 @@ export function LinearAgentSkillSetupDialog({
               </div>
             </div>
             <AgentSkillSetupPanel
-              className="px-6 pt-4 pb-6"
+              className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 pt-4 pb-6"
               variant="inline"
               hideHeader
               title={t(
                 'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalTitle',
                 'Enable Linear ticket access'
               )}
-              description={missingLabel}
+              description={null}
               skillNames={[ORCA_LINEAR_SKILL_NAME]}
               installedSkillNames={[updateSkillName]}
               terminalRuntime={terminalRuntime}

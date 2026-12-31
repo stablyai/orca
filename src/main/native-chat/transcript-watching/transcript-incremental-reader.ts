@@ -1,7 +1,8 @@
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
+import { nativeChatDecodedMessages } from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from '../transcript-streaming/transcript-fallback-id'
 import { extendTranscriptBoundary } from './transcript-file-version'
 import { inTranscriptFileOrder } from '../transcript-streaming/transcript-file-order'
@@ -52,26 +53,28 @@ export async function readIncrementalTranscriptMessages(
   filePath: string,
   state: IncrementalTranscriptState,
   decode: NativeChatLineDecoder,
-  onBatch?: (messages: NativeChatMessage[]) => void,
+  onBatch?: (messages: NativeChatMessage[], lifecycle?: NativeChatTurnLifecycle) => void,
   decodeLifecycle?: (line: string, fallbackId: string) => NativeChatTurnLifecycle | null,
-  onLifecycle?: (lifecycle: NativeChatTurnLifecycle) => void,
   signal?: AbortSignal,
   sourceOrder = false
-): Promise<NativeChatMessage[]> {
+): Promise<{ messages: NativeChatMessage[]; lifecycle?: NativeChatTurnLifecycle }> {
   const end = (await transcriptFileStat(filePath, 'exact', signal)).size
   if (end <= state.offset) {
-    return []
+    return { messages: [] }
   }
   const messages: NativeChatMessage[] = []
+  let lifecycle: NativeChatTurnLifecycle | undefined
   const stream = openTranscriptReadStream(
     filePath,
     { start: state.offset, end: end - 1 },
     'exact',
     signal
   )
+  let betweenChunks = false
   try {
     let absoluteOffset = state.offset
     for await (const rawChunk of stream) {
+      betweenChunks = false
       const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk)
       let segmentStart = 0
       let newline = chunk.indexOf(0x0a)
@@ -90,8 +93,15 @@ export async function readIncrementalTranscriptMessages(
       absoluteOffset += chunk.length
       state.offset = absoluteOffset
       state.boundary = extendTranscriptBoundary(state.boundary, chunk)
+      betweenChunks = true
     }
-    return messages
+    return { messages, lifecycle }
+  } catch (error) {
+    // A retry resumes after complete chunks but replays one that threw before the offset advanced.
+    if (betweenChunks && (messages.length > 0 || lifecycle)) {
+      onBatch?.(messages, lifecycle)
+    }
+    throw error
   } finally {
     // Early exits must close both the fd and any UNC gate permit held by the generator.
     stream.destroy()
@@ -129,23 +139,19 @@ export async function readIncrementalTranscriptMessages(
       return
     }
     const fallbackId = transcriptFallbackId(filePath, state.pendingStart)
-    const lifecycle = decodeLifecycle?.(line, fallbackId)
-    if (lifecycle) {
-      onLifecycle?.(lifecycle)
-    }
-    const message = decode(line, fallbackId)
-    if (!message) {
-      return
-    }
-    const ordered = inTranscriptFileOrder(
-      message,
-      state.latestTimestamp,
-      sourceOrder ? state.pendingStart : undefined
-    )
-    state.latestTimestamp = ordered.latest
-    messages.push(ordered.message)
-    if (onBatch && messages.length >= APPEND_BATCH_MESSAGE_LIMIT) {
-      onBatch(messages.splice(0))
+    lifecycle = decodeLifecycle?.(line, fallbackId) ?? lifecycle
+    for (const [index, message] of nativeChatDecodedMessages(decode(line, fallbackId)).entries()) {
+      const ordered = inTranscriptFileOrder(
+        message,
+        state.latestTimestamp,
+        sourceOrder ? state.pendingStart : undefined,
+        sourceOrder ? index : undefined
+      )
+      state.latestTimestamp = ordered.latest
+      messages.push(ordered.message)
+      if (onBatch && messages.length >= APPEND_BATCH_MESSAGE_LIMIT) {
+        onBatch(messages.splice(0))
+      }
     }
   }
 }

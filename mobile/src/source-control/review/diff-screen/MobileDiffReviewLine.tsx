@@ -3,12 +3,11 @@ import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'rea
 import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import {
   EXPAND_LINE_BUTTON_WIDTH,
-  MAX_MOBILE_CODE_LINE_COLUMNS,
   MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
   MAX_MOBILE_CODE_LINE_EXPANDED_CHARS,
   TRUNCATED_LINE_SUFFIX,
@@ -243,11 +242,9 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
 
 /** Renders one code line's worth of a known string, so the list can size its columns and scaled row height to the code font. */
 export function MobileDiffReviewCharWidthProbe({
-  onCharWidth,
-  onLineHeight
+  onMeasure
 }: {
-  onCharWidth: (width: number) => void
-  onLineHeight?: (height: number) => void
+  onMeasure: (measured: { charWidth: number; lineHeight: number }) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -258,9 +255,9 @@ export function MobileDiffReviewCharWidthProbe({
       style={[styles.codeText, styles.probe]}
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout
-        onCharWidth(width / PROBE_TEXT.length)
-        if (height > 0) {
-          onLineHeight?.(height)
+        // A list not laid out yet, e.g. under another screen, has nothing to measure.
+        if (width > 0 && height > 0) {
+          onMeasure({ charWidth: width / PROBE_TEXT.length, lineHeight: height })
         }
       }}
     >
@@ -284,13 +281,6 @@ export function mobileDiffReviewGutterWidth(
   return numberWidth + (variant === 'diff' ? SIGN_WIDTH : 0) + StyleSheet.hairlineWidth
 }
 
-export function mobileCodeLineColumns(
-  text: string,
-  maxColumns = MAX_MOBILE_CODE_LINE_COLUMNS
-): number {
-  return mobileCodeLinePrefixBudget(text, text.length, maxColumns).columns
-}
-
 /** How wide a row must be to hold the longest line, so every row scrolls sideways together. */
 export function mobileCodeRowWidth(gutterWidth: number, codeColumns: number, charWidth: number) {
   return Math.ceil(gutterWidth + CODE_START_PADDING + codeColumns * charWidth + CODE_END_PADDING)
@@ -300,7 +290,7 @@ export function mobileDiffReviewNumberWidth(digits: number, charWidth: number): 
   return Math.ceil(digits * charWidth + NUMBER_PADDING)
 }
 
-// The page lets long lines run and the file scroll sideways under pinned cells (Kelvin's choice over wrapping).
+// The page lets long lines run and the file scroll sideways under pinned cells, instead of wrapping lines.
 const webPinned: ViewStyle =
   Platform.OS === 'web'
     ? {
@@ -347,6 +337,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: 6,
     textAlign: 'right',
     color: colors.diffLineNumber,
+    ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' as const } : {}),
     ...type.codeDense
   },
   addedNumber: {

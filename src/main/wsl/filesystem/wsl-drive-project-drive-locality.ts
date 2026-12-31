@@ -1,7 +1,7 @@
 // Whether a new project's drive letter is a Windows drive, asked fresh: a letter mapped into a distro
 // a moment ago (`net use W: \\wsl.localhost\…`) has no last-known answer yet, and pinning it to
 // Windows would put the distro's own files on the bridge.
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   classifyDriveLetters,
   driveLetterClassifiedAt,

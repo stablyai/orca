@@ -1,4 +1,4 @@
-import type { SpeechModelManifest } from '../../shared/speech/speech-types'
+import type { SpeechModelManifest } from '#shared/speech/speech-types'
 import transcribeCppPackages from '../../shared/speech/native-recognizer/transcribe-cpp-packages.json'
 
 export function supportsLocalSpeechRecognition(

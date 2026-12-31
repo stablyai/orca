@@ -13,6 +13,7 @@ export type WebGitHubRouteKey =
   | 'listWorkItems'
   | 'prChecks'
   | 'prCheckDetails'
+  | 'rerunPRCheck'
   | 'rerunPRChecks'
   | 'prComments'
   | 'setPRCommentReaction'
@@ -25,6 +26,7 @@ export type WebGitHubRouteKey =
   | 'updatePRState'
   | 'requestPRReviewers'
   | 'removePRReviewers'
+  | 'submitPRReview'
   | 'updateIssue'
   | 'addIssueComment'
   | 'addPRReviewCommentReply'
@@ -66,6 +68,7 @@ export type WebGitHubRuntimeMethod =
   | 'github.listWorkItems'
   | 'github.prChecks'
   | 'github.prCheckDetails'
+  | 'github.rerunPRCheck'
   | 'github.rerunPRChecks'
   | 'github.prComments'
   | 'github.setPRCommentReaction'
@@ -78,6 +81,7 @@ export type WebGitHubRuntimeMethod =
   | 'github.updatePRState'
   | 'github.requestPRReviewers'
   | 'github.removePRReviewers'
+  | 'github.submitPRReview'
   | 'github.updateIssue'
   | 'github.addIssueComment'
   | 'github.addPRReviewCommentReply'
@@ -119,6 +123,7 @@ export const GITHUB_WEB_RPC_METHODS = {
   listWorkItems: 'github.listWorkItems',
   prChecks: 'github.prChecks',
   prCheckDetails: 'github.prCheckDetails',
+  rerunPRCheck: 'github.rerunPRCheck',
   rerunPRChecks: 'github.rerunPRChecks',
   prComments: 'github.prComments',
   setPRCommentReaction: 'github.setPRCommentReaction',
@@ -131,6 +136,7 @@ export const GITHUB_WEB_RPC_METHODS = {
   updatePRState: 'github.updatePRState',
   requestPRReviewers: 'github.requestPRReviewers',
   removePRReviewers: 'github.removePRReviewers',
+  submitPRReview: 'github.submitPRReview',
   updateIssue: 'github.updateIssue',
   addIssueComment: 'github.addIssueComment',
   addPRReviewCommentReply: 'github.addPRReviewCommentReply',

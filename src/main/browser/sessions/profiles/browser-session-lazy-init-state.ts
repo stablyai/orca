@@ -1,6 +1,6 @@
 import type { Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { SessionCookieSnapshotUnreadReason } from '../../cookies/session-restore/browser-session-cookie-snapshot-file'
 import { awaitBrowserSessionProxies } from '../proxy/browser-session-proxy'
 import {
@@ -14,7 +14,7 @@ import type {
 } from './browser-session-lazy-init'
 
 // Matches launch-time cookie-restore bound; waitForTabRegistration's 11 s default accounts for 3 s + 5 s extensions.
-export const LAZY_SESSION_INIT_BOUND_MS = 3_000
+const LAZY_SESSION_INIT_BOUND_MS = 3_000
 
 type RetainedBoundedWait<TWork> = {
   work: TWork

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { ClaudeAcquisitionRegistry } from '../../../claude/structured/claude-structured-session-state'
 import { ClaudePromptRegistry } from '../../../claude/structured/permissions/claude-prompt-registry'
 import { resolveClaudeAcquisitionLaunch } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { createQueuedMessageTestRig } from '../host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 
@@ -108,6 +108,7 @@ export async function captureSpawn(
       publish: () => {},
       deliver: () => {},
       emit: () => {},
+      recordExitEnding: () => {},
       handleExit: () => {},
       finishClose: () => {},
       settleExit: async () => {}

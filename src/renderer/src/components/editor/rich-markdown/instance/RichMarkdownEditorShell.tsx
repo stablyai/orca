@@ -1,5 +1,7 @@
+import { useLayoutEffect } from 'react'
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
+import { preserveRichMarkdownPositionOnResize } from '../viewport/rich-markdown-reading-position'
 import { useRichMarkdownWidthToggle } from '../viewport/use-rich-markdown-width-toggle'
 
 /** Owns the review rail's lagged width state, so applying it re-renders only this shell. */
@@ -29,6 +31,15 @@ export function RichMarkdownEditorShell({
     scrollContainerRef,
     annotationPopoverFrom
   )
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current
+    // Observe the outer layout; the TOC and review rail already keep their own anchors.
+    const layout = container?.closest<HTMLElement>('.rich-markdown-editor-layout')
+    if (!editor || editor.isDestroyed || !container || !layout) {
+      return
+    }
+    return preserveRichMarkdownPositionOnResize(editor, container, layout)
+  }, [editor, scrollContainerRef])
   const style: React.CSSProperties & { '--editor-font-zoom-level': number } = {
     '--editor-font-zoom-level': editorFontZoomLevel
   }

@@ -1,23 +1,26 @@
 import type { ReactNode } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
+import { scrollListToTop } from '../../components/list/scroll-to-top'
 import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import {
-  NAV_BAR_BUTTON_SIZE,
-  NAV_BAR_ICON_SIZE,
+  NavBarButtonGroup,
   NavBarButtonOnSheetContext
 } from '../../components/nav-bar/NavBarButton'
+import { ScrollEdge } from '../../components/nav-bar/ScrollEdge'
+import { GLASS_ON } from '../../components/glass/glass-surface'
+import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
+import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
 
-// Aligns a trailing NavBarButton's icon edge to the page margin, matching NavBar.
-const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
-
-/** Scroll-only hairline state shared by a Home tab's header and its scrollable list. */
+/** Scroll-only hairline state shared by a Home tab's header and its list, which a second tap on the tab takes to its top. */
 export function useMobileHomeTabTitle() {
-  return useNavBarScrollDivider()
+  const title = useNavBarScrollDivider()
+  useSecondTabTap(() => scrollListToTop(title.list.current))
+  return title
 }
 
 /** Single-row Home tab header: left-aligned 22pt title vertically centered with trailing actions. */
@@ -30,26 +33,35 @@ export function MobileHomeTabHeader(props: {
   computer?: HomeTabComputer | null
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
+  const inColumn = isWideLayout && props.title !== undefined
   return (
-    <NavBarButtonOnSheetContext value={true}>
+    <NavBarButtonOnSheetContext value>
       <View style={styles.chrome}>
-        <View style={styles.row}>
-          {props.title === undefined ? null : (
-            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-              {props.title}
-            </Text>
-          )}
-          {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
-        </View>
-        {props.computer ? (
-          <View style={styles.subtitleRow}>
-            <MobileHomeTabComputerLine computer={props.computer} />
+        <View style={[styles.column, inColumn && { maxWidth: contentMaxWidth }]}>
+          <View style={styles.row}>
+            {props.title === undefined ? null : (
+              <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+                {props.title}
+              </Text>
+            )}
+            {props.trailing ? (
+              <View style={styles.trailing}>
+                <NavBarButtonGroup>{props.trailing}</NavBarButtonGroup>
+              </View>
+            ) : null}
           </View>
-        ) : null}
+          {props.computer ? (
+            <View style={styles.subtitleRow}>
+              <MobileHomeTabComputerLine computer={props.computer} />
+            </View>
+          ) : null}
+        </View>
         <Animated.View
           pointerEvents="none"
-          style={[styles.divider, { opacity: props.tabTitle.dividerOpacity }]}
+          style={[styles.divider, { opacity: GLASS_ON ? 0 : props.tabTitle.dividerOpacity }]}
         />
+        <ScrollEdge />
       </View>
     </NavBarButtonOnSheetContext>
   )
@@ -57,11 +69,12 @@ export function MobileHomeTabHeader(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   chrome: {
+    zIndex: 1,
     backgroundColor: colors.groupedPage,
     paddingTop: spacing.xs,
-    paddingHorizontal: layout.screenInset,
     paddingBottom: spacing.xsm
   },
+  column: { width: '100%', alignSelf: 'center', paddingHorizontal: layout.screenInset },
   row: {
     height: NAV_BAR_HEIGHT,
     flexDirection: 'row',
@@ -80,8 +93,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     flexShrink: 0,
-    marginLeft: 'auto',
-    marginRight: TRAILING_EDGE_OFFSET
+    marginLeft: 'auto'
   },
   subtitleRow: {
     flexDirection: 'row',

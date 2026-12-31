@@ -1,5 +1,5 @@
-import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo, WorktreeHeadIdentity } from '#shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '#shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
@@ -38,6 +38,9 @@ export type WorktreeCatalogObservation = {
   confirmedAt: number
   /** A timeout can delay the next listing probe without renewing evidence for other consumers. */
   timeoutReuseAt?: number
+  /** Git was seen past these rows: readers need a scan started since then. Unlike an invalidation,
+   * the rows stay the fallback when that scan fails. */
+  outdatedAt?: number
   /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
   unavailableRootFailureCount?: number
   unavailableRootBackoffMs?: number

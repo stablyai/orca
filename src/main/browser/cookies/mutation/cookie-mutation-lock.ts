@@ -1,5 +1,5 @@
 /** Use the partition’s Electron Session as the shared lock key. */
-export type CookieMutationLockOwner = WeakKey
+type CookieMutationLockOwner = WeakKey
 
 const mutationLocks = new WeakMap<CookieMutationLockOwner, Promise<void>>()
 

@@ -12,6 +12,7 @@ on:
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
       - '.github/actions/desktop-rust-cache/**'
+      - 'native/rust-toolchain.toml'
       - 'native/orca-sidecar/**'
       - 'config/scripts/native-build/build-orca-sidecar.mjs'
       - 'config/scripts/native-build/rust-binary-build.mjs'
@@ -96,6 +97,13 @@ jobs:
           # No hosted job restores the root store, so keep it out of GitHub's cache quota.
           cache-pnpm-store: 'false'
           cache-pnpm-store-lookup-only: 'true'
+
+      - name: Seed the xterm build for PR checks
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
 
       - uses: ./.github/actions/prepare-headless-compiler
         with:

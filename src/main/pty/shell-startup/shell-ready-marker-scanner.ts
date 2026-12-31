@@ -79,8 +79,3 @@ export function scanForShellReadyBoundary(
     postMarkerOutputIndex: null
   }
 }
-
-export function scanForShellReady(state: ShellReadyScanState, data: string): ShellReadyScanResult {
-  const { postMarkerOutputIndex: _, ...result } = scanForShellReadyBoundary(state, data)
-  return result
-}

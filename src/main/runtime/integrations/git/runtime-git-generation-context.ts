@@ -1,14 +1,14 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { getPullRequestDraftContext } from '../../../text-generation/pull-request-context/pull-request-context'
-import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
+import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
 import type {
   SourceControlAiSettingsInput,
   ResolvedSourceControlAiGenerationParams
-} from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { SourceControlAiOperation } from '../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { SourceControlAiOperation } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 import type { PullRequestLinkedIssueMeta } from '../../../source-control/pull-request-linked-issue'
@@ -115,6 +115,7 @@ export function linkedIssueMetaForTarget(
   return {
     linkedIssue: liveGitHubIssue === undefined ? target.worktree.linkedIssue : liveGitHubIssue,
     linkedGitLabIssue: target.worktree.linkedGitLabIssue,
-    linkedWorkItem: target.worktree.linkedWorkItem
+    linkedWorkItem: target.worktree.linkedWorkItem,
+    linkedItems: target.worktree.linkedItems
   }
 }

@@ -23,7 +23,7 @@ const WorkspacePortScanner = lazy(() =>
 )
 // Linux and Windows never load the macOS permission prompts.
 const MacosTccPromptNoticeHost = lazy(() =>
-  import('../hooks/MacosTccPromptNoticeHost').then((module) => ({
+  import('@/app-shell/root-surfaces/MacosTccPromptNoticeHost').then((module) => ({
     default: module.MacosTccPromptNoticeHost
   }))
 )
@@ -34,7 +34,7 @@ const AgentHibernationGate = lazy(() =>
 )
 // Mounting runs a full publish, so bots turned on (or loaded) late miss no mascot.
 const BotSlackIconsPublisher = lazy(() =>
-  import('../components/bots/BotSlackIconsPublisher').then((module) => ({
+  import('../components/bots/connectors/BotSlackIconsPublisher').then((module) => ({
     default: module.BotSlackIconsPublisher
   }))
 )

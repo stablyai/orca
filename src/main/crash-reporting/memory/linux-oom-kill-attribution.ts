@@ -1,4 +1,4 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import type { LinuxOomKillCounters } from './linux-oom-kill-reader'
 
 // Pure attribution logic comparing a pre-gone Linux OOM baseline against a post-death reading.

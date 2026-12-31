@@ -1,4 +1,4 @@
-import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import { MAIL_EXAMPLE_NOTE } from '#shared/orchestration/mailbox/agent-status-rule'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
 
@@ -8,7 +8,7 @@ export function openDispatchForResend(
   address: string,
   paneKey: string | null | undefined
 ): DispatchContextRow | undefined {
-  const open = db.getActiveDispatchForIdentity(address, paneKey ?? undefined)
+  const open = db.dispatchLookup.getActiveDispatchForIdentity(address, paneKey ?? undefined)
   return open?.status === 'dispatched' ? open : undefined
 }
 

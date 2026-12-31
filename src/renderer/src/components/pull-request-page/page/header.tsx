@@ -20,15 +20,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
-import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
-import { formatRelativeTime, getStateLabel } from '@/components/github/work-item-state-presentation'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '#shared/github/work-items/work-item-target'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getSolidStateTone } from '../presentation/state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { PullRequestStateActions } from '../actions/pull-request-state-actions'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
+import { PRSubmitReviewPopover } from '../actions/submit-review-popover'
 
 const branchChip =
   'min-w-0 truncate rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[12px] text-foreground'
@@ -44,6 +50,7 @@ export function PullRequestPageHeader({
   localState,
   Icon,
   stateActions,
+  viewerReview,
   onOpenOrUsePR,
   onUseWorkItem
 }: {
@@ -57,10 +64,12 @@ export function PullRequestPageHeader({
   localState: GitHubWorkItem['state']
   Icon: React.ComponentType<{ className?: string }>
   stateActions: PullRequestStateActions
+  viewerReview: GitHubPRViewerReview | undefined
   onOpenOrUsePR: () => void
   onUseWorkItem: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const headBranch = workItem.branchName
@@ -73,6 +82,10 @@ export function PullRequestPageHeader({
   const workspaceActionLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
     : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
+  const moreActionsLabel = t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')
+  const sendToBot = hasReachableBot ? (
+    <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
+  ) : null
   const canReview =
     (localState === 'open' || localState === 'draft') && /^https?:\/\//i.test(workItem.url)
   const reviewUrl = `${workItem.url.replace(/\/$/, '')}/files`
@@ -114,8 +127,17 @@ export function PullRequestPageHeader({
         ) : null}
         <span className="shrink-0 font-mono">#{workItem.number}</span>
         <span className="min-w-0 flex-1" />
-        {/* Why: Orca cannot submit a review yet, so this opens the PR's review on GitHub. */}
-        {canReview ? (
+        {canReview && stateActions.canMergeWithRepoContext ? (
+          <PRSubmitReviewPopover
+            headSha={stateActions.reviewHeadSha}
+            pending={stateActions.reviewPending}
+            verdictReady={stateActions.verdictReady}
+            viewerReview={viewerReview}
+            reviewUrl={reviewUrl}
+            onSubmit={stateActions.submitReview}
+          />
+        ) : canReview ? (
+          /* Why: with no repo or runtime to send the review through, GitHub's review page is the way in. */
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -137,35 +159,54 @@ export function PullRequestPageHeader({
           </Tooltip>
         ) : null}
         {/* Why: the status strip holds the page's one primary action, so these header actions stay outline. */}
-        <Button
-          type="button"
+        <TaskStartSplit
           variant="outline"
-          size="toolbar"
-          className="@max-lg:hidden"
-          onClick={onOpenOrUsePR}
-          aria-label={workspaceActionLabel}
+          size="icon-toolbar"
+          groupClassName="@max-lg:hidden"
+          menuLabel={moreActionsLabel}
+          menu={sendToBot}
         >
-          <ArrowRight className="size-3.5" />
-          {workspaceLabel}
-        </Button>
-        {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-toolbar"
-              className="hidden @max-lg:inline-flex"
-              onClick={onOpenOrUsePR}
-              aria-label={workspaceActionLabel}
-            >
-              <FolderKanban className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
+          <Button
+            type="button"
+            variant="outline"
+            size="toolbar"
+            className="@max-lg:hidden"
+            onClick={onOpenOrUsePR}
+            aria-label={workspaceActionLabel}
+          >
+            <ArrowRight className="size-3.5" />
             {workspaceLabel}
-          </TooltipContent>
-        </Tooltip>
+          </Button>
+        </TaskStartSplit>
+        {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
+        <TaskStartSplit
+          variant="ghost"
+          size="icon-toolbar"
+          className="w-4"
+          groupClassName="hidden @max-lg:flex"
+          surface="quiet"
+          chevronClassName="size-3"
+          menuLabel={moreActionsLabel}
+          menu={sendToBot}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-toolbar"
+                className="hidden @max-lg:inline-flex"
+                onClick={onOpenOrUsePR}
+                aria-label={workspaceActionLabel}
+              >
+                <FolderKanban className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {workspaceLabel}
+            </TooltipContent>
+          </Tooltip>
+        </TaskStartSplit>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
@@ -248,7 +289,7 @@ export function PullRequestPageHeader({
               {t('auto.components.PullRequestPage.c44b70352b', 'base branch')}
             </span>
           )}
-          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
           {headBranch ? (
             <span className={branchChip} title={headBranch}>
               {headBranch}
@@ -294,7 +335,7 @@ export function PullRequestPageHeader({
           </span>
         ) : null}
         <span className="shrink-0 @max-2xl:hidden">
-          {formatRelativeTime(workItem.updatedAt, intlLocale)}
+          <RelativeTimeLabel at={workItem.updatedAt} />
         </span>
       </div>
     </div>

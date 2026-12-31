@@ -3,15 +3,15 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getProjectIdentityKey,
   projectHostSetupProjectionFromRepos
-} from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { findSoleHostCopy } from '../../../../../shared/worktree/host-qualified-identity'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { findSoleHostCopy } from '#shared/worktree/host-qualified-identity'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   resolveLegacyWorkspaceCreationTarget,
   sameExecutionHostId
@@ -286,9 +286,4 @@ export function resolveWorkspaceCreationTarget(
     createTarget,
     findReadySetupTarget
   })
-}
-
-export function resolveWorkspaceCreationRepoId(input: ProjectHostWorkspaceTargetInput): string {
-  const resolution = resolveWorkspaceCreationTarget(input)
-  return resolution.status === 'ready' ? resolution.target.repoId : ''
 }

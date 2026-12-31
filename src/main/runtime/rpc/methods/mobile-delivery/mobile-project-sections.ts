@@ -13,20 +13,22 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
     name: MOBILE_PROJECT_SECTIONS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    // The desktop window publishes these, so only the desktop can answer.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     // Switch point: for a page that predates the feed's projectCatalog domain, main's own catalog.
     handler: async (_params, { runtime, mobileRelayHosts }) => {
       if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
         return {
           catalog: readSidebarProjectCatalog(
-            runtime.requireStore(),
-            requireSwitchedOn(runtime.pairedServerRows).catalogs()
+            runtime.parts.host.requireStore(),
+            requireSwitchedOn(runtime.parts.sidebar.pairedServerRows).catalogs()
           )
         }
       }
       const isLiveSnapshot = (snapshot: ReturnType<typeof readMobileProjectSectionsWithWindow>) =>
         snapshot.catalog !== null &&
-        runtime.isAuthoritativeWindowLive?.(snapshot.windowId) !== false
+        runtime.parts.window.isAuthoritativeWindowLive(snapshot.windowId) !== false
       const snapshot = readMobileProjectSectionsWithWindow()
       // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
       if (isLiveSnapshot(snapshot)) {
@@ -34,14 +36,14 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return { catalog: snapshot.catalog }
       }
       // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
-      const store = runtime.peekStore()
+      const store = runtime.parts.host.peekStore()
       if (!store) {
         return { catalog: snapshot.catalog }
       }
       const servers = await (mobileRelayHosts
         ?.projectCatalogs(() => {
           if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
-            runtime.notifyReposChangedForRemoteClients?.()
+            runtime.parts.events.notifyReposChangedForRemoteClients()
           }
         })
         .catch(() => []) ?? Promise.resolve([]))

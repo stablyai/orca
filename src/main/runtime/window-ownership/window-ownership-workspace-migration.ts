@@ -1,39 +1,24 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
   buildLocalWorkspaceIdMigrationMap,
-  remapLocalWorkspaceClaims,
-  remapLocalWorkspacePayload,
-  remapLocalWorkspaceView
-} from '../../../shared/window-ownership/window-claim-workspace-migration'
+  localWorkspaceIdRemap,
+  remappedItemHolders,
+  type WindowItemRemap
+} from '#shared/window-ownership/window-claim-workspace-migration'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
-  workspaceIdentityOf,
-  type WindowClaims,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
-
-function remapIdentityMapEntries<V>(
-  map: Map<WorkspaceIdentity, V>,
-  identityOldToNew: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>,
-  merge: (existing: V, incoming: V) => V,
-  changedWorkspaces: Set<WorkspaceIdentity>
-): boolean {
-  let changed = false
-  for (const [oldWs, newWs] of identityOldToNew) {
-    const value = map.get(oldWs)
-    if (value === undefined) {
-      continue
-    }
-    map.delete(oldWs)
-    const existing = map.get(newWs)
-    map.set(newWs, existing !== undefined ? merge(existing, value) : value)
-    changedWorkspaces.add(oldWs)
-    changedWorkspaces.add(newWs)
-    changed = true
-  }
-  return changed
-}
+import {
+  remapClaimsAndViews,
+  remapGroupOwners,
+  remapPtyWorkspaces,
+  remapRehydrationWaits,
+  remapRestoredRecords,
+  remapWorkspaceOwners
+} from './window-item-remap-parts'
 
 /**
  * Remap local workspace and group claims, owner/split/PTY indexes, and active/saved views
@@ -46,122 +31,81 @@ export function runMigrateLocalWorktreeIds(
   migratedWorktreeIds: readonly (readonly [string, string])[] | undefined
 ): boolean {
   const oldToNew = buildLocalWorkspaceIdMigrationMap(migratedWorktreeIds)
-  if (oldToNew.size === 0) {
-    return false
-  }
-
-  const identityOldToNew = new Map<WorkspaceIdentity, WorkspaceIdentity>()
-  for (const [oldKey, newKey] of oldToNew) {
-    identityOldToNew.set(
-      workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, oldKey),
-      workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, newKey)
-    )
-  }
-
-  const affectedWindowKeys = new Set<string>()
-  const changedWorkspaces = new Set<WorkspaceIdentity>()
-  let claimsChanged = false
-  const nextWindows: WindowClaims[] = []
-
-  for (const [windowKey, claims] of state.claimsByWindow) {
-    const remapped = remapLocalWorkspaceClaims(claims, oldToNew)
-    if (remapped.changed) {
-      claimsChanged = true
-      affectedWindowKeys.add(windowKey)
-    }
-    nextWindows.push({ windowKey, claims: remapped.claims })
-  }
-
-  let viewsChanged = false
-  for (const [windowKey, view] of state.viewsByWindow) {
-    const nextView = remapLocalWorkspaceView(view, oldToNew)
-    if (nextView !== view) {
-      state.viewsByWindow.set(windowKey, nextView)
-      affectedWindowKeys.add(windowKey)
-      viewsChanged = true
-    }
-  }
-
-  let restoredChanged = false
-  for (const [windowKey, record] of state.restoredRecordsByKey) {
-    const remapped = remapLocalWorkspacePayload(record.payload, oldToNew)
-    if (remapped.changed) {
-      state.restoredRecordsByKey.set(windowKey, { ...record, payload: remapped.payload })
-      restoredChanged = true
-    }
-  }
-
-  const appliedChanged = remapIdentityMapEntries(
-    state.applied,
-    identityOldToNew,
-    (_existing, incoming) => incoming,
-    changedWorkspaces
+  return (
+    oldToNew.size > 0 &&
+    runRemapWindowItems(state, ports, localWorkspaceIdRemap(oldToNew), [...oldToNew.entries()])
   )
+}
 
-  const groupsChanged = remapIdentityMapEntries(
-    state.appliedGroups,
-    identityOldToNew,
-    (existing, incoming) => {
-      for (const [groupId, owner] of incoming) {
-        if (!existing.has(groupId)) {
-          existing.set(groupId, owner)
-        }
-      }
-      return existing
-    },
-    changedWorkspaces
-  )
-
-  let ptysChanged = false
-  for (const [oldWs, newWs] of identityOldToNew) {
-    const ptyIds = state.ptysByWorkspace.get(oldWs)
-    if (!ptyIds) {
+function remappedIdentities(
+  state: WindowOwnershipState,
+  remap: WindowItemRemap
+): Map<WorkspaceIdentity, WorkspaceIdentity> {
+  const barrier = state.runtimeRehydration.snapshot()
+  const known = new Set([
+    ...state.applied.keys(),
+    ...state.reservedOwners.keys(),
+    ...state.appliedGroups.keys(),
+    ...state.ptysByWorkspace.keys(),
+    ...[...barrier.pendingByWindow.values()].flatMap((pending) => [...pending.keys()]),
+    ...[...barrier.unhydratedByWindow.values()].flatMap((unhydrated) => [...unhydrated])
+  ])
+  const moved = new Map<WorkspaceIdentity, WorkspaceIdentity>()
+  for (const identity of known) {
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
+    if (!hostId) {
       continue
     }
-    state.ptysByWorkspace.delete(oldWs)
-    let dest = state.ptysByWorkspace.get(newWs)
-    if (!dest) {
-      dest = new Set()
-      state.ptysByWorkspace.set(newWs, dest)
+    const next = remap.workspace({ hostId, workspaceKey: getWorktreeIdFromHostIdentity(identity) })
+    const nextIdentity = workspaceIdentityOf(next.hostId, next.workspaceKey)
+    if (nextIdentity !== identity) {
+      moved.set(identity, nextIdentity)
     }
-    for (const ptyId of ptyIds) {
-      dest.add(ptyId)
-      state.workspaceByPty.set(ptyId, newWs)
-    }
-    ptysChanged = true
   }
+  return moved
+}
 
-  let rehydrationChanged = false
-  const barrier = state.runtimeRehydration.snapshot()
-  for (const pending of barrier.pendingByWindow.values()) {
-    for (const [oldWs, newWs] of identityOldToNew) {
-      const expiresAt = pending.get(oldWs)
-      if (expiresAt === undefined) {
-        continue
-      }
-      pending.delete(oldWs)
-      const existing = pending.get(newWs)
-      pending.set(newWs, existing !== undefined ? Math.max(existing, expiresAt) : expiresAt)
-      rehydrationChanged = true
-    }
-  }
-  for (const unhydrated of barrier.unhydratedByWindow.values()) {
-    for (const [oldWs, newWs] of identityOldToNew) {
-      if (unhydrated.delete(oldWs)) {
-        unhydrated.add(newWs)
-        rehydrationChanged = true
-      }
-    }
-  }
-  if (rehydrationChanged) {
-    state.runtimeRehydration.restore(barrier)
-  }
+/** Moves every window's items to where `remap` says they went, so each window keeps what it holds. */
+export function runRemapWindowItems(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  remap: WindowItemRemap,
+  migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
+): boolean {
+  const identityOldToNew = remappedIdentities(state, remap)
+  const holders = remappedItemHolders(state.currentWindowClaims(), remap)
+  const changedWorkspaces = new Set<WorkspaceIdentity>()
+
+  const { nextWindows, affectedWindowKeys, staleItems, staleGroups, claimsChanged, viewsChanged } =
+    remapClaimsAndViews(state, remap, holders)
+  const restoredChanged = remapRestoredRecords(state, remap, holders)
+
+  // What a window holds only through a claim left behind stays with that claim.
+  const movedOldToNew = new Map(
+    [...identityOldToNew].filter(([oldWs]) => {
+      const item = state.claimByWorkspace.get(oldWs)
+      return !item || !staleItems.has(item)
+    })
+  )
+  const appliedChanged = remapWorkspaceOwners(
+    state.applied,
+    movedOldToNew,
+    holders,
+    changedWorkspaces
+  )
+  const reservationsChanged =
+    state.reservedOwners.size > 0 &&
+    remapWorkspaceOwners(state.reservedOwners, movedOldToNew, holders, changedWorkspaces)
+  const groupsChanged = remapGroupOwners(state, identityOldToNew, staleGroups, changedWorkspaces)
+  const ptysChanged = remapPtyWorkspaces(state, movedOldToNew)
+  const rehydrationChanged = remapRehydrationWaits(state, movedOldToNew)
 
   if (
     !claimsChanged &&
     !viewsChanged &&
     !restoredChanged &&
     !appliedChanged &&
+    !reservationsChanged &&
     !groupsChanged &&
     !ptysChanged &&
     !rehydrationChanged
@@ -197,7 +141,7 @@ export function runMigrateLocalWorktreeIds(
   }
 
   if (claimsChanged || viewsChanged || appliedChanged || groupsChanged || parentChanged) {
-    state.publishStateChanged(ports, [...oldToNew.entries()])
+    state.publishStateChanged(ports, migratedLocalWorktreeIds)
   }
 
   return true

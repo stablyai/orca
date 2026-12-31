@@ -1,5 +1,5 @@
 import { useRef, type JSX } from 'react'
-import type { FeatureTip } from '../../../../shared/feature-education/feature-tips'
+import type { FeatureTip } from '#shared/feature-education/feature-tips'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { ChatUiHereFeatureTipVisual } from './ChatUiHereFeatureTipVisual'
@@ -61,7 +61,7 @@ export function ChatUiHereTipDialog({
               <FeatureTipSettingsLine
                 text={t(
                   'featureTips.chatUiHere.changeInSettings',
-                  'Change anytime in <link>Settings → Chat UI</link>.'
+                  'Change anytime in <link>Settings → Chat & voice → Chat UI</link>.'
                 )}
                 onClick={onSettingsClick}
               />

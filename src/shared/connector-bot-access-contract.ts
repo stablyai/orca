@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { optionalConnectorAvatarUrl } from './connector-message-asker'
+import { salvagingArray } from './validation/zod-salvage'
 
 /** The token from orca://bot/access-request?t=<token>, the owner's "Review in Orca": single use. */
 export const ACCESS_REQUEST_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -11,7 +12,7 @@ export const ConnectorAccessRequest = lazyZodSchema(() =>
   z.object({
     requestId: z.string().min(1).max(128),
     botId: z.string().min(1).max(128),
-    source: z.enum(['slack', 'linear']),
+    source: z.enum(['slack', 'linear', 'teams']),
     workspaceId: z.string().min(1),
     workspaceName: z.string(),
     requester: z.object({
@@ -19,7 +20,7 @@ export const ConnectorAccessRequest = lazyZodSchema(() =>
       name: z.string(),
       /** The connector's handle: Slack's username, or Linear's display name, which anyone can edit. */
       handle: z.string(),
-      /** A real name (Slack) or the email Linear verified, which identifies a Linear person. */
+      /** A real name (Slack), or the email Linear or the address Microsoft says, which identifies the person. */
       detail: z.string(),
       /** Slack's picture of them; left out for Linear, or by a cloud that predates it. */
       avatarUrl: optionalConnectorAvatarUrl
@@ -33,11 +34,15 @@ export type ConnectorAccessRequest = z.infer<typeof ConnectorAccessRequest>
 // The cloud lists the newest 100; well past that is not a list it sent.
 const MAX_LISTED_REQUESTS = 200
 
+// One request this build can't read (a newer source's) is skipped alone.
+const listedRequests = () =>
+  salvagingArray(ConnectorAccessRequest).refine((listed) => listed.length <= MAX_LISTED_REQUESTS)
+
 export const ConnectorAccessRequestList = lazyZodSchema(() =>
   z.object({
-    requests: z.array(ConnectorAccessRequest).max(MAX_LISTED_REQUESTS),
+    requests: listedRequests(),
     /** Recent grants whose bot has not listed the person yet; absent from an older cloud. */
-    granted: z.array(ConnectorAccessRequest).max(MAX_LISTED_REQUESTS).optional()
+    granted: listedRequests().optional()
   })
 )
 export type ConnectorAccessRequestList = z.infer<typeof ConnectorAccessRequestList>
