@@ -9,6 +9,46 @@ import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 type BotChatsResult = RpcResultByMethod['bots.chats']
 
+export function compactBotChats({ bot, chats }: BotChatsResult) {
+  return {
+    bot,
+    chats: chats.map(({ id, title, lastActivityAt, home, homeOf, self, closed, reason }) => ({
+      id,
+      title,
+      lastActivityAt,
+      home,
+      ...(home ? { homeOf: (homeOf ?? 'owner') === 'owner' ? 'owner' : 'teammate' } : {}),
+      self,
+      closed,
+      reason
+    }))
+  }
+}
+
+export function formatCompactBotChats(
+  { bot, chats }: ReturnType<typeof compactBotChats>,
+  now = Date.now()
+): string {
+  if (chats.length === 0) {
+    return `${bot} has no chat that takes mail.`
+  }
+  return chats
+    .map((chat) => {
+      const title = oneLine(chat.title)
+      return [
+        `${BOT_CHAT_ID_PREFIX}${chat.id}`,
+        chat.closed ? 'closed' : 'open',
+        chat.home ? (chat.homeOf === 'teammate' ? 'teammate home' : 'home') : null,
+        chat.self ? '(this chat)' : null,
+        ago(chat.lastActivityAt, now),
+        title ? JSON.stringify(title) : '(untitled)'
+      ]
+        .filter(Boolean)
+        .join('  ')
+    })
+    .join('\n')
+}
+
 function formatChat(chat: BotChatRow, address: string, now: number): string {
   const active = ago(chat.lastActivityAt, now)
   const title = oneLine(chat.title)

@@ -19,6 +19,11 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot chats': {
+    bot: '--bot <name>           List the named bot’s chats',
+    all: '--all                  Include closed chats',
+    compact: '--compact              Show only chat metadata, one row per chat or filtered JSON'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
