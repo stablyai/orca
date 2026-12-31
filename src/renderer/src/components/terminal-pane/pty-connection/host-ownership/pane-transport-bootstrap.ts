@@ -16,6 +16,17 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PaneConnectionContext } from '../pane-connection-context'
+import { takePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
+import { isTerminalInputTooLarge } from '#shared/terminal/input/terminal-input'
+import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from '../../input/paste/terminal-paste-limits'
+import { splitAtWaitingPaste } from '../../pty-transport/input/pty-preconnect-input-buffer'
+import { withEarlyPasteQueue } from '../../input/paste/early-paste-queue'
+import { isHostSleptTerminal } from '../../pty-transport/remote-runtime/attachment/host-slept-terminals'
+import { resolveTerminalInputHostPlatform } from '../../input/terminal-input-host-platform'
+import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { dropsBlockedPaste } from '../input/pty-input-forward'
 import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
 import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
 import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -50,7 +61,14 @@ function withLegacyRelayBridge(
 
 type PaneTransportBootstrapSession = PaneTransportOptionsSession &
   PaneConnectionContext &
-  Pick<ConnectPanePtySession, 'predictiveEcho'>
+  Pick<
+    ConnectPanePtySession,
+    | 'dropsInput'
+    | 'captureAgentPreReadyInput'
+    | 'predictiveEcho'
+    | 'replayWriteQueue'
+    | 'requestRecoveryForUndeliverableInput'
+  >
 
 export function installPaneTransport(session: PaneTransportBootstrapSession): void {
   session.terminalTheme = session.pane.terminal.options.theme
@@ -62,11 +80,15 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
     ? toAgentLaunchPreferences(session.paneStartup?.sessionOptions, launchAgent)
     : undefined
   session.transportOptions = buildPaneTransportOptions(session)
+  const [typed, fromLastMount] = splitAtWaitingPaste(session.transportOptions.preconnectInput ?? [])
+  if (fromLastMount.length > 0) {
+    session.transportOptions.preconnectInput = typed
+  }
   if (session.connectionOwnerHydrating) {
     // Register unresolved-host panes for repo-change remount so hydration cannot leave an inert blank terminal.
     recordTerminalTabParkedOnUnresolvedHost(session.deps.worktreeId, session.deps.tabId)
   }
-  session.transport =
+  const transport =
     session.terminalOwnerUnresolved || session.connectionOwnerHydrating
       ? createUnresolvedOwnerPtyTransport(
           session.terminalOwnerUnresolved
@@ -84,5 +106,37 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
               )
             )
           : createIpcPtyTransport(session.transportOptions)
+  session.transport = withEarlyPasteQueue(transport, {
+    terminal: session.pane.terminal,
+    isWindowsHost: () =>
+      resolveTerminalInputHostPlatform({
+        clientPlatform: getShortcutPlatform(),
+        state: useAppStore.getState(),
+        statuses: readRuntimeStatuses(),
+        worktreeId: session.deps.worktreeId,
+        transport
+      }) === 'win32',
+    // At a ready prompt too, a paste this large is written past the pane's checks.
+    dropsPaste: (text) =>
+      !isTerminalInputTooLarge(text, TERMINAL_PASTE_DIRECT_MAX_BYTES) &&
+      dropsBlockedPaste(session, text),
+    takeStartedOnServer: () => takePaneStartedOnServer(session.pane.leafId),
+    whenOutputParsed: async () => {
+      await session.replayWriteQueue
+      await waitForTerminalOutputParsed(session.pane.terminal)
+    },
+    onRefused: () => session.requestRecoveryForUndeliverableInput(),
+    onReplaced: () => session.transportOptions.onTypingDiscardedBeforeBind?.(),
+    fromLastMount,
+    // A paired pane's transport hands over no typed keys, and a paste without them is another command.
+    keepForNextMount: session.runtimeEnvironmentId
+      ? undefined
+      : session.transportOptions.onPreconnectInput,
+    // As the transport's own hold: startup work, such as an agent resume, must not get it.
+    releasePreconnectInput: () => session.transportOptions.releasePreconnectInput?.() !== false,
+    followsWake: (handle) =>
+      session.transportOptions.releasePreconnectInput?.() === true &&
+      isHostSleptTerminal(session.runtimeEnvironmentId ?? '', handle)
+  })
   installPanePredictiveEcho(session)
 }

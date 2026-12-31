@@ -32082,6 +32082,7 @@
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "mailSenderNotConfirmed": "Un correo nuevo coincidía con esta regla, pero Orca no pudo confirmar el remitente con las comprobaciones de Gmail, así que se omitió.",
       "chatMoveInProgress": "Se está trasladando este chat. No se envió ningún mensaje.",
+      "gitIndexLocked": "El archivo index.lock de Git está bloqueando este espacio de trabajo, así que Orca omitió esta ejecución. Espera a que Git termine. Si aquí no se está ejecutando ningún comando de Git, elimina el archivo e inténtalo de nuevo. Para encontrarlo, ejecuta esto en el espacio de trabajo: git rev-parse --git-path index.lock",
       "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
