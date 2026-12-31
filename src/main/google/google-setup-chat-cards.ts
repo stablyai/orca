@@ -68,7 +68,9 @@ export function googleSetupCardsDue(
     if (
       step !== 'connect' &&
       googleSetupStepIsPersonsTurn(next, step) &&
-      !googleSetupStepIsPersonsTurn(before, step)
+      // Make a new key and Continue hand the key step back: its card goes below the recovery card.
+      (!googleSetupStepIsPersonsTurn(before, step) ||
+        (step === 'client' && !next.keyMissed && (before.keyMissed || before.state === 'failed')))
     ) {
       due.push(ref('step', step))
     }

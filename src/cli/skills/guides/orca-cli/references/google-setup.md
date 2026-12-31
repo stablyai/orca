@@ -85,7 +85,7 @@ The API ids are `people.googleapis.com`, plus the ones for each chosen service:
   3. Ticking is enough; your owner doesn't have to press Done. Watch the box in the background: `ORCA browser wait --page <id> --selector "input[type=checkbox]:checked" --timeout 600000`, then `snapshot` and check the box shows `checked=true`. When it does, say "Got it, carrying on" and mark branding done. In do-it-for-me you finish the wizard first (Continue, then Create); in guide-here your owner does.
   4. If the wait ends without it, end your turn. Their Done on the card, or a word in chat, wakes you: `snapshot`, and go on only if the box shows `checked=true`.
 - **Never `snapshot`, `read`, `screenshot` or `eval` while the "OAuth client created" dialog is open,** because it shows the client secret. On the client page, click effects carry no page lines (no `page`), so the dialog's secret never reaches you; don't `snapshot` to make up for it. After Create, `wait --text "OAuth client created"`, then click Download JSON by its label: `ORCA browser find --page <id> --locator text --value "Download JSON" --action click`. Then OK, and only then read the page again.
-- **Never open, print or import the key file.** Your owner's Import button on the card saves it.
+- **Never open, print or import the key file.** Your owner saves it with Import a key file, on the client step's card or the progress card.
 - **Never resize the page or the browser** (`ORCA browser viewport`, or any other way). Your owner sees the same page.
 
 ## A miss
@@ -100,7 +100,7 @@ When you resume, after a restart, a switch, or your owner finishing a step, read
 
 ## When something's off
 
-- Read `ORCA bot google-setup show`. When the setup waits on your owner, it says why ("Waiting on your owner: …") and lists the buttons on their card ("Your owner's card shows: …"). Tell them in one line what's true now and which button to press, in exactly those words. Never name a button `show` doesn't list.
+- Read `ORCA bot google-setup show`. When the setup waits on your owner, it says why ("Waiting on your owner: …") and lists the buttons on their card ("Your owner's card shows: …"). Tell them in one line what's true now and which button to press, in exactly those words. Never name a button `show` doesn't list, except Import a key file while client is active or waits on them.
 - The key download was missed: Download JSON was clicked, but `show` still prints the `Key:` line. If a line "The key download didn't reach Orca: …" came, it says why and your owner's card already offers the fix. Otherwise run `step client --status done` once: it's refused, and the card then offers it. Don't download again or look for the file. Read `show`, tell your owner "The key didn't reach Orca", and name the buttons it lists (Make a new key, Import a key file).
 - Your owner's recovery buttons reach you as card answers:
   - `redo, client` (Make a new key): Google shows a key only once, so make a new Desktop client. In do-it-for-me you create it; in the other paths it's their step.

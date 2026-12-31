@@ -2,6 +2,10 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import type { GoogleSetupFileResult } from '#shared/google/google-setup-ipc-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { errorMessage } from '#shared/errors/error-message'
+import {
+  KEPT_PROMPT_VIEWS,
+  useNativeChatViewState
+} from '../../native-chat/pane/ownership/native-chat-view-memory'
 
 /** Where the key file arrives from while the key step is open. Orca's own browser needs no watch:
  *  main takes the key as that page downloads it. */
@@ -131,17 +135,31 @@ function subscribeDownloadsWatch(entry: DownloadsEntry): () => void {
   }
 }
 
+type KeyWatchError = { runId: string; message: string } | null
+
+/** Kept with the chat tab: the key step's card shows it while the card that watches is off screen. */
+export function useGoogleKeyWatchError(
+  runId: string | undefined
+): [KeyWatchError, (error: KeyWatchError) => void] {
+  return useNativeChatViewState<KeyWatchError>(
+    runId && `google-key-watch-error:${runId}`,
+    null,
+    KEPT_PROMPT_VIEWS
+  )
+}
+
 /** Takes the app key the moment it lands in Downloads. */
 export function useCaptureClientKey(
   source: KeySource,
   onClient: (text: string) => Promise<void>
-): { error: string | null; gaveUp: boolean } {
-  const [errorState, setErrorState] = useState<{ runId: string; message: string } | null>(null)
+): string | null {
   // Downloads can't be watched here: waiting again would fail at once, so only the file input is left.
   const [downloadsUnwatchable, setDownloadsUnwatchable] = useState(false)
   const runId = source?.runId
   const projectId = source?.projectId
   const requireProjectMatch = source?.requireProjectMatch
+  const [errorState, keepError] = useGoogleKeyWatchError(runId)
+  const setErrorState = useEffectEvent(keepError)
   const accept = useEffectEvent(async (armedRun: string, text: string) => {
     if (runId === armedRun) {
       await onClient(text)
@@ -163,7 +181,8 @@ export function useCaptureClientKey(
         }
         if (!result.ok && result.unwatchable) {
           finishInFlightRun(runId)
-          setErrorState({ runId, message: result.message })
+          // A remote host may still take the key itself.
+          setErrorState(requireProjectMatch ? null : { runId, message: result.message })
           setDownloadsUnwatchable(true)
           return
         }
@@ -190,5 +209,5 @@ export function useCaptureClientKey(
       unsubscribe()
     }
   }, [runId, projectId, requireProjectMatch, gaveUp])
-  return { error: errorState && errorState.runId === runId ? errorState.message : null, gaveUp }
+  return errorState && errorState.runId === runId ? errorState.message : null
 }

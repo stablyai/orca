@@ -12,6 +12,7 @@ import {
   GOOGLE_SETUP_STEPS,
   googleSetupAwaitsKey,
   googleSetupRunActive,
+  googleSetupStepIsPersonsTurn,
   personDoesGoogleSetupStep,
   type GoogleSetupCard,
   type GoogleSetupRun,
@@ -79,6 +80,11 @@ export function googleSetupShownStepStatus(
   return run.state === 'cancelled' && (status === 'active' || status === 'needs-user')
     ? 'pending'
     : status
+}
+
+/** On the person's turn the key step's own card imports the key; a missed key's recovery is on the progress card. */
+export function googleSetupStepCardImportsKey(run: GoogleSetupRun): boolean {
+  return !run.keyMissed && googleSetupStepIsPersonsTurn(run, 'client')
 }
 
 type GoogleSetupProgressView = {
@@ -149,6 +155,7 @@ export function googleSetupProgressView(
       newest &&
       !panel &&
       googleSetupAwaitsKey(run) &&
+      !googleSetupStepCardImportsKey(run) &&
       (clientStatus === 'active' || clientStatus === 'needs-user')
   }
 }
@@ -166,6 +173,7 @@ type GoogleSetupStepCardView = {
   ended: boolean
   /** The policy box is the person's own tick; Take over can't do it for them. */
   takeOver: boolean
+  keyImport: boolean
   /** In Guide me here the bot reads the page the person clicks in. */
   watching: boolean
 }
@@ -189,6 +197,7 @@ export function googleSetupStepCardView(
     acts,
     ended,
     takeOver: step !== 'branding',
+    keyImport: step === 'client' && acts && googleSetupStepCardImportsKey(run),
     watching: acts && run.mode === 'guide-here' && status === 'active'
   }
 }

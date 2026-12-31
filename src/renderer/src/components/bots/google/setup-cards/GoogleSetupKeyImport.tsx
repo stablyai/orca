@@ -13,6 +13,7 @@ import type { GoogleSetupKeyCandidate } from '#shared/rpc-contract/google-setup-
 import { errorMessage } from '#shared/errors/error-message'
 import { importGoogleApp, refreshGoogle } from '../google-connect-client'
 import { googleKeyRefusalHeadline } from '../google-copy'
+import { useGoogleKeyWatchError } from '../use-capture-google-key'
 import { useGoogleClientFile } from '../use-google-client-file'
 import { answerGoogleSetup, importGoogleSetupKeyOnHost } from './google-setup-run-store'
 
@@ -38,6 +39,21 @@ export function GoogleSetupKeyImport({
   run: GoogleSetupRun
 }): React.JSX.Element {
   const t = useTranslate()
+  const [watchError] = useGoogleKeyWatchError(run.id)
+  // The key step card's own guard, so its Done, Take over and imports wait for each other.
+  const [busy, setBusy, isBusy] = useNativeChatViewGuard(
+    `google-setup-step:${run.id}:client`,
+    false
+  )
+  const importWith = (work: () => Promise<unknown>): void => {
+    if (isBusy()) {
+      return
+    }
+    setBusy(true)
+    void work()
+      .catch((error: unknown) => toast.error(errorMessage(error)))
+      .finally(() => setBusy(false))
+  }
   // Files on the bot's host that it can't tell apart: the owner picks one. Kept with the chat tab, so a host reply
   // landing while the chat is switched away still offers them on return.
   const [candidates, setCandidates] = useNativeChatViewGuard<readonly GoogleSetupKeyCandidate[]>(
@@ -62,14 +78,19 @@ export function GoogleSetupKeyImport({
   })
   return (
     <div className="mt-2 text-xs text-muted-foreground">
+      {watchError && !file.error ? (
+        <p role="alert" className="mb-1 text-destructive">
+          {watchError.message}
+        </p>
+      ) : null}
       {t('bots.googleSetup.keyMissed', 'Downloaded the key and Orca didn’t pick it up?')}{' '}
       <Button
         variant="link"
         size="inlineText"
-        disabled={file.busy}
-        onClick={() => void file.pick()}
+        disabled={busy}
+        onClick={() => importWith(file.pick)}
       >
-        {t('bots.google.importSetupFile', 'Import file')}
+        {t('bots.googleSetup.action.importKey', 'Import a key file')}
       </Button>
       {candidates.length > 0 ? (
         <div className="mt-1 flex flex-col items-start">
@@ -79,10 +100,9 @@ export function GoogleSetupKeyImport({
               key={candidate.id}
               variant="link"
               size="inlineText"
-              disabled={file.busy}
-              onClick={() =>
-                void fromHost(candidate).catch((error: unknown) => toast.error(errorMessage(error)))
-              }
+              className="max-w-full text-left whitespace-normal [overflow-wrap:anywhere]"
+              disabled={busy}
+              onClick={() => importWith(() => fromHost(candidate))}
             >
               {candidate.name}
             </Button>
@@ -90,8 +110,8 @@ export function GoogleSetupKeyImport({
           <Button
             variant="link"
             size="inlineText"
-            disabled={file.busy}
-            onClick={() => void file.pickHere()}
+            disabled={busy}
+            onClick={() => importWith(file.pickHere)}
           >
             {t('bots.googleSetup.pickKeyHere', 'Choose a file on this computer')}
           </Button>
