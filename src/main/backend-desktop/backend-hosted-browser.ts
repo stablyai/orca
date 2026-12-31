@@ -118,6 +118,20 @@ export function hostedRoute(
     void cut.catch(unavailable)
   }
 
+  async function close() {
+    closed = true
+    const owner = handle
+    pending = undefined
+    if (sessions.size && owner) {
+      disconnect()
+    }
+    try {
+      await cut
+    } finally {
+      await owner?.close()
+    }
+  }
+
   async function connect() {
     if (closed) {
       throw new Error('Browser route closed')
@@ -127,6 +141,9 @@ export function hostedRoute(
     const owner = (handle ??= openHostedHandle({
       lost: disconnect,
       receive(event) {
+        if (event.op === 'closed') {
+          void close().catch(() => {})
+        }
         if (event.op === 'unavailable' || event.op === 'closed') {
           unavailable(new Error(event.op === 'closed' ? 'Browser route closed' : event.message))
         }
@@ -207,18 +224,6 @@ export function hostedRoute(
       address = undefined
       pending = undefined
     },
-    async close() {
-      closed = true
-      const owner = handle
-      pending = undefined
-      if (sessions.size && owner) {
-        disconnect()
-      }
-      try {
-        await cut
-      } finally {
-        await owner?.close()
-      }
-    }
+    close
   }
 }

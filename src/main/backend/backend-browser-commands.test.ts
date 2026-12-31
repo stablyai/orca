@@ -248,17 +248,14 @@ it('keeps a replacement route after the old core closes late', async () => {
     const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
     const core = new BackendPortRpc(wrap(port2), 'core', async () => ({ host: '127.0.0.1', port }))
     hostedBrowserReady(desktop)
-    return {
-      desktop,
-      stop() {
-        hostedBrowserDisconnected(desktop)
-        desktop.close()
-        core.close()
-      }
+    return () => {
+      hostedBrowserDisconnected(desktop)
+      desktop.close()
+      core.close()
     }
   }
-  const first = boot(4101)
-  let next: ReturnType<typeof boot> | undefined
+  const stopFirst = boot(4101)
+  let stopNext: (() => void) | undefined
   const route = hostedRoute(
     { environmentId: 'server', pairingRevision: 1 },
     {
@@ -271,17 +268,16 @@ it('keeps a replacement route after the old core closes late', async () => {
     () => void route.close()
   )
   try {
-    await route.start()
+    expect((await route.start()).port).toBe(4101)
     const endpoint = route.proxyEndpoint!
-    expect(endpoint.port).toBe(4101)
-    next = boot(4102)
+    stopNext = boot(4102)
     await route.reconnect()
-    hostedBrowserDisconnected(first.desktop)
+    stopFirst()
     expect(endpoint.port).toBe(4102)
     await route.close()
   } finally {
-    next?.stop()
-    first.stop()
+    stopNext?.()
+    stopFirst()
   }
 })
 
