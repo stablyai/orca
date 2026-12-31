@@ -9,6 +9,8 @@ export type ToastContent = {
   action?: TransientToastAction | null
   /** Its caller reads it out, so the toast does not. */
   spoken?: true
+  /** Why the tap just made failed: it shows at once, and a toast with an action comes back after it. */
+  failure?: true
 }
 
 /** A toast given as words alone or with its action. */

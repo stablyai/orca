@@ -2,6 +2,7 @@ import type {
   DashboardBucket,
   DashboardCard
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../../../shared/quick-open/quick-open-path-search'
 import { dashboardCardChangesSince } from '../snapshot/dashboard-card-changes'
 import { matchesDashboardCard, type DashboardFilters } from './agent-board-filtering'
@@ -25,7 +26,7 @@ export function createDashboardBoardProjection() {
   let lanes: Record<DashboardBucket, DashboardLane>
   let timestampIndex = -1
   return (cards: DashboardCard[], showIdle: boolean, search: string, filters: DashboardFilters) => {
-    const searchQuery = toComposedSearchQuery(search.trim())
+    const searchQuery = toComposedSearchQuery(foldSearchText(search.trim()))
     const query = searchQuery.lower
     const before = previous
     const changed = before ? dashboardCardChangesSince(cards, before.cards) : null
