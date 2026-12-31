@@ -23,7 +23,7 @@ export function asciiIdentifierBoundaries(searchPath: string): Set<number> | und
 // Match the preceding letter and its marks so the capital can begin the next word.
 // An acronym gives up its last capital when a lowercase letter follows it.
 const UNICODE_WORD_END =
-  /[\p{Ll}\p{Lo}\p{Nd}]\p{M}*(?=[\p{Lu}\p{Lt}])|[\p{Lu}\p{Lt}]\p{M}*(?=[\p{Lu}\p{Lt}]\p{M}*\p{Ll})/gu
+  /[\p{Ll}\p{Lo}\p{Lm}\p{Nd}]\p{M}*(?=[\p{Lu}\p{Lt}])|[\p{Lu}\p{Lt}]\p{M}*(?=[\p{Lu}\p{Lt}]\p{M}*\p{Ll})/gu
 
 export function unicodeIdentifierBoundaries(
   searchPath: string,
