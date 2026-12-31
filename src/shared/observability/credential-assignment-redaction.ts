@@ -143,31 +143,22 @@ export function wrappedValueStart(
   }
 }
 
-/** Run after every other rule: a value taken here could otherwise hide the start of a longer secret from them. */
-export function redactShortPasswordAssignments(input: string): string {
-  return SHORT_PASSWORD_LABEL.test(input)
-    ? redactCredentialAssignments(
-        input,
-        (name, valueStart) =>
-          isShortPasswordName(name) && !input.startsWith('[redacted:', valueStart)
-      )
-    : input
-}
-
-export function redactCredentialAssignments(
+/** Each credential assignment: where its label starts, where its value starts, and its value. */
+export function* credentialAssignments(
   input: string,
   isCredential: (name: string, valueStart: number) => boolean = isCredentialName
-): string {
-  const parts: string[] = []
-  let copiedThrough = 0
+): Generator<{
+  match: RegExpExecArray
+  start: number
+  valueStart: number
+  span: ReturnType<typeof credentialValueSpan>
+  afterHeldLabel: boolean
+}> {
+  // Its own copy, so a caller still reading one list cannot move another's position.
+  const assignment = new RegExp(CREDENTIAL_ASSIGNMENT)
   let nextLabelAt = -1
-  CREDENTIAL_ASSIGNMENT.lastIndex = 0
-  for (
-    let match = CREDENTIAL_ASSIGNMENT.exec(input);
-    match;
-    match = CREDENTIAL_ASSIGNMENT.exec(input)
-  ) {
-    const start = CREDENTIAL_ASSIGNMENT.lastIndex
+  for (let match = assignment.exec(input); match; match = assignment.exec(input)) {
+    const start = assignment.lastIndex
     if (!isCredential(match[1]!, start)) {
       continue
     }
@@ -186,6 +177,32 @@ export function redactCredentialAssignments(
       continue
     }
     const span = credentialValueSpan(input, valueStart)
+    yield { match, start, valueStart, span, afterHeldLabel: match.index === nextLabelAt }
+    assignment.lastIndex = span.end
+  }
+}
+
+/** Run after every other rule: a value taken here could otherwise hide the start of a longer secret from them. */
+export function redactShortPasswordAssignments(input: string): string {
+  return SHORT_PASSWORD_LABEL.test(input)
+    ? redactCredentialAssignments(
+        input,
+        (name, valueStart) =>
+          isShortPasswordName(name) && !input.startsWith('[redacted:', valueStart)
+      )
+    : input
+}
+
+export function redactCredentialAssignments(
+  input: string,
+  isCredential: (name: string, valueStart: number) => boolean = isCredentialName
+): string {
+  const parts: string[] = []
+  let copiedThrough = 0
+  for (const { match, start, valueStart, span, afterHeldLabel } of credentialAssignments(
+    input,
+    isCredential
+  )) {
     const env = ENV_LABEL.test(match[0]) && !LINE_END.test(match[0])
     // An inner quote after a scheme or nested label cannot end an unquoted .env value.
     const quote =
@@ -196,7 +213,7 @@ export function redactCredentialAssignments(
     const preserveLabel =
       env ||
       !BARE_CREDENTIAL_NAME.test(match[1]!) ||
-      (match.index === nextLabelAt &&
+      (afterHeldLabel &&
         (ENV_LABEL.test(match[0]) || (span.end < input.length && !LINE_END.test(input[span.end]!))))
     // Keep the standalone Bearer rule from taking "BEARER =" before the environment pass.
     const label = preserveLabel ? match[0].replace(/(\bBearer)\s+=/i, '$1=') + quote : ''
@@ -207,7 +224,6 @@ export function redactCredentialAssignments(
       preserveLabel && span.closed ? quote : ''
     )
     copiedThrough = span.end
-    CREDENTIAL_ASSIGNMENT.lastIndex = span.end
   }
   if (parts.length === 0) {
     return input

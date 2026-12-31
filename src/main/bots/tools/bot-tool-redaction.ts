@@ -1,5 +1,7 @@
 import { botToolDetail, type BotToolProblem, type BotToolServer } from '#shared/bot-tools'
 import { isCredentialName } from '#shared/observability/credential-assignment-redaction'
+import { knownSecretValues, secretEchoForms } from '#shared/observability/known-secret-values'
+import { replaceRedactionSpans, spansOfCopies } from '#shared/observability/redaction-spans'
 import { redactString } from '#shared/observability/redactor'
 
 // Hides up to the last @ for every scheme, unless the shared redactor already found the login.
@@ -42,16 +44,19 @@ export const redactedBotToolDetail = (server: BotToolServer): string =>
         }
   )
 
-/** The servers' saved values, each once, longest first so a value inside another leaves no part. */
+/** The servers' saved values, each once, in every form a tool may print them in. */
 function botToolSecrets(servers: readonly BotToolServer[]): string[] {
   const values = servers.flatMap((server) =>
     Object.values(('url' in server ? server.headers : server.env) ?? {})
   )
-  return [...new Set(values.filter(Boolean))].sort((a, b) => b.length - a.length)
+  // API keys Orca put into a bot's environment are scrubbed from its tool output the same way.
+  return [...new Set([...values.filter(Boolean).flatMap(secretEchoForms), ...knownSecretValues()])]
 }
 
+// Every copy is found in the text as it is before any is replaced, so two copies that overlap leave
+// no part of either.
 const redacted = (text: string, secrets: readonly string[]): string =>
-  secrets.reduce((value, secret) => value.split(secret).join('[redacted]'), text)
+  replaceRedactionSpans(text, spansOfCopies(text, secrets), '[redacted]')
 
 export function redactBotToolText(text: string, servers: readonly BotToolServer[]): string {
   return redacted(text, botToolSecrets(servers))
