@@ -252,7 +252,12 @@ export async function hydrateGitHubPRStack(
   const cachedMatchesPR = !prUpdatedAt || !cachedPRUpdatedAt || cachedPRUpdatedAt === prUpdatedAt
   if (cached && cached.expiresAt > now && cachedMatchesPR) {
     return cached.value
-      ? { ...cached.value, position: summary.position, baseSha: summary.baseSha }
+      ? {
+          ...cached.value,
+          position: summary.position,
+          baseSha: summary.baseSha,
+          baseRefName: summary.baseRefName
+        }
       : summary
   }
   const existing = stackDetailsInFlight.get(key)

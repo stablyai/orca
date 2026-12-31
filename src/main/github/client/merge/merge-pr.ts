@@ -35,18 +35,18 @@ function mergeTargetMovedError(data: PullRequestLookupData, shownBase: string): 
 // The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.
 const REST_MERGEABLE_STATES = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
 
-/** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved.
- *  `expectedBaseRefName`: the branch the caller showed as the target; a merge that lands elsewhere is refused. */
+/** `shown`: what the caller showed. GitHub refuses the merge if the head moved from `headSha`; one that lands
+ *  elsewhere than in `baseRefName` is refused here. */
 export async function mergePR(
   repoPath: string,
   prNumber: number,
   method: 'merge' | 'squash' | 'rebase' = 'squash',
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
-  expectedHeadSha?: string | null,
-  localGitOptions: LocalGitExecOptions = {},
-  expectedBaseRefName?: string | null
+  shown: { headSha?: string | null; baseRefName?: string | null } = {},
+  localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
+  const { headSha: expectedHeadSha, baseRefName: expectedBaseRefName } = shown
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -104,7 +104,8 @@ export async function mergePR(
       ownerRepo,
       ghOptions,
       connectionId,
-      localGitOptions
+      localGitOptions,
+      expectedBaseRefName
     )
     if (mergeBlocker) {
       return { ok: false, error: mergeBlocker }
@@ -160,7 +161,8 @@ export async function getPRMergeBlocker(
   ownerRepo: GitHubApiRepository | null,
   ghOptions: GhExecOptions,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  expectedBaseRefName?: string | null
 ): Promise<string | null> {
   if (!ownerRepo) {
     return null
@@ -175,6 +177,10 @@ export async function getPRMergeBlocker(
     )
     if (!pr) {
       return null
+    }
+    const moved = expectedBaseRefName && mergeTargetMovedError(pr, expectedBaseRefName)
+    if (moved) {
+      return moved
     }
     if (pr.reviewDecision === 'REVIEW_REQUIRED') {
       return 'This pull request requires review approval before it can be merged.'

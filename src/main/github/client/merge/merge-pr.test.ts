@@ -6,15 +6,19 @@ vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', { spy: true })
 
 const SHA = 'a'.repeat(40)
 
-async function pressMerge(pr: { base: string; stackBase?: string }, shownBase?: string) {
+async function pressMerge(
+  pr: { base: string; stackBase?: string; movesTo?: string },
+  shownBase?: string
+) {
   const merges: string[] = []
+  let reads = 0
   vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
     const call = args.join(' ')
     if (/merge-async|^pr merge /.test(call)) {
       merges.push(call)
       return { stdout: JSON.stringify({ status: 'merged' }), stderr: '' }
     }
-    if (!/pulls\/7$/.test(args.find((arg) => arg.includes('repos/')) ?? '')) {
+    if (!(args.find((arg) => arg.includes('repos/')) ?? '').endsWith('pulls/7')) {
       throw new Error('not answered')
     }
     const base = (ref: string) => ({ ref, sha: 'b'.repeat(40) })
@@ -24,7 +28,7 @@ async function pressMerge(pr: { base: string; stackBase?: string }, shownBase?: 
       state: 'open',
       html_url: 'https://github.com/acme/widgets/pull/7',
       updated_at: '2026-12-30T10:00:00Z',
-      base: base(pr.base),
+      base: base((reads++ && pr.movesTo) || pr.base),
       head: { ref: 'feature-2', sha: SHA },
       ...(pr.stackBase
         ? { stack: { number: 3, position: 2, size: 2, base: base(pr.stackBase) } }
@@ -34,7 +38,10 @@ async function pressMerge(pr: { base: string; stackBase?: string }, shownBase?: 
     return { stdout: head + JSON.stringify(answer), stderr: '' }
   })
   const repo = { owner: 'acme', repo: 'widgets', host: 'github.com' }
-  const result = await mergePR('/repo', 7, 'squash', null, repo, SHA, {}, shownBase)
+  const result = await mergePR('/repo', 7, 'squash', null, repo, {
+    headSha: SHA,
+    baseRefName: shownBase
+  })
   return { merged: merges.length, result }
 }
 
@@ -46,6 +53,10 @@ it('merges only into the branch the caller showed, however that branch is writte
     })
   }
   expect(await pressMerge({ base: 'main' }, 'release/1')).toEqual({
+    merged: 0,
+    result: { ok: false, error: expect.stringContaining('now merges into main') }
+  })
+  expect(await pressMerge({ base: 'release/1', movesTo: 'main' }, 'release/1')).toEqual({
     merged: 0,
     result: { ok: false, error: expect.stringContaining('now merges into main') }
   })

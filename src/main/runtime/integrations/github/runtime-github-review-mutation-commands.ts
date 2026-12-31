@@ -165,9 +165,8 @@ export class RuntimeGitHubReviewMutationCommands {
       method,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
-      expectedHeadSha ?? null,
-      this.deps.getLocalGitArgs(repo)[0],
-      expectedBaseRefName
+      { headSha: expectedHeadSha, baseRefName: expectedBaseRefName },
+      ...this.deps.getLocalGitArgs(repo)
     )
   }
 
