@@ -183,21 +183,10 @@ export class RuntimeAgentSessionResumption {
             resolveLocalLaunchRuntime({ launchRuntime }, workspace, store).wsl?.distro ?? null
           )
         : undefined
-    const { recordedSessionFolder } =
-      await import('../../../ai-vault/scope/recorded-session-folder')
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
-        // The folder is this host's own record; one sent by a client is never run in.
-        providerSession: {
-          ...identity.providerSession,
-          cwd: await recordedSessionFolder(
-            request.agent,
-            identity.providerSession.id,
-            workspace.path
-          )
-        },
-        launchCwd: workspace.path,
+        providerSession: identity.providerSession,
         cmdOverrides: {
           ...settings.agentCmdOverrides,
           ...(installedCommand ? { [request.agent]: installedCommand } : {})
@@ -224,6 +213,14 @@ export class RuntimeAgentSessionResumption {
     if (!startup) {
       throw new Error('agent_session_identity_required')
     }
+    const { recordedSessionFolder } =
+      await import('../../../ai-vault/scope/recorded-session-folder')
+    // This host's own record; a folder sent by a client is never used.
+    const cwd = await recordedSessionFolder(
+      request.agent,
+      identity.providerSession.id,
+      workspace.path
+    )
     if (_caller.signal?.aborted) {
       throw new Error('client_disconnected')
     }
@@ -232,6 +229,7 @@ export class RuntimeAgentSessionResumption {
       // Only the agent-session RPC reaches here: the caller's own act.
       wslUserAct: true,
       command: startup.launchCommand,
+      ...(cwd ? { cwd } : {}),
       env: withAgentSessionAccountEnv(startup.env, request.accountEnv),
       launchConfig: startup.launchConfig,
       startupCommandDelivery: startup.startupCommandDelivery,
