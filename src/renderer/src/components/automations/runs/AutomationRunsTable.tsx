@@ -28,7 +28,7 @@ const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
 
 export function AutomationRunsTable({
   entries,
-  filterKey,
+  scrollLeftRef,
   hasLoadedRuns,
   loading,
   hasMore,
@@ -37,7 +37,8 @@ export function AutomationRunsTable({
   worktreeForRun
 }: {
   entries: readonly AutomationRunsDashboardEntry[]
-  filterKey: string
+  /** Sideways position, kept by the page across the remount a filter change causes. */
+  scrollLeftRef: React.RefObject<number>
   hasLoadedRuns: boolean
   loading: boolean
   hasMore: boolean
@@ -65,6 +66,11 @@ export function AutomationRunsTable({
     loadMoreRequestedRef.current = true
     onLoadMore()
   }
+  useLayoutEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollLeft = scrollLeftRef.current
+    }
+  }, [scrollLeftRef])
   const hasEntries = entries.length > 0
   useLayoutEffect(() => {
     const rows = rowsRef.current
@@ -108,10 +114,6 @@ export function AutomationRunsTable({
     scrollPaddingStart: scrollMargin,
     useFlushSync: false
   })
-  useLayoutEffect(() => {
-    // Why: a changed filter shows a different result set, newest first, so start at its top.
-    virtualizer.scrollToOffset(0)
-  }, [filterKey, virtualizer])
   useRevealAutomationRun(
     // Why: the same run id can appear under two hosts; the qualified key picks the right row.
     (runId, runKey) =>
@@ -129,7 +131,8 @@ export function AutomationRunsTable({
         ref={scrollRef}
         className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-auto"
         onScroll={(event) => {
-          const { clientHeight, scrollHeight, scrollTop } = event.currentTarget
+          const { clientHeight, scrollHeight, scrollLeft, scrollTop } = event.currentTarget
+          scrollLeftRef.current = scrollLeft
           const nearEnd = scrollHeight - scrollTop - clientHeight < RUN_ROW_HEIGHT_PX * 10
           if (nearEnd) {
             requestMore()
