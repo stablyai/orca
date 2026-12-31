@@ -113,7 +113,7 @@ function indexOfWhole(folded: string, part: string): number {
 }
 
 /** A query folded once per keystroke: the whole phrase and its words. */
-type BotSearchQuery = { phrase: string; tokens: { token: string; unspaced: boolean }[] }
+export type BotSearchQuery = { phrase: string; tokens: { token: string; unspaced: boolean }[] }
 
 /** Null for a query with nothing to match. */
 export function parseBotSearchQuery(query: string): BotSearchQuery | null {
