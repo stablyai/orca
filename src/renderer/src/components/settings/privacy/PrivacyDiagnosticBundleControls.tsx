@@ -158,7 +158,9 @@ export function PrivacyDiagnosticBundleControls({
             </span>
           </TooltipTrigger>
           {sendBlockedReason ? (
-            <TooltipContent side="top">{sendBlockedReason}</TooltipContent>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {sendBlockedReason}
+            </TooltipContent>
           ) : null}
         </Tooltip>
         <Button variant="ghost" size="sm" disabled={discarding} onClick={() => void onDiscard()}>
