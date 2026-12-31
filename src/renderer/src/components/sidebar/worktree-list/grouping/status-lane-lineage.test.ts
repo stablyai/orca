@@ -54,7 +54,7 @@ describe('workspace-status lanes', () => {
       worktreeMap: new Map(rows.map((entry) => [entry.id, entry])),
       nestLineage: true,
       projectGroups: [],
-      placeholderRepoIds: new Set(),
+      placeholderRepos: new Map(),
       importedWorktreesByRepo: new Map(),
       newExternalWorktreesInboxByRepo: new Map(),
       pendingCreations: [],
