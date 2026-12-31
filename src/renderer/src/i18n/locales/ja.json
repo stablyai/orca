@@ -22713,6 +22713,7 @@
         "waitingForUpload": "アップロードの完了を待機中…",
         "pasteSaving": "貼り付けたテキストを保存中…",
         "preparingDrop": "ドロップされたファイルを準備しています…",
+        "imageCountLimit": "{{agent}} · 画像 {{count}}/{{limit}}",
         "imageReorderHint": "ドラッグして並べ替えるか、Shift キーと左右の矢印キーを押してください。",
         "imageMoved": "画像を {{position}} / {{total}} の位置に移動しました。",
         "mentionUnavailable": "このチャットには送信できません",

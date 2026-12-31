@@ -38,6 +38,7 @@ import type { NativeChatComposerImageAttachment } from '@/store/native-chat/atta
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
 import { translate } from '@/i18n/i18n'
 import { showOrcaAwayNow } from '@/runtime/orca-away/orca-away-status'
+import { composerImageLimit } from './native-chat-composer-send-state'
 import {
   captureNativeChatComposerSubmission,
   subscribeToNativeChatComposerDraftAppend
@@ -97,6 +98,10 @@ export function useNativeChatStructuredComposerSend({
     async (text, attachments = imageAttachments, intent): Promise<boolean> => {
       // Picked commands must also wait for pending attachments to acquire paths.
       if (!structuredTransport || attachments.some((attachment) => attachment.pending)) {
+        return false
+      }
+      const limit = composerImageLimit(agent, structuredTransport)
+      if (limit !== undefined && attachments.length > limit) {
         return false
       }
       if (!admitNativeChatPastedText(draftScopeKey, text, structuredTransport.onError)) {

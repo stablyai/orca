@@ -57,6 +57,7 @@ export type QueuedEditTransport = {
 
 export type QueuedMessageInlineEditor = {
   messageId: string
+  targetAgent?: AgentSessionQueuedMessage['targetAgent']
   draftScopeKey: string
   text: string
   change: (text: string) => void
@@ -86,6 +87,7 @@ export type NativeChatQueuedEditSession = NativeChatQueuedEditDraft & {
   scope: string
   sessionId: string
   messageId: string
+  targetAgent?: AgentSessionQueuedMessage['targetAgent']
   /** The body Save expects to replace; fixed for the edit, so a newer text is never overwritten. */
   baseFingerprint: string
   acquiring: boolean
@@ -269,6 +271,7 @@ export function nativeChatQueuedEditEditor(
     shown && typed && shown.scope === scope
       ? {
           messageId: shown.messageId,
+          targetAgent: shown.targetAgent,
           draftScopeKey: shown.scopeKey,
           text: readNativeChatComposerDraft(shown.scopeKey).text,
           change: (text) => changeNativeChatQueuedEditText(shown, text),

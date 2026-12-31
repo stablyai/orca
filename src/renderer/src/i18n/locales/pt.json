@@ -25153,6 +25153,7 @@
         "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}",
         "searchBotChats": "Buscar chats",
         "preparingDrop": "Preparando os arquivos soltos…",
+        "imageCountLimit": "{{agent}} · Imagens {{count}}/{{limit}}",
         "imageReorderHint": "Arraste para reordenar ou pressione Shift com a seta para a esquerda ou para a direita.",
         "imageMoved": "Imagem movida para a posição {{position}} de {{total}}."
       },

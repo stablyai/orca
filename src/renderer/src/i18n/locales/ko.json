@@ -22715,6 +22715,7 @@
         "waitingForUpload": "업로드 완료 대기 중…",
         "pasteSaving": "붙여넣은 텍스트 저장 중…",
         "preparingDrop": "끌어다 놓은 파일을 준비하는 중…",
+        "imageCountLimit": "{{agent}} · 이미지 {{count}}/{{limit}}",
         "imageReorderHint": "드래그하여 순서를 바꾸거나 Shift 키와 왼쪽 또는 오른쪽 화살표 키를 누르세요.",
         "imageMoved": "이미지를 {{total}}개 중 {{position}}번 위치로 이동했습니다.",
         "mentionUnavailable": "이 채팅에 보낼 수 없음",

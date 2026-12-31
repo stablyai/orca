@@ -201,6 +201,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
         scope,
         ...createNativeChatQueuedEditDraft(message.body, composerScopeKey),
         messageId,
+        targetAgent: message.targetAgent,
         body: message.body,
         baseFingerprint,
         acquiring: true,

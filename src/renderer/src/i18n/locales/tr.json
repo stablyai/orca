@@ -24139,6 +24139,7 @@
         "waitingForUpload": "Yüklemenin bitmesi bekleniyor…",
         "pasteSaving": "Yapıştırılan metin kaydediliyor…",
         "preparingDrop": "Bırakılan dosyalar hazırlanıyor…",
+        "imageCountLimit": "{{agent}} · Görseller {{count}}/{{limit}}",
         "imageReorderHint": "Sıralamak için sürükleyin veya Sol ya da Sağ ok tuşuyla birlikte Shift tuşuna basın.",
         "imageMoved": "Görsel, {{total}} öğeden {{position}}. konuma taşındı.",
         "mentionUnavailable": "Bu sohbete gönderilemiyor",

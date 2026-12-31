@@ -22596,6 +22596,7 @@
         "waitingForUpload": "正在等待上传完成…",
         "pasteSaving": "正在保存粘贴的文本…",
         "preparingDrop": "正在准备拖放的文件…",
+        "imageCountLimit": "{{agent}} · 图片 {{count}}/{{limit}}",
         "imageReorderHint": "拖动可重新排序，也可以按住 Shift，再按左方向键或右方向键",
         "imageMoved": "图片已移到第 {{position}} 位，共 {{total}} 张。",
         "mentionUnavailable": "无法向此聊天发送消息",

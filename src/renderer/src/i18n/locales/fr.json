@@ -23741,6 +23741,7 @@
         "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}",
         "searchBotChats": "Rechercher un chat",
         "preparingDrop": "Préparation des fichiers déposés…",
+        "imageCountLimit": "{{agent}} · Images {{count}}/{{limit}}",
         "imageReorderHint": "Faites glisser pour réorganiser, ou appuyez sur Maj avec la flèche gauche ou droite.",
         "imageMoved": "Image déplacée à la position {{position}} sur {{total}}."
       },
