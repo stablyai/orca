@@ -1,15 +1,4 @@
-import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
-
-const ONE_DECIMAL: Intl.NumberFormatOptions = {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-  useGrouping: false
-}
-
-/** `678.0`, or `678,0` in languages with a decimal comma. */
-export function formatOneDecimal(value: number, intlLocale?: string): string {
-  return uiNumberFormat(ONE_DECIMAL, intlLocale).format(value)
-}
+import { formatOneDecimal } from '@/i18n/ui-intl-formatters'
 
 // Expects value >= 1000; callers format smaller values themselves.
 export function formatCompactThousandsAndUp(value: number, millionSuffix: 'm' | 'M'): string {

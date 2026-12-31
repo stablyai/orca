@@ -1,6 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
+import { formatOneDecimal } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
-import { formatOneDecimal } from '@/lib/compact-count-format'
 import { formatUsd } from '@/lib/usd-format'
 
 const TOKEN_UNITS_BELOW_BILLION = [
