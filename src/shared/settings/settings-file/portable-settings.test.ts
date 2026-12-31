@@ -111,6 +111,7 @@ describe('portable settings', () => {
   it('translates values that the file says differently', () => {
     const translated = [
       ['skipDeleteWorktreeConfirm', true, false],
+      ['skipDeleteThreadConfirm', true, false],
       ['skipDeleteAutomationConfirm', true, false],
       ['skipDeleteArtifactConfirm', true, false],
       ['skipDeleteChatConfirm', true, false],

@@ -3,7 +3,7 @@ import type {
   MemorySnapshot,
   UsageValues,
   WorktreeMemory
-} from '../../shared/diagnostics/process-stats-types'
+} from '#shared/diagnostics/process-stats-types'
 
 export function formatMemorySnapshot(snapshot: RpcResultByMethod['diagnostics.memory']): string {
   const topWorktrees = [...snapshot.worktrees].sort((a, b) => b.memory - a.memory).slice(0, 10)

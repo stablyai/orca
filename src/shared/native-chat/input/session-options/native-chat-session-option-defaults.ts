@@ -35,7 +35,7 @@ export {
   parseStructuredLaunchSeedOptions
 }
 
-export function resolveNativeChatSessionOptionDefaults(
+function resolveNativeChatSessionOptionDefaults(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
   agent: AgentType,
   modelOverride?: string
@@ -64,7 +64,7 @@ export function resolveNativeChatSessionOptionDefaults(
 }
 
 /** The saved selection a structured create seeds into its string-valued reservation. */
-export function resolveStructuredLaunchSeedOptions(
+function resolveStructuredLaunchSeedOptions(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
   agent: AgentType
 ): Record<string, string> | undefined {
@@ -256,7 +256,7 @@ export function applyNativeChatSessionOptionSettingsMutation(
   return null
 }
 
-export function updateNativeChatSessionOptionDefaults(args: {
+function updateNativeChatSessionOptionDefaults(args: {
   persisted: PersistedNativeChatSessionOptions | null | undefined
   agent: AgentType
   modelId: string

@@ -41,7 +41,7 @@ export type MobileTerminalCommandOptions = {
 }
 
 /** What a resume reads from a recorded session; a SleepingAgentSessionRecord is one. */
-export type ResumableAgentSessionSource = {
+type ResumableAgentSessionSource = {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   /** The capture's connection; undefined when the caller compared hosts itself. */
@@ -73,7 +73,7 @@ function normalizeOriginConnectionId(connectionId: string | null | undefined): s
   return connectionId?.trim() || null
 }
 
-export type RuntimeMobileTerminalCommandsHost = {
+type RuntimeMobileTerminalCommandsHost = {
   getStore(): RuntimeStore | null
   resolveAgentLaunchRuntime(
     workspace: TerminalWorkspaceLaunchScope,

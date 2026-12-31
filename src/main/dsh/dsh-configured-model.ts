@@ -1,13 +1,13 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import type { ScalarTag } from 'yaml'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const MAX_DSH_PATCH_BYTES = 256 * 1024
 const MAX_DSH_YAML_ALIASES = 25

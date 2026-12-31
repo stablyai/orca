@@ -3,19 +3,19 @@ import type {
   LinearIssueAttachment,
   LinearIssueCommentNode,
   LinearIssueContextResult
-} from '../../../../shared/linear/agent-result-types'
-import type { LinearIssueActivityEntry } from '../../../../shared/linear/issue-activity'
-import type { LinearIssueInclude, LinearIssueRequest } from '../../../../shared/linear/agent-access'
+} from '#shared/linear/agent-result-types'
+import type { LinearIssueActivityEntry } from '#shared/linear/issue-activity'
+import type { LinearIssueInclude, LinearIssueRequest } from '#shared/linear/agent-access'
 import {
   LINEAR_ATTACHMENTS_CAP,
   LINEAR_ACTIVITY_CAP,
   LINEAR_COMMENTS_CAP,
   LINEAR_COMMENT_BODY_CAP,
   clampLinearIssueDepth
-} from '../../../../shared/linear/agent-access'
-import { extractLinearInlineMedia } from '../../../../shared/linear/inline-media'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/linear/agent-access'
+import { extractLinearInlineMedia } from '#shared/linear/inline-media'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ResolvedIssue } from './issue-context-resolution'
 import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { getPublicFileUrlClient } from '../../accounts/linear-account-client'

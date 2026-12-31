@@ -39,7 +39,7 @@ export type WslMoveLeftOutProject = WslMoveRowRef & {
   hasOutsideFolders?: boolean
 }
 
-export type WslMoveLeftOutStep = 'add' | 'remove'
+type WslMoveLeftOutStep = 'add' | 'remove'
 
 type LeftOutState = Pick<AppState, 'repos' | 'folderWorkspaces' | 'runtimeEnvironments'>
 

@@ -1,7 +1,7 @@
 import type { MobileRpcMethodRoute } from '../server/runtime-rpc-mobile-method-routing'
 
 /** Which host answers a phone's call; `refused` keeps the method from phones. */
-export type RpcPhoneAccess = MobileRpcMethodRoute | 'refused'
+type RpcPhoneAccess = MobileRpcMethodRoute | 'refused'
 
 /** When a teammate's call stays off the host's own window; teammate-rules.ts has each check. */
 export type HostWindowCondition =
@@ -35,7 +35,7 @@ export const MEMBER_FILTERED: RpcTeammateReach = {
 export const MEMBER_OWN: RpcTeammateReach = { class: 'own', hostWindow: 'none', member: true }
 
 /** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */
-export type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
+type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
 
 /** Who besides the owner and paired computers may call a method; see `permission` and `share` for those. */
 export type RpcMethodCallers = {

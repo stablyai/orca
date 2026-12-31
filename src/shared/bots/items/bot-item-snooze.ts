@@ -4,9 +4,9 @@
 /** The latest a snooze may reach, so a typo can't hide an item for years. */
 export const BOT_ITEM_SNOOZE_MAX_MS = 366 * 24 * 60 * 60_000
 
-export type BotItemSnoozePresetId = 'hour' | 'later' | 'tomorrow' | 'monday' | 'week'
+type BotItemSnoozePresetId = 'hour' | 'later' | 'tomorrow' | 'monday' | 'week'
 
-export type BotItemSnoozePreset = {
+type BotItemSnoozePreset = {
   id: BotItemSnoozePresetId
   at: number
   /** The hour, and Later today in the evening, read "In 3 hours"; the rest go by their own name. */
@@ -69,7 +69,7 @@ export function botItemSnoozePickerPresets(now: number): BotItemSnoozePreset[] {
   ]
 }
 
-export const BOT_ITEM_SNOOZE_SLOT_MINUTES = 15
+const BOT_ITEM_SNOOZE_SLOT_MINUTES = 15
 export const BOT_ITEM_SNOOZE_DEFAULT_MINUTES = MORNING_HOUR * 60
 
 /** `minutes` past local midnight of `day`'s date. */

@@ -15,7 +15,7 @@ export type AgentPermissionSeed = {
 }
 
 /** A host nobody has chosen a permission on: the product default for every agent. */
-export function isUntouchedAgentPermission(settings: AgentPermissionGlobalSettings): boolean {
+function isUntouchedAgentPermission(settings: AgentPermissionGlobalSettings): boolean {
   return (
     hasTypedAgentPermission(settings) &&
     settings.agentPermissionDefault === 'full-access' &&

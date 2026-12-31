@@ -139,7 +139,9 @@ export function createFolderWorkspaceDeleteAction(
           })
         }
         forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
-        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
+        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys, {
+          preserveUnsentChatDrafts: options?.threadDelete?.preserveUnsentChatDrafts
+        })
       }
       if (removalOutcome.archiveWarning) {
         const warning = removalOutcome.archiveWarning
@@ -268,6 +270,7 @@ async function deleteFolderWorkspaceOnOwner(
   const request = {
     folderWorkspaceId,
     ...(thread ? { requireUniqueId: true as const } : {}),
+    ...(options?.deletingGroupId ? { deletingGroupId: options.deletingGroupId } : {}),
     ...(supported
       ? {
           runHooks,

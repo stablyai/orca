@@ -52,6 +52,7 @@ import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '#shared/agent-s
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { withSavedAgentPickerAnswers } from './agent-picker-saved-answers'
+import { useCustomChatModels } from './custom-chat-picker'
 import {
   useClosedAgentPickerInventory,
   type ClosedAgentPickerReads
@@ -88,14 +89,44 @@ export function useAgentLaunchPickerInventory(
     useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, seedSource, closedReads)
   )
 }
+export function useChatAgentPickerInventory(
+  worktreeId: string | undefined,
+  model: NewTabAgentMenuModel,
+  open: boolean,
+  selected: string,
+  customAgents: readonly string[],
+  pane?: AgentPickerEntry['agent']
+) {
+  const scope = usePickerScope(
+    worktreeId,
+    model,
+    open,
+    pane ?? (isTuiAgent(selected) ? selected : undefined)
+  )
+  const entries = useAgentPickerInventoryEntries(scope.source)
+  const customModels = useCustomChatModels(scope, customAgents, selected)
+  return { entries, customModels }
+}
+
 export function useAgentLaunchPickerInventorySource(
+  worktreeId: string | undefined,
+  model: NewTabAgentMenuModel,
+  open: boolean,
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat',
+  closedReads?: ClosedAgentPickerReads
+): AgentPickerInventorySource {
+  return usePickerScope(worktreeId, model, open, selected, seedSource, closedReads).source
+}
+
+function usePickerScope(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
   selected?: AgentPickerEntry['agent'],
   seedSource: 'configured' | 'chat' = 'configured',
   closedReads: ClosedAgentPickerReads = false
-): AgentPickerInventorySource {
+) {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
   const localCapabilities = useAppViewExternalStore(
@@ -368,5 +399,11 @@ export function useAgentLaunchPickerInventorySource(
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only semantic inputs and visibility own observation; selected priority publishes independently after commit.
   }, [key, open, source, viewActive])
-  return source
+  return {
+    source,
+    executionHostId,
+    worktree: selector,
+    active: viewActive && open,
+    savedOnly: hostReadsSavedModelCatalogsOnly(hostCapabilities)
+  }
 }

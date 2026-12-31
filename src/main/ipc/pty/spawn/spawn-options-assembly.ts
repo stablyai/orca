@@ -1,3 +1,4 @@
+import { withPiDraftExtension } from './pi-draft-extension'
 import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
@@ -181,11 +182,16 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
+  const hasPiDraft = env.ORCA_PI_PREFILL || env.ORCA_OMP_PREFILL
+  const draftCommand =
+    !connectionId && !input.preAdoptedStablePane && mcp.command && hasPiDraft
+      ? await withPiDraftExtension(input, mcp.command, env, shell, settings)
+      : mcp.command
   const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
   const viewedCommand =
-    pluginDir && mcp.command
-      ? withClaudeAgentViewPlugin(mcp.command, pluginDir, shell)
-      : mcp.command
+    pluginDir && draftCommand
+      ? withClaudeAgentViewPlugin(draftCommand, pluginDir, shell)
+      : draftCommand
   // Reconcile inherited folder permissions before Claude root handling so root hosts never regain bypass flags.
   const scopedCommand = await applyScopedPermissionToLaunch(
     input,
