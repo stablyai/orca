@@ -165,7 +165,8 @@ export class SessionDiscoveryStatCache {
   observeDirectory(
     path: string,
     stamp: number | DirectoryStamp | null,
-    entries?: readonly Dirent[]
+    entries?: readonly Dirent[],
+    listedAt?: number
   ): void {
     const key = directoryKey(path)
     const previous = this.directories.get(key)
@@ -182,7 +183,8 @@ export class SessionDiscoveryStatCache {
       }
       return
     }
-    const now = Date.now()
+    // Use the listing start time when supplied so a delayed stat cannot bind a stale listing to a newer stamp.
+    const observedAt = listedAt ?? Date.now()
     const mtimeMs = typeof stamp === 'number' ? stamp : stamp.mtimeMs
     const fullStamp = typeof stamp === 'number' ? null : stamp
     // The granularity guard also covers a change between the listing and this later stat.
@@ -195,18 +197,18 @@ export class SessionDiscoveryStatCache {
     // Any probe that grants no reuse counts, including mtimes too close to or after their observation.
     const changes = previous && !unchanged ? previous.changes + 1 : 0
     const usableStamp = fullStamp !== null && hasUsableDirIdentity(fullStamp.dev, fullStamp.ino)
-    // Require both mtime and ctime to predate the granularity window so a change (or mtime reset)
-    // between readdir and stat can never bind stale entries to a fresh stamp.
+    // Require both mtime and ctime to predate the listing start time by the granularity window so a
+    // change (or mtime reset) between readdir and a delayed stat can never bind stale entries.
     const cacheable =
       usableStamp &&
       fullStamp.ctimeMs !== undefined &&
       entries !== undefined &&
       isCacheableLeafEntries(entries) &&
-      now - fullStamp.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS &&
-      now - fullStamp.ctimeMs >= DIRECTORY_MTIME_GRANULARITY_MS
+      observedAt - fullStamp.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS &&
+      observedAt - fullStamp.ctimeMs >= DIRECTORY_MTIME_GRANULARITY_MS
     this.pending.set(key, {
       mtimeMs,
-      observedAt: now,
+      observedAt,
       changes,
       skip: Math.min(2 ** changes - 1, DIRECTORY_PROBE_BACKOFF_MAX_PASSES),
       ...(usableStamp

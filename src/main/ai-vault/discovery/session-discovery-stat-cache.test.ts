@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -115,15 +115,19 @@ describe('SessionDiscoveryStatCache WSL dev=0 and leaf directory invariants', ()
       return discovery
     }
 
-    // Fresh ctime (right after utimes) is inside the granularity window, so entries are not cached yet.
+    // Anchor Date relative to the directory's real ctime before Pass 1 so scheduler pauses cannot flake.
+    const dirCtimeMs = (await stat(leafDir)).ctimeMs
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(dirCtimeMs + 500)
+
+    // Fresh ctime (500ms old) is inside the granularity window, so entries are not cached yet.
     await runPass(true)
     statCache.beginPass(QUIET_CUTOFF_MS, true)
     expect(statCache.canProbeCachedDirectory(leafDir)).toBe(false)
     statCache.endPass()
 
     // Once ctime ages past the granularity window, leaf listing caching activates.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(Date.now() + 10_000)
+    vi.setSystemTime(dirCtimeMs + 10_000)
     await runPass(true)
     statCache.beginPass(QUIET_CUTOFF_MS, true)
     expect(statCache.canProbeCachedDirectory(leafDir)).toBe(true)
@@ -134,6 +138,83 @@ describe('SessionDiscoveryStatCache WSL dev=0 and leaf directory invariants', ()
     await writeFile(addedFile, '{"b":2}\n')
     const afterAdd = await runPass(true)
     expect(afterAdd.files.map((f) => f.path).sort()).toEqual([addedFile, quietFile].sort())
+  })
+
+  it('rejects caching a stale listing when a file is added between readdir and a delayed stat', async () => {
+    const leafDir = join(root, 'day-delayed-stat')
+    await mkdir(leafDir, { recursive: true })
+    const quietFile = join(leafDir, 'a.jsonl')
+    const quietDate = new Date(QUIET_MS)
+    await writeFile(quietFile, '{"a":1}\n')
+    await utimes(quietFile, quietDate, quietDate)
+    await utimes(leafDir, quietDate, quietDate)
+
+    const seed = await discoverFiles({
+      rootDir: leafDir,
+      limit: 50,
+      agent: 'codex',
+      issues: [],
+      extensions: ['.jsonl']
+    })
+    const seedFile = seed.files.find((f) => f.path === quietFile)!
+    const committed = new Map<string, SessionCommittedStat>([
+      [
+        quietFile,
+        {
+          mtimeMs: seedFile.mtimeMs,
+          sizeBytes: seedFile.sizeBytes ?? null,
+          identity:
+            seedFile.dev !== undefined && seedFile.ino !== undefined
+              ? { dev: seedFile.dev, ino: seedFile.ino }
+              : null
+        }
+      ]
+    ])
+
+    const addedFile = join(leafDir, 'b.jsonl')
+    const realStat = wslFs.wslGatedStat
+    let injectedDelay = false
+    vi.spyOn(wslFs, 'wslGatedStat').mockImplementation(async (targetPath, ...rest) => {
+      if (!injectedDelay && targetPath === leafDir) {
+        injectedDelay = true
+        // Simulate b.jsonl created right after readdir, then stat delayed 3s past the 2s granularity window.
+        await writeFile(addedFile, '{"b":2}\n')
+        const st = await realStat(targetPath, ...rest)
+        vi.setSystemTime(Math.max(st.mtimeMs, st.ctimeMs) + 3_000)
+        return st
+      }
+      return realStat(targetPath, ...rest)
+    })
+
+    const initialCtimeMs = (await stat(leafDir)).ctimeMs
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(initialCtimeMs - 10)
+
+    const statCache = new SessionDiscoveryStatCache((filePath) => committed.get(filePath))
+    statCache.beginPass(QUIET_CUTOFF_MS, true)
+    await discoverFiles({
+      rootDir: leafDir,
+      limit: 50,
+      agent: 'codex',
+      issues: [],
+      extensions: ['.jsonl'],
+      statCache
+    })
+    statCache.endPass()
+
+    // Listing started before b.jsonl existed, so the stale [a.jsonl] listing must not be cached.
+    statCache.beginPass(QUIET_CUTOFF_MS, true)
+    expect(statCache.canProbeCachedDirectory(leafDir)).toBe(false)
+    const nextPass = await discoverFiles({
+      rootDir: leafDir,
+      limit: 50,
+      agent: 'codex',
+      issues: [],
+      extensions: ['.jsonl'],
+      statCache
+    })
+    statCache.endPass()
+    expect(nextPass.files.map((f) => f.path).sort()).toEqual([quietFile, addedFile].sort())
   })
 
   it('drops cached leaf entries across a full sweep even when directory stamp is unchanged', async () => {

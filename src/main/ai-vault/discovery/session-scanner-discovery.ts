@@ -198,6 +198,7 @@ export async function discoverFiles(args: {
       entries = statCache.reuseDirectoryEntries(path, stamp)
     }
     if (entries === undefined) {
+      const listedAt = Date.now()
       const fresh = native
         ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
         : await wslGatedReaddir(path, 'scan', args.signal)
@@ -206,7 +207,7 @@ export async function discoverFiles(args: {
         const stamp = native
           ? await withNativeDiscoverySlot(() => directoryStamp(path, args.signal))
           : await directoryStamp(path, args.signal)
-        statCache.observeDirectory(path, stamp, fresh)
+        statCache.observeDirectory(path, stamp, fresh, listedAt)
       } else {
         statCache?.observeDirectory(path, null)
       }
