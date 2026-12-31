@@ -11,6 +11,8 @@ type Read = () => string
 function createSharedTooltip(setRead: (update: () => Read) => void, onRelease: () => void) {
   let trigger: TriggerProps = {}
   let current: object | null = null
+  let element: HTMLElement | null = null
+  let described: HTMLElement | null = null
   const refresh = (bar: object, read: Read): void => {
     if (current === bar) {
       setRead(() => read)
@@ -19,12 +21,17 @@ function createSharedTooltip(setRead: (update: () => Read) => void, onRelease: (
   return {
     attach: (props: TriggerProps): void => {
       trigger = props
+      const id = props['aria-describedby']
+      described?.removeAttribute('aria-describedby')
+      described = id ? element : null
+      described?.setAttribute('aria-describedby', id ?? '')
     },
     trigger: (): TriggerProps => trigger,
-    show: (bar: object, element: HTMLElement, read: Read): void => {
+    show: (bar: object, target: HTMLElement, read: Read): void => {
       if (current !== bar) {
         current = bar
-        trigger.ref?.(element)
+        element = target
+        trigger.ref?.(target)
         refresh(bar, read)
       }
     },
@@ -119,12 +126,19 @@ function SharedReading({
   return (
     <Slot.Root
       onPointerMove={(event) => {
+        if (event.buttons) {
+          return
+        }
         shared.show(bar, event.currentTarget, read)
         shared.trigger().onPointerMove?.(event)
       }}
       // Why flushed: the next bar's enter can follow at once, and must find this one closed.
       onPointerLeave={(event) => flushSync(() => shared.trigger().onPointerLeave?.(event))}
-      onPointerDown={(event) => shared.trigger().onPointerDown?.(event)}
+      onPointerDown={(event) => {
+        shared.trigger().onPointerDown?.(event)
+        // Why: a press only closes an open tooltip; a click also ends the wait for one.
+        shared.trigger().onClick?.(event)
+      }}
       onClick={(event) => shared.trigger().onClick?.(event)}
       onFocus={(event) => {
         shared.trigger().onFocus?.(event)
