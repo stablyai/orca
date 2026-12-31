@@ -173,7 +173,7 @@ export function useLauncherAttachments(args: {
         return kept.length ? JSON.stringify(kept) : ''
       })
   }))
-  const canPick = !awaitingTarget && !wrongHost && !otherBotPhotos
+  const canPick = picker.canPickMedia && !awaitingTarget && !wrongHost && !otherBotPhotos
   return {
     ...message,
     pending,
