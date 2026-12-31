@@ -148,7 +148,7 @@ export function MarkdownPreviewPictureSource({
   node: _node,
   srcSet,
   ...props
-}: React.ComponentProps<'source'> & ExtraProps): React.JSX.Element | null {
+}: React.ComponentProps<'source'> & ExtraProps): React.JSX.Element {
   const { imageContext } = useContext(MarkdownPreviewImageContext)
   const url = srcSet?.trim() ?? ''
   const single = !/\s/.test(url)
@@ -161,5 +161,6 @@ export function MarkdownPreviewPictureSource({
     documentResourceAccess(imageContext.filePath)
   )
   const shownSrcSet = localUrl ? resolvedSrc : single || isExternalSrcSet(url) ? srcSet : undefined
-  return shownSrcSet ? <source {...props} srcSet={shownSrcSet} /> : null
+  // Without a srcset the browser skips it and shows the <img>.
+  return <source {...props} srcSet={shownSrcSet} />
 }
