@@ -2,11 +2,11 @@ import { useMemo } from 'react'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
-import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   isNativeChatRestartNewConversation,
   type NativeChatAgentPresence
-} from '../../../../../src/shared/native-chat/agent-presence/native-chat-agent-presence'
+} from '#shared/native-chat/agent-presence/native-chat-agent-presence'
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import { mobileNativeChatAgentRestartFailureText } from './mobile-native-chat-agent-restart-copy'
 import { mobileNativeChatAgentWatchdogText } from './mobile-native-chat-agent-watchdog-copy'

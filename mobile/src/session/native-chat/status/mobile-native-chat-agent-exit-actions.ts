@@ -1,6 +1,6 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { chatAgentHistoryRestartPrompt } from '../../../../../src/shared/native-chat/agent-presence/chat-agent-history-restart-prompt'
-import { chatAgentSavedHistoryRestartPrompt } from '../../../../../src/shared/native-chat/agent-presence/chat-agent-history-excerpt'
+import { chatAgentHistoryRestartPrompt } from '#shared/native-chat/agent-presence/chat-agent-history-restart-prompt'
+import { chatAgentSavedHistoryRestartPrompt } from '#shared/native-chat/agent-presence/chat-agent-history-excerpt'
 import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import type { MobileNativeChatAgentNoticeAction } from './mobile-native-chat-agent-presence-copy'

@@ -7,7 +7,7 @@ import {
   NATIVE_CHAT_AGENT_PRESENT,
   nextNativeChatAgentPresence,
   type NativeChatAgentPresence
-} from '../../../../../src/shared/native-chat/agent-presence/native-chat-agent-presence'
+} from '#shared/native-chat/agent-presence/native-chat-agent-presence'
 
 const AGENT_PRESENCE_POLL_MS = 10_000
 const HOST_RESTART_POLL_MS = 3_000

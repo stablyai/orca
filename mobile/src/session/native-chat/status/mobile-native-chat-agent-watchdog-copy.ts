@@ -2,7 +2,7 @@ import type { Translate } from '../../../i18n/mobile-i18n'
 import {
   CHAT_AGENT_RESTART_MAX_ATTEMPTS,
   CHAT_AGENT_RESTART_WINDOW_MS
-} from '../../../../../src/shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+} from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
 
 /** Why the host's watchdog says the agent left, in one sentence. */
