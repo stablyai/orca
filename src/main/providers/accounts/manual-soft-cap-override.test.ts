@@ -35,6 +35,7 @@ const HOUR = 60 * 60_000
 let directory: string
 
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(NOW)
   directory = mkdtempSync(join(tmpdir(), 'orca-manual-soft-cap-override-'))
   manualSoftCapOverrides.reset()
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
