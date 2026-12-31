@@ -6,7 +6,8 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   const c0 = value.charCodeAt(0)
   const c1 = value.charCodeAt(1)
   if (c0 === 47 || c0 === 92) {
-    return c1 === c0
+    // Windows accepts mixed UNC prefixes (`/\server\share`) as UNC roots.
+    return c1 === 47 || c1 === 92
   }
   const c2 = value.charCodeAt(2)
   return (
@@ -77,7 +78,7 @@ export function normalizeRuntimePathSeparators(value: string): string {
   const normalized = collapseRuntimePathSlashes(
     value.includes('\\') ? value.replace(/\\/g, '/') : value
   )
-  if (value.startsWith('\\\\') || value.startsWith('//')) {
+  if (/^[\\/]{2}/.test(value)) {
     return `//${normalized.replace(/^\/+/, '')}`
   }
   return normalized

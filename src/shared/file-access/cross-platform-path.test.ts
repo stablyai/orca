@@ -93,6 +93,11 @@ describe('cross-platform path containment', () => {
       'src'
     )
     expect(isPathInsideOrEqual('\\\\Server\\Share\\Repo', '\\\\server\\share\\repo2')).toBe(false)
+    // Mixed UNC prefixes are still UNC roots on Windows.
+    expect(isPathInsideOrEqual('\\\\Server\\Share\\Repo', '/\\server\\share\\repo\\src')).toBe(true)
+    expect(relativePathInsideRoot('\\\\Server\\Share\\Repo', '\\/server/share/repo/src')).toBe(
+      'src'
+    )
   })
 
   it('treats WSL UNC aliases as the same case-sensitive filesystem', () => {
