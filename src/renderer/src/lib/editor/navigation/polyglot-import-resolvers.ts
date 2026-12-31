@@ -12,6 +12,7 @@ type PolyglotImportMatch = {
 }
 
 const MAX_CANDIDATES = 64
+const MAX_WORKSPACE_CANDIDATES = 128
 const MAX_CPP_INCLUDES = 16
 
 const PY_ABS_FROM_IMPORT =
@@ -36,9 +37,14 @@ const CPP_HEADER_EXTS = new Set(['.h', '.hh', '.hpp', '.hxx'])
 const CPP_HEADER_ORDER = ['.hpp', '.h', '.hh', '.hxx'] as const
 const CPP_SOURCE_ORDER = ['.cpp', '.cc', '.cxx', '.c'] as const
 
-function pushUniqueCandidate(out: string[], seen: Set<string>, rawPath: string): void {
+function pushUniqueCandidate(
+  out: string[],
+  seen: Set<string>,
+  rawPath: string,
+  maxCandidates = MAX_CANDIDATES
+): void {
   const norm = normalizePosixUnderRoot(rawPath)
-  if (norm && !seen.has(norm) && out.length < MAX_CANDIDATES) {
+  if (norm && !seen.has(norm) && out.length < maxCandidates) {
     seen.add(norm)
     out.push(norm)
   }
@@ -53,22 +59,100 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
   )
 }
 
+export type PythonAbsoluteImportOptions = {
+  currentRelativePath?: string
+  /** When set, generate candidates only under these worktree-relative roots (up to 128 candidates). */
+  onlyRoots?: readonly string[]
+  /** When true, infer only nested `src/` and top-level-package-matched roots (skipping unrelated ancestor guesses). */
+  matchedRootsOnly?: boolean
+}
+
+function inferPythonSourceRoots(
+  currentRelativePath: string,
+  topPackageName: string,
+  matchedRootsOnly = false
+): string[] {
+  const norm = normalizePosixUnderRoot(currentRelativePath)
+  if (!norm) {
+    return []
+  }
+  const dirParts = norm.split('/').slice(0, -1)
+  if (dirParts.length === 0) {
+    return []
+  }
+  const roots: string[] = []
+  const seen = new Set<string>(['', 'src'])
+  const addRoot = (root: string): void => {
+    if (root && !seen.has(root)) {
+      seen.add(root)
+      roots.push(root)
+    }
+  }
+  // 1. Nested `src/` roots in the current file's path (e.g. `services/billing/src`), innermost first.
+  let lastSrcIdx = -1
+  for (let i = dirParts.length - 1; i >= 0; i -= 1) {
+    if (dirParts[i] === 'src') {
+      if (lastSrcIdx === -1) {
+        lastSrcIdx = i
+      }
+      if (i > 0) {
+        addRoot(dirParts.slice(0, i + 1).join('/'))
+      }
+    }
+  }
+  // 2. Non-`src` package root matching the imported top-level package (e.g. `backend/python/app/myapp/...` -> `backend/python/app`).
+  if (topPackageName) {
+    for (let i = dirParts.length - 1; i >= 1; i -= 1) {
+      if (dirParts[i] === topPackageName) {
+        addRoot(dirParts.slice(0, i).join('/'))
+      }
+    }
+  }
+  if (matchedRootsOnly) {
+    return roots
+  }
+  // 3. Ancestor directories above any nested `src/` (plus `<ancestor>/src` when outside `src/`, e.g. `services/billing/tests/`).
+  const ancestorTop = lastSrcIdx !== -1 ? lastSrcIdx : dirParts.length
+  for (let i = ancestorTop; i >= 1; i -= 1) {
+    addRoot(dirParts.slice(0, i).join('/'))
+  }
+  if (lastSrcIdx === -1) {
+    for (let i = dirParts.length - 1; i >= 1; i -= 1) {
+      addRoot(`${dirParts.slice(0, i).join('/')}/src`)
+    }
+  }
+  return roots
+}
+
 /** Resolves repo-local Python absolute imports (`from app.billing import charge`, `import app.billing as b`).
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  options?: PythonAbsoluteImportOptions
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
   }
+  const maxCandidates = options?.onlyRoots ? MAX_WORKSPACE_CANDIDATES : MAX_CANDIDATES
   const addModulePaths = (out: string[], dotted: string): void => {
     const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
-    pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `${slashPath}.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    const topPackage = dotted.split('.')[0]
+    const roots = options?.onlyRoots ?? [
+      '',
+      'src',
+      ...inferPythonSourceRoots(
+        options?.currentRelativePath ?? '',
+        topPackage,
+        options?.matchedRootsOnly
+      )
+    ]
+    for (const root of roots) {
+      const prefix = root ? `${root}/${slashPath}` : slashPath
+      pushUniqueCandidate(out, seen, `${prefix}/__init__.py`, maxCandidates)
+      pushUniqueCandidate(out, seen, `${prefix}.py`, maxCandidates)
+    }
   }
 
   const code = normalizePythonImportText(importText)

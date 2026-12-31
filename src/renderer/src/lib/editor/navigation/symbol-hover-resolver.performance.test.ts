@@ -2,6 +2,7 @@
 // candidate reads, plus one batch per folder and cache period to find an alias's nearest tsconfig and
 // one when that config misses. Its barrel hop never loads package or tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
+import { clearPythonWorkspaceRootsCache } from './python-workspace-roots'
 import {
   clearDefinitionResolutionCache,
   type DefinitionSearchHost
@@ -12,6 +13,7 @@ import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 beforeEach(() => {
   clearDefinitionResolutionCache()
   clearTsconfigPathsCache()
+  clearPythonWorkspaceRootsCache()
 })
 
 async function hover(
@@ -135,7 +137,8 @@ it.each([
     'src/main.rs',
     'use crate::net::frame::{self, parse_frame};\nfn run() { frame::parse_frame(); }',
     'frame'
-  ]
+  ],
+  ['services/billing/src/app.py', 'import acme.auth as auth\nauth.run()', 'auth']
 ])('skips all module probes for %s', async (path, source, name) => {
   const result = await hover({ [`/repo/${path}`]: source }, path, 2, name)
   expect(result).toEqual({ label: undefined, batches: [], reads: [] })

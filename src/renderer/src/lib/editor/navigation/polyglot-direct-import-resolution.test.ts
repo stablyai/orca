@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearComposerPsr4Cache } from './language-import-resolvers'
 import { findLocalSymbolImport } from './import-path-resolver'
-import { pythonPackageImportsName } from './language-import-match'
+import {
+  findPythonNamedBinding,
+  pythonPackageImportsName,
+  resolvePythonNamedBinding
+} from './language-import-match'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
   findJavaLocalSymbolImport,
   findPythonAbsoluteSymbolImport
 } from './polyglot-import-resolvers'
+import { clearPythonWorkspaceRootsCache } from './python-workspace-roots'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
@@ -20,6 +25,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     clearDefinitionResolutionCache()
     clearComposerPsr4Cache()
     clearJavaSiblingDirCache()
+    clearPythonWorkspaceRootsCache()
   })
 
   it('resolves C/C++ paired header/source files (`src/ <-> include/`) and local `#include "..."` while blocking traversal/absolute paths', async () => {
@@ -304,4 +310,489 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
     expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
   })
+
+  it('resolves Python absolute imports in nested src, uv workspace namespace packages, non-src roots, and root/src layouts', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': [
+        '[project]',
+        'name = "monorepo"',
+        'description = """',
+        '[tool.uv.workspace]',
+        'members = ["ignored/*"]',
+        '"""',
+        '',
+        '[tool.uv.workspace] # active workspace',
+        'members = [',
+        '  "libs/*-auth", # namespace library',
+        "  'libs/flat-kit',",
+        '  "services/*",',
+        '  "../outside",',
+        '  "/etc",',
+        '  "C:/abs",',
+        '  "packages/**",',
+        ']',
+        'exclude = ["libs/aaa-legacy-auth"]',
+        ''
+      ].join('\n'),
+      '/outside/src/escaped/mod.py': 'def leak():\n    return 0\n',
+      '/etc/src/sysmod/mod.py': 'def leak():\n    return 0\n',
+      '/repo/packages/deep/nested/src/deepkg/mod.py': 'def deep():\n    return 0\n',
+      '/repo/app/billing.py': 'def charge_root():\n    return 1\n',
+      '/repo/src/toppkg/calc.py': 'def calc_total():\n    return 2\n',
+      '/repo/libs/aaa-legacy-auth/src/acme/auth/models.py': 'class Token:\n    legacy = True\n',
+      '/repo/libs/acme-auth/src/acme/auth/__init__.py': '',
+      '/repo/libs/acme-auth/src/acme/auth/models.py': [
+        'class Token:',
+        '    """Signed session token."""',
+        '    pass',
+        ''
+      ].join('\n'),
+      '/repo/libs/flat-kit/flatkit/__init__.py': '',
+      '/repo/libs/flat-kit/flatkit/flags.py': 'def is_enabled():\n    return True\n',
+      '/repo/services/billing/src/billing/app/__init__.py':
+        'from acme.auth.models import *\nfrom billing.app import users\n',
+      '/repo/services/billing/src/billing/app/users.py': 'class User:\n    pass\n',
+      '/repo/services/billing/src/billing/app/handlers/session.py': [
+        'from acme import auth',
+        'from acme.auth import models',
+        'from acme.auth.models import Token',
+        'from billing.app import Token as ReexportedToken, users',
+        'from billing.app.users import User',
+        'from flatkit.flags import is_enabled',
+        'from app.billing import charge_root',
+        'from toppkg.calc import calc_total',
+        'from escaped.mod import leak as escaped_leak',
+        'from sysmod.mod import leak as sys_leak',
+        'from deepkg.mod import deep as deep_fn',
+        'import acme.auth.models as auth_models',
+        'auth; models; Token; ReexportedToken; users; User; is_enabled; charge_root; calc_total; escaped_leak; sys_leak; deep_fn; auth_models.Token',
+        ''
+      ].join('\n'),
+      '/repo/services/billing/tests/test_session.py': [
+        'from billing.app.users import User',
+        'User()',
+        ''
+      ].join('\n'),
+      '/repo/backend/python/app/myapp/__init__.py': '',
+      '/repo/backend/python/app/myapp/utils/__init__.py': '',
+      '/repo/backend/python/app/myapp/utils/parsing.py': 'def parse_doc():\n    return {}\n',
+      '/repo/backend/python/app/myapp/handlers/view.py': [
+        'from myapp.utils.parsing import parse_doc',
+        'parse_doc()',
+        ''
+      ].join('\n'),
+      '/repo/backend/python/app/tests/test_parsing.py': [
+        'from myapp.utils.parsing import parse_doc',
+        'parse_doc()',
+        ''
+      ].join('\n')
+    }
+    const listDir = createVirtualListDir(files)
+    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir
+    }
+    const resolveIn = (relativePath: string, lineNumber: number, symbolName: string) => {
+      const sourceText = files[`/repo/${relativePath}`]
+      const lineText = sourceText.split('\n')[lineNumber - 1]
+      return resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: `/repo/${relativePath}`,
+          relativePath,
+          languageId: 'python',
+          sourceText,
+          lineText,
+          lineNumber,
+          column: lineText.indexOf(symbolName) + 1,
+          symbolName,
+          disableWorkspaceSearch: true
+        },
+        host
+      )
+    }
+
+    const sessionPath = 'services/billing/src/billing/app/handlers/session.py'
+    // Root and top-level src/ imports resolve without reading pyproject.toml.
+    expect(await resolveIn(sessionPath, 13, 'charge_root')).toMatchObject([
+      { relativePath: 'app/billing.py', line: 1 }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'calc_total')).toMatchObject([
+      { relativePath: 'src/toppkg/calc.py', line: 1 }
+    ])
+    // Intra-member nested src/ imports resolve from currentRelativePath without reading pyproject.toml.
+    expect(await resolveIn(sessionPath, 13, 'users')).toMatchObject([
+      { relativePath: 'services/billing/src/billing/app/users.py', line: 1, isModule: true }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'User')).toMatchObject([
+      { relativePath: 'services/billing/src/billing/app/users.py', line: 1 }
+    ])
+    expect(await resolveIn('services/billing/tests/test_session.py', 2, 'User')).toMatchObject([
+      { relativePath: 'services/billing/src/billing/app/users.py', line: 1 }
+    ])
+    // Non-src nested Python root resolves directly (both inside package and from sibling tests).
+    expect(
+      await resolveIn('backend/python/app/myapp/handlers/view.py', 2, 'parse_doc')
+    ).toMatchObject([{ relativePath: 'backend/python/app/myapp/utils/parsing.py', line: 1 }])
+    expect(
+      await resolveIn('backend/python/app/tests/test_parsing.py', 2, 'parse_doc')
+    ).toMatchObject([{ relativePath: 'backend/python/app/myapp/utils/parsing.py', line: 1 }])
+
+    // Cross-member uv workspace imports resolve PEP 420 namespace modules, symbols, star re-exports, and flat layouts (respecting exclude).
+    expect(await resolveIn(sessionPath, 13, 'models')).toMatchObject([
+      { relativePath: 'libs/acme-auth/src/acme/auth/models.py', line: 1, isModule: true }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'Token')).toMatchObject([
+      { relativePath: 'libs/acme-auth/src/acme/auth/models.py', line: 1 }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'auth')).toMatchObject([
+      { relativePath: 'libs/acme-auth/src/acme/auth/__init__.py', line: 1, isModule: true }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'ReexportedToken')).toMatchObject([
+      { relativePath: 'libs/acme-auth/src/acme/auth/models.py', line: 1 }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'is_enabled')).toMatchObject([
+      { relativePath: 'libs/flat-kit/flatkit/flags.py', line: 1 }
+    ])
+    expect(await resolveIn(sessionPath, 13, 'auth_models')).toMatchObject([
+      { relativePath: 'libs/acme-auth/src/acme/auth/models.py', line: 1, isModule: true }
+    ])
+    // Traversal, absolute, and recursive-glob workspace members are rejected.
+    expect(await resolveIn(sessionPath, 13, 'escaped_leak')).toEqual([])
+    expect(await resolveIn(sessionPath, 13, 'sys_leak')).toEqual([])
+    expect(await resolveIn(sessionPath, 13, 'deep_fn')).toEqual([])
+
+    const usageLine = files[`/repo/${sessionPath}`].split('\n')[12]
+    const hover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${sessionPath}`,
+        relativePath: sessionPath,
+        languageId: 'python',
+        sourceText: files[`/repo/${sessionPath}`],
+        lineText: usageLine,
+        lineNumber: 13,
+        column: usageLine.indexOf('Token') + 1,
+        symbolName: 'Token'
+      },
+      host,
+      () => 'python'
+    )
+    expect(hover?.locationLabel).toBe('libs/acme-auth/src/acme/auth/models.py:1')
+    expect(hover?.docComment).toBe('Signed session token.')
+
+    // Qualified module-member hover still resolves across uv workspace roots.
+    const qualifiedHover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${sessionPath}`,
+        relativePath: sessionPath,
+        languageId: 'python',
+        sourceText: files[`/repo/${sessionPath}`],
+        lineText: usageLine,
+        lineNumber: 13,
+        column: usageLine.lastIndexOf('Token') + 1,
+        symbolName: 'Token'
+      },
+      host,
+      () => 'python'
+    )
+    expect(qualifiedHover?.locationLabel).toBe('libs/acme-auth/src/acme/auth/models.py:1')
+    expect(qualifiedHover?.docComment).toBe('Signed session token.')
+
+    // Windows worktree/relative paths and backslash TOML member patterns normalize cleanly.
+    const winFiles: Record<string, string> = {
+      'C:\\repo\\pyproject.toml':
+        "[tool.uv.workspace]\nmembers = ['libs\\win-auth', 'C:/abs', '..\\outside']\n",
+      'C:\\abs\\src\\absmod\\mod.py': 'def leak():\n    return 0\n',
+      'C:\\repo\\libs\\win-auth\\src\\acme\\auth\\models.py': 'class Token:\n    pass\n',
+      'C:\\repo\\services\\billing\\src\\billing\\app\\users.py': 'class User:\n    pass\n',
+      'C:\\repo\\services\\billing\\src\\billing\\app\\session.py':
+        'from billing.app.users import User\nfrom acme.auth.models import Token\nfrom absmod.mod import leak\nUser; Token; leak\n'
+    }
+    const winHost: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (winFiles[p] ? { content: winFiles[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in winFiles)
+    }
+    const winSrc = winFiles['C:\\repo\\services\\billing\\src\\billing\\app\\session.py']
+    const resolveWin = (column: number, symbolName: string) =>
+      resolveSymbolDefinitions(
+        {
+          worktreePath: 'C:\\repo',
+          filePath: 'C:\\repo\\services\\billing\\src\\billing\\app\\session.py',
+          relativePath: 'services\\billing\\src\\billing\\app\\session.py',
+          languageId: 'python',
+          sourceText: winSrc,
+          lineText: 'User; Token; leak',
+          lineNumber: 4,
+          column,
+          symbolName,
+          disableWorkspaceSearch: true
+        },
+        winHost
+      )
+    expect(await resolveWin(1, 'User')).toMatchObject([
+      {
+        filePath: 'C:\\repo\\services\\billing\\src\\billing\\app\\users.py',
+        relativePath: 'services/billing/src/billing/app/users.py',
+        line: 1
+      }
+    ])
+    expect(await resolveWin(7, 'Token')).toMatchObject([
+      {
+        filePath: 'C:\\repo\\libs\\win-auth\\src\\acme\\auth\\models.py',
+        relativePath: 'libs/win-auth/src/acme/auth/models.py',
+        line: 1
+      }
+    ])
+    expect(await resolveWin(14, 'leak')).toEqual([])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('resolves deep-file passive hover via uv workspace fallback when primary slice truncates nested src', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["services/*"]\n',
+      '/repo/services/billing/src/billing/__init__.py': '',
+      '/repo/services/billing/src/billing/users.py':
+        'class User:\n    """Billing account holder."""\n    pass\n',
+      '/repo/services/billing/tests/unit/deep/test.py':
+        'from billing.users import User\nfrom billing import users\nUser(); users.User\n'
+    }
+    const host = createVirtualPyHost(files)
+    const testPath = 'services/billing/tests/unit/deep/test.py'
+    const lineText = 'User(); users.User'
+    const symbolHover = await resolveSymbolHoverPreview(
+      createPyReq(files, testPath, lineText, 1, 'User', 3),
+      host,
+      () => 'python'
+    )
+    expect(symbolHover?.locationLabel).toBe('services/billing/src/billing/users.py:1')
+    expect(symbolHover?.docComment).toBe('Billing account holder.')
+
+    const qualifiedHover = await resolveSymbolHoverPreview(
+      createPyReq(files, testPath, lineText, lineText.lastIndexOf('User') + 1, 'User', 3),
+      host,
+      () => 'python'
+    )
+    expect(qualifiedHover?.locationLabel).toBe('services/billing/src/billing/users.py:1')
+    expect(qualifiedHover?.docComment).toBe('Billing account holder.')
+  })
+
+  it('treats non-src package self-imports as submodules during qualified passive hover', async () => {
+    const initPath = 'backend/python/app/myapp/__init__.py'
+    expect(findPythonNamedBinding('from myapp import users', 'users', initPath)).toBe('submodule')
+    expect(findPythonNamedBinding('from other import users', 'users', initPath)).toBe('reexport')
+
+    const files: Record<string, string> = {
+      '/repo/backend/python/app/myapp/__init__.py': 'from myapp import users\n',
+      '/repo/backend/python/app/myapp/users.py':
+        'class User:\n    """Non-src app user."""\n    pass\n',
+      '/repo/backend/python/app/myapp/handlers/view.py': 'from myapp import users\nusers.User\n'
+    }
+    const viewPath = 'backend/python/app/myapp/handlers/view.py'
+    const hover = await resolveSymbolHoverPreview(
+      createPyReq(files, viewPath, 'users.User', 7, 'User'),
+      createVirtualPyHost(files),
+      () => 'python'
+    )
+    expect(hover?.locationLabel).toBe('backend/python/app/myapp/users.py:1')
+    expect(hover?.docComment).toBe('Non-src app user.')
+  })
+
+  it('resolves trailing flat-layout uv workspace members and chunks pathsExist batches to <= 128', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+      '/repo/app.py':
+        'import pkg18.mod as m\nfrom pkg18.mod import Thing\nfrom pkg18 import mod\nm; Thing; mod\n'
+    }
+    for (let i = 1; i <= 18; i += 1) {
+      const pkg = `pkg${String(i).padStart(2, '0')}`
+      files[`/repo/libs/${pkg}/${pkg}/__init__.py`] = ''
+    }
+    files['/repo/libs/pkg18/pkg18/mod.py'] = 'class Thing:\n    pass\n'
+
+    const host = createVirtualPyHost(files, async (paths) => {
+      if (paths.length > 128) {
+        throw new Error(`pathsExist batch exceeded 128 (${paths.length})`)
+      }
+      return paths.map((p) => p in files)
+    })
+    const lineText = 'm; Thing; mod'
+    const resolveApp = (sym: string) =>
+      resolveSymbolDefinitions(
+        createPyReq(files, 'app.py', lineText, lineText.indexOf(sym) + 1, sym, 4),
+        host
+      )
+
+    expect(await resolveApp('m')).toMatchObject([
+      { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1, isModule: true }
+    ])
+    expect(await resolveApp('Thing')).toMatchObject([
+      { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1 }
+    ])
+    expect(await resolveApp('mod')).toMatchObject([
+      { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1, isModule: true }
+    ])
+  })
+
+  it('fails closed when an earlier pathsExist chunk rejects across >128 workspace candidates', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+      '/repo/app.py': 'from pkg import target\ntarget()\n'
+    }
+    for (let i = 1; i <= 18; i += 1) {
+      const member = `m${String(i).padStart(2, '0')}`
+      files[`/repo/libs/${member}/${member}/__init__.py`] = ''
+    }
+    files['/repo/libs/m18/pkg/__init__.py'] = 'def target():\n    return 1\n'
+    files['/repo/libs/m18/pkg/target.py'] = 'VALUE = 2\n'
+
+    let rejectFirstChunk = true
+    let sawFullChunk = false
+    const host = createVirtualPyHost(files, async (paths) => {
+      if (paths.length === 128) {
+        sawFullChunk = true
+        if (rejectFirstChunk) {
+          throw new Error('chunk 1 failed')
+        }
+      }
+      return paths.map((p) => p in files)
+    })
+    const req = createPyReq(files, 'app.py', 'target()', 1, 'target')
+
+    expect(await resolveSymbolDefinitions(req, host)).toEqual([])
+    expect(sawFullChunk).toBe(true)
+
+    clearDefinitionResolutionCache()
+    rejectFirstChunk = false
+    expect(await resolveSymbolDefinitions(req, host)).toMatchObject([
+      { relativePath: 'libs/m18/pkg/__init__.py', line: 1 }
+    ])
+  })
+
+  it('classifies shadowed nested Python self-imports as re-exports and fails closed on probe errors', async () => {
+    const files: Record<string, string> = {
+      '/repo/myapp/__init__.py': '',
+      '/repo/myapp/users.py': 'class User:\n    """Root app user."""\n    pass\n',
+      '/repo/backend/python/app/myapp/__init__.py': 'from myapp import users\n',
+      '/repo/backend/python/app/myapp/users.py':
+        'class User:\n    """Nested app user."""\n    pass\n',
+      '/repo/backend/python/app/main.py': 'from .myapp import users\nusers\n',
+      '/repo/entry.py': 'from backend.python.app.myapp import users\nusers.User\n'
+    }
+    const host = createVirtualPyHost(files)
+    const mainReq = createPyReq(files, 'backend/python/app/main.py', 'users', 1, 'users')
+    const entryReq = createPyReq(files, 'entry.py', 'users.User', 1, 'users')
+    const hoverReq = createPyReq(files, 'entry.py', 'users.User', 7, 'User')
+
+    expect(await resolveSymbolDefinitions(mainReq, host)).toMatchObject([
+      { relativePath: 'myapp/users.py', line: 1, isModule: true }
+    ])
+    expect(await resolveSymbolDefinitions(entryReq, host)).toMatchObject([
+      { relativePath: 'myapp/users.py', line: 1, isModule: true }
+    ])
+    expect(await resolveSymbolHoverPreview(hoverReq, host, () => 'python')).toBeNull()
+
+    const initPath = 'backend/python/app/myapp/__init__.py'
+    expect(
+      await resolvePythonNamedBinding('from myapp import users', 'users', initPath, {
+        worktreePath: '/repo',
+        pathsExist: async () => {
+          throw new Error('probe failed')
+        }
+      })
+    ).toBe('reexport')
+  })
+
+  it('does not fall through to workspace fallback when a primary pathsExist probe fails', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+      '/repo/pkg/mod.py': 'def target():\n    return 1\n',
+      '/repo/star_pkg/__init__.py': 'from pkg.mod import *\n',
+      '/repo/libs/member/src/pkg/mod.py': 'def target():\n    return 2\n',
+      '/repo/a.py': 'from pkg.mod import target\ntarget()\n',
+      '/repo/b.py': 'import pkg.mod as m\nm\n',
+      '/repo/c.py': 'from star_pkg import target\ntarget()\n'
+    }
+    let rejectPrimary = true
+    const host = createVirtualPyHost(files, async (paths) => {
+      if (rejectPrimary && paths.includes('/repo/pkg/mod.py')) {
+        throw new Error('primary probe failed')
+      }
+      return paths.map((p) => p in files)
+    })
+    const fromReq = createPyReq(files, 'a.py', 'target()', 1, 'target')
+    const importReq = createPyReq(files, 'b.py', 'm', 1, 'm')
+    const starReq = createPyReq(files, 'c.py', 'target()', 1, 'target')
+
+    expect(await resolveSymbolDefinitions(fromReq, host)).toEqual([])
+    expect(await resolveSymbolDefinitions(importReq, host)).toEqual([])
+    expect(await resolveSymbolDefinitions(starReq, host)).toEqual([])
+
+    clearDefinitionResolutionCache()
+    rejectPrimary = false
+    expect(await resolveSymbolDefinitions(fromReq, host)).toMatchObject([
+      { relativePath: 'pkg/mod.py', line: 1 }
+    ])
+    expect(await resolveSymbolDefinitions(importReq, host)).toMatchObject([
+      { relativePath: 'pkg/mod.py', line: 1, isModule: true }
+    ])
+    expect(await resolveSymbolDefinitions(starReq, host)).toMatchObject([
+      { relativePath: 'pkg/mod.py', line: 1 }
+    ])
+  })
 })
+
+function createVirtualPyHost(
+  files: Record<string, string>,
+  pathsExist: DefinitionSearchHost['pathsExist'] = async (paths) => paths.map((p) => p in files)
+): DefinitionSearchHost {
+  return {
+    searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+    readFile: async (p) => (files[p] ? { content: files[p] } : null),
+    pathsExist,
+    listDir: createVirtualListDir(files)
+  }
+}
+
+function createPyReq(
+  files: Record<string, string>,
+  relativePath: string,
+  lineText: string,
+  column: number,
+  symbolName: string,
+  lineNumber = 2
+) {
+  return {
+    worktreePath: '/repo',
+    filePath: `/repo/${relativePath}`,
+    relativePath,
+    languageId: 'python',
+    sourceText: files[`/repo/${relativePath}`],
+    lineText,
+    lineNumber,
+    column,
+    symbolName,
+    disableWorkspaceSearch: true
+  }
+}
+
+function createVirtualListDir(files: Record<string, string>) {
+  return async (dirPath: string) => {
+    const prefix = `${dirPath.replace(/\/+$/, '')}/`
+    const entries = new Map<string, boolean>()
+    for (const filePath of Object.keys(files)) {
+      if (!filePath.startsWith(prefix)) {
+        continue
+      }
+      const rest = filePath.slice(prefix.length)
+      const slashIdx = rest.indexOf('/')
+      entries.set(slashIdx === -1 ? rest : rest.slice(0, slashIdx), slashIdx !== -1)
+    }
+    return Array.from(entries, ([name, isDirectory]) => ({ name, isDirectory }))
+  }
+}
