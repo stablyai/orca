@@ -1,12 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { StyleSheet, Text, View } from 'react-native'
+import { useSegments } from 'expo-router'
 import { botHomeWorktreeId } from '../bots/core/host-bots-read'
-import { NavBarButton, NavBarButtonGroup } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton, NavBarButtonGroup } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { NavRailSlot } from '../layout/nav-rail'
 import {
   openUnasked,
+  setStepping,
   useHasBeside,
   useOpensBeside,
   useShownBeside,
@@ -17,17 +19,23 @@ import { type } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { FeedAsk } from './use-feed-asks'
 
-/** Whether this ask's chat, or its bot, is what stands beside Feed. */
-export function isAskBeside(ask: FeedAsk, beside: Beside | null): boolean {
-  if (beside === null) {
-    return false
-  }
+/** Between the arrows, inside their capsule. */
+const Count = asNavBarButton(function Count({ children }: { children: ReactNode }) {
+  return <View style={styles.count}>{children}</View>
+})
+
+const LED_ON = new Set(['files', 'source-control', 'review', 'agent-history'])
+
+function isWorkspaceBeside(ask: FeedAsk, beside: Beside | null): boolean {
   return ask.kind === 'agent'
-    ? beside.hostId === ask.row.hostId &&
-        beside.targetId === ask.row.entry.worktreeId &&
-        beside.paneKey === ask.row.entry.agent.paneKey
-    : beside.hostId === ask.bot.pairedHostId && beside.targetId === botHomeWorktreeId(ask.bot.bot)
+    ? beside?.hostId === ask.row.hostId && beside.targetId === ask.row.entry.worktreeId
+    : beside?.hostId === ask.bot.pairedHostId && beside.targetId === botHomeWorktreeId(ask.bot.bot)
 }
+
+/** Whether this ask's chat, or its bot, is what stands beside Feed. */
+export const isAskBeside = (ask: FeedAsk, beside: Beside | null): boolean =>
+  isWorkspaceBeside(ask, beside) &&
+  (ask.kind !== 'agent' || beside?.paneKey === ask.row.entry.agent.paneKey)
 
 /** On an opened iPhone Duo: the first thing that needs you opens beside Feed by itself, and the side strip steps through the rest. */
 export function FeedAskSteps({
@@ -65,11 +73,19 @@ export function FeedAskSteps({
       openUnasked(() => open(first))
     }
   })
-  if (!opensBeside || asks.length === 0) {
+  // A screen that led on, to a file or the changes, has its own Back and tools there.
+  const [, , screen] = useSegments() as string[]
+  const steps = opensBeside && active && asks.length > 0 && !LED_ON.has(screen ?? '')
+  useEffect(() => {
+    setStepping(steps)
+    return () => setStepping(false)
+  }, [steps])
+  if (!steps) {
     return null
   }
-  const shown = asks.filter((ask) => isAskBeside(ask, beside))
-  const current = shown.find((ask) => ask.key === last.current) ?? shown[0]
+  const shown = asks.filter((ask) => isWorkspaceBeside(ask, beside))
+  const current =
+    shown.find((ask) => ask.key === last.current) ?? shown.find((ask) => isAskBeside(ask, beside))
   const at = current ? asks.indexOf(current) : -1
   const before = at > 0 ? asks[at - 1] : undefined
   const after = asks[at + 1]
@@ -82,7 +98,7 @@ export function FeedAskSteps({
           disabled={!before}
           onPress={() => before && open(before)}
         />
-        <View style={styles.count}>
+        <Count>
           <Text
             style={[type.meta, { color: colors.textSecondary }]}
             numberOfLines={1}
@@ -95,7 +111,7 @@ export function FeedAskSteps({
                   count: asks.length
                 })}
           </Text>
-        </View>
+        </Count>
         <NavBarButton
           icon={ChevronDown}
           accessibilityLabel={t('home.feed.nextAsk', 'Next one that needs you')}
@@ -107,4 +123,6 @@ export function FeedAskSteps({
   )
 }
 
-const styles = StyleSheet.create({ count: { height: 20, justifyContent: 'center' } })
+const styles = StyleSheet.create({
+  count: { height: 16, alignItems: 'center', justifyContent: 'center' }
+})

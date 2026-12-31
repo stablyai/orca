@@ -5,6 +5,7 @@ import { CountBadge } from '../components/feedback/CountBadge'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useIsStepping } from '../navigation/open-beside'
 import { prStateIcon } from '../source-control/review/status/pr-state-token'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import type { MobileSessionHeaderController } from './MobileSessionHeader'
@@ -83,11 +84,14 @@ export function useSessionHeaderActions(
     setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   // In the side strip one tab needs no switcher; what else it opened is in ⋯.
+  // Feed's steps take their room, and ⋯ opens the rest.
+  const stepping = useIsStepping()
   const showsTabs =
-    !inRail || tabs.length > 1 || pendingTab !== null || (sidebar.docked && sidebar.open)
+    !stepping &&
+    (!inRail || tabs.length > 1 || pendingTab !== null || (sidebar.docked && sidebar.open))
   const trailing = (
     <>
-      {inRail && !botItems && !isFloatingWorkspaceRoute ? (
+      {inRail && !stepping && !botItems && !isFloatingWorkspaceRoute ? (
         <SourceControlButton
           hostId={hostId}
           worktreeId={worktreeId}

@@ -37,10 +37,6 @@ export function shownClaims(
     if (slot === 'tools') {
       return at > bar
     }
-    // The screen Feed opened has gone a step deeper, and Back comes first.
-    if (slot === 'steps') {
-      return bar === -1
-    }
     const last = claims.map((claim) => claim.slot).lastIndexOf(slot)
     return at === last && (at >= bar || (slot !== 'main' && slot !== 'actions'))
   })

@@ -6,6 +6,7 @@ import { NavRailButton } from '../../components/nav-bar/NavRailButton'
 import { CHAT_SOLID } from '../../home/tabs/threads-solid-shape'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useNavRailRoomOverKeyboard } from '../../layout/nav-rail'
+import { useOpensBeside } from '../../navigation/open-beside'
 import { useOpenHomeTab } from '../../navigation/home-tab-request'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useSessionThreads } from './use-session-threads'
@@ -34,7 +35,9 @@ export function SessionThreadsButton({
   const openHomeTab = useOpenHomeTab()
   // Over the keyboard the message being typed has the strip.
   const covered = useNavRailRoomOverKeyboard() !== null
-  if (covered) {
+  // On an opened iPhone Duo Home's own tabs are below, with the threads beside them.
+  const besideHome = useOpensBeside()
+  if (covered || besideHome) {
     return null
   }
   const needYou = threads.filter(

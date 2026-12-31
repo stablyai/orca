@@ -14,7 +14,8 @@ import {
   MobileSessionHeaderMoreMenu,
   type MobileSessionHeaderMoreMenuController
 } from './MobileSessionHeaderMoreMenu'
-import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
+import { useIsStepping } from '../navigation/open-beside'
+import { useAgentViewSwitch } from './use-agent-view-switch'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
@@ -77,42 +78,20 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   controller: MobileSessionHeaderController
   press: (action: () => void) => () => void
 }) {
-  const t = useMobileTranslation()
-  const { activeSessionTab } = controller.selection
-  const { activeSessionTabId, activeHandle } = controller.tabState
-  const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
-  const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
+  const { showNativeChat } = controller.nativeChat.nativeChatController
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
-  if (
-    // The strip then holds Back and what the message needs, one button each.
-    (overKeyboard && showNativeChat) ||
-    !sessionViewReady ||
-    activeSessionTab?.type !== 'terminal' ||
-    activeSessionTab.id !== activeSessionTabId
-  ) {
+  const stepping = useIsStepping()
+  const view = useAgentViewSwitch(controller)
+  // Over the keyboard the strip holds Back and what the message needs, one button each; beside Feed's steps it is in ⋯.
+  if (!view || stepping || (overKeyboard && showNativeChat)) {
     return null
-  }
-  const view = {
-    terminalHandle: activeHandle,
-    isChat: showNativeChat,
-    nativeChatTranscriptIsLocalReadable,
-    t
-  }
-  const action = mobileAgentViewSwitch({ ...view, tab: activeSessionTab })
-  if (!action) {
-    return null
-  }
-  const switchView = () => {
-    controller.terminalWebview.stopTerminalScroll()
-    controller.terminalSend.dismissSoftwareKeyboard()
-    setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
   }
   return (
     <NavBarButton
-      accessibilityLabel={action.label}
+      accessibilityLabel={view.label}
       icon={SquareTerminal}
       swap={{ icon: MessageSquare, shown: !showNativeChat }}
-      onPress={press(switchView)}
+      onPress={press(view.switchView)}
     />
   )
 })

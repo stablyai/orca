@@ -11,6 +11,12 @@ export const useOpensBeside = (): boolean => false
 
 export const openUnasked = (open: () => void): void => open()
 
+export const isOpeningUnasked = (): boolean => false
+
+export const setStepping = (_next: boolean): void => {}
+
+export const useIsStepping = (): boolean => false
+
 export const useIsUnasked = (): boolean => false
 
 export const useHasBeside = (): boolean => false
