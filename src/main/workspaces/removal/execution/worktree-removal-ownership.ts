@@ -2,7 +2,11 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RuntimeBrowserPart } from '../../../runtime/browser/runtime-browser-part'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
-import { providerForRemoval } from '../../../runtime/workspaces/removal/provider-for-removal'
+import { settleTerminalServiceStart } from '../../../runtime/workspaces/removal/terminal-service-start'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { parseWorktreeId } from '../../paths/worktree-logic'
+import type { WorktreeRemovalContext } from './worktree-removal-request'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -19,6 +23,20 @@ import {
   pruneRemovedWorktreeSnapshots
 } from '../worktree-removal-process-cleanup'
 
+/** A workspace recreated under the same id during the wait is not the one asked for. */
+export async function settleTerminalServiceForRemoval(
+  { store, runtime }: WorktreeRemovalContext,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): Promise<void> {
+  const asked = worktreeHostIdentity(store, worktreeId, hostId)
+  await settleTerminalServiceStart(runtime, asked.hostId)
+  const { identityKey } = worktreeHostIdentity(store, worktreeId, hostId)
+  if (asked.identityKey && identityKey && identityKey !== asked.identityKey) {
+    throw differentCheckoutAtPathError(parseWorktreeId(worktreeId).worktreePath)
+  }
+}
+
 export async function stopPtysForDestructiveWorktreeRemoval(
   runtime: OrcaRuntimeService,
   worktreeId: string,
@@ -33,7 +51,7 @@ export async function stopPtysForDestructiveWorktreeRemoval(
     runtime,
     // Path-derived IDs repeat across hosts; exact ownership prevents ambiguous selectors or cross-host sweeps.
     resolvedWorktreeId: worktreeId,
-    localProvider: await providerForRemoval(runtime, getLocalPtyProvider),
+    localProvider: getLocalPtyProvider(),
     onPtyStopped: clearProviderPtyState,
     requirePhysicalStop: true,
     // Only explicit Force Delete may waive PTY-stop proof; ordinary force confirmation must remain strict.

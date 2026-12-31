@@ -20,6 +20,7 @@ import {
   getWorktreeRemovalInFlightKey,
   getWorktreeRemovalOptionsKey
 } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
+import { settleTerminalServiceForRemoval } from '../../../workspaces/removal/execution/worktree-removal-ownership'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
   withNestedBranchContext,
@@ -104,6 +105,7 @@ export function registerWorktreeRemovalHandlers(
       )
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
+        await settleTerminalServiceForRemoval(context, args.worktreeId, removalHostId)
         // Another client may acquire removal while this request waits for acceptance.
         if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
           await waitForWorktreeRemovalAcceptance(args.worktreeId, removalHostId)

@@ -183,8 +183,9 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     prepareInput: (ptyId) => getProviderForPty(ptyId).prepareInput?.(ptyId),
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
-    awaitLocalPtyProviderStartup: () =>
-      deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID),
+    awaitLocalPtyProviderStartup: async () => {
+      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+    },
     listProcesses: (hostId, opts) => listProcessesFromRuntimeController(deps, hostId, opts),
     listLocalProcessesForExitProof: () => listLocalProcessesForExitProofFromRuntimeController(deps),
     listProcessesWithHostScope: (opts) =>

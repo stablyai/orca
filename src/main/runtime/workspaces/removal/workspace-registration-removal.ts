@@ -35,7 +35,6 @@ import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
-import { providerForRemoval } from './provider-for-removal'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
@@ -102,10 +101,8 @@ export async function removeOrphanOrFolderWorktree({
     }
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
+    const ptyProvider = runtime.parts.host.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
-    const ptyProvider = await providerForRemoval(!externalOrphanHost && runtime, () =>
-      runtime.parts.host.getLocalProvider()
-    )
     if (ptyProvider) {
       await killAllProcessesForWorktree(removalTarget.id, {
         runtime,
