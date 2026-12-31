@@ -17,9 +17,17 @@ import {
   appendRunningTurn,
   appendUsageLimitedTurn
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { AgentSessionPreDispatchError } from '../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
+import type { UsageLimitFallbackEntry } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
 
-async function setup(hops: number, onSwitch?: () => void) {
+/** `fallbacks` is read on each pass, so a test can change the bot's fallback agents midway. */
+async function setup(
+  hops: number,
+  onSwitch?: () => void,
+  fallbacks: UsageLimitFallbackEntry[] = []
+) {
+  let postponed = false
   let n = 0
   let clock = NOW + 1000
   const homes = ['/A', '/B', '/C']
@@ -30,6 +38,17 @@ async function setup(hops: number, onSwitch?: () => void) {
     attach: { accountHome: home() },
     acquiredAccountHome: home,
     now: () => clock,
+    hostDeps: {
+      usageLimitProviderFallback: {
+        candidates: () => [...fallbacks],
+        begin: () => {
+          if (postponed) {
+            throw new AgentSessionPreDispatchError('postponed')
+          }
+        },
+        abort: () => {}
+      }
+    },
     usageLimitAutoContinue: {
       accountWitness: () => home().path,
       isAccountSwitchingEnabled: () => true,
@@ -132,9 +151,18 @@ async function setup(hops: number, onSwitch?: () => void) {
     id,
     turn,
     continued,
+    home: () => homes[n],
+    /** A postponed move is retried a minute later. */
+    postponeMoves: (on: boolean) => {
+      postponed = on
+    },
     send,
-    bot: () =>
-      watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }).next({ ...send }),
+    bot: (fallbackWait?: { waitMs?: number; recheckMs?: number }) =>
+      watchBotTurnEnds(host, {
+        waitForBackgroundWork: true,
+        followsLimit: host,
+        fallbackWait: { recheckMs: 20, ...fallbackWait }
+      }).next({ ...send }),
     cut: () => journal.reads.usageLimitCut(),
     clock: (t: number) => {
       clock = t
@@ -275,6 +303,76 @@ it('does not count a usage failure without a switch as a failed switch', async (
     const result = await t.bot()
     expect(result).toMatchObject({ outcome: 'failure' })
     expect(result.followedLimit).toBeUndefined()
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+it('follows a fallback move before another account', async () => {
+  const t = await setup(1, undefined, [{ agent: 'claude', model: 'sonnet' }])
+  try {
+    const end = t.bot()
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    const move = await t.continued(2)
+    expect(t.home()).toBe('/A')
+    await t.turn(move, 'b', 'ok', NOW + 2000)
+    const result = await end
+    expect(result).toMatchObject({ outcome: 'success', message: 'answer b' })
+    expect(result.followedLimit).toBeUndefined()
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+it('keeps waiting for the reset after its wait for a fallback move is over', async () => {
+  const t = await setup(0, undefined, [{ agent: 'claude', model: 'sonnet' }])
+  try {
+    const limits = t.host.usageLimitContinue
+    const waiting = Promise.withResolvers<void>()
+    vi.spyOn(limits, 'awaitLimitSwitch').mockResolvedValue('held')
+    const disposition = vi.spyOn(limits, 'disposition').mockImplementation(async () => {
+      waiting.resolve()
+      return 'pending'
+    })
+    t.postponeMoves(true)
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    const end = t.bot({ waitMs: 50 })
+    await waiting.promise
+    const asked = disposition.mock.calls.length
+    limits.switchSettled(SESSION)
+    await vi.waitFor(() => expect(disposition.mock.calls.length).toBeGreaterThan(asked))
+    expect(await Promise.race([end, 'still waiting'])).toBe('still waiting')
+    t.postponeMoves(false)
+    t.clock(NOW + 120_000)
+    const late = await t.continued(2)
+    await t.turn(late, 'b', 'ok', NOW + 121_000)
+    expect(await end).toMatchObject({ outcome: 'success', message: 'answer b' })
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+it('follows an account switch, then a fallback move, and never goes back to the switch', async () => {
+  const fallbacks: UsageLimitFallbackEntry[] = []
+  const t = await setup(1, undefined, fallbacks)
+  try {
+    const end = t.bot()
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    const switched = await t.continued(2)
+    expect(t.home()).toBe('/B')
+    fallbacks.push({ agent: 'claude', model: 'sonnet' })
+    t.clock(NOW + 3000)
+    await t.turn(switched, 'b', 'limit', NOW + 2000)
+    const moved = await t.continued(3)
+    fallbacks.length = 0
+    t.clock(NOW + 5000)
+    await t.turn(moved, 'c', 'limit', NOW + 4000)
+    await t.host.usageLimitContinue.tick()
+    expect(await end).toMatchObject({
+      outcome: 'failure',
+      turnItemId: agentJournalItemKey({ provider: 'orca', clientMessageId: 'c' }),
+      followedLimit: true
+    })
   } finally {
     await t.rig.dispose()
   }

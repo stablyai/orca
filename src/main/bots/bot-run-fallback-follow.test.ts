@@ -59,7 +59,7 @@ async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
     resetsAt: RESET,
     userItemId: (await journal.reads.submission(id))!.providerItemId!
   })
-  const watch = watchBotTurnEnds(host, { fallbackWait: { recheckMs: 20 } })
+  const watch = watchBotTurnEnds(host, { followsLimit: host, fallbackWait: { recheckMs: 20 } })
   const ended = watch.next({ sessionId: SESSION, clientMessageId: id, fingerprint: '' })
   return { host, store, journal, watch, ended, moves }
 }

@@ -7,7 +7,7 @@ export type RunFallbackHost = {
   }
 }
 
-/** How long a run waits for a due move before it reports the limit; the chat may still move later. */
+/** How long a run waits for a due move before it follows the usual continue; the chat may still move later. */
 export const RUN_FALLBACK_WAIT_MS = 10 * 60_000
 /** A refused or postponed move changes no journal row, so a waiting run asks again this often. */
 export const RUN_FALLBACK_RECHECK_MS = 10_000
@@ -39,7 +39,7 @@ export function createRunFallbackWait(options: {
     timer = undefined
   }
   return {
-    /** A move is due: false once the run has waited long enough and should report the limit. */
+    /** A move is due: false once the run has waited long enough for it. */
     due(): boolean {
       since ??= now()
       if (now() - since >= (options.waitMs ?? RUN_FALLBACK_WAIT_MS)) {
@@ -50,8 +50,8 @@ export function createRunFallbackWait(options: {
       timer.unref?.()
       return true
     },
-    /** The move came: a later limit waits afresh. */
-    moved(): void {
+    /** The run follows a new turn: a later limit waits afresh. */
+    restart(): void {
       since = undefined
       stop()
     },
