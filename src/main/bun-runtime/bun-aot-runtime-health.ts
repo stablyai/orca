@@ -21,11 +21,11 @@ import {
 } from './bun-aot-helper-session-health'
 export type { BunAotHealthRole, BunAotRuntimeHealthPayload, BunAotRuntimeHealthSink }
 
-export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
+type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
 
 type DaemonKind = NonNullable<BunAotRuntimeHealthPayload['daemon_kind']>
 
-export type BunAotStartupFailureDetails = {
+type BunAotStartupFailureDetails = {
   elapsedMs?: number
   exitCode?: number | null
   deferTelemetry?: boolean
@@ -38,7 +38,7 @@ type BunAotFallbackObserver = (childRole: BunAotHealthRole, fallbackReason: stri
 type BunAotReadyObserver = (childRole: BunAotHealthRole) => void
 
 /** Keeps a separately ramped helper's failures and enrollment away from the shared circuit breaker. */
-export type BunAotStagedRoleHealth = {
+type BunAotStagedRoleHealth = {
   enrollment: BunAotRolloutEnrollment
   onFallback: (fallbackReason: string) => void
   onReady: () => void
@@ -327,7 +327,7 @@ export function recordBunAotFallback(
 }
 
 /** Stops the app version that started the terminal daemon from using Bun for it. */
-export type BunDaemonFailureHandler = (
+type BunDaemonFailureHandler = (
   reason: 'crashed' | 'hung',
   launchedBy: string | undefined,
   endedByRestart?: boolean

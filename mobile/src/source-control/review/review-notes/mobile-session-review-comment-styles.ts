@@ -1,4 +1,4 @@
-import { spacing, radii, typography } from '../../../theme/mobile-theme'
+import { spacing, radii, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 export const mobileSessionReviewCommentStylesSheet = themedStyleSheet((colors) => ({
@@ -52,6 +52,13 @@ export const mobileSessionReviewCommentStylesSheet = themedStyleSheet((colors) =
     color: colors.textPrimary,
     fontSize: typography.metaSize,
     lineHeight: 17
+  },
+  diffNoteLineGone: {
+    ...type.footnote,
+    color: colors.statusRed,
+    marginLeft: 44,
+    marginRight: spacing.sm,
+    marginTop: spacing.xs
   },
   diffCommentComposer: {
     marginLeft: 44,

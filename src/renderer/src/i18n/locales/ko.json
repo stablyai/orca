@@ -2574,19 +2574,6 @@
           "disk": "디스크"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "터미널의 로컬 네트워크 접근 유지",
-        "description": "Orca 업데이트나 비정상 종료 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못하는 문제를 막습니다.",
-        "copy": "이 설정을 끄면 Orca가 업데이트되거나 터미널 서비스가 비정상 종료된 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못할 수 있습니다(“No route to host”). 켜거나 끈 설정은 터미널 서비스를 다시 시작해야 적용됩니다. 다시 시작하면 실행 중인 세션이 종료되며, Orca를 종료하는 것만으로는 적용되지 않습니다.",
-        "restartBanner": "변경 사항을 적용하려면 터미널 서비스를 다시 시작하세요. 실행 중인 세션이 종료됩니다.",
-        "restart": "터미널 다시 시작",
-        "kw": {
-          "localNetwork": "로컬 네트워크",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "터미널"
-        }
-      },
       "unifiedSidebar": {
         "title": "통합 사이드바",
         "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
@@ -10418,7 +10405,7 @@
         "IntegrationsPane": {
           "3ba07f933b": "작업을 탐색하고 연결된 이슈 세부 정보로 워크스페이스를 시작합니다.",
           "70e885705b": "작업 공급자",
-          "1683acbac4": "풀 리퀘스트, MR, 검사 및 리뷰에 사용할 호스트를 연결합니다.",
+          "1683acbac4": "PR, MR, 검사 및 리뷰에 사용할 호스트를 연결합니다.",
           "298c65ecac": "리뷰 공급자"
         },
         "KagiSessionLinkForm": {
@@ -14541,7 +14528,7 @@
           "connectedHint": "워크스페이스와 키는 활성 런타임에 저장됩니다. 언제든 액세스를 더 추가할 수 있습니다.",
           "recheck": "연결 다시 확인",
           "skillTitle": "Linear 에이전트 스킬 설치",
-          "skillDescription": "에이전트가 /orca-linear로 이슈를 읽고 업데이트하며 풀 리퀘스트 또는 MR을 연결하도록 합니다.",
+          "skillDescription": "에이전트가 /orca-linear로 이슈를 읽고 업데이트하며 PR 또는 MR을 연결하도록 합니다.",
           "skillBlocked": "먼저 Linear를 연결한 다음 에이전트용 스킬을 설치하세요.",
           "skillPanelTitle": "Linear 스킬",
           "showDescription": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다."
@@ -22496,6 +22483,7 @@
         "waitForBackgroundTasks": "백그라운드 작업이 끝날 때까지 기다리세요.",
         "messagesUnsettled": "앞서 보낸 메시지가 아직 확인되지 않았습니다.",
         "settleEarlierMessage": "앞서 보낸 메시지가 전달될 때까지 기다리거나 다시 시도하세요.",
+        "botPaused": "이 봇은 일시 중지되었습니다.",
         "queueTooLarge": "대기열에 기다리는 텍스트가 너무 많습니다.",
         "shrinkQueue": "대기 중인 메시지를 삭제하거나 전달될 때까지 기다린 후 다시 시도하세요.",
         "messageTooLarge": "메시지 하나의 한도인 256KB를 초과합니다.",
@@ -24248,7 +24236,8 @@
         "rewindStays": "이미 Slack에 있는 메시지는 그대로 남습니다.",
         "switch": "이 채팅을 Slack에 게시",
         "tooltipOff": "메시지가 Orca에만 남습니다",
-        "tooltipOn": "내 메시지와 {{bot}}의 답변이 이 Slack 스레드에도 게시됩니다"
+        "tooltipOn": "내 메시지와 {{bot}}의 답변이 이 Slack 스레드에도 게시됩니다",
+        "changeFailed": "Slack 게시 설정을 변경하지 못했습니다. 다시 시도하세요."
       },
       "typedBy": {
         "anotherComputer": "다른 컴퓨터",
@@ -26238,7 +26227,7 @@
       },
       "workspaceCreation": {
         "project": {
-          "folderBody": "이 작업 공간의 프로젝트를 선택하세요."
+          "folderBody": "이 워크스페이스의 프로젝트를 선택하세요."
         },
         "name": {
           "folderBody": "비워 두면 자동으로 이름이 지정됩니다."
@@ -29478,6 +29467,7 @@
       "taskUnavailable": "Orca가 모든 저장소를 확인하지 못했습니다. 누락된 체크아웃을 원래 경로로 복원한 후 다시 시도하세요."
     },
     "archiveTrust": {
+      "changedKept": "아카이브 스크립트가 실행되지 않았습니다. 승인한 후 orca.yaml이 변경되었습니다. 워크스페이스는 유지되었습니다. 새 스크립트를 검토하려면 다시 삭제하세요.",
       "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
       "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
@@ -30587,16 +30577,16 @@
       "mountsUnreadable": "Orca가 {{distro}}에 마운트된 드라이브를 읽지 못해 아무것도 변경하지 않았습니다. 다시 시도하세요."
     },
     "offline": {
-      "wslWorktrees": "WSL Git이 이 작업 공간을 Windows 드라이브 밖에 만들어 Git for Windows에서 사용할 수 없습니다: {{paths}}. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "wslWorktrees": "WSL Git이 이 워크스페이스를 Windows 드라이브 밖에 만들어 Git for Windows에서 사용할 수 없습니다: {{paths}}. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "projectSplit": "이 프로젝트에는 Orca가 함께 {{drivePath}}에서 열 수 없는 다른 저장소도 있습니다. 프로젝트를 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "projectSplitNamed": "Orca가 이 프로젝트 전체를 {{drivePath}}에서 열 수 없습니다. Orca가 {{distro}}를 통해 열지 않는 {{paths}}도 포함되어 있습니다. 나머지를 {{drivePath}}에서 열려면 먼저 나열된 항목을 Orca에서 제거하거나, 이 프로젝트를 제거하세요. 파일은 그대로 남아 있습니다.",
       "mixed": "이 프로젝트의 일부 폴더가 Windows 드라이브가 아닌 WSL 안에 있어 Orca가 {{drivePath}}에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "notDriveMount": "{{distro}}에서 이 폴더는 {{drivePath}}에서 마운트되지 않아 Orca가 그곳에서 열 수 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다."
     },
-    "worktreeLinks": "이 작업 공간은 WSL Git이 만들었습니다: {{paths}}. 변환하면 Windows 경로를 가리키게 되므로, Git for Windows가 만든 작업 공간처럼 WSL 터미널의 git에서 사용할 수 없고 정리될 수 있습니다.",
+    "worktreeLinks": "이 워크스페이스는 WSL Git이 만들었습니다: {{paths}}. 변환하면 Windows 경로를 가리키게 되므로, Git for Windows가 만든 워크스페이스처럼 WSL 터미널의 git에서 사용할 수 없고 정리될 수 있습니다.",
     "worktrees": {
-      "unreadable": "Orca가 이 작업 공간 폴더를 읽지 못했습니다: {{paths}}. 드라이브를 사용할 수 있는지 확인한 뒤 다시 시도하세요.",
-      "otherRepo": "이 작업 공간 폴더는 이제 다른 저장소에 속합니다: {{paths}}. WSL 터미널의 git으로 수정하거나 제거한 뒤 다시 시도하세요."
+      "unreadable": "Orca가 이 워크스페이스 폴더를 읽지 못했습니다: {{paths}}. 드라이브를 사용할 수 있는지 확인한 뒤 다시 시도하세요.",
+      "otherRepo": "이 워크스페이스 폴더는 이제 다른 저장소에 속합니다: {{paths}}. WSL 터미널의 git으로 수정하거나 제거한 뒤 다시 시도하세요."
     },
     "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다.",
     "reviewSiblings": "이 프로젝트의 다른 저장소도 각각의 Windows 경로에서 다시 열립니다: {{paths}}."
@@ -31337,7 +31327,7 @@
       "why": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
       "driveWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{drivePath}}에서 열거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
       "folderWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 워크스페이스를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
-      "folderDriveWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 작업 공간을 {{drivePath}}에서 열거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "folderDriveWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 워크스페이스를 {{drivePath}}에서 열거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
       "wsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 프로젝트를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
       "copyCommand": "{{command}} 복사",
       "move": "{{distro}} 호스트로 이동…",
@@ -31355,7 +31345,7 @@
       "restartWhy": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 프로젝트를 Windows에서 다시 열 수 있습니다. Orca에서 제거할 수도 있습니다. 파일은 그대로 남아 있습니다.",
       "folderWsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 폴더 워크스페이스를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
       "folderPausedWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않으며, 현재 WSL 호스트로의 이동이 일시 중지되었습니다. 이 폴더 워크스페이스는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
-      "folderDrivePausedWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 현재 드라이브 경로에서 열기가 일시 중지되었습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "folderDrivePausedWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 현재 드라이브 경로에서 열기가 일시 중지되었습니다. 이 폴더 워크스페이스는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "pausedWhy": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않으며, 현재 WSL 호스트로의 이동이 일시 중지되었습니다. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "drivePausedWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 현재 드라이브 경로에서 열기가 일시 중지되었습니다. 이 프로젝트는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "wayBack": "당분간 Windows에서 WSL 프로젝트를 열려면 설정에서 WSL 호스트를 끈 다음 Orca를 다시 시작하세요.",
@@ -31363,7 +31353,7 @@
       "restart": "Orca 다시 시작",
       "openSettings": "WSL 호스트 설정 열기",
       "driveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 프로젝트를 열지 않으며, 이 프로젝트에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
-      "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 작업 공간은 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
+      "folderDriveNoPathWhy": "Orca는 더 이상 WSL을 통해 Windows 드라이브 폴더를 열지 않으며, 이 폴더들에는 Orca가 열 수 있는 Windows 드라이브 경로가 없습니다. 이 폴더 워크스페이스는 Orca에서 제거할 수 있습니다. 파일은 그대로 남아 있습니다.",
       "wsl1CannotMove": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 메뉴를 다시 열어 호스트에서 이 프로젝트를 사용하는 방법을 확인하거나 Orca에서 제거하세요.",
       "cannotMoveWhy": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않으며, 이 프로젝트는 현재 상태로는 {{distro}} 호스트로 옮길 수 없습니다. 이유와 할 수 있는 일을 확인하거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
       "triesFailed": "최근 {{distro}} 호스트로 프로젝트를 옮기려는 시도가 실패했습니다.",
@@ -37740,6 +37730,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "보내려면 원래 컴퓨터의 채팅으로 다시 전환하거나 bot 멘션을 제거하세요.",
     "searchingFor": "“{{query}}” 검색 중…",
     "chatWith": "{{name}}와 채팅",
     "messageContact": "{{name}}에게 메시지 보내기",
