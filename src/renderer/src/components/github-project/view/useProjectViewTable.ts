@@ -7,7 +7,10 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectViewCacheKey, projectViewSourceScope } from '@/store/github/cache/cache-identity'
-import type { GitHubProjectViewSummary } from '../../../../../shared/github/projects/project-types'
+import type {
+  GitHubProjectSettings,
+  GitHubProjectViewSummary
+} from '../../../../../shared/github/projects/project-types'
 import type {
   GetProjectViewTableResult,
   GitHubProjectViewError
@@ -20,7 +23,6 @@ import {
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
-import { updateGitHubProjectSettings } from '../github-project-settings-write'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
 import {
   getNextVisibleProjectTableCache,
@@ -249,13 +251,17 @@ export function useProjectViewTable(
       if (!activeProject || viewId === nextViewId) {
         return
       }
-      await updateGitHubProjectSettings((previous) => ({
-        ...previous,
-        lastViewByProject: {
-          ...previous.lastViewByProject,
-          [githubProjectIdentityKey(activeProject)]: { viewId: nextViewId }
+      const freshSettings = useAppStore.getState().settings
+      const previous = freshSettings?.githubProjects ?? EMPTY_PROJECT_SETTINGS
+      await useAppStore.getState().updateSettings({
+        githubProjects: {
+          ...previous,
+          lastViewByProject: {
+            ...previous.lastViewByProject,
+            [githubProjectIdentityKey(activeProject)]: { viewId: nextViewId }
+          }
         }
-      }))
+      })
       await doFetch(
         {
           owner: activeProject.owner,
@@ -303,28 +309,39 @@ function isProjectGone({ type, details }: GitHubProjectViewError): boolean {
 }
 
 /** Keeps the pin and last view, which still work if access comes back. */
-function forgetProject(
+async function forgetProject(
   selection: ResolvedProjectSelection,
   error: GitHubProjectViewError
 ): Promise<void> {
+  // The store misses a pick or pin that is still being saved.
+  const saved = await window.api.settings.get().catch(() => null)
+  const previous = saved?.githubProjects
+  const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments, updateSettings } =
+    useAppStore.getState()
+  // Hosts share this list, and another host's GitHub account may still see the project.
+  if (!previous || !runtimeEnvironmentCatalogHydrated || runtimeEnvironments.length > 0) {
+    return
+  }
   const key = githubProjectIdentityKey({ ...selection, number: selection.projectNumber })
-  return updateGitHubProjectSettings((previous) => {
-    const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments } = useAppStore.getState()
-    // Hosts share this list, and another host's GitHub account may still see the project.
-    if (!runtimeEnvironmentCatalogHydrated || runtimeEnvironments.length > 0) {
-      return previous
-    }
-    const recent = previous.recent.filter((project) => githubProjectIdentityKey(project) !== key)
-    const { activeProject } = previous
-    const isActive = activeProject ? githubProjectIdentityKey(activeProject) === key : false
-    if (!isActive && recent.length === previous.recent.length) {
-      return previous
-    }
-    toast.error(projectViewErrorMessage({ ...error, reason: 'project_not_found' }), {
-      description: `${selection.owner} / #${selection.projectNumber}`
-    })
-    return { ...previous, recent, activeProject: isActive ? null : activeProject }
+  const recent = previous.recent.filter((project) => githubProjectIdentityKey(project) !== key)
+  const { activeProject } = previous
+  const isActive = activeProject ? githubProjectIdentityKey(activeProject) === key : false
+  if (!isActive && recent.length === previous.recent.length) {
+    return
+  }
+  toast.error(projectViewErrorMessage({ ...error, reason: 'project_not_found' }), {
+    description: `${selection.owner} / #${selection.projectNumber}`
   })
+  await updateSettings({
+    githubProjects: { ...previous, recent, activeProject: isActive ? null : activeProject }
+  })
+}
+
+const EMPTY_PROJECT_SETTINGS: GitHubProjectSettings = {
+  pinned: [],
+  recent: [],
+  lastViewByProject: {},
+  activeProject: null
 }
 
 export type ProjectViewTableState = ReturnType<typeof useProjectViewTable>

@@ -185,9 +185,7 @@ function RecentProjects(
               props.onUpdateSettings((previous) => ({
                 ...previous,
                 pinned: [
-                  ...previous.pinned.filter(
-                    (candidate) => githubProjectIdentityKey(candidate) !== key
-                  ),
+                  ...previous.pinned,
                   {
                     owner: project.owner,
                     ownerType: project.ownerType,
