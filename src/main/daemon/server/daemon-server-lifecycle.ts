@@ -101,9 +101,11 @@ export class DaemonServerLifecycle {
           return
         }
         failedError ??= error
+        const recorded = this.options.endpoint.recordBindError(error)
         // If publish() is in flight, wait for it to observe isCancelled and exit before rejecting/restoring.
         if (!publishing) {
-          settle(error)
+          // The daemon exits on this rejection, so the marker must be on disk first.
+          void recorded.then(() => settle(error))
         }
       })
       const bindPath = this.options.endpoint.bindPath()
