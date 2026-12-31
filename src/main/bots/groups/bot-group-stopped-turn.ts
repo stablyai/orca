@@ -82,6 +82,7 @@ export async function settleWithdrawnGroupTurns(
   sessionId: string,
   operationIds: readonly string[]
 ): Promise<void> {
+  const settled: { messageId: string; turn: BotGroupTurn }[] = []
   await retryBotGroupWrite(groups, () => {
     for (const operationId of operationIds) {
       const found = groupOperationTurn(groups, sessionId, operationId)
@@ -92,10 +93,18 @@ export async function settleWithdrawnGroupTurns(
           operationId,
           new BotFailureError('groupTurnInactive')
         )
+        settled.push({ messageId: found.message.id, turn: found.turn })
         groups.changed(found.message.groupId)
       }
     }
   })
+  for (const item of settled) {
+    void groups.settleOrchestratedTurnFailure(
+      item.messageId,
+      item.turn,
+      new BotFailureError('groupTurnInactive')
+    )
+  }
 }
 
 /** A refused agent switch: the room keeps the reason, and no card stays, as no room can send one again. */
@@ -118,6 +127,7 @@ export async function settleRefusedGroupSwitch(
     recordTurnError(groups, found.message.id, operationId, refused?.reason)
     groups.changed(found.message.groupId)
   })
+  void groups.settleOrchestratedTurnFailure(found.message.id, found.turn, refused?.reason)
   const { journal } = await (
     await requireStructuredHost(groups.runtime)
   ).conversation(failure.sessionId)

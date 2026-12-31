@@ -4,6 +4,7 @@ import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { BotGroupOrchestrationConfigSchema } from './bot-group-orchestration'
 
 // Read back through readBotFailure, which drops a code this build doesn't know.
 export const StoredBotFailureSchema = lazyZodSchema(() =>
@@ -123,6 +124,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    /** How room-wide broadcasts (`@everyone` or `replyMode: all`) orchestrate multiple bots. */
+    orchestration: BotGroupOrchestrationConfigSchema.optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

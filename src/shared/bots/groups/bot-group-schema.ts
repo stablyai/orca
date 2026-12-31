@@ -10,6 +10,10 @@ import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/nativ
 import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../../automations/automation-run-message'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  BotGroupOrchestrationRunSchema,
+  BotGroupOrchestrationStepSchema
+} from './bot-group-orchestration'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
 
 export {
@@ -200,6 +204,10 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     turns: z.array(BotGroupTurnSchema),
+    /** Live DAG orchestration state on the root owner post that triggered multi-bot orchestration. */
+    orchestration: BotGroupOrchestrationRunSchema.optional().catch(undefined),
+    /** Stage metadata on child lines dispatched by the group orchestrator. */
+    orchestrationStep: BotGroupOrchestrationStepSchema.optional().catch(undefined),
     /** The post's questions to remote members; older or unreadable ones are dropped, never the post. */
     remoteAsks: z.array(BotGroupRemoteAskSchema).optional().catch(undefined)
   })

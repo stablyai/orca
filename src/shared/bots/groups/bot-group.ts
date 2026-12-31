@@ -55,6 +55,33 @@ export {
   botGroupTurnReplyText,
   withBotGroupTurnAnswer
 } from './bot-group-schema'
+export {
+  BotGroupOrchestrationConfigSchema,
+  BotGroupOrchestrationFailurePolicySchema,
+  BotGroupOrchestrationModeSchema,
+  BotGroupOrchestrationRunSchema,
+  BotGroupOrchestrationStageSchema,
+  BotGroupOrchestrationStepSchema,
+  BotGroupOrchestrationTaskSchema,
+  BotGroupOrchestrationTaskStatusSchema,
+  DEFAULT_BOT_GROUP_ORCHESTRATION,
+  countActiveLocalOrchestrationBots,
+  isOrchestrationRunActive,
+  isOrchestrationTaskSettled,
+  pickOrchestrationCoordinator,
+  resolveBotGroupOrchestration,
+  shouldOrchestrateBotGroupPost
+} from './bot-group-orchestration'
+export type {
+  BotGroupOrchestrationConfig,
+  BotGroupOrchestrationFailurePolicy,
+  BotGroupOrchestrationMode,
+  BotGroupOrchestrationRun,
+  BotGroupOrchestrationStage,
+  BotGroupOrchestrationStep,
+  BotGroupOrchestrationTask,
+  BotGroupOrchestrationTaskStatus
+} from './bot-group-orchestration'
 export type {
   BotGroup,
   BotGroupLatest,

@@ -17,6 +17,7 @@ import {
   botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
+  isOrchestrationRunActive,
   type BotGroupMessage
 } from '../../../../../shared/bots/groups/bot-group'
 import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply/native-chat-reply-context'
@@ -129,7 +130,8 @@ export function BotGroupChat({
   const chosen = chosenId ? sessions.get(chosenId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const working =
-    group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
+    (group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false) ||
+    messages.some((message) => isOrchestrationRunActive(message.orchestration))
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const ownerRows = useMemo(
     () =>

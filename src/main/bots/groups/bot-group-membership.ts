@@ -55,6 +55,12 @@ export async function createBotGroup(
   let home: Awaited<ReturnType<BotController['createGroupHome']>> | null = null
   try {
     home = await groups.runtime.parts.bots.records.createGroupHome(input.name, bots[0].agent)
+    if (
+      input.orchestration?.coordinatorBotId &&
+      !bots.some((bot) => bot.id === input.orchestration?.coordinatorBotId)
+    ) {
+      throw new BotFailureError('groupReplierGone')
+    }
     const group: BotGroup = {
       id,
       name: input.name,
@@ -64,6 +70,7 @@ export async function createBotGroup(
       members,
       ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
       replyMode: { kind: 'bot', botId: bots[0].id },
+      ...(input.orchestration ? { orchestration: input.orchestration } : {}),
       createdAt: Date.now()
     }
     groups.store.put(group)
@@ -121,6 +128,14 @@ export async function updateBotGroup(
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
+      const orchestration = input.orchestration ?? previous.orchestration
+      if (
+        orchestration?.coordinatorBotId &&
+        input.orchestration?.coordinatorBotId &&
+        !bots.some((bot) => bot.id === orchestration.coordinatorBotId)
+      ) {
+        throw new BotFailureError('groupReplierGone')
+      }
       const next: BotGroup = {
         ...previous,
         name: input.name ?? previous.name,
@@ -132,7 +147,8 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode,
+        ...(orchestration ? { orchestration } : {})
       }
       return await retireMembers(groups, next, permissions)
     } catch (error) {
@@ -218,14 +234,20 @@ async function retireMembers(
   joined?: NewBotGroupSeatPermissions
 ): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
-  const { replyMode } = next
+  const { replyMode, orchestration } = next
+  const nextOrchestration =
+    orchestration?.coordinatorBotId &&
+    !next.members.some((member) => member.botId === orchestration.coordinatorBotId)
+      ? (({ coordinatorBotId: _gone, ...rest }) => rest)(orchestration)
+      : orchestration
   const group: BotGroup = {
     ...withFormerSessions(previous, next),
     revision: previous.revision + 1,
     replyMode:
       replyMode.kind === 'bot' && !next.members.some((member) => member.botId === replyMode.botId)
         ? { kind: 'mentions' }
-        : replyMode
+        : replyMode,
+    ...(nextOrchestration ? { orchestration: nextOrchestration } : {})
   }
   const kept = new Set(
     botGroupRoomMembers(group)

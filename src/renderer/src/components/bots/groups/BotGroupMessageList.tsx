@@ -34,6 +34,7 @@ import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { Bot } from '#shared/bot-types'
 import { resolveRemoteMemberInCatalog } from '#shared/bots/groups/bot-group-roster'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { BotGroupOrchestrationCard } from './BotGroupOrchestrationCard'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
@@ -119,7 +120,12 @@ export function BotGroupMessageList({
       if (!message) {
         return 140
       }
-      return 120 + message.turns.length * 180 + (message.remoteAsks?.length ?? 0) * 80
+      return (
+        120 +
+        (message.orchestration ? 120 + message.orchestration.stages.length * 48 : 0) +
+        message.turns.length * 180 +
+        (message.remoteAsks?.length ?? 0) * 80
+      )
     },
     [messages]
   )
@@ -325,6 +331,9 @@ export function BotGroupMessageList({
                 ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
+                {!message.detached && message.orchestration ? (
+                  <BotGroupOrchestrationCard run={message.orchestration} onStop={() => onStop()} />
+                ) : null}
                 {message.turns.map((turn) => (
                   <BotGroupTurn
                     key={turn.operationId}

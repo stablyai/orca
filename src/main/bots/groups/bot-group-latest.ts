@@ -22,6 +22,8 @@ import {
   type ReplyOwnerVerified
 } from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { rootOf } from './bot-group-mail-root'
+import { advanceGroupOrchestration, isOrchestratedGroupTurn } from './bot-group-orchestration'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { saveGroupTurnEnd } from './bot-group-late-answer'
@@ -298,6 +300,13 @@ async function saveEnd(
     groups.changed(groupId)
   }
   const holder = saved
+  if (holder) {
+    const root = groups.store.message(rootOf(holder).rootRequestId)
+    if (isOrchestratedGroupTurn(root, holder, turn)) {
+      const outcome = ended.outcome ?? (finished ? 'success' : 'error')
+      return () => advanceGroupOrchestration(groups, holder.id, turn, outcome, finished, isCurrent)
+    }
+  }
   return finished && holder
     ? () => handOffGroupMentions(groups, holder, turn, finished, isCurrent)
     : undefined

@@ -30,6 +30,10 @@ import { deliverRemoteAsks } from './bot-group-remote'
 import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import {
+  orchestrationTurnDirective,
+  reserveOrchestratedInitialSend
+} from './bot-group-orchestration-plan'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -82,13 +86,17 @@ export async function sendBotGroupMessage(
       input.text,
       requestedImages
     )
-    const { turns, contexts, history, completed } = await reserveGroupTurns(
+    const orchestrated = await reserveOrchestratedInitialSend({
       groups,
       group,
-      input.threadId,
+      threadId: input.threadId,
       bots,
-      audience
-    )
+      hasCommand: Boolean(command),
+      audience,
+      messageId: input.messageId
+    })
+    const { turns, contexts, history, completed } =
+      orchestrated ?? (await reserveGroupTurns(groups, group, input.threadId, bots, audience))
     const remote = remoteAsksFor(
       group,
       audience,
@@ -110,6 +118,7 @@ export async function sendBotGroupMessage(
         ...(command ? { command } : {}),
         createdAt: Date.now(),
         turns,
+        ...(orchestrated ? { orchestration: orchestrated.orchestration } : {}),
         ...(remote ? { remoteAsks: remote.asks } : {})
       },
       contexts,
@@ -166,11 +175,16 @@ export async function deliverTurn(
       assertTurnActive(groups, message, turn, run)
     }
     beforeRun()
-    // A hand-off serves the person's post it continues, whose words and images it carries.
+    // A hand-off or orchestrated stage serves the person's post it continues, whose words and images it carries.
     const original =
-      (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
+      ((message.mentioned || message.orchestrationStep) &&
+        message.rootRequestId &&
+        groups.store.message(message.rootRequestId)) ||
       message
     const group = groups.store.get(message.groupId)
+    const orchestrationDirective = message.command
+      ? undefined
+      : await orchestrationTurnDirective(groups, message, original, turn)
     const body = message.command
       ? structuredAgentSessionCompactBody(message.command.instructions)
       : botGroupTurnBody({
@@ -190,6 +204,7 @@ export async function deliverTurn(
             .map((bot) => bot.name),
           context,
           run,
+          orchestrationDirective,
           cliCommand: botSessionCliCommand(turn.sessionId)
         })
     const outcome = await sendGroupTurnInMode(groups, message, run, {
@@ -255,6 +270,9 @@ export async function deliverTurn(
           groups.store.delivered([turn.operationId])
           groups.changed(message.groupId)
         })
+        if ('error' in result) {
+          void groups.settleOrchestratedTurnFailure(message.id, turn, result.error, isCurrent)
+        }
       }
       if (resume) {
         // Keep the live launch gate and operation until the launcher receives the retry's result.

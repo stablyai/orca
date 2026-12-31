@@ -6,6 +6,7 @@ import {
   BotGroupThreadName as ThreadName,
   BotGroupReplyMode
 } from './bot-group-schema'
+import { BotGroupOrchestrationConfigSchema } from './bot-group-orchestration'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const GroupId = lazyZodSchema(() => z.object({ groupId: z.string().min(1) }))
@@ -18,6 +19,7 @@ export const BotGroupCreate = lazyZodSchema(() =>
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
     remoteBots: RemoteBots.optional(),
+    orchestration: BotGroupOrchestrationConfigSchema.optional(),
     openTab: z.boolean().optional(),
     // Same shape as `ClientWriteId`; importing it puts the RPC primitives in the journal reader worker.
     clientWriteId: z.string().min(1).max(128).optional()
@@ -54,7 +56,8 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    orchestration: BotGroupOrchestrationConfigSchema.optional()
   })
 )
 

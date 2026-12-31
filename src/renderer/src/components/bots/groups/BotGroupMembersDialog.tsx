@@ -26,7 +26,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
-import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { DEFAULT_BOT_GROUP_ORCHESTRATION, type BotGroup } from '#shared/bots/groups/bot-group'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -203,7 +203,10 @@ export function BotGroupMembersDialog({
               ...roster
             })
           ).group
-        : await createBotGroup(host, roster)
+        : await createBotGroup(host, {
+            ...roster,
+            ...(local.length >= 2 ? { orchestration: DEFAULT_BOT_GROUP_ORCHESTRATION } : {})
+          })
       await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {

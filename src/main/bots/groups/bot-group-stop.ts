@@ -1,4 +1,4 @@
-import { botGroupRemoteKey, botGroupRoom } from '#shared/bots/groups/bot-group'
+import { botGroupRemoteKey, botGroupRoom, type BotGroupTurn } from '#shared/bots/groups/bot-group'
 import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -6,17 +6,22 @@ import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { recordTurnError, stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
+import { advanceGroupOrchestration, cancelRoomOrchestrations } from './bot-group-orchestration'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
  *  a turn that a late cancel then stops. */
-export function stopBotGroup(
+export async function stopBotGroup(
   groups: BotGroupRuntime,
   groupId: string,
   botId?: string,
   threadId?: string
 ) {
-  return runKeyedSerializedOperation(groups.queues, groupId, async () => {
+  let pendingAdvances: {
+    messageId: string
+    turn: Pick<BotGroupTurn, 'operationId' | 'botId' | 'botName'>
+  }[] = []
+  const cancelled = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
     const previous = botGroupRoom(group, threadId)
     const sequence = groups.store.roomMessages(groupId, threadId, 1)[0]?.sequence ?? 0
@@ -37,6 +42,7 @@ export function stopBotGroup(
         })
       }
     }
+    pendingAdvances = cancelRoomOrchestrations(groups, groupId, botId, threadId).advance
     groups.store.put({
       ...group,
       revision: group.revision + 1,
@@ -51,7 +57,7 @@ export function stopBotGroup(
     groups.changed(group.id)
     const host = await requireStructuredHost(groups.runtime)
     const stopped = previous.members.filter(stopping)
-    const cancelled = await Promise.all(
+    const result = await Promise.all(
       stopped.map(({ sessionId }) =>
         host.mutations.cancel(
           { callerKey: `bot-group-stop:${groupId}` },
@@ -77,8 +83,20 @@ export function stopBotGroup(
       stopped.map(({ sessionId }) => sessionId),
       group.id
     )
-    return cancelled
+    return result
   })
+  for (const item of pendingAdvances) {
+    void advanceGroupOrchestration(
+      groups,
+      item.messageId,
+      item.turn,
+      'stopped',
+      null,
+      groups.ownsDatabase,
+      'Stopped by owner.'
+    )
+  }
+  return cancelled
 }
 
 /** A queued card of a stopped turn returns as stopped, and its room turn reads not started: both at the Stop. */
