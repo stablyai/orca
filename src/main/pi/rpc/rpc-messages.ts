@@ -10,6 +10,7 @@ import {
   journalPayload,
   journalToolPayload
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
 import { displayedCustomMessageBlocks } from '../../native-chat/transcript-decoding/transcript-line-decoders-omp'
@@ -77,6 +78,22 @@ export function piRpcSkippedEventNotice(turn: string): ProviderTimelineEvent {
       kind: 'status',
       tone: 'warning',
       text: 'Pi sent an update too large to show, so part of this turn is missing here.'
+    }
+  }
+}
+
+/** One row per turn for each handler that throws, so an error on every update cannot fill the chat. */
+export function piRpcExtensionErrorNotice(
+  turn: string,
+  { extensionPath, event, error }: JsonlRpcRecord
+): ProviderTimelineEvent {
+  return {
+    type: 'item.close',
+    item: `extension-error:${turn}:${String(extensionPath)}:${String(event)}`,
+    body: {
+      kind: 'status',
+      tone: 'warning',
+      text: `Extension "${String(extensionPath)}" error: ${String(error)}`.slice(0, 1024)
     }
   }
 }
