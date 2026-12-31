@@ -17,7 +17,7 @@ const CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION = `(() => {
           return text.slice(0, last >= 0xD800 && last <= 0xDBFF ? max - 1 : max);
         }
 
-        function check(el) {
+        function check(el, style) {
           if (seen.has(el)) return;
           seen.add(el);
           const tag = el.tagName.toLowerCase();
@@ -26,6 +26,9 @@ const CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION = `(() => {
           if (role && SKIP_ROLES.has(role)) return;
           const rect = el.getBoundingClientRect();
           if (rect.width === 0 || rect.height === 0) return;
+          try {
+            if ((style || window.getComputedStyle(el)).visibility !== 'visible') return;
+          } catch {}
           const text = capCodeUnits((el.ariaLabel || el.getAttribute('aria-label') || el.textContent || '').trim(), 80);
           if (!text) return;
           found.push({ text, tag });
@@ -39,7 +42,8 @@ const CURSOR_INTERACTIVE_ELEMENTS_EXPRESSION = `(() => {
         document.querySelectorAll('div, span, li, td, img, svg, label').forEach(el => {
           if (found.length >= 50) return;
           try {
-            if (window.getComputedStyle(el).cursor === 'pointer') check(el);
+            const style = window.getComputedStyle(el);
+            if (style.cursor === 'pointer') check(el, style);
           } catch {}
         });
 
