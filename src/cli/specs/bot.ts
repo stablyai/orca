@@ -7,6 +7,41 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orc
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'migrate'],
+    booleanFlags: ['include-chats', 'archive-local'],
+    summary: 'Move a bot and optionally its chats to a paired server',
+    usage:
+      'orca bot migrate <bot-name> --to <environment> [--include-chats | --chat <chat-id>] [--archive-local] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'to', 'include-chats', 'chat', 'archive-local'],
+    positionalArgs: ['bot'],
+    notes: [
+      'Pauses the source bot. Moved chats become read-only. Retry the same command if the connection drops.'
+    ]
+  },
+  {
+    path: ['chat', 'migrate'],
+    booleanFlags: ['archive-local', 'list', 'all'],
+    repeatableFlags: ['map'],
+    summary: 'Move chats to explicitly mapped workspaces on a paired server',
+    usage:
+      'orca chat migrate [<chat-id> | --worktree <key> | --all | --list] --to <environment> [--target-workspace <key> | --map <source>=<destination>...] [--archive-local] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'chat',
+      'to',
+      'archive-local',
+      'worktree',
+      'target-workspace',
+      'list',
+      'all',
+      'map'
+    ],
+    positionalArgs: ['chat'],
+    notes: [
+      'Run --list first for open and archived chats and workspace keys. Map every workspace explicitly for --all. A bot chat without --target-workspace uses the bot migration flow.'
+    ]
+  },
+  {
     path: ['bot', 'create'],
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',

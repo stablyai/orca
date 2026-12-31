@@ -1,4 +1,6 @@
 // What every session in a bot's home is told before its first message: how it works, who it is, and what it remembers.
+import { importedContext } from '../migration/migration-state'
+import { untrustedContent } from '#shared/quoted-text-fence'
 import { join } from 'node:path'
 import {
   botHasWakeConnection,
@@ -343,11 +345,15 @@ export async function botSessionPreamble<
   const agent = botSessionAgent(bot.agent, session.provider)
   const chatApps = botConnectedChatApps(bot, session)
   const cliCommand = botOrcaCliCommand(agent, session.location)
-  return readBotPreamble(
+  const blockText = await readBotPreamble(
     fs,
     { ...bot, agent, chatApps },
     session.launchDirectory,
     (files, block) => onRead?.(bot, files, agent, block, cliCommand),
     cliCommand
   )
+  const history = session.sessionId ? await importedContext(session.sessionId) : undefined
+  return history && blockText
+    ? `${blockText}\n${untrustedContent('Past conversation on another computer', history)}`
+    : blockText
 }

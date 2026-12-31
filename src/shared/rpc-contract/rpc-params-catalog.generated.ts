@@ -197,6 +197,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { MigrationImport, MigrationPeer, MigrationRequest } from './bot-migration'
 import {
   BotOfferKey,
   BotRemoteOfferReceipt,
@@ -1284,6 +1285,7 @@ import {
   WindowMoveTabsParams,
   WindowReleaseParams
 } from './window-ownership/window-ownership-params'
+import { ChatMoveImport, ChatMovePlan, ChatMoveRequest } from './workspace-chat-migration'
 import {
   WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
@@ -1695,6 +1697,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.migrate': MigrationRequest,
+  'bots.migration.import': MigrationImport,
+  'bots.migration.peer': MigrationPeer,
+  'bots.migration.targets': null,
   'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
   'bots.offer.create': BotRemoteOfferSubmit,
@@ -1926,6 +1932,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'chatMove.start': ChatMoveStartParams,
   'chatMove.step': ChatMoveStep,
   'chatMove.transfer': ChatMoveTransferParams,
+  'chats.migrate': ChatMoveRequest,
+  'chats.migration.accept': ChatMoveImport,
+  'chats.migration.destinations': MigrationPeer,
+  'chats.migration.plan': ChatMovePlan,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,

@@ -13,6 +13,33 @@ Turn on **Settings → Experimental → Unified sidebar** to see threads and wor
 
 Right-click a thread to **Snooze** it for a preset or custom time, or choose **Mark as done** when it has finished. You can wake a snoozed thread or mark a done thread as not done. You can also delete a thread without a project. Threads are experimental; for searchable on-disk transcripts and resume commands, use Agent Session History below.
 
+## Move native chats to a paired server
+
+Use a one-way move when you want to keep talking on another computer. Both computers need a version of Orca that supports chat migration. Pair the destination with the source, create the destination workspaces first, and finish any running turns or queued messages.
+
+Right-click inside a native chat and choose **Move to Remote Server…**. To move multiple chats, right-click a workspace and choose **Move chats to server…**, or use the same action in the session history dialog. Select a paired server, then choose a chat, a workspace or all eligible chats on the source computer. The picker includes archived chats. Select a distinct compatible destination for each source workspace and review the mapping before clicking **Move**.
+
+A chat started with **New thread** in Chat UI without a project has its own folder workspace. Map it to an existing folder on the destination. Project worktrees require existing worktrees. Matching names alone never select a destination. Moving chats does not create a bot, copy a checkout or start an agent.
+
+### Move chats from the CLI
+
+Run the list command first. It prints the chat IDs and opaque workspace keys for this pair of hosts. Use those keys for the other commands.
+
+```sh
+orca chat migrate --list --to lab
+orca chat migrate <chat-id> --to lab --target-workspace <destination-key>
+orca chat migrate --worktree <source-key> --to lab --target-workspace <destination-key>
+orca chat migrate --all --to lab --map <source-a>=<destination-a> --map <source-b>=<destination-b>
+```
+
+Use the global `--environment` option to select a paired source. Add `--archive-local` to request closure of the source tabs. A successful move makes the originals read-only. Each destination chat gets a new ID, keeps its original provider, message order, roles and timestamps, and receives quoted history for its next launch. The destination must have the provider installed and signed in.
+
+The batch validates all mappings before sending. A busy chat or failed import does not undo successful moves. The CLI lists each result and exits with a nonzero status if any chat failed. Retry the same selection with the original mapping, especially after losing a connection. Confirmed transfers return their saved IDs. An unconfirmed move keeps the source read-only until the destination responds.
+
+### Scope and limits
+
+The selection covers owner-accessible native journal chats in registered local workspaces on the selected host. It excludes terminal-only provider transcripts, running processes, SSH and WSL execution, unregistered workspaces, shared teammate sessions and bot homes. [Bot moves](/docs/bots/move) have separate commands. Each workspace chat uses the same 8 MiB limit and attachment checks as a bot chat. The target gets supported managed attachments and inert descriptions of tool activity. Review private content before moving it. Secret detection is heuristic.
+
 ## Open the panel
 
 Open the right sidebar and switch to the **Agents** tab. The panel header reads "Agent Session History".

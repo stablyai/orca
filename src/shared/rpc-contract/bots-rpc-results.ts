@@ -1,3 +1,10 @@
+import type {
+  MoveWorkspace,
+  MovePlan,
+  MoveResult,
+  ChatMoveReceipt
+} from './workspace-chat-migration'
+import type { MigrationReceipt } from './bot-migration'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -132,6 +139,14 @@ type BotGoogleSetupAnswer = {
 }
 
 export type BotRpcResults = {
+  'chats.migration.destinations': { installation: string; workspaces: MoveWorkspace[] }
+  'chats.migration.plan': MovePlan
+  'chats.migration.accept': ChatMoveReceipt | null
+  'chats.migrate': MoveResult[]
+  'bots.migrate': MigrationReceipt
+  'bots.migration.peer': { target: string; attachmentVersion?: number }
+  'bots.migration.import': MigrationReceipt | null
+  'bots.migration.targets': { environmentId: string; name: string }[]
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome

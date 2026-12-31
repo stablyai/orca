@@ -1,3 +1,4 @@
+import { useMoveWorkspaceChats } from '@/components/native-chat/pane/actions/MoveWorkspaceChats'
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -31,6 +32,7 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const confirm = useConfirmationDialog()
+  const move = useMoveWorkspaceChats()
   const request = readAgentSessionHistoryModalRequest(modalData)
   const chatWorkspaceId = request?.workspace.worktreeId ?? null
   const panelRef = useRef<AiVaultPanelHandle>(null)
@@ -117,6 +119,19 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
           />
         </div>
         <div className="flex shrink-0 items-center gap-3 border-t border-sidebar-border bg-sidebar px-3 py-1.5 text-xs text-muted-foreground">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void move(
+                request.workspace.executionHostId ?? 'local',
+                undefined,
+                request.workspace.worktreeId
+              )
+            }
+          >
+            {t('chatMove.action', 'Move chats to server…')}
+          </Button>
           <span className="inline-flex items-center gap-1">
             <ShortcutKeyCombo keys={['↑']} />
             <ShortcutKeyCombo keys={['↓']} />

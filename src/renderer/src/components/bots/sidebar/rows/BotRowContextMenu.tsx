@@ -1,3 +1,4 @@
+import { BotMigrationMenu } from '../../chats/BotMigrationMenu'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
@@ -123,6 +124,7 @@ export function BotRowMenuItems({
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
+      <BotMigrationMenu bot={bot} disabled={offline} />
       {onShare ? (
         <ContextMenuItem disabled={offline} onSelect={onShare}>
           <UserPlus className="size-3.5" />
@@ -267,7 +269,7 @@ export function BotRowContextMenuContent({
     useWindowOwnershipIndex()
   )
   return (
-    <ContextMenuContent className={windowKey ? 'w-56' : 'w-52'}>
+    <ContextMenuContent className="w-64">
       <BotRowContextMenuBody bot={bot} home={home} windowKey={windowKey} onRename={onRename} />
     </ContextMenuContent>
   )

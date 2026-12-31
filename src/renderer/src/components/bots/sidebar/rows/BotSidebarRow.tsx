@@ -338,7 +338,7 @@ export function BotSidebarRow({
           actionsDisabled={actionsDisabled}
           onRename={() => setRenameRequested(true)}
           menuHeader={menuHeader}
-          menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
+          menuClassName="w-64"
           menuItems={menuItems}
           menuFooter={menuFooter}
         />

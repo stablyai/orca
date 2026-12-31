@@ -1,3 +1,4 @@
+import { moveChats } from './workspace-chat-migration'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
@@ -24,7 +25,41 @@ import { callBots, findBot } from './bot-client'
 
 export { callBots, findBot }
 
+const migrate =
+  (whole: boolean): CommandHandler =>
+  async ({ flags, client, json }) => {
+    const to = getPresentStringFlag(flags, 'to')
+    const bot = whole ? getPresentStringFlag(flags, 'bot') : undefined
+    const chat = getPresentStringFlag(flags, 'chat')
+    const includeChats = flags.has('include-chats')
+    if (!to || !(whole ? bot : chat) || (chat && includeChats)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Specify a source and --to. Use either --chat or --include-chats.'
+      )
+    }
+    const result = await callBots(client, 'bots.migrate', {
+      to,
+      bot,
+      chat,
+      includeChats,
+      archiveLocal: flags.has('archive-local')
+    })
+    printResult(
+      result,
+      json,
+      (value) => `Moved to ${to} as ${value.name} (${value.chats.length} chats).`
+    )
+  }
+
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  'bot migrate': migrate(true),
+  'chat migrate': async (ctx) => {
+    if (['list', 'all', 'worktree', 'map', 'target-workspace'].some((key) => ctx.flags.has(key))) {
+      return moveChats(ctx)
+    }
+    return migrate(false)(ctx)
+  },
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

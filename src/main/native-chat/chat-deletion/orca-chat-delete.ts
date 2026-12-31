@@ -317,3 +317,23 @@ export async function deleteOrcaChat(
   }
   return { outcome: 'deleted' }
 }
+
+// An unpublished import has no provider, mail or runs to retire. Only forget the new chat in its own workspace.
+export async function forgetUnstartedImport(
+  host: ChatHost,
+  sessionId: string,
+  workspaceId: string
+): Promise<void> {
+  const record = host.deps.store.getRecord(sessionId)
+  if (!record) {
+    return
+  }
+  if (
+    record.location.workspaceId !== workspaceId ||
+    !host.deps.store.getConversation(sessionId)?.neverStarted ||
+    (await commitChatDeletion(host, sessionId, [record])) !== 'forgotten'
+  ) {
+    throw new Error('Cannot roll back an imported chat that has started.')
+  }
+  await forgetHostChatFiles(host, record)
+}

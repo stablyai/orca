@@ -1,3 +1,4 @@
+import { BOT_MIGRATION_METHODS } from './bots/migration'
 import { BOT_IMESSAGE_SETUP } from './bots/connectors/bots-imessage'
 import { BOT_GROUP_METHODS } from './bots/groups/bot-groups'
 import { BOT_METHODS } from './bots'
@@ -73,6 +74,7 @@ export const BOT_RPC_METHODS = [
   WORKTREE_RELEASE_BOT_HOME_METHOD,
   BOT_CREATE_OFFER_METHOD,
   ...BOT_REMOTE_OFFER_METHODS,
+  ...BOT_MIGRATION_METHODS,
   BOT_OFFER_ANSWER_METHOD,
   ...BOT_TEMPLATE_METHODS,
   ...BOT_IMPORT_METHODS,

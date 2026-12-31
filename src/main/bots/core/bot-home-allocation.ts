@@ -19,15 +19,18 @@ export async function allocateBotHome(
   store: HomeStore,
   draft: Omit<Bot, 'folder' | 'folderWorkspaceId'>,
   input: BotCreateParams,
-  checkpoint?: BotAllocationCheckpoint
+  checkpoint?: BotAllocationCheckpoint,
+  prepare?: (path: string) => Promise<void>
 ): Promise<HomeRecord> {
   const { name, agent, id, templateId } = draft
   const slug = templateBotFolderName(name, botTemplate(templateId), input.templateNameShown)
   const folder = checkpoint ? `${slug}-${id}` : slug
   await checkpoint?.({ ...draft, folder, folderWorkspaceId: id })
   const soul = input.seed ? proposalSoul(name, input.seed) : undefined
-  const fill = (path: string, folder: string) =>
-    writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
+  const fill = async (path: string, folder: string) => {
+    await prepare?.(path)
+    await writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
+  }
   return makeBotsHome(deps, store, folder, name, agent, fill, Boolean(checkpoint))
 }
 

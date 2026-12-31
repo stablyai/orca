@@ -11,7 +11,7 @@ import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '
 import { botNamed, namedOrCallerBot } from '../access/caller-bot'
 
 /** Whether the call does the owner's work: their Orca or terminal, or a chat or worker started for them. */
-function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
+export function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
   const { runtime } = context
   const bots = runtime.parts.bots.records.list()
   const { terminalHandle: handle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}

@@ -36472,6 +36472,17 @@
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
+    },
+    "move": {
+      "title": "Move to {{name}}?",
+      "chat": "The server gets this chat, the bot’s memory and skills. This chat becomes read-only here. Terminals stay here.",
+      "bot": "The server gets this bot, its memory, skills and chats. This bot pauses here, its enabled automations turn off and moved chats become read-only. Terminals stay here.",
+      "confirm": "Move",
+      "loading": "Moving to {{name}}…",
+      "done": "Moved to {{name}} as {{bot}}. The new bot is paused.",
+      "menu": "Move to Remote Server…",
+      "empty": "No paired servers",
+      "find": "Finding servers…"
     }
   },
   "plugins": {
@@ -37941,5 +37952,24 @@
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
     "writeFailureDetails": "Details"
+  },
+  "chatMove": {
+    "none": "No matching choices available.",
+    "next": "Next",
+    "required": "Select an option to continue.",
+    "server": "Choose a paired server",
+    "source": "Choose chats to move",
+    "here": "All chats in this workspace",
+    "all": "All workspace chats on this computer",
+    "workspaces": "Workspaces",
+    "archived": "Archived chats",
+    "open": "Open chats",
+    "empty": "No eligible chats in this selection.",
+    "destination": "Choose destination workspace",
+    "review": "Move {{total}} chat(s) to {{server}}?",
+    "note": "History and supported attachments move. Source chats become read-only. Code and running processes stay here.",
+    "done": "Moved {{total}} chat(s).",
+    "failed": "Could not move chats.",
+    "action": "Move chats to server…"
   }
 }

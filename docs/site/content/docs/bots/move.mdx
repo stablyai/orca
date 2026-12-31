@@ -1,0 +1,35 @@
+---
+title: Move a bot or chat
+description: Move a bot or one conversation to a paired Orca server and continue it there.
+keywords: ['bots', 'migrate', 'paired servers', 'move chat']
+---
+
+For ordinary chats, project history and worktree batches, see [Move native chats](/docs/agents/session-history#move-native-chats-to-a-paired-server). The commands below cover bot-owned conversations.
+
+Run the same migration-capable Orca version on both computers. Pair the destination with the computer that currently owns the bot. Start with an idle bot. Wait for running chats to finish, put them to sleep and clear queued messages. Review memory and skill files before moving them. Secret detection is heuristic.
+
+```sh
+orca bot chats --bot Ranger --all
+orca chat migrate <chat-id> --to lab
+orca bot migrate Ranger --to lab
+orca bot migrate Ranger --to lab --chat <chat-id>
+orca bot migrate Ranger --to lab --include-chats --archive-local
+```
+
+These are alternative moves. The CLI accepts an environment name or ID on the source. Use the global `--environment` selector to run on a paired source. The destination must be paired with that source. A shared teammate connection cannot receive a migration.
+
+Right-click a bot or a chat in the sidebar, choose **Move to Remote Server…**, select a paired server and confirm. The bot menu includes all listed chats. The chat menu moves just that chat and creates a bot on the destination with its own copy of the bot files. Only the selected chats become read-only. A whole-bot move also pauses the source bot and disables its enabled automations. The destination bot starts paused. Review its files, accounts and model availability before resuming it. Recreate any desired schedules there. The source retains its history. `--archive-local` also requests normal chat closure, subject to the usual protections for live work and Home chats.
+
+## What moves
+
+The version 1 bundle carries the name, agent, model, supported built-in avatar and color, SOUL.md, MEMORY.md, memory/ and skills/ text files. Names in use get a numeric suffix. Chats get new IDs and journal entries preserving role and time. Historical tool results, changes and requests are inert text. Orca-managed PNG, JPEG, WebP, GIF and UTF-8 text attachments (TXT, Markdown, CSV, JSON and log files) are verified by digest and claimed by the new chat. Review images for sensitive information, including metadata. Unsupported or sensitive managed attachments stop the move. External image references retain only their description. Provider handles, account credentials, connector settings, workspaces, tool arguments, PTYs and running processes stay behind. No imported skill runs during import.
+
+The destination appends a system note identifying both installations. The next launch receives the summary and up to 24,000 trailing characters of the conversation as quoted history. No provider session is resumed across machines. The ordinary journal serves desktop and mobile history.
+
+The bundle is limited to 8 MiB, 2,048 files and 512 chats. The importer rejects unknown fields, unsafe paths, collisions and invalid text. Export refuses linked files and incomplete history. Check the originals before deleting anything. Local paths and likely secrets in text can be replaced with markers.
+
+## Recovery
+
+Repeat the same command with the same selection and server after a disconnect. The source saves its outgoing bundle before sending. It keeps writes fenced when delivery is uncertain. The receiver binds the transfer ID to the paired device and bundle digest, then records the new IDs before acknowledging. A repeat delivery returns the saved receipt. The receiver records a pending bot before staging its files. Retrying an interrupted import cleans up the pending home and any unstarted chats. Unclaimed uploads follow Orca’s normal attachment cleanup policy. A confirmed rejection restores the source pause state and the schedules that were enabled. Do not switch servers or remove the pairing while a move is unresolved.
+
+Migration records under the profile's `bot-migrations` directory contain potentially private chat context and any unconfirmed outgoing payload. Protect them like the rest of the profile. Downgrading removes the write guard. A code revert cannot undo a completed transfer or re-enable schedules.

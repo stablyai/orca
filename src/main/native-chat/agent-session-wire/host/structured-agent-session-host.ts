@@ -1,4 +1,5 @@
 import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
+import { withChatWrite } from '../../../bots/migration/migration-state'
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
 import { createStructuredAgentSessionHostContexts } from './structured-agent-session-host-contexts'
@@ -296,7 +297,8 @@ export class StructuredAgentSessionHost {
       trackProviderOperation: (operation) => this.tasks.trackAttach(operation)
     })
 
-  send = this.conversationCommands.send
+  send: CommandController['send'] = (caller, params) =>
+    withChatWrite(params.envelope.sessionId, () => this.conversationCommands.send(caller, params))
   closeLostSend = this.conversationCommands.closeLostSend
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
@@ -309,7 +311,8 @@ export class StructuredAgentSessionHost {
   checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
   deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
-  conversationCommand = this.conversationCommands.run
+  conversationCommand: CommandController['run'] = (caller, params) =>
+    withChatWrite(params.envelope.sessionId, () => this.conversationCommands.run(caller, params))
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)
 

@@ -25,7 +25,15 @@ const inventory = prefixRpcMethodGroup(
 export const LAZY_BOT_RPC_METHOD_GROUPS = [
   inventory,
   prefixRpcMethodGroup(
-    ['bots.', 'botShare.', 'sharedBots.', 'mcpServers.', 'webhooks.'],
+    [
+      'bots.',
+      'chats.migration.',
+      'chats.migrate',
+      'botShare.',
+      'sharedBots.',
+      'mcpServers.',
+      'webhooks.'
+    ],
     async () => {
       // Bot writes may create the orchestration DB synchronously; connector hosts install with bot subsystems.
       const [{ BOT_RPC_METHODS }] = await Promise.all([

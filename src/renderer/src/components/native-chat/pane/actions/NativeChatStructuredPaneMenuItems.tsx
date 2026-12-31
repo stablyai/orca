@@ -1,3 +1,4 @@
+import { MoveWorkspaceChats } from './MoveWorkspaceChats'
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { Rows2, Columns2, X } from 'lucide-react'
 import {
@@ -56,6 +57,7 @@ export function NativeChatStructuredPaneMenuItems({
           </CopyIdSubmenu>
         </>
       ) : null}
+      {!actions.bot ? <MoveWorkspaceChats hostId={actions.hostId} chatId={pane.sessionId} /> : null}
       {actions.canClosePane ? (
         <>
           <DropdownMenuSeparator />
