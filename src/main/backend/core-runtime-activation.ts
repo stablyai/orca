@@ -64,8 +64,13 @@ export async function activateBackendRuntime(
   const { ready: daemonStartup } = await prepareBackendDaemon(
     loginEnvironment,
     timed,
-    registerCleanup
+    registerCleanup,
+    host.helperRuntime?.beforeDaemonSpawn
   )
+  // A failed profile open must release a pending cold launch before daemon cleanup waits for it.
+  if (host.helperRuntime) {
+    registerCleanup(host.helperRuntime.cancel)
+  }
   const { attachSharedRuntimeHostPorts, bindSharedRuntimeAgentHooks, createSharedOrcaRuntime } =
     await import('./shared-runtime-construction')
   const { createOrcadRuntimeRpcServer } = await import('../orcad/host-runtime/orcad-runtime-rpc')
@@ -154,6 +159,7 @@ export async function activateBackendRuntime(
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
   await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
+  await host.helperRuntime?.prepare(profileStore)
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(
@@ -372,8 +378,8 @@ export async function activateBackendRuntime(
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
-  if (host.startDesktopSsh) {
-    await host.startDesktopSsh(runtime, profileStore)
+  if (host.startDesktopConnections) {
+    await host.startDesktopConnections(runtime, profileStore, connector.lifetime)
   }
   if (host.hasSavedTabWindows) {
     runtime.parts.window.windowOwnership.expectInitialRestore()
