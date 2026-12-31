@@ -304,7 +304,7 @@ function handleReply(
   }
 }
 
-/** A refusal after which the window makes the change itself: a twin's, which main may route to a paired server, whose
+/** A refusal handed to `asToday` instead of `refused`: a twin's, which main may route to a paired server, whose
  *  layout the window still mirrors. */
 export function refusalActsAsToday(
   state: Parameters<typeof runtimeEnvironmentIdUnlessTwin>[0],
