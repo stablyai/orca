@@ -37,7 +37,9 @@ export function useTaskPageJiraListEffects(
     | 'jiraListing'
   >
 ) {
-  const { jiraConnected } = groups.providerStatus
+  const { jiraConnected, jiraStatus } = groups.providerStatus
+  // Why: a list read with a locked login is empty without an error, so it must run again once unlocked.
+  const jiraCredentialReadable = jiraStatus.credentialError === undefined
   const { selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
@@ -222,6 +224,7 @@ export function useTaskPageJiraListEffects(
     favourite,
     taskResumeApplied,
     jiraTaskSourceContext,
+    jiraCredentialReadable,
     jiraTaskSourceScopeKey,
     statusOrderOwner,
     statusOrderRuntimeScopeKey
