@@ -335,7 +335,8 @@ export async function sendBotItemMail(
     runtime.parts.bots.holdQuestionSession(sessionId)
   )
   try {
-    return await mailBotItemChanges(runtime, owed)
+    const pending = pendingItemMail(runtime, owed)
+    return pending ? await mailBotItemChanges(runtime, pending) : true
   } finally {
     releases.forEach((release) => release())
   }
@@ -343,18 +344,14 @@ export async function sendBotItemMail(
 
 async function mailBotItemChanges(
   runtime: OrcaRuntimeService,
-  batch: BotItemMail
+  owed: BotItemMail
 ): Promise<BotItemMailResult> {
-  let owed = pendingItemMail(runtime, batch)
-  if (!owed) {
-    return true
-  }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
   const review = owed.reviewIds !== undefined
-  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === batch.ownerBotId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
   const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
   const ordinaryFor = review ? undefined : mailIsFor(owed)
   const worksFor = bot && ordinaryFor && askerNamed(runtime, bot.id, ordinaryFor)
