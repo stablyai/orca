@@ -238,20 +238,10 @@ internal object NativeCrashLog {
     }
   }
 
-  // The trace lists every thread with its locks and registers; only the main thread's frames are kept.
   @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
   private fun mainThreadFrames(exit: ApplicationExitInfo): String =
     try {
-      exit.traceInputStream?.bufferedReader()?.useLines { lines ->
-        lines.dropWhile { !it.startsWith("\"main\" ") }.drop(1)
-          .takeWhile { it.isNotBlank() }
-          .map { it.trim() }
-          .filter { it.startsWith("at ") || it.startsWith("native: ") }
-          // A library by name, not by path: the report redacts anything shaped like a path.
-          .map { it.replace(Regex("/\\S*/"), "") }
-          .take(MAX_FRAMES)
-          .joinToString("\n")
-      } ?: ""
+      exit.traceInputStream?.bufferedReader()?.useLines { anrMainThreadFrames(it, exit.pid, MAX_FRAMES) } ?: ""
     } catch (_: Exception) {
       ""
     }

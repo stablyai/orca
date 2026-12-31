@@ -1,3 +1,4 @@
+import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
 import { z } from 'zod'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
@@ -68,6 +69,29 @@ const isSshTargetRecord = (value: unknown): value is SshTarget =>
 const terminalRestoreSteps = ['prepare', 'beforeReconnect', 'afterReconnect'] as const
 export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
 
+const conversation = () =>
+  z.object({ source: z.enum(CONNECTOR_SOURCES), externalId: z.string().min(1).max(512) })
+export const BotLinkResultSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('home'),
+      botId: z.string(),
+      conversation: conversation().optional()
+    }),
+    z.object({
+      kind: z.literal('bot-item'),
+      botId: z.string(),
+      botItem: z.number().int().positive()
+    }),
+    z.object({
+      kind: z.literal('chat'),
+      workspaceId: z.string(),
+      sessionId: z.string(),
+      itemId: z.string().optional()
+    })
+  ])
+)
+
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({
@@ -120,6 +144,16 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({
+      call: z.literal('openBotDeepLink'),
+      args: z.object({
+        botId: z.string().min(1).max(128),
+        conversation: conversation().optional(),
+        sessionId: z.string().optional(),
+        itemId: z.string().optional(),
+        botItem: z.number().int().positive().optional()
+      })
+    }),
     z.object({ call: z.literal('getBrowserStartupState') }),
     z.object({ call: z.literal('canStopAllSessions') }),
     z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })

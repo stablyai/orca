@@ -1,6 +1,7 @@
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { abbreviateOrchestrationTasks } from '#shared/orchestration/orchestration-task-summary'
@@ -19,6 +20,22 @@ import {
 } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
 import { TaskUpdateParams } from './task-update-params'
+
+// Why: a mistyped Run or Dispatch, or one of another Orca, would read as "no mail". Handles may be long gone.
+function assertRoleMailboxExists(db: OrchestrationDb, mailbox: string): void {
+  const [role, id = ''] = mailbox.split(':')
+  if (role === 'run' && !db.runs.getRunRaw(id)) {
+    throw new OrchestrationError('run_not_found', `Run ${id} was not found.`)
+  }
+  // A paired Orca's Run has a local row, but its Dispatch only an attachment.
+  if (
+    role === 'dispatch' &&
+    !db.dispatches.getDispatchContextById(id) &&
+    !db.remoteAttachments.getRemoteDispatchAttachment(id)
+  ) {
+    throw new OrchestrationError('dispatch_not_found', `Dispatch ${id} was not found.`)
+  }
+}
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
   ORCHESTRATION_REPLY_METHOD,
@@ -60,6 +77,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         messages.push(...page.messages)
         limit -= page.messages.length
       } while (page.more)
+      if (mailbox && messages.length === 0) {
+        assertRoleMailboxExists(db, mailbox)
+      }
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
       let otherMailboxes: string[] = []
       if (party && messages.length === 0 && !params.pendingQuestions) {
