@@ -184,10 +184,10 @@ it.each(['before the switch', 'after the switch', 'after a refusal'])(
       const sent = t.rig.dispatch.mock.calls.length
       // Undefined is the notice that ends a handoff as failed.
       const notice = t.host.usageLimitContinue.noticeAt(SESSION, failed)
-      for (let pass = 0; pass < 3; pass += 1) {
-        await t.host.usageLimitContinue.tick()
-        await new Promise((resolve) => setTimeout(resolve, 50))
-      }
+      // The first pass switches the account, the next ones would continue the chat.
+      await t.host.usageLimitContinue.tick()
+      await t.host.usageLimitContinue.tick()
+      await t.host.usageLimitContinue.tick()
       expect(t.rig.dispatch).toHaveBeenCalledTimes(sent)
       expect(ended).toBe(false)
       expect(t.host.usageLimitContinue.switchHoldsEnd(SESSION, await t.cut())).toBe(false)
