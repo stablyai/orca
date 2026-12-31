@@ -91,6 +91,17 @@ function mayHaveJavaMember(user: Node): boolean {
   return false
 }
 
+/** After a syntax error the class bodies may be read wrong, so then no field counts as out of scope. */
+export function isJavaFieldOutOfScope(name: Node, user: Node): boolean {
+  if (name.parent?.type !== 'variable_declarator' || user.tree.rootNode.hasError) {
+    return false
+  }
+  const members = name.parent.parent?.parent
+  // Enum constant bodies also see the fields declared after the constants.
+  const body = members?.type === 'enum_body_declarations' ? members.parent : members
+  return Boolean(body && (user.startIndex < body.startIndex || user.endIndex > body.endIndex))
+}
+
 /** Only an imported enum constant beats this file's own field, which a static import set aside. */
 export function keepsJavaField(
   sameFile: SameFileDefinitions | null,

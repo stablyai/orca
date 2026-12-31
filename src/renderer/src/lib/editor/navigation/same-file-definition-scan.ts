@@ -7,7 +7,11 @@ import {
   type GoPackageQualifier
 } from './go-package-qualifier'
 import type { LocalSymbolImport } from './import-path-resolver'
-import { findJavaLocalDeclaration, javaStaticImportOwners } from './java-local-definition'
+import {
+  findJavaLocalDeclaration,
+  isJavaFieldOutOfScope,
+  javaStaticImportOwners
+} from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
   findNameBindings,
@@ -255,16 +259,8 @@ export async function scanSameFileDefinitions(
         const site = nodeToSite(node)
         const outOfScope =
           scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
-        if (javaStaticOwners && javaUser && node.parent?.type === 'variable_declarator') {
-          const members = node.parent.parent?.parent
-          // Enum constant bodies also see the fields declared after the constants.
-          const body = members?.type === 'enum_body_declarations' ? members.parent : members
-          if (
-            body &&
-            (javaUser.startIndex < body.startIndex || javaUser.endIndex > body.endIndex)
-          ) {
-            return { ...site, needsReceiver: true }
-          }
+        if (javaStaticOwners && javaUser && isJavaFieldOutOfScope(node, javaUser)) {
+          return { ...site, needsReceiver: true }
         }
         if (!outOfScope && needsReceiver?.has(node.id)) {
           return { ...site, needsReceiver: true }
