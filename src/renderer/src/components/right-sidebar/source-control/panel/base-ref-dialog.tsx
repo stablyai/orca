@@ -24,7 +24,7 @@ export function BaseRefDialog({
           <DialogTitle className="text-sm">
             {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}
           </DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription size="compact">
             {t(
               'auto.components.right.sidebar.SourceControl.c9ad22888e',
               'Pick the branch compare target for this repository.'

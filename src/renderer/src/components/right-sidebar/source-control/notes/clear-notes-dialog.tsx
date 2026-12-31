@@ -40,7 +40,7 @@ export function ClearNotesDialog({
           <DialogTitle className="text-sm">
             {t('auto.components.right.sidebar.SourceControl.574d2f4413', 'Clear Notes')}
           </DialogTitle>
-          <DialogDescription className="text-xs">{description}</DialogDescription>
+          <DialogDescription size="compact">{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onDismiss} disabled={isClearing}>
