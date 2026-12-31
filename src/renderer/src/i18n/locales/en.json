@@ -24784,6 +24784,13 @@
         "accept": "Accept suggestion"
       },
       "queuedMessages": {
+        "deleted": "Queued message deleted",
+        "deletedHint": "Text as it appeared when you clicked Delete",
+        "restoreDraft": "Restore to draft",
+        "copyText": "Copy text",
+        "dismissRecovery": "Dismiss recovery",
+        "restoreFailed": "Could not restore the queued message.",
+        "copyFailed": "Could not copy the queued message.",
         "steer": "Steer",
         "send": "Send",
         "sendAll": "Send all",

@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
 import { NativeChatComposerTabStrip } from './controls/NativeChatComposerTabStrip'
@@ -40,7 +41,7 @@ type Scene = {
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
-  trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean | 'recover-last' }
 }
 
 const mcpRow = (
@@ -171,6 +172,7 @@ function scene(
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
   const showGoal = trayRows ? Boolean(trayRows.goal) : !bare
   const showMcp = trayRows ? Boolean(trayRows.mcp) : false
+  const recoverLast = trayRows?.queue === 'recover-last'
   const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
@@ -196,7 +198,7 @@ function scene(
                   goal: showGoal ? goal : undefined,
                   mcp: showMcp ? mcpRow : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
-                  queued: 2,
+                  queued: recoverLast ? 'recover-last' : 2,
                   tasks: showTasks,
                   hosted: true,
                   dockTranscript: true,
@@ -212,6 +214,12 @@ function scene(
     ),
     interact: async (frame) => {
       await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
+      if (recoverLast) {
+        await hydrateNativeChatComposerDrafts()
+        frame
+          .querySelector<HTMLButtonElement>('[data-queued-message-id] [aria-label="Delete"]')
+          ?.click()
+      }
       await (prompt === 'folded' ? foldQuestion(frame) : bare ? undefined : showJumpToLatest(frame))
     }
   })
@@ -269,6 +277,10 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+const recoveryRows = { tasks: true, goal: true, mcp: true, queue: 'recover-last' } as const
+export const recovery320 = scene(320, { usage: back, stopped: false, trayRows: recoveryRows })
+export const recovery390 = scene(390, { usage: back, stopped: false, trayRows: recoveryRows })
+export const recovery720 = scene(720, { usage: back, stopped: false, trayRows: recoveryRows })
 export const trayOneRow390 = scene(390, {
   usage: back,
   stopped: false,

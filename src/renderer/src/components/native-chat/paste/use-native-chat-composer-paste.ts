@@ -1,5 +1,5 @@
 import { useNativeChatPasteDestination } from './native-chat-paste-destination'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useNativeChatClipboardImagePaste } from './use-native-chat-clipboard-image-paste'
 import { useNativeChatPasteLifetime } from './use-native-chat-paste-lifetime'
 import { assertClipboardTextWithinLimit } from '#shared/clipboard/clipboard-text'
@@ -233,6 +233,7 @@ export function useNativeChatComposerPaste({
     ]
   )
 
+  const clipboardReads = useRef(0)
   const pasteFromClipboard = useCallback(() => {
     if (!canPaste()) {
       showPasteUnavailable()
@@ -242,6 +243,7 @@ export function useNativeChatComposerPaste({
     const attachFiles = captureExternalPaths?.()
     const gesture = attachFiles?.insertion
     const owner = resolveAttachmentOwner()
+    clipboardReads.current++
     void (async () => {
       // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
       // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
@@ -297,7 +299,10 @@ export function useNativeChatComposerPaste({
       gesture?.dispose()
       reveal()
       await saveClipboardImage(owner, pendingId, Boolean(read?.text))
-    })().finally(() => gesture?.dispose())
+    })().finally(() => {
+      clipboardReads.current--
+      gesture?.dispose()
+    })
   }, [
     attachCopiedFiles,
     captureExternalPaths,
@@ -311,5 +316,12 @@ export function useNativeChatComposerPaste({
     setNotice
   ])
 
-  return { handlePaste, pasteFromClipboard, startImageChip, saveClipboardImage, canPaste }
+  return {
+    handlePaste,
+    pasteFromClipboard,
+    clipboardReads,
+    startImageChip,
+    saveClipboardImage,
+    canPaste
+  }
 }

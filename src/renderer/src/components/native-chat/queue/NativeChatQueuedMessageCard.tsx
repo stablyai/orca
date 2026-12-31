@@ -137,7 +137,7 @@ export function NativeChatQueuedMessageCard({
   /** Set on the switch that only this chat's background commands hold. */
   stopCommands?: React.ComponentProps<typeof QueuedMessageStopCommands>
   onSteer: () => void
-  onDelete: () => void
+  onDelete: (personal: boolean) => void
   /** Absent when the host cannot edit in place: the card then offers no Edit at all. */
   onEdit?: () => void
   /** This card is being edited here: the editor replaces its text and its actions. */
@@ -309,7 +309,7 @@ export function NativeChatQueuedMessageCard({
             deleting={pending === 'delete'}
             editDisabled={editDisabled}
             onEdit={editable ? onEdit : undefined}
-            onDelete={onDelete}
+            onDelete={() => onDelete(!typist)}
           />
           {card.images ? (
             <QueuedMessageImageCount

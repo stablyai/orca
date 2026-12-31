@@ -1,3 +1,5 @@
+import { agentSessionContextFloorSequence } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -190,6 +192,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // Somebody else's chat keeps its agent: without a switch the pill only shows it.
   const harnessSwitch = controller.rewind.memberReason ? null : agentSwitch
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  const composerReady = composerShown && !imeHoldsComposer && install.unavailableHint === undefined
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -200,8 +203,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     transcriptRef: submits.messageListRef,
     fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
     // A held box is not ready, so it claims focus once the card above it is answered.
-    composerReady: composerShown && !imeHoldsComposer && install.unavailableHint === undefined,
-    surfaceReady: !composerShown || imeHoldsComposer || install.unavailableHint !== undefined,
+    composerReady,
+    surfaceReady: !composerReady,
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
@@ -407,6 +410,19 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   {...{ controller, pane: activeProps, transport, focusComposer }}
                   queue={{
                     controller: submits.queuedMessages,
+                    recovery: {
+                      composerRef,
+                      composerReady,
+                      draftScopeKey,
+                      host: structuredAgentSessionHostKey(props.target),
+                      conversation: controller.contextClear.conversationKey,
+                      floor: agentSessionContextFloorSequence(
+                        controller.contextFloor,
+                        controller.epoch
+                      ),
+                      clearing: controller.contextClear.clearing,
+                      current: controller.readCurrent && controller.epoch !== null
+                    },
                     chatWorktreeId: ownerWorktreeId ?? null,
                     agentName: agentLabel,
                     statedFailures: startFailures,

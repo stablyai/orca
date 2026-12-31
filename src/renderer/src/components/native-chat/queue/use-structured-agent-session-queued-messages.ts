@@ -176,10 +176,10 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     [capturePresentation, cardAction, run]
   )
   const remove = useCallback(
-    async (messageId: string): Promise<void> => {
+    async (messageId: string, onDeleted?: (text: string) => void): Promise<void> => {
       const isCurrent = capturePresentation()
       await run([messageId], 'delete', () =>
-        deleteQueuedMessageCard(cardAction(messageId, isCurrent))
+        deleteQueuedMessageCard({ ...cardAction(messageId, isCurrent), onDeleted })
       )
     },
     [capturePresentation, cardAction, run]
