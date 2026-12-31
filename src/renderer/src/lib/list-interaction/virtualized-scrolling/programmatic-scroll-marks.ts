@@ -22,6 +22,10 @@ export function createProgrammaticScrollMarks(): ProgrammaticScrollMarks {
     if (Math.abs(scrollOffset - targetOffset) <= SCROLL_MARK_MATCH_EPSILON) {
       return true
     }
+    // Browser-clamped min (0) is still the landing of our negative out-of-range write.
+    if (targetOffset < -SCROLL_MARK_MATCH_EPSILON && scrollOffset <= SCROLL_MARK_MATCH_EPSILON) {
+      return true
+    }
     // Browser-clamped max is still the landing of our out-of-range write.
     return (
       targetOffset > maxScrollOffset + SCROLL_MARK_MATCH_EPSILON &&
