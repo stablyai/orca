@@ -9,8 +9,7 @@ import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '#shared/term
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import { appendPendingMultiplexOutput } from './terminal-stream-replay'
 import { updateViewportForClient } from './terminal-viewport-update'
-import { settleOutput } from './terminal-multiplex-recovery-image'
-import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
+import { dropPausedOutput } from './terminal-multiplex-output-pause'
 import {
   isMultiplexStreamAttached,
   type MultiplexSubscribeRequest,
@@ -122,11 +121,7 @@ export async function initializeMultiplexStream(
       return
     }
     if (stream.outputPaused) {
-      if (stream.pendingOutput.length === 0) {
-        // What waits for an image is older, and still goes out if the pause ends first.
-        settleOutput(stream, meta?.seq)
-      }
-      notePausedOutputDropped(state, stream)
+      dropPausedOutput(state, stream, meta?.seq)
       return
     }
     const yieldedQuery = recordYieldedTerminalQueries(runtime, stream, data, meta)

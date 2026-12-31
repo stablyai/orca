@@ -18,8 +18,8 @@ import {
   serializeBudgetedRequestedSnapshot
 } from './terminal-snapshot-publication'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
+import { beginOutputPause, endOutputPause } from './terminal-multiplex-output-pause'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
-import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
   continueBehindAnswer,
   continueBehindImage,
@@ -29,7 +29,6 @@ import {
   takeImageAndReadAhead
 } from './terminal-multiplex-recovery-image'
 import {
-  answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
@@ -99,32 +98,9 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         return
       }
       if (payload.paused) {
-        // Why: main yielded these batched bytes' query replies to this view at ingestion, so deliver them rather than drop them.
-        stream.outputBatcher.flush()
-      }
-      stream.outputPaused = payload.paused
-      if (stream.outputPaused) {
-        stream.canDrainSnapshotOutput = false
-        stream.pausedOutputDropNoticeSent = false
-        const discardsQueuedOutput =
-          stream.ackPendingOutput.length > 0 || stream.ackPendingOutputOverflowed
-        stream.ackPendingOutput = []
-        stream.ackPendingOutputBytes = 0
-        stream.ackPendingOutputOverflowed = false
-        stream.ackRecoveryImageOutdated ||= stream.readsCoveredOutput
-        // Resumed output starts a new backlog; a stale label would seed slow rate samples.
-        stream.ackOutputWaited = false
-        releaseAckPendingHoldbackIfDrained(state, stream)
-        answerUndeliveredYieldedQueries(runtime, stream)
-        if (discardsQueuedOutput) {
-          notePausedOutputDropped(state, stream)
-        }
-      } else if (stream.readsCoveredOutput) {
-        // Nothing may be in flight that would bring along what the pause held back.
-        stream.ackPendingOutputOverflowed ||= stream.owesImage === true
-        if (stream.ackPendingOutputOverflowed || stream.ackPendingOutput.length > 0) {
-          state.flushAckPendingOutput(stream)
-        }
+        beginOutputPause(state, stream)
+      } else {
+        endOutputPause(state, stream)
       }
       return
     }
