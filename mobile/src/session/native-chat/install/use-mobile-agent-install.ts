@@ -44,27 +44,24 @@ type TerminalInstall = { phase: 'running'; tabId: string; at: number } | { phase
 const LOOK_INTERVAL_MS = 3_000
 const AGENT_IN_FRONT_RECHECK_MS = 15_000
 const PUBLISH_TIMEOUT_MS = 10_000
+const UNLISTED_TAB_GRACE_LOOKS = 3
 
 function positiveSafeInt(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
 }
 
 function refreshAvailabilityRevision(reply: unknown): number | undefined {
-  if (typeof reply !== 'object' || reply === null || !('result' in reply)) {
-    return undefined
-  }
-  const { result } = reply
-  if (typeof result !== 'object' || result === null || !('availabilityRevision' in result)) {
-    return undefined
-  }
-  return positiveSafeInt(result.availabilityRevision)
+  const result =
+    typeof reply === 'object' && reply !== null && 'result' in reply ? reply.result : null
+  return typeof result === 'object' && result !== null && 'availabilityRevision' in result
+    ? positiveSafeInt(result.availabilityRevision)
+    : undefined
 }
 
 function snapshotRevision(snapshot: unknown): number | undefined {
-  if (typeof snapshot !== 'object' || snapshot === null || !('revision' in snapshot)) {
-    return undefined
-  }
-  return positiveSafeInt(snapshot.revision)
+  return typeof snapshot === 'object' && snapshot !== null && 'revision' in snapshot
+    ? positiveSafeInt(snapshot.revision)
+    : undefined
 }
 
 /** Asks the host again which agents it has; its next correlated availability frame carries the answer. */
@@ -123,6 +120,45 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
   })
 }
 
+type ObservedTab = { seen: boolean; initialTabs?: readonly { id: string }[]; unlistedLooks: number }
+
+function syncObservedTabs(
+  map: Map<string, ObservedTab> | null,
+  installs: ReadonlyMap<string, TerminalInstall>,
+  sessionTabs: readonly { id: string }[] | undefined,
+  watching: boolean
+): void {
+  if (!map?.size) {
+    return
+  }
+  for (const [tabId, tracked] of map) {
+    const running = [...installs.values()].some((e) => e.phase === 'running' && e.tabId === tabId)
+    if (!running) {
+      map.delete(tabId)
+    } else if (
+      !tracked.seen &&
+      sessionTabs &&
+      (!watching || sessionTabs !== tracked.initialTabs) &&
+      sessionTabs.some((entry) => entry.id === tabId)
+    ) {
+      tracked.seen = true
+    }
+  }
+}
+
+function absentTabProgress(
+  tracked: ObservedTab | undefined,
+  fetchTabs?: () => Promise<void>
+): AgentInstallerProgress {
+  if (!tracked || tracked.seen || ++tracked.unlistedLooks >= UNLISTED_TAB_GRACE_LOOKS) {
+    return 'ended'
+  }
+  if (tracked.unlistedLooks === 1) {
+    void fetchTabs?.()?.catch?.(() => {})
+  }
+  return 'running'
+}
+
 /** Setup for a chat whose agent its computer says is missing; null otherwise, an unknown answer included. */
 export function useMobileAgentInstall(
   controller: MobileSessionActiveContentController
@@ -176,14 +212,23 @@ export function useMobileAgentInstall(
     setInstall(undefined)
   }
 
-  const seenTabs = useRef<Set<string> | null>(null)
+  const sessionTabs = controller.tabState?.sessionTabs
+  const observedTabs = useRef<Map<string, ObservedTab> | null>(null)
+  useEffect(
+    () => syncObservedTabs(observedTabs.current, terminalInstalls, sessionTabs, watching),
+    [terminalInstalls, sessionTabs, watching]
+  )
   const installerProgress = async (tabId: string): Promise<AgentInstallerProgress> => {
-    const tab = controller.tabState.sessionTabs.find((entry) => entry.id === tabId)
-    if (tab) {
-      ;(seenTabs.current ??= new Set()).add(tabId)
+    const tracked = observedTabs.current?.get(tabId)
+    const tab = controller.tabState?.sessionTabs?.find((entry) => entry.id === tabId)
+    if (tab && tracked) {
+      tracked.seen = true
+      tracked.unlistedLooks = 0
     }
     if (!tab || !client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
-      return !tab && seenTabs.current?.has(tabId) ? 'ended' : 'running'
+      return tab
+        ? 'running'
+        : absentTabProgress(tracked, controller.tabReconciliation?.fetchSessionTabs)
     }
     const reply = await terminalProcessInspect.request(client, {
       terminal: tab.terminal,
@@ -201,18 +246,9 @@ export function useMobileAgentInstall(
       activeOwner.current = null
     }
   }, [watching, actionable, client, worktreeId, agent])
-  const isCurrentOwner = (
-    expectedClient: RpcClient,
-    expectedWorktreeId: string,
-    expectedAgent: string
-  ): boolean => {
-    const owner = activeOwner.current
-    return (
-      owner !== null &&
-      owner.client === expectedClient &&
-      owner.worktreeId === expectedWorktreeId &&
-      owner.agent === expectedAgent
-    )
+  const isCurrentOwner = (c: RpcClient, w: string, a: string): boolean => {
+    const o = activeOwner.current
+    return o !== null && o.client === c && o.worktreeId === w && o.agent === a
   }
   const agentSoughtAt = useRef(0)
   const lookNow = async (): Promise<void> => {
@@ -286,7 +322,11 @@ export function useMobileAgentInstall(
     act: () => {
       if (command) {
         nativeChatTerminalRunner(controller)(command, (tabId) => {
-          seenTabs.current?.delete(tabId)
+          ;(observedTabs.current ??= new Map()).set(tabId, {
+            seen: false,
+            initialTabs: controller.tabState?.sessionTabs,
+            unlistedLooks: 0
+          })
           setInstall({ phase: 'running', tabId, at: Date.now() })
         })
       } else if (page) {
