@@ -1,5 +1,4 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
-import { isInScope } from './lexical-name-scope'
 
 // A type header is outside its declaration_list but cannot see top-level locals either.
 const TYPE_DECLARATION = /^(?:class|struct|interface|record|enum|delegate)_declaration$/
@@ -24,6 +23,7 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
     current = child
   }
   const name = user.text
+  let nestedFunction: Node | null = null
   for (const parent of ancestors.toReversed()) {
     if (
       parent.type === 'declaration_list' ||
@@ -34,7 +34,11 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
     }
     const declared = visibleName(parent, current, name)
     if (declared) {
-      return declared
+      // A pattern or out variable in a nested function can hide an otherwise valid capture.
+      return nestedFunction && hasShadowingBinding(nestedFunction, user) ? null : declared
+    }
+    if (PARAMETER_SCOPES.has(parent.type)) {
+      nestedFunction = parent
     }
     current = parent
   }
@@ -235,7 +239,7 @@ export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node 
     }
     // Variables and parameters cannot bind a name with explicit type arguments.
     const statement = reference === user ? scope.childWithDescendant(user) : null
-    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+    return statement && hasShadowingBinding(statement, user) ? null : local
   }
   return null
 }
@@ -243,7 +247,7 @@ export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node 
 const CSHARP_BINDING_SCOPE =
   /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
 
-function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+function hasShadowingBinding(statement: Node, user: Node): boolean {
   const symbol = user.text
   const bindings = statement.descendantsOfType([
     'variable_declarator',
@@ -253,7 +257,8 @@ function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
     'catch_declaration',
     'declaration_expression',
     'declaration_pattern',
-    'recursive_pattern'
+    'recursive_pattern',
+    'tuple_pattern'
   ])
   return bindings.some((binding) => {
     if (!binding) {
@@ -265,14 +270,25 @@ function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
         binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
       )
     }
-    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
-    if (name?.text !== symbol) {
+    const names =
+      binding.type === 'implicit_parameter' ? [binding] : binding.childrenForFieldName('name')
+    if (!names.some((name) => name?.text === symbol)) {
       return false
     }
     // A pattern or out variable may occur deep inside an expression in a sibling function.
     for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (/^preproc_(?:if|elif|else)$/.test(scope.type)) {
+        const branch = scope.childWithDescendant(user)
+        return !!branch && branch.id !== scope.childForFieldName('alternative')?.id
+      }
+      if (
+        scope.type === 'foreach_statement' &&
+        scope.childForFieldName('left')?.id === scope.childWithDescendant(binding)?.id
+      ) {
+        return scope.childForFieldName('body')?.id === scope.childWithDescendant(user)?.id
+      }
       if (CSHARP_BINDING_SCOPE.test(scope.type)) {
-        return isInScope(scope, user)
+        return scope.childWithDescendant(user) !== null
       }
     }
     return false
