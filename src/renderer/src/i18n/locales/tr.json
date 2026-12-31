@@ -2141,7 +2141,7 @@
       "permissionFromArgsTerminals": "{{agent}}, terminallerde {{mode}} olarak ayarlandı.",
       "permissionOwnAgent": "{{agent}} ajanının kendi ayarlarını kullan",
       "permissionOwnAll": "Ajanların kendi ayarları",
-      "permissionOwnLegacyDescription": "Orca terminallerde izin bayrağı eklemez; sohbetlerde Ayarlar → Sohbet bölümündeki ayar kullanılır.",
+      "permissionOwnLegacyDescription": "Orca terminallerde izin bayrağı eklemez; sohbetlerde Ayarlar → Sohbet ve ses → Sohbet arayüzü bölümündeki ayar kullanılır.",
       "permissionOwnDescription": "Terminaller ve sohbetler ajanın kendi izin ayarlarını kullanır.",
       "permissionOwnShort": "Kendi ayarları",
       "permissionWithoutAuto": "Benim yerime onayla seçeneği olmayan ajanlar",
@@ -4852,15 +4852,15 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor. “Dosyadan…” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
-              "undecryptableAppBoundMixed": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor; {{value1}} çerez daha başka bir nedenle çözülemedi. “Dosyadan…” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
+              "undecryptableAppBound": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor. “Dışa aktarılan dosya” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
+              "undecryptableAppBoundMixed": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor; {{value1}} çerez daha başka bir nedenle çözülemedi. “Dışa aktarılan dosya” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
               "undecryptableKeyring_one": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyring_other": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyringMixed_one": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi; {{value1}} çerez daha başka bir nedenle çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyringMixed_other": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi; {{value1}} çerez daha başka bir nedenle çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "secretToolMissing": "secret-tool yüklü olmadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. libsecret-tools paketini (veya dağıtımınızdaki eşdeğerini) yükleyip tekrar içe aktarın.",
               "cookieKeyLocked": "Sistem anahtarlığına erişim kilitli olduğu veya reddedildiği için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Oturum açma anahtarlığınızın kilidini açın, istenirse erişime izin verin ve tekrar içe aktarın.",
-              "cookieKeyUnavailable": "Çerez şifreleme anahtarı okunamadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Tekrar içe aktarmayı deneyin, “Dosyadan…” seçeneğiyle çerezleri içe aktarın veya doğrudan Orca'da oturum açın.",
+              "cookieKeyUnavailable": "Çerez şifreleme anahtarı okunamadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Tekrar içe aktarmayı deneyin, “Dışa aktarılan dosya” seçeneğiyle çerezleri içe aktarın veya doğrudan Orca'da oturum açın.",
               "otherUndecryptableCookies_one": "{{count}} çerez daha başka bir nedenle çözülemedi.",
               "otherUndecryptableCookies_other": "{{count}} çerez daha başka bir nedenle çözülemedi.",
               "undecryptableUnknown_one": "{{value0}} çerez çözülemedi ve atlandı. Kaynak tarayıcıyı tamamen kapatıp içe aktarmayı tekrar deneyin.",
@@ -7424,7 +7424,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk alanı analizi",
             "ae20d0ffc2": "Kapat",
-            "38c282a2c4": "Analizör buradan doğrudan açılır. Daha sonra sol alttaki araç kutusu menüsünden Alan Analizörü'nü seçerek de açabilirsiniz."
+            "38c282a2c4": "Analizör buradan doğrudan açılır. Daha sonra durum çubuğundan da açabilirsiniz: Kaynak Yöneticisi > Temizlik > Alan."
           },
           "zcode": {
             "missing": {
@@ -11207,7 +11207,7 @@
         "AppearancePane": {
           "b707773a0d": "Pencereyi kapattığınızda Orca tepside çalışmaya devam eder. Linux'ta tepsi algılanmazsa Orca küçültülür.",
           "0cd9b8228f": "Dock'ta ve pencere değiştiricide görünür.",
-          "61d842eca0": "Orca Mobile, kenar çubuğundan gizlendiğinde Araç kutusunda kalır.",
+          "61d842eca0": "Orca Mobile, kenar çubuğundan gizlendiğinde Ayarlar > Mobil bölümünde kalır.",
           "dc29f3cc0d": "Kenar Çubuğu",
           "ef89200c1f": "bir terminal bölmesinde değilken.",
           "fd89b5487c": "Açık",
@@ -11624,7 +11624,7 @@
           "3f6892f307": "Açık",
           "5195f0b9ef": "Zengin düzenleyicide yazım hatalarını ve önerilerini gösterin.",
           "9b18de6eea": "Yatay kaydırma gerektirmek yerine dosya düzenleyicilerinde uzun satırları kaydırın.",
-          "collapseUnchangedDescription": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. Tüm değişiklikleri görüntüle, değişmeyen satırları her zaman daraltır.",
+          "collapseUnchangedDescription": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. “Tümünü görüntüle”, değişmeyen satırları her zaman daraltır.",
           "a37865966c": "Dosyaları otomatik kaydet",
           "8b3f8e6b83": "Markdown İnceleme Notları",
           "89ba15b474": "Otomatik Kaydetme Gecikmesi",
@@ -13920,7 +13920,7 @@
             "4497e2e2bb": "Zengin düzenleyicide yazım hatalarını ve önerilerini gösterin.",
             "005be5c699": "Dosya düzenleyicilerinde yatay kaydırma gerektirmek yerine uzun satırları kaydırın.",
             "editorFontFamilyDesc": "Düzenleyiciler, fark görünümleri ve Markdown kodu için geçerlidir. Terminal yazı tipini kullanmak için boş bırakın.",
-            "collapseUnchangedDesc": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. Tüm değişiklikleri görüntüle, değişmeyen satırları her zaman daraltır.",
+            "collapseUnchangedDesc": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. “Tümünü görüntüle”, değişmeyen satırları her zaman daraltır.",
             "collapseUnchangedKw": "daralt",
             "hideUnchangedKw": "değişmeyeni gizle",
             "foldKw": "katla",
@@ -21101,11 +21101,11 @@
           "55127a3706": "Dikte tamamlanamadı: {{value0}}",
           "bb7f599ee7": "Ayarları Aç",
           "2d5b9fabf9": "Mikrofon erişimi reddedildi. Sistem ayarlarından erişim verin, ardından Orca'yı yeniden başlatın.",
-          "noModel": "Konuşma modeli seçilmedi. Ayarlar > Ses bölümünden bir model indirin.",
-          "disabled": "Sesli dikte devre dışı. Ayarlar > Ses bölümünden etkinleştirin.",
-          "notReady": "Konuşma modeli hazır değil. Ayarlar > Ses bölümünden indirin.",
-          "modelNeedsUpdate": "Konuşma modelinizin çalışmaya devam etmesi için güncellenmesi gerekiyor. Ayarlar > Ses bölümünden daha hızlı sürüme güncelleyin.",
-          "unknownModel": "Seçili model artık kullanılamıyor. Ayarlar > Ses bölümünden başka bir model seçin.",
+          "noModel": "Konuşma modeli seçilmedi. Ayarlar > Sohbet ve ses > Ses bölümünden bir model indirin.",
+          "disabled": "Sesli dikte devre dışı. Ayarlar > Sohbet ve ses > Ses bölümünden etkinleştirin.",
+          "notReady": "Konuşma modeli hazır değil. Ayarlar > Sohbet ve ses > Ses bölümünden indirin.",
+          "modelNeedsUpdate": "Konuşma modelinizin çalışmaya devam etmesi için güncellenmesi gerekiyor. Ayarlar > Sohbet ve ses > Ses bölümünden daha hızlı sürüme güncelleyin.",
+          "unknownModel": "Seçili model artık kullanılamıyor. Ayarlar > Sohbet ve ses > Ses bölümünden başka bir model seçin.",
           "5d2c3e7ae3": "Konuşma algılanmadı.",
           "micFallback": "Seçili mikrofon kullanılamıyor. Sistem varsayılanı kullanılıyor.",
           "micDisconnected": "Mikrofon bağlantısı kesildi. Dikte durduruldu.",
@@ -21488,7 +21488,7 @@
             "756bfc25c9": "Aç",
             "09a9489aa5": "Göster",
             "2a4c4b8e1f": "Kopyala",
-            "fileUrlUnsupported": "Bu tarayıcı sekmesi yerel dosyaları açamaz. Bunun yerine dosyada \"Önizlemeyi Yana Aç\" seçeneğini kullanın.",
+            "fileUrlUnsupported": "Bu tarayıcı sekmesi yerel dosyaları açamaz. Bunun yerine dosyada \"Orca Browser'da Aç\" seçeneğini kullanın.",
             "addToDictionary": "Sözlüğe ekle",
             "undo": "Geri al",
             "redo": "Yinele",
@@ -23522,10 +23522,10 @@
         "opensInTerminalFit": "<em>{{agent}} terminalde açılır</em>; bu yüzden Terminal seçeneği daha uygun.",
         "useTerminalInstead": "Bunun yerine terminali kullan",
         "terminalTipHow": "Terminalde ajan başlatmayı göster",
-        "terminalTip": "<em>Ayarlar → Sohbet arayüzü</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
+        "terminalTip": "<em>Ayarlar → Sohbet ve ses → Sohbet arayüzü</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
         "terminalTipWeb": "<em>Ayarlar → Başlangıç kontrol listesi</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
         "terminalTipCaption": "Sekme çubuğunda <em>+</em> düğmesine tıklayıp <em>(CLI)</em> etiketli bir ajan seçin. Bir sohbet ajanının CLI'si kuruluysa CLI'yi kullanmak için ilgili satırın üzerine gelip terminal simgesine tıklayın.",
-        "chatTip": "Sohbeti de kullanmak ister misiniz? <em>Ayarlar → Sohbet arayüzü</em> bölümünden istediğiniz zaman açabilirsiniz.",
+        "chatTip": "Sohbeti de kullanmak ister misiniz? <em>Ayarlar → Sohbet ve ses → Sohbet arayüzü</em> bölümünden istediğiniz zaman açabilirsiniz.",
         "turnOnChat": "Şimdi aç",
         "opensInTerminal": "Terminalde açılır",
         "notInstalled": "Yüklü değil"
@@ -23542,7 +23542,7 @@
           "label": "Terminal",
           "description": "Her ajanın kendi CLI'si, yayımlandığı haliyle. Tüm CLI ajanlarıyla çalışır."
         },
-        "switchNote": "Bu seçimi daha sonra <em>Ayarlar → Sohbet arayüzü</em> bölümünden değiştirebilirsiniz.",
+        "switchNote": "Bu seçimi daha sonra <em>Ayarlar → Sohbet ve ses → Sohbet arayüzü</em> bölümünden değiştirebilirsiniz.",
         "preview": {
           "userMessage": "fetchUser işlevine yeniden deneme ekle",
           "agentMessage": "Başarısız istekler artık en fazla 3 kez yeniden deneniyor.",
@@ -25361,10 +25361,10 @@
       },
       "cardKindHidden": {
         "description": "Bunu istediğiniz zaman şuradan değiştirebilirsiniz:",
-        "settingsLink": "Ayarlar > Sohbet arayüzü > Tur etkinliği",
-        "failed": "Kaydedilemedi. Ayarlar > Sohbet arayüzü > Tur etkinliği bölümünden kapatabilirsiniz.",
-        "behaviorSettingsLink": "Ayarlar > Sohbet arayüzü > Davranış",
-        "behaviorFailed": "Bu kaydedilemedi. Ayarlar > Sohbet arayüzü > Davranış bölümünden kapatabilirsiniz."
+        "settingsLink": "Ayarlar > Sohbet ve ses > Sohbet arayüzü > Tur etkinliği",
+        "failed": "Kaydedilemedi. Ayarlar > Sohbet ve ses > Sohbet arayüzü > Tur etkinliği bölümünden kapatabilirsiniz.",
+        "behaviorSettingsLink": "Ayarlar > Sohbet ve ses > Sohbet arayüzü > Davranış",
+        "behaviorFailed": "Bu kaydedilemedi. Ayarlar > Sohbet ve ses > Sohbet arayüzü > Davranış bölümünden kapatabilirsiniz."
       },
       "openedPullRequests": {
         "one": "Pull request oluşturuldu: {{name}}",
@@ -27838,7 +27838,7 @@
     "voice": {
       "unassignedInstruction": "Odaklanmış bir bölmede sesli yazmayı başlatmadan önce bir sesli yazma kısayolu atayın.",
       "shortcutInstruction": "Bir terminale, düzenleyiciye veya ajan istemine odaklanın, ardından sesli dikteyi başlatmak için <shortcut/> tuşuna basın. Durdurmak için tekrar <shortcut/> tuşuna basın.",
-      "changeInSettings": "Modeli, dikte modunu veya kısayolu istediğiniz zaman <link>Ayarlar → Ses</link> bölümünde değiştirin.",
+      "changeInSettings": "Modeli, dikte modunu veya kısayolu istediğiniz zaman <link>Ayarlar → Sohbet ve ses → Ses</link> bölümünde değiştirin.",
       "title": "Herhangi bir bölmede sesli yazın",
       "description": "Odaklanmış bir bölmede sesli yazmayı başlatın, ardından durdurmak için aynı kısayolu tekrar kullanın.",
       "cta": "Dikteyi kur",
@@ -27927,11 +27927,11 @@
       "switchedNoteTitle": "Yeni ajanlar sohbet arayüzünde açılacak",
       "switchedNoteBody": "Terminali mi tercih ediyorsunuz? İstediğiniz zaman geri dönün: Ayarlar bölümünde <term>Sohbet arayüzü</term> arayın.",
       "openSettings": "Ayarları aç",
-      "changeInSettings": "Bu seçimi istediğiniz zaman <link>Ayarlar → Sohbet arayüzü</link> bölümünden değiştirebilirsiniz.",
+      "changeInSettings": "Bu seçimi istediğiniz zaman <link>Ayarlar → Sohbet ve ses → Sohbet arayüzü</link> bölümünden değiştirebilirsiniz.",
       "switchToTerminal": "Terminale geç",
-      "saveFailed": "Sohbet arayüzü açılamadı. Ayarlar → Sohbet arayüzü bölümünden açın.",
-      "terminalSaveFailed": "Terminale geçilemedi. Ayarlar → Sohbet arayüzü bölümünden sohbet arayüzünü kapatın.",
-      "switched": "Yeni ajanlar artık varsayılan olarak sohbet arayüzünde açılır. Ayarlar → Sohbet arayüzü bölümünden istediğiniz zaman önceki seçime dönebilirsiniz.",
+      "saveFailed": "Sohbet arayüzü açılamadı. Ayarlar → Sohbet ve ses → Sohbet arayüzü bölümünden açın.",
+      "terminalSaveFailed": "Terminale geçilemedi. Ayarlar → Sohbet ve ses → Sohbet arayüzü bölümünden sohbet arayüzünü kapatın.",
+      "switched": "Yeni ajanlar artık varsayılan olarak sohbet arayüzünde açılır. Ayarlar → Sohbet ve ses → Sohbet arayüzü bölümünden istediğiniz zaman önceki seçime dönebilirsiniz.",
       "dismiss": "Kapat"
     },
     "botsTeammate": {
@@ -28217,7 +28217,7 @@
         "agentCannotGenerateBranchName": "\"{{agent}}\" ajanı Kaynak Kontrolü AI branch adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "agentCannotGenerateChatName": "\"{{agent}}\" ajanı sohbet adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "noModelForAgent": "{{label}} için kullanılabilir model yok.",
-        "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git → Yapay Zekâ Destekli Commit Mesajları bölümünde bir komut ekleyin.",
+        "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git ve inceleme → Kaynak Kontrolü AI varsayılanları bölümünde bir komut ekleyin.",
         "planAgentUnsupported": "\"{{agent}}\" ajanı yapay zekâ destekli commit mesajlarını desteklemiyor.",
         "planModelUnavailable": "\"{{model}}\" modeli {{label}} için kullanılamıyor.",
         "planModelWithoutThinking": "\"{{model}}\" modeli düşünme çabası düzeyini desteklemiyor.",
@@ -30656,14 +30656,14 @@
       "selfPairingCode": "Bu eşleştirme kodu bu Orca örneğinin kendisi içindir. Kodu diğer bilgisayarda oluşturun.",
       "managedDeployment": "Orca bu sunucuyu sizin için bir SSH sunucusunda çalıştırır; eşleştirmesi burada değiştirilemez veya kaldırılamaz. Hizmetten çıkarmak için `orca environment stop --environment <name> --yes` komutunu çalıştırın ya da Ayarlar > SSH sunucularınızda Orca bölümünü kullanın; SSH sunucusu artık yoksa `orca environment forget --environment <name> --yes` komutunu çalıştırın.",
       "wslHostDeployment": "Orca bu sunucuyu sizin için bir WSL dağıtımında çalıştırır; eşleştirmesi burada değiştirilemez veya kaldırılamaz. WSL ana makinesini Orca'da kaldırın ya da dağıtımıyla iletişim kurmadan kaldırmak için `orca environment forget --environment <name> --yes` komutunu çalıştırın.",
-      "sshAccessChangePending": "Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden yeniden deneyin veya iptal edin.",
-      "sshAccessLinked": "Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden bu sunucunun SSH erişimi bağlantısını kaldırın.",
+      "sshAccessChangePending": "Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden yeniden deneyin veya iptal edin.",
+      "sshAccessLinked": "Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden bu sunucunun menüsünü açın, \"SSH bağlantı yolu…\" öğesini, ardından \"SSH kullanmayı bırak\" öğesini seçin.",
       "alreadyPairedCloudWorkspace": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Devam ettirildiğinde sunucuyu yeniden eşleştiren bir bulut çalışma alanına ait.",
       "alreadyPairedCloudIdentity": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bulut çalışma alanının sunucusu bu sunucunun kimliğini yeniden kullandığı için kaydedilmedi.",
       "alreadyPairedWslHost": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Orca bu sunucuyu bir WSL ana makinesi olarak yönetir; bu nedenle eşleştirmesi burada değiştirilemez.",
       "alreadyPairedManagedDeployment": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Orca bu sunucuyu sizin için bir SSH sunucusunda çalıştırır; eşleştirmesi burada değiştirilemez veya kaldırılamaz. Hizmetten çıkarmak için `orca environment stop --environment <name> --yes` komutunu çalıştırın ya da Ayarlar > SSH sunucularınızda Orca bölümünü kullanın; SSH sunucusu artık yoksa `orca environment forget --environment <name> --yes` komutunu çalıştırın.",
-      "alreadyPairedSshAccessChangePending": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden yeniden deneyin veya iptal edin.",
-      "alreadyPairedSshAccessLinked": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden bu sunucunun SSH erişimi bağlantısını kaldırın.",
+      "alreadyPairedSshAccessChangePending": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden yeniden deneyin veya iptal edin.",
+      "alreadyPairedSshAccessLinked": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden bu sunucunun menüsünü açın, \"SSH bağlantı yolu…\" öğesini, ardından \"SSH kullanmayı bırak\" öğesini seçin.",
       "alreadyPairedAddAgain": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bağlantısını güncellemek için Ayarlar > Uzak Orca Sunucuları bölümünden yeniden ekleyin.",
       "alreadyPairedUnreadable": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş, ancak sunucunun kayıtlı ayarları Orca'nın bu sürümünde okunamıyor.",
       "nameTaken": "\"{{name}}\" adlı bir sunucu zaten var.",
@@ -34185,7 +34185,7 @@
       "groupBotGone": "Seçilen bir bot artık kullanılamıyor.",
       "groupLocalOnly": "Gruplar şu an yalnızca bu yerel ana bilgisayardaki botları destekliyor.",
       "groupChanged": "Grup değişti. Bu iletişim kutusunu yeniden açıp tekrar deneyin.",
-      "groupReplierGone": "Oda yanıtları bölümünde mevcut bir üye seçin.",
+      "groupReplierGone": "“Yanıtlar:” bölümünde mevcut bir üye seçin.",
       "groupEmptyBeforeThread": "Tüm botlar bu gruptan ayrıldı. Bir ileti dizisi başlatmadan önce bir bot ekleyin.",
       "groupNeedsLocalBot": "Bu grubun bu bilgisayarda en az bir bota ihtiyacı var.",
       "groupNameTaken": "{{name}} zaten bu grupta. Bahsetmelerin karışmaması için üyelerin farklı adları olmalı.",
@@ -35530,11 +35530,11 @@
       "connection": {
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
-        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Discord bölümünden bağlantıyı kesin.",
+        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Botlar › Discord bölümünden bağlantıyı kesin.",
         "removeTeammateNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir.",
         "removeLastNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Orca, {{server}} sunucusunun hesabınızla bağlantısını keser ve başka bir Orca hesabı hâlâ kullanıyorsa Discord'da kalır.",
         "removeConfirm": "Kaldır",
-        "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
+        "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Botlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
         "finishSetup": "Kurulumu tamamla",
         "unlinked": "{{server}} sunucusunda yanıt vermek için Discord hesabınızı bağlayın.",
         "notInstalled": "Orca, {{server}} sunucusunda yüklü değil.",
@@ -35568,7 +35568,7 @@
         "yourDefaultHere": "Bu sunucudaki varsayılanınız",
         "serverDefaultLabel": "{{server}} sunucusundaki varsayılanınız",
         "linkFromApp": "Discord'u {{host}} ile eşleştirilmiş bir bilgisayardaki Orca'dan bağlayın.",
-        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Hesaplar › Bağlı hesaplar bölümünden Discord'u ekleyin."
+        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Orca Hesabı › Bağlı hesaplar bölümünden Discord'u ekleyin."
       },
       "signOut": {
         "title": "Discord'da @{{username}} oturumu kapatılsın mı?",
@@ -36361,12 +36361,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",
-    "description": "Bu SSH sunucusundaki ajanlar, sunucunun çalışma alanlarındaki Orca tarayıcı sekmelerini açıp kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bunu Ayarlar > SSH bölümünden değiştirebilirsiniz.",
+    "description": "Bu SSH sunucusundaki ajanlar, sunucunun çalışma alanlarındaki Orca tarayıcı sekmelerini açıp kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bunu Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden değiştirebilirsiniz.",
     "stop": "Durdur",
     "disallow": "İzin verme",
     "stopped": "{{host}}, Orca yeniden başlatılana kadar tarayıcı sekmelerini kontrol etmeyecek.",
-    "disallowed": "{{host}} artık tarayıcı sekmelerini kontrol edemez. Ayarlar > SSH bölümünden yeniden açabilirsiniz.",
-    "failed": "{{host}} durdurulamadı. Tarayıcı kontrolünü Ayarlar > SSH bölümünden kapatın."
+    "disallowed": "{{host}} artık tarayıcı sekmelerini kontrol edemez. Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden yeniden açabilirsiniz.",
+    "failed": "{{host}} durdurulamadı. Tarayıcı kontrolünü Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden kapatın."
   },
   "macosUpdateRequirement": {
     "title": "Orca güncellemeleri artık macOS {{macos}} gerektiriyor",
@@ -36464,7 +36464,7 @@
       "european": "25 Avrupa dili",
       "cjk": "CJK + İngilizce",
       "allLanguages": "Yaklaşık 100 dilin tümü",
-      "advanced": "Ayarlar → Ses · Bulut ve gelişmiş",
+      "advanced": "Ayarlar → Sohbet ve ses → Ses · Bulut ve gelişmiş",
       "ready": "Dikte hazır. <kbd></kbd> tuşuna basın",
       "readyNoShortcut": "Dikte hazır.",
       "failed": "İndirme durdu. Bağlantınızı kontrol edin.",
