@@ -107,7 +107,7 @@ export function NativeChatDiffCard({
               openable={file.changeKind !== 'deleted'}
             />
             <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
-            {file.truncated ? (
+            {file.truncated || file.moreFiles ? (
               <span className="shrink-0 text-xs text-chat-foreground-faint">
                 {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
               </span>

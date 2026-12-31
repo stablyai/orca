@@ -2,6 +2,7 @@ import { editFilesFromBeginPatch, unwrapBeginPatch } from './native-chat-begin-p
 import { editLinesFromContents } from './native-chat-edit-lcs'
 import {
   finalizeEditFile,
+  omittedNativeChatEditFile,
   pushEditGap,
   type NativeChatEditFile,
   type NativeChatEditLine
@@ -241,16 +242,45 @@ export function editFilesFromToolPair(pair: {
   }
   const input = record(pair.input)
   const patch = pair.result?.editPatch
-  if (patch && patch.hunks.length > 0) {
-    const file = finalizeEditFile({
-      path: patch.filePath ?? text(input?.file_path) ?? 'file',
-      oldPath: null,
-      changeKind: 'edited',
-      lines: linesFromEditPatch(patch),
-      lineNumbersKnown: true,
-      truncated: patch.cut !== undefined
-    })
-    return [{ ...file, ...patch.cut }]
+  if (patch && !patch.files?.length && patch.hunks.length === 0 && patch.moreFiles) {
+    return [
+      omittedNativeChatEditFile(patch.filePath ?? text(input?.file_path) ?? 'file', patch.moreFiles)
+    ]
+  }
+  if (patch && (patch.files?.length || patch.hunks.length > 0)) {
+    const patches = patch.files?.length
+      ? patch.files.map((file) => ({
+          filePath: file.filePath,
+          hunks: file.hunks,
+          ...(file.cut ? { cut: file.cut } : {})
+        }))
+      : [
+          {
+            filePath: patch.filePath,
+            hunks: patch.hunks,
+            ...(patch.cut ? { cut: patch.cut } : {})
+          }
+        ]
+    const files = patches
+      .filter((entry) => entry.hunks.length > 0)
+      .map((entry) => {
+        const file = finalizeEditFile({
+          path: entry.filePath ?? text(input?.file_path) ?? 'file',
+          oldPath: null,
+          changeKind: 'edited',
+          lines: linesFromEditPatch(entry),
+          lineNumbersKnown: true,
+          truncated: entry.cut !== undefined
+        })
+        return entry.cut ? { ...file, ...entry.cut } : file
+      })
+    if (files.length > 0) {
+      if (patch.moreFiles) {
+        const last = files.length - 1
+        files[last] = { ...files[last]!, moreFiles: patch.moreFiles }
+      }
+      return files
+    }
   }
 
   // Search envelopes only in eligible patch tools; Write payloads can quote unrelated patches and would hide the file actually written.

@@ -74,3 +74,60 @@ export const highlighted = defineFixture({
   render: () => <Cards />,
   interact: waitForHighlight
 })
+
+const bashFiles = editFilesFromToolPair({
+  name: 'Bash',
+  input: { command: 'sed -i ...' },
+  result: {
+    output: 'ok',
+    editPatch: {
+      hunks: [],
+      files: [
+        {
+          filePath: '/repo/src/greeting.ts',
+          hunks: [
+            {
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 2,
+              lines: [
+                '-export const greeting = "hello"',
+                '+export const greeting = "hello"',
+                '+export const excited = true'
+              ]
+            }
+          ]
+        },
+        {
+          filePath: '/repo/src/server.py',
+          hunks: [
+            {
+              oldStart: 12,
+              oldLines: 1,
+              newStart: 12,
+              newLines: 1,
+              lines: ['-    host = "127.0.0.1"', '+    host = os.environ.get("HOST", "127.0.0.1")']
+            }
+          ]
+        }
+      ]
+    }
+  }
+})!
+
+function BashCards(): React.JSX.Element {
+  return (
+    <div className="native-chat-appearance p-2">
+      {bashFiles.map((file) => (
+        <NativeChatDiffCard key={file.path} file={file} initialOpen />
+      ))}
+    </div>
+  )
+}
+
+export const bashMultiFile = defineFixture({
+  width: 520,
+  render: () => <BashCards />,
+  interact: waitForHighlight
+})
