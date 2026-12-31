@@ -156,6 +156,7 @@ function buildParentPrChecksRow(
     checksSummary: review?.checksSummary,
     title: review?.title ?? fallbackDisplay?.title ?? branch ?? args.worktree.displayName,
     reviewNumber: review?.number ?? fallbackDisplay?.number ?? null,
+    headSha: review?.headSha ?? null,
     reviewLabel: getReviewLabel(review, fallbackDisplay),
     reviewUrl: review?.url ?? fallbackDisplay?.url ?? null,
     reviewState: review?.state ?? fallbackDisplay?.state ?? null,
