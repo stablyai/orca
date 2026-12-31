@@ -46,6 +46,7 @@ export function useMobileSessionLifecycle(
     setVisibleBuiltInIds,
     setDirectionPadEnabled,
     setSmartRailEnabled,
+    setClassicInput,
     setToolbarItemIds
   } = scope.keyPreferences
   const { setHostEndpoint, setHostName } = scope.hostDetails
@@ -128,6 +129,7 @@ export function useMobileSessionLifecycle(
                 setVisibleBuiltInIds(layout.visibleBuiltInIds)
                 setDirectionPadEnabled(layout.directionPadEnabled !== false)
                 setSmartRailEnabled(layout.smartRail === true)
+                setClassicInput(layout.classicInput === true)
                 setToolbarItemIds(layout.toolbarItemIds)
               }
               setAccessoryLayoutLoaded(true)

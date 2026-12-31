@@ -38,6 +38,7 @@ const NEW_TOOLBAR_KEY = '\u0000new'
 type ToolbarChange = (ids: string[]) => string[]
 
 type Props = TerminalKeySettingsProps & {
+  first: boolean
   toolbarItemIds: string[] | undefined
   customKeys: CustomKey[]
   updateLayout: (change: (current: TerminalAccessoryLayout) => TerminalAccessoryLayout) => void
@@ -51,13 +52,9 @@ export function useTerminalToolbarShown(): boolean {
   return inRail || !getResponsiveLayoutMetrics(width, height).isTabletLayout
 }
 
-/** The phone toolbar's items in order, on phones only. */
-export function TerminalToolbarSettingsSection(props: Props): React.JSX.Element | null {
-  return useTerminalToolbarShown() ? <ToolbarSection {...props} /> : null
-}
-
-/** Swipe an item away, drag to reorder, add from the rest. */
-function ToolbarSection({
+/** The phone toolbar's items in order: swipe one away, drag to reorder, add from the rest. */
+export function TerminalToolbarSettingsSection({
+  first,
   editing,
   toolbarItemIds,
   customKeys,
@@ -97,7 +94,7 @@ function ToolbarSection({
 
   return (
     <SettingsSection
-      first
+      first={first}
       title={t('components.terminalToolbarSettings.toolbar', 'Toolbar')}
       footer={
         <AutoHeight>
