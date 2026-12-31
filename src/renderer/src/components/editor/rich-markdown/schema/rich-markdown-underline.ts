@@ -9,7 +9,11 @@ const REST_OF_WORD = /^(?:\p{Script=Latin}|\w+$|[^!-~\p{P}](?![\s\S]*\w$))/u
 
 // Ending inside a link's label would break the link: `C++draft [C++17](url)`.
 function endsInLinkLabel(text: string, rest: string): boolean {
-  return text.lastIndexOf('[') > text.lastIndexOf(']') && /^[^[\]]*\]\(/.test(rest)
+  const unescaped = text.replace(/\\[\s\S]/g, '')
+  return (
+    unescaped.lastIndexOf('[') > unescaped.lastIndexOf(']') &&
+    /^(?:\\[\s\S]|[^\\[\]])*\]\(/.test(rest)
+  )
 }
 
 /** Saved files hold `++text++`. Tiptap now writes and reads only `<u>`, which here stays raw HTML. */
