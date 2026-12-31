@@ -1,5 +1,5 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunCodedError } from '../../../shared/automations/history/automation-run-failure-copy'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'

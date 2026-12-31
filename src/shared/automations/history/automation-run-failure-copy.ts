@@ -163,7 +163,7 @@ export type AutomationRunDailyFailureCode = Exclude<
   'runCancelled'
 >
 
-export const AUTOMATION_RUN_DAILY_FAILURE_CODES: ReadonlySet<unknown> = new Set([
+export const AUTOMATION_RUN_DAILY_FAILURE_CODES: ReadonlySet<string> = new Set([
   ...Object.keys(AUTOMATION_RUN_FAILURE_COPY).filter((key) => key !== 'runCancelled'),
   ...AUTOMATION_RUN_EXTRA_FAILURE_CODES
 ])
@@ -171,7 +171,7 @@ export const AUTOMATION_RUN_DAILY_FAILURE_CODES: ReadonlySet<unknown> = new Set(
 export function isAutomationRunDailyFailureCode(
   code: unknown
 ): code is AutomationRunDailyFailureCode {
-  return AUTOMATION_RUN_DAILY_FAILURE_CODES.has(code)
+  return typeof code === 'string' && AUTOMATION_RUN_DAILY_FAILURE_CODES.has(code)
 }
 
 /** Pairs an existing stored error string with a closed-list reason code without changing copy. */

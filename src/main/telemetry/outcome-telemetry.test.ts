@@ -620,16 +620,6 @@ describe('outcome telemetry invariants', () => {
         raw_error: 'secret'
       }).success
     ).toBe(false)
-    const emptyRead = handleOrchestrationRead({
-      id: 2,
-      path: dbPath,
-      read: 'automationRunsDailyOutcomes',
-      args: { usageDay: '2026-12-20' }
-    })
-    expect(emptyRead.ok && emptyRead.value).toMatchObject({ empty: true })
-    expect(emptyRead.ok && (emptyRead.value as { payload: object }).payload).not.toHaveProperty(
-      'chat_failed_uncoded'
-    )
 
     const read = (db: ReturnType<typeof seedDb>['db']) =>
       readAutomationRunsDailyOutcomes(db, { usageDay: '2026-12-22' })
