@@ -28,7 +28,7 @@ export type GluedPendingPiece = {
   readonly needles: readonly TextNeedle[]
 }
 
-export type MatchStep = {
+type MatchStep = {
   readonly index: number
   readonly signature: string
   readonly hash: number
@@ -59,7 +59,7 @@ function fnv1a(value: string): number {
   return hash >>> 0
 }
 
-export function collectMatchStepIndices(step: MatchStep | null): number[] {
+function collectMatchStepIndices(step: MatchStep | null): number[] {
   const reversed: number[] = []
   for (let current = step; current; current = current.prev) {
     reversed.push(current.index)

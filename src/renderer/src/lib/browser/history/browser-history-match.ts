@@ -1,17 +1,17 @@
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import { isWildcardBindHost } from '#shared/browser/navigation/browser-url'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { isLoopbackAddress } from '#shared/network/loopback-address'
-import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
   composeQuickOpenText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 /** Compared before frecency, so "the site you meant" always beats "appears somewhere". */
-export type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
+type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
 
 const TIER_RANK: Record<BrowserHistoryMatchTier, number> = {
   'host-prefix': 0,
@@ -38,7 +38,7 @@ export type PreparedBrowserHistoryEntry = {
   frecencyBase: number
 }
 
-export type BrowserHistoryMatch = {
+type BrowserHistoryMatch = {
   entry: BrowserHistoryEntry
   tier: BrowserHistoryMatchTier
   score: number

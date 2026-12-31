@@ -1,12 +1,12 @@
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { publishSpawnAccount } from './spawn-account'
 import {
@@ -19,7 +19,7 @@ import {
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
-import { ptySizes } from '../delivery/visibility-state'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
@@ -64,7 +64,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     input.registration.rendererLaunchAuthority?.launchToken ??
       result.launchNote?.launchToken ??
       input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN,
-    settings?.automaticAccountSwitching
+    settings
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,

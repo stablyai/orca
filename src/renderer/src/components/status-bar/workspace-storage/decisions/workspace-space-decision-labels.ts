@@ -1,4 +1,4 @@
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getWorkspaceSpaceStatusLabel } from '../workspace-space-format'

@@ -2,15 +2,15 @@ import React from 'react'
 import { Minus, Plus, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
 import {
   getDiscardAllPaths,
   getUnstageAllPaths,
   isStageableStatusEntry,
   type DiscardAllArea
-} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { ActionButton } from './action-button'
 import { SectionHeader } from './section-header'
 import { SourceControlSectionFileList } from './section-file-list'
@@ -21,7 +21,7 @@ import {
   type SourceControlDisplaySectionId,
   type SourceControlDisplaySectionArea,
   type SourceControlSectionViewAction
-} from '../../../../../../shared/source-control/listing/source-control-section-order'
+} from '#shared/source-control/listing/source-control-section-order'
 import type {
   RenderableSourceControlNode,
   RenderableSubmoduleListItem

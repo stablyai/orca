@@ -1,13 +1,13 @@
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/execution-host/execution-host'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 export type ActivityTabHostIndex = Map<string, Map<string, ExecutionHostId | null>>
 

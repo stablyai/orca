@@ -6,7 +6,7 @@ import type { RemovalUnsavedFile } from './other-window-unsaved-files'
 import { moreUnsavedFilesLabel } from '@/lib/editor/unsaved-files/unsaved-file-name-list'
 import { discardedUnsavedFilesLabel } from './removal-unsaved-files'
 import { useTranslate } from '@/i18n/use-translate'
-import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 const MAX_LISTED_FILES = 5
 

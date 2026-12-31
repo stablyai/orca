@@ -1,5 +1,5 @@
 import { createContext, type ReactNode } from 'react'
-import type { NativeChatRoomMemberMatch } from '../../../../shared/native-chat/input/native-chat-room-mentions'
+import type { NativeChatRoomMemberMatch } from '#shared/native-chat/input/native-chat-room-mentions'
 import type { NativeChatComposerRoom } from './composer/native-chat-composer-types'
 import type { NativeChatBotChatPicker } from './native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
@@ -41,6 +41,9 @@ export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paus
 export const NativeChatBotMentionTargetContext = createContext<
   (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined
 >(() => undefined)
+
+// A launch can accept pasted bot tokens before the roster arrives or while its picker is held.
+export const NativeChatLaunchHostContext = createContext<string | null>(null)
 
 export const NativeChatBotChatRoomContext = createContext<NativeChatBotChatRoom | undefined>(
   undefined

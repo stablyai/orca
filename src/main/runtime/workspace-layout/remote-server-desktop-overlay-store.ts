@@ -53,6 +53,7 @@ import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-sto
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
 export class RemoteServerDesktopOverlayStore {
+  private checkOwners = false
   private hooks: OverlayHooks = {}
   private readonly removedHere = new WorkspacesRemovedHere()
   private readonly recoveredTexts = new RecoveredTexts()
@@ -91,7 +92,22 @@ export class RemoteServerDesktopOverlayStore {
     this.tabSelection = new RemoteServerTabSelectionStore(debounceMs, hasGroup)
   }
 
+  setDesktopRun(runId: string | undefined): void {
+    this.file.runId = runId
+  }
+
+  get inDesktopRun(): boolean {
+    return Boolean(this.file.runId)
+  }
+
+  async afterPatch(): Promise<void> {
+    if (this.file.runId) {
+      await Promise.all([this.file.flushPending(), this.tabSelection.flushPending()])
+    }
+  }
+
   initialize(profileDirectory: string, hooks: OverlayHooks = {}): void {
+    this.checkOwners = Boolean(this.file.runId)
     this.hooks = hooks
     this.mergedCache.clear()
     this.moved.clear()
@@ -162,6 +178,9 @@ export class RemoteServerDesktopOverlayStore {
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
+    if (isWindowLive) {
+      this.releaseMissingWindows()
+    }
     const { tabSelectionSet, workspacesRemoved = [], ...sent } = patch
     this.removedHere.note(environmentId, workspacesRemoved, heldOutside?.layoutOf)
     const isRemoved = this.removeWorkspaces(environmentId, workspacesRemoved)
@@ -178,6 +197,25 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
+  private releaseMissingWindows(): void {
+    if (!this.checkOwners || !this.file.isLoaded) {
+      return
+    }
+    const live = new Set(this.liveWindowKeys())
+    if (!live.size) {
+      return
+    }
+    this.checkOwners = false
+    const owners = new Set(
+      [...this.entries.values()].flatMap((entry) => Object.keys(entry.byWindow))
+    )
+    for (const key of owners) {
+      if (isWindowBucketKey(key) && !live.has(key)) {
+        this.releaseClosedWindow(key)
+      }
+    }
+  }
+
   /** A window closes before it can say that its last tab left with an unsaved text. */
   releaseClosedWindow(windowKey: string): void {
     for (const [environmentId, { byWindow }] of this.entries) {
@@ -189,6 +227,10 @@ export class RemoteServerDesktopOverlayStore {
       this.savedToSession.onWindowClosed(environmentId)
     }
     this.recoveredTexts.forgetWindow(windowKey)
+    if (this.file.runId) {
+      // A failed write already schedules its own retry.
+      void this.file.flushPending().catch(() => {})
+    }
   }
 
   private applyContentPatch(
@@ -244,6 +286,7 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
+    this.releaseMissingWindows()
     const entry = this.entries.get(environmentId)
     const selection = this.tabSelection.get(environmentId)
     if (!entry && !selection) {

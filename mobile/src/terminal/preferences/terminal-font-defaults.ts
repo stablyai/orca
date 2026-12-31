@@ -7,7 +7,7 @@ import {
 } from './terminal-font-style'
 import { terminalTextScaleForPx } from './terminal-text-scales'
 
-export type TerminalFontDefaults = { textScale: number; fontStyle: TerminalFontStyle }
+type TerminalFontDefaults = { textScale: number; fontStyle: TerminalFontStyle }
 
 // The screen, not the window: an iPad in a narrow split is still an iPad. Each device stores its own values.
 export function terminalFontDefaults(): TerminalFontDefaults {

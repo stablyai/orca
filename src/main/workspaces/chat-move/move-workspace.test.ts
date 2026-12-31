@@ -4,10 +4,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   truncateSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,8 +22,14 @@ import {
   makeRepo,
   testState
 } from '../../persistence/persistence-test-harness'
-import { packMoveBundle } from './move-bundle'
-import { MoveGit } from './move-git'
+import {
+  clearMoveTrials,
+  packMoveBundle,
+  readBranchCommits,
+  readHeldCommits,
+  tryMoveBundle
+} from './move-bundle'
+import { MoveGit, withMoveGit } from './move-git'
 import { readMoveState } from './move-snapshot'
 import { createMoveWorkspace } from './move-workspace'
 
@@ -47,6 +55,7 @@ function target() {
     store: createStore()
   }
 }
+const held = () => [git(project, 'rev-parse', 'refs/remotes/origin/main')]
 function state(path: string) {
   return [
     git(path, 'rev-parse', 'HEAD'),
@@ -101,12 +110,7 @@ it('keeps both versions of a partly staged file, local history and a taken branc
   const taken = git(project, 'rev-parse', 'topic')
   const before = originals(source)
   const destination = originals(project)
-  const { bundle: info, state: packed } = await packMoveBundle(
-    source,
-    bundle,
-    'origin',
-    randomUUID()
-  )
+  const { bundle: info, state: packed } = await packMoveBundle(source, bundle, held(), randomUUID())
   expect(await readMoveState(source)).toEqual(packed)
   const { path, branch } = await createMoveWorkspace(target(), bundle, info)
   expect(branch).toBe('topic-2')
@@ -123,15 +127,33 @@ it('keeps both versions of a partly staged file, local history and a taken branc
   expect(await readMoveState(source)).not.toEqual(packed)
 })
 
+it.each(['source', 'project'])('arrives when only the %s has not fetched yet', async (behind) => {
+  const ahead = behind === 'source' ? project : source
+  const base = git(ahead, 'rev-parse', 'refs/remotes/origin/main')
+  const tree = git(ahead, 'rev-parse', `${base}^{tree}`)
+  const identity = ['-c', 'user.name=Tester', '-c', 'user.email=tester@example.invalid']
+  const newer = git(ahead, ...identity, 'commit-tree', tree, '-p', base, '-m', 'newer')
+  git(ahead, 'update-ref', 'refs/remotes/origin/main', newer)
+  if (behind === 'project') {
+    git(source, 'reset', '-q', '--soft', newer)
+  }
+  const commits = await withMoveGit(source, readBranchCommits)
+  const known = await withMoveGit(project, (it) => readHeldCommits(it, commits))
+  const { bundle: info } = await packMoveBundle(source, bundle, known, randomUUID())
+  expect(git(source, 'bundle', 'verify', bundle)).toContain(base)
+  const { path } = await createMoveWorkspace(target(), bundle, info)
+  expect(state(path)).toEqual(state(source))
+})
+
 it('leaves a branch without a first commit to the workspace that is on it', async () => {
   git(project, 'switch', '-q', '--orphan', 'topic')
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  const { bundle: info } = await packMoveBundle(source, bundle, held(), randomUUID())
   expect((await createMoveWorkspace(target(), bundle, info)).branch).toBe('topic-2')
   expect(() => git(project, 'rev-parse', '--verify', '--quiet', 'HEAD')).toThrow('Command failed')
 })
 
 it('rejects a broken pack before adding objects or refs to the destination', async () => {
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  const { bundle: info } = await packMoveBundle(source, bundle, held(), randomUUID())
   const refs = git(project, 'show-ref')
   const objects = git(project, 'count-objects', '-v')
   truncateSync(bundle, readFileSync(bundle).length - 10)
@@ -143,7 +165,7 @@ it('rejects a broken pack before adding objects or refs to the destination', asy
 })
 
 it('arrives again beside whatever an interrupted arrival left and remembers only a finished one', async () => {
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  const { bundle: info } = await packMoveBundle(source, bundle, held(), randomUUID())
   const place = target()
   const arrive = () => createMoveWorkspace(place, bundle, info)
   const root = join(dir, 'workspaces')
@@ -171,7 +193,7 @@ it('arrives again beside whatever an interrupted arrival left and remembers only
 })
 
 it('keeps what someone stages while the index is prepared', async () => {
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  const { bundle: info } = await packMoveBundle(source, bundle, held(), randomUUID())
   const run = MoveGit.prototype.run
   let staged = ''
   vi.spyOn(MoveGit.prototype, 'run').mockImplementation(async function (this: MoveGit, ...args) {
@@ -190,10 +212,30 @@ it('keeps what someone stages while the index is prepared', async () => {
   expect(git(staged, 'show', ':edit')).toBe('their version')
 })
 
+it('tries a pack beside a working agent and writes nothing into the project', async () => {
+  const trials = join(dir, 'trials')
+  mkdirSync(join(trials, 'left by a killed Orca'), { recursive: true })
+  await clearMoveTrials(trials)
+  const run = MoveGit.prototype.run
+  let touched = 0
+  vi.spyOn(MoveGit.prototype, 'run').mockImplementation(async function (this: MoveGit, ...args) {
+    const result = await run.apply(this, args)
+    if (args[0].includes('add')) {
+      utimesSync(join(source, '.git', 'index'), 1, ++touched)
+    }
+    return result
+  })
+  const before = [git(source, 'show-ref'), git(source, 'count-objects', '-v')]
+  await tryMoveBundle(source, held(), trials, new AbortController().signal)
+  expect(touched).toBe(1)
+  expect([git(source, 'show-ref'), git(source, 'count-objects', '-v')]).toEqual(before)
+  expect(readdirSync(trials)).toEqual([])
+})
+
 it('keeps filtered data off the wire', async () => {
   writeFileSync(join(source, '.gitattributes'), 'new filter=private\n')
   git(source, 'config', 'filter.private.required', 'true')
-  await expect(packMoveBundle(source, bundle, 'origin', randomUUID())).rejects.toMatchObject({
+  await expect(packMoveBundle(source, bundle, held(), randomUUID())).rejects.toMatchObject({
     reason: 'filter'
   })
   expect(existsSync(bundle)).toBe(false)

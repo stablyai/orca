@@ -6,7 +6,7 @@ import type {
   GitHubProjectLabel,
   GitHubProjectSingleSelectOption,
   GitHubProjectUser
-} from '../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 
 export type RawProjectV2Field = {
   __typename?: string
@@ -67,6 +67,8 @@ export function normalizeField(
         })
       }
     }
+    // GitHub lists completed iterations newest first, and consumers read array order as time order.
+    iterations.sort((a, b) => a.startDate.localeCompare(b.startDate))
     return { kind: 'iteration', id: raw.id, name: raw.name, dataType: 'ITERATION', iterations }
   }
   return { kind: 'field', id: raw.id, name: raw.name, dataType }

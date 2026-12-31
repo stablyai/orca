@@ -8,7 +8,7 @@
  * classifier run), and only while another distro may be stopped, since a remap to a running distro
  * boots nothing.
  */
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { getCachedWslDistros } from '../discovery/distro-catalog'
 import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-running-distro-cache'

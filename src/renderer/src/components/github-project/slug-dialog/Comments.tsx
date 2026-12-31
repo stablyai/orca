@@ -10,12 +10,16 @@ import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  savedReviewTextKey,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
 import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
 
@@ -52,13 +56,15 @@ export function CommentsList({
             comment={c}
             unsavedEditsRef={unsavedEditsRef}
             onDelete={async () => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).deleteIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                commentId: c.id,
-                wakeWslDistro: true
-              })
+              const res = await gitHubSlugApiForTarget(sourceTarget)
+                .deleteIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  commentId: c.id,
+                  wakeWslDistro: true
+                })
+                .catch(rejectedProjectEdit)
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
                 return
@@ -200,7 +206,10 @@ export function NewCommentForm({
     sending: submitting,
     send
   } = useUnsentReviewText(
-    `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}\0comment`
+    savedReviewTextKey(
+      `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}`,
+      'comment'
+    )
   )
   const field = useCommentField(draft)
   const draftLabel = t(
@@ -229,14 +238,16 @@ export function NewCommentForm({
               return
             }
             await send(async () => {
-              const res = await gitHubSlugApiForTarget(sourceTarget).addIssueCommentBySlug({
-                owner,
-                repo,
-                ...(host ? { host } : {}),
-                number,
-                body: bodyState.body,
-                wakeWslDistro: true
-              })
+              const res = await gitHubSlugApiForTarget(sourceTarget)
+                .addIssueCommentBySlug({
+                  owner,
+                  repo,
+                  ...(host ? { host } : {}),
+                  number,
+                  body: bodyState.body,
+                  wakeWslDistro: true
+                })
+                .catch(rejectedProjectEdit)
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
                 return false

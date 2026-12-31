@@ -1,13 +1,13 @@
-import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { canonicalizeFileExplorerWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { BatchPathFate } from './file-explorer-watcher-reconcile'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import {
   MAX_BUFFERED_FILE_WATCH_EVENTS,
   type FileWatchEventBuffer
-} from '../../../../../../shared/file-watch/filesystem-watch-event-buffer'
+} from '#shared/file-watch/filesystem-watch-event-buffer'
 
-export const isRemoval = (event: FsChangeEvent): boolean =>
+const isRemoval = (event: FsChangeEvent): boolean =>
   event.kind === 'delete' || (event.kind === 'rename' && Boolean(event.oldAbsolutePath))
 
 /**

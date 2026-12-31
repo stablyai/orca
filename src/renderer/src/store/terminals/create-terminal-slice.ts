@@ -25,7 +25,7 @@ import { createWorkspaceTerminalHydrationActions } from './hydration/workspace-t
 import { createWorkspaceTerminalReconnectActions } from './hydration/workspace-terminal-reconnect'
 import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
 export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> = (
@@ -137,9 +137,10 @@ function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'c
 
 /** Every rename, routed or not, names the tab's agent session before it lands, so a close right
  *  after keeps the name in Session History. */
-export function withTerminalSessionNameRecording<
-  T extends Pick<TerminalSlice, 'setTabCustomTitle'>
->(actions: T, get: AppStoreGet): T {
+function withTerminalSessionNameRecording<T extends Pick<TerminalSlice, 'setTabCustomTitle'>>(
+  actions: T,
+  get: AppStoreGet
+): T {
   return {
     ...actions,
     setTabCustomTitle: (tabId, title, opts) => {

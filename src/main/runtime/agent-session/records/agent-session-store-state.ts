@@ -3,9 +3,9 @@ import { readSavedMove } from './agent-session-move'
 import {
   agentSessionConversationView,
   type AgentSessionConversationView
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionOperationRow } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
   isPersistedAgentSessionRecord,
@@ -13,8 +13,8 @@ import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOrcaStopCause } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionTabTable } from './agent-session-tab-table'
 
 export type RetiredAgentSessionClaimKey = { keyId: string; retiredAt: number }
@@ -189,7 +189,13 @@ export function setUnreadableRecord(
   const move = decoded && readSavedMove(sessionId, value)?.move
   if (conversation && move) {
     Object.assign(conversation, {
-      chatMove: Object.freeze({ state: move.state, label: move.label })
+      chatMove: Object.freeze({
+        state: move.state,
+        label: move.label,
+        workspaceId: conversation.location.workspaceId,
+        installationId: move.targetInstallationId,
+        sessionId: move.targetSessionId
+      })
     })
   }
   state.unreadableRecords.set(sessionId, {

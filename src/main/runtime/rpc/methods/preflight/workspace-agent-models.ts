@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import { installedAgentRefusal } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { PreflightAgentModels } from '../../../../../shared/rpc-contract/preflight/preflight-params'
+import { installedAgentRefusal } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { PreflightAgentModels } from '#shared/rpc-contract/preflight/preflight-params'
 import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../core'

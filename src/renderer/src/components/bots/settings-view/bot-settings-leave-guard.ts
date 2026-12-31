@@ -2,10 +2,10 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
 
 /** Resolves true when the view may leave. `gone` aborts with the subpage, whose question then answers nothing. */
-export type BotSettingsLeaveGuard = (gone: AbortSignal) => Promise<boolean>
+type BotSettingsLeaveGuard = (gone: AbortSignal) => Promise<boolean>
 
 /** The view's one guard slot: the open subpage registers into it; Back and Escape ask it. */
-export type BotSettingsLeaveGuards = {
+type BotSettingsLeaveGuards = {
   register: (guard: BotSettingsLeaveGuard) => () => void
   ask: () => Promise<boolean>
 }

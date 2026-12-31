@@ -2,7 +2,7 @@
 
 export const MAX_PR_BOT_AUTHOR_OVERRIDES = 500
 // GitLab permits longer usernames than GitHub; 255 keeps both providers covered.
-export const MAX_PR_COMMENT_AUTHOR_LOGIN_LENGTH = 255
+const MAX_PR_COMMENT_AUTHOR_LOGIN_LENGTH = 255
 
 export function normalizePRCommentAuthorLogin(author: string): string {
   if (author.length > MAX_PR_COMMENT_AUTHOR_LOGIN_LENGTH) {

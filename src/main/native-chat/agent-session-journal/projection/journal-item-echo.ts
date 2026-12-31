@@ -19,7 +19,7 @@ export function journalItemEchoFields(item: JournalItemEcho): JournalItemEcho {
   return Object.hasOwn(item, 'echoOf') ? { echoOf: item.echoOf ?? null } : {}
 }
 
-export function journalItemDeclaresEcho(
+function journalItemDeclaresEcho(
   declarations: JournalKeyedRead<string, unknown>,
   itemId: string,
   incoming: JournalItemEcho = {}
@@ -59,7 +59,7 @@ export function resolveJournalItemId(
 }
 
 /** Find an echo's eligible submission without claiming it. */
-export function journalEchoClaimant(
+function journalEchoClaimant(
   state: JournalReducerState,
   itemId: string,
   body?: AgentJournalRenderItem['body'],
