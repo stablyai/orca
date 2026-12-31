@@ -6,7 +6,9 @@ import { translateMain } from '../i18n/main-i18n'
 import {
   type WarpThemeImportPreview,
   type WarpThemeImportSource,
-  makeCustomTerminalThemeSelection
+  makeCustomTerminalThemeSelection,
+  normalizeTerminalCustomThemes,
+  type TerminalCustomTheme
 } from '#shared/terminal-themes/terminal-custom-themes'
 import { parseWarpThemeYamlWithTimeout } from './parser-runner'
 import { sanitizeReadError } from './theme-file-scanner'
@@ -60,8 +62,36 @@ async function resolveThemeSource(
   }
 }
 
+// Why: ids keep only ASCII, so unrelated names can share one; match by name before numbering.
+function warpImportThemeId(
+  theme: TerminalCustomTheme,
+  savedThemes: TerminalCustomTheme[],
+  claimedIds: Set<string>
+): string {
+  const key = theme.name.normalize().toLowerCase()
+  const matches = savedThemes.filter(
+    ({ id, name, source }) =>
+      source === 'warp' &&
+      !claimedIds.has(id) &&
+      (id === theme.id ||
+        (id.startsWith(`${theme.id}-`) && /^\d{1,4}$/.test(id.slice(theme.id.length + 1)))) &&
+      name.normalize().toLowerCase() === key
+  )
+  // Older imports could save two spellings of one name as separate themes.
+  const existing = matches.find(({ name }) => name === theme.name) ?? matches[0]
+  if (existing) {
+    return existing.id
+  }
+  const used = new Set([...claimedIds, ...savedThemes.map((saved) => saved.id)])
+  let id = theme.id
+  for (let suffix = 2; used.has(id); suffix++) {
+    id = `${theme.id}-${suffix}`
+  }
+  return id
+}
+
 export async function previewWarpThemeImport(
-  _store: Pick<Store, 'getSettings'>,
+  store: Pick<Store, 'getSettings'>,
   source: unknown = { kind: 'auto' },
   webContents?: WebContents,
   options: WarpThemePreviewOptions = {}
@@ -86,7 +116,8 @@ export async function previewWarpThemeImport(
 
   const skippedFiles = [...selection.skippedFiles]
   const themes: WarpThemeImportPreview['themes'] = []
-  const idCounts = new Map<string, number>()
+  const savedThemes = normalizeTerminalCustomThemes(store.getSettings().terminalCustomThemes)
+  const claimedIds = new Set<string>()
   const importedAt = new Date().toISOString()
 
   for (const [index, file] of selection.files.entries()) {
@@ -163,18 +194,9 @@ export async function previewWarpThemeImport(
       continue
     }
 
-    const count = idCounts.get(parsed.theme.id) ?? 0
-    idCounts.set(parsed.theme.id, count + 1)
-    if (count > 0) {
-      const id = `${parsed.theme.id}-${count + 1}`
-      themes.push({
-        ...parsed.theme,
-        id,
-        selectionValue: makeCustomTerminalThemeSelection(id)
-      })
-      continue
-    }
-    themes.push(parsed.theme)
+    const id = warpImportThemeId(parsed.theme, savedThemes, claimedIds)
+    claimedIds.add(id)
+    themes.push({ ...parsed.theme, id, selectionValue: makeCustomTerminalThemeSelection(id) })
   }
 
   // Renderer localizes empty results; reserve errors for actual discovery failures.
