@@ -29,7 +29,7 @@ export function MobileMarkdownRemoteImage({
   width?: number
 }) {
   const inTable = useContext(MarkdownTableContext)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState<string | null>(null)
   const markdownStyles = useThemedStyles(stylesSheet)
   const [size, setSize] = useState<Size | 'failed' | null>(() => knownSizes.get(href) ?? null)
   const [refusedUri, setRefusedUri] = useState<string | null>(null)
@@ -39,6 +39,8 @@ export function MobileMarkdownRemoteImage({
     setSignedUri(uri)
   }
   const source = refusedUri === signedUri ? href : signedUri
+  // The held address may have expired since it loaded, so a zoom starts from the newest one.
+  const zoomSource = uri === href || uri === refusedUri ? source : uri
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   useEffect(() => {
     let live = true
@@ -77,12 +79,16 @@ export function MobileMarkdownRemoteImage({
           pressed && pressedStyle
         ]}
         disabled={!size}
-        onPress={() => (inTable ? setExpanded(true) : onOpenLink(href))}
+        onPress={() => (inTable ? setExpanded(zoomSource) : onOpenLink(href))}
       >
-        <ImageFadeIn uri={source} aspectRatio={size ? size.width / size.height : undefined} />
+        <ImageFadeIn
+          uri={source}
+          aspectRatio={size ? size.width / size.height : undefined}
+          onError={() => source !== href && setRefusedUri(source)}
+        />
       </Pressable>
       {expanded && (
-        <MobileImageViewer uri={source} label={alt || href} onClose={() => setExpanded(false)} />
+        <MobileImageViewer uri={expanded} label={alt || href} onClose={() => setExpanded(null)} />
       )}
     </>
   )
