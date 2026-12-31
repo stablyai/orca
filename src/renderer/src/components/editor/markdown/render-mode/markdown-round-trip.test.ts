@@ -480,6 +480,17 @@ describe('rich markdown heading closing sequence', () => {
   })
 })
 
+describe('rich markdown heading line breaks', () => {
+  it.each([
+    ['Foo\nbar\n===', '# Foo bar'],
+    ['Foo  \nbar\n---', '## Foo<br>bar']
+  ])('saves %j as one heading', (source, expected) => {
+    // Why: text after a line break left the heading and reopened as a paragraph.
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+})
+
 describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
 
