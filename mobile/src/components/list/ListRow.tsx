@@ -311,12 +311,14 @@ export function ListRow({
           ? {
               ...inertState,
               ...(checked !== undefined && { checked }),
-              ...(expanded !== undefined && { expanded })
+              ...(expanded !== undefined && { expanded }),
+              ...(current && { selected: true })
             }
           : { ...inertState, checked: selected, selected }
       }
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
+      aria-current={current || undefined}
       testID={testID}
       style={({ pressed }) => [...rowStyle, (pressed || current) && listRowStyles.pressed]}
     >
