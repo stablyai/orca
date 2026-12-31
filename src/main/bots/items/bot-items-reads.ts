@@ -25,6 +25,7 @@ import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
+  botItemDescriptionSnippets,
   readBotItemViewRows,
   readOwnerShowRows,
   type BotItemOwnerShowQuery,
@@ -328,10 +329,11 @@ export class BotItemsReads {
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true,
+    includeDescriptionSnippets = false,
     waitingAsk: (item: BotItemRecord) => number | null = (item) =>
       this.transactions.waitingAsk(item)
   ): BotItemViewRows {
-    return readBotItemViewRows(
+    const rows = readBotItemViewRows(
       this.db,
       uids,
       waitingAsk,
@@ -340,6 +342,9 @@ export class BotItemsReads {
       this.canMutateSchema,
       includeLinks
     )
+    return includeDescriptionSnippets
+      ? { ...rows, descriptionSnippets: botItemDescriptionSnippets(rows.items) }
+      : rows
   }
 
   /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */

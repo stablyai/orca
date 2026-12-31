@@ -23,7 +23,7 @@ export const outageReasonScenario = (encodedWorktree) => ({
     }
     // Said once, in the header; the composer says what it means for the message.
     const saidOnce = async (reason) => {
-      await shown(`${reason} — tap to retry`).waitFor({ timeout: 2_000 })
+      await shown(`${reason} · Retry`).waitFor({ timeout: 2_000 })
       const said = await page.getByText(reason).locator('visible=true').count()
       if (said !== 1) {
         throw new Error(`"${reason}" is on the page ${said} times`)
