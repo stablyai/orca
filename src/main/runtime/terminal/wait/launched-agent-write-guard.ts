@@ -23,7 +23,7 @@ export type LaunchedAgentWriteGuardRuntime = {
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
 
-export type LaunchedAgentWriteGuard = {
+type LaunchedAgentWriteGuard = {
   beforeWrite: (ptyId: string) => Promise<void>
   dispose: () => void
 }

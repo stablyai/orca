@@ -1,6 +1,6 @@
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 
-export type SnapshotCapabilityTab = { id: string; ptyId?: string | null }
+type SnapshotCapabilityTab = { id: string; ptyId?: string | null }
 export type SnapshotCapabilityBindingState = {
   tabsByWorktree: Readonly<Record<string, readonly SnapshotCapabilityTab[]>>
   ptyIdsByTabId: Readonly<Record<string, readonly string[]>>

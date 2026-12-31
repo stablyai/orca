@@ -56,7 +56,7 @@ function claudeTurnEndResolution(
   }
 }
 
-export type ClaudeOpenTurnDeps = {
+type ClaudeOpenTurnDeps = {
   sink: StructuredAgentSessionEventSink
   /** The superseded turn's spawn calls get no announcement now. */
   turnSuperseded: () => void

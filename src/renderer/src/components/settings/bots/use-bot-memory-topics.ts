@@ -5,7 +5,7 @@ import { isConfirmedFileNotFoundError } from '#shared/file-write/file-write-disk
 import { type BotHome, botHomeKey, readBotHomeDir } from './bot-home-files'
 import { useStableBotHome } from './use-bot-home-file'
 
-export type BotMemoryTopics = {
+type BotMemoryTopics = {
   /** Topic file names, sorted; the archive is not one. */
   topics: readonly string[]
   archive: boolean

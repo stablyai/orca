@@ -33,7 +33,7 @@ import {
 } from './commit-message-settings-selection'
 import { appStoreActions } from '@/store/actions'
 
-export type AiCommitPrSettingsViewModel = {
+type AiCommitPrSettingsViewModel = {
   config: CommitMessageAiSettings
   selectPortalRoot: HTMLElement | null
   setSelectPortalHost: (node: HTMLDivElement | null) => void

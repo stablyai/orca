@@ -9,10 +9,11 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { Text, View } from 'react-native'
-import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
-import { workerApprovalOfferedDecisions } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { Text } from 'react-native'
+import { approvalRecordTool } from '#shared/agent-session/requests/prompts/agent-session-approval-tool'
+import { workerApprovalOfferedDecisions } from '#shared/orchestration/approvals/worker-approval-payload'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -214,21 +215,16 @@ export function WorkerApprovalAnswers({
     }
   })
   return (
-    <View>
+    // Keyed, or a menu left open, or a tap on its way, would act on the worker's next prompt.
+    <RisenSheetRows key={entry.approval.approvalId}>
       {!summaryShownInRow ? (
         <Text testID="needs-you-worker-approval-summary" style={styles.summary}>
           {summaryLine}
         </Text>
       ) : null}
       <NeedsYouApprovalContext consent={consent} />
-      {/* Keyed, or a menu left open would act on the worker's next prompt. */}
-      <NeedsYouDecisionButtons
-        key={entry.approval.approvalId}
-        choices={choices}
-        title={title}
-        disabled={disabled}
-      />
-    </View>
+      <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
+    </RisenSheetRows>
   )
 }
 
