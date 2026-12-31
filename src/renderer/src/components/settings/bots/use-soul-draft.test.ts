@@ -338,3 +338,20 @@ it('stops only the first close over a text that could not be saved', async () =>
   act(() => page.soul.current.setDraft('later'))
   expect(await close()).toBe(false)
 })
+
+it('stops a reopened editor although a close from before Back answered late', async () => {
+  const page = await openSoul()
+  act(() => page.soul.current.setDraft('mine'))
+  host.disk = 'theirs'
+  let reply = (): void => {}
+  host.slow.save = new Promise((resolve) => (reply = resolve))
+  const firstClose = closeWindow.save(false)
+  await page.goBack()
+  await act(async () => reply())
+  expect(await firstClose).toBe(false)
+
+  const reopened = await openSoul()
+  expect(reopened.soul.current).toMatchObject({ draft: 'mine', changedOnDisk: true })
+  expect(await act(() => closeWindow.save(false))).toBe(false)
+  expect(await act(() => closeWindow.save(false))).toBe(true)
+})

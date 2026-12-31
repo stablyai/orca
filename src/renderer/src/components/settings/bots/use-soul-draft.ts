@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
@@ -9,7 +9,6 @@ import {
   leaveSoulEdit,
   saveSoulEdit,
   soulEditAt,
-  stopFirstClose,
   subscribeToSoulEdits,
   typeSoul
 } from './soul-edits'
@@ -48,6 +47,8 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
   const changedOnDisk = edit !== undefined && !landed && disk !== edit.base && disk !== saving?.text
 
   useSaveOnClose(() => void leaveSoulEdit(editKey, write))
+  // Per opening, so a close still waiting on its save can't use up the stop of a reopened editor.
+  const stoppedClose = useRef(false)
   useSaveBeforeWindowClose(draft, async (automatic) => {
     const outcome =
       !changedOnDisk || saving ? await saveSoulEdit(editKey, write) : 'changed-on-disk'
@@ -55,7 +56,9 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
     if (outcome === 'saved' || automatic) {
       return outcome !== 'changed-on-disk'
     }
-    return !stopFirstClose(editKey)
+    const goesThrough = stoppedClose.current || !soulEditAt(editKey)
+    stoppedClose.current = true
+    return goesThrough
   })
   const takeTheirs = (): void => dropSoulEdit(editKey)
 
@@ -93,7 +96,10 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
 
   return {
     draft,
-    setDraft: (next) => typeSoul(editKey, next, disk),
+    setDraft: (next) => {
+      stoppedClose.current = false
+      typeSoul(editKey, next, disk)
+    },
     state: saving ? 'saving' : edit ? 'unsaved' : 'saved',
     changedOnDisk,
     saveDraft: () => {

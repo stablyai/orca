@@ -10,8 +10,6 @@ type SoulEdit = {
   base: string
   /** The last save on its way; earlier ones finish before it. */
   saving: { text: string; done: Promise<BotHomeFileWrite> } | null
-  /** The window stayed open over this text once; typing or closing the editor forgets it. */
-  stoppedClose?: boolean
 }
 
 // Boxed, so a save still running after "Use theirs" can't change a newer edit under the same key.
@@ -50,17 +48,7 @@ function change(entry: { edit: SoulEdit }, next: Partial<SoulEdit>): void {
 export function typeSoul(key: string, draft: string, disk: string): void {
   const entry = held.get(key) ?? { edit: { draft, base: disk, saving: null } }
   held.set(key, entry)
-  change(entry, { draft, stoppedClose: false })
-}
-
-/** Whether to keep the window open over text the file doesn't have: once, so its owner sees why. */
-export function stopFirstClose(key: string): boolean {
-  const entry = held.get(key)
-  if (!entry || entry.edit.stoppedClose) {
-    return false
-  }
-  change(entry, { stoppedClose: true })
-  return true
+  change(entry, { draft })
 }
 
 /** Saves the draft after the saves that still run; `over` is someone else's text the owner chose to replace. */
@@ -101,10 +89,6 @@ export async function saveSoulEdit(
 
 /** Saves the edit of a closing editor; one that meets someone else's text stays for the next editor. */
 export async function leaveSoulEdit(key: string, write: BotHomeFile['write']): Promise<void> {
-  const entry = held.get(key)
-  if (entry) {
-    change(entry, { stoppedClose: false })
-  }
   const outcome = await saveSoulEdit(key, write)
   if (outcome === 'changed-on-disk' && held.has(key) && ![...editors].some((e) => e.key === key)) {
     toast.warning(
