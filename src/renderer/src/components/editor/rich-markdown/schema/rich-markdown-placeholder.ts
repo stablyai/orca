@@ -40,8 +40,8 @@ function isPageTitleInput(previous: EditorState, next: EditorState): boolean {
       selection.empty &&
       selection.from === first.content.size + 1 &&
       doc.childCount === next.doc.childCount &&
-      doc.content.findDiffStart(next.doc.content) === selection.from &&
-      /^\s*#{1,6}[^\s#\0]/.test(flatText(edited)))
+      /^\s*#{1,6}[^\s#\0]/.test(flatText(edited)) &&
+      doc.content.findDiffStart(next.doc.content) === selection.from)
   )
 }
 
