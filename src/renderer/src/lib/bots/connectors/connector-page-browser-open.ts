@@ -3,32 +3,32 @@ import { useAppStore } from '@/store'
 import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { openBotHostPageOrSay } from './bot-host-page'
-import { readBots } from './bot-catalog-snapshot'
-import { isSameBot, type BotRef } from './bot-hosts'
-import type { BrowserOpenResult } from './browser/navigation/browser-link-destination'
-import { captureBrowserLinkReveal } from './browser/navigation/browser-link-reveal'
-import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
-import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
-import { resolveSshWorkspaceBrowserRouteEligibility } from './browser/workspace/ssh-workspace-browser-route-eligibility'
-import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
-import { findFolderWorkspaceOwner } from './workspace/ownership/folder-workspace-runtime-owner'
+import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
+import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
+import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
+import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
+import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
+import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import {
   isCurrentTabWindowWorkspace,
   isWorkspaceOwnedByThisWindow
-} from './workspace/ownership/window-ownership-client'
+} from '@/lib/workspace/ownership/window-ownership-client'
 import {
   claimFloatingTerminalForThisWindow,
   isFloatingTerminalOwnedByThisWindow
-} from './workspace/ownership/window-ownership-index'
-import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
+} from '@/lib/workspace/ownership/window-ownership-index'
+import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import {
   connectorBrowserChoices,
   type ConnectorBrowser,
   type ConnectorPageReturn
 } from './connector-page-browser-policy'
 
-const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open')
+const loadWorkspaceBrowser = () => import('@/lib/browser/workspace/workspace-browser-tab-open')
 
 function connectorLinkContext(signal: AbortSignal) {
   return {

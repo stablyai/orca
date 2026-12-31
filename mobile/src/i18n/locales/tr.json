@@ -3194,6 +3194,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
+      "closedSince": "Artık bilgisayarınızda açık değil. Düzenlemeleriniz ({{time}}) yalnızca burada.",
       "copyMyEdits": "Düzenlemelerimi kopyala",
       "discard": "At",
       "restore": "Geri yükle",
@@ -4783,9 +4784,9 @@
       "cli": "CLI",
       "cliOnly": "Yalnızca CLI",
       "chatOnly": "Yalnızca sohbet",
-      "saveChangesTo": "{{name}} üzerindeki değişiklikler kaydedilsin mi?",
-      "saveChangesToNotes": "{{count}} nottaki değişiklikler kaydedilsin mi?",
-      "editsOnPhone": "Düzenlemeleriniz yalnızca bu telefonda.",
+      "saveChanges": "Değişiklikler kaydedilsin mi?",
+      "editsToNoteOnPhone": "{{name}} üzerindeki düzenlemeleriniz yalnızca bu telefonda.",
+      "editsToNotesOnPhone": "{{count}} nottaki düzenlemeleriniz yalnızca bu telefonda.",
       "saveAll": "Tümünü kaydet",
       "dontSave": "Kaydetme"
     },
@@ -5237,6 +5238,7 @@
       "failed": "Sohbette devam edilemedi. {{detail}}",
       "failedAfterClose": "Sohbette devam edilemedi. {{detail}} Konuşma Ajan Geçmişi'nde.",
       "otherJob": "Bu terminalde {{process}} çalışıyor. Kapatın, ardından sohbette devam edin.",
+      "unsent": "Burada göndermediğiniz bir mesaj var. Gönderin veya silin, ardından sohbette devam edin.",
       "terminalChanged": "Orca kontrol ederken bu terminal değişti. Tekrar deneyin.",
       "tryAgain": "Tekrar deneyin.",
       "unavailable": "{{agent}} sohbetleri bu bilgisayarda kullanılamıyor.",
