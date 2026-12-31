@@ -485,6 +485,17 @@ describe('TelegramRouter', () => {
     )
   })
 
+  it('keeps a repeated refused mention from starting an automation during the notice cooldown', async () => {
+    const { bot, say, scoutId, woken } = withOtherBots()
+    bot.telegramMentionOnly = true
+    const visitor = { id: 800009, is_bot: false, first_name: 'Ada' }
+    const user = { id: Number(scoutId), is_bot: true, first_name: 'Scout' }
+    const mention = { entities: [{ type: 'text_mention', offset: 0, length: 5, user }] }
+    expect((await say(visitor, 'Scout please check', mention)).kind).toBe('notice')
+    expect((await say(visitor, 'Scout try again', mention)).kind).toBe('ignore')
+    expect(woken).toEqual([])
+  })
+
   it('follows a quiet reply chain to the next mention without mixing in the rest of the group', async () => {
     const { ask, bot, chat, date, lastId, maya, say, seen, woken } = withOtherBots()
     bot.telegramMentionOnly = true

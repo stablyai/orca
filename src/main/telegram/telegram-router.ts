@@ -307,7 +307,8 @@ export class TelegramRouter {
       if (decision.kind === 'ignore' && decision.muted && bound?.kind === 'chain') {
         await this.deps.stateStore.addMessageToThread(botId, bound.conversationId, g.itemIds, now)
       }
-      if (decision.kind === 'ignore' && !decision.muted) {
+      // An explicit mention can also be ignored during a refusal notice's cooldown.
+      if (decision.kind === 'ignore' && !decision.muted && !bot.telegramMentionOnly) {
         await this.deps.onUnaskedMessage?.({ botRef, bot, message: msg, text, topicId })
       }
       return IGNORE
