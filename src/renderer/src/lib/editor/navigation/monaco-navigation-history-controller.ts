@@ -1,5 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -59,18 +60,21 @@ function beginCrossFileRestore(worktreeId: string, filePath: string) {
   return scope
 }
 
-let isRevealedVisitCurrent: (() => boolean) | null = null
+let historyReveal: {
+  reveal: PendingEditorReveal
+  visit: Readonly<EditorNavigationLocation>
+} | null = null
 
-// A superseded reveal is never applied; left in the store it would block autofocus on the file's next mount.
+// Left in the store, a superseded reveal would move the file's next mount to the old line.
 function clearSupersededReveal(): void {
-  if (!isRevealedVisitCurrent || isRevealedVisitCurrent()) {
+  if (!historyReveal || editorNavigationHistory.isCurrentVisit(historyReveal.visit)) {
     return
   }
   const { pendingEditorReveal, setPendingEditorReveal } = useAppStore.getState()
-  if (pendingEditorReveal?.canApply === isRevealedVisitCurrent) {
+  if (pendingEditorReveal === historyReveal.reveal) {
     setPendingEditorReveal(null)
   }
-  isRevealedVisitCurrent = null
+  historyReveal = null
 }
 
 function isPendingRestoreFor(worktreeId: string, filePath: string): boolean {
@@ -344,19 +348,17 @@ export function navigateEditorHistory(
   const { filePath, relativePath, worktreeId, runtimeEnvironmentId, line, column } = target
   const restoreScope = beginCrossFileRestore(worktreeId, filePath)
   const language = detectLanguage(relativePath)
-  const isCurrentRequest = () => editorNavigationHistory.isCurrentVisit(target)
   const opened = state.openFile(
     { filePath, relativePath, worktreeId, runtimeEnvironmentId, language, mode: 'edit' },
     {
       focusEditor: true,
       suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
       requireSelectionForResult: true
-    },
-    isCurrentRequest
+    }
   )
   const clearRestore = () => clearPendingNavigationRestore(restoreScope)
   const reveal = (fileId: string | undefined): void => {
-    if (!fileId || !isCurrentRequest()) {
+    if (!fileId || !editorNavigationHistory.isCurrentVisit(target)) {
       return clearRestore()
     }
     if (target.mode === 'diff') {
@@ -378,17 +380,17 @@ export function navigateEditorHistory(
     if (lineRevealNeedsSourceView(restoreScope.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
-    isRevealedVisitCurrent = isCurrentRequest
-    state.setPendingEditorReveal({
+    const pendingReveal: PendingEditorReveal = {
       fileId,
       filePath: restoreScope.filePath,
       line,
       column,
       matchLength: 0,
       lfPosition: true,
-      canApply: isCurrentRequest,
       onApplied: clearRestore
-    })
+    }
+    historyReveal = { reveal: pendingReveal, visit: target }
+    state.setPendingEditorReveal(pendingReveal)
   }
   void (typeof opened === 'string' ? reveal(opened) : opened.then(reveal))
   return true

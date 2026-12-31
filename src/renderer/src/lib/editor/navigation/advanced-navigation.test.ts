@@ -86,6 +86,8 @@ describe('closed diff history', () => {
     history.record(c)
     navigateEditorHistory('back', editor, c)
     expect(store.pendingEditorReveal).toMatchObject({ filePath: '/b.ts', line: 8, column: 4 })
+    // A file shown in two groups must be revealed in both; canApply limits it to the first.
+    expect(store.pendingEditorReveal?.canApply).toBeUndefined()
     store.pendingEditorReveal?.onApplied?.()
     expect(history.back('wt', b)).toEqual(a)
     expect(history.forward('wt', a)).toEqual(b)
@@ -117,18 +119,6 @@ describe('closed diff history', () => {
       { kind: 'open', tabId: 'other-tab' },
       { kind: 'reveal', tabId: 'other-tab', reveal: { fileId: 'elsewhere', line: 8, column: 4 } }
     ])
-  })
-
-  it('invalidates a delayed source reveal on a second Back, even after revisiting it', () => {
-    history.record(diff)
-    history.record(c)
-    navigateEditorHistory('back', editor, c)
-    const reveal = store.pendingEditorReveal
-    expect(reveal?.canApply?.()).toBe(true)
-    expect(history.back('wt')).toEqual(a)
-    expect(reveal?.canApply?.()).toBe(false)
-    expect(history.forward('wt')).toEqual(b)
-    expect(reveal?.canApply?.()).toBe(false)
   })
 
   it('drops the pending source reveal when a second Back restores the same file', () => {
@@ -172,10 +162,7 @@ describe('closed diff history', () => {
     history.record({ ...diff, line: 40 })
     history.record(c)
     navigateEditorHistory('back', editor, c)
-    const isCurrentRequest = openFile.mock.lastCall?.[2]
-    expect(isCurrentRequest?.()).toBe(true)
     expect(history.back('wt')).toEqual(diff)
-    expect(isCurrentRequest?.()).toBe(false)
     opened.resolve('b')
     await opened.promise
     expect(store.pendingEditorReveal).toBeNull()
