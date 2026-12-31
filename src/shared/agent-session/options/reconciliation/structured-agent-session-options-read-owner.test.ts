@@ -5,209 +5,138 @@ import { createStructuredAgentSessionOptionState } from '../structured-agent-ses
 import { createStructuredSessionSelectionController } from '../selection/structured-agent-session-selection-operations'
 import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
 
-const flushMicrotasks = () =>
-  Promise.resolve()
-    .then(() => undefined)
-    .then(() => undefined)
-    .then(() => undefined)
-const makeController = () => createStructuredSessionSelectionController(() => {})
-const neverResolve = () => new Promise<AgentSessionOptionsResult>(() => {})
+type OptRes = AgentSessionOptionsResult
+type Ctrl = ReturnType<typeof makeCtrl>
+const flush = () => new Promise<void>((r) => queueMicrotask(() => queueMicrotask(r)))
+const makeCtrl = () => createStructuredSessionSelectionController(() => {})
+const hang = () => new Promise<OptRes>(() => {})
 const CLAUDE_OWNER = ['claude', 'sess-1', 'local', 'claude:sess-1', 'local'] as const
-
-const modelResult = (
-  modelId: string,
-  label: string,
-  extra: Partial<AgentSessionOptionsResult> = {}
-): AgentSessionOptionsResult => ({
-  models: [
-    { id: modelId, label, isDefault: true, efforts: [{ value: 'medium', label: 'Medium' }] }
-  ],
-  listedModelIds: [modelId],
-  current: { acceptedInputSources: { model: 'saved' }, model: modelId },
+const optRes = (id: string, extra?: Partial<OptRes>, eff = ['medium']): OptRes => ({
+  models: [{ id, label: id, isDefault: true, efforts: eff.map((v) => ({ value: v, label: v })) }],
+  listedModelIds: [id],
+  current: { acceptedInputSources: { model: 'saved' }, model: id },
   ...extra
 })
+const PI_CUR = {
+  acceptedInputSources: { model: 'saved' as const, effort: 'saved' as const },
+  model: 'pi-pro',
+  effort: 'high',
+  reportedEffort: 'medium',
+  fallbackModel: 'pi-lite',
+  permissionMode: 'acceptEdits'
+}
+const piRes = (current = PI_CUR) =>
+  optRes('pi-pro', { agent: 'pi', providerSwitchedAtFence: 0, current }, ['medium', 'high'])
+const BASE = {
+  sessionId: 'sess-1',
+  eligible: true,
+  newLaunch: false,
+  coherentCatalog: true,
+  isCurrent: () => true
+}
 
-const piOptionsResult = (
-  overrides: Partial<AgentSessionOptionsResult> = {}
-): AgentSessionOptionsResult => ({
-  ...modelResult('pi-pro', 'Pi Pro', { agent: 'pi', providerSwitchedAtFence: 0 }),
-  models: [
-    {
-      id: 'pi-pro',
-      label: 'Pi Pro',
-      isDefault: true,
-      efforts: [
-        { value: 'medium', label: 'Medium' },
-        { value: 'high', label: 'High' }
-      ]
-    }
-  ],
-  current: {
-    acceptedInputSources: { model: 'saved', effort: 'saved' },
-    model: 'pi-pro',
-    effort: 'high',
-    reportedEffort: 'medium',
-    fallbackModel: 'pi-lite',
-    permissionMode: 'acceptEdits'
-  },
-  ...overrides
-})
-
+type Extra = { accepted?: () => void; onProviderObserved?: (agent: string, fence: number) => void }
 function createHarness(agent: 'claude' | 'pi', authority = 'local') {
-  const catalog = structuredAgentSessionSeedCatalog(agent)!
-  const seed = () => createStructuredAgentSessionOptionState(agent, catalog)
+  const optionCatalog = structuredAgentSessionSeedCatalog(agent)!
+  const seed = () => createStructuredAgentSessionOptionState(agent, optionCatalog)
   const owner = createStructuredAgentSessionOptionsReadOwner(seed())
   const attach = (
-    ownerKey: readonly unknown[],
-    controller: ReturnType<typeof makeController>,
+    key: readonly unknown[],
+    ctrl: Ctrl,
     fence: number,
-    request: () => Promise<AgentSessionOptionsResult>,
-    extra: {
-      accepted?: () => void
-      onProviderObserved?: (agent: string, fence: number) => void
-    } = {}
+    request: () => Promise<OptRes>,
+    extra?: Extra
   ) =>
     owner.attach({
-      owner: ownerKey,
-      reset: [`ctx:${fence}`, authority, controller],
-      sessionId: 'sess-1',
+      ...BASE,
+      owner: key,
+      reset: [`ctx:${fence}`, authority, ctrl],
       fence,
       seed,
-      controller,
-      eligible: true,
-      optionCatalog: catalog,
-      newLaunch: false,
-      coherentCatalog: true,
+      controller: ctrl,
+      optionCatalog,
       authority: () => authority,
-      isCurrent: () => true,
       request,
       ...extra
     })
-  return { owner, attach }
-}
-
-function expectPiSnapshot(
-  owner: ReturnType<typeof createStructuredAgentSessionOptionsReadOwner>,
-  ownerKey: readonly unknown[]
-) {
-  const { optionState } = owner.getSnapshot()
-  expect(optionState).toMatchObject({
-    reportedEffort: 'medium',
-    fallbackModel: 'pi-lite',
-    permissionMode: 'acceptEdits'
-  })
-  expect(optionState.record.values.model?.value).toBe('pi-pro')
-  expect(optionState.record.values.effort?.value).toBe('high')
-  expect(owner.supportFor(ownerKey)?.fence).toBe(3)
+  const snap = () => owner.getSnapshot().optionState
+  return { owner, attach, snap, model: () => snap().record.values.model?.value }
 }
 
 describe('createStructuredAgentSessionOptionsReadOwner', () => {
-  it('rejects mismatched result.agent before applying options, support or retiring picks while reporting tagged evidence', async () => {
-    const { owner, attach } = createHarness('claude')
-    const controller = makeController()
-    const retireSpy = vi.spyOn(controller, 'retire')
+  it('rejects mismatched result.agent, forwards tagged fence-advancing evidence, and preserves untagged replies', async () => {
+    const { owner, attach, model } = createHarness('claude')
+    const ctrl = makeCtrl()
+    const retireSpy = vi.spyOn(ctrl, 'retire')
     const accepted = vi.fn()
-    const observed: { agent: string; fence: number }[] = []
-    const detach = attach(
-      CLAUDE_OWNER,
-      controller,
-      2,
-      async () =>
-        modelResult('gemini-4-neon', 'Gemini 4 Neon', {
-          agent: 'antigravity',
-          providerSwitchedAtFence: 4
-        }),
-      { accepted, onProviderObserved: (agent, fence) => observed.push({ agent, fence }) }
-    )
-    await flushMicrotasks()
-    expect(observed).toEqual([{ agent: 'antigravity', fence: 4 }])
-    expect(owner.getSnapshot().optionState.record.values.model).toBeUndefined()
+    const observed: string[] = []
+    const run = async (fence: number, reply: OptRes, acc?: () => void) => {
+      const d = attach(CLAUDE_OWNER, ctrl, fence, async () => reply, {
+        ...(acc ? { accepted: acc } : {}),
+        onProviderObserved: (a, f) => observed.push(`${a}:${f}`)
+      })
+      await flush()
+      d()
+    }
+    const ag = optRes('gemini-4-neon', { agent: 'antigravity', providerSwitchedAtFence: 4 })
+    await run(2, ag, accepted)
+    expect(observed).toEqual(['antigravity:4'])
+    expect(model()).toBeUndefined()
     expect(owner.supportFor(CLAUDE_OWNER)).toBeNull()
     expect(accepted).not.toHaveBeenCalled()
     expect(retireSpy).not.toHaveBeenCalled()
-    detach()
+    const cl5 = optRes('claude-opus-5-6', { agent: 'claude', providerSwitchedAtFence: 5 })
+    await run(5, cl5)
+    expect(observed).toEqual(['antigravity:4', 'claude:5'])
+    expect(model()).toBe('claude-opus-5-6')
+    await run(6, optRes('claude-sonnet-4-6'))
+    expect(observed).toEqual(['antigravity:4', 'claude:5'])
+    expect(model()).toBe('claude-sonnet-4-6')
   })
 
-  it('forwards tagged evidence on matching fence-advancing replies and preserves legacy untagged behavior', async () => {
-    const { owner, attach } = createHarness('claude')
-    const controller = makeController()
-    const observed: { agent: string; fence: number }[] = []
-    const onProviderObserved = (agent: string, fence: number) => observed.push({ agent, fence })
-    const d1 = attach(
-      CLAUDE_OWNER,
-      controller,
-      5,
-      async () =>
-        modelResult('claude-opus-5-6', 'Opus', { agent: 'claude', providerSwitchedAtFence: 5 }),
-      { onProviderObserved }
-    )
-    await flushMicrotasks()
-    expect(observed).toEqual([{ agent: 'claude', fence: 5 }])
-    expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('claude-opus-5-6')
-    d1()
-
-    const d2 = attach(
-      CLAUDE_OWNER,
-      controller,
-      6,
-      async () => modelResult('claude-sonnet-4-6', 'Sonnet'),
-      { onProviderObserved }
-    )
-    await flushMicrotasks()
-    expect(observed).toEqual([{ agent: 'claude', fence: 5 }])
-    expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('claude-sonnet-4-6')
-    d2()
-  })
-
-  it('preserves answered options, display fields, permissionMode and support across two controller rotations at unchanged fence, clears on fence change, and resets on machine retirement', async () => {
-    const { owner, attach } = createHarness('pi', 'auth')
-    const piOwner = () =>
-      ['pi', 'sess-1', 'env-1', 'pi:sess-1', new AbortController().signal] as const
-    const ownerKey1 = piOwner()
-    const controller1 = makeController()
-    const pending: { resolve?: (result: AgentSessionOptionsResult) => void } = {}
+  it('preserves answered options across controller rotations at unchanged fence, clears on fence change, and resets on retirement', async () => {
+    const { owner, attach, snap, model } = createHarness('pi', 'auth')
+    const piKey = () => ['pi', 'sess-1', 'env-1', 'pi:sess-1', new AbortController().signal]
+    const [k1, k2, c1, c2, c3] = [piKey(), piKey(), makeCtrl(), makeCtrl(), makeCtrl()]
+    const expectPi = () => {
+      expect(snap()).toMatchObject({
+        reportedEffort: 'medium',
+        fallbackModel: 'pi-lite',
+        permissionMode: 'acceptEdits'
+      })
+      expect(model()).toBe('pi-pro')
+      expect(snap().record.values.effort?.value).toBe('high')
+      expect(owner.supportFor(k1)?.fence).toBe(3)
+    }
+    let resolvePending: ((r: OptRes) => void) | undefined
     let requests = 0
-    const d1 = attach(ownerKey1, controller1, 3, async () => ((requests += 1), piOptionsResult()))
-    await flushMicrotasks()
+    const d1 = attach(k1, c1, 3, async () => ((requests += 1), piRes()))
+    await flush()
     expect(requests).toBe(1)
-    expectPiSnapshot(owner, ownerKey1)
-
-    const pendingPick = controller1.issue('model', 'pi-lite', 'pi-lite')
-    controller1.abandon()
+    expectPi()
+    const pendingPick = c1.issue('model', 'pi-lite', 'pi-lite')
+    c1.abandon()
     await expect(pendingPick.result).resolves.toEqual({ kind: 'superseded' })
     d1()
-
-    const controller2 = makeController()
-    const d2 = attach(
-      ownerKey1,
-      controller2,
-      3,
-      () => new Promise((r) => void (pending.resolve = r))
-    )
-    expect(controller2.overlay()).toEqual({})
-    expectPiSnapshot(owner, ownerKey1)
-
+    const d2 = attach(k1, c2, 3, () => new Promise((r) => void (resolvePending = r)))
+    expect(c2.overlay()).toEqual({})
+    expectPi()
     d2()
-    const controller3 = makeController()
-    const d3 = attach(ownerKey1, controller3, 3, neverResolve)
-    expectPiSnapshot(owner, ownerKey1)
-
-    pending.resolve?.(piOptionsResult({ current: { model: 'stale-model' } }))
-    await flushMicrotasks()
-    expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('pi-pro')
-
+    const d3 = attach(k1, c3, 3, hang)
+    expectPi()
+    resolvePending?.(piRes({ ...PI_CUR, model: 'stale-model' }))
+    await flush()
+    expect(model()).toBe('pi-pro')
     d3()
-    const d4 = attach(ownerKey1, controller3, 4, neverResolve)
-    expect(owner.getSnapshot().optionState.reportedEffort).toBeUndefined()
-    expect(owner.getSnapshot().optionState.fallbackModel).toBeUndefined()
-    expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('pi-pro')
-
+    const d4 = attach(k1, c3, 4, hang)
+    expect(snap().reportedEffort).toBeUndefined()
+    expect(snap().fallbackModel).toBeUndefined()
+    expect(model()).toBe('pi-pro')
     d4()
-    const ownerKey2 = piOwner()
-    const d5 = attach(ownerKey2, makeController(), 4, neverResolve)
-    expect(owner.getSnapshot().optionState.record.values.model).toBeUndefined()
-    expect(owner.getSnapshot().optionState.permissionMode).toBeNull()
-    expect(owner.supportFor(ownerKey2)).toBeNull()
+    const d5 = attach(k2, makeCtrl(), 4, hang)
+    expect(model()).toBeUndefined()
+    expect(snap().permissionMode).toBeNull()
+    expect(owner.supportFor(k2)).toBeNull()
     d5()
   })
 })

@@ -38,7 +38,13 @@ import {
   holdStructuredAgentSessionLaunchOption
 } from '@/lib/agent-session/launch/structured-agent-session-launch-options'
 
-export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOptionsArgs) {
+export function useStructuredAgentSessionOptions(
+  args: StructuredAgentSessionOptionsArgs &
+    Pick<
+      Parameters<typeof useStructuredAgentSessionOptionState>[0],
+      'onProviderObserved' | 'providerSwitchFence'
+    >
+) {
   const { agent, fence, launch, providerVisible, sessionId, transportEnabled, turnId } = args
   const environmentId = args.target.kind === 'environment' ? args.target.environmentId : null
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])

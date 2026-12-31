@@ -218,6 +218,13 @@ export function renamedStructuredStatusSummary(
   sessionId: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getConversation(sessionId)
+  if (
+    record &&
+    (previous.agent !== record.provider ||
+      (previous.providerSwitchedAtFence ?? 0) !== (record.providerSwitchedAtFence ?? 0))
+  ) {
+    return null
+  }
   const {
     conversationName: _name,
     namingError: _error,
@@ -249,9 +256,6 @@ export function renamedStructuredStatusSummary(
   const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
   const summary: AgentSessionStatusSummary = {
     ...rest,
-    ...(record
-      ? { agent: record.provider, providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0 }
-      : {}),
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),

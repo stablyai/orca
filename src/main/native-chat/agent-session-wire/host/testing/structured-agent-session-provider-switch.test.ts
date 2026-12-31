@@ -44,26 +44,22 @@ async function appendAssistantReply(
   await current.host.flushStreamedEvents(SESSION)
 }
 
-async function createRig(publishName?: (workspaceId: string, sessionId: string) => void) {
+async function createRig(publishName: (workspaceId: string, sessionId: string) => void) {
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     hostDeps: {
       isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome),
-      ...(publishName
-        ? {
-            conversationNaming: {
-              publishName,
-              activeSessionIds: () => [],
-              failure: () => undefined,
-              failureOutput: () => null,
-              regenerate: () => false,
-              setUserName: async () => null,
-              setProviderName: async () => false
-            }
-          }
-        : {})
+      conversationNaming: {
+        publishName,
+        activeSessionIds: () => [],
+        failure: () => undefined,
+        failureOutput: () => null,
+        regenerate: () => false,
+        setUserName: async () => null,
+        setProviderName: async () => false
+      }
     }
   })
   return rig

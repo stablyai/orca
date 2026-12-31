@@ -13,16 +13,12 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { resetStructuredAgentSessionStatusFeedsForTests } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { clearDraftMemoryForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { resetNativeChatComposerDraftPersistenceForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
-import {
-  hydrateNativeChatComposerDrafts,
-  resetNativeChatComposerDraftLoadForTests
-} from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useNativeChatHarnessSwitch } from './session/options/structured/use-native-chat-harness-switch'
 import { useStructuredAgentSessionOptionState } from './session/options/structured/use-structured-agent-session-option-state'
@@ -33,40 +29,33 @@ import {
 
 type Listener = { onEvent: (e: AgentSessionStatusEvent) => void; onClose: () => void }
 type SubArgs = [unknown, Listener['onEvent'], unknown, Listener['onClose']]
-type OptionResult = AgentSessionOptionsResult
-type SessionHookArgs = Parameters<typeof useStructuredAgentSessionOptionState>[0]
+type OptArgs = Parameters<typeof useStructuredAgentSessionOptionState>[0]
+type Staged = Parameters<typeof useNativeChatHarnessSwitch>[0]['stagedTargetSelection']
 type Mocks = {
   subs: Set<Listener>
-  opts: ReturnType<typeof vi.fn<() => Promise<OptionResult>>>
+  opts: ReturnType<typeof vi.fn<() => Promise<AgentSessionOptionsResult>>>
   fence: number | null
   opt: ReturnType<typeof useStructuredAgentSessionOptionState> | null
 }
 const mocks = vi.hoisted((): Mocks => ({ subs: new Set(), opts: vi.fn(), fence: 4, opt: null }))
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
-const PROVISIONAL_LAUNCH: ReturnType<typeof useNativeChatProvisionalLaunch> = {
-  lifecycle: null,
-  launch: undefined,
-  failure: null,
-  retry: () => {},
-  starting: false,
-  sendThroughLaunch: () => false,
-  transportEnabled: true
-}
+const LOCAL: RuntimeClientTarget = { kind: 'local' }
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controller only reads transportEnabled and launch.
+const LAUNCH = { transportEnabled: true } as ReturnType<typeof useNativeChatProvisionalLaunch>
 
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions', () => ({
   subscribeStructuredAgentSessionStatus: (...[, onEvent, , onClose]: SubArgs) => {
-    const entry = { onEvent, onClose }
-    mocks.subs.add(entry)
-    return Promise.resolve({ unsubscribe: () => mocks.subs.delete(entry) })
+    const e = { onEvent, onClose }
+    mocks.subs.add(e)
+    return Promise.resolve({ unsubscribe: () => mocks.subs.delete(e) })
   }
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
-  callStructuredAgentSession: (_t: unknown, method: string) =>
-    method === 'agentSession.options'
+  callStructuredAgentSession: (_t: unknown, m: string) =>
+    m === 'agentSession.options'
       ? mocks.opts()
-      : method === 'agentSession.setTargetSelection'
+      : m === 'agentSession.setTargetSelection'
         ? Promise.resolve({ ok: true })
-        : Promise.reject(new Error(`Unexpected call: ${method}`))
+        : Promise.reject(new Error(`Unexpected call: ${m}`))
 }))
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapability: () => true,
@@ -78,30 +67,11 @@ vi.mock(
   '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
-vi.mock('@/lib/agent-session/options/native-chat-session-option-settings-write', () => ({
-  rememberChosenModel: () => {}
-}))
-vi.mock('@/runtime/native-chat/agent-catalogs/host-structured-agents', () => ({
-  readRegisteredAgentPermissionModes: () => undefined
-}))
-vi.mock('@/runtime/native-chat/agent-catalogs/chat-provider-agents', () => ({
-  useHostStructuredAgentsVersion: () => 0
-}))
-vi.mock('@/lib/bots/workspaces/bot-workspace', () => ({ useBotForChat: () => null }))
-vi.mock('@/lib/agent-session/tab-identity/native-chat-visual-owner', () => ({
-  useNativeChatTabVisualOwner: () => null
-}))
-vi.mock('@/store/use-app-store-keys', () => ({ useAppStoreKey: () => false }))
-vi.mock('./messages/actions/use-native-chat-rewind-host', () => ({
-  useNativeChatRewindHost: () => ({ rewindHost: undefined, focusComposer: () => {} })
-}))
-vi.mock('./prompts/native-chat-question-answer-draft', () => ({
-  useNativeChatQuestionAnswerDraftCleanup: () => {}
-}))
 vi.mock('./session/structured/use-structured-agent-session', () => ({
   useStructuredAgentSession: (
-    args: Partial<SessionHookArgs> & Pick<SessionHookArgs, 'agent' | 'sessionId' | 'target'>
+    a: Partial<OptArgs> & Pick<OptArgs, 'agent' | 'sessionId' | 'target'>
   ) => {
+    const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(a.agent), [a.agent])
     mocks.opt = useStructuredAgentSessionOptionState({
       newLaunch: false,
       seedsModel: false,
@@ -112,16 +82,25 @@ vi.mock('./session/structured/use-structured-agent-session', () => ({
       transportEnabled: true,
       providerStarting: false,
       hostOptionStamp: '',
-      ...args,
-      optionCatalog: useMemo(() => structuredAgentSessionSeedCatalog(args.agent), [args.agent]),
-      identity: `${args.agent}:${args.sessionId}`,
+      ...a,
+      optionCatalog,
+      identity: `${a.agent}:${a.sessionId}`,
       fence: mocks.fence
     })
-    return { fence: mocks.fence }
+    return { fence: mocks.fence, prompts: [] }
   }
 }))
 
-const pushSession = (id: string, over: Partial<AgentSessionStatusSummary> = {}, snap = false) => {
+const EDIT = { launchPermissionMode: 'accept-edits', runningPermissionMode: 'accept-edits' }
+const CODEX = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+const BASE = {
+  tabId: 't',
+  agent: 'claude' as const,
+  target: LOCAL,
+  isVisible: true,
+  isFocusedGroup: true
+}
+const push = (id: string, over: Partial<AgentSessionStatusSummary> = {}, snap = false) => {
   const s: AgentSessionStatusSummary = {
     sessionId: id,
     workspaceId: 'w',
@@ -132,86 +111,91 @@ const pushSession = (id: string, over: Partial<AgentSessionStatusSummary> = {}, 
     updatedAt: 1,
     ...over
   }
-  mocks.subs.forEach((l) =>
-    l.onEvent(snap ? { type: 'snapshot', sessions: [s] } : { type: 'status', session: s })
-  )
+  const ev: AgentSessionStatusEvent = snap
+    ? { type: 'snapshot', sessions: [s] }
+    : { type: 'status', session: s }
+  mocks.subs.forEach((l) => l.onEvent(ev))
 }
-const askOptions = (agent: string, fence: number, permissionMode = 'ask'): OptionResult => ({
+const askOpts = (
+  agent: string,
+  fence: number,
+  permissionMode = 'ask'
+): AgentSessionOptionsResult => ({
   agent,
   providerSwitchedAtFence: fence,
   steering: 'inject',
   models: [],
   current: { permissionMode, ultracode: false, fastMode: false, interactionMode: 'default' }
 })
-const BASE_PROPS = {
-  tabId: 't',
-  agent: 'claude' as const,
-  target: LOCAL_TARGET,
-  isVisible: true,
-  isFocusedGroup: true
-}
-const EDIT_MODES = { launchPermissionMode: 'accept-edits', runningPermissionMode: 'accept-edits' }
-const CODEX_STAGE = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
-const useSwitchHook = (sessionId: string, providerSwitchFence: number, staged?: null) =>
+const useSwitch = (
+  id: string,
+  pf: number | null,
+  staged?: Staged,
+  fence: number | null = 6,
+  activeAgent = 'claude'
+) =>
   useNativeChatHarnessSwitch({
-    sessionId,
-    target: LOCAL_TARGET,
+    sessionId: id,
+    target: LOCAL,
     transportEnabled: true,
-    activeAgent: 'claude',
-    fence: 6,
-    providerSwitchFence,
+    activeAgent,
+    fence,
+    providerSwitchFence: pf,
     stagedTargetSelection: staged
   })
-const initDrafts = async () => {
-  setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
-  await hydrateNativeChatComposerDrafts()
-}
-const deferOptions = (fence: number) => {
-  let resolve!: (value: OptionResult) => void
-  mocks.fence = fence
-  mocks.opts.mockImplementation(() => new Promise((r) => void (resolve = r)))
-  return () => resolve
-}
-const mountController = (sessionId: string) =>
-  renderHook(() =>
-    useNativeChatStructuredSessionController({ ...BASE_PROPS, sessionId }, PROVISIONAL_LAUNCH)
-  )
-const waitSub = () => waitFor(() => expect(mocks.subs.size).toBeGreaterThan(0))
+const mountSwitch = (id: string, pf: number | null, st?: Staged, tf: number | null = 6) =>
+  renderHook(() => useSwitch(id, pf, st, tf))
+const draftOf = (id: string) =>
+  readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(id)).targetSelection
 const waitAns = () => waitFor(() => expect(mocks.opt?.optionState.optionsAnswerPresent).toBe(true))
-async function setupCase(
+const mountCase = async (
   id: string,
-  agent: string,
   fence: number,
-  over: Partial<AgentSessionStatusSummary>,
+  over: Partial<AgentSessionStatusSummary> = {},
+  resolved?: AgentSessionOptionsResult,
   drop = false
-) {
+) => {
+  let resolve!: (v: AgentSessionOptionsResult) => void
   mocks.fence = fence
-  mocks.opts.mockResolvedValue(askOptions(agent, fence))
-  const hook = mountController(id)
-  await waitSub()
+  if (resolved) {
+    mocks.opts.mockResolvedValue(resolved)
+  } else {
+    mocks.opts.mockImplementation(() => new Promise((r) => void (resolve = r)))
+  }
+  const hook = renderHook(() => {
+    const s = useNativeChatStructuredSessionController({ ...BASE, sessionId: id }, LAUNCH)
+    const { providerSwitchFence: pf, hostExecution: he, controller: ct, activeAgent: ag } = s
+    return { s, h: useSwitch(id, pf, he.stagedTargetSelection, ct.fence, ag) }
+  })
+  await waitFor(() => expect(mocks.subs.size).toBeGreaterThan(0))
   act(() => {
-    pushSession(id, over, true)
+    push(id, over, true)
     if (drop) {
       Array.from(mocks.subs).forEach((l) => l.onClose())
     }
   })
-  return hook
+  const settle = async (v: AgentSessionOptionsResult) => {
+    await act(async () => resolve(v))
+    await waitAns()
+  }
+  return { cur: () => hook.result.current, unmount: hook.unmount, settle, ready: () => resolve }
 }
-const currentPermission = () =>
+const curPerm = () =>
   mocks.opt
     ? structuredAgentSessionPermissionDescriptor(
         mocks.opt.optionView(mocks.opt.optionState, undefined)
       )
     : null
-const expectAppliedAsk = () => {
-  const d = currentPermission()
+const expectAsk = () => {
+  const d = curPerm()
   expect(d).toMatchObject({ kind: { type: 'select', currentValue: 'ask' }, valueSource: 'applied' })
   expect(d?.activeValue).toBeUndefined()
 }
 const pickCodex = async (get: () => ReturnType<typeof useNativeChatHarnessSwitch>) => {
-  await act(async () => expect(await get()?.switchTo('codex', CODEX_STAGE.options)).toBe(true))
-  expect(get()?.pickedTargetSelection).toEqual(CODEX_STAGE)
+  await act(async () => expect(await get()?.switchTo('codex', CODEX.options)).toBe(true))
+  expect(get()?.pickedTargetSelection).toEqual(CODEX)
 }
+
 describe('resolveStructuredSessionActiveAgent', () => {
   it('orders status vs observed by switch fence, breaks ties to status, keeps legacy untagged status, and falls back to Home then tab', () => {
     const r = (a: string | null, f: number | null, o?: [string, number], h: string | null = null) =>
@@ -233,6 +217,7 @@ describe('resolveStructuredSessionActiveAgent', () => {
     ]).toEqual(['antigravity', 'codex', 'claude', 'codex', 'claude', 'antigravity', 'claude'])
   })
 })
+
 describe('superseded status gating', () => {
   afterEach(() => {
     cleanup()
@@ -241,120 +226,105 @@ describe('superseded status gating', () => {
     mocks.fence = 4
     mocks.opt = null
     resetStructuredAgentSessionStatusFeedsForTests()
-    clearDraftMemoryForTests()
-    resetNativeChatComposerDraftPersistenceForTests()
-    resetNativeChatComposerDraftLoadForTests()
-    setNativeChatComposerDraftStorageForTests(null)
+    clearNativeChatComposerDraftsForTests()
   })
-  it('does not overlay retained Claude permission modes onto a newer Codex switch at fence 4', async () => {
-    const status = {
-      ...EDIT_MODES,
-      hostExecutionOwned: true,
-      hostExecutionPhase: 'ready',
-      runtimePermission: { fence: 4, mode: 'accept-edits' }
-    } as const
-    const { result } = await setupCase('s-cross', 'codex', 4, status, true)
+  it('gates retained cross-agent and round-trip permission modes, avoids catch-up re-reads, and suppresses stale stages', async () => {
+    const cross = await mountCase(
+      's-cross',
+      4,
+      {
+        ...EDIT,
+        hostExecutionOwned: true,
+        hostExecutionPhase: 'ready',
+        runtimePermission: { fence: 4, mode: 'accept-edits' }
+      },
+      askOpts('codex', 4),
+      true
+    )
     await waitAns()
-    expect(result.current.activeAgent).toBe('codex')
-    expectAppliedAsk()
-  })
-  it('ignores stale fence-0 Claude permission status after a same-agent round trip to fence 6 and avoids catch-up re-reads', async () => {
-    const base = { ...EDIT_MODES, permissionMode: 'ask' }
-    await setupCase('s-rt', 'claude', 6, {
-      ...base,
-      runtimePermission: { fence: 6, mode: 'accept-edits' }
-    })
+    expect(cross.cur().s.activeAgent).toBe('codex')
+    expectAsk()
+    cross.unmount()
+    const base = { ...EDIT, permissionMode: 'ask' }
+    const rtOver = { ...base, runtimePermission: { fence: 6, mode: 'accept-edits' } }
+    const rt = await mountCase('s-rt', 6, rtOver, askOpts('claude', 6))
     await waitAns()
     expect(mocks.opt?.optionState.permissionMode).toBe('ask')
-    expectAppliedAsk()
+    expectAsk()
     const reads = mocks.opts.mock.calls.length
     await act(() => Promise.resolve())
     expect(mocks.opts.mock.calls.length).toBe(reads)
-    await act(async () =>
-      pushSession('s-rt', { ...base, providerSwitchedAtFence: 6, updatedAt: 2 })
-    )
+    await act(async () => push('s-rt', { ...base, providerSwitchedAtFence: 6, updatedAt: 2 }))
     expect(mocks.opts.mock.calls.length).toBe(reads)
-    const p = currentPermission()
-    expect([p?.valueSource, p?.activeValue]).toEqual(['dispatched', 'accept-edits'])
-  })
-  it('suppresses superseded staged harness target when options advance to Antigravity at fence 6', async () => {
-    const { result } = await setupCase('s-stage', 'antigravity', 6, {
-      stagedTargetSelection: CODEX_STAGE
-    })
-    await waitFor(() => expect(result.current.activeAgent).toBe('antigravity'))
-    expect(result.current.hostExecution.stagedTargetSelection).toBeUndefined()
-  })
-  it('clears a consumed local Codex stage after a skipped round trip while preserving a fresh post-switch pick', async () => {
-    await initDrafts()
-    const id = 's-draft'
-    const answer = deferOptions(6)
-    const props = { ...BASE_PROPS, sessionId: id }
-    const { result, unmount } = renderHook(() => {
-      const s = useNativeChatStructuredSessionController(props, PROVISIONAL_LAUNCH)
-      const h = useNativeChatHarnessSwitch({
-        sessionId: id,
-        target: LOCAL_TARGET,
-        transportEnabled: true,
-        activeAgent: s.activeAgent,
-        fence: s.controller.fence,
-        providerSwitchFence: s.providerSwitchFence,
-        stagedTargetSelection: s.hostExecution.stagedTargetSelection
-      })
-      return { s, h }
-    })
-    await waitSub()
-    act(() => pushSession(id, {}, true))
-    await pickCodex(() => result.current.h)
-    act(() => pushSession(id, { stagedTargetSelection: CODEX_STAGE, updatedAt: 2 }))
-    expect(result.current.h?.pickedTargetSelection).toEqual(CODEX_STAGE)
-    await act(async () => answer()(askOptions('claude', 6)))
-    await waitAns()
-    const { s, h } = result.current
-    const draft = readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(id))
-    expect([
-      s.activeAgent,
-      s.hostExecution.stagedTargetSelection,
-      h?.pickedTargetSelection,
-      h?.targetSelection,
-      draft.targetSelection
-    ]).toEqual(['claude', undefined, undefined, { agent: 'claude' }, undefined])
-    await pickCodex(() => result.current.h)
-    unmount()
-    expect(renderHook(() => useSwitchHook(id, 6)).result.current?.pickedTargetSelection).toEqual(
-      CODEX_STAGE
+    expect(curPerm()).toMatchObject({ valueSource: 'dispatched', activeValue: 'accept-edits' })
+    rt.unmount()
+    const st = await mountCase(
+      's-stage',
+      6,
+      { stagedTargetSelection: CODEX },
+      askOpts('antigravity', 6)
     )
+    await waitFor(() => expect(st.cur().s.activeAgent).toBe('antigravity'))
+    expect(st.cur().s.hostExecution.stagedTargetSelection).toBeUndefined()
   })
-  it('revalidates when catch-up status equals the pre-mask stamp but differs from the accepted answer', async () => {
-    const id = 's-masked'
-    const answer = deferOptions(6)
-    const { result } = mountController(id)
-    await waitSub()
-    await act(async () => pushSession(id, { permissionMode: 'ask' }, true))
-    await waitFor(() => expect(answer()).toBeDefined())
-    await act(async () => answer()(askOptions('claude', 6, 'auto')))
+  it('clears a consumed pre-switch pick, keeps 6/0 -> 6/6 picks across remount, honors host clears, and revalidates masked drift', async () => {
+    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+    await hydrateNativeChatComposerDrafts()
+    const picked = (id: string, pf: number, st?: Staged, tf = 6) =>
+      mountSwitch(id, pf, st, tf).result.current?.pickedTargetSelection
+    const pickThenUnmount = async (id: string, pf: number, st?: Staged, tf = 6) => {
+      const m = mountSwitch(id, pf, st, tf)
+      await pickCodex(() => m.result.current)
+      m.unmount()
+    }
+    const old = await mountCase('s-draft', 2)
+    await pickCodex(() => old.cur().h)
+    act(() => push('s-draft', { stagedTargetSelection: CODEX, updatedAt: 2 }))
+    expect(old.cur().h?.pickedTargetSelection).toEqual(CODEX)
+    mocks.fence = 6
+    await old.settle(askOpts('claude', 6))
+    const o = old.cur()
+    expect(o.s.activeAgent).toBe('claude')
+    expect(o.s.hostExecution.stagedTargetSelection).toBeUndefined()
+    expect(o.h?.pickedTargetSelection).toBeUndefined()
+    expect(o.h?.targetSelection).toEqual({ agent: 'claude' })
+    expect(draftOf('s-draft')).toBeUndefined()
+    await pickCodex(() => old.cur().h)
+    old.unmount()
+    expect(picked('s-draft', 6)).toEqual(CODEX)
+    const fresh = await mountCase('s-6-0', 6)
+    await pickCodex(() => fresh.cur().h)
+    await fresh.settle(askOpts('claude', 6))
+    const f = fresh.cur()
+    expect(f.s.providerSwitchFence).toBe(6)
+    expect(f.s.hostExecution.stagedTargetSelection).toBeUndefined()
+    expect(f.h?.pickedTargetSelection).toEqual(CODEX)
+    expect(f.h?.targetSelection).toEqual(CODEX)
+    expect(draftOf('s-6-0')?.agent).toBe('codex')
+    fresh.unmount()
+    expect(picked('s-6-0', 6, undefined, 6)).toEqual(CODEX)
+    await pickThenUnmount('s-lease', 0, null, 6)
+    expect(picked('s-lease', 0, null, 6)).toBeUndefined()
+    const masked = await mountCase('s-masked', 6, { permissionMode: 'ask' })
+    await waitFor(() => expect(masked.ready()).toBeDefined())
+    await masked.settle(askOpts('claude', 6, 'auto'))
     await waitFor(() => expect(mocks.opt?.optionState.permissionMode).toBe('auto'))
-    expect(result.current.hostExecution.optionStamp).toBe('')
+    expect(masked.cur().s.hostExecution.optionStamp).toBe('')
     const reads = mocks.opts.mock.calls.length
-    mocks.opts.mockResolvedValue(askOptions('claude', 6))
+    mocks.opts.mockResolvedValue(askOpts('claude', 6))
     await act(async () =>
-      pushSession(id, { permissionMode: 'ask', providerSwitchedAtFence: 6, updatedAt: 3 })
+      push('s-masked', { permissionMode: 'ask', providerSwitchedAtFence: 6, updatedAt: 3 })
     )
-    expect([
-      result.current.hostExecution.providerSwitchedAtFence,
-      mocks.opts.mock.calls.length - reads,
-      mocks.opt?.optionState.permissionMode
-    ]).toEqual([6, 1, 'ask'])
-  })
-  it('preserves a newer local pick across a stale empty host stage on remount', async () => {
-    await initDrafts()
-    const first = renderHook(() => useSwitchHook('s-remount', 6))
-    await pickCodex(() => first.result.current)
-    first.unmount()
+    expect(masked.cur().s.hostExecution.providerSwitchedAtFence).toBe(6)
+    expect(mocks.opts.mock.calls.length - reads).toBe(1)
+    expect(mocks.opt?.optionState.permissionMode).toBe('ask')
+    masked.unmount()
+    await pickThenUnmount('s-remount', 6)
     const initialProps: { f: number; s?: null } = { f: 0, s: null }
-    const next = renderHook(({ f, s }) => useSwitchHook('s-remount', f, s), { initialProps })
-    expect(next.result.current?.pickedTargetSelection).toEqual(CODEX_STAGE)
+    const next = renderHook(({ f: pf, s }) => useSwitch('s-remount', pf, s), { initialProps })
+    expect(next.result.current?.pickedTargetSelection).toEqual(CODEX)
     next.rerender({ f: 6, s: undefined })
-    expect(next.result.current?.pickedTargetSelection).toEqual(CODEX_STAGE)
+    expect(next.result.current?.pickedTargetSelection).toEqual(CODEX)
     next.rerender({ f: 6, s: null })
     expect(next.result.current?.pickedTargetSelection).toBeUndefined()
   })

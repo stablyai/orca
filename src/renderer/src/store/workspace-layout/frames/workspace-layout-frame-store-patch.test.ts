@@ -35,7 +35,15 @@ import {
   withFrameDrawnChatTabPlacement
 } from './frame-drawn-chat-tab-placement'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { drawnChatLabelChanges } from '@/runtime/local-structured-session-tabs-sync/frame-drawn-chat-tabs'
+import {
+  drawnChatLabelChanges,
+  type DrawnChatLabel
+} from '@/runtime/local-structured-session-tabs-sync/frame-drawn-chat-tabs'
+import {
+  localStructuredSessionEpochHistoryByWorktree,
+  localStructuredSessionVersionByWorktree
+} from '@/runtime/local-structured-session-tabs-sync/inventory-generation-fence'
+import { applyLocalStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
 import { patchTabLabels } from '../../slices/tabs/tab-group-state'
 import { patchUnifiedTabsWithHostDrawnChatLabels } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries-diff'
 
@@ -190,6 +198,8 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     forgetDesktopCreatedServerTabsOf(WT)
     setFrameDrawnServerWorkspaces(ENV_ID, new Set())
     clearRuntimeCompatibilityCache()
+    localStructuredSessionVersionByWorktree.clear()
+    localStructuredSessionEpochHistoryByWorktree.clear()
     useAppStore.setState(useAppStore.getInitialState(), true)
   })
 
@@ -335,65 +345,76 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     expect(after.activeTabTypeByWorktree[WT]).toBe('terminal')
   })
 
-  it('applies agent-only drawn chat updates and preserves the switched local agent across subsequent layout frames', () => {
+  it('applies agent-only drawn chat updates, preserves switched local agent across layout frames, and keeps only the final accepted agent in batched drawn frames', () => {
     const localChat: Tab = {
       ...unifiedTab(WT, CHAT_TAB_ID, 'group-local', 'agent-session', 'sess-home'),
       executionHostId: LOCAL_EXECUTION_HOST_ID,
       label: 'Home Chat',
       agentSessionAgent: 'claude'
     }
-    const changes = drawnChatLabelChanges([localChat], {
+    const baseSnap = {
       worktree: WT,
       publicationEpoch: 'epoch-1',
-      snapshotVersion: 2,
       activeGroupId: 'group-local',
       activeTabId: CHAT_TAB_ID,
-      activeTabType: 'agent-session',
-      tabs: [
-        {
-          type: 'agent-session',
-          id: CHAT_TAB_ID,
-          sessionId: 'sess-home',
-          agent: 'antigravity',
-          title: 'Home Chat',
-          isActive: true
-        }
-      ]
+      activeTabType: 'agent-session' as const
+    }
+    const baseTab = {
+      type: 'agent-session' as const,
+      id: CHAT_TAB_ID,
+      sessionId: 'sess-home',
+      title: 'Home Chat',
+      isActive: true
+    }
+    const snap = (v: number, agent: 'claude' | 'codex' | 'antigravity', nav?: 'follow') => ({
+      ...baseSnap,
+      snapshotVersion: v,
+      ...(nav ? { navigationIntent: nav } : {}),
+      tabs: [{ ...baseTab, agent }]
     })
-    expect(changes).toEqual([
+    const expectedAg = [
       { worktreeId: WT, tabId: CHAT_TAB_ID, label: 'Home Chat', agentSessionAgent: 'antigravity' }
-    ])
-
+    ]
+    const changes = drawnChatLabelChanges([localChat], snap(2, 'antigravity'))
+    expect(changes).toEqual(expectedAg)
     const patchedTabs = patchTabLabels({ [WT]: [localChat] }, changes)
+    const patchedBaseline = patchUnifiedTabsWithHostDrawnChatLabels({ [WT]: [localChat] }, changes)
     expect(patchedTabs?.unifiedTabsByWorktree[WT]?.[0]?.agentSessionAgent).toBe('antigravity')
     expect(patchTabLabels(patchedTabs!.unifiedTabsByWorktree, changes)).toBeNull()
-
-    const patchedBaseline = patchUnifiedTabsWithHostDrawnChatLabels({ [WT]: [localChat] }, changes)
     expect(patchedBaseline).toEqual({ [WT]: [{ ...localChat, agentSessionAgent: 'antigravity' }] })
     expect(patchUnifiedTabsWithHostDrawnChatLabels(patchedBaseline, changes)).toBeNull()
 
-    const switchedTab = patchedTabs!.unifiedTabsByWorktree[WT]![0]!
-    const patchFrom = (currentTab: Tab, incomingTab: Tab) =>
+    const switched = patchedTabs!.unifiedTabsByWorktree[WT]![0]!
+    const patchFrom = (cur: Tab, inc: Tab) =>
       buildLayoutFrameStorePatch(
-        { ...storeState({}), unifiedTabsByWorktree: { [WT]: [currentTab] } },
-        { ...frame({}), unifiedTabsByWorktree: { [WT]: [incomingTab] } },
+        { ...storeState({}), unifiedTabsByWorktree: { [WT]: [cur] } },
+        { ...frame({}), unifiedTabsByWorktree: { [WT]: [inc] } },
         [WT]
-      )
-    // Subsequent layout frame carries the old persisted layout agent ('claude').
-    expect(patchFrom(switchedTab, { ...localChat }).unifiedTabsByWorktree).toBeUndefined()
-    // When another field changes on the layout frame, the switched local agent is still preserved.
-    expect(
-      patchFrom(switchedTab, { ...localChat, sortOrder: 1 }).unifiedTabsByWorktree?.[WT]?.[0]
-    ).toMatchObject({
+      ).unifiedTabsByWorktree
+    expect(patchFrom(switched, { ...localChat })).toBeUndefined()
+    expect(patchFrom(switched, { ...localChat, sortOrder: 1 })?.[WT]?.[0]).toMatchObject({
       sortOrder: 1,
       agentSessionAgent: 'antigravity'
     })
-    // A remote host tab does not preserve the local switched agent override.
-    expect(
-      patchFrom(
-        { ...switchedTab, executionHostId: 'runtime:env-1' },
-        { ...localChat, executionHostId: 'runtime:env-1' }
-      ).unifiedTabsByWorktree?.[WT]?.[0]?.agentSessionAgent
-    ).toBe('claude')
+    const remote = { executionHostId: 'runtime:env-1' as const }
+    const remRes = patchFrom({ ...switched, ...remote }, { ...localChat, ...remote })
+    expect(remRes?.[WT]?.[0]?.agentSessionAgent).toBe('claude')
+
+    const drawnState = {
+      ...useAppStore.getInitialState(),
+      activeWorktreeId: WT,
+      unifiedTabsByWorktree: { [WT]: [localChat] }
+    }
+    const runBatch = (snaps: ReturnType<typeof snap>[], now: number) => {
+      const out: DrawnChatLabel[] = []
+      applyLocalStructuredSessionTabSnapshots(drawnState, snaps, undefined, now, {
+        framesDraw: () => true,
+        onDrawnChatLabel: (c) => out.push(c)
+      })
+      return out
+    }
+    expect(runBatch([snap(3, 'codex', 'follow'), snap(4, 'claude')], 1)).toEqual([])
+    const win = runBatch([snap(5, 'codex', 'follow'), snap(6, 'antigravity'), snap(4, 'claude')], 2)
+    expect(win).toEqual(expectedAg)
   })
 })

@@ -104,7 +104,7 @@ it('replaces the shared-host marker together with the session a newer hook row n
 })
 
 it('preserves switched structured chat tab.agent across stale hook status and projects live provider on titling', () => {
-  const switchedTab = {
+  const tab = {
     type: 'agent-session' as const,
     id: 'agent-session:sess-1',
     sessionId: 'sess-1',
@@ -112,8 +112,8 @@ it('preserves switched structured chat tab.agent across stale hook status and pr
     title: 'Antigravity',
     isActive: true
   }
-  const staleHookRow: AgentStatusIpcPayload = {
-    paneKey: 'agent-session:sess-1',
+  const hook: AgentStatusIpcPayload = {
+    paneKey: tab.id,
     worktreeId: 'wt-1',
     connectionId: null,
     agentType: 'claude',
@@ -122,28 +122,25 @@ it('preserves switched structured chat tab.agent across stale hook status and pr
     stateStartedAt: 2_000,
     receivedAt: 2_000
   }
-  const withStatus = withStructuredChatStatus(switchedTab, 'wt-1', () => [staleHookRow])
+  const withStatus = withStructuredChatStatus(tab, 'wt-1', () => [hook])
   expect(withStatus.agent).toBe('antigravity')
   expect(withStatus.chatStatus?.state).toBe('working')
-
-  const staleSnapshot = {
+  const retitle = (s: Parameters<typeof titleStructuredConversationTabs>[0]) =>
+    titleStructuredConversationTabs(
+      s,
+      () => null,
+      () => ({ forked: false, agent: 'antigravity' })
+    )
+  const retitled = retitle({
     worktree: 'wt-1',
     publicationEpoch: 'epoch-1',
     snapshotVersion: 1,
     activeGroupId: null,
-    activeTabId: switchedTab.id,
-    activeTabType: 'agent-session' as const,
-    tabs: [{ ...switchedTab, agent: 'claude' as const, title: 'Claude Code' }]
-  }
-  const retitle = (snapshot: Parameters<typeof titleStructuredConversationTabs>[0]) =>
-    titleStructuredConversationTabs(
-      snapshot,
-      () => null,
-      () => ({ forked: false, agent: 'antigravity' })
-    )
-  const retitled = retitle(staleSnapshot)
+    activeTabId: tab.id,
+    activeTabType: 'agent-session',
+    tabs: [{ ...tab, agent: 'claude', title: 'Claude Code' }]
+  })
   expect(retitled.tabs[0]).toMatchObject({ agent: 'antigravity', title: 'Antigravity Chat' })
-  // Unchanged projection preserves snapshot and tab identity.
   const unchanged = retitle(retitled)
   expect(unchanged).toBe(retitled)
   expect(unchanged.tabs[0]).toBe(retitled.tabs[0])
