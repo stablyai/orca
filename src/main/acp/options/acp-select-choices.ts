@@ -128,9 +128,6 @@ export function acpPermissionSelect(
   const entries = Object.entries(values).filter(
     (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0
   )
-  if (entries.length === 0) {
-    return null
-  }
   const candidates = options.filter(
     (entry): entry is SelectOption =>
       entry.type === 'select' &&
@@ -139,7 +136,8 @@ export function acpPermissionSelect(
       entry.id !== 'model'
   )
   const uniqueMatch = (required: readonly string[]): SelectOption | null => {
-    if (required.length === 0) {
+    // One value such as `default` could belong to an unrelated selector.
+    if (new Set(required).size < 2) {
       return null
     }
     const matched = candidates.filter((option) => {

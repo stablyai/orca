@@ -200,7 +200,7 @@ describe('custom-acp-launch-registry', () => {
     }
   })
 
-  it('resolves found stdio MCP commands, keeps unresolved ones for custom ACP, and updates toolsKey after install', async () => {
+  it('resolves found stdio MCP commands and keeps unresolved ones for custom ACP', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-custom-acp-mcp-'))
     const binDir = join(dir, 'bin')
     const dataDir = join(dir, 'data')
@@ -236,7 +236,7 @@ describe('custom-acp-launch-registry', () => {
       })
       expect(strictBefore.mcpServers).toEqual([])
 
-      // After install: both resolve to the absolute path and update toolsKey so kept sessions refresh.
+      // After install: both resolve to the absolute path.
       mkdirSync(binDir, { recursive: true })
       writeFileSync(
         cmdPath,
@@ -252,7 +252,8 @@ describe('custom-acp-launch-registry', () => {
       expect(customAfter.mcpServers).toEqual([
         { name: 'tool', command: cmdPath, args: ['--stdio'], env: [] }
       ])
-      expect(customAfter.toolsKey).not.toBe(customBefore.toolsKey)
+      // A PATH change alone must not restart a kept agent.
+      expect(customAfter.toolsKey).toBe(customBefore.toolsKey)
 
       const strictAfter = await acpLaunchServers(tools, [], undefined, true, {
         agent: 'dsh',
@@ -262,7 +263,6 @@ describe('custom-acp-launch-registry', () => {
       expect(strictAfter.mcpServers).toEqual([
         { name: 'tool', command: cmdPath, args: ['--stdio'], env: [] }
       ])
-      expect(strictAfter.toolsKey).not.toBe(strictBefore.toolsKey)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

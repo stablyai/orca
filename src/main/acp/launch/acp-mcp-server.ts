@@ -43,7 +43,8 @@ export const isStdioMcpServer = (
  *  each command as the PATH its server gets finds it (the server's own env over the child's),
  *  then Orca's known CLI install dirs, with relative PATH entries and a relative command read from
  *  the session folder its servers start in, and `~/` from the child's home. One nothing finds is
- *  left out with a warning, so the chat still starts without that tool. */
+ *  left out with a warning, so the chat still starts without that tool; `keepUnresolved` sends it
+ *  as written, for an agent whose wrapper may set another PATH. */
 export async function withAbsoluteMcpCommands(
   servers: readonly McpServer[],
   env: Readonly<Record<string, string>>,

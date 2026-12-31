@@ -405,5 +405,20 @@ describe('a chat open while the agent runs a turn', () => {
     expect(ambiguous.permissionConfigId({ ask: 'ask_always', 'full-access': 'always_allow' })).toBe(
       'mode'
     )
+
+    // One shared value must not make an unrelated select report the chat's permission.
+    const unrelated = new AcpStructuredOptions(spec.dialect)
+    unrelated.adoptSession({
+      configOptions: [
+        {
+          id: 'theme',
+          name: 'Theme',
+          type: 'select',
+          currentValue: 'default',
+          options: [{ value: 'default', name: 'Default' }]
+        }
+      ]
+    })
+    expect(unrelated.reportedPermissionMode({ ask: 'default', auto: 'auto' })).toBeNull()
   })
 })

@@ -52,10 +52,10 @@ export async function acpLaunchServers(
     ? await withAbsoluteMcpCommands(ownKept, absolute.env, absolute.cwd, resolutionOptions)
     : ownKept
   const mcpServers = [...deliveredOrca, ...deliveredOwn]
-  // Key the delivered servers so newly installed or re-resolved commands refresh kept sessions.
+  // The names as stored, so a PATH change alone never reads as different tools.
   return {
     mcpServers,
     orcaMcpServerNames: deliveredOrca.map((server) => server.name),
-    ...(ownRead ? { toolsKey: await mcpServerSetKey(deliveredOrca) } : {})
+    ...(ownRead ? { toolsKey: await mcpServerSetKey(orca) } : {})
   }
 }
