@@ -2194,7 +2194,6 @@
       "sendUnsentNotes": "Отправить неотправленные заметки",
       "statusUnreadable": "Не удалось получить статус этого сервера. Повторная попытка…",
       "terminal": "Терминал",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_few": "{{count}} неотправленные заметки",
       "unsentNotes_many": "{{count}} неотправленных заметок",
       "unsentNotes_one": "{{count}} неотправленная заметка",
