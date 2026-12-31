@@ -75,7 +75,7 @@ export function RepositorySourceControlAiSection({
     discardActionRecipeText,
     commitCustomCommand
   } = useRepositorySourceControlAiGlobalUx({
-    repoId: repo.id,
+    repo,
     persistedRepoAi,
     settings,
     source,
@@ -113,7 +113,7 @@ export function RepositorySourceControlAiSection({
           onCommit={commitCustomCommand}
         />
         <RepositorySourceControlAiActionRows
-          repoId={repo.id}
+          repo={repo}
           repoAi={displayRepoAi}
           actionTextDrafts={actionTextDrafts}
           source={source}
