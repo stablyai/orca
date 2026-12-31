@@ -95,10 +95,20 @@ export async function resolvePathInput({
     basePath = resolvedPath
   }
 
-  // Reading the previewed path again leaves its listing usable, also when the read fails.
+  // Reading the previewed path again leaves its listing usable, also when the read fails. Only the
+  // folder spelled as typed: `app/` can show `application` until a real `app` appears.
+  const typedDirectory = parsed.committedSegments.reduce(
+    (dir, segment) =>
+      segment === '.'
+        ? dir
+        : segment === '..'
+          ? parentHostBrowsePath(dir, pathFlavor)
+          : joinHostBrowsePath(dir, segment, pathFlavor),
+    basePath
+  )
   const rereads = committedPrefix(raw) === lastCommittedPrefixRef.current
   const keptListing = (prev: PreviewState | null): PreviewState | null =>
-    rereads && prev && !prev.loading && !prev.error ? prev : null
+    rereads && prev?.resolvedPath === typedDirectory && !prev.loading && !prev.error ? prev : null
 
   setPreview(
     (prev) =>

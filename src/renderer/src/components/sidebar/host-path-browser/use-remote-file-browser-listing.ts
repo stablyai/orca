@@ -28,13 +28,17 @@ export function useRemoteFileBrowserListing(
 
   const fetchListing = useCallback(
     async (dirPath: string): Promise<BrowseResult> => {
-      // A read that outlives forgetListings must not refill the new cache.
-      const cache = listingCacheRef.current
-      const cached = cache.get(dirPath)
-      if (cached) {
-        return cached
-      }
-      const result = await browseRemoteHostDirectory({ dirPath, targetId, runtimeEnvironmentId })
+      let cache: Map<string, BrowseResult>
+      let result: BrowseResult
+      // A read that outlives forgetListings may be out of date, so it starts over.
+      do {
+        cache = listingCacheRef.current
+        const cached = cache.get(dirPath)
+        if (cached) {
+          return cached
+        }
+        result = await browseRemoteHostDirectory({ dirPath, targetId, runtimeEnvironmentId })
+      } while (cache !== listingCacheRef.current)
       cache.set(result.resolvedPath, result)
       // Cache requested aliases too so repeated home/relative requests reuse the resolved listing.
       if (dirPath !== result.resolvedPath) {

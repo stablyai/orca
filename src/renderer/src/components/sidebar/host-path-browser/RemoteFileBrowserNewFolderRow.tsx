@@ -15,18 +15,17 @@ export function RemoteFileBrowserNewFolderRow({
   environmentId,
   parentPath,
   genRef,
-  forgetListings,
   navigate,
-  refresh,
+  onSettled,
   onClose
 }: {
   environmentId: string
   parentPath: string
   /** The browser's navigation generation; it also moves when the browser unmounts. */
   genRef: RefObject<number>
-  forgetListings: () => void
   navigate: (dirPath: string) => void
-  refresh: () => Promise<void>
+  /** The host answered or the call failed; also called after this row is gone. */
+  onSettled: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -72,23 +71,14 @@ export function RemoteFileBrowserNewFolderRow({
         parentPath,
         name.trim()
       )
-      forgetListings()
-      if (gen !== genRef.current) {
-        return
-      }
-      if (rowRef.current) {
+      onSettled()
+      if (rowRef.current && gen === genRef.current) {
         onClose()
         navigate(createdPath)
-      } else {
-        // Closed while the host was still creating the folder it now has.
-        void refresh()
       }
     } catch (err) {
       // A lost reply may still have made the folder, and "already exists" means the listing is old.
-      forgetListings()
-      if (gen === genRef.current) {
-        void refresh()
-      }
+      onSettled()
       setCreating(false)
       setError(
         isMethodMissing(err, HOSTS_BEFORE.v1_4_330)
