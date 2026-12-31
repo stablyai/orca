@@ -16,6 +16,7 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
+import type { MacShortcutLayout } from '#shared/keybindings/mac-shortcut-layout'
 import type { DesktopCoreOwnerStatus } from '../../shared/backend/desktop-core-owner-contract'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
@@ -94,6 +95,8 @@ export type AppApi = {
   getMacCapturedDigitRowChords: () => Promise<MacCapturedDigitRowChord[]>
   /** Active macOS layout characters without Option, or null off macOS or when the native probe fails. */
   getKeyboardLayoutSnapshot: () => Promise<KeyboardLayoutSnapshot | null>
+  /** Delivers the layout main matches Option shortcuts with, now and after each change. */
+  onMacShortcutLayout?: (callback: (layout: MacShortcutLayout) => void) => () => void
   /** Subscribes to active macOS input-source changes. No-op in the browser fallback. */
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void) => () => void
   /** No-op on Windows/Linux. */
