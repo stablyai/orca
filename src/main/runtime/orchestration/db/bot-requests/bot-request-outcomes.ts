@@ -29,12 +29,23 @@ export class BotRequestOutcomeStore {
 
   /** Records an outcome unless one stands; true when this one was recorded. */
   recordBotRequestOutcome(messageId: string, outcome: BotRequestOutcome): boolean {
-    const recorded =
-      this.db
-        .prepare('INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
-        .run(messageId, outcome).changes > 0
+    const recorded = this.insertOutcomes([messageId], outcome) > 0
     this.settleAwaitedQuestion(messageId)
     return recorded
+  }
+
+  /** Closes open handoffs without telling their senders. A handoff never awaits, so no question settles. */
+  recordHandoffsUnanswered(messageIds: readonly string[]): void {
+    this.insertOutcomes(messageIds, 'unanswered')
+  }
+
+  private insertOutcomes(messageIds: readonly string[], outcome: BotRequestOutcome) {
+    return this.db
+      .prepare(
+        `INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome)
+       SELECT value, ? FROM json_each(?)`
+      )
+      .run(outcome, JSON.stringify(messageIds)).changes
   }
 
   /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
@@ -112,16 +123,6 @@ export class BotRequestOutcomeStore {
       .prepare('SELECT outcome, ended_at FROM bot_request_outcomes WHERE message_id = ?')
       .get(messageId) as { outcome: BotRequestOutcome; ended_at: string | null } | undefined
     return row ? { outcome: row.outcome, endedAt: row.ended_at } : null
-  }
-
-  /** Closes open handoffs without telling their senders. A handoff never awaits, so no question settles. */
-  recordHandoffsUnanswered(messageIds: readonly string[]): void {
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome)
-       SELECT value, 'unanswered' FROM json_each(?)`
-      )
-      .run(JSON.stringify(messageIds))
   }
 
   /** The work of these answered handoffs ended: nothing runs for them any more. The first end stands. */
