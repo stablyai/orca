@@ -1,4 +1,4 @@
-import type { ProviderCheckSummary } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem, GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { createGitHubTask, createGitLabTask } from './mobile-tasks-item-mapping'
@@ -107,6 +107,18 @@ export function refreshedGitHubRow(
   return row.source.mergeable === undefined && row.source.mergeStateStatus === undefined
     ? gitHubTaskWithRead(row, read, ROW_FIELDS)
     : refreshedGitHubTask(row, read)
+}
+
+export function matchesGitLabDetail(
+  source: GitLabWorkItem,
+  read?: Partial<Pick<GitLabWorkItem, 'number' | 'type' | 'url'>>
+): boolean {
+  return (
+    (read?.number === undefined || read.number === source.number) &&
+    (read?.type === undefined || read.type === source.type) &&
+    // glab can map the project's web host and port to a different configured host.
+    (!read?.url || !source.url || read.url === source.url)
+  )
 }
 
 export function refreshedGitLabTask(

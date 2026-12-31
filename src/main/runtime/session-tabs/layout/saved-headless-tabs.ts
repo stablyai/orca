@@ -10,7 +10,7 @@ import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-sessi
 import { savedTabGroupsFromLive } from './headless-chat-tab-group-ids'
 import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pane-layout-edit'
 
-export type SavedHeadlessTabsHost = {
+type SavedHeadlessTabsHost = {
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void
 }

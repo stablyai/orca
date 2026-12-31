@@ -7,12 +7,21 @@ import {
   withQualifier
 } from './task-query'
 
-it('routes unscoped GitHub review searches to PRs without rewriting the filter', () => {
+it('routes PR-only GitHub filters to pull requests without rewriting them', () => {
   for (const filter of [
+    'draft:true',
+    'draft:false',
+    'is:unmerged',
+    'base:main',
+    'head:fix/login',
     'review:changes_requested',
     'review:approved',
     'user-review-requested:@me',
-    'team-review-requested:acme/dev'
+    'team-review-requested:acme/dev',
+    // Why: commit status only matches PRs, so these must not stay scoped to issues.
+    'status:failure',
+    'status:success',
+    'status:pending'
   ]) {
     const query = `is:open ${filter}`
     expect(scopeGitHubTaskSearch(query, 'issues')).toBe(`is:pr ${query}`)
@@ -27,6 +36,11 @@ it('routes unscoped GitHub review searches to PRs without rewriting the filter',
     '-review:approved',
     'is:open NOT ( review:approved )',
     'review:later',
+    'draft:maybe',
+    'status:500',
+    'base:',
+    'head:',
+    'draft:true OR label:bug',
     'review:approved OR label:bug'
   ]) {
     expect(scopeGitHubTaskSearch(text, 'issues')).toBe(`is:issue ${text}`)

@@ -12,7 +12,7 @@ export function normalizeUsageMachine(value: unknown): UsageMachine {
   return parsed && parsed.kind !== 'ssh' ? parsed.id : null
 }
 
-export type UsageAreaSurface = 'menu' | 'empty' | 'none'
+type UsageAreaSurface = 'menu' | 'empty' | 'none'
 
 /** What the status bar's usage area shows. A saved pick keeps the menu: it holds the only way back.
  *  An open menu, or a machine still answering, keeps it too, so a switch never closes it. */

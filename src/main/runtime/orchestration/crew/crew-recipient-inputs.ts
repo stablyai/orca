@@ -191,14 +191,15 @@ export function createCrewRecipientInputs(
     if (!records.getRecord(id)) {
       return 'unknown'
     }
-    return deriveStructuredSessionMailReach(
+    const reach = deriveStructuredSessionMailReach(
       running(id),
       (liveId) => keyFor(liveId) !== undefined,
       () => {
         const isClosed = (closed ??= sessionTabClosedCheck(records))
         return { present: true, isListed: (id) => !isClosed(id) }
       }
-    ).kind
+    )
+    return 'session' in reach && reach.session.chatMove ? 'moving' : reach.kind
   }
   const resolve = (id: Recipient, senderRunId?: string) => {
     const key = keyForInput(id)
@@ -239,6 +240,7 @@ export function createCrewRecipientInputs(
           ? { ok: true, to: key.address, runId: senderRunId }
           : {
               ok: false,
+              chatMove: reach === 'moving' ? true : undefined,
               code:
                 reach === 'ended' || reach === 'unverifiable'
                   ? CODES.notLive

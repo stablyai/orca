@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { LINEAR_WRITE_BODY_CAP } from '../../../../shared/linear/agent-access'
+import { LINEAR_WRITE_BODY_CAP } from '#shared/linear/agent-access'
 import {
   addIssueCommentForAgent as addLinearIssueCommentForAgent,
   createIssueAttachment as createLinearIssueAttachment,
@@ -18,8 +18,8 @@ import type {
   LinearCommentDeleteRequest,
   LinearCommentDeleteResult,
   LinearCommentEditResult
-} from '../../../../shared/linear/agent-access'
-import type * as LinearAgentResults from '../../../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-access'
+import type * as LinearAgentResults from '#shared/linear/agent-result-types'
 import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 import { runLinearWriteAction } from './runtime-linear-write-action'
 import { linearCreateStyleUnconfirmed } from './linear-write-retry'

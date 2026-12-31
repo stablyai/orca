@@ -53,7 +53,8 @@ type RepoReads = {
   reuse?: WorkspaceCleanupRepoEvidenceReuse
   readActivity: (
     route: WorkspaceCleanupGitRoute,
-    worktree: Worktree
+    worktree: Worktree,
+    isCompanion?: boolean
   ) => Promise<WorkspaceCleanupActivity>
 }
 
@@ -148,7 +149,7 @@ function createActivityReader(
   // Stat cannot cancel: after one timeout, use persisted activity rather than queueing more work on a hung mount.
   let statsUnavailable = false
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
-  return async (route, worktree) =>
+  return async (route, worktree, isCompanion = false) =>
     statsUnavailable
       ? persistedWorkspaceCleanupActivity(worktree)
       : resolveWorkspaceCleanupActivityWithTimeout(
@@ -160,7 +161,8 @@ function createActivityReader(
           },
           signal,
           fsActivityCache,
-          isFolderRepo(repo)
+          // A companion is a Git checkout even if its project is now a plain folder.
+          !isCompanion && isFolderRepo(repo)
         )
 }
 
@@ -173,25 +175,27 @@ export async function readActivityWithCompanions(
     worktree,
     companions
   }: { repo: Repo; worktree: Worktree; companions: readonly CleanupCompanion[] }
-): Promise<WorkspaceCleanupActivity> {
+): Promise<WorkspaceCleanupActivity & { companionActivityUnreadable: boolean }> {
   const own = await repoReads.forRepo(repo).readActivity(route, worktree)
-  // Git calls a prunable folder gone, and the Git evidence confirms or refuses that itself.
-  let combined = { ...own, activityUnreadable: own.activityUnreadable && !worktree.prunable }
+  let used = own.worktree
+  let companionActivityUnreadable = false
   for (const { member, repo: memberRepo } of companions) {
     // Reading would boot a stopped distro.
     if (await distroKeptStopped(member.checkoutPath)) {
-      combined.activityUnreadable = true
+      companionActivityUnreadable = true
       continue
     }
-    const { worktree: used, activityUnreadable } = await repoReads
+    const companion = await repoReads
       .forRepo(memberRepo)
-      .readActivity(route, { ...combined.worktree, path: member.checkoutPath })
-    combined = {
-      worktree: { ...combined.worktree, lastActivityAt: used.lastActivityAt },
-      activityUnreadable: combined.activityUnreadable || activityUnreadable
-    }
+      .readActivity(route, { ...used, path: member.checkoutPath }, true)
+    used = { ...used, lastActivityAt: companion.worktree.lastActivityAt }
+    companionActivityUnreadable ||= companion.activityUnreadable
   }
-  return combined
+  return {
+    worktree: used,
+    activityUnreadable: own.activityUnreadable || companionActivityUnreadable,
+    companionActivityUnreadable
+  }
 }
 
 type CompanionEvidenceArgs = {
@@ -262,7 +266,7 @@ async function readCompanionEvidence(
     lastActivityAt: worktree.lastActivityAt
   }
   // Only the reuse key compares activity.
-  const current = reuse ? (await readActivity(route, checkout)).worktree : checkout
+  const current = reuse ? (await readActivity(route, checkout, true)).worktree : checkout
   const evidence = await readWorkspaceCleanupGitEvidence(
     current,
     repo,

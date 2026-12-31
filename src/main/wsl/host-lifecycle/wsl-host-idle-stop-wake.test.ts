@@ -16,7 +16,7 @@ import {
   noteWslHostIdleStop,
   withWslHostIdleStop
 } from './wsl-host-idle-stop'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 
 const DISTRO = 'Ubuntu'
 const ENVIRONMENT_ID = 'wsl:ubuntu'
@@ -117,7 +117,9 @@ describe('waking a WSL host Orca stopped idle', () => {
       record: { kind: 'wsl', distro: DISTRO, localPort: 9, remotePort: 9 }
     })
     adoptWslHostsGate({ state: 'serve-only', policy: null, movedProjects: 'keep' })
-    noteWslHostIdleStop(ENVIRONMENT_ID)
+    // The stop the test before left standing would keep its own answer.
+    withWslHostIdleStop(DISTRO, null, { state: 'ready', census: null })
+    noteWslHostIdleStop(ENVIRONMENT_ID, true)
     const connects = { count: 0 }
     const port = portFor(connects, Promise.resolve())
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a runtime call uses only these.
@@ -132,7 +134,7 @@ describe('waking a WSL host Orca stopped idle', () => {
       const args = { selector: ENVIRONMENT_ID, method, params: {} }
       await expect(callFromWindow(() => userDataPath, undefined, args)).resolves.toMatchObject({
         ok: false,
-        error: { code: 'runtime_idle_stopped' }
+        error: { code: 'runtime_idle_stopped', data: { terminalsGone: true } }
       })
     }
     expect(connects.count).toBe(0)

@@ -31,6 +31,7 @@ it('keeps the Run or Skip chosen for this script until the script or its run pol
         support: 'supported',
         enabled: true,
         initialChoice: null,
+        isRestoredTarget: false,
         keepsChoice: false
       }),
     { initialProps: repo({}) }
@@ -57,4 +58,73 @@ it('keeps the Run or Skip chosen for this script until the script or its run pol
   skip()
   rerender(repo({ setupRunPolicy: 'ask' }, 'make all'))
   expect(result.current.resolvedSetupDecision).toBeNull()
+})
+
+it('keeps the Skip picked for this project when a check for another one answers late', async () => {
+  const lateAnswer = Promise.withResolvers<void>()
+  const check = async ({ repoId, background }: { repoId: string; background?: boolean }) => {
+    if (repoId === 'other') {
+      // Its first check never answers, so Create has to ask.
+      await (background ? new Promise(() => {}) : lateAnswer.promise)
+    }
+    return { status: 'ok', hasHooks: true, hooks: { scripts: { setup: `make ${repoId}` } } }
+  }
+  vi.stubGlobal('api', { hooks: { check } })
+  const { result, rerender } = renderHook(
+    (selectedRepo: Repo) =>
+      useSetupScript({
+        repoId: selectedRepo.id,
+        selectedRepo,
+        executionHostId: 'local',
+        runtimeEnvironmentId: null,
+        support: 'supported',
+        enabled: true,
+        initialChoice: null,
+        isRestoredTarget: false,
+        keepsChoice: false
+      }),
+    { initialProps: { ...repo({ setupRunPolicy: 'ask' }, ''), id: 'other' } }
+  )
+  const create = result.current.recheck(() => false)
+  rerender(repo({}, ''))
+  await vi.waitFor(() => expect(result.current.setupConfig?.command).toBe('make r'))
+  act(() => result.current.setDecision('skip'))
+
+  lateAnswer.resolve()
+  expect(await act(() => create)).toMatchObject({ needsChoice: true })
+  expect(result.current.setupConfig?.command).toBe('make r')
+  expect(result.current.resolvedSetupDecision).toBe('skip')
+})
+
+it('keeps the Skip picked during the first check unless that check finds another script', async () => {
+  const answers = [Promise.withResolvers<string | null>(), Promise.withResolvers<string | null>()]
+  let asked = 0
+  const check = async () => {
+    const setup = await answers[asked++].promise
+    return { status: 'ok', hasHooks: setup !== null, hooks: setup && { scripts: { setup } } }
+  }
+  vi.stubGlobal('api', { hooks: { check } })
+  const skipThenAnswer = async (index: number, setup: string | null, expected: string) => {
+    const selectedRepo = repo({ commandSourcePolicy: 'run-both' })
+    const { result } = renderHook(() =>
+      useSetupScript({
+        repoId: 'r',
+        selectedRepo,
+        executionHostId: 'local',
+        runtimeEnvironmentId: null,
+        support: 'supported',
+        enabled: true,
+        initialChoice: null,
+        isRestoredTarget: false,
+        keepsChoice: false
+      })
+    )
+    expect(result.current.shouldWaitForSetupCheck).toBe(true)
+    act(() => result.current.setDecision('skip'))
+    answers[index].resolve(setup)
+    await vi.waitFor(() => expect(result.current.shouldWaitForSetupCheck).toBe(false))
+    await vi.waitFor(() => expect(result.current.resolvedSetupDecision).toBe(expected))
+  }
+  await skipThenAnswer(0, null, 'skip')
+  await skipThenAnswer(1, 'make shared', 'run')
 })

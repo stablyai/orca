@@ -4,7 +4,7 @@ import type { OpenProjectRow } from './use-open-project-row'
 import type { ProjectBoard } from './use-project-board'
 import type { ProjectRowEditors } from './use-project-row-editors'
 
-/** The open board row for its sheets: drafts, choices and edits, and starting a workspace. */
+/** The open board row for its sheets: its comment draft and changes, and starting a workspace. */
 export type ProjectRowOwner = ProjectRowEditors &
   Pick<
     OpenProjectRow,
@@ -16,7 +16,6 @@ export type ProjectRowOwner = ProjectRowEditors &
     | 'projectRowHandoff'
     | 'projectRowItem'
     | 'setProjectRepoNotInOrca'
-    | 'setProjectRowDetailError'
     | 'setProjectRowItem'
   > & {
     createWorkspaceFromProjectRow: CreateWorkspaceFromProjectRow
@@ -27,23 +26,14 @@ export type ProjectRowSheetModel = ProjectRowOwner &
   Pick<
     ConnectionPresentationModel & ProjectBoard,
     | 'activeProjectLabel'
-    | 'colorScheme'
     | 'colors'
     | 'copiedLinkKey'
     | 'copyTaskLink'
-    | 'expandedPrFilePath'
     | 'expandedResolvedCommentGroups'
-    | 'githubProjectTable'
-    | 'itemReplyDrafts'
-    | 'prFileCommentDrafts'
-    | 'prFileContents'
-    | 'prFileLoadingPath'
     | 'renderCommentComposer'
     | 'setExpandedResolvedCommentGroups'
-    | 'setItemReplyDrafts'
     | 'setMergeMethodProjectRow'
     | 'setPendingHostedStateChange'
-    | 'setPrFileCommentDrafts'
     | 'styles'
     | 't'
     | 'taskUiReady'

@@ -3,12 +3,12 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
-import { makeTestBotItem } from '../../../../../../shared/bots/items/bot-item.test-fixture'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import { botRefKey } from '@/lib/bot-hosts'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BotItemBody } from '../BotItemView'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
-import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat-image-reference'
 
 const asker = { kind: 'bot' as const, botId: fixtureCos.id, chatId: 'chat-home' }
 

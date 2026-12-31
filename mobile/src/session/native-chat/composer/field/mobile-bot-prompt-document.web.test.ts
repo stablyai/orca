@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BOT_MENTION_NODE,
   promptDocument
-} from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
+} from '#shared/native-chat/input/composer/dom/bot-mention'
 import * as promptDoc from './mobile-bot-prompt-document.web'
 
 const schema = getSchema(

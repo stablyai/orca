@@ -6,7 +6,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
-export type NativeWebViewEngineEvent = {
+type NativeWebViewEngineEvent = {
   readonly nativeEvent?: object
 }
 
@@ -46,7 +46,7 @@ export function useTerminalWebViewEngineErrorState(onEngineError?: (message: str
   return { clearEngineError, engineError, reportEngineError, reportNativeEngineError }
 }
 
-export function describeNativeWebViewEngineError(
+function describeNativeWebViewEngineError(
   context: string,
   event?: NativeWebViewEngineEvent
 ): string {

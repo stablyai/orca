@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
-} from '../orcad/wsl-orcad-connection-types'
+} from '../orcad/connection/wsl-orcad-connection-types'
 import type { WslOrcadStdioBridgeOptions } from '../orcad/wsl-orcad-stdio-bridge'
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 
@@ -13,7 +13,7 @@ const manager = vi.hoisted(() => ({
   ensure: vi.fn(),
   isConnecting: vi.fn(() => false)
 }))
-vi.mock('../orcad/wsl-orcad-connection', () => ({
+vi.mock('../orcad/connection/wsl-orcad-connection', () => ({
   WslOrcadConnectionManager: class {
     get = manager.get
     ensure = manager.ensure
@@ -48,7 +48,7 @@ const liveness = vi.hoisted(() => ({
   noteBridgeRefused: vi.fn(),
   isSettling: () => false
 }))
-vi.mock('../orcad/wsl-orcad-liveness-wiring', () => ({
+vi.mock('../orcad/liveness/wsl-orcad-liveness-wiring', () => ({
   createWslOrcadLivenessSupervisor: () => liveness
 }))
 vi.mock('../discovery/wsl-distro-holder', () => ({

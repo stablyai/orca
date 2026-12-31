@@ -11,8 +11,7 @@ export function isChromiumAccessibilityActive(): boolean {
 
 function watchAccessibility(read: () => Promise<boolean>): () => void {
   let lastReadAt = 0
-  const refresh = (): void => {
-    lastReadAt = performance.now()
+  const check = (): void => {
     void read()
       .then((next) => {
         if (next === active) {
@@ -25,7 +24,12 @@ function watchAccessibility(read: () => Promise<boolean>): () => void {
       })
       .catch(() => {})
   }
-  // Electron's accessibility event fires before macOS switches modes, or not at all, so check when the stall itself shows.
+  const refresh = (): void => {
+    lastReadAt = performance.now()
+    check()
+  }
+  // The event can precede the mode switch on macOS. Leave the long-task fallback available.
+  const stopChanges = window.api.ui.onAccessibilitySupportChanged?.(check)
   const longTasks = new PerformanceObserver(() => {
     if (!active && performance.now() - lastReadAt >= LONG_TASK_RECHECK_MS) {
       refresh()
@@ -35,6 +39,7 @@ function watchAccessibility(read: () => Promise<boolean>): () => void {
   window.addEventListener('focus', refresh)
   refresh()
   return () => {
+    stopChanges?.()
     longTasks.disconnect()
     window.removeEventListener('focus', refresh)
   }

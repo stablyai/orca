@@ -1,4 +1,4 @@
-import type { PredictiveEchoOverlayState } from '../../../../../src/shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoOverlayState } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell } from '../document-terminal-shape'
 import { getCellHeight, getCellWidth } from '../viewport/cell-metrics'

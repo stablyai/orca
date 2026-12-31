@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import {
   isSyntheticSinglePaneTitle,
   sanitizeTerminalLayoutPaneTitles
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useSyntheticPaneTitlePruning({

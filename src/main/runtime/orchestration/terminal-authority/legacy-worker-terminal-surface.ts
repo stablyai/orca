@@ -18,7 +18,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export type LegacyWorkerTerminalRollbackHost = {
+type LegacyWorkerTerminalRollbackHost = {
   terminals: TerminalIdentitySource
   leafKeyOf(tabId: string, leafId: string): string
   paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
@@ -90,7 +90,7 @@ export class LegacyWorkerTerminalRollback {
   }
 }
 
-export type LegacyWorkerTerminalAdoptionHost = {
+type LegacyWorkerTerminalAdoptionHost = {
   getSavedSession(worktreeId: string): WorkspaceSessionState | null
   getTopologyRevision(worktreeId: string): number
   adoptOrphans(
@@ -152,7 +152,7 @@ export class LegacyWorkerTerminalAdoption {
   async reveal(candidate: LegacyWorkerRecoveryCandidate): Promise<boolean | null> {
     const pty = this.host.getPty(candidate.ptyId)
     const notifier = this.host.getNotifier()
-    if (!pty || !notifier?.revealTerminalSession) {
+    if (!pty || !notifier) {
       return null
     }
     const reveal = await notifier.revealTerminalSession(candidate.worktreeId, {

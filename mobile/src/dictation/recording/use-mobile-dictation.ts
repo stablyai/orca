@@ -87,12 +87,15 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     (next: DictationStatus, keepText = next === 'recording' || next === 'processing') => {
       statusRef.current = next
       setStatus(next)
-      setTranscriptSoFar((text) => (keepText ? text : ''))
+      if (!keepText) {
+        keptTranscript.clear()
+        setTranscriptSoFar('')
+      }
       if (next !== 'recording' && next !== 'processing') {
         clearEngine()
       }
     },
-    [clearEngine]
+    [clearEngine, keptTranscript]
   )
 
   const setKeptFailure = useCallback((next: MobileDictationKeptFailure | null) => {

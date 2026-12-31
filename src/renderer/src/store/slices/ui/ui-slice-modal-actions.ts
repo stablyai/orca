@@ -225,7 +225,9 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       }
       const evicted = get().modalData
       if (opensStartPage) {
-        visit(state, openStartPage(state.startPages, data, state), true)
+        // A modal focus hint must not distinguish otherwise identical start-page drafts.
+        const { restoreBrowserFocus: _focus, ...pageData } = data
+        visit(state, openStartPage(state.startPages, pageData, state), true)
         settleEvictedModalData(evicted)
         return
       }

@@ -1,6 +1,6 @@
 import type { OrchestrationAgentView } from '../agent-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // The task row echoes the caller's spec back; the id, status, and optional passive note are what it acts on.
 export const TASK_RECEIPT_VIEW: OrchestrationAgentView<

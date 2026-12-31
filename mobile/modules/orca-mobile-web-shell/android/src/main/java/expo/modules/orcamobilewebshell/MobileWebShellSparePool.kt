@@ -21,6 +21,7 @@ private const val CLAIM_EXPIRY_MS = 10_000L
 
 /** A page waiting for its screen says a few dozen things; one that never stops is given up. */
 private const val MAX_KEPT_FRAMES = 1_000
+private const val MAX_KEPT_CHARS = 4 * 1024 * 1024
 
 /** Tells a page booted ahead of its screen to stop asking for init; the screen that adopts it answers. */
 private fun mobileWebShellParkedFrame(pathname: String?): String =
@@ -67,6 +68,7 @@ internal class MobileWebShellSpare(
   private val loadStates = mutableListOf<Map<String, Any>>()
   // Each once, in the order last sent: the page repeats itself until it is answered, and its last place counts.
   private val frames = LinkedHashSet<String>()
+  private var keptChars = 0
 
   init {
     document.sink = this
@@ -80,10 +82,10 @@ internal class MobileWebShellSpare(
   /** A page's first frame is its ready; one that was answered goes on to draw, and the app hears the rest later. */
   override fun documentBridgeMessage(json: String) {
     if (json != frames.firstOrNull()) {
-      frames -= json
+      if (!frames.remove(json)) keptChars += json.length
       frames += json
     }
-    if (frames.size > MAX_KEPT_FRAMES) {
+    if (frames.size > MAX_KEPT_FRAMES || keptChars > MAX_KEPT_CHARS) {
       MobileWebShellSparePool.discard(this)
       return
     }

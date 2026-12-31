@@ -3,7 +3,7 @@ import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import { requireOpenableUrl } from '../tabs-and-windows/browser-extension-requested-navigation'
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,

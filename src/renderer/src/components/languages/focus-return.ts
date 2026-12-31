@@ -26,10 +26,19 @@ export function firstConnected(
 /** For `onCloseAutoFocus`: Radix refocuses only a DialogTrigger, so without one focus falls to the body. */
 export function returnFocusFromBody(opener: HTMLElement | null | undefined): void {
   const active = document.activeElement
-  // A web page hidden meanwhile would still get the keys, and may keep painting at zero opacity.
-  const visibility =
-    opener?.tagName === 'WEBVIEW' ? { opacityProperty: true, visibilityProperty: true } : undefined
-  if (opener?.checkVisibility(visibility) && (!active || active === document.body)) {
+  if (!opener || (active && active !== document.body)) {
+    return
+  }
+  const isGuest = opener.tagName === 'WEBVIEW'
+  // Electron can still route keys to a page controlled by a phone or retained behind another tab.
+  if (isGuest && (opener.style.pointerEvents === 'none' || opener.closest('[inert]'))) {
+    return
+  }
+  if (
+    opener.checkVisibility(
+      isGuest ? { opacityProperty: true, visibilityProperty: true } : undefined
+    )
+  ) {
     try {
       opener.focus({ preventScroll: true })
     } catch {

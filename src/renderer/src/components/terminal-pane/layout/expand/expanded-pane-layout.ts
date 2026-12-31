@@ -129,7 +129,7 @@ function requestPaneSizeRefreshFrame(
   }
 }
 
-export function createExpandCollapseActions(state: ExpandCollapseState) {
+function createExpandCollapseActions(state: ExpandCollapseState) {
   const setExpandedPane = (paneId: number | null): void => {
     state.expandedPaneIdRef.current = paneId
     state.setExpandedPaneId(paneId)

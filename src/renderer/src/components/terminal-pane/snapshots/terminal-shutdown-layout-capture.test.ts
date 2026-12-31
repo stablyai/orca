@@ -106,7 +106,9 @@ describe('captureTerminalShutdownLayout at a pending wrap', () => {
   )
 
   it.each([
+    { input: '\x1b[3;1HAB\x1b[44m漢\x1b[m\x1b[3;4H\x1b[@\x1b[H', cols: 2, text: 'AB' },
     { input: '\x1b[2;1H1234\x1b[HABCDE', cols: 4, text: 'ABCDE1234' },
+    { input: '\x1b[3;1H12345\x1b[Hx\u200d\r\nABCDE', cols: 6, text: 'x\u200dABCDE12345' },
     { input: '\x1b[2;1H123\x1b[HABC界', cols: 4, text: 'ABC界123' },
     { input: '\x1b[2;1H1234567\x1b[HABCDE', cols: 6, text: 'ABCDE1234567' },
     { input: '\x1b[2;1H1\x1b[2;4H2\x1b[HABCDE', cols: 4, text: 'ABCDE12' },
@@ -114,6 +116,21 @@ describe('captureTerminalShutdownLayout at a pending wrap', () => {
   ])('keeps $text across a change to $cols columns', async ({ input, cols, text }) => {
     const { lines } = await restoreAtWidth(input, cols)
     expect(lines.join('').replaceAll(' ', '')).toBe(text)
+  })
+
+  it('does not duplicate a digit below a joiner at a wrap boundary', async () => {
+    const { lines } = await restoreAtWidth(
+      '\x1b[4;1HKKKKKK\x1b[Hxxxxx\u200d\x1b[mbc\x1b[3;1H01234',
+      8,
+      6
+    )
+    expect(lines.slice(0, 3)).toEqual(['xxxxx\u200dbc', '01234', 'KKKKKK'])
+  })
+
+  it('does not duplicate the right edge above a detached wide-character half', async () => {
+    const input = '\x1b[3;1H9ab\x1b[44m漢\x1b[m\x1b[3;5H\x1b[@\x1b[H0123456789'
+    const { lines } = await restoreAtWidth(input, 8, 6, 10)
+    expect(lines.slice(0, 2)).toEqual(['01234567', '89'])
   })
 
   it('preserves the last digit above a nearly full padding row when narrowing', async () => {

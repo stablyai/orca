@@ -4,7 +4,7 @@ import { WSL_TRANSCRIPT_RUNNING_LEASE_MS } from '../../../native-chat/transcript
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { dirname, join } from 'node:path'
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { readOpenCodeDatabase } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
 import type { SessionSidecarObservation } from '../../parse-cache/session-sidecar-stat'
 import { asRecord } from '../../parsing/session-record-fields'

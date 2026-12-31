@@ -17,6 +17,7 @@ export type RunningAgentPanes = {
   isAgentTeamsLead(ptyId: string): boolean
   /** The cached foreground name, which costs no process scan. */
   foregroundName(ptyId: string): Promise<string | null> | undefined
+  readonly restartRead: 'retry' | undefined
   readForeground(
     ptyId: string,
     agent: TuiAgent,
