@@ -268,6 +268,7 @@ jobs:
       - name: Clean-up with a stopped distro
         timeout-minutes: 65
         run: |
+          New-Item -ItemType Directory -Force $env:QA_OUT | Out-Null
           $t="$env:RUNNER_TEMP\wsl"; wsl --export qastop "$t\b.tar"; if($LASTEXITCODE){ throw 'export' }
           ./qa/addon.ps1
           foreach($b in 'main','pr'){ wsl --import "qab$b" "$t\qab$b" "$t\b.tar" --version 2; if($LASTEXITCODE){ throw 'import' }; $env:QA_TRACE="$env:QA_OUT\trace-$b.jsonl"; node -r ./qa/trace-wsl.cjs qa/cleanup/run.mjs $b "$pwd\out-$b\lib.cjs" "qab$b" }
