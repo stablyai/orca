@@ -206,7 +206,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       ...mobile,
-      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
+      callPluginDesktop: (action, signal) => callHost({ op: 'plugin', action }, signal),
       windowRestoresTerminals: config.windowRestoresTerminals,
       pluginShortcuts: config.pluginShortcuts,
       onRuntimeRpcStartFailure(failure) {
@@ -379,14 +379,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       store,
       callHost,
       coreIpcHost,
-      (sender, args) => {
+      (sender, channel, args) => {
         void coreIpcHost
-          .invoke({ channel: 'speech:feedAudio', senderId: sender.id, args }, abortSignal, sender)
+          .invoke({ channel, senderId: sender.id, args }, abortSignal, sender)
           .catch(() => {})
       }
     ),
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
+      userDataPath: config.paths.userData,
       plugins: activatedServices.plugins,
       control,
       store,

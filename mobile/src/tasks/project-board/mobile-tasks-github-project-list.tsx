@@ -10,6 +10,7 @@ import {
   MobileStateView
 } from '../../components/feedback/MobileStateView'
 import { clearMobileTasksSearch } from '../screen/mobile-tasks-search-control'
+import { TaskErrorBanner } from '../screen/task-error-banner'
 import { GitHubProjectRows } from './github-project-rows'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 
@@ -33,9 +34,9 @@ export function renderMobileTasksGitHubProjectList(
     taskUiReady,
     visibleGitHubProjectRows
   } = model
-  // A refresh runs over the table it refreshes.
-  const keepsTable = githubProjectRefreshing && githubProjectTable !== null
-  return githubProjectLoading && !keepsTable ? (
+  // A refresh runs over the table it refreshes, and a drop leaves it up.
+  const keepsTable = githubProjectTable !== null && (githubProjectRefreshing || !taskUiReady)
+  return (githubProjectLoading || !taskUiReady) && !keepsTable ? (
     <MobileStateView
       loading
       title={t('tasks.githubProjectList.loading', 'Loading project…')}
@@ -67,7 +68,7 @@ export function renderMobileTasksGitHubProjectList(
         </Text>
       </Pressable>
     </View>
-  ) : githubProjectError ? (
+  ) : githubProjectError && visibleGitHubProjectRows.length === 0 ? (
     <MobileLoadErrorState
       error={githubProjectError}
       onRetry={() => void refreshGitHubProject()}
@@ -92,6 +93,14 @@ export function renderMobileTasksGitHubProjectList(
       bottomInset={bottomBarHeight}
     />
   ) : (
-    <GitHubProjectRows model={model} openCard={openCard} bottomBarHeight={bottomBarHeight} />
+    <>
+      {githubProjectError ? (
+        <TaskErrorBanner
+          error={githubProjectError}
+          onRetry={taskUiReady ? () => void refreshGitHubProject() : undefined}
+        />
+      ) : null}
+      <GitHubProjectRows model={model} openCard={openCard} bottomBarHeight={bottomBarHeight} />
+    </>
   )
 }
