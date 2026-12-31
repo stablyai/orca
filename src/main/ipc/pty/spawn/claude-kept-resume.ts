@@ -1,3 +1,4 @@
+import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import {
   RESUME_COMMAND_REQUIRED,
   resumeAccountErrors
@@ -58,7 +59,7 @@ async function ownerOf(
   runtime: OrcaRuntimeService | undefined,
   session: sessions.AgentProviderSessionMetadata
 ) {
-  const rows = runtime?.getAgentRowsForProviderSession('claude', session) ?? []
+  const rows = runtime?.parts.agents.getAgentRowsForProviderSession('claude', session) ?? []
   const owners = new Set<string | null | undefined>()
   if (rows.length && runtime) {
     const terminal = runtime.parts.usageLimits
@@ -164,6 +165,10 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
 
 export async function prepareClaudeTerminal(ctx: State) {
   const { args, codexSelectionTarget: target } = ctx
+  if (customCliNamesClaudeFolder(args.env, target)) {
+    ctx.claudeAuth = null
+    return
+  }
   if (
     args.launchAgent === 'claude' &&
     args.resumeProviderSession &&

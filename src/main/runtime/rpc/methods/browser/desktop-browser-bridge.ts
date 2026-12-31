@@ -8,7 +8,7 @@ import {
   DesktopBrowserBridgeResultChunkParams,
   DesktopBrowserBridgeResultParams,
   DesktopBrowserBridgeSetUnroutedStatusParams
-} from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
   DESKTOP_BROWSER_BRIDGE_DOWNLOAD_WRITE_METHOD,
@@ -16,7 +16,7 @@ import {
   DesktopBrowserBridgeDownloadAbortParams,
   DesktopBrowserBridgeDownloadWriteParams,
   DesktopBrowserBridgeFileReadParams
-} from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import { desktopBrowserBridgePeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
 import {
   getDesktopBrowserBridgeRegistry,
@@ -99,7 +99,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
         release()
       }
       try {
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           `desktop-browser-bridge:${params.bridgeClientId}:${handle.attachmentId}`,
           cleanup,
           caller.connectionId
@@ -127,12 +127,12 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const registry = getDesktopBrowserBridgeRegistry(context.runtime)
       const cleanupId = `desktop-browser-bridge-unrouted:${caller.connectionId}`
       if (params.reason === null || context.signal?.aborted) {
-        context.runtime.cleanupSubscription(cleanupId)
+        context.runtime.parts.events.subscriptions.cleanup(cleanupId)
         registry.setUnroutedReason(caller.connectionId, null)
         return { recorded: false }
       }
       // Register cleanup before setting so replacing an older registration cannot wipe the new reason.
-      context.runtime.registerSubscriptionCleanup(
+      context.runtime.parts.events.subscriptions.register(
         cleanupId,
         () => registry.setUnroutedReason(caller.connectionId, null),
         caller.connectionId

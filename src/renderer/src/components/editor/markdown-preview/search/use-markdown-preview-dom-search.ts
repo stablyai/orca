@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useMarkdownCodeHighlightMode } from '@/lib/markdown/use-markdown-code-highlight-mode'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import {
   applyMarkdownPreviewSearchHighlights,
@@ -24,6 +25,8 @@ export function useMarkdownPreviewDomSearch(
     matchCount,
     searchRevision
   } = foundation
+  // A mode change replaces the code text nodes the matches point into.
+  const codeHighlightMode = useMarkdownCodeHighlightMode(disabled ? '' : renderedContent)
   useEffect(() => {
     const body = bodyRef.current
     if (disabled || !body) {
@@ -50,6 +53,7 @@ export function useMarkdownPreviewDomSearch(
     return () => clearMarkdownPreviewSearchHighlights(instanceId)
   }, [
     bodyRef,
+    codeHighlightMode,
     disabled,
     isSearchOpen,
     matchesRef,

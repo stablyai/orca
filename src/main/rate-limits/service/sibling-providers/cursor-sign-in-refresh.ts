@@ -1,4 +1,4 @@
-import type { RateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { CursorKeychainPrompt } from '../../providers/cursor/cursor-keychain-prompt'
 
 /** A person's Cursor refresh; only one may ask for the Keychain at a time. */

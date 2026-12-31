@@ -2,10 +2,11 @@ import { matchCodexHelperReplies } from './codex-history-replies'
 import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import { HISTORY_TOOL_CALL_TYPES } from './codex-history-source-facts'
 import type { CodexHistoryHelper } from './codex-history-helper-import'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { codexRefusedPromptIdentity } from '../../structured/journal/codex-frame-row-write'
 import { codexTurnLifecycleIdentity } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
 import {
@@ -133,6 +134,9 @@ export async function readCodexHistoryItems(
         keys.delete(key(index))
       }
     }
+  }
+  if (!input.helper && ordinal === 0) {
+    keys.add(agentJournalItemKey(codexRefusedPromptIdentity(input.threadId, turnId)))
   }
   journal.adopt(await input.reads.historyItems([...keys], { signal: input.signal }))
   input.check()

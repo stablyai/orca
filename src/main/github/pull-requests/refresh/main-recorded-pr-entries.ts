@@ -1,8 +1,8 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   MAX_CACHE_ENTRIES,
   withBoundedCacheEntry
-} from '../../../../shared/github/cache/bounded-cache-entries'
+} from '#shared/github/cache/bounded-cache-entries'
 import type { HostPRCacheStore } from './host-pr-cache-recording'
 
 type GitHubCache = PersistedState['githubCache']

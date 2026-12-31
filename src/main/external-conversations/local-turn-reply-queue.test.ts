@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorFilledReply } from '../../shared/agent-session/journal/journal-connector-reply'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { JournalConnectorFilledReply } from '#shared/agent-session/journal/journal-connector-reply'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { chatPaneKey } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'

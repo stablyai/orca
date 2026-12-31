@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from './cross-platform-path'
+import { parseWslUncPath } from './wsl-paths'
 import {
   classifyRejectedWindowsPath,
   sameWslDistroName,
@@ -6,9 +7,7 @@ import {
   type WindowsPathRejection
 } from './windows-path-access'
 
-export type TypedWslHostPath =
-  | { ok: true; path: string }
-  | { ok: false; rejection: WindowsPathRejection }
+type TypedWslHostPath = { ok: true; path: string } | { ok: false; rejection: WindowsPathRejection }
 
 /**
  * A path typed or pasted for a WSL host, as that host spells it. Only Windows spellings, which the
@@ -36,6 +35,9 @@ export function readTypedWslHostPath(typed: string, access: WindowsPathAccess): 
 /** Drops pasted spaces and Explorer's "Copy as path" quotes; a Linux name may really contain both. */
 export function withoutPastedWindowsPathWrapping(typed: string): string {
   const trimmed = typed.trim()
-  const path = /^"(.+)"$/.exec(trimmed)?.[1] ?? trimmed
-  return isWindowsAbsolutePathLike(path) && !path.startsWith('//') ? path : typed
+  const path = /^"([^"]+)"$/.exec(trimmed)?.[1] ?? trimmed
+  // `//wsl.localhost` and `//wsl$` are WSL's Windows spellings, not a POSIX double-slash path.
+  const isWindowsSpelling =
+    isWindowsAbsolutePathLike(path) && (!path.startsWith('//') || parseWslUncPath(path) !== null)
+  return isWindowsSpelling ? path : typed
 }

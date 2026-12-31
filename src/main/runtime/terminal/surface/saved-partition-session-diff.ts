@@ -1,21 +1,21 @@
 // Diff two immutable WorkspaceSessionState snapshots to locate changed workspace keys for incremental saved-partition reloads.
 
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   CARRIED_SESSION_FIELDS,
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   leafShareRef,
   rowShareRef,
   WORKSPACE_FIELDS,
   workspaceMembership,
   worktreeShareRef
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionRefs } from './deferred-partition-merge'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set<string>(WORKSPACE_FIELDS)
 
@@ -89,7 +89,7 @@ export function hasOrphanBrowserTab(session: WorkspaceSessionState, key: string)
   return browserTabs.some((tab) => !placed.has(tab.id))
 }
 
-export type PartitionSessionDiff = {
+type PartitionSessionDiff = {
   written: Set<string>
   viewOnlyKeys: string[]
 }

@@ -1,9 +1,7 @@
 // macOS's own record of a terminal-host folder denial: tccd decisions and kernel sandbox denies.
 
 import type { runProcess } from '@orca/process-host'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { MacTccFolderClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import type { MacTccFolderClass } from '#shared/telemetry/daemon-adoption-telemetry'
 import type {
   TccAsked,
   TccAuthReason,
@@ -12,8 +10,8 @@ import type {
   KernelDeny,
   RequirementFailure,
   TccService
-} from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
-import { TCC_AUTH_REASONS } from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+} from '#shared/terminal/daemon/daemon-tcc-denial-capture'
+import { TCC_AUTH_REASONS } from '#shared/terminal/daemon/daemon-tcc-denial-capture'
 
 // A prompted request logs its attribution long before its result; 30 s keeps both in one window.
 const LOG_LOOKBACK_MS = 30_000
@@ -23,7 +21,7 @@ const LOG_TIMEOUT_MS = 5_000
 const LOG_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 const LOG_PREDICATE = '(subsystem == "com.apple.TCC") OR (sender == "Sandbox")'
 
-export type TccLogVerdict = {
+type TccLogVerdict = {
   logAccess: TccLogAccess
   tccdAsked: TccAsked
   authValue: TccAuthValue
@@ -33,7 +31,7 @@ export type TccLogVerdict = {
   kernelDeny: KernelDeny
 }
 
-export type TccLogSubject = {
+type TccLogSubject = {
   helperPid: number
   /** Helper executable path; tccd names it in attribution lines. */
   helperPath: string | null
@@ -50,11 +48,6 @@ type MsgGroup = {
   result: { authValue: string; authReason: string } | null
 }
 
-const LOG_ENTRY_SCHEMA = lazyZodSchema(() =>
-  z.object({
-    eventMessage: z.string()
-  })
-)
 const MSG_ID_PATTERN = /\bmsgID=(\d+\.\d+)/
 const ANY_PID_PATTERN = /\bpid=\d+/
 const SERVICE_PATTERN = /\bservice=kTCCService(\w+)/
@@ -84,11 +77,15 @@ function toRecord(rawLine: string): LogRecord | null {
   } catch {
     return null
   }
-  const entry = LOG_ENTRY_SCHEMA.safeParse(parsed)
-  if (!entry.success) {
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('eventMessage' in parsed) ||
+    typeof parsed.eventMessage !== 'string'
+  ) {
     return null
   }
-  const message = entry.data.eventMessage
+  const message = parsed.eventMessage
   return { message, msgId: MSG_ID_PATTERN.exec(message)?.[1] ?? null }
 }
 
@@ -118,7 +115,7 @@ function authReasonOf(raw: string | undefined): TccAuthReason {
 }
 
 /** Derive enums from lines about the helper; raw `log show --style ndjson` text is never kept. */
-export function parseTccLogVerdict(
+function parseTccLogVerdict(
   stdout: string,
   subject: TccLogSubject,
   logAccess: TccLogAccess

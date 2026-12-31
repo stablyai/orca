@@ -5,7 +5,7 @@ import type * as TimersPromises from 'node:timers/promises'
 import type * as ProcessHost from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { setStagedBunAotHelperResolver } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { setStagedBunAotHelperResolver } from '#shared/runtime/desktop-bun-aot-runtime'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
@@ -122,6 +122,18 @@ describe('on macOS', () => {
         Date.now() + 60_000
       )
     }
+
+    it('waits for a slow running Node host instead of losing its terminals at the next quit', async () => {
+      const readyAtMs = Date.now() + 40_000
+      const result = await launch(
+        () => RUNNING,
+        () => Date.now() >= readyAtMs
+      )
+
+      expect(result.kind).toBe('launched')
+      expect(callsTo('bootstrap')).toHaveLength(1)
+      expect(callsTo('bootout')).toHaveLength(0)
+    })
 
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []

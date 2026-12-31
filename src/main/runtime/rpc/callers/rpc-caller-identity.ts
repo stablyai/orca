@@ -1,6 +1,6 @@
 /** Transport-proven identity, never request params, controls durable ledger namespaces and whose view a launch moves. */
 
-import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
 
 export type RpcCallerIdentity =
   /** The `orca` CLI over the runtime socket, and the in-process bridges that relay it. */
@@ -30,6 +30,19 @@ export function isPersonRpcCaller(context: {
     !isAgentRpcCaller(context.caller) &&
     context.plugin === undefined
   )
+}
+
+export function projectRemovalRpcCaller(context: {
+  caller?: RpcCallerIdentity
+  plugin?: unknown
+}): 'window' | 'cli' | 'rpc' {
+  if (context.plugin !== undefined) {
+    return 'rpc'
+  }
+  if (isAgentRpcCaller(context.caller)) {
+    return 'cli'
+  }
+  return context.caller?.kind === 'desktop' ? 'window' : 'rpc'
 }
 
 /** Trust explicit transport identity; unnamed declared clients have none. Temporarily, no declared client means local CLI.

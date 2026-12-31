@@ -15,8 +15,8 @@ import {
   pairedServerAsksWanted
 } from '../../db/federation/paired-server-asks-store'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
-import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import type { Bot } from '../../../../../shared/bot-types'
+import { PAIRED_CLIENT_BOTS_MAX } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { Bot } from '#shared/bot-types'
 import { onPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import {
   removedServerRoutes,
@@ -36,7 +36,7 @@ import {
   PAIRED_SERVER_ITEM_KINDS,
   type PulledItem
 } from './paired-server-ask-import'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const Answered = lazyZodSchema(() =>
   z.object({ clientAsks: z.object({ seenAs: z.string() }).optional() })
@@ -183,7 +183,13 @@ export function endPairedServerAsks(
  *  person lets this server's agents message them (none while agents are off here), so a change
  *  reaches the server by the next pull. */
 export function pairedServerPullParams(
-  runtime: { bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] } },
+  runtime: {
+    parts: {
+      bots: {
+        records: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] }
+      }
+    }
+  },
   db: OrchestrationDb,
   asks: PairedServerAsks | null | undefined
 ): {
@@ -193,8 +199,9 @@ export function pairedServerPullParams(
     return {}
   }
   const askable =
-    getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' && runtime.bots.enabled()
-      ? runtime.bots.list().filter((bot) => !bot.paused)
+    getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' &&
+    runtime.parts.bots.records.enabled()
+      ? runtime.parts.bots.records.list().filter((bot) => !bot.paused)
       : []
   const bots = askable
     .slice(0, PAIRED_CLIENT_BOTS_MAX)
@@ -247,7 +254,7 @@ export async function announcePairedServers(
   only?: string
 ): Promise<void> {
   const paired = await pairedEnvironments(transport)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const environmentId of only ? [only] : [...(paired ?? [])]) {
     // A server that just turned verified may have restarted on a new version: read it again.
     const asks = await pairedServerAsksFor(runtime, db, environmentId, { fresh: !!only }).catch(
@@ -275,7 +282,7 @@ export function watchPairedServers(
   // Approved before a restart: admitted now, not at the server's next answer.
   void admitPairedServerAsks(runtime)
   // A prompt kept across a restart: rows read before the database opened say so now.
-  if (listPairedServerPromptBotIds(runtime.getOrchestrationDb()).length > 0) {
+  if (listPairedServerPromptBotIds(runtime.parts.orchestration.getOrchestrationDb()).length > 0) {
     notifyPairedServerCardsChanged(runtime)
   }
   void announcePairedServers(runtime, transport, ensureLoop)
@@ -303,7 +310,7 @@ async function listenOnReady(
   // The server's answer as already read: only a server that can send asks is listened to.
   const asks = await pairedServerAsksFor(
     runtime,
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     environmentId
   ).catch(() => null)
   if (asks) {
@@ -346,7 +353,7 @@ export async function leavePairedServer(
   runtime: OrcaRuntimeService,
   asks: PairedServerAsks
 ): Promise<void> {
-  await runtime
+  await runtime.parts.orchestration
     .callOrchestrationWorkerServer(
       asks.environmentId,
       'orchestration.peerMailPull',

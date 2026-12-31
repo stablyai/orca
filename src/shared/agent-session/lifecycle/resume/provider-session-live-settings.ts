@@ -6,7 +6,7 @@ export const MAX_PROVIDER_SESSION_MODEL_LENGTH = 256
 export const PROVIDER_SESSION_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/
 const ANTIGRAVITY_PLACEHOLDER_MODEL = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
 
-export function readClaudePermissionMode(value: unknown): string | undefined {
+function readClaudePermissionMode(value: unknown): string | undefined {
   return typeof value === 'string' && CLAUDE_PERMISSION_MODE.test(value) ? value : undefined
 }
 
@@ -56,13 +56,13 @@ const isSubagent = (p: Record<string, unknown>) =>
   typeof p.agent_id === 'string' && p.agent_id.trim().length > 0
 
 /** Claude 2.1.133+ reports `effort.level` on tool/Stop hooks only; skip subagents. */
-export function readClaudeLiveEffort(p: Record<string, unknown>, prev?: string) {
+function readClaudeLiveEffort(p: Record<string, unknown>, prev?: string) {
   const e = !isSubagent(p) && typeof p.effort === 'object' && p.effort ? p.effort : null
   return (e && 'level' in e ? readAgentEffortLevel(e.level) : undefined) ?? prev
 }
 
 /** Claude omits permission mode on SessionStart; clear on fresh start/resume and skip subagents. */
-export function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: string) {
+function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: string) {
   if (isSubagent(p)) {
     return prev
   }

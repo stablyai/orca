@@ -1,7 +1,7 @@
-import { app, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import type * as PluginFrameGuests from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { IpcHandleListener } from '../lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-group'
 import {
   PLUGIN_MARKETPLACE_IPC_CHANNELS,
   type PluginMarketplaceHandlerServicesSource
@@ -75,7 +75,21 @@ function fastPathResultWhenPluginRuntimeUnloaded(
   }
 }
 
+export type LoadPluginFrameHost = () => Promise<
+  Pick<
+    typeof PluginFrameGuests,
+    | 'bindPluginFrameGuests'
+    | 'revokeUnapprovedPluginFrames'
+    | 'preparePluginFrameGuest'
+    | 'clearPluginFrameStorage'
+  >
+>
+
 export type LazyPluginHandlersOptions = {
+  ipc: IpcHandleRegistrar
+  loadFrameHost: LoadPluginFrameHost
+  getUserDataPath: () => string
+  getAppVersion: () => string
   store: Store
   getPluginService: () => PluginService | null | undefined
   isPluginInitializationInFlight?: () => boolean
@@ -91,6 +105,10 @@ export type LazyPluginHandlersOptions = {
  */
 export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): void {
   const {
+    ipc,
+    loadFrameHost,
+    getUserDataPath,
+    getAppVersion,
     store,
     getPluginService,
     isPluginInitializationInFlight,
@@ -117,11 +135,17 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
           }
           const { registerPluginHandlers } = await import('./plugins')
           const handlers = new Map<string, IpcHandleListener>()
-          registerPluginHandlers(store, pluginService, marketplaceServices, {
-            handle: (channel, listener) => {
-              handlers.set(channel, listener)
-            }
-          })
+          registerPluginHandlers(
+            store,
+            pluginService,
+            marketplaceServices,
+            {
+              handle: (channel, listener) => {
+                handlers.set(channel, listener)
+              }
+            },
+            loadFrameHost
+          )
           loadedHandlers = handlers
           return handlers
         } catch (error) {
@@ -158,7 +182,7 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
   }
 
   for (const channel of channels) {
-    ipcMain.handle(channel, async (event, ...args) => {
+    ipc.handle(channel, async (event, ...args) => {
       if (loadedHandlers) {
         const fn = loadedHandlers.get(channel)
         if (!fn) {
@@ -169,8 +193,8 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
       if (isPluginRuntimeIdle()) {
         if (channel === 'plugins:list') {
           return listIdlePluginsWhileDisabled({
-            userDataPath: app.getPath('userData'),
-            appVersion: app.getVersion(),
+            userDataPath: getUserDataPath(),
+            appVersion: getAppVersion(),
             settings: store.getSettings()
           })
         }
@@ -189,8 +213,8 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
           const { readInstalledPluginManifestWhileDisabled } =
             await import('../../plugins/discovery/plugin-client-list')
           return readInstalledPluginManifestWhileDisabled({
-            userDataPath: app.getPath('userData'),
-            appVersion: app.getVersion(),
+            userDataPath: getUserDataPath(),
+            appVersion: getAppVersion(),
             settings: store.getSettings(),
             pluginKey
           })

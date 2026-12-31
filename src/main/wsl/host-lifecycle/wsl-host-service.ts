@@ -5,17 +5,17 @@
  */
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { wakeWslHost } from './wsl-host-focus-reachability'
-import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
+import { connectWslHostsAtLaunch, isFinalLaunchFailure } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
 import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import { closeWslHostsOnSwitchOff } from './wsl-host-switch-off-disconnect'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
   WslHostAddResult,
   WslHostDistro,
   WslHostServerStop,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { WslHostRequestedReconnects } from './wsl-host-requested-reconnect'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
@@ -25,16 +25,22 @@ import {
   toWslHostStatus
 } from './wsl-host-connection-record'
 import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { WslHostAdds } from './wsl-host-adds'
 import type { WslHostAddRequest } from './wsl-host-registration'
-import { connectWslHostForUser } from './wsl-host-user-connect'
+import { connectWslHostForUser, mayRunAsPairedWslAccount } from './wsl-host-user-connect'
 import { WslHostStatusBoard } from './wsl-host-status-board'
 import { WslHostVisibleWork } from './wsl-host-visible-work'
 import { withWslHostIds } from './wsl-host-records'
 import { wslHolderKeepPolicy } from './wsl-orphan-holder-release'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { removeWslHostServer } from './wsl-host-removal'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
+import {
+  noteWslHostAddResult,
+  noteWslHostSetUp,
+  noteWslHostSetupError
+} from './wsl-host-setup-failures'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
 
 export class WslHostService {
   private connector: WslHostConnector | null = null
@@ -89,6 +95,9 @@ export class WslHostService {
     connection: WslOrcadConnection | null,
     status: WslOrcadConnectionStatus
   ): Promise<void> {
+    if (status.state === 'ready') {
+      void noteWslHostSetUp(distro)
+    }
     const key = wslDistroHolderKey(distro)
     const change = {}
     this.connectionChanges.set(key, change)
@@ -130,8 +139,8 @@ export class WslHostService {
     return withWslHostIds(await this.wsl.listDistros(), await this.records())
   }
 
-  add(args: WslHostAddRequest): Promise<WslHostAddResult> {
-    return this.adds.add(args)
+  async add(args: WslHostAddRequest): Promise<WslHostAddResult> {
+    return noteWslHostAddResult(args.distro, await this.adds.add(args))
   }
 
   /** `forget` drops the host without contacting its distro (CLI `environment forget`). */
@@ -193,9 +202,18 @@ export class WslHostService {
     }
     const { deps, removing, parked, board } = this
     const port = { deps, connector: this.wsl, removing, parked, board }
-    await this.requestedReconnects.holdDuring(environmentId, () =>
-      connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
-    )
+    const failedBefore = board.get(environmentId)?.state === 'failed'
+    await this.requestedReconnects
+      .holdDuring(environmentId, () =>
+        connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
+      )
+      .catch((error: unknown) => {
+        // At app start this may join the launch connect, whose retry then counts.
+        if (!options.background || failedBefore || isFinalLaunchFailure(error)) {
+          this.noteConnectFailed(record, error, options.background === true)
+        }
+        throw error
+      })
   }
 
   /** The user's Disconnect, which leaves the server and its liveness watch alone. */
@@ -292,6 +310,25 @@ export class WslHostService {
     return this.adds.isAdding(distro) || (await this.recordForDistro(distro)) !== null
   }
 
+  private noteConnectFailed(
+    { environmentId, distro }: WslHostDeploymentRecord,
+    error: unknown,
+    background: boolean
+  ): void {
+    const stillWanted = async (): Promise<boolean> => {
+      const record = await this.recordForEnvironment(environmentId)
+      return (
+        record !== null &&
+        !record.pendingStop &&
+        !this.removing.has(environmentId) &&
+        this.deps.isEnabled() &&
+        !this.connector?.get(distro) &&
+        !(background && isRuntimeEnvironmentManuallyDisconnected(environmentId))
+      )
+    }
+    void noteWslHostSetupError(distro, error, { stillWanted })
+  }
+
   /** Hosts with open work across windows; this never connects anything by itself. */
   readonly setVisibleWork = (ids: readonly string[]): void => this.visible.set(ids, this.removing)
 
@@ -335,6 +372,11 @@ export class WslHostService {
         mayWake: (record) => this.mayWake(record),
         status: (environmentId) => this.board.get(environmentId),
         publish: (record, status, connection) => this.setStatus(record, status, connection),
+        connectFailed: (record, error) => {
+          if (!mayRunAsPairedWslAccount(record, error)) {
+            this.noteConnectFailed(record, error, true)
+          }
+        },
         onStatusesChanged: (listener) => this.board.onChanged(listener)
       })
     }

@@ -1,4 +1,4 @@
-import type { WebContents } from 'electron'
+import type { PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { RendererTerminalSerializerReadiness } from './renderer-terminal-serializer-readiness'
 import { paneKeyPtyId } from '../../../pty/pane/key-state'
@@ -25,7 +25,7 @@ function cleanupPendingPaneSerializersForSender(ownerWebContentsId: number): voi
   }
 }
 
-function registerPendingPaneSerializerCleanup(sender: WebContents | undefined): void {
+function registerPendingPaneSerializerCleanup(sender: PtyWebContents | undefined): void {
   if (!sender || pendingPaneSerializerCleanupRegistered.has(sender.id)) {
     return
   }
@@ -42,7 +42,7 @@ function registerPendingPaneSerializerCleanup(sender: WebContents | undefined): 
 
 export function declarePendingPaneSerializer(
   paneKey: string,
-  sender: WebContents | undefined
+  sender: PtyWebContents | undefined
 ): number {
   const gen = ++pendingSerializerGenSeq
   // Already-destroyed senders will never fire destroyed again; remove their declarations immediately.

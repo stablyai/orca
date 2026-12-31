@@ -1,3 +1,5 @@
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { desktopRuntimeRpcOptions } from '../../runtime/rpc/server/desktop-runtime-rpc-options'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadOptions } from '../serve-startup/orcad-start-contract'
@@ -12,9 +14,17 @@ export function createOrcadRuntimeRpcServer(
   runtime: OrcaRuntimeService,
   userDataPath: string,
   options: OrcadOptions,
-  bindHost: string,
+  bindHost: string | null,
   onRemoteRuntimeClientReady?: () => void
 ): OrcaRuntimeRpcServer {
+  if (bindHost === null) {
+    const app = getAppEnvironment()
+    return new OrcaRuntimeRpcServer({
+      runtime,
+      userDataPath,
+      ...desktopRuntimeRpcOptions(app.isPackaged(), app.getAppPath(), process.env)
+    })
+  }
   clearDesktopRuntimeFallbackPort(userDataPath)
   return new OrcaRuntimeRpcServer({
     runtime,

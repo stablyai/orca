@@ -27,7 +27,7 @@ const CONTINUATION_TRAILER_3 = 'Use the current user message for instructions.'
 export const startsWithWithin = (text: string, prefix: string, pos: number, end: number): boolean =>
   pos + prefix.length <= end && text.startsWith(prefix, pos)
 
-export function scanLineEnd(text: string, from: number, end: number): number {
+function scanLineEnd(text: string, from: number, end: number): number {
   const nl = text.indexOf('\n', from)
   const limit = nl === -1 || nl > end ? end : nl
   return limit > from && text.charCodeAt(limit - 1) === 13 ? limit - 1 : limit
@@ -56,7 +56,7 @@ export function skipLineBreaks(text: string, pos: number, end: number, maxBreaks
   return cur
 }
 
-export function scanExactLineEnd(text: string, pos: number, end: number, expected: string): number {
+function scanExactLineEnd(text: string, pos: number, end: number, expected: string): number {
   if (!startsWithWithin(text, expected, pos, end)) {
     return -1
   }

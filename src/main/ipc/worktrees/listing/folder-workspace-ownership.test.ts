@@ -2,8 +2,8 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,

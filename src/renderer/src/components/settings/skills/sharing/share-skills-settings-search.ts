@@ -17,5 +17,22 @@ export const getShareSkillsSettingsSearchEntries = createLocalizedCatalog(() => 
       ['auto.components.settings.shareSkills.keywordUnlisted', 'unlisted'],
       ['auto.components.settings.shareSkills.keywordRevoke', 'revoke']
     ])
+  },
+  {
+    title: translate(
+      'auto.components.settings.shareSkills.allowAgentPublishing',
+      'Allow agents and the Orca CLI to publish skill links'
+    )
+  }
+])
+
+/** Orca Web hides this row. */
+export const getSkillsButtonSettingsSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: translate('auto.components.settings.shareSkills.showButton', 'Show Skills button'),
+    description: translate(
+      'auto.components.settings.shareSkills.showButtonDescription',
+      'Show the Skills shortcut in the sidebar.'
+    )
   }
 ])

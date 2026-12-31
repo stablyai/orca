@@ -1,5 +1,5 @@
-import { hasControllingTty } from '../../../../shared/terminal/pty/native-process/posix-controlling-terminal'
-import { readSelectedRows } from '../../../../shared/agent-hook-listener/presence/tmux-host-attachment-probe'
+import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
+import { readSelectedRows } from '#shared/agent-hook-listener/presence/tmux-host-attachment-probe'
 
 /** `in-front`: the pane's foreground job is this process or runs it, as `sudo` does on a pty of its own.
  *  `detached`: its ancestry never enters the pane (tmux, GNU screen, an orphan), which nothing undoes. */

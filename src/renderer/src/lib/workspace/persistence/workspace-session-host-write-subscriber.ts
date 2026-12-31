@@ -1,4 +1,4 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createSessionWriteSubscriber,
   type SessionWriteSubscriberDeps
@@ -26,6 +26,7 @@ export function subscribeWorkspaceSessionHostWrites({
   return createSessionWriteSubscriber({
     store,
     onPersistError,
+    hasUnkeptDrafts: () => acknowledged.isUnkept('openFilesByWorktree'),
     onPureClientUnfrozen: (environmentId) => {
       acknowledged.forget(toRuntimeExecutionHostId(environmentId))
     },

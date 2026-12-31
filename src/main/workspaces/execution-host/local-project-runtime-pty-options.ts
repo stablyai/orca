@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   resolveLocalWindowsTerminalRuntimeOptions,
   type LocalWindowsTerminalRuntimeOptions
-} from '../../../shared/shell/launch/local-windows-terminal-runtime'
+} from '#shared/shell/launch/local-windows-terminal-runtime'
 import { resolveCachedWindowsTerminalShell } from '../../pty/shell-startup/git-bash'
 import { resolveManagedSshHostLoginShell } from '../../pty/shell-startup/managed-ssh-host-login-shell'
 

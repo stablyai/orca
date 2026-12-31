@@ -72,12 +72,12 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   }
 
   beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
-    const { bots } = this.deps.bots
+    const { records } = this.deps.bots
     return botMemoryEditorSave(path, {
-      bots: () => bots.list(),
+      bots: () => records.list(),
       botsRoot: botsRootFolder,
       fs: localBotHomeFilesystem,
-      record: bots.memory
+      record: records.memory
     })
   }
 
@@ -107,7 +107,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   removeRecipeWorkspaceVm<T>(
     worktreeId: string,
     hostId: string,
-    options: { force: boolean; runHooks: boolean; allowFailedArchiveHook: boolean },
+    options: Parameters<RecipeWorkspaceRemovals['removeVm']>[2],
     remove: (destroyVm: <D>(destroy: () => Promise<D>) => Promise<D>) => Promise<T>
   ): Promise<T> {
     return this.recipeRemovals.removeVm(worktreeId, hostId, options, remove)
@@ -143,7 +143,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   }
 
   notifyWorkspaceSleep(notice: WorkspaceSleepNotice): void {
-    this.deps.window.notifier?.workspaceSleepChanged?.(notice)
+    this.deps.window.notifier?.workspaceSleepChanged(notice)
   }
 
   getTerminalSleepClientEventSnapshot(): RuntimeClientEvent[] {

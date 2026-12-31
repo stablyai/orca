@@ -1,22 +1,23 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '#shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
+  type BackendWindowRestore,
   type BackendWindowHostAction,
   type BackendWindowHostCoreCall
-} from '../../../shared/backend/backend-window-host-contract'
+} from '#shared/backend/backend-window-host-contract'
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   type OtherWindowTabOverview
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../shared/window-ownership/window-ownership-lookup'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '#shared/window-ownership/window-ownership-lookup'
 import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
-} from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import { settleHeldPtyInput } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '#shared/window-ownership/window-ownership-snapshot-reader'
+import { settleHeldPtyInput } from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'
@@ -45,6 +46,7 @@ export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & 
   readonly onWindowUnregistered?: (windowKey: string) => void
 }
 export type BackendWindowHostBridge = {
+  readWindowRestore(): BackendWindowRestore | undefined
   readonly host: DesktopWindowHost
   readonly reader: WindowOwnershipSnapshotReader
   handleAction(action: BackendWindowHostAction, signal?: AbortSignal): Promise<unknown>
@@ -83,6 +85,7 @@ export function createBackendWindowHostBridge(
   const restoreController = createBackendWindowHostRestore({
     invoke,
     isQuitting: deps.isQuitting,
+    readOwners: () => reader.claimsSnapshot().ownerByWorkspace,
     clearStaleReaderIfNeeded: () => {
       if (reader.hasNonMainOwners()) {
         const empty = EMPTY_WINDOW_OWNERSHIP_LOOKUP.snapshot
@@ -114,10 +117,9 @@ export function createBackendWindowHostBridge(
       }
       return reader.claimsSnapshot()
     },
-    listOtherWindowTabs: async (askingWindowKey) => {
-      const res = await invoke({ call: 'otherWindowTabs', args: { askingWindowKey } }).catch(
-        () => []
-      )
+    listOtherWindowTabs: async (askingWindowKey, alsoIn) => {
+      // A failed lookup rejects: an empty list would say that no window holds unsaved text.
+      const res = await invoke({ call: 'otherWindowTabs', args: { askingWindowKey, alsoIn } })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend windowHost:core returns OtherWindowTabOverview[].
       return Array.isArray(res) ? (res as readonly OtherWindowTabOverview[]) : []
     },
@@ -271,6 +273,7 @@ export function createBackendWindowHostBridge(
     host,
     reader,
     handleAction,
+    readWindowRestore: restoreController.readWindowRestore,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
     onBackendConnectionChanged: (connected, incarnation) => {

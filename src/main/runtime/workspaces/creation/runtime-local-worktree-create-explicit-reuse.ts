@@ -1,4 +1,4 @@
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import { getBranchConflictKind } from '../../../git/refs/resolution/repo-branch-conflict'
 import { getSelectedReviewBranch } from '../../../workspaces/creation/selected-review-branch'
 import type { RemoteTrackingBase } from '../../repositories/runtime-remote-fetch-controller'

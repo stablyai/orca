@@ -5,7 +5,7 @@ import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
-import { getTotalTokens } from './share-card-utils'
+import { getTotalTokens } from './usage-token-total'
 import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 

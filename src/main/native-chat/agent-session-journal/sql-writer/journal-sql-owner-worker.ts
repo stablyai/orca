@@ -11,8 +11,7 @@ import type {
 } from './journal-sql-protocol'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
-import { isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
+import { journalOpenRefusal } from '../replay/journal-open-failure'
 import {
   journalStoredOutputWritesForLaunch,
   watchJournalStoredOutputRollout
@@ -218,6 +217,25 @@ export function extractMaintenanceResponse(response: JournalSqlResponse) {
   return response.result
 }
 
+/** The chat handles whose saved position is now unknown, or null when shared records may be. */
+export function journalHandlesLeftUnanswered(
+  commands: readonly JournalSqlRequest['command'][]
+): string[] | null {
+  const handles: string[] = []
+  for (const command of commands) {
+    if (command.type === 'effects') {
+      return null
+    }
+    if (command.type === 'write') {
+      if (command.command.effects?.length || command.command.forkInstall) {
+        return null
+      }
+      handles.push(command.command.target.ownerToken)
+    }
+  }
+  return handles
+}
+
 export function rejectPendingJournalSqlRequests(
   pending: Map<number, PendingJournalSqlRequest>,
   error: Error
@@ -234,15 +252,14 @@ export function rejectPendingJournalSqlRequests(
   pending.clear()
 }
 
-/** A failed open that can succeed later, such as one on a disk that was full. */
-export function retryableJournalSqlOpenFailure(response: JournalSqlResponse): Error | undefined {
-  if (response.type !== 'failed' || response.id !== undefined) {
-    return undefined
-  }
-  const cause = restoreJournalSqlFailure(response.error)
-  return storageCapacityErrorCode(cause) !== null || isSqliteStorageFailure(cause)
-    ? cause
-    : undefined
+/** Proven corruption or a newer Orca's schema stays kept; other pre-ready reopen failures release. */
+export function isPermanentJournalOpenFailure(error: unknown): boolean {
+  const refusal = journalOpenRefusal(error)
+  return (
+    refusal.code === 'agent_session_journal_unreadable' &&
+    (refusal.details?.reason === 'journalCorrupt' ||
+      refusal.details?.reason === 'journalWrittenByNewerOrca')
+  )
 }
 
 export function settleJournalSqlResponse(
@@ -253,7 +270,7 @@ export function settleJournalSqlResponse(
     writeVolume: JournalSqlWriteVolumeReport | undefined
     onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
     onComplete: (command: JournalSqlRequest['command'], response: JournalSqlResponse) => void
-    onFail: (error: Error) => void
+    onFail: (error: Error, unanswered?: JournalSqlRequest['command']) => void
     onIdle: () => void
   }
 ): void {
@@ -275,7 +292,7 @@ export function settleJournalSqlResponse(
         : cause
     )
     if (response.fatal || response.id === undefined) {
-      deps.onFail(cause)
+      deps.onFail(cause, response.outcome === 'indeterminate' ? pending?.command : undefined)
     } else {
       deps.onIdle()
     }

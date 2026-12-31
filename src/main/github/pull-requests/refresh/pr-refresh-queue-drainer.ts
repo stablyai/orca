@@ -1,4 +1,4 @@
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   preparePRBranchRead,
   type PRReadSettlement
@@ -102,7 +102,7 @@ export class PRRefreshQueueDrainer {
             delay = 0
           } else {
             this.scheduler.notePacingDelay(next)
-            this.schedule(Math.min(delay, this.scheduler.nextQueuedWakeDelay(next.key) ?? delay))
+            this.schedule(this.scheduler.nextWakeDelay(ordered))
             return
           }
         }

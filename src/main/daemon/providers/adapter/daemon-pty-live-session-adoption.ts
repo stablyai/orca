@@ -1,5 +1,5 @@
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import type { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import type { HistoryReader } from '../../history/restoration/history-reader'
@@ -8,11 +8,12 @@ import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-dea
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { canContinueCutLog } from './daemon-cut-log-continuation'
 import type { DaemonPtyHistoryLocks } from './daemon-pty-history-locks'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 
 type LiveSessionAdoptionParts = {
-  client: Pick<DaemonClient, 'request'>
+  client: Pick<DaemonClient, 'request' | 'protocolVersion'>
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   sessions: Pick<DaemonPtySessions, 'active' | 'wslDistros' | 'wslPaneKeys'>
@@ -42,7 +43,7 @@ export class DaemonPtyLiveSessionAdoption {
         continue
       }
       // Unminted IDs cannot establish workspace membership and are treated as orphans.
-      const { worktreeId } = parsePtySessionId(session.sessionId)
+      const worktreeId = workspaceOfPtyId(session.sessionId)
 
       // A teammate's own workspace's terminal lives while the Home it runs in does.
       if (worktreeId === null || !validWorktreeIds.has(physicalWorkspaceOf(worktreeId))) {
@@ -142,7 +143,9 @@ export class DaemonPtyLiveSessionAdoption {
           })
           if (
             detection.status === 'unreadable' ||
-            (detection.status === 'restored' && detection.hasUnreadableRecovery)
+            (detection.status === 'restored' &&
+              detection.hasUnreadableRecovery &&
+              !canContinueCutLog(detection, this.parts.client.protocolVersion))
           ) {
             historyManager.suspendSession(session.sessionId, recoveryFreeze)
             return

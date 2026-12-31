@@ -5,7 +5,7 @@ import {
   type ActivityMarkField,
   type ActivityMarkPatch,
   type ActivityMarks
-} from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 
 type MarkRecord = Readonly<Record<string, number>>
 

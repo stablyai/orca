@@ -1,4 +1,8 @@
-import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import {
+  CODEX_DISABLE_PLUGINS_ARGS,
+  CODEX_FILE_AUTH_STORE_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
@@ -120,10 +124,15 @@ export function codexAppServerArgs(
   prefixArgs: readonly string[],
   codexHome: string,
   userArgs: readonly string[],
-  readOnly: boolean
+  readOnly: boolean,
+  /** Known from the selection: an account home behind a symlink has another path. */
+  onManagedAccount: boolean
 ): string[] {
   return [
     ...prefixArgs,
+    ...(onManagedAccount || isPerAccountManagedCodexHome(codexHome)
+      ? CODEX_FILE_AUTH_STORE_ARGS
+      : []),
     ...codexOrcaHooksOffArgs(codexHome),
     ...userArgs,
     ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,
@@ -13,7 +13,14 @@ import {
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../runtime/workspaces/catalog/runtime-folder-workspace'
-import { getStoreWorkspacePortProbes, killWorkspacePort } from './workspace-port-ownership'
+import {
+  getStoreWorkspacePortProbes,
+  killWorkspacePort,
+  scanWorkspacePortProbes
+} from './workspace-port-ownership'
+import { mergeWorktree } from '../workspaces/catalog/worktree-metadata-merge'
+import { RuntimeWorkspacePortCommands } from '../runtime/workspaces/ports/runtime-workspace-port-commands'
+import type { ResolvedWorktree } from '../runtime/workspaces/catalog/runtime-worktree-path-identity'
 import * as platformScanner from './local-workspace-platform-port-scanner'
 
 let workDir: string
@@ -143,5 +150,73 @@ describe('workspace-port-probe-cache', () => {
     store.setWorktreeMeta(hostWorktreeTarget({ id: `paired::${workDir}`, hostId: 'local' }), {})
     store.setWorktreeMeta(hostWorktreeTarget({ id: `local::${workDir}`, hostId: 'runtime:pc' }), {})
     expect(getStoreWorkspacePortProbes(store)).toEqual([])
+  })
+
+  it('attributes a git Task Folder root to its workspace, never one nested inside it', async () => {
+    const store = createStore()
+    const root = join(workDir, 'fix-login')
+    const anchor = join(root, 'web')
+    const nested = join(root, 'other')
+    mkdirSync(anchor, { recursive: true })
+    mkdirSync(nested)
+    store.addRepo(makeRepo({ id: 'web', path: join(workDir, 'web') }))
+    store.addRepo(makeRepo({ id: 'other', path: join(workDir, 'other') }))
+    const id = `web::${anchor}`
+    const target = hostWorktreeTarget({ id, hostId: 'local' })
+    const meta = store.setWorktreeMeta(target, { taskFolderRoot: root })
+    const nestedId = `other::${nested}`
+    const nestedMeta = store.setWorktreeMeta(
+      hostWorktreeTarget({ id: nestedId, hostId: 'local' }),
+      {}
+    )
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [
+        { host: '127.0.0.1', port: 4000, pid: 41, cwd: join(root, 'api') },
+        { host: '127.0.0.1', port: 5000, pid: 42, cwd: nested },
+        { host: '127.0.0.1', port: 5173, pid: 43, cwd: root }
+      ]
+    })
+    const resolved = (repoId: string, path: string, saved: typeof meta): ResolvedWorktree => {
+      const git = { path, head: '', branch: 'fix', isBare: false, isMainWorktree: false }
+      return {
+        ...mergeWorktree(repoId, git, saved),
+        parentWorktreeId: null,
+        childWorktreeIds: [],
+        lineage: null,
+        git
+      }
+    }
+    const commands = new RuntimeWorkspacePortCommands({
+      requireStore: () => store,
+      listResolvedWorktrees: async () => [
+        resolved('web', anchor, meta),
+        resolved('other', nested, nestedMeta)
+      ],
+      resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' })
+    })
+
+    // `orca ports` of every version matches owner.path against the git checkout.
+    const owners = [
+      { port: 4000, owner: { worktreeId: id, path: anchor } },
+      { port: 5000, owner: { worktreeId: nestedId, path: nested } },
+      { port: 5173, owner: { worktreeId: id, path: anchor } }
+    ]
+    expect((await scanWorkspacePortProbes(getStoreWorkspacePortProbes(store))).ports).toMatchObject(
+      owners
+    )
+    expect((await commands.scanOnHost(`id:${id}`)).ports).toMatchObject(owners)
+
+    const nestedStop = { repoId: 'web', pid: 42, port: 5000 }
+    expect((await killWorkspacePort(store, nestedStop)).ok).toBe(false)
+    expect((await commands.kill(nestedStop)).ok).toBe(false)
+    expect(kill).not.toHaveBeenCalled()
+
+    const rootStop = { repoId: 'web', pid: 43, port: 5173 }
+    expect(await killWorkspacePort(store, rootStop)).toEqual({ ok: true })
+    expect(await commands.kill(rootStop)).toEqual({ ok: true })
+    store.setWorktreeMeta(target, { taskFolderRoot: join(workDir, 'moved') })
+    expect((await commands.kill(rootStop)).ok).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { columnExists } from '../../../opencode-usage/schema-helpers'
+import { columnExists } from '../../../sqlite/sqlite-schema-probes'
 import type SyncDatabase from '../../../sqlite/sync-database'
 
 export function zcodeTranscriptOrder(

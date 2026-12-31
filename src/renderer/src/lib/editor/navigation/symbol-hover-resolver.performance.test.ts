@@ -1,5 +1,6 @@
 // Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two
-// candidate reads, and its barrel hop never loads package or tsconfig metadata.
+// candidate reads, plus one batch per folder and cache period to find an alias's nearest tsconfig and
+// one when that config misses. Its barrel hop never loads package or tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
 import {
   clearDefinitionResolutionCache,
@@ -65,25 +66,26 @@ async function hover(
 }
 
 it('bounds a two-target alias barrel to one explicit hop', async () => {
-  const result = await hover(
-    {
-      '/repo/tsconfig.json': JSON.stringify({
-        compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*', 'lib/*'] } }
-      }),
-      '/repo/src/components/index.ts':
-        "export * from './card'\nexport { Button } from './button'\n",
-      '/repo/src/components/button.ts': 'export function Button() {}\n',
-      '/repo/src/app.ts': "import { Button } from '@/components'\nButton()\n"
-    },
-    'src/app.ts',
-    2,
-    'Button'
-  )
-  expect(result).toEqual({
+  const hoverButton = () => hover(files, 'src/app.ts', 2, 'Button')
+  const files = {
+    '/repo/tsconfig.json': JSON.stringify({
+      compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*', 'lib/*'] } }
+    }),
+    '/repo/src/components/index.ts': "export * from './card'\nexport { Button } from './button'\n",
+    '/repo/src/components/button.ts': 'export function Button() {}\n',
+    '/repo/src/app.ts': "import { Button } from '@/components'\nButton()\n"
+  }
+  expect(await hoverButton()).toEqual({
     label: 'src/components/button.ts:1',
-    batches: [16, 14],
+    batches: [2, 16, 14],
     // The hovered file's own alias needs tsconfig once per worktree; the cache is shared with F12.
     reads: ['tsconfig.json', 'src/components/index.ts', 'src/components/button.ts']
+  })
+  clearDefinitionResolutionCache()
+  expect(await hoverButton()).toEqual({
+    label: 'src/components/button.ts:1',
+    batches: [16, 14],
+    reads: ['src/components/index.ts', 'src/components/button.ts']
   })
 })
 
@@ -151,6 +153,27 @@ it('checks only the Python parent for declarations on hover', async () => {
     'utils'
   )
   expect(result).toEqual({ label: undefined, batches: [4], reads: ['app/__init__.py'] })
+})
+
+it('does not fall back to a bare named import after a namespace barrel misses', async () => {
+  const result = await hover(
+    {
+      '/repo/src/store.ts': "export * from './sub'\n",
+      '/repo/src/sub.ts': 'export function other() {}\n',
+      '/repo/src/other.ts': "export { open } from './other-impl'\n",
+      '/repo/src/other-impl.ts': 'export function open() {}\n',
+      '/repo/src/app.ts':
+        "import * as store from './store'\nimport { open } from './other'\nstore.open()\n"
+    },
+    'src/app.ts',
+    3,
+    'open'
+  )
+  expect(result).toEqual({
+    label: undefined,
+    batches: [14, 14],
+    reads: ['src/store.ts', 'src/sub.ts']
+  })
 })
 
 // #79709 materialized the entire prefix on every uncached hover.

@@ -8,7 +8,7 @@ import {
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 export type OwnerRelay = { via: 'window' | 'desktop' | 'phone'; name: string }
 
@@ -52,23 +52,25 @@ export function ownerWindowProbe(
     },
     holdRendererPublication: () => (record('desktop', 'holdRendererPublication'), () => {})
   }
-  runtime.setNotifier(notifier)
+  runtime.parts.window.setNotifier(notifier)
   setRuntimeDesktopSurface(desktop)
-  const stopPhone = runtime.onNotificationDispatched((event) => record('phone', event.type))
+  const stopPhone = runtime.parts.events.mobileNotifications.onDispatched((event) =>
+    record('phone', event.type)
+  )
   const scope = parseWorkspaceKey(home)
   return {
     relays,
     ownerState: async () =>
       JSON.stringify({
-        tabs: await runtime.listMobileSessionTabs(home),
+        tabs: await runtime.parts.tabs.listMobileSessionTabs(home),
         saved: store.getWorkspaceSession('local'),
         // Its sidebar sort stamps and unread flag.
         record: scope?.type === 'folder' ? store.getFolderWorkspace(scope.folderWorkspaceId) : null,
-        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.getTerminalSize(ptyId)])
+        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.parts.ptyHost.getTerminalSize(ptyId)])
       }),
     close: () => {
       stopPhone()
-      runtime.setNotifier(null)
+      runtime.parts.window.setNotifier(null)
       setRuntimeDesktopSurface(previousSurface)
     }
   }

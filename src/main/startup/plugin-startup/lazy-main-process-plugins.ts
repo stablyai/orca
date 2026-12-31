@@ -1,6 +1,7 @@
-import type { DesktopCore } from '../../core-desktop/desktop-core'
+import type { PluginStartupState } from './plugin-startup-state'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
+import type { PluginStartupHost } from './main-process-plugins'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { onTeamCapabilitiesInvalidated } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
@@ -32,7 +33,11 @@ function shouldInitializePluginsAtStartup(store: Store): boolean {
  * Defers loading the plugin runtime (~425 KB) until plugins are enabled, configured, required by
  * team policy, or requested over IPC/RPC.
  */
-export async function setupMainProcessPlugins(core: DesktopCore, store: Store): Promise<void> {
+export async function setupMainProcessPlugins(
+  core: PluginStartupState,
+  store: Store,
+  loadPluginStartupHost: () => Promise<{ pluginStartupHost: PluginStartupHost }>
+): Promise<void> {
   let disposed = false
   let inFlight: Promise<PluginService | null> | null = null
   let unsubscribeSettings: (() => void) | null = null
@@ -117,11 +122,14 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
     tracked = (async (): Promise<PluginService | null> => {
       let succeeded = false
       try {
-        const { initializeMainProcessPlugins } = await import('./main-process-plugins')
+        const [{ initializeMainProcessPlugins }, { pluginStartupHost }] = await Promise.all([
+          import('./main-process-plugins'),
+          loadPluginStartupHost()
+        ])
         if (disposed) {
           return null
         }
-        await initializeMainProcessPlugins(core, store, {
+        await initializeMainProcessPlugins(core, store, pluginStartupHost, {
           activatedAtRuntime: options?.activatedAtRuntime,
           reconcileTeamPolicyImmediately: options?.reconcileTeamPolicyImmediately,
           consumeRuntimeActivation: () => {

@@ -70,7 +70,8 @@ export const getMobilePaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.mobile.pane.search.82783d9b71', 'devices'],
       ['auto.components.settings.mobile.pane.search.905c65a308', 'revoke'],
       ['auto.components.settings.mobile.pane.search.5e8fda4d7f', 'paired'],
-      ['auto.components.settings.mobile.pane.search.7d01f93ec0', 'connected']
+      ['auto.components.settings.mobile.pane.search.7d01f93ec0', 'connected'],
+      ['auto.components.settings.MobilePane.5f539ff331', 'Paired phones']
     ])
   },
   ...getNetworkInterfaceSearchEntries(),

@@ -1,13 +1,13 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
