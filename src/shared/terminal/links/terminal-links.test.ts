@@ -67,6 +67,16 @@ describe('terminal path helpers', () => {
     ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
   })
 
+  it.each([
+    ['Parse error near line 2 of query.sql: no such table: missing', 'query.sql', 2],
+    ['Runtime error near line 3 of ./query.sql: integer overflow', './query.sql', 3],
+    ['Error near line 3 of query.sql: integer overflow', 'query.sql', 3],
+    ['awk: syntax error at source line 3 source file src/report.awk', 'src/report.awk', 3],
+    ['awk: syntax error at source line 3 in function foo source file ./f.awk', './f.awk', 3]
+  ])('reads the line SQLite and macOS awk print before the path in %s', (text, pathText, line) => {
+    expect(extractTerminalFileLinks(text)).toMatchObject([{ pathText, line, column: null }])
+  })
+
   it('links a relative folder with a trailing separator, but no root, dots or folder with a line', () => {
     const paths = (text: string) => extractTerminalFileLinks(text).map(({ pathText }) => pathText)
     expect(paths('saved to temp/run/Screenshots/ and ./build/.')).toEqual([
@@ -355,6 +365,57 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      40,
+      '/home/u/app/package.json',
+      8,
+      1
+    ],
+    [
+      "Failed to load '/home/u/app/pyproject.toml': Invalid statement (at line 9, column 1)",
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'package.json: Failed to json decode (Expecting value: line 8 column 1 (char 122))',
+      3,
+      'package.json',
+      8,
+      1
+    ],
+    [
+      'Invalid TOML file /home/u/app/pyproject.toml: Empty key at line 9 col 0',
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    ['see docs/a.md: the table (line 3, column 2)', 8, 'docs/a.md', null, null]
+  ])(
+    'reads the location a JSON or TOML parser prints for the file it names in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     '\\\\attacker.example\\share\\file.txt',
     '//attacker.example/share/file.txt',
     '\\\\?\\UNC\\attacker.example\\share\\file.txt',
@@ -430,5 +491,25 @@ describe('terminal path helpers', () => {
     )
     expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column: null })
     terminal.dispose()
+  })
+})
+
+describe('paths across full-width marks', () => {
+  it.each([
+    ['「/tmp/【共有】資料/a.md」を確認', '/tmp/【共有】資料/a.md'],
+    ['docs/一覧（最新）.md:12を確認', 'docs/一覧（最新）.md'],
+    ['/tmp/a【b　c d】.md', '/tmp/a【b　c d】.md']
+  ])('offers the whole path in %s', (lineText, whole) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toContain(whole)
+  })
+
+  it.each([
+    ['（/tmp/a.txt）を確認：/tmp/b.txt', ['/tmp/a.txt', '/tmp/b.txt']],
+    ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
+    ['/tmp/a【b　c) d】.md', ['/tmp/a']],
+    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']],
+    ['src/a.ts　src/b.ts', ['src/a.ts', 'src/b.ts']]
+  ])('never crosses an unmatched bracket or a remote target in %s', (lineText, paths) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })
 })
