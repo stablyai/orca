@@ -135,6 +135,7 @@ export type BotRpcResults = {
   'bots.access.redeem': BotAccessRedeemOutcome
   'bots.wishes.list': BotWish[]
   'bots.wishes.show': BotWishPage
+  'bots.wishes.soulHistory': { rows: BotMemoryHistoryView[] }
   'bots.wishes.decide': Record<string, never>
   'bots.activity': { activity: BotActivityRead }
   'bots.agentChoices': BotAgentChoicesAnswer

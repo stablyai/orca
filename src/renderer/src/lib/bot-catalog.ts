@@ -61,6 +61,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
@@ -394,6 +395,18 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   })
   return rows
 }
+
+/** The approved requests that changed its SOUL.md, newest first; none from a host too old to keep them. */
+export const readBotSoulHistory = (bot: BotRef): Promise<BotMemoryHistoryView[]> =>
+  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(
+    ({ rows }) => rows,
+    (error: unknown) => {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_329)) {
+        return []
+      }
+      throw error
+    }
+  )
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>

@@ -120,18 +120,21 @@ function Row({
   )
 }
 
-/** Every change to MEMORY.md, newest first, grouped by day inside inset cards. */
+/** Every change to MEMORY.md, or each approved one to SOUL.md, newest first by day. */
 export function BotMemoryHistory({
   load,
   undo,
   version,
-  onChanged
+  onChanged,
+  soul = false
 }: {
   load: () => Promise<BotMemoryHistoryView[]>
   undo: (id: string) => Promise<boolean>
   /** Reloads when it changes: the file as last read. */
   version: string
   onChanged: () => Promise<void>
+  /** Under the soul, which shows none until there is one. */
+  soul?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -173,7 +176,7 @@ export function BotMemoryHistory({
   }
   const { rows, now } = loaded
   if (rows.length === 0) {
-    return (
+    return soul ? null : (
       <p className="px-1 text-xs text-muted-foreground">
         {t('settings.bots.memoryHistory.empty', 'No changes yet.')}
       </p>
@@ -194,6 +197,11 @@ export function BotMemoryHistory({
 
   return (
     <div className="flex flex-col gap-3.5">
+      {soul ? (
+        <h2 className="px-1 text-sm font-medium">
+          {t('settings.bots.memoryTabs.history', 'History')}
+        </h2>
+      ) : null}
       {groups.map((group) => (
         <SettingsInsetGroup key={group.day} title={group.day}>
           {group.rows.map((row) => (

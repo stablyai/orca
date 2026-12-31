@@ -51,6 +51,16 @@ export const BOT_WISH_METHODS = [
       forDecider(context, botId, () => context.runtime.parts.bots.botWishes.list(botId))
   }),
   defineMethod({
+    name: 'bots.wishes.soulHistory',
+    ...FOR_DECIDERS,
+    params: BotWishesList,
+    handler: async ({ botId }, context) => ({
+      rows: await forDecider(context, botId, () =>
+        context.runtime.parts.bots.botWishes.soulHistory(botId)
+      )
+    })
+  }),
+  defineMethod({
     name: 'bots.wishes.show',
     ...FOR_DECIDERS,
     params: BotWishesShow,

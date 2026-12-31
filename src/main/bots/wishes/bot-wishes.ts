@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { applyBotMemoryChange, botMemoryChange } from '#shared/bot-memory-lines'
 import type { Bot } from '#shared/bot-types'
+import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
 import type { BotWish, BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
@@ -61,6 +62,27 @@ export class BotWishes {
       const { fit, ...seen } = await this.read(wish)
       return { ...viewOf(wish, fit), edits, ...seen }
     })
+  }
+
+  /** The approved changes to the soul, newest first, as the memory's history lists its own. */
+  soulHistory(botId: string): Promise<BotMemoryHistoryView[]> {
+    return this.asked(async () =>
+      this.ofBot(botId)
+        .filter(({ file, decided }) => file === 'soul' && decided?.how === 'yes')
+        .map(({ id, edits, title, askedBy, decided }) => ({
+          id,
+          at: decided!.at,
+          by: { kind: 'owner' as const, approved: { by: decided!.by, askedBy } },
+          change: {
+            added: edits.flatMap(({ next }) => historyLines(next)),
+            removed: edits.flatMap(({ old }) => historyLines(old))
+          },
+          undoable: false,
+          chat: null,
+          title
+        }))
+        .toSorted((a, b) => b.at - a.at)
+    )
   }
 
   decide({ botId, id, mark, yes, by, mayDecide }: BotWishAnswer): Promise<void> {
@@ -225,6 +247,12 @@ export class BotWishes {
     this.deps.changed(wish.botId)
   }
 }
+
+const historyLines = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => ({ line, after: null }))
 
 const fileOf = (bot: Bot, { file }: Pick<StoredWish, 'file'>): string =>
   join(botHomeFolder(bot), file === 'soul' ? 'SOUL.md' : 'MEMORY.md')

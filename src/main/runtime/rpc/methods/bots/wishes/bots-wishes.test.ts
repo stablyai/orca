@@ -234,6 +234,7 @@ describe('a wish for the soul or memory', () => {
     const { mark } = await show(id)
     for (const [name, params] of [
       ['list', {}],
+      ['soulHistory', {}],
       ['show', { id }],
       ['decide', { id, mark, yes: true }],
       ['decide', { id, mark, yes: false }]
@@ -256,9 +257,21 @@ describe('a wish for the soul or memory', () => {
       edits: [{ old: '', next: '\n## Deploys\n\nSay who merged.' }]
     })
     const shown = await show(add)
+    vi.setSystemTime(NOW + 1)
     await press(add)
     expect(text()).toBe(`${changed}\r\n\r\n## Deploys\r\n\r\nSay who merged.\r\n`)
     expect(shown.text).toEqual({ before: changed, after: text() })
+    await press(await ask({ id: 'w3' }), false)
+    expect(await call(BEN, 'soulHistory')).toMatchObject({
+      rows: [
+        { id: 'w2', by: { approved: { by: null, askedBy: 'Lea Novak' } } },
+        {
+          id: 'w1',
+          by: { approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } },
+          change: { added: [{ line: FRIDAY.next }], removed: [{ line: FRIDAY.old }] }
+        }
+      ]
+    })
   })
 
   it('saves nothing once the text or the wish is not what the person saw', async () => {

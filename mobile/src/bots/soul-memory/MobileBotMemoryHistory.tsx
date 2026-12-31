@@ -35,7 +35,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
-import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
+import { botMemoryHistory, botMemoryUndo, botSoulHistory } from './bot-memory-operations'
 import type { MemoryActions } from './MobileBotMemory'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -138,11 +138,13 @@ export function MobileBotMemoryHistory(props: {
   botId: string
   version: string
   disabled: boolean
-  actions: MemoryActions
+  /** None: the soul's history, which has no Undo and shows only once there is some. */
+  actions: MemoryActions | null
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { client, botId, version } = props
+  const soul = props.actions === null
   // Days are named as of the load.
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -155,8 +157,9 @@ export function MobileBotMemoryHistory(props: {
     }
     const reading = new AbortController()
     const { signal } = reading
-    readAcrossReconnect(client, () => botMemoryHistory.request(client, { botId }), signal)
-      .then((reply) => botMemoryHistory.interpret(reply).rows)
+    const history = soul ? botSoulHistory : botMemoryHistory
+    readAcrossReconnect(client, () => history.request(client, { botId }), signal)
+      .then((reply) => history.interpret(reply).rows)
       .then(
         (rows) => {
           if (!signal.aborted) {
@@ -167,16 +170,16 @@ export function MobileBotMemoryHistory(props: {
         () => signal.aborted || setFailed(true)
       )
     return () => reading.abort()
-  }, [client, botId, version, undone])
+  }, [client, botId, soul, version, undone])
 
   const undo = (id: string) =>
-    props.actions.run(async (rpc) => {
+    props.actions?.run(async (rpc) => {
       const reply = botMemoryUndo.interpret(
         await botMemoryUndo.request(rpc, { botId, id }, { failWhenDisconnected: true })
       )
       setUndone((count) => count + 1)
       if (!reply.undone) {
-        props.actions.showToast(
+        props.actions?.showToast(
           t(
             'settings.bots.memoryHistory.nothingToUndo',
             'Nothing left to undo: those lines changed since.'
@@ -185,6 +188,9 @@ export function MobileBotMemoryHistory(props: {
       }
     })
 
+  if (soul && !loaded?.rows.length) {
+    return null
+  }
   if (loaded === null) {
     return failed ? (
       <SettingsNote>{t('bots.errors.generic', 'Something went wrong. Try again.')}</SettingsNote>
@@ -216,7 +222,7 @@ export function MobileBotMemoryHistory(props: {
                 open={open === row.id}
                 disabled={props.disabled}
                 onToggle={() => setOpen(open === row.id ? null : row.id)}
-                onUndo={() => undo(row.id)}
+                onUndo={() => void undo(row.id)}
               />
             ))}
           </ListGroup>

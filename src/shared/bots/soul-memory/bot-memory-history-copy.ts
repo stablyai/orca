@@ -28,8 +28,11 @@ export function botMemoryHistoryKind({ by, change }: BotMemoryHistoryView): BotM
 /** What changed, in a few words. */
 export function botMemoryHistorySummary(
   t: BotChatTranslate,
-  { by, change }: BotMemoryHistoryView
+  { by, change, title }: BotMemoryHistoryView
 ): string {
+  if (title) {
+    return title
+  }
   const { added, removed } = change
   // One row for the whole night, so it says so rather than naming one change.
   if (by.kind === 'tidy-up') {
@@ -73,7 +76,7 @@ export function botMemoryHistorySummary(
 /** Who made it, and whether it can be undone. */
 export function botMemoryHistoryAuthor(t: BotChatTranslate, row: BotMemoryHistoryView): string {
   const author = authorOf(t, row)
-  return row.undoable
+  return row.undoable || row.title
     ? author
     : t('settings.bots.memoryHistory.secret', '{{author}} · Can’t be undone: it held a secret', {
         author
