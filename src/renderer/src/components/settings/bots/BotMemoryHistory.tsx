@@ -51,6 +51,8 @@ function Row({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  // Who asked and who approved is never cut short.
+  const named = row.by.kind === 'owner' && row.by.approved !== undefined
   const time = new Date(row.at).toLocaleTimeString(intlLocale, {
     hour: 'numeric',
     minute: '2-digit'
@@ -76,7 +78,7 @@ function Row({
             {botMemoryHistorySummary(translate, row)}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{subtitle}</span>
+            <span className={cn('min-w-0 flex-1', !named && 'truncate')}>{subtitle}</span>
             <span className="shrink-0 tabular-nums">{time}</span>
           </span>
         </span>
