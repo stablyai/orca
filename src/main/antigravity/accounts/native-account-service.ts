@@ -26,6 +26,7 @@ export class AntigravityAccountService {
   readonly savedAccounts = { loaded: false }
   private mutation: Promise<unknown> = Promise.resolve()
   private pending = 0
+  private selectionBlockers = 0
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
   // Usage reads of a saved login that agy may be renewing, and the account a switch is writing.
@@ -66,9 +67,11 @@ export class AntigravityAccountService {
   private readonly automaticSelection = commit.antigravityAutomaticSelectionGate(() => ({
     backend: this.backend,
     briefAccessFailed: this.logins.briefAccessFailed,
-    pending: this.pending
+    pending: this.pendingFor
   }))
   readonly automaticSelectionBlock = this.automaticSelection.check
+  private pendingFor = (kind?: commit.AntigravitySelectionKind) =>
+    kind === 'terminal' ? this.selectionBlockers : this.pending
 
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
@@ -81,12 +84,16 @@ export class AntigravityAccountService {
     const early = this.prompting > 0 ? await this.backend.readWithoutPrompt?.() : undefined
     return early && 'fingerprint' in early
       ? listKeychain(early.fingerprint, false, early.createdAt)
-      : this.serialize(async () => {
-          const quiet = await this.backend.readWithoutPrompt?.()
-          return quiet && 'fingerprint' in quiet
-            ? listKeychain(quiet.fingerprint, true, quiet.createdAt)
-            : this.state(await this.reconcile(undefined, quiet))
-        }, false)
+      : this.serialize(
+          async () => {
+            const quiet = await this.backend.readWithoutPrompt?.()
+            return quiet && 'fingerprint' in quiet
+              ? listKeychain(quiet.fingerprint, true, quiet.createdAt)
+              : this.state(await this.reconcile(undefined, quiet))
+          },
+          false,
+          'nonblocking'
+        )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -116,7 +123,8 @@ export class AntigravityAccountService {
     }
     return this.serialize(
       async () => (signal?.aborted ? undefined : operation(this.usageReadDeps(), true)),
-      false
+      false,
+      'nonblocking'
     )
   }
 
@@ -223,7 +231,7 @@ export class AntigravityAccountService {
         await commit.commitAntigravityAccountSelection(id, login, switched, guard, {
           ...this.usageReadDeps(),
           withVaultWrite: this.withVaultWrite,
-          stillIdle: () => this.pending === 1,
+          stillIdle: () => this.pendingFor(guard?.kind) === 1,
           keepUnsavedLogin: this.keepUnsavedLogin,
           switchNative: this.switchNative,
           updateSnapshot: this.updateSnapshot,
@@ -236,7 +244,7 @@ export class AntigravityAccountService {
       if (guard && this.savedReads.has(id)) {
         await this.savedReads.get(id)?.catch(() => undefined)
       }
-      const block = guard && this.automaticSelection.now()
+      const block = guard && this.automaticSelection.now(guard.kind)
       if (block) {
         return this.automaticSelection.rejection(block)
       }
@@ -392,12 +400,19 @@ export class AntigravityAccountService {
     )
   }
 
-  private readonly serialize = <T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> => {
+  private readonly serialize = <T>(
+    operation: () => Promise<T>,
+    mayPrompt = true,
+    selection: 'blocking' | 'nonblocking' = 'blocking'
+  ): Promise<T> => {
     const prompts = Number(mayPrompt)
+    const blocks = Number(selection === 'blocking')
     this.pending += 1
+    this.selectionBlockers += blocks
     this.prompting += prompts
     const next = this.mutation.then(operation, operation).finally(() => {
       this.pending -= 1
+      this.selectionBlockers -= blocks
       this.prompting -= prompts
     })
     this.mutation = next.catch(() => undefined)

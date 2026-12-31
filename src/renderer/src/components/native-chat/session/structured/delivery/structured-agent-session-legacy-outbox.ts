@@ -43,7 +43,7 @@ function legacyQueuedAt(entry: unknown): number {
   return isRecord(entry) && typeof entry.queuedAt === 'number' ? entry.queuedAt : Infinity
 }
 
-export function readLegacyStructuredAgentSessionOutbox(sessionId: string): LegacyOutboxMessage[] {
+function readLegacyStructuredAgentSessionOutbox(sessionId: string): LegacyOutboxMessage[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(legacyKey(sessionId)) ?? '[]')
     return Array.isArray(value)

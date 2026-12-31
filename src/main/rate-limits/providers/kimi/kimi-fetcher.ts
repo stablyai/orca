@@ -6,8 +6,8 @@ import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import {
@@ -16,7 +16,7 @@ import {
 } from '../auth-filesystem-operation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { mapKimiUsageResponse } from './kimi-usage-mapping'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const API_TIMEOUT_MS = 10_000
 const CREDENTIALS_READ_TIMEOUT_MS = 5_000

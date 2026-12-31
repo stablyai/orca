@@ -18,10 +18,10 @@ import {
 /** A probe started this close before a hold still counts as that spawn's own read. */
 const WSL_HOLD_READ_ANCHOR_SLACK_MS = 1
 /** Even this spawn's own read goes stale: a daemon respawn or a session lock can sit between holds. */
-export const WSL_HOLD_READ_MAX_AGE_MS = 2_000
+const WSL_HOLD_READ_MAX_AGE_MS = 2_000
 
 /** The anchor a spawn's first hold reads after; later holds of the same spawn reuse that read. */
-export function wslHoldReadAnchor(): number {
+function wslHoldReadAnchor(): number {
   return performance.now() - WSL_HOLD_READ_ANCHOR_SLACK_MS
 }
 
@@ -33,7 +33,7 @@ function restorePaths(opts: Pick<PtySpawnOptions, 'cwd' | 'sessionId'>): string[
 }
 
 /** The path a restore's mapped-drive hold reads the saved answer for. */
-export function wslMappedDriveRestorePath(
+function wslMappedDriveRestorePath(
   opts: Pick<PtySpawnOptions, 'cwd' | 'sessionId'>
 ): string | null {
   return restorePaths(opts).find((path) => wslMappedDriveDistroForPath(path) !== null) ?? null

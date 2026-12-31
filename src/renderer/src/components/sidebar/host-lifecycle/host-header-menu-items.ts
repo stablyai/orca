@@ -4,7 +4,7 @@ import type { RuntimeCompatVerdict } from '#shared/remote-runtime/protocol/proto
 import type { RuntimeHostBlockedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 
 // Host scoping belongs to the scope strip; this menu manages lifecycle and section collapse.
-export type HostHeaderMenuAction =
+type HostHeaderMenuAction =
   | 'runtime-repair'
   | 'wsl-start'
   | 'wsl-set-aside'
@@ -15,14 +15,14 @@ export type HostHeaderMenuAction =
   | 'runtime-check-connection'
   | 'remove'
 
-export type HostHeaderMenuModel = {
+type HostHeaderMenuModel = {
   actions: HostHeaderMenuAction[]
   blocked: {
     reason: 'client-too-old' | 'server-too-old'
   } | null
 }
 
-export type HostHeaderMenuInput = {
+type HostHeaderMenuInput = {
   kind: ExecutionHostKind
   health: ExecutionHostHealth
   /** SSH connection status drives Reconnect vs Disconnect. */

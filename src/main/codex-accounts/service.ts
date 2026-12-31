@@ -3,8 +3,11 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
 import type { CodexRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
-import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import type { ShownCodexResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CodexResetCreditExpectedScope,
+  ShownCodexResetOffer
+} from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
@@ -294,8 +297,10 @@ export class CodexAccountService {
     return this.resetCredits.consume(idempotencyKey, expectedScope)
   }
 
-  async consumeCurrentRateLimitResetCredit(): Promise<CodexRateLimitResetResult> {
-    return this.resetCredits.consumeCurrent()
+  consumeShownRateLimitResetCredit(
+    shown: ShownCodexResetOffer | null
+  ): Promise<ShownCodexResetResult> {
+    return this.resetCredits.consumeShown(shown)
   }
 
   private async runCodexLogin(
@@ -314,9 +319,11 @@ export class CodexAccountService {
     }
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
+      const settings = this.store.getSettings()
       await runCodexLoginSession(managedHomePath, {
         resolveBaseEnvironment: this.resolveBaseEnvironment,
-        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
+        configuredCommand: settings.agentCmdOverrides?.codex,
+        proxyEnv: buildCodexLoginProxyEnv(settings),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)

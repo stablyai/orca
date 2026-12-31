@@ -329,7 +329,7 @@ export function BotItemBody(
                             <BotItemCloseNote item={item} />
                           ) : null}
                           <fieldset disabled={offline} className="contents">
-                            <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                            <dl className="grid grid-cols-[minmax(84px,min-content)_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[minmax(72px,min-content)_minmax(0,1fr)]">
                               <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
                               <dt className="leading-6 text-muted-foreground">
                                 {t('bots.items.field.chat', 'Chat')}

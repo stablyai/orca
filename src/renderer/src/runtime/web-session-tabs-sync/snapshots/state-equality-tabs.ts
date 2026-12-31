@@ -9,10 +9,11 @@ import {
   type RuntimeBrowserPlacement,
   sameRuntimeBrowserPlacement
 } from '#shared/browser/client-hosting/runtime-browser-placement'
+import { shallow } from '@/store/shallow'
 import { sameStringArray } from './state-equality-core'
 import { sameAiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 
-export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
+function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
   return (
     a.id === b.id &&
     a.ptyId === b.ptyId &&
@@ -31,6 +32,7 @@ export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
     a.generation === b.generation &&
     a.shellOverride === b.shellOverride &&
     a.launchAgent === b.launchAgent &&
+    shallow(a.customCliAgentIdByPty, b.customCliAgentIdByPty) &&
     a.pendingActivationSpawn === b.pendingActivationSpawn
   )
 }
@@ -111,7 +113,7 @@ export function sameBrowserPages(
   return left.every((page, index) => browserPageEqual(page, right[index]!))
 }
 
-export function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace): boolean {
+function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace): boolean {
   return (
     a.id === b.id &&
     a.worktreeId === b.worktreeId &&

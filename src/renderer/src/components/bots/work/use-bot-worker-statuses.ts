@@ -244,7 +244,7 @@ function readWorkerStatus(state: WorktreeActivityInputs, id: string): WorktreeSt
 }
 
 /** Worker workspaces' statuses as bot surfaces count them. */
-export function useBotWorkerWorkspaceStatuses(
+function useBotWorkerWorkspaceStatuses(
   workspaceIds: readonly string[]
 ): Map<string, WorktreeStatus> {
   return useWorktreeActivityStatuses(workspaceIds, readWorkerStatus)

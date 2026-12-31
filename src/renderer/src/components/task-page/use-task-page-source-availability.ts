@@ -155,6 +155,9 @@ export function useTaskPageSourceAvailability(
       selectedLinearWorkspaceId
     ]
   )
+  // Why strings: a status change replaces an equal site object, and a new context empties an open issue form.
+  const jiraSiteUrl = selectedJiraSite?.siteUrl ?? null
+  const jiraAccountLabel = getJiraAccountLabel(selectedJiraSite)
   const jiraTaskSourceContext = useMemo(
     () =>
       normalizeTaskSourceContext({
@@ -164,14 +167,15 @@ export function useTaskPageSourceAvailability(
         providerIdentity: {
           provider: 'jira',
           siteId: selectedJiraSiteId && selectedJiraSiteId !== 'all' ? selectedJiraSiteId : null,
-          siteUrl: selectedJiraSite?.siteUrl ?? null
+          siteUrl: jiraSiteUrl
         },
-        accountLabel: getJiraAccountLabel(selectedJiraSite)
+        accountLabel: jiraAccountLabel
       }),
     [
       accountBackedTaskSourceHostId,
       fallbackTaskSourceProjectId,
-      selectedJiraSite,
+      jiraAccountLabel,
+      jiraSiteUrl,
       selectedJiraSiteId
     ]
   )

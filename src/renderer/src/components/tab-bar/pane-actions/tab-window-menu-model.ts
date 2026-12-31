@@ -58,7 +58,7 @@ export function useTabWindowMenuModel(args: TabWindowMenuArgs): TabWindowMenuMod
   return buildTabWindowMenuModel(useWindowOwnershipSnapshot(), args)
 }
 
-export function buildTabWindowMenuModel(
+function buildTabWindowMenuModel(
   snapshot: WindowOwnershipSnapshot,
   args: TabWindowMenuArgs
 ): TabWindowMenuModel | null {

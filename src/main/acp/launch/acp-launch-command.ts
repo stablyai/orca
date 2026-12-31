@@ -1,11 +1,11 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
 import { delimiter, isAbsolute } from 'node:path'
-import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   resolveStructuredAgentCommandAsync,

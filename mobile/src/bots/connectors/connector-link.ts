@@ -1,4 +1,4 @@
-import { withGoogleAccount } from '../../../../src/shared/google/google-console-setup'
+import { withGoogleAccount } from '#shared/google/google-console-setup'
 import { openExternalLink } from '../../platform/external-links/external-link'
 
 /** GitHub's install page, from the host's own URL. */

@@ -1,5 +1,6 @@
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   agentListStatusNeedsYou,
   type AgentListStatus as ActivityThreadStatusId
@@ -58,19 +59,7 @@ export function formatRelativeTime(
   return formatUiRelativeTime(timestamp - now, intlLocale, now)
 }
 
-function truncatePreservingSurrogates(value: string, maxLength: number): string {
-  if (value.length <= maxLength) {
-    return value
-  }
-  const truncated = value.slice(0, maxLength)
-  const lastCode = truncated.charCodeAt(truncated.length - 1)
-  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
-    return truncated.slice(0, -1)
-  }
-  return truncated
-}
-
-export function activityThreadResponseRenderPreview({
+function activityThreadResponseRenderPreview({
   responsePreview
 }: {
   responsePreview: string
@@ -79,7 +68,7 @@ export function activityThreadResponseRenderPreview({
   if (trimmed.length <= ACTIVITY_THREAD_RESPONSE_RENDER_PREVIEW_MAX_LENGTH) {
     return trimmed
   }
-  return `${truncatePreservingSurrogates(
+  return `${sliceAtGraphemeCodeUnitLimit(
     trimmed,
     ACTIVITY_THREAD_RESPONSE_RENDER_PREVIEW_MAX_LENGTH
   ).trimEnd()}...`
@@ -250,9 +239,9 @@ export function activityStatusLabel(status: ActivityThreadStatusId, t: Translate
   }
 }
 
-export type ActivityThreadStatusKind = 'tool' | 'message' | 'state' | 'none'
+type ActivityThreadStatusKind = 'tool' | 'message' | 'state' | 'none'
 
-export type ActivityThreadRowCopy = {
+type ActivityThreadRowCopy = {
   taskTitle: string
   statusLine: string
   statusKind: ActivityThreadStatusKind

@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatToolRowVerb } from '#shared/native-chat/tools/native-chat-tool-line-label'
 
-/** Keep literal translation call sites for extraction; parity tests match the shared mobile record. */
+/** Keep literal translation call sites for extraction, with the same wording as the phone's native-chat-tool-row-verb-copy.ts. */
 export function nativeChatToolRowVerb(
   verb: NativeChatToolRowVerb,
   t: Translate = translate

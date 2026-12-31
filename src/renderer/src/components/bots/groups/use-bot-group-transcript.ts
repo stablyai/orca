@@ -93,19 +93,15 @@ export function useBotGroupTranscript(
     let request = 0
     const read = () => {
       const current = ++request
-      void readBotGroupTranscript(
-        readRoom,
-        roomData(),
-        undefined,
-        () => !closed && request === current
-      )
+      const isCurrent = () => !closed && request === current
+      void readBotGroupTranscript(readRoom, roomData(), undefined, isCurrent)
         .then((page) => {
-          if (!closed && request === current) {
+          if (isCurrent()) {
             apply({ kind: 'recent', page })
             setError(null)
           }
         })
-        .catch((error: unknown) => !closed && setError(botErrorText(error)))
+        .catch((error: unknown) => isCurrent() && setError(botErrorText(error)))
     }
     read()
     const stopListening = onBotsChanged(

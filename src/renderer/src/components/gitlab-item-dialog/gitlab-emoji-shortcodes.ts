@@ -35,7 +35,7 @@ function rawCodeDepthChange(html: string): number {
 }
 
 /** Draws GitLab's `:name:` emoji in prose; code, unknown and custom emoji names stay as typed. */
-export function remarkGitLabEmojiShortcodes(): (tree: Root) => void {
+function remarkGitLabEmojiShortcodes(): (tree: Root) => void {
   return (tree) => {
     const stack: Nodes[] = [tree]
     for (let node = stack.pop(); node; node = stack.pop()) {

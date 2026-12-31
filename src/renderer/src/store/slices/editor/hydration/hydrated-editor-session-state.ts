@@ -15,7 +15,7 @@ import {
   type SessionRestoreScope
 } from './restored-session-files'
 
-export type HydratedEditorSessionState = Pick<
+type HydratedEditorSessionState = Pick<
   AppState,
   | 'openFiles'
   | 'editorBuffers'

@@ -1,13 +1,9 @@
 import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, parse, resolve } from 'node:path'
-import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
-import {
-  isWslUncPath,
-  parseWslUncPath,
-  toWindowsWslPath
-} from '../../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathSeparators } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { scanGitMarkerSync } from './repo-git-marker-scan'
-import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
+import { resolveRealPathSync } from '#shared/file-access/real-path-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
 import {

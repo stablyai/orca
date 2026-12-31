@@ -26,7 +26,7 @@ function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileV
     : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
 }
 
-export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
+type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
 
 export async function readRemoteDownloadChunk(
   remoteArgs: RemoteFileDownloadArgs,

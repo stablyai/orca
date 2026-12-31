@@ -148,7 +148,7 @@ export async function openOrchestrationWorker(
 }
 
 /** The worker's conversation log, read only; `noLog` when there is none to show (the dead-pane notice by default). */
-export async function openWorkerTranscript(
+async function openWorkerTranscript(
   dispatchId: string,
   target: RuntimeClientTarget,
   noLog: () => boolean | void | Promise<boolean> = showAgentPaneUnavailable,

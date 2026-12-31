@@ -27,7 +27,7 @@ export type RuntimePullRequestGenerationInput = {
 }
 
 /** Generation preferences only; routing comes from the context's `target`. */
-export type RuntimeGitPrefs = CommitMessageGenerationSettings
+type RuntimeGitPrefs = CommitMessageGenerationSettings
 
 export type RuntimeDiscoverCommitMessageModelsResult =
   | {
