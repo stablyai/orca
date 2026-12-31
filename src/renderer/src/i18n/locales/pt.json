@@ -34639,6 +34639,7 @@
         "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
+        "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "signedOut": "Entre no Orca Cloud para conectar o Slack.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
@@ -35557,12 +35558,6 @@
       "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los.",
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
       "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
-    },
-    "lookAroundEvery": {
-      "every4h": "A cada 4 horas, das 8h às 20h",
-      "every2h": "A cada 2 horas, das 8h às 20h",
-      "twiceDaily": "Duas vezes ao dia, às 8h e às 13h",
-      "mornings": "Toda manhã às 8h"
     },
     "google": {
       "bot": {

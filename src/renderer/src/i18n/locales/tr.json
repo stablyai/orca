@@ -21368,8 +21368,8 @@
                 "newShell": "yeni shell",
                 "splitChatRight": "sohbeti sağa böl",
                 "splitChatDown": "sohbeti aşağı böl",
-                "chatPaneRight": "sohbet paneli sağda",
-                "chatPaneBelow": "sohbet paneli altta",
+                "chatPaneRight": "sohbet bölmesi sağda",
+                "chatPaneBelow": "sohbet bölmesi altta",
                 "terminalTab": "terminal sekmesi",
                 "createWorktree": "worktree oluştur",
                 "addWorktree": "worktree ekle",
@@ -34581,6 +34581,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
+        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; bir bot en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp tekrar deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "signedOut": "Slack’i bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
@@ -35374,12 +35375,6 @@
       "copyHowToAsk": "{{text}} metnini kopyala",
       "forOnHost": "{{host}} üzerindeki {{name}} için",
       "for": "{{name}} için"
-    },
-    "lookAroundEvery": {
-      "every4h": "08.00–20.00 arasında dört saatte bir",
-      "every2h": "08.00–20.00 arasında iki saatte bir",
-      "twiceDaily": "Günde iki kez, 08.00 ve 13.00'te",
-      "mornings": "Her sabah saat 08.00'de"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
