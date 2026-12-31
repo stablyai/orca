@@ -13,7 +13,10 @@ import {
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
 import { buildPreview } from './tail/terminal-tail-state'
-import { isTooTallForAgentTuiClear } from '#shared/agent-launch/startup/agent-tui-input-clear'
+import {
+  isPartOfAgentTuiSeed,
+  isTooTallForAgentTuiClear
+} from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { projectAnsiSnapshot } from './terminal-snapshot-projection'
 import {
@@ -123,7 +126,11 @@ export class PaintedTerminalReads {
     const launchDraft =
       composerScrolledPart === undefined ? undefined : this.host.getUnsentLaunchDraft(ptyId)
     // A scrolled box counts wrapped rows; a phone sizes its clear by the launch draft it holds instead.
-    const clearable = launchDraft !== undefined && !isTooTallForAgentTuiClear(launchDraft)
+    const clearable =
+      composerScrolledPart !== undefined &&
+      launchDraft !== undefined &&
+      !isTooTallForAgentTuiClear(launchDraft) &&
+      isPartOfAgentTuiSeed(composerScrolledPart, launchDraft)
     return buildVisibleSnapshotReadFallback(read, clearable ? whole : projection, limit)
   }
 

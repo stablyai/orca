@@ -35,6 +35,12 @@ export function isTooTallForAgentTuiClear(text: string | null | undefined): bool
   return text != null && countAgentTuiInputLines(text) > AGENT_TUI_CLEAR_MAX_LINES
 }
 
+/** Whether a composer showing `visiblePart` can still hold just `seed`; false once other text was typed into it. */
+export function isPartOfAgentTuiSeed(visiblePart: string, seed: string): boolean {
+  // Wrapping and a TUI's own padding only move whitespace.
+  return seed.replaceAll(/\s+/g, '').includes(visiblePart.replaceAll(/\s+/g, ''))
+}
+
 /** Clear bytes for a buffer believed to hold `text`, with slack for TUI-side edits. */
 export function buildAgentTuiClearInputForText(text: string | null | undefined): string {
   if (text == null) {

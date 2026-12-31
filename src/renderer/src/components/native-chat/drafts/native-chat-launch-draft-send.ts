@@ -1,6 +1,7 @@
 import type { ReadAgentInputLine } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import {
   buildAgentTuiClearInputForText,
+  isPartOfAgentTuiSeed,
   isTooTallForAgentTuiClear
 } from '#shared/agent-launch/startup/agent-tui-input-clear'
 
@@ -57,8 +58,12 @@ export function resolveNativeChatLaunchDraftSend(args: {
   if (plan.kind !== 'replace-draft') {
     return { plan, sendOptions: resolveNativeChatInputLineSend(readInputLine) }
   }
-  // A scrolled box counts wrapped rows, so only the seed tells how many lines there are to clear.
+  const draft = readInputLine()
+  const scrolledPart = draft == null ? readInputLine({ scrolledPart: true }) : null
+  // A scrolled box counts wrapped rows, so the seed tells how many lines to clear until it is edited.
+  const edited = scrolledPart != null && !isPartOfAgentTuiSeed(scrolledPart, plan.seededText)
   const tooTall =
-    isTooTallForAgentTuiClear(plan.seededText) || isTooTallForAgentTuiClear(readInputLine())
+    isTooTallForAgentTuiClear(plan.seededText) ||
+    isTooTallForAgentTuiClear(edited ? scrolledPart : draft)
   return { plan, sendOptions: { clearInput: tooTall ? null : plan.clearInput, readInputLine } }
 }

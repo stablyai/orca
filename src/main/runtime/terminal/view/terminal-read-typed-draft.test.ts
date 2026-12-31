@@ -119,10 +119,13 @@ it('lets a phone clear a launch prompt that wraps past its box until that prompt
   const tooTall = `wrapped${'\n'.repeat(18)}`
 
   expect(await drafts()).toEqual([tooTall, tooTall])
+  // Rows the person typed into it are not Orca's to clear.
   await park('one long line')
+  expect(await drafts()).toEqual([tooTall, tooTall])
+  await park('one long wrapped line')
   expect(await drafts()).toEqual([undefined, undefined])
   runtime.parts.startupPrompts.nativeChatDraftResolutions.notify(handle, {
-    text: 'one long line',
+    text: 'one long wrapped line',
     createdAt: 1
   })
   expect(await drafts()).toEqual([tooTall, tooTall])
