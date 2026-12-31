@@ -21,7 +21,8 @@ import {
   waitForAcpExit,
   type AcpStructuredConnection
 } from '../../process/acp-structured-connection'
-import { AcpConnectionClosedError } from '../../transport/acp-errors'
+import { AcpAgentInputClosedError, AcpConnectionClosedError } from '../../transport/acp-errors'
+import { ProviderStartTimeUnreadableError } from '../../../provider-process/provider-spawned-process-identity'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
@@ -162,15 +163,21 @@ export async function startAcpStructuredSession(
   } catch (error) {
     children.endings.retire(sessionId, generation)
     const { connection } = attempt
-    if (connection && error instanceof AcpConnectionClosedError) {
+    const startTimeUnreadable = error instanceof ProviderStartTimeUnreadableError
+    if (connection && (error instanceof AcpConnectionClosedError || startTimeUnreadable)) {
       // Wait briefly for process exit so startup failures include final diagnostics.
       await waitForAcpExit(connection, graceMs(), attempt.signal)
     }
+    // An exiting agent's input closes before its exit is seen, which is no refusal by Orca.
+    const lostToExit =
+      startTimeUnreadable &&
+      connection?.exited === true &&
+      connection.lostBeforeExit instanceof AcpAgentInputClosedError
+    const refusal = () => (lostToExit ? undefined : connection?.lostBeforeExit)
     // Orca closing the connection first, such as on a sign-in line it cannot read, is the start's
     // cause; the exit its cleanup then causes is not the agent ending unanswered. Capture
     // spontaneous exit before close can classify it as requested.
-    const exitedOnItsOwn =
-      connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
+    const exitedOnItsOwn = connection?.exited === true && !attempt.signal.aborted && !refusal()
     const cleaned = connection && (await connection.close().catch(() => false))
     // Keep the account spawn window held if a solo root failed to prove exit; release only when
     // cleaned or when a drained shared root stays open solely for live sibling leases.
@@ -178,7 +185,7 @@ export async function startAcpStructuredSession(
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
-    const refused = connection?.lostBeforeExit
+    const refused = refusal()
     const cause = refused ? acpRefusedStart(refused) : error
     if (connection && !cleaned) {
       // Retain failed cleanup for retry before another child can spawn.
@@ -200,10 +207,9 @@ export async function startAcpStructuredSession(
       withLostProviderOutcome(cause, connection.exitStatus)
     }
     if (connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)) {
+      const stderr = await (connection.stderrTailAfterExit?.() ?? connection.stderrTail())
       throw new AgentSessionAcquisitionExitProvenError(
-        withObservedProviderExit(
-          new Error(connection.stderrTail() || String(error), { cause: error })
-        )
+        withObservedProviderExit(new Error(stderr || String(error), { cause: error }))
       )
     }
     throw cause
