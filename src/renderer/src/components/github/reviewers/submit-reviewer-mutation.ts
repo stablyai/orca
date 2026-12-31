@@ -5,15 +5,15 @@ import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { appStoreActions } from '@/store/actions'
 import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import {
   normalizeGitHubReviewerLogins,
   parseGitHubReviewerInputLogins
-} from '../../../../../shared/github/pull-requests/pr-reviewer-display'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/github/pull-requests/pr-reviewer-display'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { ReviewersPanelSurface } from './reviewers-panel-surface'
 import {
   normalizeRemovableReviewerLogins,
@@ -24,7 +24,7 @@ import {
 
 const MAX_REQUESTED_REVIEWERS = 15
 
-export type ReviewerMutationContext = {
+type ReviewerMutationContext = {
   surface: ReviewersPanelSurface
   item: GitHubWorkItem
   repoPath: string | null

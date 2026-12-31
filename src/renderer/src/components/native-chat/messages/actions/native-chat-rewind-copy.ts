@@ -3,8 +3,8 @@ import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored
-} from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindNotice } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindNotice } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 
 const copy = {
   unsupported: () =>

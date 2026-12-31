@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { LinearWorkspace } from '../../../../../shared/linear/workspace-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorkItemScopePicker } from './work-item-scope-picker'
 

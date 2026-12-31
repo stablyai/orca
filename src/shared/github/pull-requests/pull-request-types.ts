@@ -2,7 +2,7 @@ import type { GitHubRepositoryIdentity } from '../repositories/repository-identi
 
 export type PRState = 'open' | 'closed' | 'merged' | 'draft'
 
-export type IssueState = 'open' | 'closed'
+type IssueState = 'open' | 'closed'
 
 export type CheckStatus = 'pending' | 'success' | 'failure' | 'neutral'
 

@@ -29,6 +29,7 @@ import {
 import {
   mergeNoProjectRows,
   selectListedThreadHomes,
+  SHARED_THREAD_HOME_NAME,
   type ListedThreadHomesOptions
 } from './no-project-rows'
 
@@ -36,8 +37,6 @@ const NONE: FolderWorkspace[] = []
 const EMPTY_ENVIRONMENTS: AppState['runtimeEnvironments'] = []
 const EMPTY_RUNTIME_STATUSES: RuntimeStatuses = new Map()
 const identity = <T>(value: T): T => value
-// What main calls such a folder until it is renamed; "Home" is the one older versions shared.
-const HOME_NAME = 'Home'
 
 /** Folders as the Unified sidebar names them, in the user's language. */
 export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly FolderWorkspace[] {
@@ -56,7 +55,7 @@ export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly F
               return folder
             }
             const name =
-              folder.name === HOME_NAME
+              folder.name === SHARED_THREAD_HOME_NAME
                 ? home
                 : folder.name === UNNAMED_THREAD_HOME
                   ? thread

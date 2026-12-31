@@ -1,4 +1,5 @@
 import React from 'react'
+import { newAgentLoaderEnabled } from '#shared/settings/new-agent-loader'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import {
@@ -58,9 +59,9 @@ function AgentWorkingPulseDot({
   )
 }
 
-/** The one agent "working" mark: an arc over a faint track, rotated on the compositor (CSS) so it
- *  costs no JS input-thread work, or braille dots with "New agent loader" on (a pulsing dot when too
- *  small for them). Callers pick the diameter (or omit it to size via className). */
+/** The one agent "working" mark: braille dots (a pulsing dot when too small for them), or with "New
+ *  agent loader" off an arc over a faint track. Both animate on the compositor (CSS), so they cost no
+ *  JS input-thread work. Callers pick the diameter (or omit it to size via className). */
 export const AgentWorkingSpinner = React.memo(function AgentWorkingSpinner({
   size,
   className,
@@ -76,10 +77,7 @@ export const AgentWorkingSpinner = React.memo(function AgentWorkingSpinner({
   /** Drawn instead of the ring, for places whose spinner was never the ring. */
   classic?: React.JSX.Element
 }): React.JSX.Element {
-  const newLoader = useAppStoreKey(
-    'settings',
-    (settings) => settings?.experimentalNewAgentLoader === true
-  )
+  const newLoader = useAppStoreKey('settings', newAgentLoaderEnabled)
   const presetSize = size === undefined ? undefined : PRESET_SIZE_CLASS[size]
   const style =
     size !== undefined && presetSize === undefined ? { width: size, height: size } : undefined

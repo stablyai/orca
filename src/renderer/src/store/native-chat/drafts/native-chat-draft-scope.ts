@@ -1,5 +1,5 @@
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
@@ -11,6 +11,7 @@ import {
   SETUP_DRAFT_SCOPE_PREFIX,
   PENDING_CREATION_PREFIX,
   QUESTION_ANSWER_DRAFT_SCOPE_PREFIX,
+  REPLY_TARGET_DRAFT_SCOPE_PREFIX,
   isReservedDraftTabId
 } from '#shared/native-chat/input/drafts/draft-namespace'
 
@@ -48,6 +49,21 @@ export function promptDraftSessionIdOfDraftScope(scopeKey: string): string | nul
     (candidate) => scopeKey.startsWith(candidate)
   )
   return prefix ? scopeKey.slice(prefix.length) : null
+}
+
+/** Where the reply of a chat's or group's draft is saved. A pane's address can change, so null for it. */
+export function replyTargetDraftScopeKey(scopeKey: string): string | null {
+  return structuredAgentSessionIdOfDraftScope(scopeKey) !== null ||
+    scopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+    ? `${REPLY_TARGET_DRAFT_SCOPE_PREFIX}${scopeKey}`
+    : null
+}
+
+/** The draft whose reply is saved under this key, or null for any other key. */
+export function draftScopeOfReplyTarget(scopeKey: string): string | null {
+  return scopeKey.startsWith(REPLY_TARGET_DRAFT_SCOPE_PREFIX)
+    ? scopeKey.slice(REPLY_TARGET_DRAFT_SCOPE_PREFIX.length)
+    : null
 }
 
 /** Whether a draft scope stages client-local attachments and uploads them in the background. */

@@ -35,8 +35,6 @@ import type { AgentSessionHostExecutionFields } from './lifecycle/agent-session-
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
-import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
-export type { AgentSessionAwaitedQuestion }
 
 import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
 export type {
@@ -59,6 +57,16 @@ export type AgentSessionLatestTurn = {
   turn: AgentJournalTurnLifecycle
   /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
   unloadedPrevious?: AgentSessionLatestTurn
+}
+
+/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
+export type AgentSessionAwaitedQuestion = {
+  itemId: string
+  text: string
+  /** Set when the row asks one single-pick question with options (connectors show buttons). */
+  singlePick?: true
+  header?: string
+  options?: { label: string; description?: string }[]
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -320,6 +328,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** The shown reply's turn end, which unread is judged by, when only quiet turns followed it. Absent otherwise, and from older hosts. */
+  attentionTurnAt?: number
   /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number
 } & AgentSessionHostExecutionFields &

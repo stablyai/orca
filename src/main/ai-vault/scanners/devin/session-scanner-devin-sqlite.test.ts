@@ -9,7 +9,7 @@ import {
   listDevinSqliteSessions,
   parseDevinSqliteSession
 } from './session-scanner-devin-sqlite'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 
 vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client', async () => {
   const { OpenCodeSqliteWorkerClient } =

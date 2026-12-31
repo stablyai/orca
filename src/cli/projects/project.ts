@@ -33,11 +33,7 @@ import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument, resolveSetupPathArgument } from './repo-path-arguments'
 import { resolveWorktreeBasePathArgument } from './worktree-base-path-argument'
 import { RuntimeClientError } from '../runtime/connection/types'
-import {
-  assertCliCanSetUpFolder,
-  callProjectHostSetup,
-  getSetupUpdatePathHostId
-} from './project-host-setup-rpc'
+import { assertCliCanSetUpFolder, getSetupUpdatePathHostId } from './project-host-setup-rpc'
 
 async function getResolvedHostId(
   flags: Map<string, string | boolean>,
@@ -100,7 +96,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getPresentStringFlag(flags, 'project')
     const hostFilter = await resolveHostFlagTarget(flags, client)
-    const result = await callProjectHostSetup(client, 'projectHostSetup.list')
+    const result = await client.call('projectHostSetup.list')
     const projectSetups =
       projectFilter === undefined
         ? result.result.setups
@@ -123,7 +119,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
     await assertCliCanSetUpFolder(client, args)
-    const result = await callProjectHostSetup(client, 'projectHostSetup.setupExistingFolder', args)
+    const result = await client.call('projectHostSetup.setupExistingFolder', args)
     printResult(result, json, formatProjectHostSetupResult)
   },
   'project setup-clone': async ({ flags, client, cwd, json }) => {
@@ -142,7 +138,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       displayName: getOptionalStringFlag(flags, 'display-name'),
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
-    const result = await callProjectHostSetup(client, 'projectHostSetup.clone', args)
+    const result = await client.call('projectHostSetup.clone', args)
     printResult(result, json, formatProjectHostSetupResult)
   },
   'project setup-create': async ({ flags, client, cwd, json }) => {
@@ -169,7 +165,7 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       setupMethod: getOptionalIndependentSetupMethod(flags),
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
-    const result = await callProjectHostSetup(client, 'projectHostSetup.create', args)
+    const result = await client.call('projectHostSetup.create', args)
     printResult(result, json, formatProjectHostSetupCreateResult)
   },
   'project setup-update': async ({ flags, client, cwd, json }) => {
@@ -204,11 +200,11 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         setupMethod: getOptionalSetupMethod(flags)
       }
     }
-    const result = await callProjectHostSetup(client, 'projectHostSetup.update', args)
+    const result = await client.call('projectHostSetup.update', args)
     printResult(result, json, formatProjectHostSetupUpdateResult)
   },
   'project setup-delete': async ({ flags, client, json }) => {
-    const result = await callProjectHostSetup(client, 'projectHostSetup.delete', {
+    const result = await client.call('projectHostSetup.delete', {
       setupId: getRequiredStringFlag(flags, 'setup'),
       hostId: await getOptionalSetupHostId(flags, client),
       force: flags.get('force') === true

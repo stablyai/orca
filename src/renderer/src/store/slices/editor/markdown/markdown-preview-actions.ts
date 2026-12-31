@@ -10,12 +10,13 @@ import {
 } from '../tabs/editor-open-target-group'
 import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
   afterPendingEntityTabs,
   afterPendingGroupOpens,
+  afterPendingTab,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -23,6 +24,7 @@ import {
   promotePreviewTabsThroughLayoutOwner
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
+import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
 import { inheritFileReadAuthority } from './markdown-preview-read-authority'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -212,7 +214,7 @@ export function createMarkdownPreviewActions(
         intent.finish(null)
         return false
       }
-      intent.finish(() =>
+      const tabId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           id,
@@ -223,6 +225,19 @@ export function createMarkdownPreviewActions(
           targetGroupId
         )
       )
+      if (options?.focusEditor && tabId) {
+        // Before the wait: focus the user moves meanwhile must not count as where it began.
+        const focusRequest = createEditorFocusRequest({
+          fileId: id,
+          worktreeId: file.worktreeId,
+          viewStateId: tabId
+        })
+        afterPendingTab(tabId, (shownId) => {
+          if (shownId !== null) {
+            set({ pendingEditorFocusRequest: { ...focusRequest, viewStateId: shownId } })
+          }
+        })
+      }
       if (linkIntent && targetGroupId) {
         // Like an editor link open: created and reused views land identically, with focus on them.
         get().focusGroup?.(placementWorkspaceId, targetGroupId)

@@ -10,8 +10,9 @@ import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
 import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
-import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
+import { createRichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
+import { RichMarkdownCellCheckbox } from '../tables/rich-markdown-cell-checkbox'
 import { TableRow } from '@tiptap/extension-table'
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
@@ -285,11 +286,12 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({ nested: true }),
+    createRichMarkdownTaskItem(codec.transport.key).configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
     createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     ...richMarkdownTableCells,
+    RichMarkdownCellCheckbox,
     RichMarkdownInlineMath,
     BlockMath.extend({
       ...typesetMathOnceMounted,
@@ -312,7 +314,8 @@ export function createRichMarkdownExtensions({
     createRawMarkdownHtmlBlock(codec.transport),
     createMarkdownDocLink(codec.transport),
     DragSelectionGuard,
-    createRichMarkdownExtension(codec, htmlSuperscriptLinks).configure({
+    // Only notes: elsewhere an escape may keep `$a^*$ or $b^*$` from turning italic.
+    createRichMarkdownExtension(codec, htmlSuperscriptLinks, hidesIndentation).configure({
       marked: codec.marked,
       markedOptions: {
         gfm: true

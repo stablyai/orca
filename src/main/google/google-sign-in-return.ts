@@ -10,6 +10,7 @@ import {
   orcaCallbackReceivedPage
 } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import { englishTranslate } from '#shared/i18n/english-translate'
+import { pastedReturnAddress } from '#shared/pasted-return-address'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 const returnTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
@@ -142,7 +143,7 @@ export function googleCallbackQuery(
 ): string {
   let url: URL
   try {
-    url = new URL(callbackUrl.trim())
+    url = new URL(pastedReturnAddress(callbackUrl, expected.redirectUri))
   } catch {
     const translate = returnTranslate()
     throw new Error(

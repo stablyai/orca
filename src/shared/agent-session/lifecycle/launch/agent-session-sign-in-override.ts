@@ -47,18 +47,21 @@ export function resolveSignInOverrideHead(options: {
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_./:\\-]+$/
 
 /** A bare word reads alike in POSIX, PowerShell and cmd, so the stock line stays as users would type it. */
-function isSafeSignInWord(word: string, shell: AgentStartupShell | null | undefined): boolean {
+export function isSafeSignInWord(
+  word: string,
+  shell: AgentStartupShell | null | undefined
+): boolean {
   if (!SAFE_SHELL_WORD.test(word)) {
     return false
   }
+  // PowerShell keeps a bare `--` and splits bare `-x.y` args in 5.1.
+  const powerShellSafe = word !== '--' && !(word.startsWith('-') && word.includes('.'))
   if ((shell ?? 'posix') === 'posix') {
-    return !word.includes('\\')
+    // An unknown Windows shell (null) may be PowerShell.
+    return !word.includes('\\') && (shell !== null || powerShellSafe)
   }
-  // cmd reads `/` as a switch; PowerShell keeps a bare `--` and splits bare `-x.y` args in 5.1.
-  return (
-    (shell === 'powershell' || !word.includes('/')) &&
-    (shell === 'cmd' || (word !== '--' && !(word.startsWith('-') && word.includes('.'))))
-  )
+  // cmd reads `/` as a switch.
+  return shell === 'powershell' ? powerShellSafe : !word.includes('/')
 }
 
 function quoteSignInWord(word: string, shell: AgentStartupShell): string {

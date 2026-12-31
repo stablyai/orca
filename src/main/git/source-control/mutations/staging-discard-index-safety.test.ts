@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
-import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
+import type * as GitDiscardPathSafety from '#shared/git/paths/git-discard-path-safety'
 import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
@@ -14,7 +14,7 @@ const concurrentStageHook = vi.hoisted((): { beforeRemove: (() => Promise<void>)
   beforeRemove: null
 }))
 
-vi.mock('../../../../shared/git/paths/git-discard-path-safety', async (importOriginal) => {
+vi.mock('#shared/git/paths/git-discard-path-safety', async (importOriginal) => {
   const actual = await importOriginal<typeof GitDiscardPathSafety>()
   const overrides: Pick<
     typeof GitDiscardPathSafety,
@@ -241,6 +241,23 @@ describe('staging and discard preserve index authority', () => {
     expect(await git(['status', '--porcelain'])).toBe(
       'D  deleted.txt\nM  edited.txt\nD  removed/deleted.txt\n'
     )
+  })
+
+  it('stages valid paths when another selected path cannot be staged', async () => {
+    await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+    gitCommit(repo, 'initial')
+    // Git then also names edited.txt in a line-ending warning.
+    await git(['config', 'core.autocrlf', 'true'])
+    await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+    const nested = path.join(repo, 'nested')
+    await mkdir(nested)
+    gitInit(nested)
+
+    await expect(bulkStageFiles(repo, ['edited.txt', 'nested'])).rejects.toThrow(
+      'does not have a commit checked out'
+    )
+
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('edited.txt\n')
   })
 
   it.skipIf(process.platform === 'win32').each(modes)(

@@ -8,7 +8,7 @@ export type GoogleCookieClearLocalTarget = {
 }
 
 export type GoogleCookieClearLocalReceipt = { local: GoogleCookieClearLocalTarget; label: string }
-export type GoogleCookieClearRemoteReceipt = {
+type GoogleCookieClearRemoteReceipt = {
   environmentId: string
   pairingRevision: number
   executorRuntimeId: string

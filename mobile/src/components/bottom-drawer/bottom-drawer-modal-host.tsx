@@ -1,5 +1,5 @@
 import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Modal } from 'react-native'
+import { RouteModal } from '../../navigation/route-modal'
 import {
   BottomDrawerModalHostContext,
   InsideBottomDrawerContext,
@@ -62,7 +62,7 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
     return content
   }
   return (
-    <Modal
+    <RouteModal
       visible
       transparent
       animationType="none"
@@ -70,6 +70,6 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
       onRequestClose={requestClose}
     >
       {content}
-    </Modal>
+    </RouteModal>
   )
 }

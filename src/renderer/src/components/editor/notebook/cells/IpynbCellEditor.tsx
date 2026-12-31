@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Components } from 'react-markdown'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
@@ -23,11 +23,12 @@ import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
 import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
+import { IpynbMarkdownLink } from './IpynbMarkdownLink'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
-const NO_MARKDOWN_COMPONENTS: Components = {}
+const OUTPUT_MARKDOWN_COMPONENTS: Components = { a: IpynbMarkdownLink }
 // Share preview/editor box metrics to avoid shifts on activation.
 const CODE_LAYOUT = { lineHeight: 20, paddingY: 4, paddingX: 12 } as const
 // Fixed rows keep colorized blank lines one line tall; preflight gives <code> its own font.
@@ -38,7 +39,7 @@ const CODE_ROW_STYLE = {
 
 export function IpynbMarkdownCell({
   source,
-  components = NO_MARKDOWN_COMPONENTS
+  components = OUTPUT_MARKDOWN_COMPONENTS
 }: {
   source: string
   components?: Components
@@ -70,9 +71,16 @@ type IpynbCellSourceProps = {
 type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePress: boolean }
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
-  const { cell, source, editing, onActivate } = props
+  const { cell, source, editing, onActivate, onDeactivate } = props
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
+  const leftByEscapeRef = useRef(false)
+  const takeFocusAfterEscape = useCallback((preview: HTMLDivElement | null): void => {
+    if (preview && leftByEscapeRef.current) {
+      leftByEscapeRef.current = false
+      preview.focus({ preventScroll: true })
+    }
+  }, [])
   const activate = (nextPress: CellPress | null): void => {
     setPress(nextPress)
     onActivate()
@@ -87,6 +95,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
   if (cell.kind === 'markdown' && (!editing || !cell.editable)) {
     return (
       <div
+        ref={takeFocusAfterEscape}
         role={cell.editable ? 'button' : undefined}
         // Protected cells stay focusable: Shift+Enter walks to the next [tabindex="0"].
         tabIndex={0}
@@ -107,9 +116,17 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
       {editing ? (
-        <IpynbSourceEditor {...props} press={press} />
+        <IpynbSourceEditor
+          {...props}
+          press={press}
+          onEscape={() => {
+            leftByEscapeRef.current = true
+            onDeactivate()
+          }}
+        />
       ) : (
         <div
+          ref={takeFocusAfterEscape}
           role="button"
           tabIndex={0}
           className="cursor-text outline-none"
@@ -200,8 +217,9 @@ function IpynbSourceEditor({
   editorRef,
   press,
   onDeactivate,
+  onEscape,
   onChange
-}: IpynbCellSourceProps & { press: CellPress | null }): React.JSX.Element {
+}: IpynbCellSourceProps & { press: CellPress | null; onEscape: () => void }): React.JSX.Element {
   const monacoTheme = useMonacoTheme()
   const typography = useEditorTypography()
   // Monaco gets the CSS stack so cells match their DOM previews.
@@ -215,15 +233,15 @@ function IpynbSourceEditor({
   )
   const containerRef = useRef<HTMLDivElement>(null)
   const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
-  const callbacksRef = useRef({ onChange, onDeactivate })
+  const callbacksRef = useRef({ onChange, onDeactivate, onEscape })
   const syncingSourceRef = useRef(false)
   const fitHeightRef = useRef<(() => void) | null>(null)
   // The mount-once fit closure must cap height with the live line height, which typography can change.
   const lineHeightRef = useRef(typographyOptions.lineHeight)
 
   useLayoutEffect(() => {
-    callbacksRef.current = { onChange, onDeactivate }
-  }, [onChange, onDeactivate])
+    callbacksRef.current = { onChange, onDeactivate, onEscape }
+  }, [onChange, onDeactivate, onEscape])
 
   useLayoutEffect(() => {
     monaco.editor.setTheme(monacoTheme)
@@ -347,10 +365,11 @@ function IpynbSourceEditor({
       }
     })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
+    // Monaco's commands fire in every editor and outlive this one, so match the editor too.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
-      () => callbacksRef.current.onDeactivate(),
-      '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible'
+      () => callbacksRef.current.onEscape(),
+      `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {

@@ -5,9 +5,9 @@ import { spawnProcess } from '@orca/process-host'
 import {
   desktopAppResourcesPathEnv,
   resolveDesktopBunAotRuntimePath
-} from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys, nodeModeEnv } from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys, nodeModeEnv } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST
@@ -20,14 +20,14 @@ import { markStructuredJsonWslTranscriptFsChild } from './wsl-transcript-fs-proc
 const PROCESS_ENTRY_FILENAME = 'wsl-transcript-fs-process-entry.js'
 
 // Use the runtime allowlist: inherited NODE_OPTIONS may halt/inject child code, and shell secrets are unnecessary.
-export function wslTranscriptFsProcessForkEnv(
+function wslTranscriptFsProcessForkEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return nodeModeEnv(pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, baseEnv, platform))
 }
 
-export function resolveWslTranscriptFsAotLaunch(
+function resolveWslTranscriptFsAotLaunch(
   baseEnv: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): {
