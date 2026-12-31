@@ -7319,8 +7319,8 @@
             "copyTerminalId": "Terminal Kimliğini Kopyala",
             "2cf85a6a55": "Bölme kimliğini kopyala",
             "06c2b0f043": "Bölme boyutlarını eşitle",
-            "98bccf4fa2": "Terminali Aşağı Böl",
-            "20e565d865": "Terminali Sağa Böl",
+            "98bccf4fa2": "Bölmeyi Aşağı Böl",
+            "20e565d865": "Bölmeyi Sağa Böl",
             "8a7ddb8b8a": "Ajan Oturumunu Fork'la…",
             "0a82b0608c": "Hızlı Komut Ekle…",
             "9528a65ef8": "Hızlı komut yok",
@@ -7730,8 +7730,8 @@
             "20baa43c05": "Yok",
             "60f958ec75": "Sekmeyi Sabitle",
             "417722e9c2": "Sekme Sabitlemesini Kaldır",
-            "splitTerminalRight": "Terminali sağa böl",
-            "splitTerminalDown": "Terminali aşağı böl"
+            "splitTerminalRight": "Bölmeyi sağa böl",
+            "splitTerminalDown": "Bölmeyi aşağı böl"
           },
           "TabBar": {
             "b1a132357f": "Yeni sekme",
@@ -19795,8 +19795,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Düşünüyor…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Terminali Aşağı Böl",
-            "e370fa8c2b": "Terminali Sağa Böl",
+            "ca2cfbf188": "Bölmeyi Aşağı Böl",
+            "e370fa8c2b": "Bölmeyi Sağa Böl",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -30378,8 +30378,8 @@
       "terminalToggleNativeChat": "Sohbet arayüzü ile terminal arasında geçiş yap",
       "terminalClosePane": "Etkin bölmeyi kapat",
       "terminalCopySessionId": "Oturum Kimliğini Kopyala",
-      "terminalSplitRight": "Terminali sağa böl",
-      "terminalSplitDown": "Terminali aşağı böl",
+      "terminalSplitRight": "Bölmeyi sağa böl",
+      "terminalSplitDown": "Bölmeyi aşağı böl",
       "terminalSwitchInputSource": "Giriş kaynağını / dilini değiştir (yerel)",
       "newAgentTab": "Yeni {{agent}} sekmesi",
       "eca3c9fdd7": "1–9 numaralı sekmeyi seç",
