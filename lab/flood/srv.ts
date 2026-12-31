@@ -25,7 +25,7 @@ runtime.parts.ptyHost.setPtyController({
 runtime.parts.records.resolveLiveLeafForHandle = (h: string) => ({ ptyId: h })
 runtime.parts.queries.readTerminal = async () => ({ tail: [] })
 const tail: Record<string, { text: string; seq: number }> = {}
-const stat = { pictures: 0, fed: 0, images: 0, worst: 0 }
+const stat = { extra: 0, pictures: 0, fed: 0, images: 0, worst: 0 }
 const takeOf = async (id: string, opts: any) => {
   if (id === 'f') {
     stat.pictures++
@@ -47,6 +47,12 @@ const takeOf = async (id: string, opts: any) => {
 }
 runtime.parts.screens.serializeTerminalBuffer = takeOf
 runtime.parts.screens.serializeAuthoritativeTerminalBuffer = takeOf
+// Pictures from the server's own copy, which only the extra picture uses.
+const ownCopy = runtime.parts.screens.serializeMainTerminalBuffer.bind(runtime.parts.screens)
+runtime.parts.screens.serializeMainTerminalBuffer = (id: string, opts: any) => {
+  stat.extra++
+  return ownCopy(id, opts)
+}
 const feed = (id: string, d: string) => {
   const t = (tail[id] ??= { text: '', seq: 0 })
   t.text += d

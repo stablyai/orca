@@ -61,6 +61,7 @@ try {
       pictures: s.pictures,
       cpu: s.cpu,
       srvWorst: s.worst,
+      extra: s.extra,
       sentKB: Math.round(s.sent / 1000),
       maxQueuedKB: Math.round(s.maxQueued / 1000),
       ...a,

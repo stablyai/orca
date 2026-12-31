@@ -4,7 +4,7 @@ import json
 import sys
 
 NAMES = [("mainfg", "main"), ("finalg", "ours"), ("fixg", "fix")]
-FIELDS = [("completeMs", "complete"), ("firstMs", "last line"), ("staleMs", "stale"), ("sentKB", "sent KB"), ("maxQueuedKB", "queue KB"), ("cpu", "server ms"), ("appCpu", "app ms"), ("pictures", "pictures"), ("srvWorst", "loop ms")]
+FIELDS = [("completeMs", "complete"), ("firstMs", "last line"), ("staleMs", "stale"), ("sentKB", "sent KB"), ("maxQueuedKB", "queue KB"), ("cpu", "server ms"), ("appCpu", "app ms"), ("pictures", "pictures"), ("srvWorst", "loop ms"), ("extra", "extra")]
 rows = collections.defaultdict(lambda: collections.defaultdict(list))
 for path in sys.argv[1:]:
     for text in open(path):
@@ -16,7 +16,7 @@ for path in sys.argv[1:]:
 for key, builds in rows.items():
     print("\n##", *key)
     for name, title in NAMES:
-        runs = sorted(builds[name], key=lambda run: run["seconds"])
+        runs = sorted(builds[name], key=lambda run: float(run["seconds"]))
         cells = []
         for field, label in FIELDS:
             values = [10**6 if run[field] is None else run[field] for run in runs]

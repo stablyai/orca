@@ -12,6 +12,10 @@ elif sys.argv[1] == "cost":
     fast = [[(s, r, d, t) for s in ("visible", "reveal") for r in (15, 60) for t in ("node", "bun")] for d in (50, 300)]
     fast.append([("visible", r, 1000, t) for r in (1, 6, 15, 60) for t in ("node", "bun")])
     groups = [known, *slow, *fast]
+elif sys.argv[1] == "end":
+    # The rows named in the rule for the extra picture; the first group runs each length four times.
+    groups = [[("reveal", 60, d, "bun") for d in (1000, 50)], [("reveal", r, 1000, t) for r in (1, 6) for t in ("node", "bun")]]
+    groups += [[(s, r, d, "node", 125000) for r in (1, 6)] for d in (1000, 50) for s in ("reveal", "visible")]
 elif sys.argv[1] == "long":
     # Long enough that no wait on the slow link is cut off by the end of the flood.
     groups = [[(s, r, 1000, "node", 125000) for r in (1, 6)] for s in ("reveal", "visible")] + [[(s, r, 50, "node", 125000) for r in (1, 6)] for s in ("reveal", "visible")]
