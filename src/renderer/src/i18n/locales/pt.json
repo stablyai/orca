@@ -25807,6 +25807,7 @@
         "waitForBackgroundTasks": "Aguarde a conclusão das tarefas em segundo plano.",
         "messagesUnsettled": "Uma mensagem enviada anteriormente ainda não foi confirmada.",
         "settleEarlierMessage": "Aguarde o envio da sua mensagem anterior ou tente enviá-la novamente.",
+        "botPaused": "Este bot está pausado.",
         "queueTooLarge": "Há texto demais aguardando na fila.",
         "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
@@ -38443,6 +38444,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Volte para o chat no computador original ou remova as menções a bots para enviar.",
     "searchingFor": "Buscando por “{{query}}”…",
     "chatWith": "Conversar com {{name}}",
     "messageContact": "Enviar mensagem para {{name}}",
