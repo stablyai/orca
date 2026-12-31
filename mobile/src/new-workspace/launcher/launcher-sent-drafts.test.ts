@@ -9,7 +9,7 @@ import {
 const storage = vi.hoisted(() => ({ readable: true, writable: true }))
 const store = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('../../drafts/host-draft-backend', () => ({
-  hostDraftBackend: (_hostId: string, key: string) => ({
+  hostDraftBackend: (key: string) => ({
     read: async () =>
       storage.readable ? { ok: true, value: store.get(key) ?? null } : { ok: false },
     write: async (value: unknown) => {
@@ -25,7 +25,7 @@ vi.mock('../../terminal/history/terminal-input-history', () => ({
   recordTerminalInputHistory: () => {}
 }))
 
-const row = { key: 'draft:workspaceCreate::host', hostId: 'host' }
+const row = { key: 'host\0draft:workspaceCreate::host', hostId: 'host' }
 const text = { prompt: 'fix the bug', note: 'urgent', attachments: '' }
 const saved = () => store.get(row.key)
 
@@ -104,9 +104,9 @@ it('puts back a branch picked without text only along with its project', async (
 
   app.type('prompt', 'task')
   await app.save()
-  store.set('draft:workspaceCreate::other', { prompt: 'moving' })
+  store.set('other\0draft:workspaceCreate::other', { prompt: 'moving' })
   const drafts = await import('../../drafts/durable-draft-fields')
-  await drafts.loadDurableDraftFields('draft:workspaceCreate::other', 'other')
+  await drafts.loadDurableDraftFields('other\0draft:workspaceCreate::other', 'other')
   await app.moveLauncherDraft('other', 'host', (id) => `files on ${id}`, 'project B')
   expect(saved()).toMatchObject({ project: 'project B' })
   expect(hasRestoredSource(row.key)).toBe(false)
@@ -163,7 +163,7 @@ it('merges a failed send with newer saved text after an unreadable row recovers'
 
 it('moves text once, keeps files on their host and preserves the destination warning', async () => {
   const app = await launchApp()
-  const target = 'draft:workspaceCreate::other'
+  const target = 'other\0draft:workspaceCreate::other'
   store.set(target, { prompt: 'existing', notice: 'check first', botChoice: 'old recipient' })
   app.type('prompt', 'task')
   app.type('attachments', 'files')
@@ -189,7 +189,7 @@ it('moves text once, keeps files on their host and preserves the destination war
 
 it('keeps the destination checkout when switching without text', async () => {
   const app = await launchApp()
-  const target = 'draft:workspaceCreate::other'
+  const target = 'other\0draft:workspaceCreate::other'
   const existing = { prompt: 'other task', project: 'other project', runHost: 'runtime:server' }
   store.set(target, existing)
   expect(await app.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, 'source')).toEqual({
