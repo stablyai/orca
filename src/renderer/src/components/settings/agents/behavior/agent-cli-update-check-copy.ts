@@ -9,7 +9,7 @@ export function getAgentCliUpdateCheckTitle(t: Translate = translate): string {
 export function getAgentCliUpdateCheckDescription(t: Translate = translate): string {
   return t(
     'settings.agents.cliUpdateCheck.description',
-    'Update supported local CLIs between sessions'
+    'Auto-update native Claude Code on macOS and Linux. Verified local OpenCode 2 installs, macOS Claude Code app bundles and Codex via npm on Apple silicon Macs require explicit opt-in. Update other installs manually.'
   )
 }
 

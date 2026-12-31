@@ -2208,7 +2208,7 @@
       "defaultSurfaceServerDescription": "CLI ve orkestrasyon işçileri dahil, {{host}} tarafından başlatılan ajanlar bu varsayılanı kullanır. Bu bilgisayardan açtığınız ajanlar bu bilgisayarın ayarını kullanır.",
       "cliUpdateCheck": {
         "title": "Ajan CLI güncellemeleri",
-        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
+        "description": "macOS ve Linux’ta yerel yükleyiciyle kurulan Claude Code’u otomatik olarak güncelleyin. Doğrulanmış yerel OpenCode 2 kurulumlarını, macOS’teki Claude Code uygulama paketlerini ve Apple çipli Mac’lerde npm ile kurulan Codex’i dahil etmek için “Otomatik güncelle” seçeneğini kendiniz seçin. Diğer kurulumları elle güncelleyin.",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -36780,7 +36780,7 @@
     "unconfirmed": "Doğrulanmadı",
     "loading": "Yükleniyor…",
     "choose": "Seç…",
-    "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticHelp": "macOS ve Linux’ta Orca, yerel yükleyiciyle kurulan Claude Code’u oturumlar arasında güncelleyebilir. Doğrulanmış yerel OpenCode 2 kurulumlarını, macOS’teki Claude Code uygulama paketlerini ve Apple çipli Mac’lerde npm ile kurulan Codex’i dahil etmek için “Otomatik güncelle” seçeneğini kendiniz seçin. Diğer kurulumları elle güncelleyin.",
     "automaticOnceChosen": "Otomatik güncellemek için Ayarlar’da “{{mode}}” seçeneğini yeniden seçin: {{clis}}",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",

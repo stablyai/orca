@@ -898,7 +898,7 @@
       "defaultSurfaceServerDescription": "Los agentes iniciados por {{host}} usan este valor predeterminado, incluidos la CLI y los trabajadores de orquestación. Los agentes que abres desde este equipo usan la configuración de este equipo.",
       "cliUpdateCheck": {
         "title": "Actualizaciones de CLI de agentes",
-        "description": "Actualiza entre sesiones las CLI locales compatibles",
+        "description": "Actualiza automáticamente las instalaciones nativas de Claude Code en macOS y Linux. Selecciona «Actualización automática» de forma explícita para incluir las instalaciones locales verificadas de OpenCode 2, los paquetes de la app Claude Code en macOS y Codex instalado con npm en Mac con chip de Apple. Actualiza las demás instalaciones manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",
@@ -37406,7 +37406,7 @@
     "unconfirmed": "Sin confirmar",
     "loading": "Cargando…",
     "choose": "Elegir…",
-    "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticHelp": "En macOS y Linux, Orca puede actualizar las instalaciones nativas de Claude Code entre sesiones. Selecciona «Actualización automática» de forma explícita para incluir las instalaciones locales verificadas de OpenCode 2, los paquetes de la app Claude Code en macOS y Codex instalado con npm en Mac con chip de Apple. Actualiza las demás instalaciones manualmente.",
     "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
