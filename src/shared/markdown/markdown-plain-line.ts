@@ -183,7 +183,10 @@ export function markdownPlainLine(line: string): string {
 function stripBlockMarks(line: string): string {
   return line
     .replace(/^(?:>(?=[\s>]|$)\s*)+/, '')
-    .replace(/^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:>(?=[\s>]|$)\s*)*)/, '')
+    .replace(
+      /^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[[ xX]\]\s+|(?:>(?=[\s>]|$)\s*)+)?)/,
+      ''
+    )
 }
 
 type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string

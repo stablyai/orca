@@ -24786,6 +24786,14 @@
       "movedProjectChat": {
         "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",
         "open": "そこで新規チャット"
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} をインストール中",
+        "terminal": "ターミナルでインストールします。",
+        "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+        "website": "{{agent}} のウェブサイトを開きます。",
+        "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+        "checkCommand": "設定 › Agent の「コマンド」を確認してください"
       }
     },
     "tab": {
@@ -37849,10 +37857,20 @@
     "description": "同じホスト上のワークスペースを選択してください。"
   },
   "pullRequestSidebar": {
+    "changes": "変更点",
     "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
+    "noChangedFiles": "変更されたファイルはありません",
     "noChecksYet": "チェックはまだありません",
-    "openOnProvider": "{{provider}} で開く"
+    "openOnProvider": "{{provider}} で開く",
+    "retry": "再試行",
+    "statusChangeFailed": "ステータスを変更できませんでした",
+    "statusRefreshFailed": "ステータスを更新できませんでした",
+    "writePermissionDenied": "この {{review}} を変更する権限がありません。",
+    "writeUnreachable": "{{host}} に接続できません。",
+    "writeFailureDetails": "詳細"
   }
 }

@@ -1,3 +1,4 @@
+import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
@@ -176,5 +177,19 @@ export function startDesktopAgentHooks(host: {
     stopWaiting?.()
     stopWaiting = undefined
     stopPermissionWatch?.()
+  }
+}
+
+export function codexHookHomes(getHome: () => CodexRuntimeHomeService | null) {
+  return {
+    resolveCodexAccountHomes: () =>
+      getHome()?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
+    resolveCodexLaunchHome: () => {
+      const home = getHome()
+      if (!home) {
+        throw new Error('Codex runtime home service is not initialized')
+      }
+      return home.resolveHostCodexHomePathForLaunchReadOnly()
+    }
   }
 }
