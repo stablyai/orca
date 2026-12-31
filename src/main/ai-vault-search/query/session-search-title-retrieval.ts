@@ -153,6 +153,12 @@ export function sessionsMatchedByTitle(
   if (terms.length > 0) {
     const notFound = 'id NOT IN (SELECT value FROM json_each(?))'
     const found = JSON.stringify([...sessionsFound.map((session) => session.id), ...namedIds])
+    // FTS drops these separators: "apiー"* would otherwise spend the entire read budget
+    // on newer "apiary" rows. Check the marked words before the budget counts them.
+    // Other punctuation can stand for a space in the matcher ("foo-apiー" matches "foo apiー").
+    const markedWords = [...new Set(titleQuery.typed.filter((word) => /[ーｰ]/u.test(word)))].map(
+      titlePrefilter
+    )
     // Words that start spaced words are in the title index: newest row first, no table read.
     // The title tokenizer treats both prolonged sound marks as separators. A mark alone
     // has no FTS token, so keep the literal term for the bounded scan below.
@@ -160,10 +166,20 @@ export function sessionsMatchedByTitle(
       ? read(
           {
             from: TITLE_INDEX,
-            where: ['session_titles_fts MATCH ?', ...conditions, notFound],
+            where: [
+              'session_titles_fts MATCH ?',
+              ...markedWords.map((part) => `sessions.${part.sql}`),
+              ...conditions,
+              notFound
+            ],
             order: 'session_titles_fts.rowid DESC'
           },
-          [terms.map(titleIndexPhrase).join(' AND '), ...values, found],
+          [
+            terms.map(titleIndexPhrase).join(' AND '),
+            ...markedWords.map((part) => part.value),
+            ...values,
+            found
+          ],
           limit
         )
       : null
