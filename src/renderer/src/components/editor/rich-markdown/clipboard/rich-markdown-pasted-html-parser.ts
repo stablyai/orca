@@ -25,7 +25,7 @@ function dropPageStyles(parent: Element, parentInLink = false, parentInTitle = f
 function addGoogleDocsCheckboxes(root: Element): void {
   for (const item of root.querySelectorAll('li[role="checkbox"][aria-checked]')) {
     const picture = item.firstElementChild
-    if (picture?.matches('img[aria-roledescription]')) {
+    if (picture?.matches('img[aria-roledescription][src^="data:"]')) {
       picture.remove()
     }
     const checkbox = root.ownerDocument.createElement('input')
