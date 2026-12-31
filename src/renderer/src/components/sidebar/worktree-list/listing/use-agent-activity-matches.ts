@@ -23,7 +23,11 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { useAgentActivityFilter, type ActivityChoice } from '../controls/agent-activity-filter'
+import {
+  setAgentActivityFilter,
+  useAgentActivityFilter,
+  type ActivityChoice
+} from '../controls/agent-activity-filter'
 
 function matches(
   state: AgentRowUnreadState,
@@ -104,6 +108,13 @@ export function readAgentActivityMatches(state: AppState): ReadonlySet<string> |
     selectFolderWorkspaces(state),
     selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses())
   )(state)
+}
+
+export function revealActivityFilteredWorktree(state: AppState, worktree: Worktree): void {
+  const matches = readAgentActivityMatches(state)
+  if (matches && !matches.has(getWorktreeHostIdentity(worktree))) {
+    setAgentActivityFilter([])
+  }
 }
 
 export function useAgentActivityMatches(

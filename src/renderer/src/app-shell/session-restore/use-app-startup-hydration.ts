@@ -1,3 +1,5 @@
+import { installActivityFilterReveal } from '@/lib/workspace/activation/worktree-activation-sidebar-filters'
+import { revealActivityFilteredWorktree } from '@/components/sidebar/worktree-list/listing/use-agent-activity-matches'
 import { preloadWorktreeList } from '@/components/sidebar/worktree-list/listing/worktree-list-chunks'
 import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
@@ -59,6 +61,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
     onOnboardingLoadedRef.current = onOnboardingLoaded
   }, [onOnboardingLoaded])
 
+  useEffect(() => installActivityFilterReveal(revealActivityFilteredWorktree), [])
   useEffect(() => installCodexDetachedPaneRestartExecutor(), [])
 
   useEffect(() => {

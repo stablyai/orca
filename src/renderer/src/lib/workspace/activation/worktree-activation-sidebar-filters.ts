@@ -1,6 +1,3 @@
-import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
-import { setAgentActivityFilter } from '@/components/sidebar/worktree-list/controls/agent-activity-filter'
-import { readAgentActivityMatches } from '@/components/sidebar/worktree-list/listing/use-agent-activity-matches'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -13,6 +10,19 @@ import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/pr
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
+
+type ActivityReveal = (state: ReturnType<typeof useAppStore.getState>, worktree: Worktree) => void
+let revealActivityFilteredWorkspace: ActivityReveal | undefined
+
+/** The sidebar owns its activity projection, but activation can precede mounting its list. */
+export function installActivityFilterReveal(reveal: ActivityReveal): () => void {
+  revealActivityFilteredWorkspace = reveal
+  return () => {
+    if (revealActivityFilteredWorkspace === reveal) {
+      revealActivityFilteredWorkspace = undefined
+    }
+  }
+}
 
 /** Hiding is no filter: opening such a workspace leaves the sidebar's filters and the project hidden. */
 export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'>): boolean {
@@ -32,10 +42,7 @@ export function liftSidebarFiltersHidingWorktree(wt: Worktree): void {
   if (selectSidebarShowingAgents(state)) {
     return
   }
-  const matches = readAgentActivityMatches(state)
-  if (matches && !matches.has(getWorktreeHostIdentity(wt))) {
-    setAgentActivityFilter([])
-  }
+  revealActivityFilteredWorkspace?.(state, wt)
   revealRepoInProjectFilter(state, wt.repoId)
   if (state.hideAutomationGeneratedWorkspaces && isAutomationGeneratedWorkspace(wt)) {
     state.setHideAutomationGeneratedWorkspaces(false)
