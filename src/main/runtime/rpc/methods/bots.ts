@@ -41,7 +41,7 @@ import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/
 import { namedOrCallerBot } from './bots/access/caller-bot'
 import { ownerOnly } from './bots/access/caller-gates'
 import { deleteBotHandler } from './bots/roster/delete-cleanup'
-import { defineMethod, type RpcContext, notShared } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
@@ -247,6 +247,12 @@ export const BOT_METHODS = [
     params: BotDelete,
     handler: (params, context) => {
       ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
+      // A paired computer lists this host's bots, but deleting one is the host owner's call.
+      if (context.pairedDeviceId !== undefined && context.clientKind !== 'mobile') {
+        throw new InvalidArgumentError(
+          'Bots can only be deleted on the computer that runs them. Open Orca on that computer to delete this bot.'
+        )
+      }
       return deleteBotHandler(params, context.runtime)
     }
   }),
