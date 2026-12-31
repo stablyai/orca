@@ -75,6 +75,22 @@ async function targetAnswer(host: Host, identity: ChatMoveIdentity, action: 'dec
   })
 }
 
+/** A chat that comes back is a new one: copies left here by earlier moves follow it. */
+async function pointOldCopies(ctx: RpcContext, host: Host, arrived: ChatMoveIdentity) {
+  for (const copy of host.deps.store.copiesOfMovedChat(arrived.installationId, arrived.sessionId)) {
+    const { sessionId, installationId } = copy
+    await host.serialize(sessionId, () =>
+      host.deps.store.moveChat({
+        action: 'point',
+        identity: ChatMoveIdentity.strip().parse(copy),
+        target: { ...arrived, sessionId, installationId },
+        label: ctx.runtime.parts.host.readMachineName()
+      })
+    )
+    host.publishConversationName(sessionId)
+  }
+}
+
 /** Saves the lock once the chat is at rest, and says what came in between when it can't. */
 function lock(
   ctx: RpcContext,
@@ -110,6 +126,7 @@ function lock(
       }
       return { reason: 'mail' }
     }
+    host.publishConversationName(sessionId)
     return { state, cut }
   }
   return host.serialize(sessionId, () =>
@@ -137,6 +154,7 @@ function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'can
     if (state !== 'released' && state !== 'moved') {
       throw new Error('chat_move_changed')
     }
+    host.publishConversationName(sessionId)
     return state
   })
 }
@@ -244,6 +262,7 @@ async function runStep(
     if (!moved) {
       return { identity, answer }
     }
+    await pointOldCopies(ctx, host, identity)
     const outcome = goOn(host, identity.targetSessionId, 'there', moved.cut)
     return { identity, answer, outcome }
   }
