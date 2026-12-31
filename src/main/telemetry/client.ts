@@ -89,6 +89,7 @@ export type InitTelemetryOptions = {
   sessionId?: string
   launchId?: string
   desktopCoreOwner?: events.DesktopCoreOwnerTelemetryMark
+  isServeMode?: boolean
 }
 
 export function appOpenedEventIdForLaunch(launchId: string): string {
@@ -130,7 +131,11 @@ export function initTelemetry(
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
-  sampling.resetEventSamplingForSession()
+  const isBackendOwner =
+    options?.desktopCoreOwner === 'backend' || options?.desktopCoreOwner === 'backend_restarted'
+  sampling.resetEventSamplingForSession({
+    dedupeAgentStarted: !isBackendOwner && options?.isServeMode !== true
+  })
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.

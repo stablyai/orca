@@ -3,8 +3,9 @@ import {
   noteFirstTerminalAgentStart,
   type TerminalAgentStartHookContext
 } from '../../../telemetry/agent-hook-telemetry'
-import { track } from '../../../telemetry/client'
+import { isTelemetryEnabled, track } from '../../../telemetry/client'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
+import { validate } from '../../../telemetry/validator'
 import {
   agentKindSchema,
   launchSourceSchema,
@@ -29,16 +30,20 @@ export function recordAgentStartTelemetry(
       // Enrichment errors must still send the plain launch event.
     }
     try {
-      const tracked = track('agent_started', {
-        semantics_version: 2,
+      const payload = {
+        semantics_version: 2 as const,
         backend,
         agent_kind: agentKind.data,
         launch_source: launchSource.data,
         request_kind: requestKind.data,
         ...hookTelemetry?.props,
         ...getCohortAtEmit()
-      })
-      if (tracked && hookTelemetry?.firstStart) {
+      }
+      const tracked = track('agent_started', payload)
+      if (
+        hookTelemetry?.firstStart &&
+        (tracked || (isTelemetryEnabled() && validate('agent_started', payload).ok))
+      ) {
         noteFirstTerminalAgentStart(
           hookTelemetry.firstStart.paneKey,
           hookTelemetry.firstStart.agent
