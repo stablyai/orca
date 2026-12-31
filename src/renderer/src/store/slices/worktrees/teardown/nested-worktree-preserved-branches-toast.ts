@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 export function showNestedWorktreePreservedBranchesToast(
   branches: RemoveWorktreeResult['nestedPreservedBranches']

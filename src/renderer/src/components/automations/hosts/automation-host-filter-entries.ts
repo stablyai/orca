@@ -19,7 +19,7 @@ export function automationHostKeysWithRows(
 }
 
 /** Removed hosts stay only while selected or still holding rows; with several authorities, every route is qualified by its authority so same-name hosts stay distinct in the flat menu. */
-export function automationHostFilterEntries(
+function automationHostFilterEntries(
   entries: readonly AutomationHostCatalogEntry[],
   hostKeysWithRows: ReadonlySet<string>,
   selectedKeys: readonly string[],
@@ -44,7 +44,7 @@ export function automationHostFilterEntries(
     )
 }
 
-export type AutomationHostFilterMenu = {
+type AutomationHostFilterMenu = {
   hosts: AutomationHostCatalogEntry[]
   /** Names the menu selection, else the legacy scope; null when neither narrows the list. */
   selectedLabel: string | null

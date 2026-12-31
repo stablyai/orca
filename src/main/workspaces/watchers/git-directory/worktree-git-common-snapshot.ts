@@ -25,7 +25,7 @@ const GIT_COMMON_SNAPSHOT_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 // newly added entries are stat'd immediately, and existing entries rotate across pokes.
 export const RECONCILIATION_POKE_SLICE = 256
 
-export type RotatingPokeSlice = {
+type RotatingPokeSlice = {
   limit: number
   cursor: number
   onNextCursor: (nextCursor: number) => void

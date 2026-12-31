@@ -5,8 +5,8 @@ import type {
   BrowserExtensionActionResult,
   BrowserExtensionListResult,
   InstalledBrowserExtension
-} from '../../../shared/browser/extensions/browser-extension-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/browser/extensions/browser-extension-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'

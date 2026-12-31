@@ -1,7 +1,7 @@
 import type { NativeChatResolvedPathSink } from './use-native-chat-workspace-file-drop'
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { translate } from '@/i18n/i18n'
-import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
+import { NATIVE_FILE_DROP_MAX_PATHS } from '#shared/file-import/native-file-drop'
 import {
   formatNativeChatFileReference,
   quoteNativeChatFileReference
@@ -10,7 +10,7 @@ import type {
   AttachmentInsertion,
   NativeChatComposerInput
 } from '../../composer/editor/native-chat-composer-input'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatAttachmentOwnerChangedNotice } from './native-chat-attachment-notices'
 import {
   nativeChatWorkspaceAttachmentMismatchNotice,

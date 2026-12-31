@@ -1,9 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 
-export type StreamEpochTracker = {
+type StreamEpochTracker = {
   all: number
   byProvider: Partial<Record<TaskProvider, number>>
   byGitLabView: Partial<Record<GitLabView, number>>
@@ -11,11 +11,11 @@ export type StreamEpochTracker = {
   activeReadsByQueryHash: Record<string, number>
 }
 
-export function createStreamEpochTracker(): StreamEpochTracker {
+function createStreamEpochTracker(): StreamEpochTracker {
   return { all: 0, byProvider: {}, byGitLabView: {}, byQueryHash: {}, activeReadsByQueryHash: {} }
 }
 
-export function readStreamEpoch(
+function readStreamEpoch(
   tracker: StreamEpochTracker,
   provider: TaskProvider,
   gitlabView?: GitLabView,
@@ -29,7 +29,7 @@ export function readStreamEpoch(
   )
 }
 
-export function bumpStreamEpoch(
+function bumpStreamEpoch(
   tracker: StreamEpochTracker,
   target: {
     provider?: TaskProvider
@@ -58,11 +58,11 @@ export function bumpStreamEpoch(
   }
 }
 
-export function retainStreamEpoch(tracker: StreamEpochTracker, queryHash: string): void {
+function retainStreamEpoch(tracker: StreamEpochTracker, queryHash: string): void {
   tracker.activeReadsByQueryHash[queryHash] = (tracker.activeReadsByQueryHash[queryHash] ?? 0) + 1
 }
 
-export function releaseStreamEpoch(
+function releaseStreamEpoch(
   tracker: StreamEpochTracker,
   queryHash: string,
   isCached: boolean
@@ -78,13 +78,13 @@ export function releaseStreamEpoch(
   }
 }
 
-export function pruneStreamEpoch(tracker: StreamEpochTracker, queryHash: string): void {
+function pruneStreamEpoch(tracker: StreamEpochTracker, queryHash: string): void {
   if ((tracker.activeReadsByQueryHash[queryHash] ?? 0) === 0) {
     delete tracker.byQueryHash[queryHash]
   }
 }
 
-export function pruneDetachedStreamEpochs(
+function pruneDetachedStreamEpochs(
   tracker: StreamEpochTracker,
   isCached: (queryHash: string) => boolean
 ): void {

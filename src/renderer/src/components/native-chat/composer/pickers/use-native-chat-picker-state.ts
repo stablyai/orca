@@ -75,7 +75,7 @@ export function useNativeChatPickerState(args: {
   disabled: boolean
   isComposing: () => boolean
   /** Skill names the running session reports; undefined keeps the host disk scan. */
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
   sessionSkills?: readonly NativeChatSessionSkill[]
   /** A room's `@` query may hold spaces while this says a pickable member's name still matches. */
   mentionNameMatches?: (query: string) => boolean
@@ -104,7 +104,7 @@ export function useNativeChatPickerState(args: {
     disabled,
     isComposing,
     sessionSkills,
-    commandAvailable,
+    acceptsCommandText,
     mentionNameMatches,
     onPickerOpened,
     onPickerDemand,
@@ -159,12 +159,12 @@ export function useNativeChatPickerState(args: {
             discovery,
             dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
             sessionSkills,
-            commandAvailable,
+            acceptsCommandText,
             mentionNameMatches
           ),
     [
       caret,
-      commandAvailable,
+      acceptsCommandText,
       disabled,
       discovery,
       dismissalContext,
@@ -258,7 +258,7 @@ export function useNativeChatPickerState(args: {
         discovery,
         null,
         sessionSkills,
-        commandAvailable,
+        acceptsCommandText,
         mentionNameMatches
       )
       if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
@@ -267,7 +267,7 @@ export function useNativeChatPickerState(args: {
     },
     [
       clearDismissed,
-      commandAvailable,
+      acceptsCommandText,
       discovery,
       dismissalContext,
       dismissed,

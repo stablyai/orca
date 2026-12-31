@@ -4,7 +4,7 @@ import { getMeasuredCellHeight, getTotalScale } from './cell-metrics'
 
 const DEFAULT_BACKGROUND = -1
 
-export function lastRowBackground(scope: TerminalDocumentScope): string | null {
+function lastRowBackground(scope: TerminalDocumentScope): string | null {
   const term = scope.term
   if (!term || !term.buffer || !term.buffer.active) {
     return null

@@ -11,13 +11,13 @@ const SHORTFALL_EPSILON_PX = 0.5
 // Require a tiny extra slack before unfolding so subpixel measurement jitter never oscillates.
 const UNFOLD_HYSTERESIS_PX = 1
 
-export type BrowserChromeRowMeasure = { address: number; overflow: number }
+type BrowserChromeRowMeasure = { address: number; overflow: number }
 
 function shortfallOf(measure: BrowserChromeRowMeasure): number {
   return Math.max(0, BROWSER_CHROME_ADDRESS_MIN_WIDTH_PX - measure.address) + measure.overflow
 }
 
-export function resolveNextBrowserChromeFoldLevel({
+function resolveNextBrowserChromeFoldLevel({
   level,
   stageCount,
   measure,

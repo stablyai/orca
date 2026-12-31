@@ -4,13 +4,13 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { noteSnoozesRead } from './relayed-snooze-countdowns'
 import type { ServerRowReader } from './server-reads-in-parts'
 import {
   catalogRuntimeId,
   type MobileRelayServerWorktreeRow
-} from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
 // Default pages stop at 200; the phone has no pagination.
 const SERVER_WORKTREE_LIMIT = 10_000

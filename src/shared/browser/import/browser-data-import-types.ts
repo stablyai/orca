@@ -39,18 +39,21 @@ export type BrowserImportFolderChoice =
     }
   | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
 
-export type BrowserImportExtension = { id: string; name: string }
+type BrowserImportExtension = { id: string; name: string }
 
 export type BrowserImportPreview = {
   passwordCount?: number
   siteCount?: number
   historyCount?: number
   extensions?: BrowserImportExtension[]
+  needsExtensionNames?: boolean
 }
 
 export type BrowserImportFolderPreview = {
   historyCount: number
   extensions: BrowserImportExtension[]
+  /** The checklist can be shown while the worker finishes another profile. */
+  pendingHistory?: boolean
   issue?:
     | 'empty'
     | 'locked'
@@ -76,15 +79,26 @@ export type BrowserImportFile = {
   count: number
 }
 
-export type BrowserImportFileChoice =
+export type BrowserImportFileChoice = (
   | { status: 'selected'; file: BrowserImportFile }
   | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+) & { passwordsUnavailable?: boolean }
 
 export type BrowserImportSourcesApi = {
-  chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  canOfferPasswordFile: (profileId: string) => Promise<boolean>
+  chooseFolder: (
+    profileId: string,
+    path?: string,
+    requestId?: string
+  ) => Promise<BrowserImportFolderChoice>
   previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
-  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
-  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  previewFolder: (id: string, mode?: 'allow-pending') => Promise<BrowserImportFolderPreview>
+  previewBrowser: (
+    family: string,
+    directory: string,
+    mode?: 'extensionNames',
+    requestId?: string
+  ) => Promise<BrowserImportPreview>
   chooseFile: (
     profileId: string,
     kinds: BrowserImportFileKind[]
@@ -128,7 +142,7 @@ export type BrowserHistoryImportCategoryResult = {
   error?: string
 }
 
-export type BrowserExtensionImportSkippedItem = {
+type BrowserExtensionImportSkippedItem = {
   id: string
   name: string
   reason: string
@@ -156,6 +170,8 @@ export type BrowserDataImportRequest = {
   browserProfile?: string
   categories: BrowserDataImportSelection
   runId?: string
+  /** Separate steps of the same installed-browser import share one resolved profile. */
+  sourceStep?: 'first' | 'next' | 'last'
   extensionIds?: string[]
   sshTargetId?: string
   /** Registrable domains to import cookies for; omitted imports every site. */

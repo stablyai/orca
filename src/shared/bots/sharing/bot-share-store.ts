@@ -6,13 +6,13 @@ import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields an earlier preview kept on the agent record; they move here once, on load. */
-export const BOT_RECORD_SHARE_FIELDS = ['shares', 'sharePeopleOrder'] as const
+const BOT_RECORD_SHARE_FIELDS = ['shares', 'sharePeopleOrder'] as const
 
 /** By agent id. An entry is `{ shares, ...fields a newer build added }`, saved as this build found it
  *  except for the shares it reads. */
 export type BotShareStore = Record<string, unknown>
 
-export type BotShareEntry = {
+type BotShareEntry = {
   shares: BotShare[]
   /** Shares this build can't read, saved back as they were. */
   unread: unknown[]
@@ -21,7 +21,7 @@ export type BotShareEntry = {
 }
 
 /** Null for an entry this build can't read at all: it is left as it is and joined to no agent. */
-export function readBotShareEntry(entry: unknown): BotShareEntry | null {
+function readBotShareEntry(entry: unknown): BotShareEntry | null {
   if (!isPlainRecord(entry) || !Array.isArray(entry.shares)) {
     return null
   }

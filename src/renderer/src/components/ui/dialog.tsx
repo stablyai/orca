@@ -174,8 +174,9 @@ function DialogContent({
     phoneSheet?: boolean
     /** Work is running: Esc, outside presses and `DialogCancel` cannot close the dialog. */
     busy?: boolean
-    /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions. */
-    initialFocus?: 'cancel'
+    /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions.
+     *  `dialog` is for questions that can open while someone types, so no button has the focus. */
+    initialFocus?: 'cancel' | 'dialog'
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
@@ -223,16 +224,16 @@ function DialogContent({
         ref={contentRef}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
-          if (event.defaultPrevented || initialFocus !== 'cancel') {
+          if (event.defaultPrevented || !initialFocus || !(event.target instanceof HTMLElement)) {
             return
           }
-          const cancel =
-            event.target instanceof HTMLElement
-              ? event.target.querySelector<HTMLElement>('[data-dialog-cancel]')
-              : null
-          if (cancel && !cancel.matches(':disabled')) {
+          const target =
+            initialFocus === 'dialog'
+              ? event.target
+              : event.target.querySelector<HTMLElement>('[data-dialog-cancel]')
+          if (target && !target.matches(':disabled')) {
             event.preventDefault()
-            cancel.focus()
+            target.focus()
           }
         }}
         onPointerDownOutside={(event) => {

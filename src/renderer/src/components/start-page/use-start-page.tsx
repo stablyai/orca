@@ -17,16 +17,14 @@ import {
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseRoutableExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   StartPageComposerProps,
   StartPageSourceMenuState
 } from '@/lib/workspace/creation/start-page-composer-props'
 import { linkedPromptSource, sourceTokenIndex } from '@/lib/workspace/creation/linked-prompt-source'
 import { reopenStartPage } from './start-page-drafts'
+import { startPageShowsHost } from './start-page-host-shown'
 import { startPageResume, withFilled } from './start-page-resume'
 import { startPageTaskTitle } from './start-page-title'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
@@ -36,6 +34,7 @@ import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-ho
 import { useStartPageContacts } from './use-start-page-contacts'
 import { useStartPageDraftReport } from './use-start-page-draft-report'
 import { type StartPagePlacementArgs, useStartPagePlacement } from './use-start-page-placement'
+import { useStartPageTaskTarget } from './use-start-page-task-target'
 import { useStartPageChat } from './use-start-page-chat'
 import { useStartPageTask, useStartPageTaskFact } from './use-start-page-task'
 
@@ -45,6 +44,7 @@ const NO_WORKSPACES: readonly Worktree[] = []
 export type StartPageTaskSource = {
   submitted?: React.RefObject<NativeChatComposerDraft | null>
   draftScopeKey: string
+  projectStart?: boolean
   threadListOnly: boolean
   render: StartPageComposerProps['task']['render']
 }
@@ -64,6 +64,8 @@ type StartPageArgs = {
   >
   taskBox: StartPageTaskSource | undefined
   noProject: NoProjectChoice
+  /** Opened as a chat without a project, by nobody's draft. */
+  opensChat: boolean
   hostUpdate: StartPageHostUpdate | null
   agent: TuiAgent | null
   readAgentPick: () => ComposerAgentPick | undefined
@@ -91,6 +93,7 @@ function useStartPageInputs({
   composer: { cardProps, prompt, pendingProjectGroupId },
   taskBox,
   noProject,
+  opensChat,
   agent,
   choice,
   readPickerInputs,
@@ -124,6 +127,8 @@ function useStartPageInputs({
   const contacts = useStartPageContacts({
     enabled: taskBox !== undefined && !modalData.lockProject && smartNameSelection === null,
     resumed: modalData.resumed?.contact,
+    opensChat,
+    hasTask,
     onClose,
     isCancelled,
     isInFront
@@ -174,9 +179,19 @@ function useStartPageInputs({
     worktreeId: sourceWorktreeId,
     repoPath: noProject.selected || projectGroupId ? undefined : cardProps.selectedRepo?.path
   })
+  const target = useStartPageTaskTarget({
+    scope: draftScopeKey,
+    contacts,
+    noProject,
+    card: cardProps,
+    group: Boolean(projectGroupId),
+    chat: choice?.route === 'structured-native-chat',
+    hasAgent: agent !== null
+  })
   const projectless = noProject.selected
   const takesImages = contacts.picked ? contacts.takesImages : chat.takesImages
   return {
+    target,
     box,
     hasTask,
     command,
@@ -189,6 +204,7 @@ function useStartPageInputs({
     setUploading,
     onUploadFailed,
     inTask,
+    written: hasTask || hasName || terminalCommand !== '',
     nameOpen,
     setNameOpen,
     terminalCommand,
@@ -291,14 +307,6 @@ function usePageDraft(
   return { projectGroupId, readResume: () => withFilled(readResume(), readFilled()) }
 }
 
-function showsHost(cardProps: StartPageArgs['composer']['cardProps']): boolean {
-  return (
-    (cardProps.projectHostSetupOptions?.length ?? 0) > 1 ||
-    Boolean(cardProps.ephemeralVmRecipes?.length) ||
-    (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
-  )
-}
-
 function quickOpenProps(
   { noProject, composer: { cardProps } }: StartPageArgs,
   hasContact: boolean,
@@ -335,6 +343,7 @@ export function useStartPage(args: StartPageArgs) {
     hostUpdate
   } = args
   const {
+    target,
     box,
     hasTask,
     command,
@@ -364,21 +373,17 @@ export function useStartPage(args: StartPageArgs) {
       cardProps.onClearSmartNameSelection()
     }
   }
-  const taskHostId =
-    contacts.picked?.hostId ??
-    (noProject.active ? noProject.hostId : cardProps.selectedRepoExecutionHostId)
-  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
-  // A group's folder can run in WSL, which only its members tell.
-  const startsGroup = !noProject.selected && Boolean(projectGroupId)
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
+        showOnlySelectedProject: taskBox.projectStart && !noProject.hasChoice,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,
         uploading,
         modelPill: chat.modelPill,
+        botMentionBlocked: target.blocked,
         hostUpdate,
         readWorkspaceChoices: () => JSON.stringify(args.composer.snapshotSource),
         prompt: {
@@ -394,25 +399,15 @@ export function useStartPage(args: StartPageArgs) {
           box,
           hasTask,
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
-          skillHostId: (startsVm || startsGroup) && !contacts.picked ? undefined : taskHostId,
+          ...target.task,
           skillRepoId: contacts.picked ? undefined : placement.sourceRepoId,
-          hostId: taskHostId,
-          holdsFiles: contacts.picked
-            ? contacts.holdsFiles
-            : noProject.active
-              ? noProject.hostId === LOCAL_EXECUTION_HOST_ID
-              : !startsVm && (taskHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID,
           onUploadingChange: setUploading,
           onUploadFailed
         },
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
         showsName: !startsThread && nameOpen && !inTask,
-        showsHost: noProject.runOn
-          ? noProject.runOn.needsChoice ||
-            noProject.runOn.options.length > 1 ||
-            noProject.runOn.hostId !== LOCAL_EXECUTION_HOST_ID
-          : showsHost(cardProps),
+        showsHost: startPageShowsHost(noProject.runOn, cardProps),
         source:
           !projectless && !contacts.picked && cardProps.selectedProjectId
             ? {
@@ -430,19 +425,19 @@ export function useStartPage(args: StartPageArgs) {
               onSelect: () => {
                 unlinkSource()
                 noProject.choose(true)
+              },
+              onNewChat: () => {
+                unlinkSource()
+                noProject.choose(true)
+                contacts.chooseForNewChat(inputs.written)
               }
             }
           : null,
-        contacts: {
-          offered: contacts.offered,
-          list: contacts.contacts,
-          pickedKey: contacts.pickedKey,
-          onPick: contacts.choose
-        },
+        contacts: contacts.menu,
         contact: contacts.picked && {
-          name: contacts.picked.name,
+          name: contacts.name ?? contacts.picked.name,
           agent: contacts.agent,
-          unavailable: contacts.startDisabled && !contacts.starting
+          unavailable: contacts.startDisabled && !contacts.starting && !contacts.waiting
         },
         placement:
           !projectless && cardProps.selectedProjectId

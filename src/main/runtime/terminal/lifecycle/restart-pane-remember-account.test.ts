@@ -52,6 +52,10 @@ const OLD_PTY = 'pty-old'
 const realPlatform = process.platform
 
 // The selected home's index recovery reads its state DB on the foreign SQLite reader worker.
+// No Codex CLI here, so an archived thread cannot be restored first.
+vi.mock(import('../../../codex/history/archive/codex-thread-command'), () => ({
+  runCodexThreadCommand: async () => false
+}))
 vi.mock(
   import('../../../codex/history/index/codex-state-db-backfill-recovery'),
   async (original) => ({

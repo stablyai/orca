@@ -18,12 +18,12 @@ export type BrowserTabLiveRowFields = Required<Pick<Row, 'certificateFailure'>> 
     >
   >
 
-export type LiveGuest = Pick<
+type LiveGuest = Pick<
   Electron.WebContents,
   'isDestroyed' | 'isCrashed' | 'getURL' | 'getTitle' | 'isLoadingMainFrame'
 > & { navigationHistory: Pick<Electron.NavigationHistory, 'canGoBack' | 'canGoForward'> }
 
-export type BrowserTabLiveRowReads = Pick<
+type BrowserTabLiveRowReads = Pick<
   BrowserManager,
   | 'getPageIdsOfTab'
   | 'getBrowserPageLoadError'
@@ -34,7 +34,7 @@ export type BrowserTabLiveRowReads = Pick<
 >
 
 /** The page's guest when it has one; injected so this file stays free of electron. */
-export type LiveGuestOf = (browserPageId: string) => LiveGuest | null
+type LiveGuestOf = (browserPageId: string) => LiveGuest | null
 
 /** The shown page's address, title, navigation, icon and certificate error; sound when any of the
  *  tab's pages has it, as its tab strip shows. No agent mark: a window page's row never carried one. */

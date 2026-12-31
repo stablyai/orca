@@ -48,6 +48,8 @@ export type GhExecOptions = Omit<GitExecOptions, 'cwd' | 'stdin'> & {
   cwd?: string
   wslDistro?: string
   idempotent?: boolean
+  /** A one-shot read can disable retries without jumping ahead of other WSL reads. */
+  wslUrgent?: boolean
   // Pin API/repo shorthand to its host, including GHES, and scope rate-limit state there.
   host?: string
   /** Per-project account binding; the runner resolves and injects a child-only token. */
@@ -207,7 +209,7 @@ export async function ghExecFileWithScopeAsync(
       const command = resolved
       const { stdout, stderr } = await withWslCliDistroSlot(
         command,
-        { signal: options.signal, timeoutMs, urgent: !idempotent },
+        { signal: options.signal, timeoutMs, urgent: options.wslUrgent ?? !idempotent },
         (remainingMs) =>
           // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
           execFileCaptureToTermination(
