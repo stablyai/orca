@@ -212,4 +212,106 @@ describe('remote-mapped-local-open', () => {
       htmlHash: '#section'
     })
   })
+
+  it('prompts via confirmUncHostAccess and retries when a saved UNC mapping loses session approval, without showing Local copy not found on cancel', async () => {
+    const confirmUncHostAccess = vi.fn<() => Promise<'allow-once' | 'always-allow' | 'cancel'>>()
+    vi.stubGlobal('window', {
+      api: { shell: { openRemoteMappedLocalPath, confirmUncHostAccess } }
+    })
+
+    // Explicit open: approval retries and opens cleanly.
+    openRemoteMappedLocalPath
+      .mockResolvedValueOnce({
+        status: 'unc-host-not-allowed',
+        localPath: '\\\\fileserver.corp\\share\\report.docx',
+        uncHost: 'fileserver.corp'
+      })
+      .mockResolvedValueOnce({
+        status: 'opened',
+        localPath: '\\\\fileserver.corp\\share\\report.docx'
+      })
+    confirmUncHostAccess.mockResolvedValueOnce('allow-once')
+
+    await expect(
+      openRemoteMappedLocalFile({
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx',
+        mode: 'open'
+      })
+    ).resolves.toEqual({
+      status: 'opened',
+      localPath: '\\\\fileserver.corp\\share\\report.docx'
+    })
+    expect(confirmUncHostAccess).toHaveBeenCalledWith('fileserver.corp')
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledTimes(2)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    // Explicit open: cancel does NOT retry and does NOT falsely show "Local copy not found".
+    openRemoteMappedLocalPath.mockClear()
+    confirmUncHostAccess.mockClear()
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'unc-host-not-allowed',
+      localPath: '\\\\fileserver.corp\\share\\report.docx',
+      uncHost: 'fileserver.corp'
+    })
+    confirmUncHostAccess.mockResolvedValueOnce('cancel')
+
+    await expect(
+      openRemoteMappedLocalFile({
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx',
+        mode: 'open'
+      })
+    ).resolves.toEqual({
+      status: 'unc-host-not-allowed',
+      localPath: '\\\\fileserver.corp\\share\\report.docx',
+      uncHost: 'fileserver.corp'
+    })
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    // Default click: approval retries and handles cleanly; cancel returns handled without error toast.
+    openRemoteMappedLocalPath.mockClear()
+    confirmUncHostAccess.mockClear()
+    openRemoteMappedLocalPath
+      .mockResolvedValueOnce({
+        status: 'unc-host-not-allowed',
+        localPath: '\\\\fileserver.corp\\share\\report.docx',
+        uncHost: 'fileserver.corp'
+      })
+      .mockResolvedValueOnce({
+        status: 'opened',
+        localPath: '\\\\fileserver.corp\\share\\report.docx'
+      })
+    confirmUncHostAccess.mockResolvedValueOnce('always-allow')
+
+    await expect(
+      tryOpenRemoteMappedLocalDefault({
+        settings: { remotePathMappings: [defaultMapping] },
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx'
+      })
+    ).resolves.toBe('handled')
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledTimes(2)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    openRemoteMappedLocalPath.mockClear()
+    confirmUncHostAccess.mockClear()
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'unc-host-not-allowed',
+      localPath: '\\\\fileserver.corp\\share\\report.docx',
+      uncHost: 'fileserver.corp'
+    })
+    confirmUncHostAccess.mockResolvedValueOnce('cancel')
+
+    await expect(
+      tryOpenRemoteMappedLocalDefault({
+        settings: { remotePathMappings: [defaultMapping] },
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx'
+      })
+    ).resolves.toBe('handled')
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
 })

@@ -8,6 +8,7 @@ import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspac
 import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
 import {
   findRemotePathMappingForHost,
+  notifyRemoteMappedLocalOpenFailure,
   openRemoteMappedLocalFile
 } from '@/lib/files/os-open/remote-mapped-local-open'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
@@ -29,7 +30,7 @@ async function resolvePopoverRemotePath(
   fileContext: TerminalFileContext,
   deps: TerminalFileLinkActionDeps,
   fallbackPath: string
-): Promise<string> {
+): Promise<string | null> {
   if (!isLiveCwdLink(deps)) {
     return fallbackPath
   }
@@ -41,7 +42,8 @@ async function resolvePopoverRemotePath(
     })
     return livePath ?? fallbackPath
   } catch {
-    return fallbackPath
+    // Do not open or reveal a potentially stale startup-directory copy when live cwd lookup fails.
+    return null
   }
 }
 
@@ -95,6 +97,10 @@ export function applyRemoteMappedFileLinkActions({
     if (!isCurrent()) {
       return
     }
+    if (targetRemotePath === null) {
+      notifyRemoteMappedLocalOpenFailure(mappedPath, mode)
+      return
+    }
     await openRemoteMappedLocalFile({
       hostId: remoteHostId,
       remotePath: targetRemotePath,
@@ -118,14 +124,19 @@ export function applyRemoteMappedFileLinkActions({
   }
 
   if (matched.mapping.openLocallyByDefault) {
-    // Preserve an explicit remote-host open option alongside the promoted local-default primary action.
+    // Preserve an explicit remote-host open option alongside the fallback-capable default primary action.
+    const openLocalDefaultRow: LinkAction = {
+      external: true,
+      label: openLocalRow.label,
+      run: () => openDetectedFilePath(filePath, line, column, deps)
+    }
     const openOnHostRow: LinkAction = {
       ...rows.primary,
       run: () =>
         openDetectedFilePath(filePath, line, column, { ...deps, skipRemotePathMapping: true })
     }
     return {
-      rows: { ...rows, primary: openLocalRow },
+      rows: { ...rows, primary: openLocalDefaultRow },
       secondaryActions: [openOnHostRow, revealLocalRow, ...secondaryActions]
     }
   }

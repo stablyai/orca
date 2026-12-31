@@ -4,6 +4,7 @@ import {
   resolveRemotePathMapping,
   type RemotePathMapping
 } from '#shared/file-access/remote-path-mapping'
+import { extractUncShareHost } from '#shared/file-access/unc-host'
 import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
 import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
@@ -17,7 +18,7 @@ import {
   openPathInDefaultApp
 } from '../external-editors/default-app-location-open'
 import { isUnconfirmedSystemDefaultOpen } from '../system-default-open-path'
-import { openHtmlFragmentInSystemBrowser } from './open-html-fragment-in-system-browser'
+import { openHtmlFragmentInSystemBrowserWithOutcome } from './open-html-fragment-in-system-browser'
 import {
   DEFAULT_REMOTE_MAPPED_FS_OPS,
   isNotFoundErrno,
@@ -38,7 +39,7 @@ export type RemoteMappedLocalOpenPort = {
 type OpenRemoteMappedLocalDeps = {
   openInDefaultApp: (filePath: string, location?: RuntimeFileOpenPosition) => Promise<string>
   openInCodeEditor: (filePath: string, location?: RuntimeFileOpenPosition) => Promise<boolean>
-  openHtmlFragment?: (url: URL) => Promise<boolean>
+  openHtmlFragment?: (url: URL) => Promise<'opened' | 'unconfirmed' | 'failed'>
   showInFolder: (filePath: string) => void
   platform?: NodeJS.Platform
   fsOps?: RemoteMappedFsOps
@@ -47,7 +48,7 @@ type OpenRemoteMappedLocalDeps = {
 const DEFAULT_DEPS: OpenRemoteMappedLocalDeps = {
   openInDefaultApp: (filePath, location) => openPathInDefaultApp(filePath, location),
   openInCodeEditor: (filePath, location) => openInDefaultCodeEditor(filePath, location),
-  openHtmlFragment: (url) => openHtmlFragmentInSystemBrowser(url),
+  openHtmlFragment: (url) => openHtmlFragmentInSystemBrowserWithOutcome(url),
   showInFolder: (filePath) => shell.showItemInFolder(filePath)
 }
 
@@ -137,7 +138,7 @@ async function resolveVerifiedMappedTarget({
 
   try {
     const realTarget = await fsOps.realpath(targetWalk.resolvedPath)
-    if (!isRealpathContainedInPrefix(realLocalPrefix, realTarget, platform)) {
+    if (!(await isRealpathContainedInPrefix(realLocalPrefix, realTarget, platform, fsOps))) {
       return { ok: false, result: { status: 'outside-mapping', localPath } }
     }
     const targetStats = await fsOps.stat(realTarget)
@@ -185,6 +186,13 @@ export async function openRemoteMappedLocalPath(
   }
   const permitted = await port.permitNetworkPaths([localPrefix, localPath])
   if (!permitted[0] || !permitted[1]) {
+    const uncHost =
+      platform === 'win32'
+        ? (extractUncShareHost(localPrefix) ?? extractUncShareHost(localPath))
+        : null
+    if (uncHost) {
+      return { status: 'unc-host-not-allowed', localPath, uncHost }
+    }
     return { status: 'not-found', localPath }
   }
 
@@ -230,10 +238,8 @@ export async function openRemoteMappedLocalPath(
       }
       const url = pathToFileURL(realTarget)
       url.hash = request.htmlHash
-      const openHtml = deps.openHtmlFragment ?? openHtmlFragmentInSystemBrowser
-      return (await openHtml(url))
-        ? { status: 'opened', localPath }
-        : { status: 'failed', localPath }
+      const openHtml = deps.openHtmlFragment ?? openHtmlFragmentInSystemBrowserWithOutcome
+      return { status: await openHtml(url), localPath }
     }
     const errorMessage = await deps.openInDefaultApp(realTarget, request.location)
     if (errorMessage.length === 0) {

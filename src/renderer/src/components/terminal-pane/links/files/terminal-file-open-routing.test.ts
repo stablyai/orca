@@ -231,4 +231,55 @@ describe('openDetectedFilePath remote path mapping precedence', () => {
     expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
     expect(downloadAndOpenRemoteTerminalFile).toHaveBeenCalledTimes(1)
   })
+
+  it('skips automatic local open and delegates to the remote route when live terminal cwd lookup fails', async () => {
+    vi.mocked(findPathFromTerminalCwd).mockRejectedValueOnce(new Error('lookup timeout'))
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce({
+      kind: 'host',
+      absolutePath: '/srv/bots/cos/sub/report.txt',
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      executionHostId: 'runtime:paired-studio',
+      isDirectory: false
+    })
+
+    openDetectedFilePath('/srv/bots/cos/report.txt', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio',
+      terminalHandle: 'term-1',
+      relativeLinkPath: 'report.txt',
+      relativeLinkCwd: '/srv/bots/cos'
+    })
+    await flush()
+
+    expect(findPathFromTerminalCwd).toHaveBeenCalledTimes(1)
+    expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
+    expect(resolveHostWorkspaceFile).toHaveBeenCalled()
+  })
+
+  it('falls back cleanly to the remote open flow when openLocallyByDefault is enabled and the local copy is missing', async () => {
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'not-found',
+      localPath: '/Users/me/bots/cos/report.txt'
+    })
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce({
+      kind: 'host',
+      absolutePath: '/srv/bots/cos/report.txt',
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      executionHostId: 'runtime:paired-studio',
+      isDirectory: false
+    })
+
+    openDetectedFilePath('/srv/bots/cos/report.txt', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio'
+    })
+    await flush()
+
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledTimes(1)
+    expect(openLinkedFileInEditor).toHaveBeenCalledTimes(1)
+  })
 })

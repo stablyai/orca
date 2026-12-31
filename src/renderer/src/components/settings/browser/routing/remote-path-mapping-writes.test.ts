@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RemotePathMapping } from '#shared/file-access/remote-path-mapping'
-import { createRemotePathMappingWriteQueue } from './remote-path-mapping-writes'
+import {
+  beginRemotePathMappingDraftSave,
+  completeRemotePathMappingDraftSave,
+  createRemotePathMappingWriteQueue,
+  openRemotePathMappingDraftSession
+} from './remote-path-mapping-writes'
 
 const mappingA: RemotePathMapping = {
   id: 'a',
@@ -109,5 +114,52 @@ describe('createRemotePathMappingWriteQueue', () => {
     expect(draft).toBeNull()
     expect(saveError).toBeNull()
     expect(persist).toHaveBeenNthCalledWith(2, [mappingA, mappingB])
+  })
+
+  it('preserves a newer draft when an earlier in-flight save succeeds or fails', () => {
+    const sessionA = openRemotePathMappingDraftSession(1, mappingA)
+    const savingA = beginRemotePathMappingDraftSave(sessionA, sessionA.token)
+    expect(savingA?.saving).toBe(true)
+
+    // User switches to editing mapping B before A finishes persisting.
+    const sessionB = openRemotePathMappingDraftSession(2, mappingB)
+
+    // Late completion (success) of A must not clear draft B.
+    const afterASuccess = completeRemotePathMappingDraftSave(
+      sessionB,
+      sessionA.token,
+      true,
+      'Failed to save'
+    )
+    expect(afterASuccess).toBe(sessionB)
+
+    // Late failure of A must not overwrite draft B or inject A's error message.
+    const afterAFailure = completeRemotePathMappingDraftSave(
+      sessionB,
+      sessionA.token,
+      false,
+      'Failed to save'
+    )
+    expect(afterAFailure).toBe(sessionB)
+    expect(afterAFailure?.error).toBeNull()
+
+    // Active draft B failure retains B with error; subsequent success clears B.
+    const savingB = beginRemotePathMappingDraftSave(sessionB, sessionB.token)
+    const failedB = completeRemotePathMappingDraftSave(
+      savingB,
+      sessionB.token,
+      false,
+      'Failed to save'
+    )
+    expect(failedB).toEqual({
+      token: sessionB.token,
+      draft: mappingB,
+      saving: false,
+      error: 'Failed to save'
+    })
+    const retryB = beginRemotePathMappingDraftSave(failedB, sessionB.token)
+    expect(
+      completeRemotePathMappingDraftSave(retryB, sessionB.token, true, 'Failed to save')
+    ).toBeNull()
   })
 })

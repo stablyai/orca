@@ -3,6 +3,42 @@ import {
   type RemotePathMapping
 } from '#shared/file-access/remote-path-mapping'
 
+export type RemotePathMappingDraftSession<TDraft> = {
+  token: number
+  draft: TDraft
+  saving: boolean
+  error: string | null
+}
+
+export function openRemotePathMappingDraftSession<TDraft>(
+  token: number,
+  draft: TDraft
+): RemotePathMappingDraftSession<TDraft> {
+  return { token, draft, saving: false, error: null }
+}
+
+export function beginRemotePathMappingDraftSave<TDraft>(
+  current: RemotePathMappingDraftSession<TDraft> | null,
+  token: number
+): RemotePathMappingDraftSession<TDraft> | null {
+  if (current === null || current.token !== token) {
+    return current
+  }
+  return { ...current, saving: true, error: null }
+}
+
+export function completeRemotePathMappingDraftSave<TDraft>(
+  current: RemotePathMappingDraftSession<TDraft> | null,
+  token: number,
+  savedOk: boolean,
+  errorMessage: string
+): RemotePathMappingDraftSession<TDraft> | null {
+  if (current === null || current.token !== token) {
+    return current
+  }
+  return savedOk ? null : { ...current, saving: false, error: errorMessage }
+}
+
 type RemotePathMappingWriteQueue = {
   enqueue: (
     mutate: (current: readonly RemotePathMapping[]) => readonly RemotePathMapping[]

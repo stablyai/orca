@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -484,4 +484,287 @@ describe('openRemoteMappedLocalPath', () => {
       expect(openInDefaultApp).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('rejects a Windows symlink escaping to a case-distinct sibling directory while allowing same-inode case aliases (CWE-22)', async () => {
+    const openInDefaultApp = vi.fn(async () => '')
+    const showInFolder = vi.fn()
+    const port = createPort([
+      {
+        id: 'gdrive',
+        hostId: WIN_HOST,
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: 'C:\\Parent\\Sync'
+      }
+    ])
+
+    // Case-sensitive Windows parent: C:\Parent\Sync (ino 100) vs C:\Parent\sync (ino 200).
+    const distinctSiblingResult = await openRemoteMappedLocalPath(
+      port,
+      {
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\escape.txt',
+        mode: 'open'
+      },
+      {
+        openInDefaultApp,
+        openInCodeEditor: async () => false,
+        showInFolder,
+        platform: 'win32',
+        fsOps: {
+          lstat: async (filePath) => ({
+            isSymbolicLink: () => filePath === 'C:\\Parent\\Sync\\escape.txt'
+          }),
+          readlink: async () => '..\\sync\\secret.txt',
+          realpath: async (filePath) => filePath,
+          stat: async (filePath) => ({ isDirectory: () => filePath === 'C:\\Parent\\Sync' }),
+          statBigInt: async (filePath) => {
+            if (filePath === 'C:\\Parent\\Sync') {
+              return { isDirectory: () => true, dev: 1n, ino: 100n }
+            }
+            if (filePath === 'C:\\Parent\\sync') {
+              return { isDirectory: () => true, dev: 1n, ino: 200n }
+            }
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+          }
+        }
+      }
+    )
+
+    expect(distinctSiblingResult).toEqual({
+      status: 'outside-mapping',
+      localPath: 'C:\\Parent\\Sync\\escape.txt'
+    })
+    expect(openInDefaultApp).not.toHaveBeenCalled()
+
+    // Case-insensitive NTFS alias: C:\Parent\Sync and C:\parent\sync share (dev 1n, ino 100n).
+    const sameInodeResult = await openRemoteMappedLocalPath(
+      port,
+      {
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.txt',
+        mode: 'open'
+      },
+      {
+        openInDefaultApp,
+        openInCodeEditor: async () => false,
+        showInFolder,
+        platform: 'win32',
+        fsOps: {
+          lstat: async () => ({ isSymbolicLink: () => false }),
+          readlink: async () => '',
+          realpath: async (filePath) =>
+            filePath === 'C:\\Parent\\Sync\\report.txt' ? 'C:\\parent\\sync\\report.txt' : filePath,
+          stat: async (filePath) => ({ isDirectory: () => filePath === 'C:\\Parent\\Sync' }),
+          statBigInt: async () => ({ isDirectory: () => true, dev: 1n, ino: 100n })
+        }
+      }
+    )
+
+    expect(sameInodeResult).toEqual({
+      status: 'opened',
+      localPath: 'C:\\Parent\\Sync\\report.txt'
+    })
+    expect(openInDefaultApp).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns unc-host-not-allowed without touching the filesystem when a saved UNC mapping lacks approval', async () => {
+    const lstatMock = vi.fn(async () => ({ isSymbolicLink: () => false }))
+    const readlinkMock = vi.fn(async () => '')
+    const realpathMock = vi.fn(async (p: string) => p)
+    const statMock = vi.fn(async () => ({ isDirectory: () => true }))
+    const openInDefaultApp = vi.fn(async () => '')
+    const showInFolder = vi.fn()
+    const port = createPort(
+      [
+        {
+          id: 'unc-sync',
+          hostId: WIN_HOST,
+          hostPrefix: 'G:\\My Drive',
+          localPrefix: '\\\\fileserver.corp\\share\\Sync'
+        }
+      ],
+      {
+        permitNetworkPaths: async (paths) => paths.map(() => false)
+      }
+    )
+
+    const result = await openRemoteMappedLocalPath(
+      port,
+      {
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx',
+        mode: 'open'
+      },
+      {
+        openInDefaultApp,
+        openInCodeEditor: async () => false,
+        showInFolder,
+        platform: 'win32',
+        fsOps: {
+          lstat: lstatMock,
+          readlink: readlinkMock,
+          realpath: realpathMock,
+          stat: statMock
+        }
+      }
+    )
+
+    expect(result).toEqual({
+      status: 'unc-host-not-allowed',
+      localPath: '\\\\fileserver.corp\\share\\Sync\\report.docx',
+      uncHost: 'fileserver.corp'
+    })
+    expect(lstatMock).not.toHaveBeenCalled()
+    expect(readlinkMock).not.toHaveBeenCalled()
+    expect(realpathMock).not.toHaveBeenCalled()
+    expect(statMock).not.toHaveBeenCalled()
+    expect(openInDefaultApp).not.toHaveBeenCalled()
+    expect(showInFolder).not.toHaveBeenCalled()
+  })
+
+  it('preserves unconfirmed status for Linux HTML-fragment launches and reports failed on definitive errors', async () => {
+    const localHtml = join(mappedDir, 'project', 'report.html')
+    await writeFile(localHtml, '<html><body><h1 id="section">Hi</h1></body></html>\n')
+    const port = createPort([
+      {
+        id: 'gdrive',
+        hostId: WIN_HOST,
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: mappedDir
+      }
+    ])
+
+    const unconfirmed = await openRemoteMappedLocalPath(
+      port,
+      {
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\project\\report.html',
+        mode: 'open',
+        htmlHash: '#section'
+      },
+      {
+        openInDefaultApp: async () => '',
+        openInCodeEditor: async () => false,
+        openHtmlFragment: async () => 'unconfirmed',
+        showInFolder: vi.fn()
+      }
+    )
+    expect(unconfirmed).toEqual({ status: 'unconfirmed', localPath: localHtml })
+
+    const failed = await openRemoteMappedLocalPath(
+      port,
+      {
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\project\\report.html',
+        mode: 'open',
+        htmlHash: '#section'
+      },
+      {
+        openInDefaultApp: async () => '',
+        openInCodeEditor: async () => false,
+        openHtmlFragment: async () => 'failed',
+        showInFolder: vi.fn()
+      }
+    )
+    expect(failed).toEqual({ status: 'failed', localPath: localHtml })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'resolves .. segments strictly after preceding symlink hops instead of collapsing lexically',
+    async () => {
+      await mkdir(join(mappedDir, 'sub', 'deep'), { recursive: true })
+      const wrongRootReport = join(mappedDir, 'report.txt')
+      const expectedSubReport = join(mappedDir, 'sub', 'report.txt')
+      await writeFile(wrongRootReport, 'wrong root copy\n')
+      await writeFile(expectedSubReport, 'correct sub copy\n')
+      await symlink(join('sub', 'deep'), join(mappedDir, 'dir-link'))
+      await symlink('dir-link/../report.txt', join(mappedDir, 'alias.txt'))
+
+      const openInDefaultApp = vi.fn(async () => '')
+      const port = createPort([
+        {
+          id: 'gdrive',
+          hostId: WIN_HOST,
+          hostPrefix: 'G:\\My Drive',
+          localPrefix: mappedDir
+        }
+      ])
+
+      const result = await openRemoteMappedLocalPath(
+        port,
+        { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\alias.txt', mode: 'open' },
+        {
+          openInDefaultApp,
+          openInCodeEditor: async () => false,
+          showInFolder: vi.fn()
+        }
+      )
+
+      expect(result).toEqual({ status: 'opened', localPath: join(mappedDir, 'alias.txt') })
+      expect(openInDefaultApp).toHaveBeenCalledWith(await realpath(expectedSubReport), undefined)
+    }
+  )
+
+  it('blocks an unapproved UNC symlink hop even when followed by .. in the symlink target', async () => {
+    const realpathMock = vi.fn(async (filePath: string) => {
+      if (filePath === 'C:\\Users\\me\\Sync') {
+        return 'C:\\Users\\me\\Sync'
+      }
+      throw new Error(`Unexpected realpath call on ${filePath}`)
+    })
+    const statMock = vi.fn(async (filePath: string) => {
+      if (filePath === 'C:\\Users\\me\\Sync') {
+        return { isDirectory: () => true }
+      }
+      throw new Error(`Unexpected stat call on ${filePath}`)
+    })
+    const lstatMock = vi.fn(async (filePath: string) => ({
+      isSymbolicLink: () =>
+        filePath === 'C:\\Users\\me\\Sync\\alias.txt' ||
+        filePath === 'C:\\Users\\me\\Sync\\dir-link'
+    }))
+    const readlinkMock = vi.fn(async (filePath: string) =>
+      filePath === 'C:\\Users\\me\\Sync\\alias.txt'
+        ? 'dir-link\\..\\report.txt'
+        : '\\\\evil-host\\share\\sub'
+    )
+    const port = createPort(
+      [
+        {
+          id: 'gdrive',
+          hostId: WIN_HOST,
+          hostPrefix: 'G:\\My Drive',
+          localPrefix: 'C:\\Users\\me\\Sync'
+        }
+      ],
+      {
+        permitNetworkPaths: async (paths) =>
+          paths.map((p) => !p.toLowerCase().includes('evil-host'))
+      }
+    )
+
+    const result = await openRemoteMappedLocalPath(
+      port,
+      { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\alias.txt', mode: 'open' },
+      {
+        openInDefaultApp: vi.fn(async () => ''),
+        openInCodeEditor: async () => false,
+        showInFolder: vi.fn(),
+        platform: 'win32',
+        fsOps: {
+          lstat: lstatMock,
+          readlink: readlinkMock,
+          realpath: realpathMock,
+          stat: statMock
+        }
+      }
+    )
+
+    expect(result).toEqual({
+      status: 'outside-mapping',
+      localPath: 'C:\\Users\\me\\Sync\\alias.txt'
+    })
+    expect(realpathMock).not.toHaveBeenCalledWith('C:\\Users\\me\\Sync\\alias.txt')
+    expect(statMock).not.toHaveBeenCalledWith('C:\\Users\\me\\Sync\\alias.txt')
+  })
 })

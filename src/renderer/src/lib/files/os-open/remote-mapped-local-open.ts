@@ -6,14 +6,23 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import {
+  formatUncHostNotAllowedMessage,
+  isUncHostAccessCancelledError,
+  parseUncHostNotAllowedError
+} from '#shared/file-access/local-file-access'
+import {
   resolveRemotePathMapping,
   type ResolvedRemotePathMapping
 } from '#shared/file-access/remote-path-mapping'
 import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import type { ShellOpenRemoteMappedLocalResult } from '#shared/shell/opening/shell-open-types'
+import type {
+  ShellOpenRemoteMappedLocalRequest,
+  ShellOpenRemoteMappedLocalResult
+} from '#shared/shell/opening/shell-open-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { translate } from '@/i18n/i18n'
+import { withUncHostConfirmation } from '@/lib/files/access/unc-host-confirmation'
 import { basename } from '@/lib/path'
 
 type RemoteLinkSourceOwner =
@@ -93,6 +102,45 @@ function showRemoteMappedOpenFailureToast(
   )
 }
 
+export function notifyRemoteMappedLocalOpenFailure(
+  remotePath: string,
+  mode: 'open' | 'reveal'
+): void {
+  showRemoteMappedOpenFailureToast({ status: 'failed' }, remotePath, mode)
+}
+
+async function invokeOpenRemoteMappedLocalPathWithUncConfirm(
+  openMapped: NonNullable<NonNullable<typeof window.api.shell>['openRemoteMappedLocalPath']>,
+  request: ShellOpenRemoteMappedLocalRequest,
+  isCurrent: () => boolean = () => true
+): Promise<{ result: ShellOpenRemoteMappedLocalResult | undefined; cancelled: boolean }> {
+  let lastDeniedResult:
+    | Extract<ShellOpenRemoteMappedLocalResult, { status: 'unc-host-not-allowed' }>
+    | undefined
+  try {
+    const result = await withUncHostConfirmation(async () => {
+      if (!isCurrent()) {
+        return undefined
+      }
+      const response = await openMapped(request)
+      if (response?.status === 'unc-host-not-allowed') {
+        lastDeniedResult = response
+        throw new Error(formatUncHostNotAllowedMessage(response.uncHost))
+      }
+      return response
+    })
+    return { result, cancelled: false }
+  } catch (error) {
+    if (isUncHostAccessCancelledError(error)) {
+      return { result: lastDeniedResult, cancelled: true }
+    }
+    if (parseUncHostNotAllowedError(error) && lastDeniedResult) {
+      return { result: lastDeniedResult, cancelled: false }
+    }
+    throw error
+  }
+}
+
 export function findRemotePathMappingForHost(
   settings: Pick<GlobalSettings, 'remotePathMappings'> | null | undefined,
   hostId: string | null | undefined,
@@ -136,18 +184,23 @@ export async function openRemoteMappedLocalFile({
       : undefined
   const forwardedHtmlHash = htmlHash && isHtmlFilePath(remotePath) ? htmlHash : undefined
   let result: ShellOpenRemoteMappedLocalResult
+  let cancelled = false
   try {
-    result = await openMapped({
+    const outcome = await invokeOpenRemoteMappedLocalPathWithUncConfirm(openMapped, {
       hostId,
       remotePath,
       mode,
       ...(location ? { location } : {}),
       ...(forwardedHtmlHash ? { htmlHash: forwardedHtmlHash } : {})
     })
+    cancelled = outcome.cancelled
+    result = outcome.result ?? { status: 'failed' }
   } catch {
     result = { status: 'failed' }
   }
-  showRemoteMappedOpenFailureToast(result, remotePath, mode)
+  if (!cancelled) {
+    showRemoteMappedOpenFailureToast(result, remotePath, mode)
+  }
   return result
 }
 
@@ -191,19 +244,26 @@ export async function tryOpenRemoteMappedLocalDefault({
       : undefined
   const forwardedHtmlHash = htmlHash && isHtmlFilePath(remotePath) ? htmlHash : undefined
   let result: ShellOpenRemoteMappedLocalResult | undefined
+  let cancelled = false
   try {
-    result = await openMapped({
-      hostId,
-      remotePath,
-      mode: 'open',
-      requireDefaultEnabled: true,
-      ...(location ? { location } : {}),
-      ...(forwardedHtmlHash ? { htmlHash: forwardedHtmlHash } : {})
-    })
+    const outcome = await invokeOpenRemoteMappedLocalPathWithUncConfirm(
+      openMapped,
+      {
+        hostId,
+        remotePath,
+        mode: 'open',
+        requireDefaultEnabled: true,
+        ...(location ? { location } : {}),
+        ...(forwardedHtmlHash ? { htmlHash: forwardedHtmlHash } : {})
+      },
+      isCurrent
+    )
+    cancelled = outcome.cancelled
+    result = outcome.result
   } catch {
     return isCurrent() ? 'fallback' : 'handled'
   }
-  if (!isCurrent()) {
+  if (!isCurrent() || cancelled) {
     return 'handled'
   }
   if (!result) {

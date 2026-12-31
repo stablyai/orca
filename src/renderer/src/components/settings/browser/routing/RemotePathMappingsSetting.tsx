@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   canonicalExecutionHostId,
@@ -27,7 +27,13 @@ import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { RemotePathMappingForm, type RemotePathMappingDraft } from './RemotePathMappingForm'
-import { createRemotePathMappingWriteQueue } from './remote-path-mapping-writes'
+import {
+  beginRemotePathMappingDraftSave,
+  completeRemotePathMappingDraftSave,
+  createRemotePathMappingWriteQueue,
+  openRemotePathMappingDraftSession,
+  type RemotePathMappingDraftSession
+} from './remote-path-mapping-writes'
 import {
   getRemotePathMappingsDescription,
   getRemotePathMappingsSearchEntry,
@@ -67,6 +73,34 @@ function createEmptyDraft(defaultHostId: string): RemotePathMappingDraft {
     localPrefix: '',
     openLocallyByDefault: false
   }
+}
+
+function createEditDraft(mapping: RemotePathMapping): RemotePathMappingDraft {
+  return {
+    id: mapping.id,
+    hostId: canonicalExecutionHostId(mapping.hostId) ?? mapping.hostId,
+    hostPrefix: mapping.hostPrefix,
+    localPrefix: mapping.localPrefix,
+    openLocallyByDefault: mapping.openLocallyByDefault === true
+  }
+}
+
+function toggleMappingDefault(
+  current: readonly RemotePathMapping[],
+  id: string,
+  checked: boolean
+): RemotePathMapping[] {
+  return current.map((entry) =>
+    entry.id === id
+      ? {
+          id: entry.id,
+          hostId: entry.hostId,
+          hostPrefix: entry.hostPrefix,
+          localPrefix: entry.localPrefix,
+          ...(checked ? { openLocallyByDefault: true } : {})
+        }
+      : entry
+  )
 }
 
 function buildRemoteHostOptions({
@@ -136,6 +170,7 @@ function RemotePathMappingRow({
   editLabel,
   removeLabel,
   defaultBadgeLabel,
+  disableEdit,
   onToggleDefault,
   onEdit,
   onRemove
@@ -146,6 +181,7 @@ function RemotePathMappingRow({
   editLabel: string
   removeLabel: string
   defaultBadgeLabel: string
+  disableEdit: boolean
   onToggleDefault: (checked: boolean) => void
   onEdit: () => void
   onRemove: () => void
@@ -189,6 +225,7 @@ function RemotePathMappingRow({
                 variant="ghost"
                 size="icon-xs"
                 onClick={onEdit}
+                disabled={disableEdit}
                 aria-label={editLabel}
               >
                 <Pencil className="size-3.5" />
@@ -227,9 +264,12 @@ export function RemotePathMappingsSetting({
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const mappings = settings.remotePathMappings ?? EMPTY_MAPPINGS
-  const [draft, setDraft] = useState<RemotePathMappingDraft | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const nextDraftTokenRef = useRef(0)
+  const [draftSession, setDraftSession] =
+    useState<RemotePathMappingDraftSession<RemotePathMappingDraft> | null>(null)
+  const [listSaveError, setListSaveError] = useState<string | null>(null)
+  const draft = draftSession?.draft ?? null
+  const isSaving = draftSession?.saving === true
   const isAtLimit = mappings.length >= REMOTE_PATH_MAPPINGS_MAX
   const [writeQueue] = useState(() =>
     createRemotePathMappingWriteQueue(mappings, (next) =>
@@ -257,68 +297,63 @@ export function RemotePathMappingsSetting({
   )
 
   const handleSave = async (saved: RemotePathMapping): Promise<void> => {
-    setIsSaving(true)
-    setSaveError(null)
-    const savedOk = await persistRemotePathMapping(writeQueue.enqueue, saved)
-    setIsSaving(false)
-    if (savedOk) {
-      setDraft(null)
-    } else {
-      setSaveError(saveFailedMessage)
+    if (!draftSession) {
+      return
     }
+    const submittedToken = draftSession.token
+    setListSaveError(null)
+    setDraftSession((current) => beginRemotePathMappingDraftSave(current, submittedToken))
+    const savedOk = await persistRemotePathMapping(writeQueue.enqueue, saved)
+    setDraftSession((current) =>
+      completeRemotePathMappingDraftSave(current, submittedToken, savedOk, saveFailedMessage)
+    )
   }
 
   const handleToggleDefault = (id: string, checked: boolean): void => {
-    setSaveError(null)
+    setListSaveError(null)
     void writeQueue
-      .enqueue((current) =>
-        current.map((entry) =>
-          entry.id === id
-            ? {
-                id: entry.id,
-                hostId: entry.hostId,
-                hostPrefix: entry.hostPrefix,
-                localPrefix: entry.localPrefix,
-                ...(checked ? { openLocallyByDefault: true } : {})
-              }
-            : entry
-        )
-      )
-      .catch(() => setSaveError(saveFailedMessage))
+      .enqueue((current) => toggleMappingDefault(current, id, checked))
+      .catch(() => setListSaveError(saveFailedMessage))
   }
 
   const handleRemove = (id: string): void => {
-    setSaveError(null)
+    setListSaveError(null)
     void writeQueue
       .enqueue((current) => current.filter((entry) => entry.id !== id))
       .then(() => {
-        setDraft((current) => (current?.id === id ? null : current))
+        setDraftSession((current) => (current?.draft.id === id ? null : current))
       })
-      .catch(() => setSaveError(saveFailedMessage))
+      .catch(() => setListSaveError(saveFailedMessage))
   }
 
   const handleStartAdd = (): void => {
-    if (isAtLimit) {
+    if (isAtLimit || isSaving) {
       return
     }
-    setSaveError(null)
-    setDraft(createEmptyDraft(hostOptions.length === 1 ? (hostOptions[0]?.id ?? '') : ''))
+    setListSaveError(null)
+    nextDraftTokenRef.current += 1
+    setDraftSession(
+      openRemotePathMappingDraftSession(
+        nextDraftTokenRef.current,
+        createEmptyDraft(hostOptions.length === 1 ? (hostOptions[0]?.id ?? '') : '')
+      )
+    )
   }
 
   const handleStartEdit = (mapping: RemotePathMapping): void => {
-    setSaveError(null)
-    setDraft({
-      id: mapping.id,
-      hostId: canonicalExecutionHostId(mapping.hostId) ?? mapping.hostId,
-      hostPrefix: mapping.hostPrefix,
-      localPrefix: mapping.localPrefix,
-      openLocallyByDefault: mapping.openLocallyByDefault === true
-    })
+    if (isSaving) {
+      return
+    }
+    setListSaveError(null)
+    nextDraftTokenRef.current += 1
+    setDraftSession(
+      openRemotePathMappingDraftSession(nextDraftTokenRef.current, createEditDraft(mapping))
+    )
   }
 
   const handleCancelDraft = (): void => {
-    setSaveError(null)
-    setDraft(null)
+    setListSaveError(null)
+    setDraftSession(null)
   }
 
   const title = getRemotePathMappingsTitle(t)
@@ -354,7 +389,7 @@ export function RemotePathMappingsSetting({
             variant="outline"
             size="sm"
             onClick={handleStartAdd}
-            disabled={isAtLimit || (draft !== null && !isEditingExisting)}
+            disabled={isAtLimit || isSaving || (draft !== null && !isEditingExisting)}
           >
             <Plus className="size-3.5" />
             {t('settings.browser.remotePathMappings.addMapping', 'Add mapping')}
@@ -373,13 +408,13 @@ export function RemotePathMappingsSetting({
         ) : null}
 
         {mappings.map((mapping) =>
-          draft?.id === mapping.id ? (
+          draftSession && draft?.id === mapping.id ? (
             <RemotePathMappingForm
-              key={mapping.id}
+              key={draftSession.token}
               initialDraft={draft}
               hostOptions={hostOptions}
               isSaving={isSaving}
-              saveError={saveError}
+              saveError={draftSession.error}
               onSave={handleSave}
               onCancel={handleCancelDraft}
             />
@@ -392,6 +427,7 @@ export function RemotePathMappingsSetting({
               editLabel={editLabel}
               removeLabel={removeLabel}
               defaultBadgeLabel={defaultBadgeLabel}
+              disableEdit={isSaving}
               onToggleDefault={(checked) => handleToggleDefault(mapping.id, checked)}
               onEdit={() => handleStartEdit(mapping)}
               onRemove={() => handleRemove(mapping.id)}
@@ -399,22 +435,22 @@ export function RemotePathMappingsSetting({
           )
         )}
 
-        {draft !== null && !isEditingExisting ? (
+        {draftSession && draft !== null && !isEditingExisting ? (
           <RemotePathMappingForm
-            key={draft.id}
+            key={draftSession.token}
             initialDraft={draft}
             hostOptions={hostOptions}
             isSaving={isSaving}
-            saveError={saveError}
+            saveError={draftSession.error}
             onSave={handleSave}
             onCancel={handleCancelDraft}
           />
         ) : null}
 
-        {draft === null && saveError ? (
+        {listSaveError ? (
           <div data-settings-row="" className="py-2.5">
             <p role="alert" className="text-xs text-destructive">
-              {saveError}
+              {listSaveError}
             </p>
           </div>
         ) : null}

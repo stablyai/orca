@@ -36,7 +36,7 @@ async function resolveTargetPathForRemoteMapping(
   fileContext: ReturnType<typeof getTerminalFileContext>,
   deps: TerminalFileOpenDeps,
   fallbackPath: string
-): Promise<string> {
+): Promise<string | null> {
   if (!isLiveCwdLink(deps)) {
     return fallbackPath
   }
@@ -48,7 +48,8 @@ async function resolveTargetPathForRemoteMapping(
     })
     return livePath ?? fallbackPath
   } catch {
-    return fallbackPath
+    // Do not fall back to the potentially stale startup-directory path when live cwd lookup fails.
+    return null
   }
 }
 
@@ -88,6 +89,9 @@ async function tryOpenTerminalLinkLocally({
   const targetRemotePath = await resolveTargetPathForRemoteMapping(fileContext, deps, remotePath)
   if (!isCurrent()) {
     return true
+  }
+  if (targetRemotePath === null) {
+    return false
   }
   return (
     (await tryOpenRemoteMappedLocalDefault({

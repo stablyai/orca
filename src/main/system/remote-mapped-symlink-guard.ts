@@ -1,15 +1,12 @@
 import { lstat, readlink, realpath, stat } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import {
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathForLocalPlatform
-} from '#shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 const MAX_SYMLINK_HOPS = 32
 const EXTENDED_UNC_RE = /^(?:\\\\|\/\/)\?[\\/]UNC[\\/]([^\\/]+)[\\/]([^\\/]+)(?:[\\/]([\s\S]*))?$/i
 const EXTENDED_DRIVE_RE = /^(?:\\\\|\/\/)\?[\\/]([A-Za-z]:[\\/][\s\S]*)$/
 const WINDOWS_DRIVE_ROOT_RE = /^([A-Za-z]:)[\\/]([\s\S]*)$/
+const WINDOWS_DRIVE_RELATIVE_RE = /^[A-Za-z]:(?![\\/])/
 const WINDOWS_UNC_ROOT_RE = /^(?:\\\\|\/\/)([^\\/]+)[\\/]([^\\/]+)(?:[\\/]([\s\S]*))?$/
 
 export type RemoteMappedFsOps = {
@@ -17,13 +14,15 @@ export type RemoteMappedFsOps = {
   readlink: (filePath: string) => Promise<string>
   realpath: (filePath: string) => Promise<string>
   stat: (filePath: string) => Promise<{ isDirectory(): boolean }>
+  statBigInt?: (filePath: string) => Promise<{ isDirectory(): boolean; dev: bigint; ino: bigint }>
 }
 
 export const DEFAULT_REMOTE_MAPPED_FS_OPS: RemoteMappedFsOps = {
   lstat: (filePath) => lstat(filePath),
   readlink: (filePath) => readlink(filePath),
   realpath: (filePath) => realpath(filePath),
-  stat: (filePath) => stat(filePath)
+  stat: (filePath) => stat(filePath),
+  statBigInt: (filePath) => stat(filePath, { bigint: true })
 }
 
 function getErrnoCode(error: unknown): string | undefined {
@@ -36,28 +35,6 @@ function getErrnoCode(error: unknown): string | undefined {
 export function isNotFoundErrno(error: unknown): boolean {
   const code = getErrnoCode(error)
   return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
-export function isRealpathContainedInPrefix(
-  realLocalPrefix: string,
-  realTarget: string,
-  platform: NodeJS.Platform
-): boolean {
-  const normPrefix = normalizeRuntimePathForLocalPlatform(realLocalPrefix, platform)
-  const normTarget = normalizeRuntimePathForLocalPlatform(realTarget, platform)
-  if (normTarget === normPrefix) {
-    return true
-  }
-  if (normPrefix.endsWith('/')) {
-    return normTarget.startsWith(normPrefix)
-  }
-  return normTarget.startsWith(`${normPrefix}/`)
-}
-
-type WalkablePath = {
-  windows: boolean
-  root: string
-  segments: string[]
 }
 
 export function isWindowsDevicePathForPlatform(
@@ -97,26 +74,74 @@ function unwrapExtendedWindowsPath(
   return { path: rawPath, blockedDevice: false }
 }
 
-function parseWalkablePath(rawPath: string, preferWindows: boolean): WalkablePath | null {
-  const driveMatch = WINDOWS_DRIVE_ROOT_RE.exec(rawPath)
+type ParsedPathComponents = {
+  windows: boolean
+  root: string
+  rootKey: string
+  caseSensitiveTail: boolean
+  segments: string[]
+}
+
+function parseAbsoluteComponents(
+  rawPath: string,
+  platform: NodeJS.Platform
+): ParsedPathComponents | null {
+  const unwrapped = unwrapExtendedWindowsPath(rawPath, platform)
+  if (unwrapped.blockedDevice) {
+    return null
+  }
+  const value = unwrapped.path
+  const driveMatch = WINDOWS_DRIVE_ROOT_RE.exec(value)
   if (driveMatch) {
-    const root = `${driveMatch[1]}\\`
+    const drive = driveMatch[1]!.toUpperCase()
     const segments = (driveMatch[2] ?? '').split(/[\\/]+/).filter(Boolean)
-    return { windows: true, root, segments }
+    return {
+      windows: true,
+      root: `${drive}\\`,
+      rootKey: drive,
+      caseSensitiveTail: false,
+      segments
+    }
   }
-  const uncMatch = WINDOWS_UNC_ROOT_RE.exec(rawPath)
+  const uncMatch = WINDOWS_UNC_ROOT_RE.exec(value)
   if (uncMatch) {
-    const root = `\\\\${uncMatch[1]}\\${uncMatch[2]}`
+    const host = uncMatch[1]!
+    const share = uncMatch[2]!
+    const root = `\\\\${host}\\${share}`
     const segments = (uncMatch[3] ?? '').split(/[\\/]+/).filter(Boolean)
-    return { windows: true, root, segments }
+    const wsl = parseWslUncPath(root)
+    return {
+      windows: true,
+      root,
+      rootKey: wsl
+        ? `//wsl/${wsl.distro.toLowerCase()}`
+        : `//${host.toLowerCase()}/${share.toLowerCase()}`,
+      caseSensitiveTail: wsl !== null,
+      segments
+    }
   }
-  if (rawPath.startsWith('/') && !preferWindows) {
-    return { windows: false, root: '/', segments: rawPath.slice(1).split(/\/+/).filter(Boolean) }
-  }
-  if (rawPath.startsWith('/')) {
-    return { windows: false, root: '/', segments: rawPath.slice(1).split(/\/+/).filter(Boolean) }
+  if (value.startsWith('/')) {
+    const folded = platform === 'darwin' ? value.normalize('NFC') : value
+    return {
+      windows: false,
+      root: '/',
+      rootKey: '/',
+      caseSensitiveTail: true,
+      segments: folded.slice(1).split(/\/+/).filter(Boolean)
+    }
   }
   return null
+}
+
+function buildWalkPath(root: string, segments: readonly string[], windows: boolean): string {
+  if (segments.length === 0) {
+    return root
+  }
+  if (windows) {
+    const prefix = root.endsWith('\\') ? root : `${root}\\`
+    return `${prefix}${segments.join('\\')}`
+  }
+  return `/${segments.join('/')}`
 }
 
 function joinWalkSegment(base: string, segment: string, windows: boolean): string {
@@ -126,24 +151,57 @@ function joinWalkSegment(base: string, segment: string, windows: boolean): strin
   return base === '/' ? `/${segment}` : `${base}/${segment}`
 }
 
-function resolveSymlinkTargetLexically(
-  linkParent: string,
-  rawTarget: string,
-  parentWindows: boolean,
-  platform: NodeJS.Platform
-): { path: string; blockedDevice: boolean } {
-  const unwrapped = unwrapExtendedWindowsPath(rawTarget, platform)
-  if (unwrapped.blockedDevice) {
-    return unwrapped
+/**
+ * Verifies realpath containment without blanket Windows lowercasing (CWE-22): exact segment case
+ * passes immediately; Windows case-only mismatches must prove identical directory `(dev, ino)`.
+ */
+export async function isRealpathContainedInPrefix(
+  realLocalPrefix: string,
+  realTarget: string,
+  platform: NodeJS.Platform,
+  fsOps: RemoteMappedFsOps
+): Promise<boolean> {
+  const prefix = parseAbsoluteComponents(realLocalPrefix, platform)
+  const target = parseAbsoluteComponents(realTarget, platform)
+  if (!prefix || !target || prefix.rootKey !== target.rootKey) {
+    return false
   }
-  const target = unwrapped.path
-  if (isWindowsAbsolutePathLike(target) || isWindowsNetworkShareForPlatform(target, platform)) {
-    return { path: target, blockedDevice: false }
+  if (target.segments.length < prefix.segments.length) {
+    return false
   }
-  if (parentWindows) {
-    return { path: win32.resolve(linkParent, target), blockedDevice: false }
+  const exactMatch = prefix.segments.every((segment, index) => target.segments[index] === segment)
+  if (exactMatch) {
+    return true
   }
-  return { path: posix.resolve(linkParent, target), blockedDevice: false }
+  if (platform !== 'win32' || !prefix.windows || prefix.caseSensitiveTail) {
+    return false
+  }
+  const foldedMatch = prefix.segments.every(
+    (segment, index) => target.segments[index]!.toLowerCase() === segment.toLowerCase()
+  )
+  if (!foldedMatch || !fsOps.statBigInt) {
+    return false
+  }
+  const targetAncestor = buildWalkPath(
+    target.root,
+    target.segments.slice(0, prefix.segments.length),
+    true
+  )
+  try {
+    const [prefixStat, ancestorStat] = await Promise.all([
+      fsOps.statBigInt(realLocalPrefix),
+      fsOps.statBigInt(targetAncestor)
+    ])
+    return (
+      prefixStat.isDirectory() &&
+      ancestorStat.isDirectory() &&
+      prefixStat.ino !== 0n &&
+      prefixStat.dev === ancestorStat.dev &&
+      prefixStat.ino === ancestorStat.ino
+    )
+  } catch {
+    return false
+  }
 }
 
 async function isPathNetworkPermitted(
@@ -161,13 +219,73 @@ async function isPathNetworkPermitted(
   return allowed === true
 }
 
+type WalkState = {
+  windows: boolean
+  root: string
+  resolvedSegments: string[]
+  queue: string[]
+}
+
+async function applySymlinkTarget(
+  state: WalkState,
+  rawTarget: string,
+  permitNetworkPaths: (paths: readonly string[]) => Promise<readonly boolean[]>,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  const unwrapped = unwrapExtendedWindowsPath(rawTarget, platform)
+  if (unwrapped.blockedDevice) {
+    return false
+  }
+  const target = unwrapped.path
+  if ((state.windows || platform === 'win32') && WINDOWS_DRIVE_RELATIVE_RE.test(target)) {
+    return false
+  }
+  if (isWindowsAbsolutePathLike(target) || isWindowsNetworkShareForPlatform(target, platform)) {
+    if (!(await isPathNetworkPermitted(target, permitNetworkPaths, platform))) {
+      return false
+    }
+    const parsed = parseAbsoluteComponents(target, platform)
+    if (!parsed) {
+      return false
+    }
+    state.windows = parsed.windows
+    state.root = parsed.root
+    state.resolvedSegments = []
+    state.queue = [...parsed.segments, ...state.queue]
+    return true
+  }
+  if (state.windows && (target.startsWith('\\') || target.startsWith('/'))) {
+    const rawSegments = target
+      .slice(1)
+      .split(/[\\/]+/)
+      .filter(Boolean)
+    state.resolvedSegments = []
+    state.queue = [...rawSegments, ...state.queue]
+    return true
+  }
+  if (!state.windows && target.startsWith('/')) {
+    const rawSegments = target.slice(1).split(/\/+/).filter(Boolean)
+    state.root = '/'
+    state.resolvedSegments = []
+    state.queue = [...rawSegments, ...state.queue]
+    return true
+  }
+  // Preserve `..` segments verbatim so they apply strictly after preceding symlink hops resolve.
+  const relativeSegments = state.windows
+    ? target.split(/[\\/]+/).filter(Boolean)
+    : target.split(/\/+/).filter(Boolean)
+  state.queue = [...relativeSegments, ...state.queue]
+  return true
+}
+
 type SymlinkWalkResult =
   | { ok: true; resolvedPath: string }
   | { ok: false; reason: 'not-found' | 'outside-mapping' | 'failed' }
 
 /**
- * Walks path segments using async `lstat`/`readlink` BEFORE calling `realpath`/`stat` so a
- * symlink targeting an unapproved Windows UNC host cannot trigger outbound SMB/NTLM (CWE-918).
+ * Walks path segments left-to-right using async `lstat`/`readlink` BEFORE calling `realpath`/`stat`
+ * so `..` applies after preceding symlink hops and unapproved Windows UNC targets cannot trigger
+ * outbound SMB/NTLM (CWE-918).
  */
 export async function verifySymlinkChainNetworkPolicy({
   basePath,
@@ -182,32 +300,40 @@ export async function verifySymlinkChainNetworkPolicy({
   fsOps: RemoteMappedFsOps
   platform: NodeJS.Platform
 }): Promise<SymlinkWalkResult> {
-  const preferWindows = platform === 'win32' || isWindowsAbsolutePathLike(basePath)
-  let current: string
-  let windows: boolean
-  let queue: string[]
-
-  if (relativeSegments !== undefined) {
-    current = basePath
-    windows = preferWindows
-    queue = [...relativeSegments]
-  } else {
-    const parsed = parseWalkablePath(basePath, preferWindows)
-    if (!parsed) {
-      return { ok: false, reason: 'outside-mapping' }
-    }
-    current = parsed.root
-    windows = parsed.windows
-    queue = [...parsed.segments]
+  const parsed = parseAbsoluteComponents(basePath, platform)
+  if (!parsed) {
+    return { ok: false, reason: 'outside-mapping' }
   }
+  const state: WalkState =
+    relativeSegments !== undefined
+      ? {
+          windows: parsed.windows,
+          root: parsed.root,
+          resolvedSegments: [...parsed.segments],
+          queue: [...relativeSegments]
+        }
+      : {
+          windows: parsed.windows,
+          root: parsed.root,
+          resolvedSegments: [],
+          queue: [...parsed.segments]
+        }
 
   let hops = 0
-  while (queue.length > 0) {
-    const segment = queue.shift()!
-    if (segment === '.') {
+  while (state.queue.length > 0) {
+    const segment = state.queue.shift()!
+    if (segment === '' || segment === '.') {
       continue
     }
-    const candidate = joinWalkSegment(current, segment, windows)
+    if (segment === '..') {
+      state.resolvedSegments.pop()
+      continue
+    }
+    const candidate = joinWalkSegment(
+      buildWalkPath(state.root, state.resolvedSegments, state.windows),
+      segment,
+      state.windows
+    )
     if (!(await isPathNetworkPermitted(candidate, permitNetworkPaths, platform))) {
       return { ok: false, reason: 'outside-mapping' }
     }
@@ -220,7 +346,7 @@ export async function verifySymlinkChainNetworkPolicy({
     }
 
     if (!entry.isSymbolicLink()) {
-      current = candidate
+      state.resolvedSegments.push(segment)
       continue
     }
 
@@ -236,22 +362,13 @@ export async function verifySymlinkChainNetworkPolicy({
       return { ok: false, reason: isNotFoundErrno(error) ? 'not-found' : 'failed' }
     }
 
-    const resolvedTarget = resolveSymlinkTargetLexically(current, rawTarget, windows, platform)
-    if (
-      resolvedTarget.blockedDevice ||
-      !(await isPathNetworkPermitted(resolvedTarget.path, permitNetworkPaths, platform))
-    ) {
+    if (!(await applySymlinkTarget(state, rawTarget, permitNetworkPaths, platform))) {
       return { ok: false, reason: 'outside-mapping' }
     }
-
-    const nextWalk = parseWalkablePath(resolvedTarget.path, preferWindows)
-    if (!nextWalk) {
-      return { ok: false, reason: 'outside-mapping' }
-    }
-    current = nextWalk.root
-    windows = nextWalk.windows
-    queue = [...nextWalk.segments, ...queue]
   }
 
-  return { ok: true, resolvedPath: current }
+  return {
+    ok: true,
+    resolvedPath: buildWalkPath(state.root, state.resolvedSegments, state.windows)
+  }
 }

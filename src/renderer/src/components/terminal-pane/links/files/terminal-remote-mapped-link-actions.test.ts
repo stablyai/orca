@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { RemotePathMapping } from '#shared/file-access/remote-path-mapping'
@@ -8,6 +9,9 @@ import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspac
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { buildFileLinkActions } from './terminal-file-link-actions'
 
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() }
+}))
 vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, findPathFromTerminalCwd: vi.fn(async () => null) }
@@ -239,6 +243,119 @@ describe('buildFileLinkActions with remote path mappings', () => {
         openWithSystemDefault: true,
         skipRemotePathMapping: true
       })
+    )
+  })
+
+  it('reports failure without opening the stale startup-directory copy when live cwd lookup fails in popover actions', async () => {
+    vi.mocked(findPathFromTerminalCwd)
+      .mockRejectedValueOnce(new Error('lookup timeout'))
+      .mockRejectedValueOnce(new Error('lookup timeout'))
+
+    setRemotePathMappings([
+      {
+        id: 'gdrive',
+        hostId: 'runtime:win-box',
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: '/Users/me/My Drive',
+        openLocallyByDefault: false
+      }
+    ])
+
+    const actions = buildFileLinkActions(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      {
+        worktreeId: 'folder:fw-win',
+        worktreePath: 'C:\\dev\\project',
+        runtimeEnvironmentId: 'win-box',
+        terminalHandle: 'term-1',
+        relativeLinkPath: 'report.docx',
+        relativeLinkCwd: 'G:\\My Drive'
+      },
+      { kind: 'runtime', runtimeEnvironmentId: 'win-box' }
+    )
+
+    const openLocal = actions.secondaryActions?.find(
+      (action) => action.label === 'Open on this computer'
+    )
+    const revealLocal = actions.secondaryActions?.find(
+      (action) => action.label === 'Reveal in Finder'
+    )
+
+    await openLocal?.run()
+    await revealLocal?.run()
+
+    expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledTimes(2)
+  })
+
+  it('routes promoted default primary action through fallback-capable open flow while keeping explicit Open on this computer local-only', async () => {
+    setRemotePathMappings([
+      {
+        id: 'gdrive',
+        hostId: 'runtime:win-box',
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: '/Users/me/My Drive',
+        openLocallyByDefault: true
+      }
+    ])
+
+    const defaultActions = buildFileLinkActions(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      {
+        worktreeId: 'folder:fw-win',
+        worktreePath: 'C:\\dev\\project',
+        runtimeEnvironmentId: 'win-box'
+      },
+      { kind: 'runtime', runtimeEnvironmentId: 'win-box' }
+    )
+
+    await defaultActions.primary.run()
+    expect(openDetectedFilePath).toHaveBeenCalledWith(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      expect.not.objectContaining({ skipRemotePathMapping: true })
+    )
+    expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
+
+    vi.mocked(openDetectedFilePath).mockClear()
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'not-found',
+      localPath: '/Users/me/My Drive/report.docx'
+    })
+    setRemotePathMappings([
+      {
+        id: 'gdrive',
+        hostId: 'runtime:win-box',
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: '/Users/me/My Drive',
+        openLocallyByDefault: false
+      }
+    ])
+
+    const explicitActions = buildFileLinkActions(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      {
+        worktreeId: 'folder:fw-win',
+        worktreePath: 'C:\\dev\\project',
+        runtimeEnvironmentId: 'win-box'
+      },
+      { kind: 'runtime', runtimeEnvironmentId: 'win-box' }
+    )
+    const explicitLocal = explicitActions.secondaryActions?.find(
+      (action) => action.label === 'Open on this computer'
+    )
+    await explicitLocal?.run()
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledTimes(1)
+    expect(openDetectedFilePath).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('/Users/me/My Drive/report.docx')
     )
   })
 })

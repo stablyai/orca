@@ -63,6 +63,7 @@ export type ShellOpenRemoteMappedLocalResult =
   | { status: 'unconfirmed'; localPath: string }
   | { status: 'revealed'; localPath: string }
   | { status: 'not-found'; localPath: string }
+  | { status: 'unc-host-not-allowed'; localPath: string; uncHost: string }
   | { status: 'outside-mapping'; localPath: string }
   | { status: 'unmapped' }
   | { status: 'failed'; localPath?: string }
