@@ -1,7 +1,11 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-session-journal-types'
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
-import type { NativeChatMessage } from '../../native-chat-types'
+import type {
+  NativeChatMessage,
+  NativeChatTextBlock,
+  NativeChatToolCallBlock
+} from '../../native-chat-types'
 import { projectNativeChatTranscriptMessages } from '../native-chat-transcript-projection'
 import { nativeChatTurnMembership } from '../turns/native-chat-turn-membership'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
@@ -105,73 +109,66 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
   ])
 })
 
-function toolCallRow(
-  id: string,
-  state: 'completed' | 'failed',
-  isError = false
-): NativeChatMessage {
-  return {
-    id,
-    role: 'assistant',
-    blocks: [
-      { type: 'tool-call', callId: id, name: 'execute', input: { command: id }, state },
-      ...(isError
-        ? [{ type: 'tool-result' as const, callId: id, output: 'boom', isError: true }]
-        : [])
-    ],
-    timestamp: 1,
-    source: 'transcript'
+describe('a failed call the agent went silent after', () => {
+  const call = (id: string, end: Partial<NativeChatToolCallBlock>): NativeChatMessage => ({
+    ...work(id),
+    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: id }, callId: id, ...end }]
+  })
+  const passed = (id: string) => call(id, { state: 'completed' })
+  const failed = (id: string) => call(id, { state: 'failed' })
+  const erredResult: NativeChatMessage = {
+    ...work('erred-result'),
+    role: 'tool',
+    blocks: [{ type: 'tool-result', callId: 'erred', output: 'boom', isError: true }]
   }
-}
-
-it('keeps trailing unrecovered failed tool calls visible below earlier prose while folding recovered ones', () => {
-  const trailing = [
-    row('opener', 'user', 'Run the checks.'),
-    row('status', 'assistant', 'Waiting for checks to finish.'),
-    toolCallRow('ok-after-prose', 'completed'),
-    toolCallRow('fail-1', 'failed'),
-    toolCallRow('fail-2', 'completed', true)
-  ]
-  const trailingFold = nativeChatTurnFold({
-    rows: trailing.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
-    settledTurnKeys: new Set(['opener']),
-    expandedTurnKeys: new Set()
+  const notice = (id: string, block: Partial<NativeChatTextBlock>): NativeChatMessage => ({
+    ...row(id, 'system', id),
+    blocks: [{ type: 'text', text: id, tone: 'error', ...block }]
   })
-  expect(
-    trailing.filter((_, index) => !trailingFold.foldedRows.has(index)).map(({ id }) => id)
-  ).toEqual(['opener', 'status', 'fail-1', 'fail-2'])
+  const words = row('words', 'assistant', 'Waiting for checks to finish.')
+  const thought = row('thought', 'reasoning', 'Checking.')
+  const later = row('later', 'reasoning', 'Checking again.')
 
-  const recoveredByTool = [
-    row('opener', 'user', 'Run the checks.'),
-    row('status', 'assistant', 'Waiting for checks to finish.'),
-    toolCallRow('fail-recovered', 'failed'),
-    toolCallRow('ok-final', 'completed')
-  ]
-  const recoveredToolFold = nativeChatTurnFold({
-    rows: recoveredByTool.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
-    settledTurnKeys: new Set(['opener']),
-    expandedTurnKeys: new Set()
+  it.each<[string, NativeChatMessage[], string[]]>([
+    ['silent stop', [words, thought, failed('a')], ['words', 'a']],
+    [
+      'failure told by its result',
+      [words, thought, call('erred', {}), erredResult],
+      ['words', 'erred']
+    ],
+    ['thought after it', [words, thought, failed('a'), later], ['words', 'a']],
+    ['several calls, last failed', [words, thought, passed('a'), failed('b')], ['words', 'a']],
+    ['two failures', [words, thought, failed('a'), later, failed('b')], ['words', 'b']],
+    ['recovered in its row', [words, thought, failed('a'), passed('b')], ['words']],
+    ['recovered in a later row', [words, thought, failed('a'), later, passed('b')], ['words']],
+    ['later reply', [words, thought, failed('a'), row('final', 'assistant', 'Fixed.')], ['final']],
+    [
+      'Stop pressed',
+      [words, thought, call('a', { state: 'failed', endedAs: 'interrupted' })],
+      ['words']
+    ],
+    ['no prose', [thought, failed('a')], []],
+    [
+      'Orca stop row',
+      [words, thought, failed('a'), notice('stop', { presentation: 'orca-stop' })],
+      ['words', 'a', 'stop']
+    ],
+    ['provider error row', [words, thought, failed('a'), notice('error', {})], ['words', 'error']]
+  ])('%s', (_name, turn, visible) => {
+    const rows = projectNativeChatTranscriptMessages(
+      [row('opener', 'user', 'Check.'), ...turn].map((message, timestamp) => ({
+        ...message,
+        timestamp
+      }))
+    )
+    const { foldedRows } = nativeChatTurnFold({
+      rows: rows.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+      settledTurnKeys: new Set(['opener']),
+      expandedTurnKeys: new Set()
+    })
+    expect(rows.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+      'opener',
+      ...visible
+    ])
   })
-  expect(
-    recoveredByTool
-      .filter((_, index) => !recoveredToolFold.foldedRows.has(index))
-      .map(({ id }) => id)
-  ).toEqual(['opener', 'status'])
-
-  const recoveredByReply = [
-    row('opener', 'user', 'Run the checks.'),
-    row('status', 'assistant', 'Waiting for checks to finish.'),
-    toolCallRow('fail-before-reply', 'failed'),
-    row('final', 'assistant', 'Fixed the failing check.')
-  ]
-  const recoveredReplyFold = nativeChatTurnFold({
-    rows: recoveredByReply.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
-    settledTurnKeys: new Set(['opener']),
-    expandedTurnKeys: new Set()
-  })
-  expect(
-    recoveredByReply
-      .filter((_, index) => !recoveredReplyFold.foldedRows.has(index))
-      .map(({ id }) => id)
-  ).toEqual(['opener', 'final'])
 })
