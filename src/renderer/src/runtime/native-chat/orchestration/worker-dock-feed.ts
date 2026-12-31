@@ -45,17 +45,6 @@ function isPermanentWorkerDockError(error: unknown): boolean {
   )
 }
 
-function seedSnapshotFromPrior(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
-  return {
-    ...snapshot,
-    rows: [],
-    identities: snapshot.identities.map((identity) => ({
-      ...identity,
-      ownerActionsAvailable: false
-    }))
-  }
-}
-
 class WorkerDockFeed {
   state = EMPTY
   live = false
@@ -72,17 +61,10 @@ class WorkerDockFeed {
     return this.listeners.size === 0
   }
   private loading = new Map<string, Promise<void>>()
-  private seeded = false
   constructor(
     readonly target: RuntimeClientTarget,
-    readonly party: string,
-    initialSnapshot?: WorkerDockSnapshot
-  ) {
-    if (initialSnapshot) {
-      this.seeded = true
-      this.state = { ...EMPTY, snapshot: initialSnapshot }
-    }
-  }
+    readonly party: string
+  ) {}
   /** Dates a paired host's run times on this computer's clock; changedAt stays on the host's, because it sorts beside the chat's own rows. */
   private onClientClock(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
     if (this.target.kind === 'local' || snapshot.hostNow === undefined) {
@@ -113,16 +95,8 @@ class WorkerDockFeed {
     available: boolean,
     retryingInitialStartup = false
   ): void {
-    if (
-      snapshot &&
-      !this.seeded &&
-      this.state.snapshot &&
-      snapshot.revision < this.state.snapshot.revision
-    ) {
+    if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
       return
-    }
-    if (snapshot) {
-      this.seeded = false
     }
     // Hosts predating currentOnly still include settled entries in the same snapshot.
     if (snapshot && !snapshot.currentOnly) {
@@ -302,7 +276,7 @@ class WorkerDockFeed {
   }
   private async readWindow(anchor: string): Promise<void> {
     const generation = this.generation
-    const revision = this.seeded ? undefined : this.state.snapshot?.revision
+    const revision = this.state.snapshot?.revision
     try {
       const result = await callRuntimeRpc(this.target, 'orchestration.workerDockRead', {
         party: this.party,
@@ -314,54 +288,22 @@ class WorkerDockFeed {
         this.publish(this.onClientClock(WorkerDockSnapshot.parse(result)), true)
       }
     } catch {
-      if (
-        generation === this.generation &&
-        (this.seeded ? revision === undefined : this.state.snapshot?.revision === revision)
-      ) {
+      if (generation === this.generation && this.state.snapshot?.revision === revision) {
         this.publish(null, false)
       }
     }
   }
 }
 const feeds = new Map<string, WorkerDockFeed>()
-
-function findPriorAcceptedSnapshot(
-  sessionPrefix: string,
-  excludeKey: string
-): WorkerDockSnapshot | undefined {
-  let prior: WorkerDockSnapshot | undefined
-  for (const [cachedKey, cached] of feeds) {
-    if (cachedKey === excludeKey || !cachedKey.startsWith(sessionPrefix)) {
-      continue
-    }
-    const snapshot = cached.state.snapshot
-    if (
-      (cached.live || !cached.unused) &&
-      snapshot &&
-      !snapshot.unavailable &&
-      (snapshot.identities.length > 0 || (snapshot.elsewhere?.length ?? 0) > 0)
-    ) {
-      prior = snapshot
-    }
-  }
-  return prior
-}
-
 export function getOrCreateWorkerDockFeed(
   target: RuntimeClientTarget,
   sessionId: string,
   presence?: WorkerDockPresence
 ): WorkerDockFeed | undefined {
-  const sessionPrefix = `${target.kind === 'local' ? 'local' : target.environmentId}\0${sessionId}\0`
-  const key = `${sessionPrefix}${presence?.revision.split(':')[0] ?? ''}`
+  const key = `${target.kind === 'local' ? 'local' : target.environmentId}\0${sessionId}\0${presence?.revision.split(':')[0] ?? ''}`
   let feed = feeds.get(key)
   if (!feed && presence && isOrcaSessionId(sessionId)) {
-    const priorSnapshot = findPriorAcceptedSnapshot(sessionPrefix, key)
-    feed = new WorkerDockFeed(
-      target,
-      formatOrcaSessionAddress(sessionId),
-      priorSnapshot ? seedSnapshotFromPrior(priorSnapshot) : undefined
-    )
+    feed = new WorkerDockFeed(target, formatOrcaSessionAddress(sessionId))
     feeds.set(key, feed)
     if (feeds.size > 32) {
       for (const [cachedKey, cached] of feeds) {

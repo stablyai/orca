@@ -27,6 +27,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 }))
 
 const PAIRED_TARGET: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-paired-1' }
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 function makeSnapshot(
   revision: number,
@@ -185,6 +186,15 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
     }[] = [
       {
         id: '11111111-1111-4111-8111-111111111103',
+        setup: async () => {
+          throw new Error(
+            "Error invoking remote method 'runtimeEnvironments:subscribe': Error: method_not_found"
+          )
+        },
+        expectRetry: false
+      },
+      {
+        id: '11111111-1111-4111-8111-111111111104',
         setup: async (handlers) => {
           handlers.onError({ code: 'forbidden', message: 'Denied' })
           return { unsubscribe: vi.fn() }
@@ -192,21 +202,21 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
         expectRetry: false
       },
       {
-        id: '11111111-1111-4111-8111-111111111104',
+        id: '11111111-1111-4111-8111-111111111105',
         setup: async () => {
           throw new Error("Error invoking remote method 'runtimeEnvironments:subscribe': forbidden")
         },
         expectRetry: false
       },
       {
-        id: '11111111-1111-4111-8111-111111111105',
+        id: '11111111-1111-4111-8111-111111111106',
         setup: async () => {
           throw Object.assign(new Error('Unsupported'), { code: 'unsupported' })
         },
         expectRetry: false
       },
       {
-        id: '11111111-1111-4111-8111-111111111106',
+        id: '11111111-1111-4111-8111-111111111107',
         setup: async (handlers) => {
           handlers.onError({ code: 'unsupported_method', message: 'Unsupported method' })
           return { unsubscribe: vi.fn() }
@@ -214,7 +224,7 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
         expectRetry: false
       },
       {
-        id: '11111111-1111-4111-8111-111111111107',
+        id: '11111111-1111-4111-8111-111111111108',
         setup: async (handlers) => {
           handlers.onEvent({ bad: true })
           return { unsubscribe: vi.fn() }
@@ -222,7 +232,16 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
         expectRetry: true
       },
       {
-        id: '11111111-1111-4111-8111-111111111108',
+        id: '11111111-1111-4111-8111-111111111113',
+        setup: async () => {
+          throw new Error(
+            "Error invoking remote method 'runtimeEnvironments:subscribe': Error: invalid_runtime_response"
+          )
+        },
+        expectRetry: true
+      },
+      {
+        id: '11111111-1111-4111-8111-111111111114',
         setup: async (handlers) => {
           handlers.onEvent(makeSnapshot(1, [], { unavailable: true }))
           return { unsubscribe: vi.fn() }
@@ -283,72 +302,23 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
     })
   })
 
-  it('retains the prior snapshot across same-session revision prefix replacement without faking actions or blocking lower revisions', async () => {
+  it('does not enter quiet retry on local host startup failures', async () => {
     const sessionId = '11111111-1111-4111-8111-111111111110'
-    let handlers1: RuntimeRpcSubscriptionHandlers | undefined
-    let handlers2: RuntimeRpcSubscriptionHandlers | undefined
-    subscribeRuntimeRpcMock
-      .mockImplementationOnce(async (_target, _method, _params, handlers) => {
-        handlers1 = handlers
-        return { unsubscribe: vi.fn() }
-      })
-      .mockRejectedValueOnce({ code: 'runtime_timeout', message: 'Slow reconnect' })
-      .mockImplementationOnce(async (_target, _method, _params, handlers) => {
-        handlers2 = handlers
-        return { unsubscribe: vi.fn() }
-      })
+    subscribeRuntimeRpcMock.mockRejectedValueOnce({ code: 'runtime_timeout', message: 'Timed out' })
 
-    const feed1 = getOrCreateWorkerDockFeed(PAIRED_TARGET, sessionId, {
-      revision: 'epoch-1:5',
+    const feed = getOrCreateWorkerDockFeed(LOCAL_TARGET, sessionId, {
+      revision: 'local-a:1',
       open: true
     })!
-    const unsub1 = feed1.subscribe(() => {}, true)
-    cleanups.push(unsub1)
+    cleanups.push(feed.subscribe(() => {}, true))
     await flushMicrotasks()
 
-    handlers1?.onEvent(makeSnapshot(5, ['w1']))
-    expect(feed1.read().snapshot?.identities).toHaveLength(1)
-
-    const feed2 = getOrCreateWorkerDockFeed(PAIRED_TARGET, sessionId, {
-      revision: 'epoch-2:1',
-      open: true
-    })!
-    expect(feed2).not.toBe(feed1)
-    expect(feed2.read()).toMatchObject({
-      available: true,
-      retryingInitialStartup: false,
-      losses: 0
-    })
-    expect(feed2.read().rows.size).toBe(0)
-    expect(feed2.read().snapshot?.identities).toEqual([
-      expect.objectContaining({
-        id: 'w1',
-        state: 'running',
-        ownerActionsAvailable: false
-      })
-    ])
-
-    unsub1()
-    cleanups.push(feed2.subscribe(() => {}, true))
-    await flushMicrotasks()
-
-    // Even if the new revision's first connect times out, the retained worker keeps it out of an empty error state.
-    expect(feed2.read().available).toBe(false)
-    expect(feed2.read().losses).toBe(1)
-    expect(feed2.read().snapshot?.identities).toHaveLength(1)
-
-    // The new epoch's first snapshot has revision 1 (< prior epoch's 5) and must still replace the seed.
-    await vi.advanceTimersByTimeAsync(5_000)
-    handlers2?.onEvent(makeSnapshot(1, ['w1', 'w2', 'w3']))
-    expect(feed2.read()).toMatchObject({
-      available: true,
+    expect(feed.read()).toMatchObject({
+      snapshot: null,
+      available: false,
       retryingInitialStartup: false,
       losses: 1
     })
-    expect(feed2.read().snapshot?.revision).toBe(1)
-    expect(feed2.read().snapshot?.identities.map((row) => row.id)).toEqual(['w1', 'w2', 'w3'])
-    expect(feed2.read().snapshot?.identities[0]?.ownerActionsAvailable).toBe(true)
-    expect(feed2.read().rows.size).toBe(3)
   })
 
   it('ignores a late stale-generation rejection after recovery and clears quiet retry on final unsubscribe', async () => {
