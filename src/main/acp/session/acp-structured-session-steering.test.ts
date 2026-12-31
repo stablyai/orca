@@ -54,6 +54,7 @@ async function openChat(
   provider: keyof typeof CHATS = 'omp',
   options: {
     dialect?: AcpDialect
+    agentInfo?: { name: string; version: string }
     stopGraceMs?: number
     onClose?: (child: FakeAcpChild) => Promise<boolean>
   } = {}
@@ -72,6 +73,7 @@ async function openChat(
         ...(provider === 'omp'
           ? { agentInfo: { name: 'omp', title: 'omp', version: '19.1.0' } }
           : {}),
+        ...(options.agentInfo ? { agentInfo: options.agentInfo } : {}),
         agentCapabilities: { sessionCapabilities: { resume: {} } },
         ...(meta === undefined ? {} : { _meta: meta })
       })
@@ -244,21 +246,44 @@ async function openChat(
   }
 }
 
+async function openHermes(version: string) {
+  const chat = await openChat(undefined, 'hermes', { agentInfo: { name: 'hermes-agent', version } })
+  chat.agent.notify('session/update', {
+    sessionId: SESSION,
+    update: {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'steer', description: 'Steer the running turn' }]
+    }
+  })
+  await chat.rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+  return chat
+}
+
 describe('ACP orchestration mail steering', () => {
+  it('holds mail for the next prompt when Hermes could drop an unconsumed steer', async () => {
+    const chat = await openHermes('1.0.0')
+    const draft = await chat.mail()
+    expect(await chat.submissions(draft)).toHaveLength(0)
+    await chat.finish()
+    const next = await chat.request(PROMPT, 1)
+    expect(next.params).toMatchObject({ prompt: [{ type: 'text', text: MAIL_TEXT }] })
+    chat.agent.reply(next, { stopReason: 'end_turn' })
+    await chat.endedTurns(2)
+    expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+  })
+
   it('records Hermes mail once in the running turn even when /steer answers first', async () => {
-    const chat = await openChat(undefined, 'hermes')
-    chat.agent.notify('session/update', {
-      sessionId: SESSION,
-      update: {
-        sessionUpdate: 'available_commands_update',
-        availableCommands: [{ name: 'steer', description: 'Steer the running turn' }]
-      }
-    })
-    await chat.rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+    const chat = await openHermes('1.0.1')
     const draft = await chat.mail()
     const steer = await chat.request(PROMPT, 1)
     expect(steer.params).toMatchObject({
       prompt: [{ type: 'text', text: '/steer Follow the coordinator instructions.' }]
+    })
+    const receipt = '⏩ Steer queued for the active turn: Follow the coordinator instructions.'
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: receipt } }
     })
     chat.agent.reply(steer, { stopReason: 'end_turn' })
     await eventually(async () => {
@@ -268,6 +293,14 @@ describe('ACP orchestration mail steering', () => {
     })
     await chat.finish()
     expect(await chat.endedTurns(1)).toHaveLength(1)
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+    const history = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    expect(
+      history.ok &&
+        history.page.items.filter(
+          ({ body }) => body.kind === 'message' && body.role === 'assistant'
+        )
+    ).toEqual([])
   })
 
   it('settles an injected card once and places its original message in the running turn', async () => {

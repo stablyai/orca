@@ -31,7 +31,9 @@ export function refuseLiveModelCommand(): never {
 export function canSteerAcpMail(session: AcpStructuredSession): boolean {
   return (
     session.turns.steersMail ||
-    (session.options.hasSteerCommand && !!session.connection.sideCommand)
+    (session.options.hasSteerCommand &&
+      session.options.steerCommandPreservesMail &&
+      !!session.connection.sideCommand)
   )
 }
 
@@ -48,6 +50,9 @@ export function acpSteerCommand(
 ) {
   const { options, connection } = session
   if (!options.hasSteerCommand || !session.turns.running) {
+    return undefined
+  }
+  if (mailPrompt && !options.steerCommandPreservesMail) {
     return undefined
   }
   const text = mailPrompt ? mailSteerText(mailPrompt) : acpSteerCommandText(body)
