@@ -12,7 +12,6 @@ describe('StatusPorcelainParser', () => {
   })
 
   it("keeps a new submodule's staged row clean when its checkout has untracked files", () => {
-    // Why: the checkout token used to leak into the staged row, which then hid the pointer diff.
     const parser = new StatusPorcelainParser()
     parser.update('1 AM S..U 000000 160000 160000 0000 aaaa sub1\n', 0)
     parser.finish()

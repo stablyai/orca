@@ -179,8 +179,7 @@ export class StatusPorcelainParser {
     const indexStatus = xy[0]
     const worktreeStatus = xy[1]
     const indexOid = parts[7]
-    // Why: the submodule token describes the checkout; a staged gitlink compares commits only,
-    // so its row reads `S...` like the past-limit index parser, not the child's dirty state.
+    // Git's submodule token describes the checkout; a staged gitlink compares commits only.
     const stagedSubmoduleField = parts[2]?.startsWith('S') ? 'S...' : parts[2]
 
     if (line.startsWith('2 ')) {
