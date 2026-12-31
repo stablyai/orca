@@ -22,6 +22,7 @@ import {
 import { OptionalFiniteNumber, OptionalString } from '../rpc-param-primitives'
 import { editorFormatterSchema } from '../../editor/formatting/editor-formatter'
 import { normalizeDictationTerms } from '../../speech/dictation/dictation-dictionary'
+import { REWIND_CHECKPOINT_PROJECT_OVERRIDES } from '../../native-chat/settings/native-chat-rewind-checkpoints'
 import { RepoWorkspaceCleanupPolicyParam } from '../workspace-cleanup/workspace-cleanup-policy-params'
 
 export const RepoSourceControlAiOverrides = lazyZodSchema(() =>
@@ -116,6 +117,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       hiddenAt: z.number().finite().nullable().optional(),
       projectGroupId: OptionalString.nullable().optional(),
       browserProfileId: OptionalString.nullable().optional(),
+      rewindCheckpoints: z.enum(REWIND_CHECKPOINT_PROJECT_OVERRIDES).nullable().optional(),
       projectGroupOrder: OptionalFiniteNumber.nullable().optional(),
       sourceControlAi: RepoSourceControlAiOverrides,
       workspaceCleanupPolicy: RepoWorkspaceCleanupPolicyParam.optional()

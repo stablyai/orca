@@ -41,6 +41,12 @@ const DECLARED_SETTINGS = {
     byDefault: true,
     settingsFile: { leftOut: 'permission' },
     clients: 'change-on-host'
+  },
+  /** Pre-turn Git checkpoints for file rewind; off skips baseline snapshot capture and index warming. */
+  nativeChatRewindCheckpoints: {
+    byDefault: true,
+    settingsFile: 'chat.rewindCheckpoints',
+    clients: 'change-on-host'
   }
 } as const satisfies Record<string, OnOffSetting & NewProfilesOnlyStaysHere>
 

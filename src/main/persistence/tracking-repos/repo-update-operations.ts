@@ -180,6 +180,10 @@ export class RepoUpdatePersistenceOperations {
       delete repo.browserProfileId
       delete sanitizedUpdates.browserProfileId
     }
+    if ('rewindCheckpoints' in sanitizedUpdates && sanitizedUpdates.rewindCheckpoints == null) {
+      delete repo.rewindCheckpoints
+      delete sanitizedUpdates.rewindCheckpoints
+    }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount
       delete sanitizedUpdates.ghAccount

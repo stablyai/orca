@@ -7,6 +7,7 @@ import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-sett
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
 import { getChatBehaviorKeyboardEntries } from './chat-behavior-keyboard-search'
+import { getChatBehaviorRewindEntries } from './chat-behavior-rewind-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -56,6 +57,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ])
   },
   ...getChatBehaviorCompactionEntries(),
+  ...getChatBehaviorRewindEntries(),
   claudeArtifactTool: {
     targetSectionId: 'chat-claude-artifact-tool',
     title: translate('components.settings.nativeChat.claudeArtifactToolTitle', 'Claude Artifacts'),

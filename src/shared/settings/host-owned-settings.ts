@@ -295,7 +295,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationCoordinatorApprovalsEnabled',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
-  'customCliAgents'
+  'customCliAgents',
+  // Disabling rewind checkpoints removes file-restore protection for agent edits, so only a person at desktop may change it.
+  'nativeChatRewindCheckpoints'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

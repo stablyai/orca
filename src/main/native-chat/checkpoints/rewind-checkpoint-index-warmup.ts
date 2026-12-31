@@ -46,13 +46,19 @@ export class RewindCheckpointIndexWarmer {
   constructor(
     private readonly timeouts: CheckpointTimeoutTracker,
     private readonly logger: StructuredAgentSessionLogger,
-    private readonly maxRepeatedBytes = MAX_REPEATED_BYTES
+    private readonly maxRepeatedBytes = MAX_REPEATED_BYTES,
+    private readonly shouldWarm?: (sessionId: string) => boolean
   ) {}
 
   /** Resolves when the pass it started ends, or at once when it starts none. */
   start(target: WarmUpTarget): Promise<void> {
     // WSL captures keep no index, so there is nothing to warm.
-    if (this.disposed || this.running || checkpointWslDistro(target.cwd, target.wslDistro)) {
+    if (
+      this.disposed ||
+      this.running ||
+      this.shouldWarm?.(target.sessionId) === false ||
+      checkpointWslDistro(target.cwd, target.wslDistro)
+    ) {
       return Promise.resolve()
     }
     if (this.passes.get(passesKey(target))?.left === 0) {

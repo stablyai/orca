@@ -47,7 +47,8 @@ const before = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   customAcpAgents: undefined,
-  customCliAgents: undefined
+  customCliAgents: undefined,
+  nativeChatRewindCheckpoints: true
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -74,7 +75,8 @@ const after = {
       args: [],
       env: { CLI_TOKEN: 'secret-cli' }
     }
-  ]
+  ],
+  nativeChatRewindCheckpoints: false
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]

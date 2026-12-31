@@ -27,6 +27,7 @@ import { SparsePresetSettingsSection } from '../worktrees/SparsePresetSettingsSe
 import { RepositoryFormatterSection } from '../RepositoryFormatterSection'
 import { RepositoryWindowsRuntimeSection } from '../runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryAgentTrustSection } from '../RepositoryAgentTrustSection'
+import { RepositoryRewindCheckpointsSection } from '../RepositoryRewindCheckpointsSection'
 import { RepositoryBrowserProfileSection } from '../RepositoryBrowserProfileSection'
 import { RepositoryMcpSection } from '../mcp/RepositoryMcpSection'
 import { RepositoryForkSyncSection } from '../source-control/RepositoryForkSyncSection'
@@ -228,6 +229,11 @@ export function ProjectSettingsSubpageView(
       content = (
         <SettingsGroup title={t('settings.project.hub.agents', 'Agent trust & browser')}>
           <RepositoryAgentTrustSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
+          <RepositoryRewindCheckpointsSection
+            repo={repo}
+            updateRepo={updateSelectedRepo}
+            forceVisible
+          />
           <RepositoryBrowserProfileSection
             repo={repo}
             updateRepo={updateSelectedRepo}

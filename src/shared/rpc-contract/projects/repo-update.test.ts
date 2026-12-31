@@ -37,6 +37,7 @@ describe('which project fields an update may clear', () => {
           'importedExternalWorktreePaths',
           'importedExternalWorktreePathsBase',
           'issueSourcePreference',
+          'rewindCheckpoints',
           'sourceControlAi',
           'symlinkPaths',
           'worktreeBasePath',
@@ -63,6 +64,7 @@ describe('which project fields an update may clear', () => {
           'ghAccount',
           'hiddenAt',
           'repoIcon',
+          'rewindCheckpoints',
           'sourceControlAi',
           'upstream'
         ],

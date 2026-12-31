@@ -45,6 +45,36 @@ export function getRepoUpdateChains(get: () => AppState): Map<string, Promise<bo
   return chains
 }
 
+function hostDroppedClearableRepoField(
+  updates: RepoUpdate,
+  updatedRepo: Repo | null | undefined
+): boolean {
+  if (
+    updates.browserProfileId !== undefined &&
+    (updatedRepo?.browserProfileId ?? null) !== updates.browserProfileId
+  ) {
+    return true
+  }
+  if (updates.rewindCheckpoints !== undefined) {
+    const expected = updates.rewindCheckpoints === 'inherit' ? null : updates.rewindCheckpoints
+    if ((updatedRepo?.rewindCheckpoints ?? null) !== expected) {
+      return true
+    }
+  }
+  return false
+}
+
+function applyRewindCheckpointsFallback(
+  repo: Repo,
+  rewindCheckpoints: RepoUpdate['rewindCheckpoints']
+): Repo {
+  if (rewindCheckpoints === null || rewindCheckpoints === 'inherit') {
+    const { rewindCheckpoints: _rewindCheckpoints, ...without } = repo
+    return without
+  }
+  return rewindCheckpoints !== undefined ? { ...repo, rewindCheckpoints } : repo
+}
+
 export function createRepoUpdateActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -138,11 +168,8 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
-          // A host from before per-repo browser profiles drops the field and still answers with its row.
-          if (
-            sanitizedUpdates.browserProfileId !== undefined &&
-            (updatedRepo?.browserProfileId ?? null) !== sanitizedUpdates.browserProfileId
-          ) {
+          // Older hosts drop unknown per-repo fields and still answer with their row.
+          if (hostDroppedClearableRepoField(sanitizedUpdates, updatedRepo)) {
             return false
           }
           set((s) => {
@@ -174,6 +201,7 @@ export function createRepoUpdateActions(
                 agentWorktreeVisibility,
                 workspaceCleanupPolicy,
                 browserProfileId,
+                rewindCheckpoints,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
@@ -232,6 +260,7 @@ export function createRepoUpdateActions(
               } else if (browserProfileId !== undefined) {
                 mergedRepo = { ...mergedRepo, browserProfileId }
               }
+              mergedRepo = applyRewindCheckpointsFallback(mergedRepo, rewindCheckpoints)
               return s.githubSourceCollections?.adopt(mergedRepo) ?? mergedRepo
             })
             return {
