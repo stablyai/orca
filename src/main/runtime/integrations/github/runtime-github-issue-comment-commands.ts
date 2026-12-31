@@ -121,7 +121,9 @@ export class RuntimeGitHubIssueCommentCommands {
       repo.issueSourcePreference,
       ...(ownerRepo ? ([ownerRepo] as const) : ([] as const))
     )
+    // Also carries a PR's assignees, and the call does not say which of the two it is.
     announceClientGitHubWrite(repo, 'issue', number, result)
+    announceClientGitHubWrite(repo, 'pr', number, result)
     return result
   }
 
