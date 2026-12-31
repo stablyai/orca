@@ -36,7 +36,7 @@ export type SessionOwnership = {
 }
 
 /** Allow for stamp skew between the process table and the session store. */
-export const OPENCODE_CREATE_SKEW_MS = 2 * 60 * 1000
+const OPENCODE_CREATE_SKEW_MS = 2 * 60 * 1000
 
 import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
 
@@ -88,7 +88,7 @@ function normalizeDir(directory: string): string {
 }
 
 /** `--session <id>`, `-s <id>`, `--session=<id>` or a trailing attach target. */
-export function sessionIdFromArgv(argv: readonly string[]): string | null {
+function sessionIdFromArgv(argv: readonly string[]): string | null {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--session' || arg === '-s') {

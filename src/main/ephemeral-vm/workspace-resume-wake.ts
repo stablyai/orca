@@ -1,5 +1,5 @@
-import { app } from 'electron'
-import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { findWorkspaceEphemeralVmRuntime } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
 import {
   isSshUserDisconnected,
@@ -9,7 +9,10 @@ import type { VmWakeRequest } from '../runtime/workspaces/sleep/workspace-sleep-
 
 /** The wake request for a workspace's VM, taken when the wake is accepted. */
 export function acceptEphemeralVmWorkspaceWake(workspaceId: string): VmWakeRequest {
-  const runtime = findWorkspaceEphemeralVmRuntime(app.getPath('userData'), workspaceId)
+  const runtime = findWorkspaceEphemeralVmRuntime(
+    getAppEnvironment().getPath('userData'),
+    workspaceId
+  )
   if (!runtime) {
     return { sshHeld: false, sshUserDisconnects: 0 }
   }

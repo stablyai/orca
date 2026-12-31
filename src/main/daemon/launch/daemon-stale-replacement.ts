@@ -1,4 +1,4 @@
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import {
   sameEndpointIdentity,
   type DaemonPidOwner
@@ -10,7 +10,6 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
-import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 import {
   endpointIsProvenDead,
   probeSocketConnect
@@ -19,8 +18,11 @@ import { readPidRecord } from './daemon-cleanup-probes'
 import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
-import type { DaemonProcessHandle } from './daemon-spawner'
-import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+import type {
+  DaemonProcessHandle,
+  OnIncumbentReplacedCallback,
+  SameProtocolHandoverAttemptFn
+} from './daemon-spawner-types'
 import type { StaleDaemonKillOutcome } from './daemon-stale-kill'
 
 export type StaleDaemonReplacementDeps = {
@@ -45,12 +47,7 @@ export async function replaceStaleOrMismatchedDaemon(
       mode?: 'degraded-new-pty-fallback',
       connectedClient?: DaemonClient
     ) => Promise<DaemonProcessHandle>
-    tryLiveHandover?: (options?: {
-      incumbentIdentity?: DaemonEndpointIdentity
-      incumbentPid?: number
-      incumbentClient?: DaemonClient
-      onIncumbentRetiring?: () => void
-    }) => Promise<LiveHandoverAttemptResult>
+    tryLiveHandover?: SameProtocolHandoverAttemptFn
     onIncumbentReplaced?: OnIncumbentReplacedCallback
   },
   deps: StaleDaemonReplacementDeps

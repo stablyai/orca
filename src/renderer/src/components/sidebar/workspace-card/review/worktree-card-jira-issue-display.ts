@@ -1,4 +1,4 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeCardJiraIssueDisplay } from '../metadata/worktree-card-meta-types'
 
 function withoutRepeatedJiraIdentifier(title: string, identifier: string): string {

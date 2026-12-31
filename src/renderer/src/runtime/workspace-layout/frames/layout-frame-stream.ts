@@ -2,8 +2,8 @@
 
 import type { AppState } from '@/store/types'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   beginLayoutFramePositions,
   clearLayoutFrameResync,
@@ -61,7 +61,8 @@ export function openLayoutFrameStream(
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,
-        key
+        key,
+        frame.type === 'snapshot' ? frame.sourceRuntimeId : undefined
       )
       receive(source.translate ? source.translate(frame) : frame)
     },

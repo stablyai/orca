@@ -1,5 +1,5 @@
-import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   deferredRemovals,
   dirtyScopes,
@@ -10,6 +10,7 @@ import {
   unconfirmed,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
+import { tryWriteRaw, writePaneMarkers } from './native-chat-pane-draft-quota'
 import { pruneNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
 import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type {
@@ -110,9 +111,10 @@ function rememberCheckpoint(scope: string, key: string): void {
   checkpoints.set(scope, keys)
 }
 
-function removeCheckpoint(key: string): void {
+function removeCheckpoint(key: string, restore?: () => void): void {
   try {
     localStorage.removeItem(key)
+    restore?.()
   } catch {
     // Interrupted moves are rechecked against the live pane on next launch.
   }
@@ -192,6 +194,28 @@ export function reservePreviousPaneDraft(from: string): boolean {
   return true
 }
 
+type Marker = { from: string; write: () => boolean }
+let frame: Marker[] | undefined
+
+/** Share a single quota fallback across all the moves in a frame. */
+export function withPaneDraftMarkers<T extends unknown[]>(apply: (...args: T) => void) {
+  return (...args: T): void => {
+    if (frame) {
+      return apply(...args)
+    }
+    frame = []
+    try {
+      apply(...args)
+    } finally {
+      const pending = frame
+      frame = undefined
+      if (pending.length) {
+        writePaneMarkers(pending.map(({ write }) => write))
+      }
+    }
+  }
+}
+
 /** Give each attempt its own key. A refusal in another window must never clear this one. */
 export function preparePaneDraftMove(
   from: string,
@@ -210,15 +234,28 @@ export function preparePaneDraftMove(
     const owner = draft?.owner ?? resolveNativeChatComposerDraftOwner(from)
     const sourceHost = owner?.executionHostId ?? host
     const sourceAt = draft?.savedAt ?? Date.now()
-    localStorage.setItem(
-      key,
-      JSON.stringify([from, worktreeId, ptyId, other, sourceAt, sourceHost])
-    )
-    if (!other) {
-      return (outcome) =>
-        outcome === 'unconfirmed' ? rememberCheckpoint(from, key) : removeCheckpoint(key)
+    const value = JSON.stringify([from, worktreeId, ptyId, other, sourceAt, sourceHost])
+    const write = () => {
+      if (!tryWriteRaw(key, value)) {
+        return false
+      }
+      if (other) {
+        rememberCheckpoint(from, key)
+      }
+      return true
     }
-    rememberCheckpoint(from, key)
+    if (other && frame) {
+      if (!write()) {
+        frame.push({ from, write })
+      }
+    } else {
+      const saved = writePaneMarkers([write])
+      if (saved && !other) {
+        const restore = typeof saved === 'function' ? saved : undefined
+        return (outcome) =>
+          outcome === 'unconfirmed' ? rememberCheckpoint(from, key) : removeCheckpoint(key, restore)
+      }
+    }
   } catch {
     // The saved copy stays in IndexedDB until the move commits.
   }
@@ -289,14 +326,14 @@ export function confirmDraftRemovals(
       ) {
         continue
       }
-      dirtyScopes.delete(source)
       const replay = replayedPaneEdits.get(source)
       const ids = replay && [...replay.steps.keys()]
       replayedPaneEdits.delete(source)
+      dirtyScopes.delete(source)
       refusedScopes.delete(source)
       pruneNativeChatComposerDraftJournal(source, retired.sourceAt, ids)
-      forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
+      forgetPaneDraftMove(source)
     } else {
       released = true
     }
@@ -306,6 +343,9 @@ export function confirmDraftRemovals(
 }
 
 export function forgetPaneDraftMove(source: string): void {
+  if (frame?.length) {
+    frame = frame.filter(({ from }) => from !== source)
+  }
   moves.delete(source)
   previousPaneDrafts.delete(source)
   startup?.delete(source)

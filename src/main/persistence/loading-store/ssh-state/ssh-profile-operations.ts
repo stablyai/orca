@@ -1,7 +1,4 @@
-import type {
-  RemovedSshTargetTombstone,
-  SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { RemovedSshTargetTombstone, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 import {
@@ -9,7 +6,6 @@ import {
   addDeletedSshConfigAlias as addDeletedSshConfigAliasOperation,
   addRemovedSshTargetTombstone as addRemovedSshTargetTombstoneOperation,
   addSshTarget as addSshTargetOperation,
-  clearDeletedSshConfigAliases as clearDeletedSshConfigAliasesOperation,
   getDeletedSshConfigAliases as getDeletedSshConfigAliasesOperation,
   getRemovedSshTargetTombstones as getRemovedSshTargetTombstonesOperation,
   getSshTarget as getSshTargetOperation,
@@ -98,10 +94,6 @@ export class SshProfileOperations {
 
   removeDeletedSshConfigAlias(alias: string): void {
     removeDeletedSshConfigAliasOperation(this.getSshTargetStateOperations(), alias)
-  }
-
-  clearDeletedSshConfigAliases(): void {
-    clearDeletedSshConfigAliasesOperation(this.getSshTargetStateOperations())
   }
 
   getRemovedSshTargetTombstones(): RemovedSshTargetTombstone[] {

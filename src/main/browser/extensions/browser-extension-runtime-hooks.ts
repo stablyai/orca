@@ -1,6 +1,6 @@
 import type { BrowserWindow, Session, WebContents } from 'electron'
 
-export type BrowserExtensionRuntimeHooks = {
+type BrowserExtensionRuntimeHooks = {
   trackMainWindow: (window: BrowserWindow) => void
   recordActivePage: (browserPageId: string) => void
   announceRegisteredTab: (browserPageId: string, webContentsId: number) => void

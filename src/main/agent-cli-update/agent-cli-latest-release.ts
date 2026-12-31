@@ -1,8 +1,8 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
 import { z } from 'zod'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import {
   fetchGrokUnifiedLatest,

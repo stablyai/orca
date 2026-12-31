@@ -6,11 +6,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { purgeHydratedWorktrees } from '../slices/worktrees/listing/hydrated-worktree-purge'
 import { makeWorktree } from '../slices/worktrees/worktree.test-fixture'
 import { makeTab } from '../terminals/testing/terminal-tab.test-fixture'

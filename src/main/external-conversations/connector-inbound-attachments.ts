@@ -1,10 +1,10 @@
 // Shared inbound attachment pipeline: caps, magic-byte sniffing, single-write storage, prompt lines, and one notice.
 import { extname } from 'node:path'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   detectImageFileSignature,
   type ImageFileSignature
-} from '../../shared/file-content/image-file-signature'
+} from '#shared/file-content/image-file-signature'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { askerImageLimits, MAX_ASKER_IMAGES } from './connector-asker-images'
 
@@ -15,7 +15,7 @@ export const UNSUPPORTED_ATTACHMENT_NOTICE =
 const INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
 const downloadSlots = new PrioritySemaphore(4)
 
-export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
+type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
 export type InboundAttachmentItem = {
   id?: string
   key: string
@@ -24,7 +24,12 @@ export type InboundAttachmentItem = {
   sizeBytes?: number
   kind: InboundAttachmentKind
 }
-export type InboundAttachmentErrorKind = 'too_large' | 'permission' | 'failed'
+export type InboundAttachmentErrorKind =
+  | 'too_large'
+  | 'permission'
+  | 'external_group'
+  | 'restricted'
+  | 'failed'
 
 export class InboundAttachmentError extends Error {
   constructor(
@@ -60,6 +65,15 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
   permission: {
     reason: 'missing file permissions',
     notice: () => 'Could not read an attachment — check bot file permissions and retry.'
+  },
+  external_group: {
+    reason: 'Feishu/Lark did not allow the download in this external group',
+    notice: (name) =>
+      `Could not read ${name}: Feishu/Lark didn't allow the download in this external group. Paste its text instead.`
+  },
+  restricted: {
+    reason: 'downloads are restricted for this message or group',
+    notice: (name) => `Could not read ${name}: downloads are restricted for this message or group.`
   },
   failed: { reason: 'could not be downloaded', notice: downloadFailedNotice },
   storage: { reason: 'could not be saved', notice: downloadFailedNotice }

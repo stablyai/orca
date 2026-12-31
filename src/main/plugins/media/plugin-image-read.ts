@@ -1,12 +1,12 @@
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
   pluginImageRuleError,
   type PluginImageKind
-} from '../../../shared/plugins/images/plugin-image-fields'
+} from '#shared/plugins/images/plugin-image-fields'
 import { readContainedPluginArtifactBytes } from '../artifacts/plugin-contained-artifact'
 
 export type CheckedPluginImage = { bytes: Buffer; mimeType: string }

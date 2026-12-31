@@ -1,4 +1,4 @@
-import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
+import type { PluginMarketplace } from '#shared/plugins/catalog/plugin-marketplace'
 import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import {
   extractCatalogImages,

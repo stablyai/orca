@@ -3,7 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getGlobalWindowsExecutionRuntimeContext,
   getLocalProjectExecutionRuntimeContext
@@ -19,9 +19,9 @@ import {
 import type { ProjectAgentSkillRuntime } from './project-skill-runtime'
 import { resolveBundledSkillTarget } from './bundled-skill-target'
 import type { BundledSkillTarget } from './bundled-skill-target'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { SkillDiscoveryTarget } from '../../../../../shared/skills/discovery/skills'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type ProjectSkillRuntime = {
   projectRuntime?: ProjectExecutionRuntimeResolution

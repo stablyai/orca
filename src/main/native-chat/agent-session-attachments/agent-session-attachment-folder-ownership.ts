@@ -3,7 +3,7 @@
 import { access, mkdir, open, rm, rmdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
 
 /** Content-named folders may already hold other files, so failure undoes only this write. */
@@ -45,7 +45,7 @@ export async function createUploadFolder(rootDir: string, uploadDir: string): Pr
 }
 
 /** `owned` once this store made the folder; `part` once it made, or handed out, the part file. */
-export type OwnedUploadFolder = { uploadDir: string; owned: boolean; part: boolean }
+type OwnedUploadFolder = { uploadDir: string; owned: boolean; part: boolean }
 
 /** Undoes an upload this store made: its part file, then its folder only if nothing else is in it. */
 export async function removeOwnedUpload(upload: OwnedUploadFolder): Promise<void> {

@@ -1,5 +1,5 @@
-import type { AgentSessionJournalIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 const START_TIME_READ_ATTEMPTS = 3
@@ -29,7 +29,7 @@ export function providerSpawnedProcessIdentity(
   }
 }
 
-export async function providerProcessIdentity(
+async function providerProcessIdentity(
   input: { identity: AgentSessionJournalIdentity; spawnToken: string; pid: number | undefined },
   label: string,
   readStartTime: (pid: number) => Promise<number | null> = readProcessStartTimeMs

@@ -3,19 +3,19 @@
 import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord
-} from '../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorAnswerOf } from '../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
-} from '../../shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 
 /**
  * An unmoved bridge project's distro move state. `none`: nothing against it (no record, idle,
  * pending, or done with these left behind), the set the move prompt is offered for; the window
  * alone knows whether the card showed, so no separate "prompted" state is claimed.
  */
-export type WslUsageBridgeMoveState = 'none' | 'in_progress' | 'parked' | 'declined' | 'failed'
+type WslUsageBridgeMoveState = 'none' | 'in_progress' | 'parked' | 'declined' | 'failed'
 
 // A Record, so a new park reason fails the build until it is counted somewhere.
 const PARKED_AS: Record<WslMoveOrchestratorParkReason, WslUsageBridgeMoveState> = {
@@ -32,7 +32,7 @@ const PARKED_AS: Record<WslMoveOrchestratorParkReason, WslUsageBridgeMoveState> 
 }
 
 /** The orchestrator state a distro's bridge projects are counted under. */
-export function wslUsageBridgeMoveState(
+function wslUsageBridgeMoveState(
   record: WslMoveOrchestratorRecord | undefined
 ): WslUsageBridgeMoveState {
   const state = record?.state

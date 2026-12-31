@@ -5,7 +5,6 @@ import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/rem
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   createGitHubTask,
   createGitLabTask,
@@ -125,9 +124,11 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           }
         }
       } else {
-        const team = linearTeams.find((entry) => entry.id === createTeamId) ?? linearTeams[0]
+        const team = linearTeams.find((entry) => entry.id === createTeamId)
         if (!team) {
-          throw new Error('Select a Linear team first.')
+          throw new Error(
+            translate('tasks.listErrors.selectLinearTeam', 'Select a Linear team first.')
+          )
         }
         const { reply } = await sendRememberedWrite(
           client,
@@ -161,8 +162,9 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
             team,
             labels: [],
             priority: 0,
-            updatedAt: new Date().toISOString()
-          }) as Extract<TaskItem, { provider: 'linear' }>
+            // A phone timestamp would make the first provider read look stale.
+            updatedAt: ''
+          })
         )
       }
       setShowCreateTask(false)

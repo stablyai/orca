@@ -317,7 +317,6 @@ export type TerminalActions = {
   } | null
   setCacheTimerStartedAt: (key: string, ts: number | null) => void
   recordTerminalInput: (paneKey: string, timestamp?: number) => void
-  seedCacheTimersForIdleTabs: () => void
   setDeferredSshReconnectTargets: (targetIds: string[]) => void
   removeDeferredSshReconnectTarget: (targetId: string) => void
   removeDeferredSshSessionId: (tabId: string) => void

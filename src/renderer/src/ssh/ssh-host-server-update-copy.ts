@@ -1,4 +1,4 @@
-import type { SshManagedServerUpdateNote } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshManagedServerUpdateNote } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SshHostServerStatusLine } from './ssh-host-server-status-copy'
@@ -41,6 +41,15 @@ export function managedUpdateLine(
           'auto.components.settings.sshHostServer.behindRolledBack',
           'Runs an older version of Orca’s server than this app; the last update was rolled back. Use Update server to try again.'
         )
+      }
+    case 'start-failed':
+      return {
+        tone: 'warning',
+        text: t(
+          'auto.components.settings.sshHostServer.behindStartFailed',
+          'Runs an older version of Orca’s server than this app; the new one failed to start twice. Use Update server to try again.'
+        ),
+        ...withDetail(update.detail)
       }
     case 'no-template':
       return {

@@ -1,13 +1,13 @@
 // Main's closed-tab stack for reopen: in memory only, never saved, no TTL (closed-tab tombstones are a different record).
 
-import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
-import { editorTabFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutEditorView } from '#shared/workspace-layout/editor-tabs/layout-editor-view'
+import { editorTabFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   LayoutEditorFile,
   LayoutTab,
   WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-model'
 
 /** Where the tab sat: its group and index, and the tab before it (null: first). */
 export type ClosedTabPlace = { groupId: string; index: number; afterTabId: string | null }

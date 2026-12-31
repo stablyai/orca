@@ -1,6 +1,7 @@
 // Streams agy's transcript files into digest-backed turns with post-read stability validation.
 
-import { extractString } from '../../../shared/text/trimmed-string'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { legacyItemBody } from '../../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'
@@ -31,7 +32,7 @@ const MAX_RAW_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 const MAX_RAW_TRANSCRIPT_LINES = 100_000
 const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 
-export type ReadAntigravityTranscriptResult =
+type ReadAntigravityTranscriptResult =
   | { ok: true; turns: AntigravityTranscriptTurn[] }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
 
@@ -251,6 +252,20 @@ async function readMonolithicTranscript(
   }
 }
 
+function savedOversizedPromptText(
+  savedText: string,
+  message: NativeChatMessage
+): string | undefined {
+  const saved = antigravityDecoder.oversizedSavedAntigravityUserMessage(
+    savedText,
+    message,
+    LEGACY_IMPORT_BLOCK_LIMITS.inlineHeadBytes
+  )
+  return saved
+    ? extractAntigravityMessageText(legacyItemBody(saved, LEGACY_IMPORT_BLOCK_LIMITS)).text
+    : undefined
+}
+
 function applyTranscriptLine(
   overlay: turnOverlay.TranscriptReadOverlay,
   line: string
@@ -273,23 +288,18 @@ function applyTranscriptLine(
   const rawText = antigravityDecoder.rawAntigravityTranscriptText(parsedRecord, decoded.message)
   const fullText = normalizeAntigravityText(rawText)
   const body = legacyItemBody(decoded.message, LEGACY_IMPORT_BLOCK_LIMITS)
-  const rawOversized = antigravityDecoder.oversizedRawAntigravityUserMessage(
-    rawText,
-    decoded.message,
-    LEGACY_IMPORT_BLOCK_LIMITS.inlineHeadBytes
-  )
-  const rawBoundedText = rawOversized
-    ? extractAntigravityMessageText(legacyItemBody(rawOversized, LEGACY_IMPORT_BLOCK_LIMITS)).text
-    : undefined
+  const rawBoundedText = savedOversizedPromptText(rawText, decoded.message)
   const serializedBody = JSON.stringify(body)
   const altFullText =
     decoded.message.role === 'user'
       ? antigravityDecoder.extractFirstCloserAntigravityUserRequest(parsedRecord.content)
       : undefined
+  const firstBlock = decoded.message.blocks[0]
   const contextStripped =
-    decoded.message.role === 'user' &&
-    decoded.message.blocks[0]?.type === 'text' &&
-    decoded.message.blocks[0].text !== rawText
+    decoded.message.role === 'user' && firstBlock?.type === 'text' && firstBlock.text !== rawText
+  const trimmedBoundedText = contextStripped
+    ? savedOversizedPromptText(firstBlock.text.trimStart(), decoded.message)
+    : undefined
   const step: DecodedAntigravityStep = {
     recordId: decoded.recordId,
     role: decoded.message.role,
@@ -298,6 +308,7 @@ function applyTranscriptLine(
     fullText,
     boundedText: extractAntigravityBoundedMessageText(body, LEGACY_IMPORT_BLOCK_LIMITS),
     ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
+    ...(trimmedBoundedText !== undefined ? { trimmedBoundedText } : {}),
     ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),
     ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})
@@ -309,7 +320,11 @@ function applyTranscriptLine(
   }
   // Account for V8 sliced-string retention of `line`, plus copied text fields and long recordIds.
   const textLen =
-    line.length + fullText.length + (rawBoundedText?.length ?? 0) + (altFullText?.length ?? 0)
+    line.length +
+    fullText.length +
+    (rawBoundedText?.length ?? 0) +
+    (trimmedBoundedText?.length ?? 0) +
+    (altFullText?.length ?? 0)
   overlay.heapBytes += serializedBytes + 2 * (textLen + step.recordId.length) + 256
   turnOverlay.recordTranscriptStep(overlay, step)
   return null

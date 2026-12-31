@@ -1,10 +1,11 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -16,7 +17,11 @@ import {
   recoverRetiredMacDaemonJob
 } from './macos-retired-daemon-recovery'
 
-export class RetiredMacPrimaryBlockedError extends Error {}
+export class RetiredMacPrimaryBlockedError extends DaemonStartError {
+  constructor(message: string) {
+    super('launchd_slot_busy', message)
+  }
+}
 
 export type RetiredMacPrimary = {
   protocol: number

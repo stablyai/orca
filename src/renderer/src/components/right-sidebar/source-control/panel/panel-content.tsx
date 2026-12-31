@@ -32,6 +32,7 @@ export function SourceControlPanelContent({
     activeOpenRowKeys,
     branchEntries,
     branchSummary,
+    compareBaseRef,
     changeScope,
     collapsedSections,
     commitScopeFiles,
@@ -118,9 +119,11 @@ export function SourceControlPanelContent({
     shouldRenderCommitArea(unresolvedConflicts.length, conflictOperation, recovery.supported)
   const showGenericEmptyState =
     scopeKind === 'all' &&
+    model.gitStatusLoaded &&
     statusReadError === undefined &&
     !hasUncommittedEntries &&
     branchSummary?.status === 'ready' &&
+    (compareBaseRef === null || branchSummary.baseRef === compareBaseRef) &&
     branchEntries.length === 0
 
   return (
@@ -245,6 +248,7 @@ export function SourceControlPanelContent({
       )}
 
       {scopeKind === 'uncommitted' &&
+      model.gitStatusLoaded &&
       !hasUncommittedEntries &&
       !normalizedFilter &&
       statusReadError === undefined ? (

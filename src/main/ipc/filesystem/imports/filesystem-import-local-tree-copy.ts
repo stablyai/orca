@@ -11,8 +11,8 @@ import {
   unlink
 } from '../../../filesystem/asar-transparent-fs'
 import { assertWindowsUsableEntryName } from '../../../filesystem/windows-entry-name'
-import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
-import { assertNotCopyIntoSelf } from '../../../../shared/copy-path'
+import { settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
+import { assertNotCopyIntoSelf } from '#shared/copy-path'
 
 const COPY_BATCH_SIZE = 4
 

@@ -34,7 +34,9 @@ import {
   visibleRendererPtySince
 } from '../delivery/visibility-state'
 
-export function clearProviderPtyState(id: string, opts: { exitProven?: true } = {}): void {
+type CleanupOptions = { exitProven?: true; keepAccount?: true }
+
+export function clearProviderPtyState(id: string, opts: CleanupOptions = {}): void {
   const paneKey = ptyPaneKey.get(id)
   const incarnationId = ptyIncarnationById.get(id)
   const existingSleep = paneKey
@@ -53,7 +55,9 @@ export function clearProviderPtyState(id: string, opts: { exitProven?: true } = 
   agentSessionOwners.release(id)
   // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
   forgetCodexPaneAccount(id)
-  forgetTerminalPaneAccount(id)
+  if (!opts.keepAccount) {
+    forgetTerminalPaneAccount(id)
+  }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
   openCodeHookService.clearPty(id)
   piTitlebarExtensionService.clearPty(id)

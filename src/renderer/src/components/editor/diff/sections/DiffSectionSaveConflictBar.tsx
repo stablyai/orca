@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-export const SECTION_STALE_MESSAGE = 'This file changed on disk since this section loaded.'
+const SECTION_STALE_MESSAGE = 'This file changed on disk since this section loaded.'
 
 export function DiffSectionSaveConflictBar({
   onReload,
