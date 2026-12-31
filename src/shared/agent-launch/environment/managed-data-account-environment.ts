@@ -1,5 +1,10 @@
 import { isPlainRecord } from '../../validation/plain-record'
-import { removeOpenCodeAccountFolders } from './opencode-account-folders-environment'
+import { readEnvironmentVariable } from '../../shell/launch/environment-overlay'
+import {
+  OPENCODE_ACCOUNT_FOLDERS_ENV,
+  removeOpenCodeAccountFolders,
+  userOpenCodeConfigPath
+} from './opencode-account-folders-environment'
 
 type OriginalManagedDataAccountEnv = {
   XDG_DATA_HOME: string | null
@@ -80,6 +85,32 @@ export function captureManagedDataAccountOriginalEnvironment(
     META_API_KEY: environment.META_API_KEY === '' ? '' : null,
     ...(inlineAuthReference ? { inlineAuthReference } : {})
   })
+}
+
+/** A project's variables merge after the account is chosen; where the user set none, they count as theirs. */
+export function addProjectEnvToOpenCodeAccount(
+  environment: Record<string, string>,
+  projectEnv: Readonly<Record<string, string>>
+): void {
+  const folders = removeOpenCodeAccountFolders(environment)
+  if (!folders || userOpenCodeConfigPath(projectEnv)) {
+    return
+  }
+  const original = JSON.parse(environment[ORIGINAL_ENV] ?? '{}')
+  for (const [name, field] of [
+    ['XDG_DATA_HOME', 'userDataHome'],
+    ['XDG_STATE_HOME', 'userStateHome'],
+    ['OPENCODE_DB', 'userDatabase']
+  ] as const) {
+    const value = readEnvironmentVariable(projectEnv, name) ?? null
+    folders[field] ??= value
+    original[name] ??= value
+  }
+  environment.OPENCODE_CONFIG = folders.configPath
+  environment[OPENCODE_ACCOUNT_FOLDERS_ENV] = JSON.stringify(folders)
+  if (environment[ORIGINAL_ENV]) {
+    environment[ORIGINAL_ENV] = JSON.stringify(original)
+  }
 }
 
 export function restoreManagedDataAccountEnvironment(

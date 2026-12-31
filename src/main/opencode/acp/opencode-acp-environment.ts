@@ -1,5 +1,8 @@
 import { restoreOrStripOverlayEnv } from '#shared/agent-launch/startup/agent-overlay-env'
-import { OPENCODE_ACCOUNT_FOLDERS_ENV } from '#shared/agent-launch/environment/opencode-account-folders-environment'
+import {
+  OPENCODE_ACCOUNT_FOLDERS_ENV,
+  removeOpenCodeAccountFolders
+} from '#shared/agent-launch/environment/opencode-account-folders-environment'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isOpenCodeLegacySharedConfigDir } from '../status-hooks/legacy-shared-config-dir'
 
@@ -9,7 +12,6 @@ const ACCOUNT_ENV_KEYS = [
   'XDG_STATE_HOME',
   'OPENCODE_DB',
   'OPENCODE_AUTH_CONTENT',
-  'OPENCODE_CONFIG',
   OPENCODE_ACCOUNT_FOLDERS_ENV
 ]
 
@@ -53,6 +55,10 @@ export function scrubOpenCodeAcpEnvironment(
     if (env[key] === undefined) {
       removed.push(key)
     }
+  }
+  // Only Orca's own file: a removed key also refuses the project's value, which merges later.
+  if (env.OPENCODE_CONFIG === undefined && removeOpenCodeAccountFolders({ ...inherited })) {
+    removed.push('OPENCODE_CONFIG')
   }
   for (const key of new Set([...Object.keys(env), ...Object.keys(inherited)])) {
     if (
