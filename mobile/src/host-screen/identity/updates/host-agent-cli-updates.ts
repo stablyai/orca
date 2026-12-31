@@ -216,7 +216,9 @@ export async function runHostAgentCliUpdate(
   client: RpcClient,
   agent: AgentCliUpdateAgent,
   /** What a caller that reads this one agent by itself was offered; no other CLI is read for it. */
-  offer?: AgentCliUpdate
+  offer?: AgentCliUpdate,
+  /** The chat whose refused request the computer carries on once the update lands. */
+  sessionId?: string
 ): Promise<boolean> {
   const entry = entryFor(hostId)
   if (isBusyRun(entry.state.runs[agent])) {
@@ -237,7 +239,7 @@ export async function runHostAgentCliUpdate(
     agentCliUpdateRun
       .request(
         client,
-        { agent },
+        { agent, ...(sessionId ? { sessionId } : {}) },
         { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
       )
       .then((reply) => agentCliUpdateRun.interpret(reply))

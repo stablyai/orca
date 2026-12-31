@@ -650,7 +650,8 @@
       "compaction": "Bağlam sıkıştırıldı",
       "contextCleared": "Bağlam temizlendi",
       "plan": "Plan",
-      "modelRequiresNewerCli": "{{model}} için daha yeni bir {{cli}} sürümü gerekir.",
+      "modelNeedsUpdate": "{{model}} için {{cli}} güncellemesi gerekiyor.",
+      "modelUpdateBlocked": "Orca, {{host}} üzerinde güncelleme yapamıyor. Devam etmek için başka bir model seçin.",
       "cliUpdatedSendAgain": "{{cli}} güncellendi. Tekrar gönderin.",
       "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
       "cliUpdated": "{{cli}} güncellendi.",
@@ -1242,6 +1243,12 @@
       "stillFailing": "Yeniden bağlandıktan sonra hâlâ başarısız.",
       "needsNewerOrca": "MCP sunucularını burada yönetmek için {{host}} üzerindeki Orca'yı güncelleyin.",
       "pasteHintCopyLink": "Tarayıcı otomatik olarak açılamadı. “Bağlantıyı kopyala” düğmesine dokunun, bağlantıyı tarayıcınızda açın, ardından son adresi buraya yapıştırın."
+    },
+    "updateNote": {
+      "continued": "Ajandan devam etmesi istendi.",
+      "refused": "Bu sohbet sürdürülemedi. Devam etmek için bir mesaj gönderin.",
+      "unconfirmed": "Güncellemenin ardından bu ajandan devam etmesi istendi ancak devam ettiği doğrulanmadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
+      "notConnected": "Güncellemenin ardından bu sohbete yeniden bağlanılamadığı için ajandan devam etmesi istenmedi."
     },
     "restartNote": {
       "continued": "Yeniden başlatmanın ardından ajandan devam etmesi istendi.",

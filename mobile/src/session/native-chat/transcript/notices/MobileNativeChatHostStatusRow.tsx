@@ -2,6 +2,7 @@ import { AlertTriangle, CircleCheck } from 'lucide-react-native'
 import type { AgentCliUpdateRun } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
@@ -128,7 +129,20 @@ function MobileNativeChatAntigravityUpdateCard({
   )
 }
 
-export function MobileNativeChatCliUpdateCard({
+export function mobileAgentCliUpdateLabel(run: AgentCliUpdateRun | null, t: Translate): string {
+  switch (run?.phase) {
+    case 'running':
+      return t('host.updates.updating', 'Updating…')
+    case 'queued':
+      return t('host.updates.queued', 'Queued')
+    case 'failed':
+      return t('host.updates.tryAgain', 'Try again')
+    case undefined:
+      return t('host.updates.update', 'Update')
+  }
+}
+
+function MobileNativeChatCliUpdateCard({
   text,
   updated,
   explained,
@@ -150,14 +164,7 @@ export function MobileNativeChatCliUpdateCard({
   const busy = run?.phase === 'running' || run?.phase === 'queued'
   const failed = run?.phase === 'failed'
   const failureOutput = failed && run.output.trim() ? run.output : null
-  const label =
-    run?.phase === 'running'
-      ? t('host.updates.updating', 'Updating…')
-      : run?.phase === 'queued'
-        ? t('host.updates.queued', 'Queued')
-        : failed
-          ? t('host.updates.tryAgain', 'Try again')
-          : t('host.updates.update', 'Update')
+  const label = mobileAgentCliUpdateLabel(run, t)
   const note = explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)
   return (
     <MobileNativeChatNoticeCard

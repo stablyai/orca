@@ -707,7 +707,8 @@
       "contextCleared": "Contexte effacé",
       "plan": "Plan",
       "botCreated": "Bot créé",
-      "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
+      "modelNeedsUpdate": "{{model}} nécessite une mise à jour de {{cli}}.",
+      "modelUpdateBlocked": "Orca ne peut pas le mettre à jour sur {{host}}. Choisissez un autre modèle pour continuer.",
       "cliUpdatedSendAgain": "{{cli}} a été mis à jour. Renvoyez le message.",
       "cliUpdatedNewChat": "{{cli}} a été mis à jour. Démarrez un nouveau chat pour utiliser la nouvelle version.",
       "cliUpdated": "{{cli}} a été mis à jour.",
@@ -770,6 +771,12 @@
     "interruptedContinue": {
       "failed": "Impossible de poursuivre cette conversation. Réessayez ou envoyez un message.",
       "explanation": "Continuez, et l'agent vérifiera d'abord si sa dernière étape s'est terminée."
+    },
+    "updateNote": {
+      "continued": "Il a été demandé à l’agent de poursuivre.",
+      "refused": "Ce chat n’a pas pu se poursuivre. Envoyez un message pour le poursuivre.",
+      "unconfirmed": "Il a été demandé à cet agent de poursuivre après la mise à jour, mais rien ne confirme qu’il l’a fait. Vérifiez sa dernière réponse avant d’envoyer un autre message.",
+      "notConnected": "Ce chat n’a pas pu se reconnecter après la mise à jour ; il n’a donc pas été demandé à l’agent de poursuivre."
     },
     "restartNote": {
       "continued": "Il a été demandé à l’agent de poursuivre après le redémarrage.",

@@ -697,7 +697,8 @@
       "contextCleared": "コンテキストをクリアしました",
       "plan": "プラン",
       "botCreated": "ボットを作成しました",
-      "modelRequiresNewerCli": "{{model}} には、より新しいバージョンの {{cli}} が必要です。",
+      "modelNeedsUpdate": "{{model}} を使うには {{cli}} の更新が必要です。",
+      "modelUpdateBlocked": "{{host}} では Orca から更新できません。続けるには別のモデルを選択してください。",
       "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
       "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使用するには、新しいチャットを開始してください。",
       "cliUpdated": "{{cli}} を更新しました。",
@@ -760,6 +761,12 @@
     "interruptedContinue": {
       "failed": "このチャットを続行できませんでした。もう一度試すか、メッセージを送信してください。",
       "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。"
+    },
+    "updateNote": {
+      "continued": "Agent に続行を依頼しました。",
+      "refused": "このチャットを続行できませんでした。続けるにはメッセージを送信してください。",
+      "unconfirmed": "更新後、この Agent に続行を依頼しましたが、続行したかどうかは確認できていません。別のメッセージを送信する前に、最新の返信を確認してください。",
+      "notConnected": "更新後、このチャットに再接続できなかったため、Agent に続行を依頼していません。"
     },
     "restartNote": {
       "continued": "再起動後、Agent に続行を依頼しました。",

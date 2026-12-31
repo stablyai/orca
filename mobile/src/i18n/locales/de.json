@@ -698,7 +698,8 @@
       "contextCleared": "Kontext geleert",
       "plan": "Plan",
       "botCreated": "Bot erstellt",
-      "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
+      "modelNeedsUpdate": "Für {{model}} ist ein {{cli}}-Update erforderlich.",
+      "modelUpdateBlocked": "Orca kann das Update auf {{host}} nicht installieren. Wähle ein anderes Modell, um fortzufahren.",
       "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende die Nachricht erneut.",
       "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "cliUpdated": "{{cli}} wurde aktualisiert.",
@@ -761,6 +762,12 @@
     "interruptedContinue": {
       "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",
       "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde."
+    },
+    "updateNote": {
+      "continued": "Der Agent wurde gebeten, fortzufahren.",
+      "refused": "Dieser Chat konnte nicht fortgesetzt werden. Eine Nachricht senden, um ihn fortzusetzen.",
+      "unconfirmed": "Dieser Agent wurde nach dem Update zum Fortfahren aufgefordert, eine Bestätigung dafür liegt aber nicht vor. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",
+      "notConnected": "Dieser Chat konnte nach dem Update nicht wiederverbunden werden. Der Agent wurde daher nicht zum Fortfahren aufgefordert."
     },
     "restartNote": {
       "continued": "Der Agent wurde nach dem Neustart gebeten fortzufahren.",

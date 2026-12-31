@@ -7,6 +7,7 @@ import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/pars
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
+import { useMobileRefusedModel } from './transcript/notices/use-mobile-refused-model'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
@@ -126,6 +127,21 @@ export function MobileNativeChatOverlayContent({
     controller.nativeChatItemSource
   )
   const slackPeople = useMemo(() => slackPeopleOf(session.messages), [session.messages])
+  const backgroundWork = controller.nativeChatBackgroundTasks?.view.holdsWork === true
+  const { client = null, worktreeId } = imageSource ?? {}
+  const connected = connState === 'connected'
+  const modelCli = useMemo(
+    () => (hostId && worktreeId ? { client, hostId, worktreeId, connected } : null),
+    [client, hostId, worktreeId, connected]
+  )
+  const { refused, hiddenRows, settledTurns } = useMobileRefusedModel({
+    journal: controller.nativeChatTurnJournal,
+    settledTurns: controller.nativeChatSettledTurns,
+    sessionId,
+    modelCli,
+    backgroundWork,
+    isWorking: controller.nativeChatTurnActive
+  })
   const folded = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
@@ -135,7 +151,8 @@ export function MobileNativeChatOverlayContent({
       controller.nativeChatItemSource?.client,
       controller.nativeChatItemSource?.sessionId
     ],
-    controller.nativeChatShowsCiResultLines
+    controller.nativeChatShowsCiResultLines,
+    hiddenRows
   )
   const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
   const streaming = controller.nativeChatStreamingText ?? null
@@ -208,13 +225,6 @@ export function MobileNativeChatOverlayContent({
   const host = { hostId, client: imageSource?.client ?? null, connState }
   const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
-  const backgroundWork = controller.nativeChatBackgroundTasks?.view.holdsWork === true
-  const { client = null, worktreeId } = imageSource ?? {}
-  const connected = connState === 'connected'
-  const modelCli = useMemo(
-    () => (hostId && worktreeId ? { client, hostId, worktreeId, connected } : null),
-    [client, hostId, worktreeId, connected]
-  )
   const noticeView = useMemo(
     () => ({
       hostName,
@@ -228,7 +238,7 @@ export function MobileNativeChatOverlayContent({
       ...(accountSignIn ? { accountSignIn } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
       backgroundWork,
-      modelCli,
+      refusedModel: refused,
       ...(continuation
         ? {
             continuation: {
@@ -255,7 +265,7 @@ export function MobileNativeChatOverlayContent({
       accountSignIn,
       cliUpdate,
       backgroundWork,
-      modelCli
+      refused
     ]
   )
   const continueFailed = sendErrorMessage === null && continuation?.failed === true
@@ -287,14 +297,19 @@ export function MobileNativeChatOverlayContent({
                       clearing={session.clearing === true}
                       agent={controller.nativeChatAgent}
                       sessionLive={controller.nativeChatSessionLive}
-                      agentWorking={controller.nativeChatTurnActive}
+                      // Until the agent has Orca's request to go on, its update line stands: the note and the wait come together.
+                      agentWorking={
+                        controller.nativeChatTurnActive &&
+                        (refused?.goingOn !== true ||
+                          controller.nativeChatTurnIndicator?.stopping === true)
+                      }
                       awaitingInput={controller.nativeChatAwaitingInput}
                       canStop={controller.nativeChatCanStop}
                       sendFollowUp={controller.nativeChatSendFollowUp}
                       structuredActivityUi={controller.nativeChatStructured}
                       turnIndicator={controller.nativeChatTurnIndicator}
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
-                      settledTurns={controller.nativeChatSettledTurns}
+                      settledTurns={settledTurns}
                       turnJournal={controller.nativeChatTurnJournal}
                       showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}

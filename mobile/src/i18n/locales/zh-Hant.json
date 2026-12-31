@@ -624,7 +624,8 @@
       "contextCleared": "上下文已清除",
       "plan": "計畫",
       "botCreated": "已建立 bot",
-      "modelRequiresNewerCli": "{{model}} 需要較新版本的 {{cli}}。",
+      "modelNeedsUpdate": "{{model}} 需要更新 {{cli}}。",
+      "modelUpdateBlocked": "Orca 無法在 {{host}} 上更新。請選擇其他模型以繼續。",
       "cliUpdatedSendAgain": "{{cli}} 已更新。請重新傳送。",
       "cliUpdatedNewChat": "{{cli}} 已更新。請開始新的聊天以使用新版本。",
       "cliUpdated": "{{cli}} 已更新。",
@@ -689,6 +690,12 @@
     "interruptedContinue": {
       "failed": "無法繼續此聊天。請重試，或傳送一則訊息。",
       "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。"
+    },
+    "updateNote": {
+      "continued": "已請代理程式繼續。",
+      "refused": "無法繼續此聊天。請傳送訊息以繼續。",
+      "unconfirmed": "更新後已請此代理程式繼續，但無法確認它是否照做。傳送其他訊息前，請先查看它的最新回覆。",
+      "notConnected": "更新後無法重新連線到此聊天，因此未請代理程式繼續。"
     },
     "restartNote": {
       "continued": "重新啟動後已請代理程式繼續。",
