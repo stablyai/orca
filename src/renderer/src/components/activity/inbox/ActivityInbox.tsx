@@ -232,8 +232,11 @@ export default function ActivityInbox({
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
   // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
   const markAllReadThreads = useMemo(
-    () => agentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
-    [agentEntries]
+    () =>
+      entries.flatMap((entry) =>
+        entry.kind === 'agent' && isActivityInboxEntryNews(entry) ? [entry.thread] : []
+      ),
+    [entries]
   )
   const threadActions = useActivityThreadActionBindings({
     visibleThreads: agentThreads,
