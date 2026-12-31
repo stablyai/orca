@@ -57,7 +57,6 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink {
       webView.leadingAnchor.constraint(equalTo: leadingAnchor),
       webView.trailingAnchor.constraint(equalTo: trailingAnchor)
     ])
-    webView.scrollView.panGestureRecognizer.require(toFail: backEdgeSwipe.pan)
     interactiveKeyboardDismiss.attach(webView: webView)
     return document
   }
