@@ -106,7 +106,7 @@ async function runSettles(pending: PendingPrompt, answer: unknown): Promise<'ans
   return results.includes('failed') ? 'failed' : 'answered'
 }
 
-function closePrompt(requestId: string, quiet: boolean): void {
+function closePrompt(requestId: string, quiet: boolean, answer: unknown = null): void {
   const pending = takePending(requestId)
   if (!pending) {
     return
@@ -121,7 +121,7 @@ function closePrompt(requestId: string, quiet: boolean): void {
   if (quiet) {
     quietBrowserPagePrompts(pending.requester)
   }
-  void runSettles(pending, null)
+  void runSettles(pending, answer)
 }
 
 function closeWhenGone(
@@ -325,6 +325,28 @@ export function closeBrowserPagePrompts(
   for (const [requestId, pending] of pendingPrompts) {
     if (pending.requester === requester && pending.kind === kind) {
       closePrompt(requestId, false)
+    }
+  }
+}
+
+export function getBrowserPagePromptDetails(guestId: number, kind: BrowserPagePromptKind): unknown {
+  for (const pending of pendingPrompts.values()) {
+    if (pending.requester.id === guestId && pending.kind === kind) {
+      return pending.details()
+    }
+  }
+  return null
+}
+
+/** Gives a page's prompts of one kind an answer that did not come from its window. */
+export function answerBrowserPagePrompts<K extends BrowserPagePromptKind>(
+  guestId: number,
+  kind: K,
+  answer: BrowserPagePromptAnswer<K>
+): void {
+  for (const [requestId, pending] of pendingPrompts) {
+    if (pending.requester.id === guestId && pending.kind === kind) {
+      closePrompt(requestId, false, answer)
     }
   }
 }

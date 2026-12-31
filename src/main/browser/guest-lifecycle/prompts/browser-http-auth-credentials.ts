@@ -1,4 +1,10 @@
-import { browserPagePromptOrigin } from './browser-page-prompts'
+import type { BrowserHttpAuthPrompt } from '#shared/browser/prompts/browser-http-auth'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import {
+  answerBrowserPagePrompts,
+  browserPagePromptOrigin,
+  getBrowserPagePromptDetails
+} from './browser-page-prompts'
 
 type BrowserHttpAuthGuest = Pick<
   Electron.WebContents,
@@ -15,6 +21,15 @@ const programmedCredentialsByGuestId = new Map<number, ProgrammedGuestHttpAuth>(
 const programmedCleanupAttachedGuestIds = new Set<number>()
 const pendingOriginLatchCleanupByGuestId = new Map<number, () => void>()
 
+/** What the site asks for while its prompt is open, null otherwise. */
+export function getBrowserHttpAuthPrompt(guestId: number): BrowserHttpAuthPrompt | null {
+  const details = getBrowserPagePromptDetails(guestId, 'http-auth')
+  return isPlainRecord(details) && typeof details.origin === 'string'
+    ? { origin: details.origin, retry: details.retry === true }
+    : null
+}
+
+/** Also answers the site if it is asking right now. */
 export function setBrowserGuestHttpAuthCredentials(
   guest: BrowserHttpAuthGuest,
   username: string,
@@ -23,7 +38,8 @@ export function setBrowserGuestHttpAuthCredentials(
   pendingOriginLatchCleanupByGuestId.get(guest.id)?.()
   pendingOriginLatchCleanupByGuestId.delete(guest.id)
 
-  const origin = browserPagePromptOrigin(guest.getURL())
+  const asking = getBrowserHttpAuthPrompt(guest.id)
+  const origin = asking?.origin ?? browserPagePromptOrigin(guest.getURL())
   const entry: ProgrammedGuestHttpAuth = { origin, username, password }
   programmedCredentialsByGuestId.set(guest.id, entry)
 
@@ -60,6 +76,9 @@ export function setBrowserGuestHttpAuthCredentials(
     guest.once('destroyed', () => {
       clearBrowserGuestHttpAuthCredentials(guest.id)
     })
+  }
+  if (asking) {
+    answerBrowserPagePrompts(guest.id, 'http-auth', { username, password })
   }
   return { ok: true, origin }
 }

@@ -74,7 +74,10 @@ export function admitBrowserPageCommands(
             ),
           answer
             ? 'answer'
-            : name === 'browserReload' || name === 'browserGoto'
+            : name === 'browserReload' ||
+                name === 'browserGoto' ||
+                // The page may be waiting for these.
+                name === 'browserSetCredentials'
               ? 'recover'
               : 'ordinary',
           pageAdmissionSignal(params)

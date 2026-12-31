@@ -117,6 +117,9 @@ export class AgentBrowserNavigationCommands {
               `${ORCA_TAB_SESSION_PREFIX}${target.browserPageId}`
             )
           }
+          if (error instanceof BrowserError) {
+            throw error
+          }
           // ERR_ABORTED can also mean the page vetoed unloading.
           const accepted = isAbortedNavigationError(error)
             ? navigationState.preventUnloadEvent === null ||

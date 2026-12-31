@@ -9,7 +9,11 @@ import { BrowserWindow } from 'electron'
 import { applyAgentViewport, parseAgentDevice } from './agent-browser-viewport'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
-import { setBrowserGuestHttpAuthCredentials } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
+import {
+  getBrowserHttpAuthPrompt,
+  setBrowserGuestHttpAuthCredentials
+} from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
+import { resolveUnqueuedTarget } from './agent-browser-unqueued-target'
 import { agentBrowserOfflineCommand } from '../protocol/agent-browser-offline'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -17,12 +21,15 @@ export class AgentBrowserEmulationCommands {
   constructor(
     private readonly executor: Pick<
       AgentBrowserCommandExecutor,
+      | 'assertCommandAdmission'
       | 'browserManager'
       | 'connectDeviceSession'
       | 'createPageUnavailableError'
       | 'enqueueTargetedCommand'
       | 'execAgentBrowser'
+      | 'getWebContents'
       | 'requireTargetWebContents'
+      | 'resolveCommandTarget'
       | 'sessions'
     >
   ) {}
@@ -146,6 +153,12 @@ export class AgentBrowserEmulationCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
+    const { webContentsId } = resolveUnqueuedTarget(this.executor, worktreeId, browserPageId)
+    const wc = this.executor.getWebContents(webContentsId)
+    // Not queued while the site asks: the page's queued commands wait on this answer.
+    if (wc && getBrowserHttpAuthPrompt(wc.id)) {
+      return setBrowserGuestHttpAuthCredentials(wc, user, pass)
+    }
     return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
