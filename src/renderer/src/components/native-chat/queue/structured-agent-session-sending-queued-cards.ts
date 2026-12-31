@@ -1,3 +1,7 @@
+import {
+  beginQueuedSendCountdown,
+  waitForQueuedSendCountdown
+} from './structured-agent-session-queued-send-countdown'
 import { toast } from 'sonner'
 import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -244,33 +248,6 @@ function queuedCardRecovery(
   }
 }
 
-const SEND_UNDO_MS = 5_000
-
-function waitForQueuedSendUndo(): Promise<boolean> {
-  return new Promise((resolve) => {
-    const notice = toast.message(
-      translate(
-        'components.native-chat.queuedMessages.sendingSoon',
-        'Sending queued message in 5 seconds.'
-      ),
-      {
-        duration: Infinity,
-        action: {
-          label: translate('components.native-chat.queuedMessages.undo', 'Undo'),
-          onClick: () => {
-            clearTimeout(timer)
-            resolve(true)
-          }
-        }
-      }
-    )
-    const timer = setTimeout(() => {
-      toast.dismiss(notice)
-      resolve(false)
-    }, SEND_UNDO_MS)
-  })
-}
-
 export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise<void> {
   const { messageId, mutate } = args
   if (!mutate) {
@@ -303,6 +280,7 @@ export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise
     return
   }
 
+  const countdown = beginQueuedSendCountdown(args.target, args.sessionId)
   // A renderer timer alone cannot stop the host's drain from sending the card.
   const lease = startQueuedEditLease({
     target: args.target,
@@ -314,6 +292,10 @@ export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise
   })
   try {
     const hold = await lease.acquired.catch(() => null)
+    if (countdown.signal.aborted) {
+      await waitForQueuedSendCountdown(countdown.signal)
+      return
+    }
     if (hold?.status !== 'held') {
       if (args.isCurrent()) {
         toast.error(
@@ -325,15 +307,18 @@ export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise
       }
       return
     }
-    if (!(await waitForQueuedSendUndo())) {
+    const decision = await waitForQueuedSendCountdown(countdown.signal)
+    countdown.end()
+    if (decision === 'send') {
       await send()
-      return
+    } else if (decision === 'undo') {
+      await withdrawQueuedMessageCard(args, {
+        fingerprint: recovery.fingerprint,
+        onDeleted: recovery.restore
+      })
     }
-    await withdrawQueuedMessageCard(args, {
-      fingerprint: recovery.fingerprint,
-      onDeleted: recovery.restore
-    })
   } finally {
+    countdown.end()
     lease.end()
   }
 }
@@ -369,38 +354,37 @@ async function withdrawQueuedMessageCard(
   // A lost reply may hide a committed withdrawal. Reuse its receipt before restoring.
   const operationId = structuredSessionOperationId()
   const attempt = () => write(method, method, fields, operationId)
-  const uncertain = (outcome: Awaited<ReturnType<typeof attempt>>) =>
-    outcome.kind === 'not-done' && outcome.failure.kind === 'unconfirmed'
-  let awaitingReceipt = false
-  let checking = false
-  const confirm = async (retryOnce: boolean): Promise<void> => {
-    if (checking) {
+  let outcome = await attempt()
+  const awaitingReceipt = outcome.kind === 'not-done' && outcome.failure.kind === 'unconfirmed'
+  if (awaitingReceipt) {
+    outcome = await attempt()
+  }
+  while (outcome.kind === 'not-done' && awaitingReceipt) {
+    const retry = await askToRetryWithdrawal(outcome.notice)
+    if (!retry) {
       return
     }
-    checking = true
-    let outcome = await attempt()
-    awaitingReceipt ||= uncertain(outcome)
-    if (retryOnce && awaitingReceipt) {
-      outcome = await attempt()
-    }
-    if (outcome.kind === 'done') {
-      settle(outcome.value)
-    } else if (outcome.kind === 'not-done') {
-      if (awaitingReceipt) {
-        toast.error(outcome.notice, {
-          duration: Infinity,
-          action: {
-            label: translate('components.native-chat.queuedMessages.retry', 'Retry'),
-            onClick: () => void confirm(false)
-          }
-        })
-        checking = false
-      } else if (args.isCurrent()) {
-        toast.error(outcome.notice)
-      }
-    }
+    outcome = await attempt()
   }
-  await confirm(true)
+  if (outcome.kind === 'done') {
+    settle(outcome.value)
+  } else if (outcome.kind === 'not-done' && args.isCurrent()) {
+    toast.error(outcome.notice)
+  }
+}
+
+function askToRetryWithdrawal(notice: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    toast.error(notice, {
+      duration: Infinity,
+      closeButton: true,
+      onDismiss: () => resolve(false),
+      action: {
+        label: translate('components.native-chat.queuedMessages.retry', 'Retry'),
+        onClick: () => resolve(true)
+      }
+    })
+  })
 }
 
 export async function deleteQueuedMessageCard(args: QueuedCardAction): Promise<void> {
