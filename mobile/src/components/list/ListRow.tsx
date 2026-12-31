@@ -357,7 +357,7 @@ function WithIcon({
 
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 48,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -385,9 +385,18 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
+  subtitle: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary,
+    flexShrink: 1
+  },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  value: {
+    ...type.rowValue,
+    color: colors.textSecondary,
+    flexShrink: 1,
+    maxWidth: 180
+  },
   valueWrapped: { textAlign: 'right' },
   valueNarrow: { maxWidth: '40%' },
   valueCompact: {

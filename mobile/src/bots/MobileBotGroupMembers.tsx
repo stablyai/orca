@@ -146,11 +146,13 @@ export function MobileBotGroupMembers({
         }
         leading={{
           label: t('bots.groups.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: onClose,
           disabled: busy
         }}
         trailing={{
           label: group ? t('bots.groups.save', 'Save') : t('bots.groups.create', 'Create'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: missing !== null || unchanged,
           busy
