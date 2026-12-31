@@ -14,15 +14,13 @@ import { MAX_AUTOMATIC_DIFF_CHANGED_LINES } from '@/components/editor/combined-d
 import { getDiffSectionLoadErrorMessage } from '@/components/editor/combined-diff/load-sections/combined-diff-section-load-timeout'
 import {
   NATIVE_CHAT_DIFF_RENDER_OPTIONS,
-  useNativeChatDiffHighlighterFailed,
-  useNativeChatDiffHighlighterReady,
-  useNativeChatDiffWorkerPool,
-  warmNativeChatDiffHighlighter
+  useNativeChatDiffWorkerPool
 } from '@/components/native-chat/tools/diffs/native-chat-diff-worker-pool'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ChangedFileDiff } from '../review-actions/load-changed-file-diff'
+import { loadInlineDiffHighlighter } from '../review-actions/load-inline-diff-highlighter'
 import { asBranchEntry, type ChangedFile } from '../review-actions/open-changed-file'
 import {
   CHANGES_SCROLLER,
@@ -312,8 +310,6 @@ export function PullRequestInlineDiffBody({
   const changedLines = added + removed
   const [asked, setAsked] = useState(changedLines <= MAX_AUTOMATIC_DIFF_CHANGED_LINES)
   const [state, setState] = useState<BodyState>({ kind: 'waiting' })
-  const highlighterReady = useNativeChatDiffHighlighterReady()
-  const highlighterFailed = useNativeChatDiffHighlighterFailed(path)
   const body = useRef<HTMLDivElement>(null)
   const loadAgain = useRef<(() => void) | null>(null)
   const latestFile = useRef(file)
@@ -334,13 +330,17 @@ export function PullRequestInlineDiffBody({
         return
       }
       started = true
-      warmNativeChatDiffHighlighter(path)
-      const next = await diffs
+      const highlighter = loadInlineDiffHighlighter(path)
+      let next: BodyState = await diffs
         .load(latestFile.current, wakeWslDistro)
         .catch((error: unknown): BodyState => ({
           kind: 'failed',
           error: getDiffSectionLoadErrorMessage(error)
         }))
+      // A highlighter that cannot load would never draw the rows.
+      if (next.kind === 'diff' && !(await highlighter)) {
+        next = { kind: 'failed', error: getDiffSectionLoadErrorMessage(null) }
+      }
       if (!stopped) {
         setState(next)
       }
@@ -383,15 +383,13 @@ export function PullRequestInlineDiffBody({
         </Button>
       </Notice>
     )
-  } else if (state.kind === 'failed' || (state.kind === 'diff' && highlighterFailed)) {
+  } else if (state.kind === 'failed') {
     content = (
       <div
         role="alert"
         className="flex flex-wrap gap-x-2 bg-background px-3 py-2 text-[13px] leading-5 text-muted-foreground"
       >
-        <span className="min-w-0 wrap-anywhere">
-          {state.kind === 'failed' ? state.error : getDiffSectionLoadErrorMessage(null)}
-        </span>
+        <span className="min-w-0 wrap-anywhere">{state.error}</span>
         <Button
           type="button"
           variant="link-quiet"
@@ -405,7 +403,7 @@ export function PullRequestInlineDiffBody({
         </Button>
       </div>
     )
-  } else if (state.kind === 'waiting' || (state.kind === 'diff' && !highlighterReady)) {
+  } else if (state.kind === 'waiting') {
     content = <LoadingBody changedLines={changedLines} />
   } else if (state.kind === 'diff') {
     content = <InlineDiff diff={state.diff} />
