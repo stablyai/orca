@@ -20939,6 +20939,7 @@
             "wslStartRetryHint": "O WSL demorou demais para responder. Quando o WSL estiver pronto, Tentar novamente inicia este terminal de novo e executa qualquer comando ainda pendente.",
             "retryUnavailable": "Não foi possível reconectar ainda. Tente novamente em breve.",
             "ownerUnaskedDaemon": "Um serviço de terminal mais antigo ainda pode estar executando este terminal, então o Orca não iniciou uma segunda cópia. Encerre o Orca e abra-o novamente para tentar reconectá-lo.",
+            "ownerSilentDaemon": "O serviço de terminal não está respondendo. Este terminal ainda pode estar em execução nele. Reinicie o serviço para voltar a usar os terminais. Reiniciar encerra seus terminais e agentes abertos.",
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
             "retryRunningElsewhere": "Esta sessão de agente já está em execução em outra aba.",
             "hostStoppedIdle": "Este host foi interrompido enquanto estava ocioso. Abra o espaço de trabalho dele ou inicie um terminal para iniciá-lo novamente.",
@@ -29020,6 +29021,7 @@
         "checkingRelay": "Verificando…",
         "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
         "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
+        "silentDescription": "O serviço de terminal não está respondendo. Reiniciá-lo encerrará os terminais e agentes que ele executa, inclusive os que não têm uma aba aberta, e os que você abriu desde que ele parou de responder. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões.",
         "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados."
