@@ -68,7 +68,8 @@ export async function hasCodexSubscription(
 
 function codexLoginLongDead(auth: string, now: number): boolean {
   const expiresAt = readCodexJwtExpiryMs(JSON.parse(auth).tokens.access_token)
-  return expiresAt !== null && expiresAt <= now - CODEX_LOGIN_DEAD_AFTER_EXPIRY_MS
+  // A blank claim reads as 0; treat non-positive like an opaque token (unknown), even if revoked.
+  return expiresAt !== null && expiresAt > 0 && expiresAt < now - CODEX_LOGIN_DEAD_AFTER_EXPIRY_MS
 }
 
 export function claudeRecoveryLogin(
