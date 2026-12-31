@@ -99,7 +99,11 @@ it.each([
           }
         }
       } as unknown as Parameters<typeof usageLimitContinueHostCalls>[0]
-      const calls = usageLimitContinueHostCalls(host, () => 1000, host.deps)
+      const calls = usageLimitContinueHostCalls(host, {
+        deps: host.deps,
+        sessions: new Map(),
+        now: () => 1000
+      })
       const done = calls.resumeStoppedGoal!(
         'session',
         'continue',
@@ -271,12 +275,15 @@ describe('sendDueUsageLimitContinues restart cap', () => {
       ['windows', chat('windows', 'repo::C:\\app', null)]
     ])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the distro check reads only the record and the logger.
-    const reads = {
-      store: { getRecord: (id: string) => records.get(id) ?? null },
-      logger: { warn: () => {} }
-    } as unknown as Parameters<typeof usageLimitContinueHostCalls>[2]
+    const context = {
+      deps: {
+        store: { getRecord: (id: string) => records.get(id) ?? null },
+        logger: { warn: () => {} }
+      },
+      now: () => 0
+    } as unknown as Parameters<typeof usageLimitContinueHostCalls>[1]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the distro check never uses the host.
-    const { distroAsleep } = usageLimitContinueHostCalls({} as never, () => 0, reads)
+    const { distroAsleep } = usageLimitContinueHostCalls({} as never, context)
     const restarts = new Map<string, { at: number; idleSince?: number }>()
     const sent: string[] = []
     const held: string[] = []

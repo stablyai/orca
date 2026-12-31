@@ -23,6 +23,7 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+import type { WorkerGoneFact } from './worker-gone-fact'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
@@ -36,10 +37,9 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
 }
 
-export type WorkerGone = Pick<
-  WorkerTurnStop,
-  'lastOutput' | 'cause' | 'closedBy' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
-> & { from: string; reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
+export type WorkerGone = Pick<WorkerTurnStop, WorkerGoneFact | 'closedBy'> & {
+  reason: 'exited' | 'lost' | 'never-ready' | 'start-failed'
+}
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
  *  so the same rest seen twice is one fact and a new rest is another, even in the same presence. */
@@ -257,7 +257,8 @@ function reconcileWorkerReport(
   endInferred = false
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
+  const write = (next: WorkerPresenceRow) => writeWorkerPresence(db, dispatchId, next)
+  const keep = () => (row.changed && write(row), false)
   const decided = (mailCount: number | undefined): WorkerPresenceRow => ({
     ...row,
     report: null,
@@ -280,7 +281,7 @@ function reconcileWorkerReport(
   const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, mailboxes)
   if (!rest || mail === 'woken') {
     // Retire only this generation. The new instruction still belongs to the next finish.
-    writeWorkerPresence(db, dispatchId, decided(undefined))
+    write(decided(undefined))
     return false
   }
   if (rest.heldRunMail !== mail?.heldRunMail) {
@@ -298,7 +299,7 @@ function reconcileWorkerReport(
       finishedMail <= row.reportedMailCount) ||
     reportedByEarlierBuild(db, target, rest, row, finishedMail)
   ) {
-    writeWorkerPresence(db, dispatchId, decided(finishedMail))
+    write(decided(finishedMail))
     return false
   }
   if (endInferred) {
@@ -314,10 +315,37 @@ function reconcileWorkerReport(
           ? stopReportId(dispatchId, row.fence)
           : (startOutcomeReportIdFor(db, target, rest) ??
             presenceReportId(dispatchId, row.generation))
-  const sent = sendWorkerReport(db, target, rest, id, deps, () =>
-    writeWorkerPresence(db, dispatchId, decided(finishedMail))
-  )
-  return sent || keep()
+  let settled = false
+  let late = false
+  const presenceNow = () => readWorkerPresence(db, dispatchId)
+  const stored = () => {
+    settled = true
+    // A fallback move's mail lands later: settle the row only while it still holds this rest.
+    const now = late ? presenceNow() : row
+    if (now && now.generation === row.generation && now.report !== null) {
+      write(
+        late
+          ? {
+              ...now,
+              report: null,
+              reportedGeneration: row.generation,
+              reportedMailCount: finishedMail ?? now.reportedMailCount
+            }
+          : decided(finishedMail)
+      )
+    }
+  }
+  const presence = {
+    generation: row.generation,
+    current: () => presenceNow()?.generation ?? null
+  }
+  const sent = sendWorkerReport(db, target, rest, id, deps, stored, presence)
+  late = true
+  // A send that failed rolled back what `stored` wrote, so the rest is still owed.
+  if (!sent || !settled) {
+    keep()
+  }
+  return sent
 }
 
 /** A build before the presence table may already have told the coordinator of this rest, by its own key.

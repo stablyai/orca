@@ -2,6 +2,8 @@
 import { Collapse } from '@/components/ui/collapse'
 import { BotAgentLaunchPicker } from '@/components/bots/chats/BotAgentLaunchPicker'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { useId } from 'react'
+import { Switch } from '@/components/ui/switch'
 import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,6 +29,7 @@ export function AutomationBotAgentField({
   onChange: (target: AutomationBotTarget) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const fallbackId = useId()
   const setup = botAutomationSetup(target, bot)
   const menu = useBotAgentMenu(bot.hostId, true, setup.agent)
   // A run in a chat continues that chat, whichever agent it is on.
@@ -59,14 +62,20 @@ export function AutomationBotAgentField({
                   agent: bot.agent,
                   chosen: !setup.own,
                   onChoose: () => {
-                    const { agentSetup: _dropped, ...rest } = target
+                    const { agentSetup: _dropped, useBotFallback: _off, ...rest } = target
                     onChange(rest)
                   }
                 }
           }
-          onChange={({ agent, launch }) =>
-            onChange({ ...target, agentSetup: { agent, ...(launch ? { launch } : {}) } })
-          }
+          onChange={({ agent, launch }) => {
+            // A first own agent starts with the fallback off, whatever an earlier one had.
+            const { useBotFallback, ...rest } = target
+            onChange({
+              ...rest,
+              ...(setup.own && useBotFallback ? { useBotFallback } : {}),
+              agentSetup: { agent, ...(launch ? { launch } : {}) }
+            })
+          }}
         />
         <Collapse open={inChat}>
           <p className="pt-1.5 text-xs text-muted-foreground">
@@ -76,6 +85,31 @@ export function AutomationBotAgentField({
             )}
           </p>
         </Collapse>
+        {!inChat && setup.own ? (
+          <div className="flex items-start justify-between gap-3 pt-2">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <label htmlFor={fallbackId} className="text-sm">
+                {t('automations.botTarget.useBotFallback', "Use {{name}}'s fallback agents", {
+                  name: bot.name
+                })}
+              </label>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'automations.botTarget.useBotFallbackHelp',
+                  'When this agent hits a usage limit, the run moves on to the next one.'
+                )}
+              </p>
+            </div>
+            <Switch
+              id={fallbackId}
+              checked={target.useBotFallback === true}
+              onCheckedChange={(on) => {
+                const { useBotFallback: _off, ...rest } = target
+                onChange(on ? { ...rest, useBotFallback: true } : rest)
+              }}
+            />
+          </div>
+        ) : null}
       </div>
     </Field>
   )

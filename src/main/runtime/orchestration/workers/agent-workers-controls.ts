@@ -71,7 +71,7 @@ function createReportDeps({
       (mailbox) => mail.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
     ),
     coordinatorApprovals: () => orchestration.coordinatorApprovalsEnabled(),
-    ...hostWorkerTurnStopDeps(() => reportDeps)
+    ...hostWorkerTurnStopDeps(() => reportDeps, host.service)
   }
   return reportDeps
 }

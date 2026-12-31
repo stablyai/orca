@@ -6,6 +6,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
+  BOT_AGENTS,
   BotAgentSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
@@ -37,6 +38,8 @@ import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
+import { BOT_FALLBACK_AGENTS_MAX, BOT_FALLBACK_MODES } from '../bots/bot-fallback-agents'
+import { BotFallbackEntriesUpdateSchema } from '../bots/bot-fallback-entry-schema'
 import {
   ClientWriteId,
   OptionalBoolean,
@@ -192,6 +195,13 @@ export const BotUpdate = lazyZodSchema(() =>
         agent: BotAgentSchema.optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),
+        /** Which fallback list its chat follows on a usage limit: shared, its own, or none. */
+        fallbackMode: z.enum(BOT_FALLBACK_MODES).optional(),
+        /** Its own ordered fallback agents, used in `own` mode; empty clears them. */
+        fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(BOT_FALLBACK_AGENTS_MAX).optional(),
+        /** The own list with models and efforts; sent only when an entry needs it. Wins over
+         *  `fallbackAgents`, which the host derives from it. */
+        fallbackEntries: BotFallbackEntriesUpdateSchema.optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),

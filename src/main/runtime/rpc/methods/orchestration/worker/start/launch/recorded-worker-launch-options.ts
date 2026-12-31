@@ -5,6 +5,7 @@ const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
     agent: z.string().nullish(),
     resolvedWorktreeId: z.string().nullish(),
+    modelFromBotChat: z.boolean().nullish(),
     launch: z
       .looseObject({
         requested: z
@@ -29,6 +30,8 @@ export type RecordedWorkerLaunchOptions = {
   agent?: string
   requestedAgent?: string
   model?: string
+  /** The model came with the bot chat that started it; nobody named it for this worker. */
+  modelFromBotChat?: true
   effort?: string
   effective?: { model?: string; effort?: string }
   resolvedWorktreeId?: string
@@ -55,6 +58,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
     requestedAgent,
     model: nonEmptyOption(requested?.model),
+    ...(parsed.data.modelFromBotChat ? { modelFromBotChat: true as const } : {}),
     effort: nonEmptyOption(requested?.effort),
     effective: {
       model: nonEmptyOption(effective?.model),

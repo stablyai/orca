@@ -29,6 +29,10 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { admitOutcomeFormat1 } from '../../../agent-session-journal/outcomes/journal-outcome-format-1'
+import {
+  batchTargetFields,
+  splitCardTargetFields
+} from '../../../agent-session-journal/journal-sql-turn-pick'
 import { leaveUnfinishedWork } from './structured-agent-session-leftover-settlement.test-fixture'
 
 let rig: QueuedMessageTestRig | undefined
@@ -395,3 +399,58 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )
+
+it('marks a bare target on the chat’s own agent as no pick, as an immediate send does', async () => {
+  const finish = await seedQueue(
+    ['one', 'two'].map(hostTestMessage),
+    () => ({ targetSelection: { agent: 'claude' } }),
+    { agent: 'claude' }
+  )
+  await finish()
+  const clientMessageId = hostTestOperationId()
+  expect(await sendAll(await snapshot(), clientMessageId)).toMatchObject({ ok: true })
+  expect(await journal().reads.submission(clientMessageId)).toMatchObject({
+    targetSelection: { agent: 'claude' },
+    defaultTarget: true
+  })
+})
+
+it('keeps a batch picked when a later card picked a model the bare first card shares', async () => {
+  const finish = await seedQueue(
+    ['one', 'two'].map(hostTestMessage),
+    (index) =>
+      index === 0
+        ? { targetSelection: { agent: 'claude' }, options: { model: 'opus' } }
+        : { targetSelection: { agent: 'claude', options: { model: 'opus' } } },
+    { agent: 'claude' }
+  )
+  await finish()
+  const clientMessageId = hostTestOperationId()
+  expect(await sendAll(await snapshot(), clientMessageId)).toMatchObject({ ok: true })
+  const submission = await journal().reads.submission(clientMessageId)
+  expect(submission).toMatchObject({ targetSelection: { agent: 'claude' } })
+  expect(submission).not.toHaveProperty('defaultTarget')
+})
+
+it('keeps what a batch’s cards picked or pinned when they were queued, after the chat switched', () => {
+  const body = {}
+  const targetSelection = { agent: 'claude' } as const
+  const pinned = { cards: [{ body, targetSelection, defaultTarget: true as const }, { body }] }
+  const picked = { cards: [{ body, targetSelection, personPick: true as const }, { body }] }
+  // The chat left claude since the pin, and joined it since the pick.
+  expect(batchTargetFields({ ...pinned, targetSelection }, true, 'codex')).toEqual({
+    targetSelection,
+    defaultTarget: true
+  })
+  expect(splitCardTargetFields({ ...pinned, targetSelection }, true, 'codex')).toEqual({
+    targetSelection,
+    defaultTarget: true
+  })
+  expect(batchTargetFields({ ...picked, targetSelection }, true, 'claude')).toEqual({
+    targetSelection
+  })
+  expect(splitCardTargetFields({ ...picked, targetSelection }, true, 'claude')).toEqual({
+    targetSelection,
+    personPick: true
+  })
+})

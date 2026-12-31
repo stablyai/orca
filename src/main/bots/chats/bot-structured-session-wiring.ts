@@ -66,6 +66,13 @@ import type { SessionPartyReader } from '../../runtime/orchestration/addressing/
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
 
+/** The linked projects and disabled skills a launch scanned. */
+type LaunchScan = {
+  ids: readonly string[] | null
+  disabled?: ReadonlySet<string>
+  codeWork: BotWorkChoices['codeWork']
+}
+
 /** A bot as the session host's wiring sees it. */
 export type WiredBot = Bot
 
@@ -79,8 +86,8 @@ export function botStructuredSessionWiring(
         NewChatPermissionSettings &
         BotWorkChoiceDefaults
     } & BotProjectRuntimeEnvStore
-    /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
-    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
+    /** First-run setup's end, each bot's MEMORY.md, Home Chat switch/clear saves, and fallback default sync. */
+    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared' | 'update'>
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */
@@ -129,6 +136,7 @@ export function botStructuredSessionWiring(
     | 'onProviderSwitched'
     | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
+    | 'usageLimitProviderFallback'
     | 'configuredPermissionMode'
     | 'turnContext'
     | 'readOnlySession'
@@ -162,14 +170,7 @@ export function botStructuredSessionWiring(
     scrubToolSecrets: deps.scrubToolSecrets,
     platform: deps.platform ?? process.platform
   })
-  const launchScans = new Map<
-    string,
-    {
-      ids: readonly string[] | null
-      disabled?: ReadonlySet<string>
-      codeWork: BotWorkChoices['codeWork']
-    }
-  >()
+  const launchScans = new Map<string, LaunchScan>()
   const offlineSkills = createOfflineSkillsNotes()
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
@@ -286,6 +287,7 @@ export function botStructuredSessionWiring(
       ...deps,
       botOfRecord,
       onSessionObserved: ownSkills.noteSession,
+      isWorker: (sessionId) => isWorkerSession(sessionId, deps.orchestrationDb),
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
     onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),

@@ -12,7 +12,11 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  approvalRestFence,
+  workerTurnStopDispatchId,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -269,7 +273,9 @@ export class TerminalWorkerTurnStops {
         // An approval seen on a prompt already reported is news of its own.
         fence:
           reportedFence ??
-          `${incarnation}:${stamp}${approval ? `:approval:${approval.approvalId}` : ''}`,
+          (approval
+            ? approvalRestFence(`${incarnation}:${stamp}`, approval.approvalId)
+            : `${incarnation}:${stamp}`),
         legacyStopKey: `${stop.paneKey}:${stamp}`,
         rest: {
           from: resolved.handle,

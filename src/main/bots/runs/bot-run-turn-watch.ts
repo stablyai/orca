@@ -13,11 +13,7 @@ import {
   structuredAgentSessionTurnFailureLine
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { readAgentJournalTurnOutcome } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
@@ -34,6 +30,12 @@ import {
 } from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
+import { batchChangesTurnEvidence, batchWorkSignature } from '../bot-run-turn-evidence'
+import {
+  createRunFallbackWait,
+  runFallbackMove,
+  type RunFallbackHost
+} from '../bot-run-fallback-follow'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -88,11 +90,12 @@ export type BotTurnWatch = {
 type BotTurnHost = Pick<
   StructuredAgentSessionHost,
   'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
-> & {
-  reads?: Partial<
-    Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
-  >
-}
+> &
+  RunFallbackHost & {
+    reads?: Partial<
+      Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
+    >
+  }
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
@@ -124,7 +127,12 @@ async function readRunTurn(
   waitForBackground: boolean,
   capExpired: boolean,
   undecidedIn: string | undefined
-): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | null> {
+): Promise<
+  | BotTurnEnd
+  | (BackgroundWaitScope & { undecidedIn?: string })
+  | { fallback: NonNullable<Awaited<ReturnType<typeof runFallbackMove>>>; end: BotTurnEnd }
+  | null
+> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
@@ -197,7 +205,7 @@ async function readRunTurn(
     return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
-  return {
+  const end: BotTurnEnd = {
     outcome,
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
@@ -208,53 +216,26 @@ async function readRunTurn(
         }
       : {})
   }
+  // A usage limit that moves the chat to a fallback agent hands the run's work on with it.
+  const fallback =
+    outcome === 'failure' ? await runFallbackMove(host, send.sessionId, sent.itemId) : null
+  return fallback ? { fallback, end } : end
 }
 
-function batchWorkSignature(
-  fields: Pick<
-    Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
-  >
-): string | undefined {
-  if (
-    fields.latestTurn === undefined &&
-    fields.actionablePromptIds === undefined &&
-    fields.working === undefined
-  ) {
-    return undefined
-  }
-  return JSON.stringify([
-    fields.latestTurn ?? null,
-    fields.actionablePromptIds ?? null,
-    fields.working ?? null
-  ])
-}
+type RunTurnRead = Awaited<ReturnType<typeof readRunTurn>>
 
-/** Output-only batches with unchanged turn/prompt state cannot change a send's placement or end. */
-function batchChangesTurnEvidence(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  workChanged: boolean
-): boolean {
-  if (!event.batch || event.queuedMessages !== undefined || workChanged) {
-    return true
-  }
-  const { items, submissions, removedItemIds } = event.batch
-  return (
-    Boolean(submissions?.length) ||
-    Boolean(removedItemIds?.length) ||
-    items.some(({ body }) =>
-      body.kind === 'message'
-        ? body.role === 'user'
-        : body.kind === 'approval' ||
-          body.kind === 'question' ||
-          readAgentJournalTurn(body) !== null
-    )
-  )
-}
+const splitFallbackMove = (read: RunTurnRead) =>
+  read && 'fallback' in read
+    ? { move: read.fallback, end: read.end }
+    : { move: undefined, end: read }
+
+const endedShared = (end: RunTurnRead): boolean =>
+  end !== null && 'shared' in end && end.shared === true
 
 type WatchOptions = {
   waitForBackgroundWork?: boolean
   followsLimit?: LimitContinuationHost
+  fallbackWait?: Omit<Parameters<typeof createRunFallbackWait>[0], 'wake'>
   power?: Pick<BackgroundRunPower, 'awakeNow'>
   backgroundWaitLimitMs?: number
 }
@@ -320,7 +301,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
-      disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
+      const fallbackWait = createRunFallbackWait({
+        ...options?.fallbackWait,
+        wake: () => !ended && ((changes += 1), wake())
+      })
+      disposeJournal = () => (journalChanged.dispose(), bgWait.stop(), fallbackWait.stop())
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
         .subscribe({
@@ -353,10 +338,13 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         journalChanged.dispose()
         bgWait.stop()
         stopLimit?.()
+        fallbackWait.stop()
         unsubscribe()
       }
       const followed = options?.followsLimit
-      const limit = followed && createLimitFollower(followed, send.sessionId)
+      const followLimit = () => followed && createLimitFollower(followed, send.sessionId)
+      let limit = followLimit()
+      let followedLimit = false
       let shared = false
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
         if (!id || id === send.sessionId) {
@@ -369,7 +357,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         while (!ended) {
           const before = seen()
           // A journal that can't be read can't tell which turn was the run's.
-          const end = await readRunTurn(
+          const read = await readRunTurn(
             host,
             send,
             abort.signal,
@@ -377,7 +365,23 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.expired(),
             undecidedIn
           ).catch(() => unavailable('unread'))
-          if (end && 'waitingSince' in end) {
+          const { move, end } = splitFallbackMove(read)
+          if (move?.kind === 'moved') {
+            // The move's turn is the run's now; a limit there may move it again.
+            shared ||= endedShared(end)
+            // In place: a chat closing on its own turn is marked on this object.
+            send.clientMessageId = move.clientMessageId
+            undecidedIn = undefined
+            fallbackWait.restart()
+            // It remembers turns before the move, whose continuation would take the run back.
+            followedLimit ||= limit?.followed === true
+            limit = followLimit()
+            continue
+          }
+          // The chat tries its fallback agents before another account, so the run does too.
+          if (move && fallbackWait.due()) {
+            // The recheck or the move wakes it.
+          } else if (end && 'waitingSince' in end) {
             bgWait.arm(end)
             undecidedIn = end.undecidedIn
           } else if (end && !ended) {
@@ -392,9 +396,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               continue
             }
             if (next && next !== 'waiting') {
-              shared ||= 'shared' in end && end.shared === true
+              shared ||= endedShared(end)
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
+              fallbackWait.restart()
               continue
             }
             if (next !== 'waiting') {
@@ -402,7 +407,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 shared && 'outcome' in end && end.outcome === 'success'
                   ? unavailable('shared')
                   : end
-              return limit?.followed ? { ...result, followedLimit: true } : result
+              return followedLimit || limit?.followed ? { ...result, followedLimit: true } : result
             }
           }
           while (!ended && seen() === before) {

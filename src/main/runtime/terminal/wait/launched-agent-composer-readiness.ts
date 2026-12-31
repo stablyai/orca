@@ -18,7 +18,12 @@ import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume
 import type { PtyHostPart } from '../lifecycle/pty-host-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
-import { failOnLaunchedAgentExit, launchedAgentExitMessage } from './launched-agent-exit-watch'
+import {
+  failOnLaunchedAgentExit,
+  LaunchedAgentExitedError,
+  launchedAgentExitMessage
+} from './launched-agent-exit-watch'
+import { isOperatorClosedTerminalError } from './terminal-wait-results'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
@@ -88,7 +93,10 @@ function readinessFailure(
   }
   // The PTY's death is the real reason, whichever wait noticed it.
   const message = launchedAgentExitMessage(output)
-  return Object.defineProperties(new Error(message), {
+  const exit = isOperatorClosedTerminalError(error)
+    ? new Error(message)
+    : new LaunchedAgentExitedError(message)
+  return Object.defineProperties(exit, {
     ...Object.getOwnPropertyDescriptors(failure),
     message: { value: message, configurable: true, writable: true }
   })

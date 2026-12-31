@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { usageLimitContinueIdentity } from './structured-agent-session-usage-limit-continue-tag'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
@@ -19,15 +19,17 @@ import type { AgentSessionLaunchedAccount } from '#shared/agent-session/lifecycl
 import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
+export {
+  usageLimitContinueIdentity,
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-continue-tag'
+
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
 export const USAGE_LIMIT_CONTINUE_CHAIN_LIMIT = 5
 
 export const isEligibleSwitchChain = (chain: number): boolean =>
   chain >= 0 && chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
-
-export const usageLimitContinueIdentity = (
-  cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
-): string => JSON.stringify([cut.turnItemId, cut.resetsAt])
 
 /** Set on a cut whose reset is the time its chat moved accounts (see `withSwitchReset`). */
 export type SwitchReset = { resetFromSwitch?: true }
@@ -36,11 +38,6 @@ export type SwitchReset = { resetFromSwitch?: true }
 export const switchFreeIdentity = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
 ): string => usageLimitContinueIdentity(cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut)
-
-/** Names the cut an automatic continue answers; its message id carries this, so the journal keeps the chain. */
-export const usageLimitContinueTag = (
-  cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
-) => createHash('sha256').update(usageLimitContinueIdentity(cut)).digest('hex').slice(0, 16)
 
 export const hostUsageLimitContinueTag = (
   input?: Pick<AgentJournalSubmission, 'origin' | 'clientMessageId'>
@@ -92,11 +89,6 @@ export function unsentContinueTag(send: AgentJournalSubmission) {
 export const atQuota = (cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>) =>
   cut.signedOut ? cut.signedOut.cause === 'quota' : !cut.switchOnly
 
-/** `<13-digit time>-<tag><16 random hex>`, as the sweep writes it. */
-export function usageLimitContinueMessageId(at: number, tag: string, random: string): string {
-  return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`
-}
-
 export type HostUsageLimitOnwardCause =
   | 'signed-out'
   | 'quota'
@@ -135,6 +127,8 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   /** Model option the cut's turn ran with, when the journal recorded one. */
   model?: string
   turnStartedAt?: number
+  /** True when a person picked an agent in the message that opened this turn. */
+  explicitPick?: true
   /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
   switchOnly?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */

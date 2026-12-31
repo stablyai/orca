@@ -28,6 +28,8 @@ import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contra
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
 import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
 import { salvagingArray } from '../../validation/zod-salvage'
+import { BOT_FALLBACK_MODES } from '../bot-fallback-agents'
+import { SavedBotFallbackEntriesSchema } from '../bot-fallback-entry-schema'
 
 export {
   BOT_AGENTS,
@@ -76,6 +78,46 @@ export const BotMemberSchema = lazyZodSchema(() =>
     avatarUrl: optionalConnectorAvatarUrl,
     /** `app`: another Slack app's bot user; `role`: a Discord role; `group`: a Feishu/Lark group. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
     kind: z.enum(['app', 'role', 'group']).optional().catch(undefined)
+  })
+)
+
+/** A chat of the bot that a usage limit moved from one agent to the next; `to` is what ran on. */
+export const BotLastFallbackSchema = lazyZodSchema(() =>
+  z.object({
+    from: z.enum(BOT_AGENTS),
+    to: z.enum(BOT_AGENTS),
+    at: z.number(),
+    sessionId: z.string().min(1),
+    // Set when the side ran a model or effort of its own; older hosts drop them.
+    fromModel: z.string().min(1).max(512).optional().catch(undefined),
+    fromEffort: z.string().min(1).max(64).optional().catch(undefined),
+    toModel: z.string().min(1).max(512).optional().catch(undefined),
+    toEffort: z.string().min(1).max(64).optional().catch(undefined)
+  })
+)
+
+export const BOT_MAX_FALLBACK_HOLD_MOVES = 8
+
+/** A chat a usage limit moved off the bot's agent, so a restart keeps it on the agent it moved to. */
+export const BotFallbackHoldSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().min(1),
+    botAgent: BotAgentSchema,
+    to: z.enum(BOT_AGENTS),
+    /** The owner changed the bot's agent since, so the chat follows that agent again. */
+    released: z.literal(true).optional().catch(undefined),
+    /** Each move's send by the turn whose limit it continued, newest last, so a run on that turn
+     *  still follows it after a restart. Older hosts drop it. */
+    moves: z
+      .array(
+        z.object({
+          turnItemId: z.string().min(1).max(256),
+          clientMessageId: z.string().min(1).max(256)
+        })
+      )
+      .max(BOT_MAX_FALLBACK_HOLD_MOVES)
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -300,6 +342,20 @@ export const BotSchema = lazyZodSchema(() =>
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: BotAgentSchema.optional().catch(undefined),
+    /** Which fallback list its chat follows on a usage limit; absent is `own` when it has
+     *  `fallbackAgents` (saved before modes), else `shared`. Older hosts drop it. */
+    fallbackMode: z.enum(BOT_FALLBACK_MODES).optional().catch(undefined),
+    /** Its own ordered fallback agents, kept only in `own` mode. The primary agent is skipped when
+     *  the chat moves, not refused here. */
+    fallbackAgents: z.array(z.enum(BOT_AGENTS)).optional().catch(undefined),
+    /** The own list with each entry's model and effort; counts only while its agents match
+     *  `fallbackAgents`, which older hosts keep reading. Older hosts drop it. */
+    fallbackEntries: SavedBotFallbackEntriesSchema.optional().catch(undefined),
+    /** The last time a limit moved a chat of this bot to its next agent. Older hosts drop it. */
+    lastFallback: BotLastFallbackSchema.optional().catch(undefined),
+    /** Its chats a limit moved, newest last; each stays where it moved until the owner changes the
+     *  bot's agent. Older hosts drop it. */
+    fallbackHolds: salvagingArray(BotFallbackHoldSchema).optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
@@ -362,6 +418,8 @@ export const BotSchema = lazyZodSchema(() =>
 )
 
 export type BotMember = z.infer<typeof BotMemberSchema>
+export type BotLastFallback = z.infer<typeof BotLastFallbackSchema>
+export type BotFallbackHold = z.infer<typeof BotFallbackHoldSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>

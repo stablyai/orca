@@ -108,7 +108,8 @@ export function isSameBotRun(left: AutomationBotTarget, right: AutomationBotTarg
     left.botId === right.botId &&
     left.runsIn === right.runsIn &&
     left.chat?.sessionId === right.chat?.sessionId &&
-    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+    sameBotAgentSetup(left.agentSetup, right.agentSetup) &&
+    Boolean(left.useBotFallback) === Boolean(right.useBotFallback)
   )
 }
 

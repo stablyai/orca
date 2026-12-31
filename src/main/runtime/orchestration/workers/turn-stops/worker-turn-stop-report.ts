@@ -60,13 +60,21 @@ export type WorkerTurnStop = {
   warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
+  /** For `exited`: the worker was working when its agent ended. */
+  midTurn?: true
+  /** For `never-ready`: no screen only a person answers was up when time ran out. */
+  agentUnresponsive?: true
+  /** For `start-failed`: the typed failure that kept the agent from starting. */
+  startFailureKind?: string
+  /** The turn made no progress, with no tool running, past the model-wait limit; it still runs. */
+  hung?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
   leftover?: string
   /** A start that never got a terminal has no output to read. */
   neverStarted?: true
   /** For `start-blocked`: the screen a person must answer, and when the start fails if its agent
    *  is still not ready; a reused terminal's start waits however long the person takes. */
-  blockedStart?: { screen: string; readyBy?: number }
+  blockedStart?: { screen: string; readyBy?: number; signIn?: true }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
   startSurface?: 'terminal' | 'chat'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
@@ -149,7 +157,21 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  /** True when Orca takes this stop over by starting the Task on the worker's next fallback agent;
+   *  `report` sends the usual report instead, when that move cannot happen. `stored` runs once the
+   *  move's mail is written, so the stop stays pending on disk until then. */
+  agentFallback?: (
+    db: OrchestrationDb,
+    dispatch: DispatchContextRow,
+    stop: WorkerTurnStop,
+    report: () => boolean,
+    stored: () => void,
+    presence?: WorkerStopPresence
+  ) => boolean
 }
+
+/** The presence generation a stop is written under, and a read of the worker's current one. */
+export type WorkerStopPresence = { generation: number; current: () => number | null }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
   return target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id
@@ -205,9 +227,23 @@ export function sendWorkerReport(
   stop: WorkerTurnStop,
   id: string,
   deps: WorkerTurnStopReportDeps,
-  stored: () => void = () => {}
+  stored: () => void = () => {},
+  presence?: WorkerStopPresence
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
+  if (
+    target.kind === 'local' &&
+    deps.agentFallback?.(
+      db,
+      target.dispatch,
+      stop,
+      () => sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined }),
+      stored,
+      presence
+    )
+  ) {
+    return true
+  }
   const subject = describeStopSubject(stop)
   const payload = {
     dispatchId,
@@ -308,8 +344,19 @@ export function failedLeadTurnFence(since: number): string {
   return `${FAILED_LEAD_FENCE_PREFIX}${since}`
 }
 
+const APPROVAL_FENCE_MARK = ':approval:'
+
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
+}
+
+/** The fence of a rest on a tool approval, which leaves its turn unfinished. */
+export function approvalRestFence(rest: string, approvalId: string): string {
+  return `${rest}${APPROVAL_FENCE_MARK}${approvalId}`
+}
+
+export function isApprovalRestFence(fence: string | null): boolean {
+  return fence?.includes(APPROVAL_FENCE_MARK) === true
 }
 
 /** A stable message id: writing the same report twice is a no-op. */

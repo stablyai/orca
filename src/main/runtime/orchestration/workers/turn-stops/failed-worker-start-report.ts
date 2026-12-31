@@ -4,6 +4,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
+import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 /** What a failed start left behind, as its residual resources name it. */
 function describeLeftover(residualResources: string): string | undefined {
@@ -63,7 +64,12 @@ export function reportFailedWorkerStart(
   worker: WorkerDispatchRow,
   notify: (handle: string, messageType: string) => void,
   restartCutReason?: string,
-  options?: { warning?: string }
+  options?: {
+    warning?: string
+    /** The typed failure that kept the agent from starting; with `agentFallback`, the start may move. */
+    startFailureKind?: string
+    agentFallback?: WorkerTurnStopReportDeps['agentFallback']
+  }
 ): WorkerDispatchRow {
   const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== (restartCutReason ? 'starting' : 'failed')) {
@@ -87,6 +93,7 @@ export function reportFailedWorkerStart(
         lastOutput: undefined,
         leftover: describeLeftover(worker.residual_resources),
         ...(warning ? { warning } : {}),
+        ...(options?.startFailureKind ? { startFailureKind: options.startFailureKind } : {}),
         ...(failedWorkerStartHasOutput(db, worker, dispatch) ? {} : { neverStarted: true })
       },
       settle: () => {
@@ -99,7 +106,12 @@ export function reportFailedWorkerStart(
         return status === 'failed' || status === 'circuit_broken' ? status : undefined
       }
     },
-    { getDb: () => db, isWaitingForMail: () => false, notify }
+    {
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify,
+      ...(options?.agentFallback ? { agentFallback: options.agentFallback } : {})
+    }
   )
   const bounceReason = restartCutReason ?? worker.last_error ?? 'its start failed'
   bounceUnreadWorkerMail(db, dispatch.id, bounceReason, notify, 'ended')

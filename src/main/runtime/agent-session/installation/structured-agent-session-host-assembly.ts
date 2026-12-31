@@ -241,6 +241,7 @@ export async function installOnJournal(
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
     ...(deps.onContextCleared ? { onContextCleared: deps.onContextCleared } : {}),
     resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection,
+    usageLimitProviderFallback: deps.usageLimitProviderFallback,
     ...(deps.configuredPermissionMode
       ? { configuredPermissionMode: deps.configuredPermissionMode }
       : {}),

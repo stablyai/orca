@@ -4,6 +4,7 @@ import { readJournalConnectorReplies } from '../native-chat/agent-session-journa
 import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentJournalConnectorClaim } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
@@ -22,13 +23,21 @@ import {
 } from './external-conversation-report-continuation.test-fixture'
 import { createReportContinuationRig } from './external-conversation-report-continuation-rig.test-fixture'
 
-const usageLimitContinue = (turnItemId: string, at: number, resetsAt = RESETS_AT) =>
-  usageLimitContinueMutation({
-    sessionId: SESSION_ID,
-    cut: { turnItemId, resetsAt },
-    at,
-    expectedRuntimeFence: 1
-  })
+const withConnectorClaim = (mutation: Awaited<ReturnType<typeof usageLimitContinueMutation>>) => {
+  const connectorClaim: AgentJournalConnectorClaim | undefined =
+    'connectorClaim' in mutation.body ? mutation.body.connectorClaim : undefined
+  return { ...mutation, body: { ...mutation.body, connectorClaim } }
+}
+
+const usageLimitContinue = async (turnItemId: string, at: number, resetsAt = RESETS_AT) =>
+  withConnectorClaim(
+    await usageLimitContinueMutation({
+      sessionId: SESSION_ID,
+      cut: { turnItemId, resetsAt },
+      at,
+      expectedRuntimeFence: 1
+    })
+  )
 
 const restartContinue = (workId: string, id: string) =>
   continuationEnvelopeOf(SESSION_ID, 1, { activity: RESTART_ACTIVITY, work: { id: workId } }, id)
@@ -590,12 +599,14 @@ describe('report turn continuation keeps its connector thread link', () => {
             { resumes: true, failure: { usageLimit: { resetsAt: RESETS_AT + 5000 } } }
           ])
         }
-        let next = await usageLimitContinueMutation({
-          sessionId: SESSION_ID,
-          cut: timedQuota(deps, SESSION_ID, cut),
-          at: NOW + 1400,
-          expectedRuntimeFence: 1
-        })
+        let next = withConnectorClaim(
+          await usageLimitContinueMutation({
+            sessionId: SESSION_ID,
+            cut: timedQuota(deps, SESSION_ID, cut),
+            at: NOW + 1400,
+            expectedRuntimeFence: 1
+          })
+        )
         await ended
         if (!spent) {
           expect(r.postedThreadReplies().turnEndedEvents.map((event) => event.stopReason)).toEqual([

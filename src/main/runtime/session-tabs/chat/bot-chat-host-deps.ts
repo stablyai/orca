@@ -93,6 +93,18 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
-    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
+    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    automationTargetOf: (sessionId) => {
+      const root = createChatOrcaSessionIdResolver()(sessionId)
+      const id = orchestration
+        .getExistingOrchestrationDbForReceipts()
+        ?.botConversationActsFor.getBotConversationActsFor(root)?.automationId
+      if (!id) {
+        return undefined
+      }
+      const automations = store().listAutomations?.()
+      const automation = automations?.find((entry) => entry.id === id)
+      return automation ? automation.bot : automations && 'deleted'
+    }
   })
 }

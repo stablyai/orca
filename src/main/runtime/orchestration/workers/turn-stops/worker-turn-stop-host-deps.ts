@@ -6,11 +6,14 @@ import {
   type UsageLimitStallTimers
 } from './chat-worker-usage-limit-stall'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { workerAgentFallbackHandOff } from './worker-agent-fallback-handoff'
 
-/** The report deps this host adds: background waits read from its status rows, and its timers for
- *  held workers' usage-limit stalls. */
+/** The report deps this host adds: background waits read from its status rows, its timers for
+ *  held workers' usage-limit stalls, and moving a worker on to its fallback agents. */
 export function hostWorkerTurnStopDeps(
-  deps: () => WorkerTurnStopReportDeps
+  deps: () => WorkerTurnStopReportDeps,
+  runtime: OrcaRuntimeService
 ): Pick<
   WorkerTurnStopReportDeps,
   | 'chatWaitsOnBackground'
@@ -18,6 +21,7 @@ export function hostWorkerTurnStopDeps(
   | 'chatSleepingUntil'
   | 'backgroundStopRequestedSince'
   | 'usageLimitStall'
+  | 'agentFallback'
 > {
   const background = backgroundWaitReportDeps()
   const helperCommand = (id: string) =>
@@ -39,7 +43,8 @@ export function hostWorkerTurnStopDeps(
           ? sleep
           : Math.max(sleep, commandEnd)
     },
-    usageLimitStall: usageLimitStallTimers(deps)
+    usageLimitStall: usageLimitStallTimers(deps),
+    agentFallback: (...args) => workerAgentFallbackHandOff(runtime)(...args)
   }
 }
 

@@ -6,6 +6,7 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
@@ -95,6 +96,8 @@ export function serverStartOptions(params: WorkerStartInput) {
     parent: _parent,
     chatLineage: _chatLineage,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
+    modelFromBotChat: _modelFromBotChat,
+    effortFromBotChat: _effortFromBotChat,
     inheritedWorktree: _inheritedWorktree,
     ...options
   } = params
@@ -137,6 +140,14 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  // A worker started with --on never moves, so the server must not give it its own shared list.
+  const noFallback = (await serverSupports(
+    runtime,
+    server,
+    ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
+  ))
+    ? { fallbackAgents: [] }
+    : {}
   const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
@@ -195,7 +206,8 @@ export async function startRemoteOwnedWorker(
         }),
     adoptTaskId: task.id,
     ...remoteLinkage,
-    ...lineage
+    ...lineage,
+    ...noFallback
   }
   let retryWarning = launch.warning
   let receipt: unknown
