@@ -3,6 +3,7 @@ import { runProcess } from '@orca/process-host'
 import path from 'node:path'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
+import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 
 // Unknown hook events make older CLIs reject all settings, including user hooks.
 // Floors come from packed enums in __fixtures__/claude-hook-event-enums.json.
@@ -150,7 +151,8 @@ export async function probeClaudeCliVersion(
           ...BACKGROUND_PROBE_NO_INSTALL_ENV
         }
     boundWindowsPathEnv(probeEnv)
-    const result = await runProcess({
+    // On Windows a virus scan of claude.exe can block process creation for seconds, so main never does it.
+    const result = await (windowsDiscovery?.runVersion ?? runProcess)({
       program: executablePath,
       args: [...(launch?.prefixArgs ?? []), '--version'],
       terminationBarrier: true,
