@@ -65,7 +65,7 @@ function mail(fields: Partial<MessageRow>, ownerSourced?: true): AgentJournalMes
       statusRule: 'RULE',
       conversationPlace: () => ({ place: '#news', answersThere: false })
     },
-    row.from_handle
+    row
   )
   return { kind: 'message', role: 'user', blocks: blocks!, from }
 }
