@@ -464,7 +464,7 @@ describe('local plugin selection', () => {
     vi.stubEnv('OPENCODE_CONFIG', nested.OPENCODE_CONFIG)
     vi.stubEnv('ORCA_OPENCODE_ACCOUNT_FOLDERS', nested.ORCA_OPENCODE_ACCOUNT_FOLDERS)
     for (const env of [
-      createDaemonPtyEnvironment({ env: {} } as Parameters<typeof createDaemonPtyEnvironment>[0]),
+      createDaemonPtyEnvironment({ sessionId: 'test', cols: 80, rows: 24, env: {} }),
       buildInheritedLocalPtyEnvironment({}),
       launchOpenCode({ ...nested, ORCA_DATA_ACCOUNT_ID: 'system' }),
       launch(selected('pi'), { launchAgent: 'claude' }, nested),

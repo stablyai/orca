@@ -1,7 +1,7 @@
 // OpenCode 1.x and 2.x launch-order MCP config file resolution.
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { userOpenCodeConfigPath } from '../../../shared/agent-launch/environment/opencode-account-folders-environment'
+import { userOpenCodeConfigPath } from '#shared/agent-launch/environment/opencode-account-folders-environment'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { publishedPath } from './agent-config-published-path'
 import type {

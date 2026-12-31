@@ -11,7 +11,7 @@ import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
-import { applyOpenCodeAccountFolders } from '../opencode/accounts/opencode-account-folders-config'
+import { applyOpenCodeAccountFolders } from './opencode-account-folders-config'
 
 export function applyManagedDataAccountEnvironment(
   environment: Record<string, string>,

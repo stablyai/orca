@@ -7,7 +7,7 @@ import {
   type ManagedDataAccountService
 } from '../../managed-data-accounts/service'
 import type { AcpAccountBinding } from '../../acp/launch/acp-account-binding'
-import { applyOpenCodeAccountFolders } from './opencode-account-folders-config'
+import { applyOpenCodeAccountFolders } from '../../managed-data-accounts/opencode-account-folders-config'
 
 type AccountReader = Pick<
   ManagedDataAccountService,
