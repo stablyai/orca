@@ -3489,6 +3489,11 @@
     },
     "bottomBar": {
       "new": "新規"
+    },
+    "beside": {
+      "opensFullScreen": "全画面で開きます",
+      "nothingOpen": "何も開いていません",
+      "pickFromList": "リストから選ぶとここに開きます。"
     }
   },
   "hooks": {
