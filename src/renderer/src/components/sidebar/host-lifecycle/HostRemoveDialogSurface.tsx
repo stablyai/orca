@@ -262,7 +262,7 @@ function HostRemoveDialogBody({
         <DialogDescription>
           {description}
           {target.kind === 'wsl'
-            ? ` ${t('auto.components.sidebar.HostRemoveDialog.wslHostEndsRunningChats', 'Running chats end too. If a chat has to be closed first, Orca ends nothing and tells you. Chat history stays in the distro; add it again to see its chats.')}`
+            ? ` ${t('auto.components.sidebar.HostRemoveDialog.wslHostEndsRunningChats', 'Running chats end with the server. If a chat has to be closed first, Orca ends nothing and tells you. Chat history stays in the distro; add it again to see its chats.')}`
             : null}
         </DialogDescription>
       </DialogHeader>

@@ -10469,7 +10469,7 @@
           "workspacesFailed": "Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.",
           "advanced": "Advanced",
           "alsoForgetLocalHint": "Clears them from Orca only. Remote files, worktrees, and branches are left untouched.",
-          "wslHostEndsRunningChats": "Running chats end too. If a chat has to be closed first, Orca ends nothing and tells you. Chat history stays in the distro; add it again to see its chats.",
+          "wslHostEndsRunningChats": "Running chats end with the server. If a chat has to be closed first, Orca ends nothing and tells you. Chat history stays in the distro; add it again to see its chats.",
           "wslHostEndsTerminalsUnlessShared": "Removes {{value0}} from Orca. Unless another Orca that’s open on this computer is using it, this also ends its open terminals and stops Orca’s server in that distro. Files in the distro are untouched.",
           "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Orca — remote files are not touched.",
           "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Orca — remote files are not touched.",
