@@ -228,7 +228,17 @@ export async function commitAntigravityAccountSelection(
   let beforeWrite: (() => void) | undefined
   let publishing = false
   if (guard) {
-    const pending = vault.pendingAutomaticSelection || !current
+    // A crash can leave a half-done automatic selection; the login just read says which account won.
+    const settled =
+      !vault.pendingAutomaticSelection ||
+      (current &&
+        (await deps.withVaultWrite(async () => {
+          const latest = await deps.store.read()
+          const done = reconcilePendingAntigravitySelection(latest, current, deps)
+          await (done && deps.store.write(latest))
+          return done
+        })))
+    const pending = !settled || !current
     if (!deps.accountSwitchingEnabled() || pending || previousNative === selected.id) {
       throw new AntigravitySelectionSuperseded()
     }

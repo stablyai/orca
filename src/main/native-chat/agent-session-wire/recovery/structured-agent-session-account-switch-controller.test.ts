@@ -180,3 +180,104 @@ it.each([
     ids.map(() => (scenario === 'long schedule' || scenario === 'late notice' ? 'held' : 'moved'))
   )
 })
+
+it('does not remember a deferred lease-release check as an unchanged 5-minute skip', async () => {
+  let now = 1_800_000_000_000
+  const cut = {
+    turnItemId: 'turn-defer',
+    chain: 0,
+    fence: 1,
+    turnEndedAt: now,
+    resetsAt: now + 3_600_000
+  }
+  const accountHome = { variable: 'CODEX_HOME', path: '/A' }
+  let lease: Record<string, unknown> = { runtimeFence: 1 }
+  let attributionOk = true
+  let calls = 0
+  const moved: string[] = []
+  const adapter: AutomaticSwitchAdapter = {
+    provider: 'codex',
+    label: 'Codex',
+    after: () => 0,
+    idle: () => true,
+    stateKey: () => 'A',
+    hasOtherAccount: () => true,
+    switch: async ({ cuts, isCurrent, commitAtCut }) => {
+      calls += 1
+      if (calls === 1) {
+        // Dead-agent lease release lands mid-switch: check() returns 'defer', not a permanent 'no'.
+        lease = {
+          claimStatus: 'released',
+          handoffStage: null,
+          unreconciled: false,
+          runtimeFence: 2,
+          deathEvidence: { ownerFence: 1 }
+        }
+        attributionOk = false
+      }
+      const handled = cuts.filter(isCurrent)
+      if (!handled.length) {
+        return undefined
+      }
+      return commitAtCut(handled[0], async () => {
+        moved.push(handled[0].id)
+        return { ...handled[0], handled, movedTo: 'B' }
+      })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture exposes only fields read by createAccountSwitchController.
+  const context = {
+    now: () => now,
+    sessions: new Set(['s1']),
+    childWorkOpen: () => false,
+    serialize: (_id: string, run: () => Promise<unknown>) => run(),
+    conversation: async () => ({ journal: { appendItem: async () => {} } }),
+    deps: {
+      store: {
+        hostId: 'local',
+        getConversation: () => ({ currentFence: 1 }),
+        isSessionTabVisible: () => false,
+        isSessionInBackground: () => true,
+        getRecord: () => ({
+          provider: 'codex',
+          location: { executionHostId: 'local', workspaceId: 'w', wslDistro: null },
+          lease,
+          accountHome,
+          launchedAccount: { fence: 1, accountHome },
+          providerHandleChain: []
+        })
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAccountSwitchingEnabled: () => true,
+        isWorkspaceAsleep: () => false,
+        automaticSwitchAdapters: new Map([['codex', adapter]])
+      }
+    }
+  } as unknown as StructuredAgentSessionMutationContext
+  const controller = createAccountSwitchController(
+    context,
+    context,
+    async () => cut,
+    () => {}
+  )
+  const runSweep = async () => {
+    const sweep = controller.begin(
+      () => false,
+      () => attributionOk
+    )!
+    sweep.collect('s1', cut)
+    await sweep.apply()
+  }
+
+  await runSweep()
+  expect(calls).toBe(1)
+  expect(moved).toEqual([])
+
+  // 10s later (well under UNCHANGED_SKIP_MS = 5 min), same stamp must retry immediately.
+  now += 10_000
+  attributionOk = true
+  await runSweep()
+  expect(calls).toBe(2)
+  expect(moved).toEqual(['s1'])
+})

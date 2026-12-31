@@ -782,3 +782,24 @@ it('does not save handled switch marks before account selection commits, and rec
     ])
   )
 })
+
+it('settles a leftover pendingAutomaticSelection on the next automatic pick without a startup read', async () => {
+  // 1. Killed before native write: native still holds source a; next automatic pick settles mark and moves to b.
+  const beforeWrite = await createAgyHarness({ selectedAccountId: 'a' })
+  beforeWrite.vault().pendingAutomaticSelection = 'b'
+  const cutA = await beforeWrite.makeCut('chat-pending-before', 'a', MODEL)
+  expect(await beforeWrite.runSwitch([cutA])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(beforeWrite.vault().selectedAccountId).toBe('b')
+  expect(beforeWrite.vault().pendingAutomaticSelection).toBeUndefined()
+  expect(await beforeWrite.tokenContents()).toBe(DESTINATION)
+
+  // 2. Killed after native write: native already holds destination b; next automatic pick settles vault to b.
+  const afterWrite = await createAgyHarness({ selectedAccountId: 'b' })
+  afterWrite.vault().selectedAccountId = 'a'
+  afterWrite.vault().pendingAutomaticSelection = 'b'
+  const cutB = await afterWrite.makeCut('chat-pending-after', 'a', MODEL)
+  expect(await afterWrite.runSwitch([cutB])).toBeUndefined()
+  expect(afterWrite.vault().selectedAccountId).toBe('b')
+  expect(afterWrite.vault().pendingAutomaticSelection).toBeUndefined()
+  expect(await afterWrite.tokenContents()).toBe(DESTINATION)
+})

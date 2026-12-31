@@ -629,3 +629,172 @@ it.each(['auto-room', 'hand-pick-follows', 'hand-pick-move-all'] as const)(
     expect(rig.dispatch).toHaveBeenCalledTimes(1)
   }
 )
+
+it.each(['later-peer-move', 'before-second-move'] as const)(
+  'does not auto-continue or auto-switch a 5-day-old resetless limit after restart (%s)',
+  async (scenario) => {
+    let clock = NOW
+    let selected = scenario === 'before-second-move' ? 'acct-b' : 'acct-a'
+    let switchCalls = 0
+    const home = () => ({ variable: 'CODEX_HOME' as const, path: `/tmp/${selected}` })
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      now: () => clock,
+      accountKey: () => selected,
+      acquiredAccountHome: home,
+      probeOwner: async () => ({ outcome: 'pid-absent' as const }),
+      attach: { accountHome: home() },
+      hostDeps: { launchAccountHome: async () => home() },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAccountSwitchingEnabled: () => true,
+        isAutomaticAccountSwitchingOn: () => true,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        accountWitness: () => selected,
+        launchAccountId: () => selected,
+        automaticSwitchAdapters:
+          scenario === 'before-second-move'
+            ? new Map([
+                [
+                  'codex',
+                  {
+                    provider: 'codex',
+                    label: 'Codex',
+                    after: () => NOW - 1,
+                    idle: () => true,
+                    stateKey: () => selected,
+                    onwardAccount: () => 'acct-b',
+                    switch: async ({ cuts, commitAtCut }) => {
+                      switchCalls += 1
+                      return commitAtCut(cuts[0], async () => {
+                        selected = 'acct-c'
+                        return { ...cuts[0], movedTo: 'acct-c' }
+                      })
+                    }
+                  }
+                ]
+              ])
+            : undefined
+      }
+    })
+    const { host, store } = rig
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    const fence = store.getRecord(SESSION)!.lease.runtimeFence
+    if (scenario === 'later-peer-move') {
+      await appendUsageLimitedTurn(journal, { fence, resetsAt: null, at: NOW })
+    } else {
+      // Hop 1 hit a resetless limit on acct-a, moved to acct-b, then hit a resetless limit on acct-b.
+      const turnA = {
+        provider: 'legacy' as const,
+        agent: 'codex',
+        sessionId: SESSION,
+        recordId: 'hop1-stale'
+      }
+      const turnAId = agentJournalItemKey(turnA)
+      await journal.appendItem(
+        turnA,
+        {
+          kind: 'turn',
+          turnId: 'hop1-stale',
+          providerTurnId: 'hop1-stale',
+          state: 'completed',
+          outcome: 'failure',
+          startedAt: NOW - 2,
+          completedAt: NOW - 1
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'hop1-stale-limit' },
+        {
+          kind: 'status',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: null } }),
+            { surface: 'row' }
+          )
+        },
+        { fence, turnScope: { kind: 'turn', turnItemId: turnAId } }
+      )
+      const c1 = await usageLimitContinueMutation({
+        sessionId: SESSION,
+        cut: { turnItemId: turnAId, resetsAt: NOW, resetFromSwitch: true },
+        at: NOW,
+        expectedRuntimeFence: fence
+      })
+      await journal.write({
+        kind: 'submission',
+        input: {
+          clientMessageId: c1.envelope.clientOperationId,
+          body: c1.body,
+          fence,
+          origin: 'host',
+          handoverRecorded: true,
+          usageLimitContinuation: c1.usageLimitContinuation,
+          payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, c1.body)
+        }
+      })
+      await rig.settleAccepted(c1.envelope.clientOperationId, 'hop1-c1')
+      const turnB = {
+        provider: 'legacy' as const,
+        agent: 'codex',
+        sessionId: SESSION,
+        recordId: 'hop2-stale'
+      }
+      const turnBId = agentJournalItemKey(turnB)
+      await journal.appendItem(
+        turnB,
+        {
+          kind: 'turn',
+          turnId: 'hop2-stale',
+          providerTurnId: 'hop2-stale',
+          userItemId: agentJournalSubmissionKey(c1.envelope.clientOperationId),
+          state: 'completed',
+          outcome: 'failure',
+          startedAt: NOW + 1,
+          completedAt: NOW + 2
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'hop2-stale-limit' },
+        {
+          kind: 'status',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: null } }),
+            { surface: 'row' }
+          )
+        },
+        { fence, turnScope: { kind: 'turn', turnItemId: turnBId } }
+      )
+    }
+
+    // Restart 5 days later.
+    clock = NOW + 5 * 24 * 60 * 60 * 1000
+    await rig.crashRestartHostFromDisk()
+    await rig.host.conversation(SESSION)
+    const tick = async (n = 4) => {
+      for (let i = 0; i < n; i++) {
+        clock += 10_000
+        await rig!.host.usageLimitContinue.tick()
+        await new Promise((r) => setTimeout(r, 40))
+        if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+          rig!.proveOpen()
+        }
+      }
+    }
+    await tick(3)
+    if (scenario === 'later-peer-move') {
+      // Another chat later moves the account to acct-b (not a manual pick).
+      selected = 'acct-b'
+      await tick(4)
+    }
+    expect(switchCalls).toBe(0)
+    expect(selected).toBe('acct-b')
+    expect(rig.dispatch).not.toHaveBeenCalled()
+  }
+)
