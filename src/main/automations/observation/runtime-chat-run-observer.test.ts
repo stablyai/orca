@@ -294,14 +294,25 @@ it('keeps the real turn failure when a linked Continue never started after resta
 })
 
 it('settles a finished chat with its true result when Orca restarts past the 6-hour limit', async () => {
-  vi.setSystemTime(NOW + 7 * 60 * 60 * 1000)
+  vi.useFakeTimers({
+    now: NOW + 7 * 60 * 60 * 1000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
+  })
+  let releaseRead: (() => void) | undefined
   const chat: Chat = {
     snapshot: chatWith(derivedId, 'success'),
     working: false,
     // A real journal read takes longer than the 1 ms overdue timer.
-    afterSnapshot: () => new Promise((resolve) => setTimeout(resolve, 25))
+    afterSnapshot: () =>
+      new Promise<void>((resolve) => {
+        releaseRead = resolve
+      })
   }
-  const result = await observeAfterRestart(chat, true)
+  const pending = observeAfterRestart(chat, true)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(25)
+  releaseRead?.()
+  const result = await pending
   expect(result.status).toBe('completed')
   expect(result.error).toBeNull()
   expect(result.outputSnapshot?.content.trim()).toBe('Report sent.')
