@@ -204,13 +204,13 @@ export const claudeMirrorArgs = async (server: BotToolServer): Promise<string[]>
 ]
 
 /**
- * Takes servers out of the sign-in folder's mirror; false while Claude holds its config.
+ * Takes servers out of the sign-in folder's mirror; throws when Claude's config can't be written.
  * Not `claude mcp remove`: it also deletes the sign-in, which the owner's own same server shares.
  */
 export async function dropClaudeMirrorServers(
   cli: BotToolsCli,
   drop: (name: string, entry: unknown) => boolean
-): Promise<boolean> {
+): Promise<void> {
   const configFile = await resolveClaudeGlobalConfigFileAsync({
     env: { ...cli.env, ...(cli.accountHome ? { CLAUDE_CONFIG_DIR: cli.accountHome } : {}) },
     homeDir: homedir(),
@@ -219,7 +219,7 @@ export async function dropClaudeMirrorServers(
   // Claude names the folder by its real path.
   const real = await realpath(cli.signInFolder).catch(() => cli.signInFolder)
   const folders = new Set([comparePathKey(cli.signInFolder), comparePathKey(real)])
-  const outcome = await updateClaudeGlobalConfig(configFile, (config) => {
+  const edit = (config: Record<string, unknown>) => {
     const projects = record(config.projects)
     let changed = false
     for (const [key, value] of Object.entries(projects)) {
@@ -234,7 +234,9 @@ export async function dropClaudeMirrorServers(
         changed = true
       }
     }
-    return changed ? { kind: 'changed', config: { ...config, projects } } : { kind: 'unchanged' }
-  })
-  return outcome !== 'locked'
+    return changed
+      ? { kind: 'changed' as const, config: { ...config, projects } }
+      : { kind: 'unchanged' as const }
+  }
+  await updateClaudeGlobalConfig(configFile, edit, { asClaude: true })
 }

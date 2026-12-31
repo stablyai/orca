@@ -94,6 +94,11 @@ describe("a bot's tools file", () => {
       expect((await readBotToolServers(root)).map(({ name }) => name)).toEqual(['linear'])
       expect(saved()).toEqual(mirror(agent === 'claude' ? { linear: {} } : { notion, linear: {} }))
 
+      // Claude's own command gets past both; a leftover here can hold a key.
+      mkdirSync(`${config}.lock`)
+      if (style === 'posix') {
+        chmodSync(config, 0o400)
+      }
       await forgetBotTools(cli)
       expect(saved()).toEqual(mirror(agent === 'claude' ? {} : { notion, linear: {} }))
       expect(existsSync(signInFolder)).toBe(false)

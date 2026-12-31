@@ -23,13 +23,7 @@ async function scrubClaudeToolMirror(cli: BotToolsCli): Promise<void> {
       .filter((server) => 'url' in server && server.credential)
       .map((server) => server.name)
   )
-  const dropped = await dropClaudeMirrorServers(
-    cli,
-    (name, entry) => relayed.has(name) || carriesValues(entry)
-  )
-  if (!dropped) {
-    throw new Error("Orca couldn't remove a tool's saved values from Claude Code's config.")
-  }
+  await dropClaudeMirrorServers(cli, (name, entry) => relayed.has(name) || carriesValues(entry))
 }
 
 /** Cleanups per bot and Claude account: each account keeps its own copy, so another account's

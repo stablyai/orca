@@ -6,6 +6,7 @@ import { runSerializedForClaudeConfig, underClaudeConfigLock } from './claude-gl
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPermissionError } from '../../filesystem/permission-errors'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -94,10 +95,11 @@ async function readConfigObject(target: string): Promise<Record<string, unknown>
   }
 }
 
-type ReplacementFile = { target: string; path: string }
+/** `path` is null when the folder takes no new file: Claude's own commands then write in place. */
+type ReplacementFile = { target: string; path: string | null }
 
 /** Prepare the replacement with target permissions before writing config data. */
-async function createReplacementFile(target: string): Promise<ReplacementFile> {
+async function createReplacementFile(target: string, asClaude?: boolean): Promise<ReplacementFile> {
   const suffix = `.orca-trust-${randomUUID()}.tmp`
   const path = `${target}${suffix}`
   const guestFile = parseWslUncPath(target)
@@ -124,21 +126,35 @@ async function createReplacementFile(target: string): Promise<ReplacementFile> {
     }
   } catch (error) {
     await rm(path, { force: true }).catch(() => {})
+    if (asClaude && isPermissionError(error)) {
+      return { target, path: null }
+    }
     throw error
   }
   return { target, path }
 }
 
 async function replaceConfig(
-  replacement: ReplacementFile,
-  config: Record<string, unknown>
+  { target, path }: ReplacementFile,
+  config: Record<string, unknown>,
+  asClaude?: boolean
 ): Promise<void> {
+  const text = `${JSON.stringify(config, null, 2)}\n`
+  if (!path) {
+    await writeFile(target, text, 'utf-8')
+    return
+  }
+  const mode = asClaude ? (await stat(path)).mode : null
+  if (mode !== null) {
+    // Claude's own commands also replace a read-only file.
+    await chmod(path, mode | 0o200)
+  }
   // Reuse the prepared file so its permission bits survive.
-  await writeFile(replacement.path, `${JSON.stringify(config, null, 2)}\n`, {
-    encoding: 'utf-8',
-    flag: 'r+'
-  })
-  await renameFileWithWindowsRetryAsync(replacement.path, replacement.target)
+  await writeFile(path, text, { encoding: 'utf-8', flag: 'r+' })
+  if (mode !== null) {
+    await chmod(path, mode)
+  }
+  await renameFileWithWindowsRetryAsync(path, target)
 }
 
 export async function grantClaudeFolderTrust(args: {
@@ -159,10 +175,10 @@ type ClaudeGlobalConfigUpdateOutcome = Exclude<ClaudeFolderTrustOutcome, 'grante
 export function updateClaudeGlobalConfig(
   configFile: string,
   change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange,
-  options?: { createMissing?: boolean }
+  options?: { createMissing?: boolean; asClaude?: boolean }
 ): Promise<ClaudeGlobalConfigUpdateOutcome> {
   return runSerializedForClaudeConfig(configFile, () =>
-    updateClaudeGlobalConfigNow({ configFile, change, createMissing: options?.createMissing })
+    updateClaudeGlobalConfigNow({ configFile, change, ...options })
   )
 }
 
@@ -170,6 +186,7 @@ async function updateClaudeGlobalConfigNow(args: {
   configFile: string
   change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange
   createMissing?: boolean
+  asClaude?: boolean
 }): Promise<ClaudeGlobalConfigUpdateOutcome> {
   const probe = await readConfigAt(await resolveConfigTarget(args.configFile))
   const seed = probe === 'missing-config' && args.createMissing ? args.change({}) : null
@@ -188,28 +205,34 @@ async function updateClaudeGlobalConfigNow(args: {
     return planned === 'refuse' ? 'unreadable' : 'unchanged'
   }
 
-  const replacement = await createReplacementFile(probe.path)
+  const replacement = await createReplacementFile(probe.path, args.asClaude)
   try {
-    return await underClaudeConfigLock(args.configFile, async () => {
-      const current = await readConfigAt(await resolveConfigTarget(args.configFile))
-      if (typeof current === 'string') {
-        return current
-      }
-      if (current.path !== replacement.target) {
-        return 'unreadable'
-      }
-      const change = args.change(current.config)
-      if (change.kind === 'refuse') {
-        return 'unreadable'
-      }
-      if (change.kind === 'unchanged') {
-        return 'unchanged'
-      }
-      await replaceConfig(replacement, change.config)
-      return 'updated'
-    })
+    return await underClaudeConfigLock(
+      args.configFile,
+      async () => {
+        const current = await readConfigAt(await resolveConfigTarget(args.configFile))
+        if (typeof current === 'string') {
+          return current
+        }
+        if (current.path !== replacement.target) {
+          return 'unreadable'
+        }
+        const change = args.change(current.config)
+        if (change.kind === 'refuse') {
+          return 'unreadable'
+        }
+        if (change.kind === 'unchanged') {
+          return 'unchanged'
+        }
+        await replaceConfig(replacement, change.config, args.asClaude)
+        return 'updated'
+      },
+      args.asClaude
+    )
   } finally {
-    await rm(replacement.path, { force: true }).catch(() => {})
+    if (replacement.path) {
+      await rm(replacement.path, { force: true }).catch(() => {})
+    }
   }
 }
 
