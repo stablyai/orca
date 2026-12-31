@@ -25,6 +25,12 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
     }
   },
   {
+    group: 'project',
+    flags: {
+      setup: '--setup <setup-id>     Select one project host setup by ID (see orca project setups)'
+    }
+  },
+  {
     group: 'account',
     flags: {
       agent:

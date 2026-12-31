@@ -104,6 +104,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['project', 'setup-update'],
+    singleUseFlags: ['setup'],
     summary: 'Update project host setup metadata',
     rootHelp: { section: 'Projects' },
     usage:
@@ -132,6 +133,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['project', 'setup-delete'],
+    singleUseFlags: ['setup'],
     destructive: true,
     summary: 'Remove a project host setup',
     rootHelp: { section: 'Projects' },

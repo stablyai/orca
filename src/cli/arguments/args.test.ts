@@ -48,6 +48,21 @@ describe('parseArgs', () => {
     )
   })
 
+  it('refuses a second setup selector before an update or delete can target a different setup', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const read = (command: string, ...args: string[]) => {
+      const parsed = parseArgs(['project', command, ...args], paths, COMMAND_SPECS)
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return parsed.flags.get('setup')
+    }
+
+    expect(() => read('setup-update', '--setup', 'gpu', '--setup=skip')).toThrow(/--setup/)
+    expect(() => read('setup-delete', '--setup=gpu', '--setup', 'skip', '--force')).toThrow(
+      /--setup/
+    )
+    expect(read('setup-update', '--setup', 'skip')).toBe('skip')
+  })
+
   it('requires a value for repeatable valueFlags overrides such as gmail label --remove', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const validate = (...args: string[]) => {
