@@ -11,8 +11,10 @@ const COLUMN_CHROME_PX = 30
 const TARGET_LINES = 2
 // Header cells render in bold uppercase.
 const HEADER_SCALE = 1.2
-// Room for capitals and inline-code padding, which are wider than `ch`.
+// Room for inline-code padding and letters wider than `ch`.
 const WORD_SCALE = 1.2
+// Many UI fonts draw capitals well past `ch`, so WARN would lose its last letter.
+const CAPITAL_UNITS = 1.2
 
 function isWideCodeUnit(code: number): boolean {
   return (
@@ -60,7 +62,7 @@ function longestWordUnits(cell: Element): number {
           word = 0
           longest = Math.max(longest, wide ? 2 : 0)
         } else {
-          word += 1
+          word += code >= 0x41 && code <= 0x5a ? CAPITAL_UNITS : 1
           longest = Math.max(longest, word)
         }
       }
