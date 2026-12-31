@@ -96,7 +96,7 @@ const encodeKeptMention = (record: string): string | null => {
 
 const lastKept = new Map<string, { bots: readonly KeptMentionBot[]; installationId: string }>()
 const storedInst = new Map<string, string | null>()
-const confirmedInst = new Map<string, string>()
+const confirmedInst = new Set<string>()
 const revokedCleaned = new Set<string>()
 const knownExecs = new Map<string, Set<ExecutionHostId>>()
 const pending = new Map<string, Map<ExecutionHostId, PendingOp>>()
@@ -311,7 +311,7 @@ export function reconcileMentionListingsWithRelayHosts(
       }
     } else {
       revokedCleaned.delete(at)
-      confirmedInst.set(at, liveInst)
+      confirmedInst.add(at)
       const prevInst = storedInst.get(at)
       if (prevInst && prevInst !== liveInst) {
         dropKey(exec, at, { onlyIfInstallationId: prevInst })
@@ -358,26 +358,10 @@ export async function readKeptMentionBotListings(
     const at = keptSlot(pairedHostId, t.exec)
     known.add(t.exec)
     const parsed = pass1.values[i] != null ? parseMentionRecord(pass1.values[i]!) : null
-    if (!parsed) {
+    if (!parsed || parsed.installationId !== t.installationId) {
       continue
     }
     const isPending = Boolean(pending.get(pairedHostId)?.has(t.exec))
-    if (parsed.installationId !== t.installationId) {
-      if (
-        confirmedInst.get(at) === t.installationId &&
-        !isPending &&
-        storedInst.get(at) !== t.installationId &&
-        lastKept.get(at)?.installationId !== t.installationId
-      ) {
-        void (storedInst.delete(at), lastKept.delete(at))
-        enqueueOp(pairedHostId, t.exec, {
-          kind: 'delete',
-          generation,
-          onlyIfInstallationId: parsed.installationId
-        })
-      }
-      continue
-    }
     void (!isPending && !lastKept.has(at) && storedInst.set(at, t.installationId))
     void (parsed.bots.length && byExec.set(t.exec, parsed.bots))
   }

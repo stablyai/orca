@@ -517,10 +517,21 @@ describe('durable per-server offline outbound mention listings', () => {
       void (releaseCold(), await cold, await flushAct())
       expect(storedMac(), `crossView=${crossView}`).toEqual(rec([B('a', 'a')], 'inst-env-mac'))
     }
-    void (mem.rows.clear(), resetHost(), mem.rows.set(MAC_STORE_KEY, encM([B('j', 'J')], 'inst-j')))
-    await readKeptMentionBotListings('host-linux', [{ exec: MAC_EXEC, installationId: 'inst-i' }])
+  })
+
+  it('ignores mismatched rows on cold read without deleting a replacement installation', async () => {
+    const savedJ = rec([B('j', 'J')], 'inst-j')
+    reconcileMentionListingsWithRelayHosts('host-linux', [macRelay({ installationId: 'inst-i' })])
+    void (await flushAct(), mem.rows.set(MAC_STORE_KEY, encM([B('j', 'J')], 'inst-j')))
+    mem.writeCalls.length = 0
+    const res = await readKeptMentionBotListings('host-linux', [
+      { exec: MAC_EXEC, installationId: 'inst-i' }
+    ])
     await flushAct()
-    expect(storedMac()).toEqual(rec([B('j', 'J')], 'inst-j'))
+    expect(res).toEqual({ status: 'ok', byExec: new Map() })
+    expect([storedMac(), mem.writeCalls.length]).toEqual([savedJ, 0])
+    expect(await offlineIds(macRelay({ installationId: 'inst-i' }))).toEqual([])
+    expect([storedMac(), mem.writeCalls.length]).toEqual([savedJ, 0])
   })
 
   it('enforces restore gates, revocation fence (Probes D/E), cold re-pair/revocation & retry (Probe G), and live-over-late-restore', async () => {
@@ -574,12 +585,16 @@ describe('durable per-server offline outbound mention listings', () => {
       expect(await offlineIds(host), name).toEqual([])
     }
     mem.setFailReads(false)
-    for (const host of [
-      macRelay({ installationId: 'inst-new' }),
-      macRelay({ installationId: undefined })
-    ]) {
-      void (mem.rows.clear(), seedValid(), resetHost())
-      expect([await offlineIds(host), mem.rows.has(MAC_STORE_KEY)]).toEqual([[], false])
+    for (const [host, kept] of [
+      [macRelay({ installationId: 'inst-new' }), true],
+      [macRelay({ installationId: undefined }), false]
+    ] as const) {
+      void (mem.rows.clear(), seedValid(), resetHost(), (mem.writeCalls.length = 0))
+      expect([await offlineIds(host), mem.rows.has(MAC_STORE_KEY), mem.writeCalls.length]).toEqual([
+        [],
+        kept,
+        kept ? 0 : 1
+      ])
     }
     // Audit #3: transient failed read/write on revoked cleanup must retry on next live snapshot.
     const revRelays = [macRelay({ installationId: undefined })]
