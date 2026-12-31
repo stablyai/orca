@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSupportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { MarkdownPreviewDocumentClient } from './markdown-preview-document-client'
+import { acquireSharedMarkdownPreviewWorker } from './markdown-preview-document-worker-pool'
 import type { MarkdownPreviewDocument } from './markdown-preview-document-types'
 
 type ReadyDocumentState = {
@@ -80,12 +81,7 @@ export function useMarkdownPreviewDocument(
     }
     const load = (): void => {
       try {
-        client = new MarkdownPreviewDocumentClient(
-          new Worker(new URL('./markdown-preview-document.worker.ts', import.meta.url), {
-            type: 'module'
-          }),
-          fail
-        )
+        client = new MarkdownPreviewDocumentClient(acquireSharedMarkdownPreviewWorker(), fail)
       } catch {
         fail(new Error('Unable to start preview worker.'))
         return

@@ -38,17 +38,28 @@ export type HighlightedMarkdownCodeIndex = {
 
 const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const SPAN_CACHE_MAX_ENTRIES = 256
+const SPAN_CACHE_MAX_BYTES = 4 * 1024 * 1024
 const SPAN_CACHE_MAX_CODE_LENGTH = 32_768
 // Fallback DOM-span highlighting creates one <span> per token; cap it when CSS.highlights is unavailable.
 export const MAX_DOM_SPAN_HIGHLIGHT_LENGTH = 8_192
 // Retain >64 blocks across virtualized large-preview remounts while maxBytes caps total memory.
 const INDEX_CACHE_MAX_ENTRIES = 256
-const INDEX_CACHE_MAX_BYTES = 16 * 1024 * 1024
+const INDEX_CACHE_MAX_BYTES = 8 * 1024 * 1024
 const INDEX_CACHE_MAX_CODE_LENGTH = 2 * 1024 * 1024
 const MAX_TOKENIZED_LINE_LENGTH = 20_000
 
+function estimateSpanBytes(spans: readonly MarkdownCodeSpan[], key: string): number {
+  let bytes = key.length * 2 + spans.length * 48
+  for (const span of spans) {
+    bytes += span.text.length * 2 + (span.style?.length ?? 0) * 2
+  }
+  return bytes
+}
+
 const spanHighlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
-  maxEntries: SPAN_CACHE_MAX_ENTRIES
+  maxEntries: SPAN_CACHE_MAX_ENTRIES,
+  maxBytes: SPAN_CACHE_MAX_BYTES,
+  sizeOf: estimateSpanBytes
 })
 
 function estimateIndexBytes(index: HighlightedMarkdownCodeIndex, key: string): number {

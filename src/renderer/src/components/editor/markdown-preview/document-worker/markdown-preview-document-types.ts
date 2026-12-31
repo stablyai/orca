@@ -27,12 +27,19 @@ export type MarkdownPreviewDocument = {
 export type MarkdownPreviewRenderedBlock = { index: number; tree: Root; oversized: boolean }
 export type MarkdownPreviewDocumentMatch = { block: number; occurrence: number }
 export type MarkdownPreviewWorkerRequest =
-  | { id: number; type: 'load'; content: string; useCssHighlights?: boolean }
-  | { id: number; type: 'blocks'; indices: number[] }
-  | { id: number; type: 'search'; query: string }
-  | { id: number; type: 'cancel-search' }
+  | { id: number; docId?: number; type: 'load'; content: string; useCssHighlights?: boolean }
+  | { id: number; docId?: number; type: 'blocks'; indices: number[] }
+  | { id: number; docId?: number; type: 'search'; query: string }
+  | { id: number; docId?: number; type: 'cancel-search' }
+  | { id: number; docId?: number; type: 'dispose' }
 export type MarkdownPreviewWorkerResult =
-  | { id: number; type: 'loaded'; document: MarkdownPreviewDocument }
-  | { id: number; type: 'blocks'; blocks: MarkdownPreviewRenderedBlock[] }
-  | { id: number; type: 'search'; matches: MarkdownPreviewDocumentMatch[]; truncated: boolean }
-  | { id: number; type: 'error'; message: string }
+  | { id: number; docId?: number; type: 'loaded'; document: MarkdownPreviewDocument }
+  | { id: number; docId?: number; type: 'blocks'; blocks: MarkdownPreviewRenderedBlock[] }
+  | {
+      id: number
+      docId?: number
+      type: 'search'
+      matches: MarkdownPreviewDocumentMatch[]
+      truncated: boolean
+    }
+  | { id: number; docId?: number; type: 'error'; message: string }
