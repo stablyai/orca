@@ -134,10 +134,9 @@ it('keeps mail out of an unsent draft when the first output after restart announ
     ptyHost.setPtyController({
       ...ptyHost.ptyController!,
       attach: async (id) => {
-        await new Promise((resolve) => setTimeout(resolve, 100))
         screens.headlessRetention.attachScreens.set(id, { data, ...size, connection: 1 })
         ingestion.onPtyData(id, '\x1b7\x1b[19;1HFinished\x1b8\x1b]0;✳ Claude Code\x07', 1)
-        await new Promise((resolve) => setTimeout(resolve, 100))
+        await screens.headlessTerminals.get(id)!.writeChain
         screens.synchronizePtyOutputSequenceFromProvider(
           id,
           { generation: 'continued', value: data.length, connection: 1 },
@@ -153,6 +152,8 @@ it('keeps mail out of an unsent draft when the first output after restart announ
     mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     await vi.advanceTimersByTimeAsync(5 * MINUTE)
     expect(write).not.toHaveBeenCalled()
+    const lines = screens.headlessTerminals.get(PTY_ID)?.emulator.getVisibleLines() ?? []
+    expect(lines.join('\n')).toContain('do not deploy unless ')
     ingestion.onPtyData(PTY_ID, claudeComposer(), 2)
     await screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
