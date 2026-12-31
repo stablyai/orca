@@ -62,15 +62,14 @@ export function stepCalmConnectionState(
 // Every count running now, so a screen opened during a drop counts on from when another saw it start.
 const counting = new Set<RefObject<{ lastConnectedAt: number | null; reveal: CalmStatusReveal }>>()
 
-/** When the connection made at `lastConnectedAt` dropped. Where nobody saw it, that is as early as it can
- *  have been: erring early exposes real outages promptly. */
-function droppedSince(lastConnectedAt: number | null): number | null {
+/** When the connection made at `lastConnectedAt` dropped; `unseen` where nobody saw it. */
+function droppedSince(lastConnectedAt: number | null, unseen: number | null): number | null {
   const seen = [...counting].flatMap(({ current }) =>
     current.lastConnectedAt === lastConnectedAt && current.reveal.downSince !== null
       ? [current.reveal.downSince]
       : []
   )
-  return seen.length > 0 ? Math.max(...seen) : lastConnectedAt
+  return seen.length > 0 ? Math.max(...seen) : unseen
 }
 
 /** `hostId` where the computer can change under the hook: the drop of one says nothing of the next. */
@@ -89,15 +88,16 @@ export function useCalmConnectionState(
       background: isAppInBackground(),
       resumedAt: getLastBackgroundResumeAt()
     })
-  const [since] = useState(() => droppedSince(lastConnectedAt))
+  // A drop nobody saw began no earlier than the last connect; erring early exposes real outages promptly.
+  const [since] = useState(() => droppedSince(lastConnectedAt, lastConnectedAt))
   const [shown, setShown] = useState(() => ({
     hostId,
     presented: step(CALM_STATUS_IDLE, since).presented
   }))
   let { presented } = shown
   if (shown.hostId !== hostId) {
-    // Counted from now: when its connection began says nothing of a drop that may be a second old.
-    presented = step(CALM_STATUS_IDLE, null).presented
+    // Unseen, it counts from now: when its connection began says nothing of a drop that may be a second old.
+    presented = step(CALM_STATUS_IDLE, droppedSince(lastConnectedAt, null)).presented
     setShown({ hostId, presented })
   }
   const [wake, setWake] = useState(0)
@@ -116,11 +116,11 @@ export function useCalmConnectionState(
   useEffect(() => subscribeAppBackgroundState(() => setWake((count) => count + 1)), [])
 
   useEffect(() => {
-    const run =
-      runRef.current.hostId === hostId
-        ? runRef.current
-        : { reveal: CALM_STATUS_IDLE, observed: true, presented }
-    const next = step(run.reveal, run.observed ? null : since, run.presented)
+    const run = runRef.current
+    const next =
+      run.hostId === hostId
+        ? step(run.reveal, run.observed ? null : since, run.presented)
+        : step(CALM_STATUS_IDLE, droppedSince(lastConnectedAt, null), presented)
     runRef.current = {
       hostId,
       lastConnectedAt,
