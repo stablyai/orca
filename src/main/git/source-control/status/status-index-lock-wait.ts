@@ -2,21 +2,60 @@ import { access, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { withBackgroundWorktreeFsSlot } from '../../../lib/worktree-background-fs-semaphore'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import {
+  gitReadOptionsForWorktree,
+  type GitRuntimeOptions
+} from '../../command-runner/git-runtime-options'
 import { resolveGitDir } from '../resolve-git-dir'
 
 const INDEX_LOCK_POLL_MS = 50
 // Commits and staging release the lock well within this; a crashed Git can leave it forever.
 const INDEX_LOCK_MAX_WAIT_MS = 1_000
+const FILE_SLOT_WAIT_MS = 20
 
 /** Locks that outlived a full wait; later reads skip waiting until a different lock appears. */
 const staleIndexLocks = new BoundedMap<string, string>({ maxEntries: 64 })
 
+/**
+ * Resolves once the Git folder answers. A read on a hung drive never ends, and four of them stop all
+ * file access, so the first read takes a shared slot; with none free, Git hangs in its own process.
+ */
+async function waitUntilGitDirAnswers(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<void> {
+  const inSlot = <T>(scopeKey: string, read: () => Promise<T>): Promise<T> =>
+    withBackgroundWorktreeFsSlot(read, {
+      signal: AbortSignal.timeout(FILE_SLOT_WAIT_MS),
+      scopeKey,
+      boundStallReleases: true
+    })
+  try {
+    const gitDir = await inSlot(worktreePath, () => resolveGitDir(worktreePath, options))
+    // Linked worktrees share the scope of their repository, as in its other background looks.
+    const repositoryDir = gitDir.replace(/[\\/]worktrees[\\/][^\\/]+$/, '')
+    await inSlot(repositoryDir, () => pathExists(path.join(gitDir, 'index.lock')))
+  } catch {
+    await gitExecFileAsync(
+      ['rev-parse', '--git-dir'],
+      gitReadOptionsForWorktree(worktreePath, options)
+    ).catch((error) => {
+      if (error instanceof GitCommandTimeoutError || options.signal?.aborted) {
+        throw error
+      }
+    })
+  }
+}
+
 /** Defer status while Git rewrites the index (e.g. an agent mid-commit) so the read sees the settled result. */
 export async function waitForIndexLockRelease(
   worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro' | 'signal'>
+  options: GitRuntimeOptions
 ): Promise<void> {
+  await waitUntilGitDirAnswers(worktreePath, options)
   try {
     // Linked worktrees keep their index, and its lock, under the gitdir their `.git` file names.
     const lockPath = path.join(await resolveGitDir(worktreePath, options), 'index.lock')
