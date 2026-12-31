@@ -65,6 +65,10 @@ export class PtyHostPart implements PtyHost {
       this.deps.startupPrompts().watchLaunchComposer(ptyId, agent),
     readLaunchedAgentForeground: (ptyId, agent, exact) =>
       this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
+    retireLaunch: (ptyId, confirmedExit) => {
+      this.deps.orchestration.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+      this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
+    },
     retireLaunchlessAgent: (paneKey) =>
       this.deps.orchestration.retireHookAuthority(paneKey, { launchRetired: true })
   })
