@@ -128,9 +128,11 @@ export class RuntimeMobileNotificationController {
     return (await this.pushRegistrar?.unregister(deviceId)) ?? { unregistered: false }
   }
 
-  /** The subset of these phones this host pushes itself; empty when it pushes none. */
+  /** The subset of these phones this host pushes itself, and whether a desktop is active here. */
   async coveredPushTokenDigests(request: Rpc.PushCoverageRequest): Promise<Rpc.PushCoverageResult> {
-    return (await this.pushRegistrar?.coveredTokenDigests(request)) ?? { coveredTokenDigests: [] }
+    const desktopAway = this.resolveDesktopAway(getRuntimeDesktopSurface())
+    const covered = await this.pushRegistrar?.coveredTokenDigests(request)
+    return { ...(covered ?? { coveredTokenDigests: [] }), desktopAway }
   }
 
   /** `bindForget` runs for a connection without a live report, before it is recorded. */

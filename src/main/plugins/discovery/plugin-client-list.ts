@@ -39,11 +39,7 @@ async function discoveredForClients(
   })
 }
 
-/**
- * The plugin list paired clients see. Split out of `ipc/plugins.ts` so the runtime's
- * `plugins.list` RPC can reach it without dragging `ipcMain` into its module graph —
- * the same reason preflight and the SSH registry moved.
- */
+/** The plugin list paired clients see; kept out of `ipc/plugins/`, so the runtime can use it without `ipcMain`. */
 export async function listPluginsForClients(
   pluginService: PluginService
 ): Promise<PluginHostListEntry[]> {

@@ -1,6 +1,6 @@
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-import { CONTENT_RESIZE_MS, SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
 
 /** True while covered and just after, so a double tap's second half can't close what was underneath. */
@@ -25,18 +25,58 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
-/** For a list whose tapped row folds away: `hold` rests its touches until the rows below have landed
- *  under the finger and a double tap is over, so its second half can't hit the next row. */
-export function useHoldFoldingRows(): [held: boolean, hold: () => void] {
-  const [held, setHeld] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const hold = useCallback(() => {
-    clearTimeout(timer.current)
-    setHeld(true)
-    timer.current = setTimeout(() => setHeld(false), CONTENT_RESIZE_MS + SECOND_TAP_MS)
+/** A tap can beat a rising sheet to its place, or come down on its top row just as it shrinks: `covered`
+ *  counts all it will take up, and for a moment all it did. */
+export function useShrinkingSheet() {
+  const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
+  return useMemo(() => {
+    const isRecent = () => performance.now() - last.current.shrankAt < SECOND_TAP_MS
+    return {
+      onSize: ({ width, height }: { width: number; height: number }) => {
+        const { current } = last
+        if (height < current.height) {
+          // It eases down in many steps, all from the same place.
+          current.stood = isRecent() ? Math.max(current.stood, current.height) : current.height
+          current.shrankAt = performance.now()
+        }
+        current.width = width
+        current.height = height
+      },
+      covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
+        Math.abs(fromCenter) <= last.current.width / 2 &&
+        overFoot >= 0 &&
+        overFoot <= (isRecent() ? last.current.stood : last.current.height)
+    }
   }, [])
-  return [held, hold]
+}
+
+// The second tap lands a little off the first.
+const SECOND_TAP_SLOP = 12
+
+/** Lies over a menu where the button it grew from was, until a double tap is over: its second half would pick a row. */
+export function SecondTapCover({
+  button
+}: {
+  button: { x: number; y: number; width: number; height: number }
+}) {
+  const [up, setUp] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setUp(false), SECOND_TAP_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return up ? (
+    <View
+      // It draws nothing, so the app would leave it out and let the touch through.
+      collapsable={false}
+      style={{
+        position: 'absolute',
+        left: button.x - SECOND_TAP_SLOP,
+        top: button.y - SECOND_TAP_SLOP,
+        width: button.width + 2 * SECOND_TAP_SLOP,
+        height: button.height + 2 * SECOND_TAP_SLOP
+      }}
+    />
+  ) : null
 }
 
 /** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */

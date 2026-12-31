@@ -23,8 +23,9 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
 import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
-import { spaceUnderSheet } from './bottom-drawer-constants'
+import { SHEET_FLOAT_GAP, spaceUnderSheet } from './bottom-drawer-constants'
 import { AutoHeight } from '../motion/AutoHeight'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import {
   bottomDrawerOffset,
   bottomDrawerScrim,
@@ -32,7 +33,7 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
-import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { useShrinkingSheet } from './second-tap-guard'
 import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
   DrawerPageBackContext,
@@ -53,6 +54,7 @@ import {
   subscribeSoftKeyboard
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
+import { stretchDoubleTap } from '../../platform/repeat-tap'
 import {
   hideDrawer,
   showDrawer,
@@ -163,8 +165,9 @@ export function MountedBottomDrawer({
   // A React layout inset, as translation alone can cross the status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
-  const { height: screenHeight } = useWindowDimensions()
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions()
   const sheetHeight = useSharedValue(screenHeight)
+  const shrinking = useShrinkingSheet()
   const insets = useWindowSafeAreaInsets()
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
@@ -202,12 +205,12 @@ export function MountedBottomDrawer({
   const focus = useFocusHandBack(visible, onLeave, onDismissChange)
   const { leaving } = focus
 
-  const shownAtRef = useRef(0)
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
-      shownAtRef.current = performance.now()
       scrollOffsetY.value = 0
+      // The sheet is still passing under the finger that opened it.
+      stretchDoubleTap(SECOND_TAP_MS)
       showDrawer(motion)
     } else {
       if (!onLeave) {
@@ -287,8 +290,8 @@ export function MountedBottomDrawer({
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   const { claimPageBack, goBack } = useDrawerBack(visible && interactive, dismiss)
 
-  const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
-    {
+  const { scrollHandler, scrollGesture, scrollMeasure, handlePanGesture, contentPanGesture } =
+    useBottomDrawerDrag({
       ...motion,
       sheetHeight,
       screenHeight: stageHeight,
@@ -299,8 +302,7 @@ export function MountedBottomDrawer({
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible,
       onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
-    }
-  )
+    })
 
   useSheetContentPullDown(
     scrollRef,
@@ -361,6 +363,7 @@ export function MountedBottomDrawer({
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
+            {...scrollMeasure}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >
@@ -450,9 +453,15 @@ export function MountedBottomDrawer({
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
-              onPress={() => {
-                // The second half of the double tap that opened the sheet lands here as it rises.
-                if (performance.now() - shownAtRef.current >= SECOND_TAP_MS) {
+              onPress={({ nativeEvent }) => {
+                const foot = fillAvailable ? 0 : keyboardOffset.value + SHEET_FLOAT_GAP
+                const { pageX, pageY } = nativeEvent
+                if (
+                  !shrinking.covered({
+                    fromCenter: pageX - screenWidth / 2,
+                    overFoot: stageHeight - foot - pageY
+                  })
+                ) {
                   dismiss()
                 }
               }}
@@ -500,6 +509,7 @@ export function MountedBottomDrawer({
                 ]}
                 onLayout={(event) => {
                   sheetHeight.value = event.nativeEvent.layout.height
+                  shrinking.onSize(event.nativeEvent.layout)
                 }}
               >
                 <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
