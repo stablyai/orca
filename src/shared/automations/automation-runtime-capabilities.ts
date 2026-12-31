@@ -29,6 +29,12 @@ export const AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY = 'automations.result-p
 // Someone a bot is shared with lists and changes the automations they made; older hosts refuse them all.
 export const AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY = 'automations.teammate-own.v1' as const
 
+// Older hosts strip precheck.onError and would silently skip when the precheck breaks.
+export const AUTOMATION_PRECHECK_ON_ERROR_RUNTIME_CAPABILITY =
+  'automations.precheck-on-error.v1' as const
+export const AUTOMATION_PRECHECK_ON_ERROR_HOST_UPDATE_REQUIRED =
+  "This host's Orca is too old for --precheck-on-error run on automations. Update Orca on that host, or omit --precheck-on-error run."
+
 export const AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY = 'automations.launch-setup.v1' as const
 
 export const AUTOMATION_RUNTIME_CAPABILITIES = [
@@ -39,6 +45,7 @@ export const AUTOMATION_RUNTIME_CAPABILITIES = [
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
+  AUTOMATION_PRECHECK_ON_ERROR_RUNTIME_CAPABILITY,
   AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY,
   AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY,
   AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY

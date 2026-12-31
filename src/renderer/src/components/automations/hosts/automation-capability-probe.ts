@@ -5,13 +5,15 @@ import type {
 } from '../../../../../shared/automations/automation-definition'
 import {
   AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY,
+  AUTOMATION_PRECHECK_ON_ERROR_HOST_UPDATE_REQUIRED,
+  AUTOMATION_PRECHECK_ON_ERROR_RUNTIME_CAPABILITY,
   AUTOMATION_SURFACE_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
-} from '../../../../../shared/automations/automation-runtime-capabilities'
+} from '#shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
@@ -165,26 +167,35 @@ function extraAgentArgsHostUpdateRequired(): string {
   )
 }
 
+async function assertFreshOrCachedCapability(
+  authority: AutomationAuthorityRef,
+  capability: RuntimeCapability,
+  message: string,
+  freshStatus?: CapabilityStatus
+): Promise<void> {
+  if (freshStatus) {
+    if (!freshStatus.capabilities?.includes(capability)) {
+      throw new AutomationHostScopeUnsupportedError(message)
+    }
+    return
+  }
+  await assertAuthorityCapability(authority, capability, message)
+}
+
 /** Older hosts strip the field and would run without it, so nonempty extras need the capability. */
 async function assertExtraAgentArgsSupported(
   authority: AutomationAuthorityRef,
   extraAgentArgs: string | undefined,
   freshStatus?: CapabilityStatus
 ): Promise<void> {
-  if (!hasExtraAgentArgs(extraAgentArgs)) {
-    return
+  if (hasExtraAgentArgs(extraAgentArgs)) {
+    await assertFreshOrCachedCapability(
+      authority,
+      AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+      extraAgentArgsHostUpdateRequired(),
+      freshStatus
+    )
   }
-  if (freshStatus) {
-    if (!freshStatus.capabilities?.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)) {
-      throw new AutomationHostScopeUnsupportedError(extraAgentArgsHostUpdateRequired())
-    }
-    return
-  }
-  await assertAuthorityCapability(
-    authority,
-    AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
-    extraAgentArgsHostUpdateRequired()
-  )
 }
 
 /** Old hosts keep their terminal contract; an explicit chat must refuse before a move creates anything. */
@@ -195,6 +206,14 @@ export async function prepareAutomationLaunchSetup<
   input: T,
   freshStatus?: CapabilityStatus
 ): Promise<Omit<T, 'launchSetupPatch'> & Pick<AutomationCreateInput, 'launchSetupPatch'>> {
+  if (input.precheck?.onError === 'run') {
+    await assertFreshOrCachedCapability(
+      authority,
+      AUTOMATION_PRECHECK_ON_ERROR_RUNTIME_CAPABILITY,
+      AUTOMATION_PRECHECK_ON_ERROR_HOST_UPDATE_REQUIRED,
+      freshStatus
+    )
+  }
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
     await assertExtraAgentArgsSupported(authority, input.extraAgentArgs, freshStatus)

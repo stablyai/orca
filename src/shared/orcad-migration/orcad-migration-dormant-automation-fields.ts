@@ -18,6 +18,9 @@ export function parsePrecheck(value: unknown): void {
     record.timeoutSeconds,
     'orcad_migration_dormant_automation_precheck_timeout_invalid'
   )
+  if (record.onError !== undefined && record.onError !== 'skip' && record.onError !== 'run') {
+    throw new Error('orcad_migration_dormant_automation_precheck_on_error_invalid')
+  }
 }
 
 export function parseOutputSnapshot(value: unknown): void {

@@ -27,9 +27,13 @@ export type AutomationMissedRunPolicy = 'run_once_within_grace'
 
 export type AutomationSchedulePreset = 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'custom'
 
+export type AutomationPrecheckOnError = 'skip' | 'run'
+
 export type AutomationPrecheck = {
   command: string
   timeoutSeconds: number
+  /** Absent means 'skip'; 'run' launches anyway when the precheck itself breaks. */
+  onError?: AutomationPrecheckOnError
 }
 
 /** Who created an automation, when Orca knows it was not the person. Set by Orca, never by the

@@ -30,6 +30,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -290,12 +291,14 @@ export async function createBotAutomation(
   if (refusal) {
     throw new RuntimeClientError('invalid_argument', refusal)
   }
+  const precheck = getPrecheckFlag(flags)
+  await assertAutomationFieldsSupported(client, { precheck })
   const item = await automationItemFlag(client, flags, bot.id)
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
-    precheck: getPrecheckFlag(flags),
+    precheck,
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,
     workspaceMode: 'existing',

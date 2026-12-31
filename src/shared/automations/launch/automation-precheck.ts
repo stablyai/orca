@@ -21,7 +21,8 @@ export function normalizeAutomationPrecheck(
   }
   return {
     command,
-    timeoutSeconds: normalizeAutomationPrecheckTimeoutSeconds(precheck?.timeoutSeconds)
+    timeoutSeconds: normalizeAutomationPrecheckTimeoutSeconds(precheck?.timeoutSeconds),
+    ...(precheck?.onError === 'run' ? { onError: 'run' as const } : {})
   }
 }
 
@@ -35,7 +36,22 @@ export function didAutomationPrecheckPass(
   return Boolean(result && !result.timedOut && !result.error && result.exitCode === 0)
 }
 
-export function formatAutomationPrecheckFailure(result: AutomationPrecheckResult): string {
+/** Whether a non-passing precheck broke (POSIX/SSH 126..255 vs Windows cmd.exe 9009; other Windows exit codes skip normally). */
+export function isAutomationPrecheckError(
+  result: Pick<AutomationPrecheckResult, 'timedOut' | 'error' | 'exitCode'>,
+  options: { posixExitCodes: boolean }
+): boolean {
+  if (result.timedOut || result.error || result.exitCode === null) {
+    return true
+  }
+  return options.posixExitCodes
+    ? result.exitCode >= 126 && result.exitCode <= 255
+    : result.exitCode === 9009
+}
+
+export function formatAutomationPrecheckFailure(
+  result: Pick<AutomationPrecheckResult, 'timedOut' | 'durationMs' | 'error' | 'exitCode'>
+): string {
   if (result.timedOut) {
     return `Precheck timed out after ${formatAutomationPrecheckTimeout(
       Math.max(1, Math.round(result.durationMs / 1000))
@@ -52,18 +68,44 @@ export type AutomationPrecheckSkipDetail = {
   stderrLine: string
 }
 
-/** A skipped precheck's exit code and last stderr line; null when stderr is empty so ordinary skips stay plain. */
+/** A skipped precheck's exit code and stderr line, or why a broken precheck ran anyway on full host records. */
 export function getAutomationPrecheckSkipDetail(run: {
   status: string
-  precheckResult?: { exitCode?: number | null; stderr: string } | null
+  precheckResult?: {
+    exitCode?: number | null
+    timedOut?: boolean
+    error?: string | null
+    durationMs?: number
+    stderr: string
+  } | null
 }): AutomationPrecheckSkipDetail | null {
-  if (run.status !== 'skipped_precheck' || !run.precheckResult) {
+  const result = run.precheckResult
+  if (!result) {
     return null
   }
-  const lines = run.precheckResult.stderr.split(/\r\n|\r|\n/)
-  const stderrLine = lines.findLast((line) => line.trim() !== '')?.trim()
-  if (!stderrLine) {
+  const stderrLine = result.stderr
+    .split(/\r\n|\r|\n/)
+    .findLast((line) => line.trim() !== '')
+    ?.trim()
+  if (run.status === 'skipped_precheck') {
+    return stderrLine ? { exitCode: result.exitCode ?? null, stderrLine } : null
+  }
+  // Never replace another skip's reason (e.g. skipped_unavailable), and ignore mobile's stripped schema.
+  if (
+    run.status.startsWith('skipped') ||
+    typeof result.timedOut !== 'boolean' ||
+    (!result.timedOut && !result.error && result.exitCode === 0)
+  ) {
     return null
   }
-  return { exitCode: run.precheckResult.exitCode ?? null, stderrLine }
+  if (stderrLine && !result.timedOut && !result.error) {
+    return { exitCode: result.exitCode ?? null, stderrLine }
+  }
+  const summary = formatAutomationPrecheckFailure({
+    timedOut: result.timedOut,
+    durationMs: result.durationMs ?? 0,
+    error: result.error ?? null,
+    exitCode: result.exitCode ?? null
+  })
+  return { exitCode: null, stderrLine: stderrLine ? `${summary} · ${stderrLine}` : summary }
 }

@@ -206,6 +206,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id
     )
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
+    if (precheck?.onError === 'run') {
+      await assertAutomationFieldsSupported(client, { precheck })
+    }
     const once = getOnceFlags(flags, current)
     assertAutomationSetupMode(
       setupDecision,

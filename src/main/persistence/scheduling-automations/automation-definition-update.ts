@@ -161,7 +161,14 @@ export function mergeAutomationUpdate(
       : {}),
     name: updates.name !== undefined ? updates.name.trim() || 'Untitled automation' : current.name,
     precheck: Object.hasOwn(definedUpdates, 'precheck')
-      ? normalizeAutomationPrecheck(definedUpdates.precheck)
+      ? normalizeAutomationPrecheck(
+          // Older clients omit onError when editing command or timeout; explicit 'skip' still clears it.
+          definedUpdates.precheck &&
+            definedUpdates.precheck.onError === undefined &&
+            current.precheck?.onError
+            ? { ...definedUpdates.precheck, onError: current.precheck.onError }
+            : definedUpdates.precheck
+        )
       : normalizeAutomationPrecheck(current.precheck),
     projectId: repoId,
     // Why the wire object is ignored: contexts are the storing authority's own

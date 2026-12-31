@@ -41,13 +41,15 @@ export function buildDraftPrecheck(
   if (!command) {
     return null
   }
+  const onError = saved?.onError ? { onError: saved.onError } : {}
   if (saved && !edited('precheckTimeoutSeconds')) {
-    return { command, timeoutSeconds: saved.timeoutSeconds }
+    return { command, timeoutSeconds: saved.timeoutSeconds, ...onError }
   }
   const rawTimeout = Number(draft.precheckTimeoutSeconds)
   return {
     command,
-    timeoutSeconds: Number.isFinite(rawTimeout) ? rawTimeout : 60
+    timeoutSeconds: Number.isFinite(rawTimeout) ? rawTimeout : 60,
+    ...onError
   }
 }
 

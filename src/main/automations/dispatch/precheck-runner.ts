@@ -88,12 +88,18 @@ function createPrecheckResult(args: {
   }
 }
 
+/** Main-process precheck outcome; `refused` stays in memory (stripped on persistence) so policy refusals never run anyway. */
+export type AutomationPrecheckRunResult = AutomationPrecheckResult & {
+  refused?: true
+}
+
 export function failedPrecheckResult(
   precheck: AutomationPrecheck,
   startedAt: number,
-  error: string
-): AutomationPrecheckResult {
-  return createPrecheckResult({
+  error: string,
+  refused?: true
+): AutomationPrecheckRunResult {
+  const result = createPrecheckResult({
     precheck,
     startedAt,
     stdout: { content: '', truncated: false },
@@ -102,6 +108,7 @@ export function failedPrecheckResult(
     timedOut: false,
     error
   })
+  return refused ? { ...result, refused } : result
 }
 
 export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
