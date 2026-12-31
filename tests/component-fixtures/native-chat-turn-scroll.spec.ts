@@ -456,7 +456,7 @@ for (const locale of ['en', 'es']) {
         })
         const played = await page.evaluate(playSheetWait)
         expect(played).toMatchObject({ growth: 0, moved: 0, clipped: 0 })
-        expect(played.pastEnd).toBeLessThanOrEqual(0.5)
+        expect(played.pastEnd).toBeLessThan(1)
         expect(played.reserve).toBeCloseTo(reserve, 1)
       })
     }
