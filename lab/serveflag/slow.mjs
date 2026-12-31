@@ -61,6 +61,7 @@ for (const arm of ARMS) {
   )
 }
 let marks = 0
+const CONTROL = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, 'g')
 
 async function up(arm, r) {
   const data = join(work, `data-${r}-${arm}`)
@@ -117,10 +118,7 @@ async function cell(x, { rate, rtt, load }) {
   x.t2.on = (p) => {
     const now = performance.now()
     // The echo's own control sequences hold letters too.
-    // oxlint-disable-next-line no-control-regex
-    for (const c of Buffer.from(p)
-      .toString('latin1')
-      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')) {
+    for (const c of Buffer.from(p).toString('latin1').replace(CONTROL, '')) {
       if (pressed.length > 0 && pressed[0][0] === c) {
         keys.push(now - pressed.shift()[1])
       }
@@ -231,7 +229,7 @@ async function viewersRound(r) {
     const ms = await flood(10, 10_000)
     const dropped = all.filter((t) => t.dropped()).length
     const after = memory(x.pid)
-    await sleep(120_000)
+    await sleep(240_000)
     put({
       r,
       op: 'viewers',

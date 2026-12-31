@@ -1,13 +1,107 @@
 {
-  "arms": "off,same",
-  "note": "trial of the slow links and the stalled viewers, not counted",
-  "parallel": 4,
+  "arms": "off,same,on",
+  "note": "counted run, first part: slow links, then stalled viewers",
+  "parallel": 6,
   "first": null,
   "rows": [
-    { "name": "slow-linux", "os": "ubuntu-24.04", "kind": "slow", "n": 1, "rounds": 1 },
-    { "name": "slow-win", "os": "windows-2025", "kind": "slow", "n": 1, "rounds": 1 },
-    { "name": "viewers-linux", "os": "ubuntu-24.04", "kind": "viewers", "n": 1, "rounds": 1 },
-    { "name": "viewers-win", "os": "windows-2025", "kind": "viewers", "n": 1, "rounds": 1 }
+    {
+      "name": "slow-linux",
+      "os": "ubuntu-24.04",
+      "kind": "slow",
+      "n": 1,
+      "rounds": 12
+    },
+    {
+      "name": "slow-win",
+      "os": "windows-2025",
+      "kind": "slow",
+      "n": 1,
+      "rounds": 12
+    },
+    {
+      "name": "slow-linux",
+      "os": "ubuntu-24.04",
+      "kind": "slow",
+      "n": 2,
+      "rounds": 12
+    },
+    {
+      "name": "slow-win",
+      "os": "windows-2025",
+      "kind": "slow",
+      "n": 2,
+      "rounds": 12
+    },
+    {
+      "name": "slow-linux",
+      "os": "ubuntu-24.04",
+      "kind": "slow",
+      "n": 3,
+      "rounds": 12
+    },
+    {
+      "name": "slow-win",
+      "os": "windows-2025",
+      "kind": "slow",
+      "n": 3,
+      "rounds": 12
+    },
+    {
+      "name": "slow-linux",
+      "os": "ubuntu-24.04",
+      "kind": "slow",
+      "n": 4,
+      "rounds": 12
+    },
+    {
+      "name": "slow-win",
+      "os": "windows-2025",
+      "kind": "slow",
+      "n": 4,
+      "rounds": 12
+    },
+    {
+      "name": "viewers-linux",
+      "os": "ubuntu-24.04",
+      "kind": "viewers",
+      "n": 1,
+      "rounds": 8
+    },
+    {
+      "name": "viewers-win",
+      "os": "windows-2025",
+      "kind": "viewers",
+      "n": 1,
+      "rounds": 8
+    },
+    {
+      "name": "viewers-linux",
+      "os": "ubuntu-24.04",
+      "kind": "viewers",
+      "n": 2,
+      "rounds": 8
+    },
+    {
+      "name": "viewers-win",
+      "os": "windows-2025",
+      "kind": "viewers",
+      "n": 2,
+      "rounds": 8
+    },
+    {
+      "name": "viewers-linux",
+      "os": "ubuntu-24.04",
+      "kind": "viewers",
+      "n": 3,
+      "rounds": 8
+    },
+    {
+      "name": "viewers-win",
+      "os": "windows-2025",
+      "kind": "viewers",
+      "n": 3,
+      "rounds": 8
+    }
   ],
   "bun": false
 }
