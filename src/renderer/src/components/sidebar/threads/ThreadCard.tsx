@@ -10,6 +10,10 @@ import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import {
+  canReferenceSidebarThread,
+  startSidebarThreadReferenceDrag
+} from '@/lib/sidebar-thread-conversation-reference'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -121,8 +125,15 @@ export const ThreadCard = memo(function ThreadCard({
       : threadAgentStateLabel(thread, t))
   const agent = formatAgentTypeLabel(thread.agentType)
   const showState = !pending && state !== 'idle'
+  const referenceable = canReferenceSidebarThread(thread)
   return (
     <div
+      draggable={referenceable || undefined}
+      onDragStart={
+        referenceable
+          ? (event) => startSidebarThreadReferenceDrag(event, thread, taskTitle)
+          : undefined
+      }
       data-thread-workspace-identity={getWorktreeHostIdentity(thread.worktree)}
       className={cn(
         'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',

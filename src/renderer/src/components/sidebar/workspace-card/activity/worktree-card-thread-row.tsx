@@ -9,6 +9,10 @@ import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/Dashb
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { useTranslate } from '@/i18n/use-translate'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
+import {
+  canReferenceAgentRow,
+  startAgentRowReferenceDrag
+} from '@/lib/agent-row-conversation-reference'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { cn } from '@/lib/class-names'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
@@ -322,9 +326,9 @@ export function ThreadAgentRow({
     onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
     void viewClaudeAgentFromRow(agent)
   }
-  const menuTrigger = useAgentRowMenuTrigger(agent, open, sendTargetStatus)
-  const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const title = name || getAgentRowPrimaryText(agent.entry) || t('threads.untitled', 'New thread')
+  const menuTrigger = useAgentRowMenuTrigger(agent, open, sendTargetStatus, title)
+  const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const message = look.full ? getCompactAgentStatus(agent, now, undefined, undefined, t) : null
   const model = showModel ? agent.entry.model?.trim() : undefined
   const { signal } = buildSlotAgentSignals([agent], [isUnvisited]).lines[0]
@@ -346,6 +350,11 @@ export function ThreadAgentRow({
       )}
       data-workspace-agent-row=""
       data-agent-send-target={sendTargetStatus}
+      draggable={!sendTargetStatus && canReferenceAgentRow(agent)}
+      onDragStart={(event) => {
+        event.stopPropagation()
+        startAgentRowReferenceDrag(event, agent, title, Boolean(sendTargetStatus))
+      }}
       {...menuTrigger}
       onClickCapture={sendTargetRow.onClickCapture}
       onMouseDown={sendTargetRow.onMouseDown}

@@ -399,6 +399,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       signInLink: z.string().min(1).max(16_384)
     }),
     z.object({
+      op: z.literal('conversationReference'),
+      method: z.enum(['conversation.createReference', 'conversation.read']),
+      request: z.unknown(),
+      options: z.object({ ownWslHostsOnly: z.boolean().optional() }).optional()
+    }),
+    z.object({
       op: z.literal('wslDistroMayHaveStopped'),
       distro: z.string().min(1).max(256),
       shellExit: z.boolean().optional(),

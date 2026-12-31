@@ -1,15 +1,14 @@
 import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-let heldOnNode = false
-
-/** A slow scanner start says the computer was busy, so only the scanner leaves Bun, until the app restarts. */
-export function isScannerHeldOnNode(): boolean {
-  return heldOnNode
-}
+let scannerHeldOnNode = false
 
 export function setScannerHeldOnNode(held: boolean): void {
-  heldOnNode = held
+  scannerHeldOnNode = held
+}
+
+export function isScannerHeldOnNode(): boolean {
+  return scannerHeldOnNode
 }
 
 // Beside the failure markers, which survive pruning of old runtimes.

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, MessageSquareQuote, RotateCcw, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -14,6 +14,7 @@ export function ThreadMenu({
   children,
   done,
   action,
+  onReference,
   onToggle,
   onDelete
 }: {
@@ -21,6 +22,7 @@ export function ThreadMenu({
   children: ReactNode
   done: boolean
   action: string
+  onReference?: () => void
   onToggle?: () => void
   onDelete: () => void
 }) {
@@ -32,6 +34,12 @@ export function ThreadMenu({
         <div>{children}</div>
       </ContextMenuTrigger>
       <ContextMenuContent>
+        {onReference && (
+          <ContextMenuItem onSelect={onReference}>
+            <MessageSquareQuote />
+            {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
+          </ContextMenuItem>
+        )}
         {onToggle && (
           <>
             <ContextMenuItem onSelect={onToggle}>
@@ -41,6 +49,7 @@ export function ThreadMenu({
             <ContextMenuSeparator />
           </>
         )}
+        {!onToggle && onReference && <ContextMenuSeparator />}
         <ContextMenuItem disabled={disabled} variant="destructive" onSelect={onDelete}>
           <Trash2 />
           {t('threads.delete', 'Delete thread')}

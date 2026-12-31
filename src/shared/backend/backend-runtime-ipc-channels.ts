@@ -81,6 +81,8 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'hooks:readIssueCommand',
   'hooks:writeIssueCommand',
   'hooks:inspectSetupScriptImports',
+  'aiVault:createConversationReference',
+  'aiVault:readConversationReference',
   'aiVault:listSessions',
   'aiVault:resolveSessionTitles',
   'aiVault:cancelListSessions',

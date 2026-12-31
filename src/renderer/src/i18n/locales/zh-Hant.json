@@ -18741,7 +18741,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "沒有可用的對話預覽",
-            "dragToResume": "拖曳以在新分頁中恢復",
             "resumeInNewTab": "在新分頁中恢復",
             "toggleSessionDetails": "{{value0}} 工作階段詳情",
             "copyResumeCommand": "複製恢復命令",

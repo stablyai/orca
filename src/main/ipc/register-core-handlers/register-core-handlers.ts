@@ -1,7 +1,7 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
@@ -320,6 +320,11 @@ export async function registerCoreHandlers({
       )
     }
     registerLazyAiVaultHandlers({
+      assertStructuredSessionAccess: async (id) => {
+        const { assertBotGroupSessionAccess } =
+          await import('../../bots/groups/bot-group-session-access')
+        assertBotGroupSessionAccess(runtime, id)
+      },
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),

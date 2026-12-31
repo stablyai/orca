@@ -1,14 +1,17 @@
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
+  isBuiltInAiVaultAgent,
   isAiVaultAgent,
   type AiVaultAgent,
   type AiVaultSessionTitleKind
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import { writeConversationReferenceDrag } from '../../../conversation-reference-drag'
 
 export const AI_VAULT_SESSION_DRAG_TYPE = 'application/x-orca-ai-vault-session'
 export const AI_VAULT_SESSION_DRAG_START_EVENT = 'orca-ai-vault-session-drag-start'
@@ -144,6 +147,28 @@ export function writeAiVaultSessionDragData(
   dataTransfer: DataTransfer,
   payload: AiVaultSessionDragPayload
 ): void {
+  const referenceSource = payload.structuredSession
+    ? {
+        kind: 'structured' as const,
+        sessionId: payload.structuredSession.sessionId,
+        workspaceId: payload.structuredSession.workspaceId
+      }
+    : isBuiltInAiVaultAgent(payload.agent)
+      ? {
+          kind: 'transcript' as const,
+          agent: payload.agent,
+          sessionId: payload.sessionId,
+          ...(payload.sessionFilePath ? { filePath: payload.sessionFilePath } : {}),
+          codexHome: payload.codexHome
+        }
+      : null
+  if (referenceSource) {
+    writeConversationReferenceDrag(dataTransfer, {
+      source: referenceSource,
+      title: sliceAtCodeUnitLimit(payload.title, 1024),
+      executionHostId: payload.sessionExecutionHostId ?? 'local'
+    })
+  }
   let effectivePayload = payload
   let serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
   if (

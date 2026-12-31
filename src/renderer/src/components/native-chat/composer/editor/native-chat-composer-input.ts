@@ -1,21 +1,21 @@
 import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import {
   agentReferenceToken,
   type OrchestrationAgentReference
-} from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import type { HTMLAttributes, RefObject } from 'react'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { applyPickerSuggestion } from '#shared/native-chat/input/composer/native-chat-picker-triggers'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
-import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { MarkdownTextEdit } from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   matchMentionTrigger,
   mentionLead,
   replaceMentionRange
-} from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+} from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
 export type AttachmentInsertion = {
   point: AttachmentPoint
@@ -26,6 +26,7 @@ export type AttachmentInsertion = {
   reserve: () => AttachmentInsertion
   /** `staged`: the files upload on send, so their references stay exact with text against them. */
   insert: (paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => boolean
+  text?: (value: string) => boolean
   image: (id: string) => boolean
 }
 

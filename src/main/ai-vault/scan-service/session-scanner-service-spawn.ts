@@ -1,36 +1,37 @@
 import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
+import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
+import type { SourcePage } from '../conversation-reference-scope'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
   resolveReadyDesktopBunAotRuntimePath
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
-import { isScannerHeldOnNode } from '../../bun-runtime/bun-aot-scanner-slow-start'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { registerBunAotHelperProbe } from '../../bun-runtime/bun-aot-helper-session-health'
 import {
   recordBunAotStartupFailure,
   registerBunAotStartupChild,
   startBunAotHelperHealthProbe
 } from '../../bun-runtime/bun-aot-runtime-health'
-import { existsSync } from 'node:fs'
+import { isScannerHeldOnNode } from '../../bun-runtime/bun-aot-scanner-slow-start'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import type {
   AiVaultListResult,
   AiVaultSubagentListResult,
   AiVaultFirstUserPromptResult as ReadAiVaultFirstUserPromptResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultSessionTitleRequest,
   AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
@@ -139,9 +140,7 @@ export function spawnAiVaultServiceProcess(
       })()
     : (() => {
         const entryPath = getAiVaultServiceEntryPath()
-        if (!existsSync(entryPath)) {
-          throw new Error(`AI Vault service entry not found: ${entryPath}`)
-        }
+        // The ready handshake reports a missing entry without a blocking filesystem probe.
         return fork(entryPath, [], {
           cwd: dirname(process.execPath),
           stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
@@ -244,6 +243,16 @@ export function readAiVaultFirstUserPromptInService(
   signal?: AbortSignal
 ): Promise<ReadAiVaultFirstUserPromptResult> {
   return getSharedClient().request({ type: 'request', operation: 'firstPrompt', request }, signal)
+}
+
+export function readConversationTranscriptInService(
+  request: ConversationTranscriptRead,
+  signal?: AbortSignal
+): Promise<SourcePage> {
+  return getSharedClient().request(
+    { type: 'request', operation: 'conversationRead', request },
+    signal
+  )
 }
 
 export function searchSessionsInService(

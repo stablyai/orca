@@ -1,5 +1,14 @@
 import { useState, type ReactNode, type TouchEvent } from 'react'
-import { Bell, BellOff, Check, Clock, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import {
+  Bell,
+  BellOff,
+  Check,
+  Clock,
+  MessageSquareQuote,
+  SquareArrowOutUpRight,
+  Trash2,
+  Undo2
+} from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -10,7 +19,12 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  canReferenceSidebarThread,
+  sidebarThreadConversationReference
+} from '@/lib/sidebar-thread-conversation-reference'
 import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
@@ -128,6 +142,18 @@ export function UnifiedThreadMenu({
             {thread.unread
               ? t('threads.markRead', 'Mark as read')
               : t('threads.markUnread', 'Mark as unread')}
+          </ContextMenuItem>
+        ) : null}
+        {open && canReferenceSidebarThread(thread) ? (
+          <ContextMenuItem
+            onSelect={() =>
+              void referenceConversationInFocusedChat(
+                sidebarThreadConversationReference(thread, shownThreadTitle(thread, t))
+              )
+            }
+          >
+            <MessageSquareQuote />
+            {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
           </ContextMenuItem>
         ) : null}
         {archived ? (

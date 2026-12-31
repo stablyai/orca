@@ -85,6 +85,9 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   // Darwin socket owner E2E helper override (darwin-socket-owner-helper.ts)
   'ORCA_E2E_SOCKET_OWNER_HELPER',
 
+  // Reference fixtures exclude the host's WSL history (ai-vault-scan-roots.ts)
+  'ORCA_E2E_ISOLATE_SESSION_HISTORY',
+
   // E2E harness helper (tests/layout-owner-e2e/electron-app/window-tab-main-start-harness.ts)
   'delayWindowTabTerminalCreate',
 

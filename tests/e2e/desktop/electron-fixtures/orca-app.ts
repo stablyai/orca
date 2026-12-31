@@ -167,6 +167,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
       )
     }
     const headful = shouldLaunchHeadful(testInfo)
+    const locale = orcaAppExtraEnv.ORCA_E2E_LOCALE ?? process.env.ORCA_E2E_LOCALE ?? 'en-US'
     // Strip ELECTRON_RUN_AS_NODE or Node rejects Playwright’s remote-debugging switch before launch.
     const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
     void _unused
@@ -184,7 +185,11 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
       mkdirSync(recordVideoDir, { recursive: true })
     }
     const app = await electron.launch({
-      args: [...orcaAppExtraArgs, ...getOrcaElectronLaunchArgs(mainPath, headful)],
+      args: [
+        `--lang=${locale}`,
+        ...orcaAppExtraArgs,
+        ...getOrcaElectronLaunchArgs(mainPath, headful)
+      ],
       ...(slowMo > 0 ? { slowMo } : {}),
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
       // Use development/E2E helpers inside an isolated profile; background launch policy keeps automated desktop windows hidden.

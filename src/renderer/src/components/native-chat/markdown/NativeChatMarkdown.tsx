@@ -1,4 +1,9 @@
 import {
+  parseConversationReferenceUri,
+  withoutConversationReferenceInstructions
+} from '#shared/conversation-reference'
+import { NativeChatConversationReference } from '../NativeChatConversationReference'
+import {
   Children,
   cloneElement,
   isValidElement,
@@ -22,8 +27,8 @@ import {
 import { cn } from '@/lib/class-names'
 import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
 import { rehypeChatEmojiShortcodes } from '#shared/markdown/rehype-chat-emoji-shortcodes'
-import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutPendingCodexAutomationCard } from '#shared/agent-session/view/messages/codex-automation-cards'
+import { withoutPendingNativeChatVisualDirectiveTail } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
@@ -166,6 +171,19 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
+function markdownText(children: ReactNode): string {
+  return Children.toArray(children)
+    .map((child) => {
+      if (typeof child === 'string' || typeof child === 'number') {
+        return String(child)
+      }
+      return isValidElement<{ children?: ReactNode }>(child)
+        ? markdownText(child.props.children)
+        : ''
+    })
+    .join('')
+}
+
 // A heading gets twice the 10px block gap above it and just the block gap under it, so it reads as
 // the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
 // block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
@@ -294,6 +312,17 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        if (props.href && parseConversationReferenceUri(props.href)) {
+          const citation = new URL(props.href).searchParams.get('cite') ?? undefined
+          const uri = props.href.replace(/&cite=[0-9a-f-]+$/i, '')
+          return (
+            <NativeChatConversationReference
+              uri={uri}
+              {...(citation ? { citation } : {})}
+              title={markdownText(props.children)}
+            />
+          )
+        }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
             typeof Anchor === 'function' ? (
@@ -402,7 +431,7 @@ export function NativeChatMarkdown({
   const shownContent =
     visualExtension && streaming
       ? withoutPendingNativeChatVisualDirectiveTail(cardContent)
-      : cardContent
+      : withoutConversationReferenceInstructions(cardContent)
   const shown = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),

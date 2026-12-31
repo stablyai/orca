@@ -1,6 +1,10 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
+import {
+  canReferenceSidebarThread,
+  startSidebarThreadReferenceDrag
+} from '@/lib/sidebar-thread-conversation-reference'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
@@ -133,6 +137,7 @@ export function UnifiedThreadRow({
       {mark ? <ThreadMarkState mark={mark} /> : null}
     </ThreadMarkSwap>
   )
+  const referenceable = canReferenceSidebarThread(shown)
   const row = (
     <div
       className={cn(
@@ -148,6 +153,12 @@ export function UnifiedThreadRow({
         revealed={revealed}
         dimmed={recedingBusy}
         lit={menuOpen}
+        draggable={referenceable}
+        onDragStart={
+          referenceable
+            ? (event) => startSidebarThreadReferenceDrag(event, shown, facts.title)
+            : undefined
+        }
         onOpen={() => actions.open(thread)}
       >
         <ThreadRowLines

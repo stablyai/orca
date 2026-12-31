@@ -4,16 +4,16 @@
 import {
   agentSessionLeaseAdmitsWriter,
   agentSessionLeaseIsReleased
-} from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { ORCA_AGENT_SESSION_ID_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { ORCA_AGENT_SESSION_ID_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   isOrcaSessionId,
   type OrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
 import type {
@@ -36,10 +36,10 @@ import { structuredWorkerHostScope } from '../../../orchestration/terminal-autho
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../../../shared/bots/items/bot-items'
-import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
+} from '#shared/bots/items/bot-items'
+import { CONNECTOR_POST_METHOD_NAMES } from '#shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
 import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
@@ -63,11 +63,13 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
   'orchestration.check',
   'orchestration.ask',
   // Answers that the session is live.
+  'conversation.read',
   'orchestration.callerShow'
 ])
 
 /** Non-orchestration methods whose authority depends on the calling session, so it is verified for them too. */
 const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
+  'conversation.read',
   'automation.create',
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,

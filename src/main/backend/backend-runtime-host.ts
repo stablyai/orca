@@ -163,7 +163,8 @@ export async function startDesktopBackendRuntimeHost(args: {
         { op: 'desktopAway' },
         AbortSignal.any([signal, abortSignal])
       )
-    )
+    ),
+    callHost
   )
   registerCleanup(() => terminalIpcHost.dispose())
   const statusBarVisibility = createBackendStatusBarVisibility()

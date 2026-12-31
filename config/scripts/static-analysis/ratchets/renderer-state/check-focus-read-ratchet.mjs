@@ -351,6 +351,10 @@ const BASELINE_HEADER = [
 ]
 const ADVICE =
   "Route by the resource's owner. Only a creation flow with no source row may use defaultCreationHost."
+const escapeRegex =
+  typeof RegExp.escape === 'function'
+    ? RegExp.escape
+    : (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Why test support too: harnesses and fixtures seed settings for tests; they never route host work.
 const TEST_SUPPORT_PATH =
@@ -369,7 +373,7 @@ function focusSources(all) {
   let readers
   do {
     // Star exports forward readers without ever naming them.
-    const patterns = names.map(RegExp.escape)
+    const patterns = names.map(escapeRegex)
     if (!searched.size) {
       patterns.push(STAR_REEXPORT_STATEMENT.source)
     }

@@ -18493,7 +18493,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Aucun aperçu de conversation disponible",
-            "dragToResume": "Glissez pour reprendre dans un nouvel onglet",
             "resumeInNewTab": "Reprendre dans un nouvel onglet",
             "toggleSessionDetails": "Détails de la session {{value0}}",
             "copyResumeCommand": "Copier la commande de reprise",

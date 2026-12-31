@@ -11,6 +11,7 @@ import {
   sendTerminalSideEffects
 } from './backend-terminal-document-registry'
 import type {
+  BackendRuntimeCoreIpcHostParams,
   BackendRuntimeTerminalInvokeParams,
   BackendRuntimeTerminalNotifyParams
 } from '#shared/backend/backend-runtime-contract'
@@ -31,6 +32,10 @@ import {
   type RuntimeDesktopSurface
 } from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import {
+  ConversationReferencePageSchema,
+  ConversationReferenceSchema
+} from '#shared/conversation-reference'
 
 export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface> & {
   isWindowVisible?: (key: string) => boolean
@@ -72,7 +77,8 @@ export function createBackendTerminalIpcHost(
   notices: Pick<
     RuntimeDesktopSurface,
     'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
-  > = { showNotification: () => false }
+  > = { showNotification: () => false },
+  callHost?: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
 ): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
@@ -124,7 +130,31 @@ export function createBackendTerminalIpcHost(
       Promise.reject(new Error('No renderer window available')),
     windowIdOfKey: (key) => windowSurface?.windowIdOfKey?.(key) ?? null,
     rendererIdOfWindow: (id) => windowSurface?.rendererIdOfWindow?.(id) ?? null,
-    isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
+    isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0,
+    ...(callHost
+      ? {
+          forwardConversationReference: (method, request, options) =>
+            callHost(
+              {
+                op: 'conversationReference',
+                method,
+                request,
+                ...(options?.ownWslHostsOnly ? { options: { ownWslHostsOnly: true } } : {})
+              },
+              options?.signal
+            ).then((result) => ConversationReferencePageSchema.parse(result)),
+          forwardConversationReferenceCreate: (request, options) =>
+            callHost(
+              {
+                op: 'conversationReference',
+                method: 'conversation.createReference',
+                request,
+                ...(options?.ownWslHostsOnly ? { options: { ownWslHostsOnly: true } } : {})
+              },
+              options?.signal
+            ).then((result) => ConversationReferenceSchema.parse(result))
+        }
+      : {})
   })
 
   const createSyntheticEvent = (

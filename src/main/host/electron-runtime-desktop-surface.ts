@@ -29,6 +29,7 @@ import {
 } from '../ipc/notifications/notification-click-route'
 import { screencastHostDisplay } from '../browser/cdp/screencast/browser-screencast-host-scale'
 import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
+import { forwardConversationReference } from '../ai-vault/conversation-reference-routing'
 
 // Shown banners about a bot's item: once it is answered they are closed here.
 const itemBanners = new Map<Notification, { paneKey: string; release: () => void }>()
@@ -52,6 +53,7 @@ function openOnClick(notification: Notification, target: OwnerNoticeClickTarget)
 }
 
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
+  forwardConversationReference,
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
   showNotification: ({ id, title, body, sound, worktreeId, paneKey, botId }) => {

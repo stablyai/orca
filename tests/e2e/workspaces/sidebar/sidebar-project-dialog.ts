@@ -5,9 +5,13 @@ function sidebarHeaderActions(page: Page) {
   return page.locator('[data-sidebar-header-actions]')
 }
 
+export function workspaceCreateButtonLabel(locale = process.env.ORCA_E2E_LOCALE): string {
+  return locale?.toLowerCase().startsWith('zh') ? '新工作区' : 'New workspace'
+}
+
 export async function openSidebarWorkspaceComposer(page: Page): Promise<void> {
   const createButton = sidebarHeaderActions(page).getByRole('button', {
-    name: 'New workspace',
+    name: workspaceCreateButtonLabel(),
     exact: true
   })
   await expect(createButton).toBeVisible()

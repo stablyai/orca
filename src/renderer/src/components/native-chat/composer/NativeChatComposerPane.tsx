@@ -32,6 +32,7 @@ import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-st
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-composer-app-menu-selection'
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
+import { useConversationReferencePending } from '../use-conversation-reference-drop'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type * as C from './native-chat-composer-types'
@@ -149,6 +150,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       })
     const { completeItem } = picker
     const mentions = useNativeChatComposerMentions(room, draft, picker, {
+      input: textareaRef,
+      environmentId: structuredTransport?.runtimeEnvironmentId ?? undefined,
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
       caret,
@@ -283,6 +286,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       optimisticSendOutcome,
       terminalTabId
     })
+    const pendingConversationReference = useConversationReferencePending(draftScopeKey)
     const { goalMode, ...submission } = useNativeChatComposerSubmit({
       agent,
       textareaRef,
@@ -295,6 +299,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...mentions.submitHold,
       ...orcaAway?.submitHold,
       preparingDrop: fileDrops.preparingDrop,
+      pendingConversationReference,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -310,6 +315,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
       preparingDrop: fileDrops.preparingDrop,
+      pendingConversationReference,
       disabled,
       structuredTransport,
       editSession,
@@ -369,9 +375,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       recall: editSession ? undefined : recall.recall,
       isComposing: imeEnterGesture.isComposing,
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
-      // Like an edit, a drop awaiting its first chip may complete text but cannot dispatch it.
+      // Like an edit, a drop or pending reference awaiting its token may complete text but cannot dispatch it.
       dispatchPickerCommand:
-        editSession || fileDrops.preparingDrop
+        editSession || fileDrops.preparingDrop || pendingConversationReference
           ? chooseEditItem
           : (item) =>
               // Completed, not run: the command waits in the box until Orca is back.

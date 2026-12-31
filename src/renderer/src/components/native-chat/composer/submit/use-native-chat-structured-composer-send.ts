@@ -13,20 +13,21 @@ import {
   captureNativeChatStagedInput,
   forgetRemovedNativeChatStagedFiles
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
-import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import { mayHoldAgentReferences } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { withConversationReferenceInstructions } from '#shared/conversation-reference'
 import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
-import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { parseAgentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   isStructuredAgentSessionGoalCommand,
   structuredAgentSessionCommandChangesConversation
-} from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/view/structured-agent-session-composer'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   classifyNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
@@ -269,7 +270,7 @@ export function useNativeChatStructuredComposerSend({
       }
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
-        text,
+        withConversationReferenceInstructions(text),
         attachments,
         promptSkillRefs(submission.draft?.document),
         {

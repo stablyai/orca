@@ -69,6 +69,7 @@ type CachedAiVaultList = {
 const cachedLists = new Map<string, CachedAiVaultList>()
 // One per cached list, cleared whenever the list leaves the cache.
 const expiryTimers = new Map<string, NodeJS.Timeout>()
+
 let scanCoordinator = new AiVaultScanCoordinator()
 // Reject cache writes from scans that began before invalidation, or late results can resurrect deleted sessions.
 let cacheGeneration = 0

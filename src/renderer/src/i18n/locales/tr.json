@@ -18742,7 +18742,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Konuşma önizlemesi yok",
-            "dragToResume": "Yeni sekmede devam ettirmek için sürükleyin",
             "resumeInNewTab": "Yeni Sekmede Devam Ettir",
             "toggleSessionDetails": "{{value0}} oturum ayrıntıları",
             "copyResumeCommand": "Devam Ettirme Komutunu Kopyala",

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
-import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { claudeProfileHistoryDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { getCachedWslDistros, hasCachedWslDistros } from '../../wsl/discovery/distro-catalog'
 import {
@@ -152,6 +152,7 @@ export function configuredAdditionalCodexHomePaths(): readonly string[] {
 async function scanWslHomeDirs(): Promise<{ homes: string[]; confirmed: boolean }> {
   if (
     process.platform !== 'win32' ||
+    (import.meta.env.MODE === 'e2e' && process.env.ORCA_E2E_ISOLATE_SESSION_HISTORY === '1') ||
     (hasCachedWslDistros() && getCachedWslDistros()?.length === 0)
   ) {
     return { homes: [], confirmed: true }

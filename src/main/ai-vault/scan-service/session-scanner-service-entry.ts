@@ -1,9 +1,10 @@
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { readConversationTranscript } from '../conversation-transcript-reader'
 import { setActiveSink } from '../../observability/tracer'
-import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
-import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isAiVaultTitleAgent } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
@@ -180,6 +181,12 @@ async function computeRequest(
   }
   if (request.operation === 'firstPrompt') {
     return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
+  }
+  if (request.operation === 'conversationRead') {
+    return {
+      operation: 'conversationRead',
+      value: await readConversationTranscript(request.request, signal)
+    }
   }
   const startedAt = performance.now()
   const { result, work, pages } = await runScanReportingProgress({

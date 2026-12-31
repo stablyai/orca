@@ -1,31 +1,29 @@
 import {
   createSessionSearchClient,
   unavailableSessionSearchStatus
-} from '../../../../../shared/ai-vault/search/ai-vault-search-client'
+} from '#shared/ai-vault/search/ai-vault-search-client'
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { parseCreatedConversationReference } from '#shared/conversation-reference'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
   type AiVaultPrepareSessionResumeRequest
-} from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultDeleteSessionArgs } from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS,
   readAiVaultSessionHandoffResult,
   type AiVaultSessionHandoffArgs
-} from '../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import type { AiVaultSessionTitlesArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type {
-  AiVaultListArgs,
-  AiVaultListResult
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+import type { AiVaultSessionTitlesArgs } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultListArgs, AiVaultListResult } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   normalizeExecutionHostId,
   normalizeExecutionHostScope,
   toRuntimeExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 import {
   assertEnvironmentPairing,
@@ -35,7 +33,7 @@ import {
 import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
-} from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
+} from '#shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
 import { translate } from '@/i18n/i18n'
@@ -46,6 +44,18 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     'relay'
   )
   return {
+    createConversationReference: (request) => {
+      if (
+        request.executionHostId !== undefined &&
+        !addressesOwnRuntime(normalizeExecutionHostId(request.executionHostId) ?? 'all')
+      ) {
+        return Promise.reject(new Error('The source conversation belongs to another host.'))
+      }
+      return callRuntimeResult('conversation.createReference', request).then(
+        parseCreatedConversationReference
+      )
+    },
+    readConversationReference: (request) => callRuntimeResult('conversation.read', request),
     // A browser searches only its selected paired runtime.
     searchSessions: (request, executionHostScope) =>
       addressesOwnRuntime(executionHostScope)

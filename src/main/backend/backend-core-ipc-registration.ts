@@ -1,8 +1,9 @@
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
-import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/backend/backend-runtime-contract'
+import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
 import {
   initializeSyntheticTitleRuntime,
   restoreSyntheticTitleQuestion
@@ -51,6 +52,7 @@ export type RegisterBackendCoreIpcOptions = {
     args: unknown[]
   ) => Promise<void> | void
   hostTrash: (path: string) => Promise<void>
+  callHost?: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
@@ -236,13 +238,23 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   })
   configureRemoteAiVaultSessionDelete({ removePath })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
-    const [vault, search, del, scanner, searchCall] = await Promise.all([
+    const [vault, search, del, scanner, searchCall, references, groups] = await Promise.all([
       import('../ipc/ai-vault/ai-vault'),
       import('../ipc/ai-vault/ai-vault-search'),
       import('../ipc/ai-vault/ai-vault-delete'),
       import('../ai-vault/runtime-hosts/runtime-session-scanner'),
-      import('../ai-vault/runtime-hosts/runtime-session-search-call')
+      import('../ai-vault/runtime-hosts/runtime-session-search-call'),
+      import('../ipc/ai-vault/conversation-reference'),
+      import('../bots/groups/bot-group-session-access')
     ])
+    references.registerConversationReferenceHandlers(
+      ipc,
+      ensureStructuredSessionOwnership,
+      (id) => groups.assertBotGroupSessionAccess(runtime, id),
+      opts.callHost
+        ? (method, request) => opts.callHost!({ op: 'conversationReference', method, request })
+        : undefined
+    )
     search.registerAiVaultSearchHandlers(
       {
         callRuntimeSearch: (envId, method, params) =>

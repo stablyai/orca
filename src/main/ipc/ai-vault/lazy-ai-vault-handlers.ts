@@ -2,12 +2,17 @@ import { app, BrowserWindow, shell } from 'electron'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
   AI_VAULT_SCAN_PROGRESS_CHANNEL
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
-import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultSessionResumePreparation } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+
+const CONVERSATION_REFERENCE_IPC_CHANNELS = [
+  'aiVault:createConversationReference',
+  'aiVault:readConversationReference'
+] as const
 
 export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:listSessions',
@@ -27,6 +32,7 @@ export const AI_VAULT_IPC_CHANNELS = [
 
 export type LazyAiVaultHandlerOptions = {
   ensureStructuredSessionOwnership: () => Promise<void>
+  assertStructuredSessionAccess: (sessionId: string) => Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
   getTaskFolderRootsByWorkspaceId?: () => Readonly<Record<string, string>>
@@ -49,6 +55,16 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     if (!window.isDestroyed()) {
       window.webContents.send('aiVault:windowFocused')
     }
+  })
+
+  // Conversation references are dropped into composers before any history list opens.
+  registerLazyIpcHandleGroup(CONVERSATION_REFERENCE_IPC_CHANNELS, async (ipc) => {
+    const { registerConversationReferenceHandlers } = await import('./conversation-reference')
+    registerConversationReferenceHandlers(
+      ipc,
+      options.ensureStructuredSessionOwnership,
+      options.assertStructuredSessionAccess
+    )
   })
 
   registerLazyIpcHandleGroup(AI_VAULT_IPC_CHANNELS, async (ipc) => {

@@ -14,30 +14,30 @@ import {
 } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
 import { DashboardAgentRowTrailingControls } from './rows/DashboardAgentRowTrailingControls'
 import { DashboardAgentRowToolStep } from './rows/DashboardAgentRowToolStep'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from './rows/agent-row-title-floor'
-import { programStatusAttentionLine } from '../../../../shared/program-status/presentation'
+import { programStatusAttentionLine } from '#shared/program-status/presentation'
 import {
   agentRowToolInput,
   showsAgentToolPreview
-} from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
+} from '#shared/agent-status/presentation/agent-row-tool-preview'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
 import {
   agentRowDisplayDotState,
   agentRowDotState as asDotState
-} from '../../../../shared/agent-row-dot-state'
+} from '#shared/agent-row-dot-state'
 import {
   agentMainAgentVerdict,
   agentVerdictDisplayMark
-} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { agentToolDisplayName } from '#shared/agent-status/presentation/agent-tool-preview'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { agentRowTimeAt, lastEnteredDoneAt } from './rows/agent-finished-timestamp'
 import { agentChildRowMessageLine } from '@/lib/agent-status/presentation/agent-child-row-text'
@@ -48,6 +48,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { RowDismissKind } from '@/components/sidebar/threads/unified/use-row-archive'
 import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
+import {
+  canReferenceAgentRow,
+  startAgentRowReferenceDrag
+} from '@/lib/agent-row-conversation-reference'
 
 // Detached roots can keep the same translator across resource revisions.
 function timeAgoLocale(
@@ -169,14 +173,19 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     },
     [onActivate, agent]
   )
-  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
+  const conversationName = useAgentRowConversationName(agent)
+  const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
+  const menuTrigger = useAgentRowMenuTrigger(
+    agent,
+    handleActivate,
+    sendTargetStatus,
+    prompt || undefined
+  )
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
   // Why: a row known only by its terminal title has no real clock.
   const rowAt = startedAt === null && doneAt === null ? null : agentRowTimeAt(agent)
-  const conversationName = useAgentRowConversationName(agent)
-  const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
   const displayLabel =
     prompt ||
@@ -281,9 +290,14 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     </span>
   )
 
+  // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
   return (
-    // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
     <div
+      draggable={!sendTargetStatus && canReferenceAgentRow(agent)}
+      onDragStart={(event) => {
+        event.stopPropagation()
+        startAgentRowReferenceDrag(event, agent, prompt, Boolean(sendTargetStatus))
+      }}
       onClickCapture={sendTargetRow.onClickCapture}
       onMouseDown={sendTargetRow.onMouseDown}
       onClick={handleActivate}

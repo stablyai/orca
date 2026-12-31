@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import {
+  Bell,
+  BellOff,
+  Check,
+  Folder,
+  MessageSquareQuote,
+  SquareArrowOutUpRight
+} from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -14,6 +21,12 @@ import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-arch
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
+import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
+import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
+import {
+  agentRowConversationReference,
+  canReferenceAgentRow
+} from '@/lib/agent-row-conversation-reference'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -81,6 +94,8 @@ function AgentRowMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const { agent } = target
+  const conversationName = useAgentRowConversationName(agent)
+  const displayTitle = target.title?.trim() || conversationName?.trim() || undefined
   const [reference] = useState(() =>
     resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, agent)
   )
@@ -101,6 +116,18 @@ function AgentRowMenuItems({
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
+      {canReferenceAgentRow(agent) ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            void referenceConversationInFocusedChat(
+              agentRowConversationReference(agent, displayTitle)
+            )
+          }
+        >
+          <MessageSquareQuote className="size-3.5" />
+          {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
+        </DropdownMenuItem>
+      ) : null}
       {markable ? (
         <DropdownMenuItem
           onSelect={select(() =>

@@ -1,7 +1,8 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import * as launches from './native-chat-launch-draft-checkpoint'
+import { pendingConversationReferenceWrites } from './native-chat-pending-conversation-references'
 import {
   sameNativeChatComposerDraftContent,
   sameNativeChatComposerTargetSelection
@@ -347,6 +348,7 @@ export async function nativeChatComposerDraftWriteSettled(scopeKey: string): Pro
 
 /** Settles once every write issued so far has been confirmed or refused; false if any write was refused. */
 export async function nativeChatComposerDraftWritesSettled(): Promise<boolean> {
+  await Promise.all(pendingConversationReferenceWrites())
   let allConfirmed = true
   while (inFlight.size > 0) {
     const results = await Promise.allSettled(inFlight)

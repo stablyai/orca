@@ -14948,7 +14948,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Nenhuma pré-visualização de conversa disponível",
-            "dragToResume": "Arraste para retomar em uma nova aba",
             "resumeInNewTab": "Retomar em Nova Aba",
             "toggleSessionDetails": "Detalhes da sessão {{value0}}",
             "copyResumeCommand": "Copiar Comando para Retomar",

@@ -3,7 +3,9 @@ import {
   FileJson,
   FolderOpen,
   LocateFixed,
+  MessageCircle,
   MessageSquarePlus,
+  MessageSquareQuote,
   PanelTopOpen,
   Play,
   Trash2
@@ -29,6 +31,8 @@ export function SessionActionMenuItems({
   jumpWorkspaceId,
   onJumpToWorktree,
   onCopyResume,
+  onReferenceConversation,
+  onCopyReference,
   onCopyId,
   onCopyPath,
   onOpenLog,
@@ -53,6 +57,9 @@ export function SessionActionMenuItems({
   onJumpToWorktree?: () => void
   // Hide resume-command copy for zero-turn sessions; it would reopen an empty conversation despite not-saved status.
   onCopyResume?: () => void
+  /** Puts the reference in the message box of the chat visible in the focused group. */
+  onReferenceConversation?: () => void
+  onCopyReference?: () => void
   onCopyId: () => void
   onCopyPath?: () => void
   onOpenLog?: () => void
@@ -79,6 +86,18 @@ export function SessionActionMenuItems({
   const deleteLabel = t('auto.components.right.sidebar.AiVaultSessionRow.delete', 'Delete')
   return (
     <>
+      {onReferenceConversation ? (
+        <Item onSelect={onReferenceConversation}>
+          <MessageSquareQuote className="size-3.5" />
+          {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
+        </Item>
+      ) : null}
+      {onCopyReference ? (
+        <Item onSelect={onCopyReference}>
+          <MessageCircle className="size-3.5" />
+          {t('components.native-chat.conversationReference.copy', 'Copy conversation reference')}
+        </Item>
+      ) : null}
       {onJumpToOriginalPane ? (
         <Item onSelect={onJumpToOriginalPane}>
           <LocateFixed className="size-3.5" />

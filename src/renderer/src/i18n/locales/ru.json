@@ -19384,7 +19384,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Предпросмотр разговора недоступен",
-            "dragToResume": "Перетащите, чтобы продолжить в новой вкладке",
             "resumeInNewTab": "Продолжить в новой вкладке",
             "toggleSessionDetails": "Подробности сессии {{value0}}",
             "copyResumeCommand": "Копировать команду продолжения",

@@ -1,17 +1,22 @@
 import type { JSONContent } from '@tiptap/react'
-import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentReferenceToken } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentReferenceToken } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   imageReferenceToken,
   splitImageReferences
-} from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
+} from '#shared/native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from './native-chat-pasted-text-reference'
 import {
   BOT_MENTION_NODE,
   botMentionContent,
   botMentionText,
   promptDocument
-} from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
+} from '#shared/native-chat/input/composer/dom/bot-mention'
+import {
+  CONVERSATION_REFERENCE_NODE,
+  conversationReferenceToken,
+  splitConversationReferences
+} from '#shared/conversation-reference'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
@@ -79,20 +84,37 @@ export function openingPromptContent(document: JSONContent | undefined, text: st
     : promptTextContent(text)
 }
 
+function promptLineContent(line: string): JSONContent[] {
+  return splitImageReferences(line).flatMap((part) =>
+    typeof part === 'string'
+      ? part
+          .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+          .flatMap((piece, index): JSONContent[] =>
+            piece === ''
+              ? []
+              : index % 2 === 1
+                ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
+                : botMentionContent(piece)
+          )
+      : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+  )
+}
+
 export function promptTextContent(text: string): JSONContent {
   return promptDocument(text, (line) =>
-    splitImageReferences(line).flatMap((part) =>
-      typeof part === 'string'
-        ? part
-            .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-            .flatMap((piece, index): JSONContent[] =>
-              piece === ''
-                ? []
-                : index % 2 === 1
-                  ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                  : botMentionContent(piece)
-            )
-        : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+    splitConversationReferences(line).flatMap((reference) =>
+      typeof reference === 'string'
+        ? promptLineContent(reference)
+        : [
+            {
+              type: CONVERSATION_REFERENCE_NODE,
+              attrs: {
+                uri: reference.uri,
+                title: reference.title,
+                token: conversationReferenceToken(reference)
+              }
+            }
+          ]
     )
   )
 }
