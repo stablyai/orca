@@ -29,7 +29,7 @@ export class TerminalChunkTails {
   constructor(
     private readonly deps: Pick<
       PtyOutputIngestionDeps,
-      'window' | 'records' | 'input' | 'registry'
+      'window' | 'records' | 'input' | 'output' | 'registry'
     >,
     private readonly shellCommandMarks: ShellCommandMarks
   ) {}
@@ -63,14 +63,22 @@ export class TerminalChunkTails {
    *  and the cursor may have moved. */
   noteGap(ptyId: string): void {
     const pty = this.deps.registry().ensurePtyRecord(ptyId)
+    const seed = pty?.tailSeed
+    if (seed) {
+      seed.livePendingAnsi = PENDING_CURSOR_JUMP
+    }
+    // The saved text already shows what is missing.
+    const covered = seed && this.deps.output.getPtyOutputSequence(ptyId) <= seed.through
     if (pty) {
-      pty.tailPendingAnsi = PENDING_CURSOR_JUMP
+      pty.tailPendingAnsi = covered ? pty.tailPendingAnsi : PENDING_CURSOR_JUMP
       // Before any output, too: a gap ahead of the reattach fence still rules out its vouch.
       pty.commandPaint ??= new TerminalCommandPaint()
       pty.commandPaint.noteGap()
     }
     for (const leaf of this.deps.records.getLeavesForPty(ptyId)) {
-      leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
+      if (!covered || leaf.tailPendingAnsi !== pty?.tailPendingAnsi) {
+        leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
+      }
     }
   }
 

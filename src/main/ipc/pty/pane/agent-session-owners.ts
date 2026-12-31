@@ -25,7 +25,7 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
 ): void {
   const text =
     typeof result.snapshot === 'string' && result.snapshot.length > 0
-      ? result.snapshot
+      ? result.snapshot + (result.pendingEscapeTailAnsi ?? '')
       : typeof result.coldRestore?.scrollback === 'string' &&
           result.coldRestore.scrollback.length > 0
         ? result.coldRestore.scrollback
