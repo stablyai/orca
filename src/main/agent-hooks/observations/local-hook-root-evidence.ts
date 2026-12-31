@@ -4,7 +4,7 @@ import {
   createLocalPtyInventoryReader,
   createLocalTmuxManagedPtyResolver
 } from './local-tmux-managed-pty'
-import { createLocalHookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
+import { createLocalHookRootEvidenceReader } from '#shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
 import { createWindowsHookRootEvidenceReader } from './windows-hook-root-evidence'

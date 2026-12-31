@@ -13,6 +13,10 @@ import {
   listLiveDaemonPtyIds
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 
+export function desktopStatusSweep(isDesktop: boolean, runtime: OrcaRuntimeService, store: Store) {
+  return isDesktop ? () => startRestoredStatusSweep(runtime, store) : undefined
+}
+
 export function startRestoredStatusSweep(
   runtime: OrcaRuntimeService | null,
   store: Store | null

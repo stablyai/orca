@@ -12,7 +12,7 @@ export type MarkupComposeResult = {
   byteLength: number
 }
 
-export type MarkupComposeInput = {
+type MarkupComposeInput = {
   image: CanvasImageSource
   /** On-screen size of the content box the canvas overlaid (CSS pixels). */
   displayCssWidth: number
@@ -35,7 +35,7 @@ export function clampMarkupScale(scale: number): number {
 }
 
 // Reduce one uniform scale to meet the pixel budget without misaligning strokes.
-export function effectiveMarkupScale(
+function effectiveMarkupScale(
   displayCssWidth: number,
   displayCssHeight: number,
   outputScale: number,
@@ -49,7 +49,7 @@ export function effectiveMarkupScale(
   return Math.min(scale, Math.sqrt(maxPixels / area))
 }
 
-export function markupCanvasSize(
+function markupCanvasSize(
   displayCssWidth: number,
   displayCssHeight: number,
   outputScale: number,
@@ -63,7 +63,7 @@ export function markupCanvasSize(
   }
 }
 
-export function dataUrlByteLength(dataUrl: string): number {
+function dataUrlByteLength(dataUrl: string): number {
   const commaIndex = dataUrl.indexOf(',')
   if (commaIndex === -1) {
     return 0
@@ -74,7 +74,7 @@ export function dataUrlByteLength(dataUrl: string): number {
 }
 
 // Try progressively smaller PNGs; never fall back to JPEG because clipboard delivery requires PNG.
-export const MARKUP_DOWNSCALE_STEPS = [1, 0.85, 0.7, 0.55, 0.4, 0.3] as const
+const MARKUP_DOWNSCALE_STEPS = [1, 0.85, 0.7, 0.55, 0.4, 0.3] as const
 
 function createCanvas(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')

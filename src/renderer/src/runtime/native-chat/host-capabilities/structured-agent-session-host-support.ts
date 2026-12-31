@@ -38,11 +38,19 @@ export async function structuredAgentSessionHostSupports(
  *  answered without the capability, for a decision an unverified host must not pass. */
 export async function structuredAgentSessionHostCapabilityState(
   target: RuntimeClientTarget,
-  capability: RuntimeCapability
+  capability: RuntimeCapability,
+  /** Nobody waits for it, so asking does not count as use of an idle host. */
+  background?: boolean
 ): Promise<StructuredAgentSessionHostCapabilityState> {
   try {
     if (target.kind !== 'local') {
-      const supported = await runtimeEnvironmentSupportsCapability(target.environmentId, capability)
+      const supported = await runtimeEnvironmentSupportsCapability(
+        target.environmentId,
+        capability,
+        undefined,
+        undefined,
+        background
+      )
       return supported ? 'supported' : 'unsupported'
     }
     const capabilities =

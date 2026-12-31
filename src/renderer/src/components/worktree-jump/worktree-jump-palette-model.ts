@@ -85,7 +85,7 @@ export type HintRow = {
   label: string
   onSeeMore?: () => void
 }
-export type CreateWorktreePaletteItem = {
+type CreateWorktreePaletteItem = {
   id: typeof CREATE_WORKTREE_ITEM_ID
   type: 'create-worktree'
 }

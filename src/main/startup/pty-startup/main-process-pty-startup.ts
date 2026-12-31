@@ -24,7 +24,8 @@ import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/d
 import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import {
   initializeDesktopProviderScope,
-  installDesktopDaemonProviderRoutes
+  installDesktopDaemonProviderRoutes,
+  installServeProviderScope
 } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
@@ -241,7 +242,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
 export function bindTerminalRuntimeStartupServices(
   services: Promise<WindowsDesktopStartupServices>
 ): void {
-  if (!state.isServeMode) {
+  if (state.isServeMode) {
+    installServeProviderScope()
+  } else {
     installDesktopDaemonProviderRoutes({
       appVersion: app.getVersion(),
       store: () => state.store,

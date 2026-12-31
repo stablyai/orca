@@ -7,6 +7,8 @@ export type RuntimeRpcSubscriptionHandlers = {
   /** Each successful frame's result. */
   onEvent: (result: unknown, runtimeId?: string) => void
   onError: (error: unknown) => void
+  /** A remote connection can recover and replay the subscription after a transport error. */
+  onTransportError?: (error: unknown) => void
   /** Only a remote transport reports its own close; the local stream ends with a frame. */
   onClose: () => void
 }
@@ -36,6 +38,10 @@ export async function subscribeRuntimeRpc(
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(target.environmentId)
     },
-    { onResponse, onError: handlers.onError, onClose: handlers.onClose }
+    {
+      onResponse,
+      onError: handlers.onTransportError ?? handlers.onError,
+      onClose: handlers.onClose
+    }
   )
 }
