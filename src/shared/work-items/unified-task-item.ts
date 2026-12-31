@@ -2,6 +2,7 @@ import type { GitHubWorkItem } from '../github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../gitlab/gitlab-types'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
+import { isPlainRecord } from '../validation/plain-record'
 import type { TaskSourceId } from './task-providers'
 import type { UnifiedTaskItem, UnifiedTaskKind } from './unified-task-types'
 
@@ -17,10 +18,6 @@ const MAX_SUMMARY_CHARS = 2000
 const MAX_STRING_FIELD_CHARS = 200
 const MAX_ARRAY_ITEMS = 32
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readOpaqueIdentifier(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return String(value)
@@ -33,7 +30,9 @@ function readOpaqueIdentifier(value: unknown): string | undefined {
 }
 
 export function isValidPluginTaskListPayload(rawResponse: unknown): boolean {
-  return Array.isArray(rawResponse) || (isRecord(rawResponse) && Array.isArray(rawResponse.items))
+  return (
+    Array.isArray(rawResponse) || (isPlainRecord(rawResponse) && Array.isArray(rawResponse.items))
+  )
 }
 
 function readTrimmedString(value: unknown, maxChars = MAX_STRING_FIELD_CHARS): string | undefined {
@@ -77,7 +76,7 @@ function readStringArray(value: unknown): string[] | undefined {
     }
     const text =
       readTrimmedString(entry) ??
-      (isRecord(entry)
+      (isPlainRecord(entry)
         ? (readTrimmedString(entry.name) ??
           readTrimmedString(entry.displayName) ??
           readTrimmedString(entry.login) ??
@@ -194,83 +193,111 @@ export function normalizeJiraIssueToUnifiedTask(issue: JiraIssue): UnifiedTaskIt
   }
 }
 
+type PluginTaskSourceMeta = {
+  sourceId: TaskSourceId
+  sourceLabel: string
+  pluginKey: string
+  pluginSourceId: string
+  reposById?: ReadonlyMap<string, RepoAttribution>
+}
+
+function readPluginTaskAuthor(rawAuthor: unknown): string | undefined {
+  const direct = readTrimmedString(rawAuthor)
+  if (direct) {
+    return direct
+  }
+  if (!isPlainRecord(rawAuthor)) {
+    return undefined
+  }
+  return (
+    readTrimmedString(rawAuthor.displayName) ??
+    readTrimmedString(rawAuthor.name) ??
+    readTrimmedString(rawAuthor.login)
+  )
+}
+
+function readPluginTaskIdentity(
+  raw: Record<string, unknown>,
+  index: number
+): { id: string; key: string } {
+  const id =
+    readOpaqueIdentifier(raw.id) ??
+    readOpaqueIdentifier(raw.key) ??
+    readOpaqueIdentifier(raw.identifier) ??
+    readOpaqueIdentifier(raw.number) ??
+    `item-${index + 1}`
+  const rawNumber = readTrimmedString(raw.number)
+  const key =
+    readTrimmedString(raw.key) ??
+    readTrimmedString(raw.identifier) ??
+    (rawNumber ? `#${rawNumber}` : undefined) ??
+    readTrimmedString(id) ??
+    id
+  return { id, key }
+}
+
+function normalizePluginTaskItem(
+  raw: unknown,
+  index: number,
+  meta: PluginTaskSourceMeta
+): UnifiedTaskItem | null {
+  if (!isPlainRecord(raw)) {
+    return null
+  }
+  const title = readTrimmedString(raw.title ?? raw.name ?? raw.summary, MAX_TITLE_CHARS)
+  if (!title) {
+    return null
+  }
+  const { id, key } = readPluginTaskIdentity(raw, index)
+  const repoId = readTrimmedString(raw.repoId ?? raw.projectId)
+  const repoName =
+    readTrimmedString(raw.repoName ?? raw.projectName) ??
+    (repoId ? meta.reposById?.get(repoId)?.displayName : undefined)
+  const singleAssignee = readTrimmedString(raw.assignee)
+  const assignees =
+    readStringArray(raw.assignees) ?? (singleAssignee ? [singleAssignee] : undefined)
+  const metadata = isPlainRecord(raw.metadata) ? raw.metadata : undefined
+  return {
+    id,
+    key,
+    title,
+    kind: normalizeTaskKind(raw.kind ?? raw.type),
+    state: readTrimmedString(raw.state ?? raw.status) ?? 'open',
+    url: sanitizeHttpUrl(raw.url ?? raw.webUrl ?? raw.htmlUrl),
+    sourceId: meta.sourceId,
+    sourceLabel: meta.sourceLabel,
+    sourceKind: 'plugin',
+    pluginKey: meta.pluginKey,
+    pluginSourceId: meta.pluginSourceId,
+    repoId,
+    repoName,
+    author: readPluginTaskAuthor(raw.author),
+    assignees,
+    labels: readStringArray(raw.labels),
+    branchName: readTrimmedString(raw.branchName ?? raw.sourceBranch),
+    updatedAt: readTrimmedString(raw.updatedAt ?? raw.updated_at),
+    createdAt: readTrimmedString(raw.createdAt ?? raw.created_at),
+    summary: readTrimmedString(raw.summary ?? raw.description ?? raw.body, MAX_SUMMARY_CHARS),
+    ...(metadata ? { metadata } : {})
+  }
+}
+
 export function normalizePluginTaskItems(
   rawResponse: unknown,
-  meta: {
-    sourceId: TaskSourceId
-    sourceLabel: string
-    pluginKey: string
-    pluginSourceId: string
-    reposById?: ReadonlyMap<string, RepoAttribution>
-  }
+  meta: PluginTaskSourceMeta
 ): UnifiedTaskItem[] {
   const rawItems = Array.isArray(rawResponse)
     ? rawResponse
-    : isRecord(rawResponse) && Array.isArray(rawResponse.items)
+    : isPlainRecord(rawResponse) && Array.isArray(rawResponse.items)
       ? rawResponse.items
       : []
 
   const normalized: UnifiedTaskItem[] = []
   for (let index = 0; index < rawItems.length; index++) {
-    const raw = rawItems[index]
-    if (!isRecord(raw)) {
-      continue
+    const item = normalizePluginTaskItem(rawItems[index], index, meta)
+    if (item) {
+      normalized.push(item)
     }
-    const title = readTrimmedString(raw.title ?? raw.name ?? raw.summary, MAX_TITLE_CHARS)
-    if (!title) {
-      continue
-    }
-    const rawId =
-      readOpaqueIdentifier(raw.id) ??
-      readOpaqueIdentifier(raw.key) ??
-      readOpaqueIdentifier(raw.identifier) ??
-      readOpaqueIdentifier(raw.number) ??
-      `item-${index + 1}`
-    const rawNumber = readTrimmedString(raw.number)
-    const rawKey =
-      readTrimmedString(raw.key) ??
-      readTrimmedString(raw.identifier) ??
-      (rawNumber ? `#${rawNumber}` : undefined) ??
-      readTrimmedString(rawId) ??
-      rawId
-    const repoId = readTrimmedString(raw.repoId ?? raw.projectId)
-    const repoFromMap = repoId ? meta.reposById?.get(repoId) : undefined
-    const repoName = readTrimmedString(raw.repoName ?? raw.projectName) ?? repoFromMap?.displayName
-    const author =
-      readTrimmedString(raw.author) ??
-      (isRecord(raw.author)
-        ? (readTrimmedString(raw.author.displayName) ??
-          readTrimmedString(raw.author.name) ??
-          readTrimmedString(raw.author.login))
-        : undefined)
-    const singleAssignee = readTrimmedString(raw.assignee)
-    const assignees =
-      readStringArray(raw.assignees) ?? (singleAssignee ? [singleAssignee] : undefined)
-    const metadata = isRecord(raw.metadata) ? raw.metadata : undefined
-
-    normalized.push({
-      id: rawId,
-      key: rawKey,
-      title,
-      kind: normalizeTaskKind(raw.kind ?? raw.type),
-      state: readTrimmedString(raw.state ?? raw.status) ?? 'open',
-      url: sanitizeHttpUrl(raw.url ?? raw.webUrl ?? raw.htmlUrl),
-      sourceId: meta.sourceId,
-      sourceLabel: meta.sourceLabel,
-      sourceKind: 'plugin',
-      pluginKey: meta.pluginKey,
-      pluginSourceId: meta.pluginSourceId,
-      repoId,
-      repoName,
-      author,
-      assignees,
-      labels: readStringArray(raw.labels),
-      branchName: readTrimmedString(raw.branchName ?? raw.sourceBranch),
-      updatedAt: readTrimmedString(raw.updatedAt ?? raw.updated_at),
-      createdAt: readTrimmedString(raw.createdAt ?? raw.created_at),
-      summary: readTrimmedString(raw.summary ?? raw.description ?? raw.body, MAX_SUMMARY_CHARS),
-      ...(metadata ? { metadata } : {})
-    })
   }
   return normalized
 }

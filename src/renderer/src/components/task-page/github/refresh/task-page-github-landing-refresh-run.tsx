@@ -39,6 +39,56 @@ import {
 } from './task-page-github-landing-wake'
 import type { TaskPageGitHubLandingRefreshGroups } from './use-task-page-github-landing-refresh'
 
+function resetInactiveLandingForGroups(groups: TaskPageGitHubLandingRefreshGroups): void {
+  const { githubLoad, githubSources } = groups
+  resetInactiveGitHubLandingState({
+    settledLandingIntentRef: githubLoad.settledLandingIntentRef,
+    setRetryingSourceKeys: githubSources.setRetryingSourceKeys,
+    setTasksRefreshing: githubLoad.setTasksRefreshing,
+    setTasksFiltering: githubLoad.setTasksFiltering,
+    setGithubListRevalidating: githubLoad.setGithubListRevalidating
+  })
+}
+
+function resetEmptyLandingForGroups(
+  groups: TaskPageGitHubLandingRefreshGroups,
+  query: string
+): void {
+  const { githubLoad, githubPages, repoCatalog, sourceState, githubSearch } = groups
+  resetEmptyGitHubLandingState(
+    {
+      taskRefreshNonce: githubLoad.taskRefreshNonce,
+      workItemsInvalidationNonce: repoCatalog.workItemsInvalidationNonce,
+      lastFetchedNonceRef: githubLoad.lastFetchedNonceRef,
+      lastFetchedInvalidationNonceRef: githubLoad.lastFetchedInvalidationNonceRef,
+      settledLandingIntentRef: githubLoad.settledLandingIntentRef,
+      pagesRef: githubPages.pagesRef,
+      currentPageRef: githubPages.currentPageRef,
+      countedTotalPagesRef: githubPages.countedTotalPagesRef,
+      setPages: githubPages.setPages,
+      setCurrentPage: githubPages.setCurrentPage,
+      setCountedTotalPages: githubPages.setCountedTotalPages,
+      setProvenPageLimit: githubPages.setProvenPageLimit,
+      setTasksError: githubLoad.setTasksError,
+      setFailedCount: githubLoad.setFailedCount,
+      setGithubUnavailable: githubLoad.setGithubUnavailable,
+      setTasksLoading: githubLoad.setTasksLoading,
+      setTasksRefreshing: githubLoad.setTasksRefreshing,
+      setTasksFiltering: githubLoad.setTasksFiltering,
+      setGithubListRevalidating: githubLoad.setGithubListRevalidating,
+      setLandingRequestKey: githubLoad.setLandingRequestKey
+    },
+    taskPageGitHubLandingRequestKey({
+      selectedReposKey: githubLoad.selectedReposKey,
+      sourceConsumedReposKey: sourceState.sourceConsumedReposKey,
+      appliedTaskSearch: githubSearch.appliedTaskSearch,
+      taskRefreshNonce: githubLoad.taskRefreshNonce,
+      workItemsInvalidationNonce: repoCatalog.workItemsInvalidationNonce
+    }),
+    githubLandingIntent(query)
+  )
+}
+
 export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRefreshGroups) {
   const { githubLoad, githubPages } = groups
   const { workItemsInvalidationNonce } = groups.repoCatalog
@@ -67,51 +117,14 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
-    resetInactiveGitHubLandingState({
-      settledLandingIntentRef: githubLoad.settledLandingIntentRef,
-      setRetryingSourceKeys,
-      setTasksRefreshing: githubLoad.setTasksRefreshing,
-      setTasksFiltering: githubLoad.setTasksFiltering,
-      setGithubListRevalidating: githubLoad.setGithubListRevalidating
-    })
+    resetInactiveLandingForGroups(groups)
     return
   }
   // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
   const q = stripRepoQualifiers(appliedTaskSearch.trim())
   const targetRepos = resolveGitHubTargetRepos(selectedRepos, sourceConsumedRepos)
   if (targetRepos.length === 0) {
-    resetEmptyGitHubLandingState(
-      {
-        taskRefreshNonce: githubLoad.taskRefreshNonce,
-        workItemsInvalidationNonce,
-        lastFetchedNonceRef: githubLoad.lastFetchedNonceRef,
-        lastFetchedInvalidationNonceRef: githubLoad.lastFetchedInvalidationNonceRef,
-        settledLandingIntentRef: githubLoad.settledLandingIntentRef,
-        pagesRef: githubPages.pagesRef,
-        currentPageRef: githubPages.currentPageRef,
-        countedTotalPagesRef: githubPages.countedTotalPagesRef,
-        setPages: githubPages.setPages,
-        setCurrentPage: githubPages.setCurrentPage,
-        setCountedTotalPages: githubPages.setCountedTotalPages,
-        setProvenPageLimit: githubPages.setProvenPageLimit,
-        setTasksError: githubLoad.setTasksError,
-        setFailedCount: githubLoad.setFailedCount,
-        setGithubUnavailable: githubLoad.setGithubUnavailable,
-        setTasksLoading: githubLoad.setTasksLoading,
-        setTasksRefreshing: githubLoad.setTasksRefreshing,
-        setTasksFiltering: githubLoad.setTasksFiltering,
-        setGithubListRevalidating: githubLoad.setGithubListRevalidating,
-        setLandingRequestKey: githubLoad.setLandingRequestKey
-      },
-      taskPageGitHubLandingRequestKey({
-        selectedReposKey: githubLoad.selectedReposKey,
-        sourceConsumedReposKey,
-        appliedTaskSearch,
-        taskRefreshNonce: githubLoad.taskRefreshNonce,
-        workItemsInvalidationNonce
-      }),
-      githubLandingIntent(q)
-    )
+    resetEmptyLandingForGroups(groups, q)
     return
   }
 

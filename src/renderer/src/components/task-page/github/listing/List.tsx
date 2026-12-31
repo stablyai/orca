@@ -11,6 +11,43 @@ import { GitHubTaskSourceNotices } from './GitHubTaskSourceNotices'
 import { TaskPageGitHubRows } from './Rows'
 import { PaginationBar } from '../../PaginationBar'
 import { supersedeGitHubListScrollRestore } from './task-page-github-list-scroll-restore'
+function PluginTaskSourceFallbackBanner({
+  sources,
+  onSelectSource
+}: {
+  sources: TaskPageGroups['listOptions']['fallbackPluginTaskSources']
+  onSelectSource: (
+    sourceKey: TaskPageGroups['listOptions']['fallbackPluginTaskSources'][number]['sourceKey']
+  ) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 bg-muted/35 px-4 py-2.5 text-sm text-foreground"
+    >
+      <span className="text-muted-foreground">
+        {t(
+          'auto.components.TaskPage.pluginTaskSourceFallbackHint',
+          'A plugin task source can handle these repositories:'
+        )}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {sources.map((source) => (
+          <Button
+            key={source.sourceKey}
+            variant="outline"
+            size="sm"
+            onClick={() => onSelectSource(source.sourceKey)}
+          >
+            {source.title}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function TaskPageGitHubList({
   groups
 }: {
@@ -33,7 +70,6 @@ export function TaskPageGitHubList({
     | 'workspaceActions'
   >
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const { selectedRepos } = groups.repoScope
   const { fallbackPluginTaskSources } = groups.listOptions
   const { sourceRepoSelection } = groups.sourceState
@@ -130,38 +166,14 @@ export function TaskPageGitHubList({
           onRetry={handleRetryIssuesFetch}
         />
         {hasGitHubFailureOrUnresolved && fallbackPluginTaskSources.length > 0 ? (
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 bg-muted/35 px-4 py-2.5 text-sm text-foreground"
-          >
-            <span className="text-muted-foreground">
-              {t(
-                'auto.components.TaskPage.pluginTaskSourceFallbackHint',
-                'A plugin task source can handle these repositories:'
-              )}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {fallbackPluginTaskSources.map((source) => (
-                <Button
-                  key={source.sourceKey}
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    taskSourceManuallyChangedRef.current = true
-                    openTaskPage(
-                      { taskSource: source.sourceKey },
-                      { recordTasksInteraction: false }
-                    )
-                    void updateSettings({ defaultTaskSource: source.sourceKey }).catch(
-                      () => undefined
-                    )
-                  }}
-                >
-                  {source.title}
-                </Button>
-              ))}
-            </div>
-          </div>
+          <PluginTaskSourceFallbackBanner
+            sources={fallbackPluginTaskSources}
+            onSelectSource={(sourceKey) => {
+              taskSourceManuallyChangedRef.current = true
+              openTaskPage({ taskSource: sourceKey }, { recordTasksInteraction: false })
+              void updateSettings({ defaultTaskSource: sourceKey }).catch(() => undefined)
+            }}
+          />
         ) : null}
         {showGitHubTaskSkeletons ? (
           <GitHubTaskListSkeleton

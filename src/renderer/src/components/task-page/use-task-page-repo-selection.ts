@@ -49,92 +49,22 @@ const readLocalizedOptions = () => ({
   linearDisplayPropertyOptions: getLinearDisplayProperties()
 })
 
-export function useTaskPageRepoSelection(
-  groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'providerStatus'>
-) {
-  const { languageRevision, settings, pageData } = groups.taskPage
-  const { repos } = groups.repoCatalog
-  const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
-    groups.providerStatus
+function useTaskPageListOptions({
+  languageRevision,
+  settings,
+  preflightStatus,
+  preflightStatusCurrent,
+  linearConnected,
+  selectedRepos
+}: {
+  languageRevision: number
+  settings: TaskPageGroups['taskPage']['settings']
+  preflightStatus: TaskPageGroups['providerStatus']['preflightStatus']
+  preflightStatusCurrent: boolean
+  linearConnected: boolean
+  selectedRepos: TaskPageGroups['repoCatalog']['repos']
+}) {
   const { updateSettings } = appStoreActions
-  const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
-
-  const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
-    () =>
-      getInitialTaskRepoSelection(
-        eligibleRepos,
-        pageData.preselectedRepoId,
-        settings?.defaultRepoSelection
-      ),
-    [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
-  )
-  const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
-  const taskPickerGroups = useMemo(
-    () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
-    [eligibleRepos, repoSelection]
-  )
-  const taskPickerRepos = useMemo(
-    () => taskPickerGroups.map((group) => group.repo),
-    [taskPickerGroups]
-  )
-
-  // Prune removed repos while preserving sticky-all and unchanged Set identity to avoid fetch churn.
-  const prevTaskPickerCountRef = useRef(taskPickerRepos.length)
-  useEffect(() => {
-    const prevCount = prevTaskPickerCountRef.current
-    prevTaskPickerCountRef.current = taskPickerRepos.length
-    const eligibleIds = new Set(eligibleRepos.map((r) => r.id))
-    const wasAll = repoSelection.size === prevCount && prevCount > 0
-    const pruned = new Set<string>()
-    for (const id of repoSelection) {
-      if (eligibleIds.has(id)) {
-        pruned.add(id)
-      }
-    }
-    if (wasAll) {
-      const allNow = new Set(taskPickerRepos.map((repo) => repo.id))
-      if (!areStringSetsEqual(allNow, repoSelection)) {
-        setRepoSelection(allNow)
-      }
-      return
-    }
-    if (pruned.size === 0 && eligibleIds.size === 0) {
-      return
-    }
-    const normalized = normalizeTaskRepoSelection(eligibleRepos, pruned)
-    if (!areStringSetsEqual(normalized, repoSelection)) {
-      setRepoSelection(normalized)
-    }
-  }, [eligibleRepos, repoSelection, taskPickerRepos])
-  const selectedRepos = useMemo(
-    () => eligibleRepos.filter((r) => repoSelection.has(r.id)),
-    [eligibleRepos, repoSelection]
-  )
-
-  // Reuse this provider-independent key while GitLab supplies no projectRef; adding one requires GitLab provider identity in the key.
-  const repoSelectionKey = useMemo(
-    () => buildSelectedReposKey(selectedRepos, (r) => getTaskPageRepoSourceContext(r, 'github')),
-    [selectedRepos]
-  )
-
-  const primaryRepo = selectedRepos[0] ?? null
-  const linearWorkspaces = linearStatus.workspaces ?? []
-  const selectedLinearWorkspaceId =
-    linearStatus.selectedWorkspaceId ??
-    linearStatus.activeWorkspaceId ??
-    linearWorkspaces[0]?.id ??
-    null
-  const selectedLinearWorkspace =
-    selectedLinearWorkspaceId && selectedLinearWorkspaceId !== 'all'
-      ? (linearWorkspaces.find((workspace) => workspace.id === selectedLinearWorkspaceId) ?? null)
-      : null
-  const jiraSites = useMemo(() => jiraStatus.sites ?? [], [jiraStatus.sites])
-  const selectedJiraSiteId =
-    jiraStatus.selectedSiteId ?? jiraStatus.activeSiteId ?? jiraSites[0]?.id ?? null
-  const selectedJiraSite =
-    selectedJiraSiteId && selectedJiraSiteId !== 'all'
-      ? (jiraSites.find((site) => site.id === selectedJiraSiteId) ?? null)
-      : null
   const preferredVisibleTaskProviders = useMemo(
     () => normalizeVisibleTaskProviders(settings?.visibleTaskProviders),
     [settings?.visibleTaskProviders]
@@ -233,6 +163,113 @@ export function useTaskPageRepoSelection(
   )
 
   return {
+    defaultTaskSource,
+    visibleTaskProviders,
+    pluginTaskSources,
+    visibleTaskSources,
+    taskSourceHandlerRegistry,
+    fallbackPluginTaskSources,
+    ...localizedOptions,
+    visibleSourceOptions,
+    hideTaskSource
+  }
+}
+
+export function useTaskPageRepoSelection(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'providerStatus'>
+) {
+  const { languageRevision, settings, pageData } = groups.taskPage
+  const { repos } = groups.repoCatalog
+  const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
+    groups.providerStatus
+  const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
+
+  const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
+    () =>
+      getInitialTaskRepoSelection(
+        eligibleRepos,
+        pageData.preselectedRepoId,
+        settings?.defaultRepoSelection
+      ),
+    [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
+  )
+  const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
+  const taskPickerGroups = useMemo(
+    () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
+    [eligibleRepos, repoSelection]
+  )
+  const taskPickerRepos = useMemo(
+    () => taskPickerGroups.map((group) => group.repo),
+    [taskPickerGroups]
+  )
+
+  // Prune removed repos while preserving sticky-all and unchanged Set identity to avoid fetch churn.
+  const prevTaskPickerCountRef = useRef(taskPickerRepos.length)
+  useEffect(() => {
+    const prevCount = prevTaskPickerCountRef.current
+    prevTaskPickerCountRef.current = taskPickerRepos.length
+    const eligibleIds = new Set(eligibleRepos.map((r) => r.id))
+    const wasAll = repoSelection.size === prevCount && prevCount > 0
+    const pruned = new Set<string>()
+    for (const id of repoSelection) {
+      if (eligibleIds.has(id)) {
+        pruned.add(id)
+      }
+    }
+    if (wasAll) {
+      const allNow = new Set(taskPickerRepos.map((repo) => repo.id))
+      if (!areStringSetsEqual(allNow, repoSelection)) {
+        setRepoSelection(allNow)
+      }
+      return
+    }
+    if (pruned.size === 0 && eligibleIds.size === 0) {
+      return
+    }
+    const normalized = normalizeTaskRepoSelection(eligibleRepos, pruned)
+    if (!areStringSetsEqual(normalized, repoSelection)) {
+      setRepoSelection(normalized)
+    }
+  }, [eligibleRepos, repoSelection, taskPickerRepos])
+  const selectedRepos = useMemo(
+    () => eligibleRepos.filter((r) => repoSelection.has(r.id)),
+    [eligibleRepos, repoSelection]
+  )
+
+  // Reuse this provider-independent key while GitLab supplies no projectRef; adding one requires GitLab provider identity in the key.
+  const repoSelectionKey = useMemo(
+    () => buildSelectedReposKey(selectedRepos, (r) => getTaskPageRepoSourceContext(r, 'github')),
+    [selectedRepos]
+  )
+
+  const primaryRepo = selectedRepos[0] ?? null
+  const linearWorkspaces = linearStatus.workspaces ?? []
+  const selectedLinearWorkspaceId =
+    linearStatus.selectedWorkspaceId ??
+    linearStatus.activeWorkspaceId ??
+    linearWorkspaces[0]?.id ??
+    null
+  const selectedLinearWorkspace =
+    selectedLinearWorkspaceId && selectedLinearWorkspaceId !== 'all'
+      ? (linearWorkspaces.find((workspace) => workspace.id === selectedLinearWorkspaceId) ?? null)
+      : null
+  const jiraSites = useMemo(() => jiraStatus.sites ?? [], [jiraStatus.sites])
+  const selectedJiraSiteId =
+    jiraStatus.selectedSiteId ?? jiraStatus.activeSiteId ?? jiraSites[0]?.id ?? null
+  const selectedJiraSite =
+    selectedJiraSiteId && selectedJiraSiteId !== 'all'
+      ? (jiraSites.find((site) => site.id === selectedJiraSiteId) ?? null)
+      : null
+  const listOptions = useTaskPageListOptions({
+    languageRevision,
+    settings,
+    preflightStatus,
+    preflightStatusCurrent,
+    linearConnected,
+    selectedRepos
+  })
+
+  return {
     repoScope: {
       eligibleRepos,
       resolvedInitialSelection,
@@ -252,16 +289,6 @@ export function useTaskPageRepoSelection(
       selectedJiraSiteId,
       selectedJiraSite
     },
-    listOptions: {
-      defaultTaskSource,
-      visibleTaskProviders,
-      pluginTaskSources,
-      visibleTaskSources,
-      taskSourceHandlerRegistry,
-      fallbackPluginTaskSources,
-      ...localizedOptions,
-      visibleSourceOptions,
-      hideTaskSource
-    }
+    listOptions
   }
 }
