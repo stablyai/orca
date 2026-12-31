@@ -18,6 +18,8 @@ export const WAIT_FOR_BACKGROUND_TASKS = 'Wait for the background tasks to finis
 export const AGENT_STARTING = 'The agent is still starting.'
 export const WAIT_FOR_START = 'Wait for the agent to finish starting.'
 export const AGENT_STILL_WORKING = 'The agent is still working.'
+export const WINDOWS_DAEMON_ACCESS_DENIED =
+  "Windows denied access to this chat's terminal daemon. Retrying won't change permissions. Leave the daemon running. Quit Orca completely on that computer and reopen it with the same Windows account and permissions as before. If you originally ran Orca as administrator, choose “Run as administrator”. Check for completed work before sending again."
 
 /** Whole translatable pieces; the host fills agent (name or theAgent) and command (conversation command name) in English. */
 export const AGENT_SESSION_FAILURE_COPY = {

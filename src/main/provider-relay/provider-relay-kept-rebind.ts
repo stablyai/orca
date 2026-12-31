@@ -1,10 +1,9 @@
 import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { WINDOWS_DAEMON_ACCESS_DENIED } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
   "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Orca reconnects to it."
-const KEPT_ACCESS_DENIED_START_DETAIL =
-  "Windows denied access to this chat's terminal daemon. Retrying won't change permissions. Leave the daemon running. Quit Orca completely on that computer and reopen it with the same Windows account and permissions as before. If you originally ran Orca as administrator, choose “Run as administrator”. Check for completed work before sending again."
 const KEPT_UNDER_NEWER_ORCA_START_DETAIL =
   "This chat's agent may still be running under a newer version of Orca, so this version won't start a second one. Update Orca to reconnect to it."
 const KEPT_UNROUTED_START_DETAIL =
@@ -23,7 +22,7 @@ export type KeptProviderRelayUnreachableReason =
 
 const reconnectDetails: Partial<Record<KeptProviderRelayUnreachableReason, string>> = {
   'newer-orca': KEPT_UNDER_NEWER_ORCA_START_DETAIL,
-  'windows-access-denied': KEPT_ACCESS_DENIED_START_DETAIL,
+  'windows-access-denied': WINDOWS_DAEMON_ACCESS_DENIED,
   unrouted: KEPT_UNROUTED_START_DETAIL,
   'tree-close-unproven': KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
 }
