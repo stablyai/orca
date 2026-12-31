@@ -33,18 +33,24 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
         : isMultiContext
           ? deleteLabel
           : folderWorkspaceId
-            ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
+            ? t(
+                'auto.components.sidebar.WorktreeContextMenu.250de158fd',
+                'Remove from Orca (keep files)'
+              )
             : removesProject
               ? t(
                   'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
-                  'Remove Project from Orca'
+                  'Remove from Orca (keep files)'
                 )
               : lineageDescendantCount > 0
                 ? t(
                     'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
                     'Delete with Descendants…'
                   )
-                : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
+                : t(
+                    'auto.components.sidebar.WorktreeContextMenu.f4475537d8',
+                    'Delete workspace and folder…'
+                  )
   return (
     <>
       {/* Git cannot remove primary checkouts; keep disabled Delete beside the enabled Remove Project action. Folder projects have no checkout. */}
