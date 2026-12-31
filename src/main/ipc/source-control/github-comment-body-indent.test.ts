@@ -42,6 +42,7 @@ function handlersOf(
   ) => void
 ): Map<string, IpcHandleListener> {
   const handlers = new Map<string, IpcHandleListener>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers only pass the store to assertRegisteredGitHubRepo, which this test replaces.
   register(null as never, {
     handle: (channel, listener) => handlers.set(channel, listener)
   })
@@ -49,10 +50,20 @@ function handlersOf(
 }
 
 function postedBody(): string {
-  const options = vi.mocked(ghExecFileAsync).mock.calls.at(-1)?.[1]
-  return JSON.parse(String(options?.stdin)).body as string
+  const stdin = vi.mocked(ghExecFileAsync).mock.calls.at(-1)?.[1]?.stdin
+  const parsed: unknown = JSON.parse(String(stdin))
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('body' in parsed) ||
+    typeof parsed.body !== 'string'
+  ) {
+    throw new Error('gh stdin had no comment body')
+  }
+  return parsed.body
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only event.sender.id, and the broadcast that uses it is replaced.
 const event = { sender: { id: 1 } } as IpcMainInvokeEvent
 const indented = '    if user:\n        return'
 
