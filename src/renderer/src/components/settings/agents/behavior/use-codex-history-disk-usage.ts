@@ -9,14 +9,14 @@ import { onCodexHistorySizeChanged } from '@/lib/codex-history-size-changed-wind
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { CodexHistoryDiskUsage } from '../../../../../../shared/workspace-cleanup/codex-history-disk-usage'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CodexHistoryDiskUsage } from '#shared/workspace-cleanup/codex-history-disk-usage'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 // The host walks every Codex home within a minute, then answers with a lower bound.
 const DISK_USAGE_TIMEOUT_MS = 2 * 60_000

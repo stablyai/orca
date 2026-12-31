@@ -21,7 +21,7 @@ type Flight = {
 type Spec = { args: readonly string[]; env: NodeJS.ProcessEnv; maxOutputBytes?: number }
 
 /** `spawnedAtMs` (monotonic): when this ps started, so what it read is no older; absent when it never ran. */
-export type BudgetedPsResult = ProcessResult & { spawnedAtMs?: number }
+type BudgetedPsResult = ProcessResult & { spawnedAtMs?: number }
 
 /** Requests for one invocation waiting on a token; served together, in the order their invocation first queued. */
 type Queued = { spec: Spec; waiters: Map<() => void, number> }

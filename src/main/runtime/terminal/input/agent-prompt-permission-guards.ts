@@ -20,7 +20,7 @@ import type { TerminalScreens } from '../output/terminal-screens'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
 
-export type AgentPromptPermissionGuardsHost = {
+type AgentPromptPermissionGuardsHost = {
   getActivity(
     handle: string,
     ptyId: string,
@@ -89,7 +89,11 @@ export class AgentPromptPermissionGuards {
         this.throwIfReturned(baseline, current)
       }
       assertAgentPromptPermissionSafe(baseline, current)
-      if (options.refuseComposerDraft && this.holdsUnsentDraft(ptyId)) {
+      if (
+        options.refuseComposerDraft &&
+        (options.refuseComposerDraft !== 'person-typed' || this.runFacts.isPersonTyping(ptyId)) &&
+        this.holdsUnsentDraft(ptyId)
+      ) {
         throw composerOccupiedRefusal(handle)
       }
     }

@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises'
 import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
-} from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { writeSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { writeSecureJsonFile } from '#shared/secure-storage/secure-file'
 import { clearRuntimeRestartMarker } from './runtime-restart-marker-file'
 
 export function writeRuntimeMetadata(userDataPath: string, metadata: RuntimeMetadata): void {

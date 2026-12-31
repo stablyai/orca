@@ -1,7 +1,7 @@
 import type {
   AgentLaunchModeReason,
   AgentLaunchModeReceipt
-} from '../../shared/agent-launch/contracts/agent-launch-intent'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
 
 /** Who preferred a chat: the caller, the user's default, or the worker lineage it starts under. */
 export type ChatPreference = 'requested' | 'default' | 'lineage'

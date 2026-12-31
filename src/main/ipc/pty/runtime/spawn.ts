@@ -16,7 +16,7 @@ import {
   takeRuntimeCodexAccountRestart
 } from '../../../pty/host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
-import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 import {
   commitRuntimeSpawnHiddenDelivery,
   markRuntimeSpawnHiddenBeforeSpawn,

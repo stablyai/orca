@@ -1,16 +1,10 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { wslMovedProjectOnHost } from './wsl-moved-projects'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 import { omitRecordKeys } from '../slices/worktrees/teardown/record-key-omission'
 import { hasLiveRepoCatalogApplied } from './saved-host-catalog-rows'

@@ -24,6 +24,7 @@ import { clearClaudePendingWaitForAgent } from '../lifecycle/claude-roster-state
 import { claudeRowHasUnlistedLiveWork } from '../lifecycle/claude-pane-hold-evidence'
 import {
   createClaudeTranscriptCursor,
+  claudeTranscriptSize,
   clearClaudeTranscriptCursor,
   readClaudeTranscriptChunk,
   skipClaudeTranscriptHistory,
@@ -42,6 +43,8 @@ type Observation = ClaudeHelperTranscriptEvidence & {
   sessionId: string
   launchToken?: string
   parent: ClaudeTranscriptCursor
+  /** Transcript size when the current wait began; the first read must not start past it. */
+  sizeAtWait?: Promise<number>
   children: Map<string, ClaudeChildTranscript>
   /** Whether the last poll could read the lead transcript; undefined before the first one. */
   readable?: boolean
@@ -203,8 +206,10 @@ export class ClaudeHelperKillPoller {
       claudeRosterHasRuntimeWorkingSubagent(roster) ||
       claudeIdlePaneAwaitsShellEnd(this.state, paneKey)
     if (awaited && this.current(entry)) {
+      entry.sizeAtWait ??= claudeTranscriptSize(entry.parent.path)
       this.scheduler.schedule(paneKey, entry, entry.parent.path)
     } else {
+      entry.sizeAtWait = undefined
       this.scheduler.clear(paneKey)
     }
   }
@@ -230,7 +235,12 @@ export class ClaudeHelperKillPoller {
     const current = () => this.current(entry) !== undefined
     const awaitsAgents = Boolean(this.state.claudeSubagentRosterByPaneKey.get(entry.paneKey)?.size)
     // Kills and stops count only after observation began, so older history needs no parse.
-    await skipClaudeTranscriptHistory(entry.parent, awaitsAgents)
+    await skipClaudeTranscriptHistory(
+      entry.parent,
+      awaitsAgents
+        ? await (entry.sizeAtWait ??= claudeTranscriptSize(entry.parent.path))
+        : undefined
+    )
     const parent = await this.readChunk(entry.parent, undefined, {
       current,
       reset: () => {

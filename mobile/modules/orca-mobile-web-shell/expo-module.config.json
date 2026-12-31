@@ -1,7 +1,8 @@
 {
   "platforms": ["ios", "android"],
   "ios": {
-    "modules": ["OrcaMobileWebShellModule"]
+    "modules": ["OrcaMobileWebShellModule"],
+    "appDelegateSubscribers": ["OrcaMobileWebShellLaunchSubscriber"]
   },
   "android": {
     "modules": ["expo.modules.orcamobilewebshell.OrcaMobileWebShellModule"]

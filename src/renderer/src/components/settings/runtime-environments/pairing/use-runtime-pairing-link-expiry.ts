@@ -3,7 +3,7 @@ import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
 
 export type RuntimePairingLinkExpiry = { kind: 'expires'; at: number } | { kind: 'expired' } | null
 
-/** A used link keeps working, so only an unused one reports its expiry. No auto-mint. */
+/** Only an unused link expires, so a used one reports nothing. No auto-mint. */
 export function useRuntimePairingLinkExpiry(args: {
   expiresAt: number | null
   used: boolean

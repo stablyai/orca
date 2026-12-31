@@ -14,6 +14,7 @@
     "typescript/await-thenable": "warn",
     "typescript/no-array-delete": "error",
     "typescript/no-for-in-array": "error",
+    "typescript/no-misused-spread": ["error", { "allow": ["string"] }],
     "typescript/no-redundant-type-constituents": "warn",
     "typescript/prefer-find": "error",
     "typescript/restrict-plus-operands": "warn",
@@ -28,7 +29,8 @@
     {
       "files": ["**/*.test.*", "**/*.spec.*"],
       "rules": {
-        "typescript/await-thenable": "off"
+        "typescript/await-thenable": "off",
+        "typescript/no-misused-spread": "off"
       }
     }
   ],

@@ -22,8 +22,8 @@ import {
   summarize
 } from './google-drive-files'
 import { cachedFileText } from './google-drive-text-cache'
-import { pdfTextViaWorker } from './google-pdf-text-client'
-import { readAllTabs } from './google-sheets'
+import { pdfTextViaWorker } from './pdf/google-pdf-text-client'
+import { readAllTabs } from './sheets/google-sheets'
 
 // Google's own cap on an export; read here, only the text's pages go back.
 const DRIVE_READ_MAX_BYTES = 10 * 1024 * 1024

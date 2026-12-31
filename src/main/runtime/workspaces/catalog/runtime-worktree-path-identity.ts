@@ -1,13 +1,13 @@
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
-import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
+} from '#shared/file-access/cross-platform-path'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import { normalizeLocalBranchName } from './runtime-worktree-selection'
 
 export type ResolvedWorktree = Worktree & {
@@ -111,7 +111,7 @@ export function resolveTerminalSessionWorktreeId(
 }
 
 export function inferWorktreeIdFromPtyId(ptyId: string): string | null {
-  return parsePtySessionId(ptyId).worktreeId
+  return workspaceOfPtyId(ptyId)
 }
 
 /** The workspace a terminal is filed under: the teammate's own workspace its id was minted for, when

@@ -9,7 +9,7 @@ import {
 } from '../../../../../bots/items/bot-items-input'
 import { botItemMakerCommentMail } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
-import type { BotItemCommentImage } from '../../../../../../shared/bots/items/bot-items'
+import type { BotItemCommentImage } from '#shared/bots/items/bot-items'
 import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { sendItemRequest } from './items-add'
@@ -21,7 +21,7 @@ export async function requireMakerCommentChat(
   runtime: OrcaRuntimeService,
   item: Pick<BotItemRecord, 'ownerBotId' | 'chatId' | 'number'>
 ): Promise<{ title: string | null; sessionId: string }> {
-  const target = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)
+  const target = runtime.parts.bots.records.list().find((bot) => bot.id === item.ownerBotId)
   const chat = target ? await botChatTakingMail(runtime, target, item.chatId) : null
   if (!target || !chat) {
     // Never another chat: the comment is about this one's work.
@@ -56,7 +56,7 @@ export async function commentAsMaker(
     ...botItemMakerCommentMail(item, writer.bot.name, text, images)
   })
   try {
-    return await runtime.botItems.store().comment(item.uid, text, writer.actor, images)
+    return await runtime.parts.bots.botItems.store().comment(item.uid, text, writer.actor, images)
   } finally {
     sent.nudge()
   }

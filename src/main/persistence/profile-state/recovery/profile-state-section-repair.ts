@@ -5,7 +5,7 @@ import {
   ProfileStateRecoveryCommandError,
   profileStateRepairSectionApproval,
   type ProfileStateRecoveryRepairSection
-} from '../../../../shared/orca-profiles/profile-state-recovery-command'
+} from '#shared/orca-profiles/profile-state-recovery-command'
 import type { ProfileStateMaintenance } from '../access/profile-state-access'
 import { profileHasPendingProjectMove } from '../../../orca-profiles/project-transfer/profile-project-move-record'
 import { readProfileStateAutomationRunsDocument } from '../automation-runs/profile-state-automation-runs-reader'
@@ -28,14 +28,14 @@ import {
   assertProfileStateRepairRevision,
   readProfileStateRevision
 } from '../database/profile-state-revision'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ProfileStateRepairSection = ProfileStateRecoveryRepairSection & {
   backupCreatedAtMs?: number
 }
 
-export type ProfileStateSectionRepairPlan = {
+type ProfileStateSectionRepairPlan = {
   profileId: string
   revision: number
   sections: readonly ProfileStateRepairSection[]
@@ -45,7 +45,7 @@ export type ProfileStateSectionRepairPlan = {
 
 type ProfileStateLocation = { databaseFile: string; profileId: string; userDataPath?: string }
 
-export type ProfileStateSectionRepairResult = {
+type ProfileStateSectionRepairResult = {
   revision: number
   quarantineDirectory: string
   sections: readonly ProfileStateRepairSection[]

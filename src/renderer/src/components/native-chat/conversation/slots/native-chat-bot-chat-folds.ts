@@ -3,20 +3,21 @@
 // when a second arrives, and its open state is keyed by the oldest row it holds (`nativeChatBotFoldKey`),
 // which survives a merge that replaces its first row. Anything that isn't an update (the owner's words,
 // the bot's turns and bars, receipts, diffs, Needs you cards, failures) ends the fold.
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { mailNoticeMessageIds } from '../../../../../../shared/bots/requests/bot-request-card-view'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { agentMessageSessionWorker } from '#shared/agent-session/view/messages/agent-message-dispatch'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import { mailNoticeMessageIds } from '#shared/bots/requests/bot-request-card-view'
 import {
   anchorNativeChatTimedRows,
   type TimedRowMessages
-} from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
+} from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   nativeChatBotChatRowKind,
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
-} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatBotFoldDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { timedSlotMessages } from './native-chat-timed-slot-messages'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -32,7 +33,11 @@ export type BotChatSlotFields = {
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
+  /** The owner needs Copy URL, so the saved automation draws as a card. */
+  webhookSetupCard?: boolean
   botUpdateKey?: string
+  /** A fold taking the place of its lone first row, which fades out over it. */
+  replacesRow?: boolean
 }
 
 function failedWorker(
@@ -45,7 +50,7 @@ function failedWorker(
 }
 
 /** A drawn background update with nothing of its own around it (a bar, a diff, a receipt). */
-export function nativeChatSlotIsBotUpdate(
+function nativeChatSlotIsBotUpdate(
   slot: NativeChatTranscriptSlot,
   workers: readonly OrchestrationSessionWorker[],
   resolvedAskMessageIds?: ReadonlySet<string>
@@ -61,6 +66,7 @@ export function nativeChatSlotIsBotUpdate(
     slot.openedPullRequests !== undefined ||
     slot.workRun !== undefined ||
     slot.itemNotes !== undefined ||
+    slot.webhookSetupCard ||
     slot.needsYou !== undefined
   ) {
     return false
@@ -84,7 +90,7 @@ export function botUpdateMemberIds(message: NativeChatMessage): string[] {
 
 /** What a fold's open state is kept by: its oldest row, which no later arrival or merge replaces. */
 export function nativeChatBotFoldKey(updates: readonly NativeChatMessage[]): string {
-  return `bot-fold:${oldestId(updates[0]!)}`
+  return nativeChatBotFoldDisclosureKey(oldestId(updates[0]!))
 }
 
 /** How many rows a fold stands for, the ones the Dispatch merge already folded into its members too. */
@@ -169,8 +175,34 @@ export function isHiddenBotRequestMail(
   return ids.length > 0 && ids.every((id) => foldedRequestMail?.has(id))
 }
 
+function dispatchOf(
+  message: NativeChatMessage,
+  workers: readonly OrchestrationSessionWorker[]
+): string | undefined {
+  return message.agentStartDispatchId ?? agentMessageSessionWorker(message, workers)?.dispatchId
+}
+
+/** Whether only its fading bar keeps this row from being an update. */
+function fadesToUpdate(
+  slot: NativeChatTranscriptSlot,
+  workers: readonly OrchestrationSessionWorker[],
+  timedAnchors: ReadonlySet<string | null>,
+  resolvedAskMessageIds?: ReadonlySet<string>
+): slot is NativeChatMessageSlot {
+  return (
+    slot.kind === 'message' &&
+    slot.leaving === 'bar' &&
+    !timedAnchors.has(slot.message.id) &&
+    nativeChatSlotIsBotUpdate(
+      { ...slot, leaving: undefined, status: undefined },
+      workers,
+      resolvedAskMessageIds
+    )
+  )
+}
+
 /** Slots with each run of two or more updates folded into its first; a lone update stays plain. */
-export function nativeChatBotChatFolds(
+function nativeChatBotChatFolds(
   slots: readonly NativeChatTranscriptSlot[],
   workers: readonly OrchestrationSessionWorker[],
   {
@@ -189,12 +221,69 @@ export function nativeChatBotChatFolds(
     : NO_TIMED_ANCHORS
   const result: NativeChatTranscriptSlot[] = []
   let members: NativeChatMessageSlot[] = []
+  // Drawn updates with only a fading turn between them fold together once it is gone. A fold already
+  // among them stays as it is, and the rest fade into it; with none, the first row turns into one.
+  let last: NativeChatMessageSlot | undefined
+  let lastAt = 0
+  let crossed = false
+  // Mail a request card shows only stood here for its bar, unless a card then moves up to it.
+  let covered: { at: number; slot: NativeChatMessageSlot } | undefined
+  let run: { at: number; slot: NativeChatMessageSlot }[] | undefined
+  const settleRun = (): void => {
+    if (!run) {
+      return
+    }
+    const kept = run.find(({ slot }) => slot.updates) ?? run[0]
+    // One worker's rows merge into the newest, which is no fold.
+    const aboutOneWorker =
+      new Set(run.map(({ slot }) => dispatchOf(slot.message, workers) ?? slot.message.id)).size ===
+      1
+    for (const { at, slot } of run) {
+      if (at !== kept?.at) {
+        // Without a fold's key, so the fold that takes it in keeps its own.
+        result[at] = { ...slot, botUpdateKey: undefined, leaving: 'row' }
+      } else if (!slot.updates && !aboutOneWorker) {
+        const rows = run.map((member) => member.slot)
+        result[at] = { ...foldSlot(rows, typography), replacesRow: true }
+      }
+    }
+    run = undefined
+  }
+  const draw = (slot: NativeChatTranscriptSlot, update: boolean): void => {
+    const at = result.push(slot) - 1
+    const message = slot.kind === 'message' ? slot : undefined
+    const bar = message?.leaving === 'bar'
+    if (message?.leaving === 'row' || (bar && !message?.drawsMessage)) {
+      crossed = true
+      // Its card moves up to the last row that stays, which then folds with nothing.
+      if (timedAnchors.has(message.message.id)) {
+        if (covered) {
+          result[covered.at] = covered.slot
+        } else if (run?.at(-1)?.at === lastAt) {
+          run.pop()
+        }
+        settleRun()
+        last = covered = undefined
+      }
+      return
+    }
+    if (update && message && last && (crossed || bar)) {
+      run ??= [{ at: lastAt, slot: last }]
+      run.push({ at, slot: message })
+    } else {
+      settleRun()
+    }
+    last = update ? message : undefined
+    lastAt = at
+    covered = undefined
+    crossed = bar
+  }
   const flush = (): void => {
     if (members.length > 1) {
-      result.push(foldSlot(members, typography))
+      draw(foldSlot(members, typography), true)
     } else if (members.length === 1) {
       const sole = members[0]!
-      result.push({ ...sole, botUpdateKey: oldestId(sole.message) })
+      draw({ ...sole, botUpdateKey: oldestId(sole.message) }, true)
     }
     members = []
   }
@@ -215,9 +304,19 @@ export function nativeChatBotChatFolds(
       continue
     }
     flush()
-    result.push(slot)
+    if (!unfoldBotUpdates && fadesToUpdate(slot, workers, timedAnchors, resolvedAskMessageIds)) {
+      if (isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
+        covered = { at: result.length, slot }
+        draw({ ...slot, leaving: 'row' }, true)
+      } else {
+        draw(slot, true)
+      }
+    } else {
+      draw(slot, false)
+    }
   }
   flush()
+  settleRun()
   // A merged lead can keep its own slot for its turn's bar; the virtual list needs one key per row.
   const claimed = new Set(
     result.flatMap((slot) => (slot.kind === 'message' ? [slot.message.id] : []))

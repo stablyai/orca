@@ -1,10 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import type { AgentSessionRewindPartlyRestored } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
+import type { AgentSessionRewindPartlyRestored } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
-import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
+import { isGitIndexLockedError, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { lostNotebookOutputs } from './git/git-checkpoint-notebook-outputs'
+import { RawWorkspaceBackup } from './git/git-checkpoint-raw-backup'
+import { hasGitCheckpointRef, restoreGitCheckpoint } from './git/git-checkpoint-restore'
 import {
   RESTORE_MUTATION_TIMEOUT_MS,
   type RewindCheckpointWorkspaceBusyCheck,
@@ -16,7 +17,10 @@ import {
   rewindCheckpointPathOffLetter
 } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
-import { resolveSameDeviceBackupRoot } from './rewind-checkpoint-workspace-device'
+import {
+  resolveRewindWorkspace,
+  resolveSameDeviceBackupRoot
+} from './rewind-checkpoint-workspace-device'
 
 // Giving up midway leaves the files half restored, so a missing answer is asked for again first.
 const FOLDER_ANSWER_WAIT_MS = 10_000
@@ -64,22 +68,58 @@ export async function executeRewindCheckpointRestore(input: {
   if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {
     return { ok: false, reason: 'checkpoint-unavailable' }
   }
-  const backupRoot = await resolveSameDeviceBackupRoot(row)
+  const workspace = await resolveRewindWorkspace(row, target)
+  if ('refusal' in workspace) {
+    return { ok: false, reason: workspace.refusal }
+  }
+  target.cwd = workspace.cwd
+  const backupRoot = await resolveSameDeviceBackupRoot({ ...row, cwd: target.cwd })
   let backup: RawWorkspaceBackup | null = null
+  const keepBackup = async (kept: RawWorkspaceBackup) => {
+    const showPath = (hostPath: string) =>
+      rewindCheckpointPathOffLetter(hostPath, row.cwd, folderTarget)
+    await kept.writeFileList(showPath).catch((listError: unknown) =>
+      logger.warn('could not list the files in the kept backup', {
+        scope: 'rewind-checkpoint-rollback',
+        sessionId: input.sessionId,
+        error: listError
+      })
+    )
+    return { folder: showPath(row.cwd), backupDir: showPath(kept.backupDir) }
+  }
+  let keptFilesOfUnknownAge = false
   try {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
       backup,
       assertFolderHolds,
-      capturedAtMs: row.workspaceClockMs ?? undefined
+      capturedAtMs: row.workspaceClockMs ?? null,
+      onKeptFilesOfUnknownAge: () => (keptFilesOfUnknownAge = true)
     })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')
     }
     // The backup is the only copy of anything the last writes replaced in another folder.
     await assertFolderHolds()
+    const outputsLost = await lostNotebookOutputs(target, backup.replacedFiles()).catch(
+      (error: unknown) => {
+        logger.warn('could not check notebooks for lost outputs; raw backup kept', {
+          scope: 'rewind-checkpoint-restore',
+          sessionId: input.sessionId,
+          error
+        })
+        return true
+      }
+    )
+    if (outputsLost) {
+      return {
+        ok: false,
+        reason: 'file-restore-failed',
+        partlyRestored: await keepBackup(backup)
+      }
+    }
     await backup.cleanup()
-    return { ok: true }
+    return { ok: true, ...(keptFilesOfUnknownAge ? { keptFilesOfUnknownAge } : {}) }
   } catch (error) {
     const reason: AgentSessionRewindReason = isGitIndexLockedError(error)
       ? 'git-index-locked'
@@ -96,10 +136,7 @@ export async function executeRewindCheckpointRestore(input: {
       if (outcome.failed === 0) {
         await backup.cleanup()
       } else {
-        partlyRestored = {
-          folder: rewindCheckpointPathOffLetter(row.cwd, row.cwd, folderTarget),
-          backupDir: rewindCheckpointPathOffLetter(backup.backupDir, row.cwd, folderTarget)
-        }
+        partlyRestored = await keepBackup(backup)
         // Keep the raw backup directory on disk as the only copy of the user's pre-rewind files.
         logger.warn('failed to roll back workspace after rewind failure; raw backup kept', {
           scope: 'rewind-checkpoint-rollback',

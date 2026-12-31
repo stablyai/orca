@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import { eraseRpcMethods, isStreamingMethod } from '../core'
+import { STREAMING_RPC_METHODS } from '../callers/declared-rpc-callers.generated'
 import { RpcDispatcher } from '../dispatcher'
 import {
   DEFAULT_LAZY_RPC_METHOD_GROUPS,
@@ -61,13 +62,13 @@ export function createRuntimeRpcParts({
     ...eraseRpcMethods(registeredMethods)
       .filter(isStreamingMethod)
       .map((method) => method.name),
-    ...lazyGroups.flatMap((group) => group.streamingNames ?? [])
+    ...(methods ? [] : STREAMING_RPC_METHODS)
   ])
   const authToken = randomBytes(24).toString('hex')
   const buildError: BuildRpcError = (id, code, message) =>
-    errorResponse(id, { runtimeId: runtime.getRuntimeId() }, code, message)
+    errorResponse(id, { runtimeId: runtime.parts.host.getRuntimeId() }, code, message)
   const admission = new ClientAdmission(fenceUntilCommitted, {
-    runtimeId: () => runtime.getRuntimeId(),
+    runtimeId: () => runtime.parts.host.getRuntimeId(),
     isStreamingMethod: (method) => streamingMethods.has(method)
   })
   const longPolls = new LongPollAdmission()
@@ -117,7 +118,8 @@ export function createRuntimeRpcParts({
     admission,
     sockets,
     serverRelay,
-    cleanupSubscriptions: (connectionId) => runtime.cleanupSubscriptionsForConnection(connectionId)
+    cleanupSubscriptions: (connectionId) =>
+      runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
   })
   const listener: WebSocketListener = new WebSocketListener(
     {
@@ -135,7 +137,7 @@ export function createRuntimeRpcParts({
   )
 
   const dispatchAborts = new WebSocketDispatchAborts()
-  const stagedReplies = new RuntimeRpcStagedReplies(() => runtime.getRuntimeId())
+  const stagedReplies = new RuntimeRpcStagedReplies(() => runtime.parts.host.getRuntimeId())
   const localRequests = new LocalRpcRequests({
     authToken,
     admission,
@@ -194,6 +196,7 @@ export function createRuntimeRpcParts({
     pairedDeviceContexts,
     dispatcher,
     runtime,
+    workspaces: runtime.parts.workspaces,
     buildError
   })
   const socketEvents = new ClientSocketEvents({
@@ -208,7 +211,7 @@ export function createRuntimeRpcParts({
     binaryStreams,
     desktopClients,
     remoteClientReady: onRemoteRuntimeClientReady,
-    placeUnshownTerminals: () => void placeUnshownLiveTerminalsBestEffort(runtime),
+    placeUnshownTerminals: () => void placeUnshownLiveTerminalsBestEffort(runtime.parts.queries),
     forgetPeerViewPicks: (device) => forgetPeerViewPicks(runtime, device),
     sidebar: runtime.parts.sidebar,
     runtime

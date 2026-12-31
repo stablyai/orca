@@ -1,11 +1,11 @@
 import process from 'node:process'
-import ts from 'typescript-api'
 import { pathToFileURL } from 'node:url'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
-  countPerFile,
   isProductTypeScriptPath,
-  readTrackedSources,
-  runCountRatchet
+  runCountRatchet,
+  trackedSourceEntries
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet raw whole-workspace reads of terminals and pages downward: on a shared agent each person
@@ -29,8 +29,10 @@ const WHOLE_READERS = new Set([
   'Object.values'
 ])
 
+const CANDIDATE_PATTERN = /everyPage|ptys/i
+
 /** `a.b`, `a?.b`, `(a)`, `a!`, `a as T`, `a ?? b` (its left side) all read `a`. */
-function unwrap(node) {
+function unwrap(ts, node) {
   let current = node
   for (;;) {
     if (
@@ -52,13 +54,13 @@ function unwrap(node) {
   }
 }
 
-function calleeName(expression) {
-  const callee = unwrap(expression)
+function calleeName(ts, expression) {
+  const callee = unwrap(ts, expression)
   if (ts.isIdentifier(callee)) {
     return callee.text
   }
   if (ts.isPropertyAccessExpression(callee)) {
-    const owner = unwrap(callee.expression)
+    const owner = unwrap(ts, callee.expression)
     return ts.isIdentifier(owner) ? `${owner.text}.${callee.name.text}` : callee.name.text
   }
   return null
@@ -67,9 +69,10 @@ function calleeName(expression) {
 /** Counts raw whole-map reads in one file: every registry `everyPage` call (however it is reached),
  *  and every iteration, size read, copy or spread of the PTY map, under any name it travels by. */
 export function countRawTabListReads(sourceText, fileName = 'file.ts') {
-  if (!/everyPage|ptys/i.test(sourceText)) {
+  if (!CANDIDATE_PATTERN.test(sourceText)) {
     return 0
   }
+  const ts = getTypeScript()
   const sourceFile = ts.createSourceFile(
     fileName,
     sourceText,
@@ -81,7 +84,7 @@ export function countRawTabListReads(sourceText, fileName = 'file.ts') {
   const aliases = new Set()
   const everyPageAliases = new Set()
   const isPtyMap = (node) => {
-    const value = unwrap(node)
+    const value = unwrap(ts, node)
     if (ts.isConditionalExpression(value)) {
       return isPtyMap(value.whenTrue) || isPtyMap(value.whenFalse)
     }
@@ -92,7 +95,7 @@ export function countRawTabListReads(sourceText, fileName = 'file.ts') {
       return PTY_MAP_NAMES.has(value.name.text)
     }
     if (ts.isCallExpression(value)) {
-      const name = calleeName(value.expression)
+      const name = calleeName(ts, value.expression)
       return name !== null && PTY_MAP_GETTERS.has(name.split('.').pop())
     }
     return false
@@ -102,7 +105,7 @@ export function countRawTabListReads(sourceText, fileName = 'file.ts') {
       if (ts.isIdentifier(node.name) && isPtyMap(node.initializer)) {
         aliases.add(node.name.text)
       }
-      const initial = unwrap(node.initializer)
+      const initial = unwrap(ts, node.initializer)
       if (
         ts.isIdentifier(node.name) &&
         ts.isPropertyAccessExpression(initial) &&
@@ -130,8 +133,8 @@ export function countRawTabListReads(sourceText, fileName = 'file.ts') {
   let count = 0
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
-      const callee = unwrap(node.expression)
-      const name = calleeName(node.expression)
+      const callee = unwrap(ts, node.expression)
+      const name = calleeName(ts, node.expression)
       if (
         (ts.isPropertyAccessExpression(callee) && callee.name.text === 'everyPage') ||
         (ts.isIdentifier(callee) &&
@@ -191,8 +194,20 @@ export function countRawTabListReads(sourceText, fileName = 'file.ts') {
 }
 
 export function collectRawTabListReadCounts(root = process.cwd()) {
-  return countPerFile(
-    readTrackedSources(root, SCAN_ROOTS, isProductTypeScriptPath),
+  const candidates = new Map()
+  for (const [file, text] of trackedSourceEntries(root, SCAN_ROOTS, isProductTypeScriptPath)) {
+    if (CANDIDATE_PATTERN.test(text)) {
+      candidates.set(file, text)
+    }
+  }
+  return countPerFileCached(
+    root,
+    {
+      name: 'raw-tab-list-read-v1',
+      entry: import.meta.filename,
+      packages: ['typescript-api']
+    },
+    candidates,
     countRawTabListReads
   )
 }

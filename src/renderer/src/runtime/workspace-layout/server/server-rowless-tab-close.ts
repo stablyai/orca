@@ -1,7 +1,7 @@
 // A server tab its session.tabs lists no row for (a combined diff, a virtual view) closes on that
 // server's layout: session.tabs.close answers tab_not_found and the frames draw the tab again.
 
-import { sessionTabsListNoRow } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
+import { sessionTabsListNoRow } from '#shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { serverLayoutApplyRoute } from './server-layout-apply-routes'
 
 /** Whether the server's frames hold this tab and only its layout can close it. */

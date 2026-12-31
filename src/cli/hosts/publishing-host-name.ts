@@ -11,9 +11,7 @@ async function readHostStatus(
   ctx: HandlerContext
 ): Promise<Pick<RuntimeStatus, 'headlessServer' | 'machineName'> | undefined> {
   try {
-    return (
-      await ctx.client.call<Pick<RuntimeStatus, 'headlessServer' | 'machineName'>>('status.get')
-    ).result
+    return (await ctx.client.call('status.get')).result
   } catch {
     return undefined
   }

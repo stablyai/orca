@@ -1,15 +1,13 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   assertLocalWorktreeRemovalServed,
   assertWorktreeRemovalOnline
 } from '../local-worktree-removal-admission'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import {
-  getLocalProjectWorktreeGitOptions,
-  type LocalProjectWorktreeGitOptions
-} from '../../execution-host/project-runtime-git-options'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
+import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { resolveWorktreeRemovalMetadata } from '../worktree-removal-repo-owner'
 import {
@@ -56,7 +54,7 @@ export async function executeWorktreeRemoval(
   assertWorktreeRemovalOnline(repo, worktreePath)
   const { store } = context
   assertLocalWorktreeRemovalServed(repo, repoId, removalHostId)
-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const localWorktreeGitOptions = getWorktreeRemovalGitOptions(store, repo, worktreePath)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
   const { hooks, linkedPaths, archiveOnlyInCheckout } = await readWorktreeRemovalConfig(
@@ -107,7 +105,7 @@ export async function executeWorktreeRemoval(
     Boolean(removedMeta)
   )
   if (!registeredWorktree) {
-    return removeUnregisteredWorktree(
+    return removeUnregisteredWorktree({
       context,
       args,
       repo,
@@ -117,7 +115,7 @@ export async function executeWorktreeRemoval(
       registeredWorktrees,
       removedMeta,
       localWorktreeGitOptions
-    )
+    })
   }
   const deleteBranch = removedMeta?.preserveBranchOnDelete !== true
 
@@ -172,7 +170,7 @@ export async function executeWorktreeRemoval(
     !willCheckOrRunArchiveHook &&
     !removedMeta?.taskFolderMembers &&
     !args.expectedCheckout
-  return removeRegisteredLocalWorktree(
+  return removeRegisteredLocalWorktree({
     context,
     args,
     repo,
@@ -183,14 +181,15 @@ export async function executeWorktreeRemoval(
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
     deleteBranch,
-    canReusePrelisted ? registeredWorktrees : undefined,
+    prelistedWorktrees: canReusePrelisted ? registeredWorktrees : undefined,
     archiveHookOutcome,
-    archiveHookOutcome.archiveHookRan || archiveHookOutcome.archiveHookOverride
-      ? undefined
-      : linkedPaths,
+    preloadedLinkedPaths:
+      archiveHookOutcome.archiveHookRan || archiveHookOutcome.archiveHookOverride
+        ? undefined
+        : linkedPaths,
     // A hook may rewrite the marker, so only a removal without one keeps the earlier pin.
-    willCheckOrRunArchiveHook ? undefined : forcedProbe?.accepted
-  )
+    checkoutGuard: willCheckOrRunArchiveHook ? undefined : forcedProbe?.accepted
+  })
 }
 
 type ArchiveHookOutcome = Pick<

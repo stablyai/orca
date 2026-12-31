@@ -1,6 +1,5 @@
 import React from 'react'
 import { SortableContext } from '@dnd-kit/sortable'
-import { TabStripTooltipProvider } from './TabStripTooltipProvider'
 
 /** A bot's Home in its own slot left of the strip: outside its scroll, so it never moves or scrolls away. */
 export function PinnedHomeTabSlot({
@@ -27,7 +26,7 @@ export function PinnedHomeTabSlot({
         // Home never scrolls, so its pill can claim no-drag directly without leaking past the strip.
         className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(116px_+_var(--tab-strip-inset))] items-center pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 [&_[data-tab-id]]:[-webkit-app-region:no-drag] @max-[54px]/pinned-home:[&_.tab-label]:sr-only @max-[70px]/pinned-home:[&:has([data-tab-activity-mark])_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
       >
-        <TabStripTooltipProvider>{children}</TabStripTooltipProvider>
+        {children}
       </div>
     </SortableContext>
   )

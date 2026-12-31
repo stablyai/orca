@@ -1,5 +1,5 @@
 import { releaseLeaseOfEndedStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionEndedChild } from '../host/structured-agent-session-host-types'
 import { endedProviderRelayCursor } from '../../../provider-relay/provider-relay-ended-cursor'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'

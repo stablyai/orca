@@ -284,14 +284,16 @@ export function maskMarkdownCodeTags(content: string, inlineOnly = false): strin
     copied = end
   }
   const maskSpans = (start: number, end: number): void => {
-    let index = content.indexOf('`', start)
-    while (index !== -1 && index < end) {
+    // Searching the whole document from every fence would be quadratic.
+    const prose = content.slice(0, end)
+    let index = prose.indexOf('`', start)
+    while (index !== -1) {
       const spanEnd = scanner.findSpanEnd(index)
       // The rich-mode check reads inline code line by line, so a wrapped span stays visible.
       if (spanEnd !== null && !/[\r\n]/.test(content.slice(index, spanEnd))) {
         maskRange(index, spanEnd)
       }
-      index = content.indexOf('`', spanEnd ?? skipMarkdownBacktickRun(content, index))
+      index = prose.indexOf('`', spanEnd ?? skipMarkdownBacktickRun(content, index))
     }
   }
   let proseStart = 0

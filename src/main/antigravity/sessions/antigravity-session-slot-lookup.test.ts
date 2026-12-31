@@ -2,7 +2,7 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as appEnv from '../../../shared/app-lifecycle/app-environment'
+import * as appEnv from '#shared/app-lifecycle/app-environment'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import * as slotLookup from './antigravity-session-slot-lookup'
 import * as store from './antigravity-session-store'

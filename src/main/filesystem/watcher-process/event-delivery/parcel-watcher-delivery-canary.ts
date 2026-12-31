@@ -9,9 +9,9 @@ import {
   hasShallowWatchDelivered,
   noteShallowWatchDelivered
 } from '../native-subscriptions/shallow-watch-delivery-probe'
-import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
-import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '#shared/file-watch/runtime-file-watch-limits'
+import { errorMessage } from '#shared/errors/error-message'
 
 import {
   CANARY_STALL_BACKOFF_INITIAL_MS,

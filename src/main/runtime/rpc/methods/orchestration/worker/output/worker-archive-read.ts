@@ -1,10 +1,10 @@
 import type {
   OrchestrationWorkerReadResult,
   OrchestrationWorkerReadSource
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { PtyLivenessVerdict } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
@@ -50,7 +50,7 @@ export async function readReleasingOrReleasedWorkerOutput(
   }
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // A released chat's history is read from its closed session, which needs the host after a restart.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   return readArchivedWorkerOutput({ ...request, liveness })
 }

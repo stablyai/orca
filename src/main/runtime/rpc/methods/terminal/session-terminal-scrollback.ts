@@ -1,6 +1,7 @@
-import { SessionReadTerminalScrollbackParams } from '../../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
+import { SessionReadTerminalScrollbackParams } from '#shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import { defineMethod } from '../../core'
 import { servesWslMovedPaneHistory } from '../../../../orcad/migration/orcad-migration-wsl-destination'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Defined statically so the params catalog types it; registration is gated per host below.
 export const SESSION_TERMINAL_SCROLLBACK_METHODS = [
@@ -11,8 +12,11 @@ export const SESSION_TERMINAL_SCROLLBACK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SessionReadTerminalScrollbackParams,
-    handler: async (params, { runtime }) =>
-      runtime.clientScrollback.read({ worktree: params.worktree, ref: params.ref })
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['session.readTerminalScrollback']> =>
+      runtime.parts.queries.clientScrollback.read({ worktree: params.worktree, ref: params.ref })
   })
 ]
 
