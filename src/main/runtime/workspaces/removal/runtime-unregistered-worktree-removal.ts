@@ -25,6 +25,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
+import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -143,7 +144,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           discardSubmoduleWork: args.allowUnverifiedPtyStop,
           keepCompanionChanges: args.keepCompanionChanges,
           force: args.force,
-          deleteBranch: removedMeta.preserveBranchOnDelete !== true,
+          deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
           isRetry: true,
           onRemainingMembers: (remaining) => {
             args.store.setWorktreeMeta(

@@ -2016,7 +2016,8 @@
       "waitingFor": "En attente de {{host}}",
       "waiting": "En attente de votre ordinateur",
       "reconnect": "Reconnecter",
-      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié."
+      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié.",
+      "mayHaveGoneThrough": "La connexion a été coupée. L’action a peut-être quand même abouti : vérifiez avant de réessayer."
     },
     "noMatch": {
       "title": "Aucun résultat",
@@ -5379,6 +5380,9 @@
       "stopWaiting": "{{title}} vous attend. Fermer l’onglet l’arrêtera.",
       "stopWorking": "{{title}} travaille encore. Fermer l’onglet l’arrêtera.",
       "stopConfirm": "Arrêter et fermer",
+      "unsentTitle": "Fermer ce chat ?",
+      "unsent": "Vous avez un message non envoyé dans {{title}}. Fermer l’onglet le supprimera.",
+      "unsentToo": "Tout ce que vous n’avez pas envoyé sera supprimé.",
       "olderCount": "Plus anciens : {{count}}",
       "closeFinished": "Fermer les terminés",
       "tabs": "Onglets",
@@ -6495,7 +6499,7 @@
     "filterPickers": {
       "allTeams": "Toutes les équipes",
       "changeStatus": "Changer le statut",
-      "statesFailed": "Impossible de charger les statuts. Rouvrez pour réessayer.",
+      "statesFailed": "Impossible de charger les statuts.",
       "loadingStates": "Chargement des statuts…",
       "noStates": "Aucun statut disponible",
       "switchWorkspaceFailed": "Impossible de changer d'espace de travail",

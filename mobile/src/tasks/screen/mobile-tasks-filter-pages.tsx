@@ -3,11 +3,12 @@ import type { ProjectBoard } from '../project-board/use-project-board'
 import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useEffect, type ComponentProps } from 'react'
+import { useEffect, type ComponentProps, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { PickerOption } from '../../components/sheets/PickerModal'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -382,6 +383,22 @@ function FilterPageBody({
   }
 }
 
+/** A choice made while the computer is away would be undone by its answer, so the rows wait for it. */
+export function FilterRows({
+  model,
+  children
+}: {
+  model: Pick<ConnectionPresentationModel, 'taskUiReady'>
+  children: ReactNode
+}) {
+  return (
+    <>
+      <RouteOfflineBanner />
+      <View pointerEvents={model.taskUiReady ? 'auto' : 'none'}>{children}</View>
+    </>
+  )
+}
+
 /** One picker pushed inside the Filter sheet, with Back to the sheet and its Done. */
 export function MobileTasksFilterPage({
   model,
@@ -405,7 +422,9 @@ export function MobileTasksFilterPage({
         }}
         trailing={done}
       />
-      <FilterPageBody model={model} page={page} />
+      <FilterRows model={model}>
+        <FilterPageBody model={model} page={page} />
+      </FilterRows>
     </>
   )
 }
