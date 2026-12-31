@@ -58,16 +58,19 @@ async function resolveCustomAgentTarget(
       `Agent "${rawAgent}" matches both a custom CLI agent (${cli.entry.id}) and a custom ACP agent (${acp.entry.id}). Pass --surface terminal or --surface chat.`
     )
   }
-  if (acp.ok) {
+  const selector = rawAgent.trim()
+  const acpAmbiguous = !acp.ok && Boolean(acp.ambiguous)
+  const cliAmbiguous = !cli.ok && Boolean(cli.ambiguous)
+  if (acp.ok && (acp.entry.id === selector || !cliAmbiguous)) {
     return 'acp'
   }
-  if (cli.ok) {
+  if (cli.ok && (cli.entry.id === selector || !acpAmbiguous)) {
     return 'cli'
   }
-  if (acp.error.includes('is ambiguous')) {
+  if (!acp.ok && acp.ambiguous) {
     throw new RuntimeClientError('invalid_argument', acp.error)
   }
-  if (cli.error.includes('is ambiguous')) {
+  if (!cli.ok && cli.ambiguous) {
     throw new RuntimeClientError('invalid_argument', cli.error)
   }
   throw new RuntimeClientError(

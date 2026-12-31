@@ -29,7 +29,10 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from '../structured-sessions/creation/structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from '../structured-sessions/creation/structured-agent-session-precommit-refusal'
-import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import {
+  agentLaunchMovesHostWindow,
+  agentLaunchTabViewerRule
+} from './agent-launch-tab-publication'
 
 function buildLaunchOptions(
   agent: string,
@@ -59,14 +62,16 @@ async function launchCustomAcpAgentOnHost(
     params.agent
   )
   if (!resolved.ok) {
-    const cliMatch = resolveCustomCliAgentSelector(
-      normalizeCustomCliAgents(settings.customCliAgents),
-      params.agent
-    )
-    if (cliMatch.ok) {
-      throw new InvalidArgumentError(
-        `Custom CLI agent "${cliMatch.entry.name}" (${cliMatch.entry.id}) launches in a terminal. Omit --surface or pass --surface terminal.`
+    if (!resolved.ambiguous) {
+      const cliMatch = resolveCustomCliAgentSelector(
+        normalizeCustomCliAgents(settings.customCliAgents),
+        params.agent
       )
+      if (cliMatch.ok) {
+        throw new InvalidArgumentError(
+          `Custom CLI agent "${cliMatch.entry.name}" (${cliMatch.entry.id}) launches in a terminal. Omit --surface or pass --surface terminal.`
+        )
+      }
     }
     throw new InvalidArgumentError(resolved.error)
   }
@@ -144,12 +149,16 @@ async function launchCustomAcpAgentOnHost(
   if (!created.ok) {
     throw new AgentSessionRefusalError(created.refusal)
   }
+  const worktreeId = prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId
+  if (agentLaunchTabViewerRule(context, params.presentation) === 'focus-window') {
+    context.runtime.parts.chats.focusLaunchedChatInHostWindow(worktreeId, created.value.sessionId)
+  }
   const handle = structuredAgentSessionTabId(created.value.sessionId)
   return {
     sessionId: created.value.sessionId,
     handle,
     tabId: created.value.tabId ?? handle,
-    worktreeId: prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId,
+    worktreeId,
     customAgentId: entry.id,
     customAgentName: entry.name,
     ...(firstMessage ? { promptDelivered: Boolean(created.value.firstMessage) } : {})

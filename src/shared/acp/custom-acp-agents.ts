@@ -342,7 +342,7 @@ export function parseCustomAcpEnvText(input: string): {
 export function resolveCustomAcpAgentSelector(
   entries: readonly CustomAcpAgentConfig[],
   selector: string
-): { ok: true; entry: CustomAcpAgentConfig } | { ok: false; error: string } {
+): { ok: true; entry: CustomAcpAgentConfig } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
   const exact = entries.filter((entry) => entry.id === trimmed)
   const matches =
@@ -359,6 +359,7 @@ export function resolveCustomAcpAgentSelector(
   if (matches.length > 1) {
     return {
       ok: false,
+      ambiguous: true,
       error: `Custom ACP agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
         .map((entry) => entry.id)
         .join(', ')}.`

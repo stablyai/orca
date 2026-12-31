@@ -170,14 +170,16 @@ export async function launchCustomCliAgentOnHost(
     params.agent
   )
   if (!resolved.ok) {
-    const acpMatch = resolveCustomAcpAgentSelector(
-      normalizeCustomAcpAgents(settings.customAcpAgents),
-      params.agent
-    )
-    if (acpMatch.ok) {
-      throw new InvalidArgumentError(
-        `Custom ACP agent "${acpMatch.entry.name}" (${acpMatch.entry.id}) launches in Chat UI. Omit --surface or pass --surface chat.`
+    if (!resolved.ambiguous) {
+      const acpMatch = resolveCustomAcpAgentSelector(
+        normalizeCustomAcpAgents(settings.customAcpAgents),
+        params.agent
       )
+      if (acpMatch.ok) {
+        throw new InvalidArgumentError(
+          `Custom ACP agent "${acpMatch.entry.name}" (${acpMatch.entry.id}) launches in Chat UI. Omit --surface or pass --surface chat.`
+        )
+      }
     }
     throw new InvalidArgumentError(resolved.error)
   }
