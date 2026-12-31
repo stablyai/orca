@@ -8,9 +8,10 @@ import {
   type PasteRuleFinder,
   type PasteRuleMatch
 } from '@tiptap/core'
+import { pasteRegexMatch as findBacktickCode } from '@tiptap/extension-code'
 import Link from '@tiptap/extension-link'
 import { Fragment, Mark, Slice, type MarkType, type Node, type ResolvedPos } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { find as findLinks } from 'linkifyjs'
@@ -40,6 +41,10 @@ function shouldLinkUrl(url: string): boolean {
   return findProseUrlEnd(url) === -1 && tiptapShouldAutoLink(url)
 }
 
+export function startsInCode({ doc, schema }: EditorState, from: number): boolean {
+  return doc.rangeHasMark(from, from + 1, schema.marks.code)
+}
+
 // Linkify reads CJK punctuation as part of a url, so pasted text is matched one prose piece at a time.
 function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   if (typeof find !== 'function') {
@@ -47,11 +52,18 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
   return (text, event) => {
     const matches: PasteRuleMatch[] = []
+    // The rule that turns these backticks into code runs after this one.
+    const codeSpans = findBacktickCode(text)
     let offset = 0
     splitAtProseUrlTerminators(text).forEach((piece, index) => {
       if (index % 2 === 0) {
         for (const match of find(piece, event) ?? []) {
-          matches.push({ ...match, index: match.index + offset })
+          const index = match.index + offset
+          if (
+            !codeSpans.some((code) => index > code.index && index < code.index + code.text.length)
+          ) {
+            matches.push({ ...match, index })
+          }
         }
       }
       offset += piece.length
@@ -366,7 +378,11 @@ export const RichMarkdownLink = Link.extend({
   addPasteRules() {
     const rules = this.parent?.() ?? []
     for (const rule of rules) {
+      const { handler } = rule
       rule.find = findBetweenProseTerminators(rule.find)
+      // Autolink skips code too. A link would split the code around the url.
+      rule.handler = (props) =>
+        startsInCode(props.state, props.range.from) ? undefined : handler(props)
     }
     return rules
   },
