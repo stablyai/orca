@@ -146,6 +146,7 @@ export const storedMessageBody = lazyZodSchema(() => {
     quoted: z.array(z.tuple([z.number(), z.number()])).optional(),
     origin: text,
     asker: botSchema.storedConnectorAsker.optional(),
+    askedBy: z.array(botSchema.storedBotAsker).optional(),
     connectorConversation: z.object({ source: z.string(), externalId: z.string() }).optional(),
     leaveEligible: z.literal(true).optional(),
     connectorDelivery: storedConnectorDelivery.optional(),

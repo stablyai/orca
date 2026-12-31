@@ -6,6 +6,7 @@ import {
 } from '#shared/worktree/creation/worktree-create-timeout'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
+  ORCHESTRATION_READINESS_TIMEOUT_MS,
   resolveWorkerStartClientTimeoutMs,
   resolveWorkerStartReadinessTimeoutMs
 } from '#shared/orchestration/orchestration-timing-budgets'
@@ -20,6 +21,10 @@ const PROJECT_CLONE_TIMEOUT_MS = 10 * 60_000
 const CUSTOM_CLI_AGENT_LAUNCH_REPLY_TIMEOUT_MS = 60_000
 // The host looks the file up before the download's own budget starts.
 const GOOGLE_DOWNLOAD_TIMEOUT_MS = FILE_DOWNLOAD_TIMEOUT_MS + 60_000
+// Closing, creating and carrying into a new Home before its first message's delivery budget starts.
+const BOT_CHAT_RESET_REPLACEMENT_ALLOWANCE_MS = 60_000
+const BOT_CHAT_RESET_FIRST_MESSAGE_TIMEOUT_MS =
+  ORCHESTRATION_READINESS_TIMEOUT_MS + BOT_CHAT_RESET_REPLACEMENT_ALLOWANCE_MS
 
 /** Give server-side waits time to finish before the client transport times out. */
 export function resolveRuntimeMethodTimeoutMs(
@@ -54,6 +59,7 @@ export function resolveRuntimeMethodTimeoutMs(
       : 0,
     artifactMethodTimeoutMs(method),
     botUpdateTimeoutMs(method, params),
+    botChatResetTimeoutMs(method, params),
     workspaceMutationTimeoutMs(method, params),
     requestTimeoutMs
   )
@@ -126,6 +132,17 @@ export function botUpdateTimeoutMs(method: string, params: unknown): number {
     ('agent' in updates && updates.agent !== undefined) ||
     ('launch' in updates && updates.launch !== undefined && updates.launch !== null)
     ? AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
+    : 0
+}
+
+/** A reset with a first message waits for replacement plus the first message's delivery budget. */
+export function botChatResetTimeoutMs(method: string, params: unknown): number {
+  if (method !== 'bots.chat.reset' || typeof params !== 'object' || params === null) {
+    return 0
+  }
+  const firstMessage = (params as { firstMessage?: unknown }).firstMessage
+  return typeof firstMessage === 'string' && firstMessage.length > 0
+    ? BOT_CHAT_RESET_FIRST_MESSAGE_TIMEOUT_MS
     : 0
 }
 

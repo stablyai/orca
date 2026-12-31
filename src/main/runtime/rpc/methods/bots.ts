@@ -47,6 +47,7 @@ import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { newHomeFirstMessageAsk } from '../../../bots/chats/bot-home-first-message-asker'
 import { startBotSessionForCaller } from '../../../bots/team-share/bot-share-session-start'
 import {
   botShareScopedView,
@@ -69,7 +70,17 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   })
   // Its old Home's queued messages move over; requests it never read are dropped. The host sends a
   // first message itself: the calling chat's process is stopped when its Home is retired.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, caller, params.firstMessage)
+  const firstMessageAskedBy =
+    params.firstMessage === undefined
+      ? undefined
+      : await newHomeFirstMessageAsk(runtime, bot, of, caller)
+  const sessionId = await runtimeBotChats(runtime).reset(
+    bot.id,
+    of,
+    caller,
+    params.firstMessage,
+    firstMessageAskedBy
+  )
   return { sessionId }
 }
 

@@ -72,7 +72,8 @@ export const BotChatsSeen = lazyZodSchema(() =>
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
 /** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead.
- *  `firstMessage` is delivered to the new Home as its first message once the old Home is retired. */
+ *  `firstMessage` is delivered to the new Home as its first message, ahead of carried queued cards,
+ *  once the old Home is retired. */
 export const BotChatReset = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,

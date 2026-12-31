@@ -7,6 +7,7 @@ import {
 } from '../../runtime/orchestration/turn-delivery/send-agent-turn'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { TookOverNotice } from '#shared/native-chat/took-over-notice'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import {
   assertBotRunWanted,
   botMessageBody,
@@ -39,7 +40,8 @@ export const deliver = async (
   sessionId: string,
   text: string,
   from?: BotChatSender,
-  run?: BotRunFields
+  run?: BotRunFields,
+  askedBy?: readonly BotRequestAsker[]
 ): Promise<Delivered> => {
   const sender =
     from === 'bot-created' || from === 'card-answer'
@@ -49,7 +51,11 @@ export const deliver = async (
         : from
           ? { from }
           : {}
-  const body = { ...botMessageBody(text, run), ...sender }
+  const body = {
+    ...botMessageBody(text, run),
+    ...sender,
+    ...(askedBy?.length ? { askedBy } : {})
+  }
   const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
   assertBotRunWanted(run)
   const outcome = await sendAgentTurn({

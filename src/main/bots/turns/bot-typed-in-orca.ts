@@ -62,7 +62,8 @@ export function isOrcasOwnMessage(body: AgentJournalItemBody): boolean {
     body.kind === 'message' &&
     // A connector's message without an asker is from a person Orca can't name.
     body.origin !== 'connector' &&
-    !(body.typedBy ?? body.asker ?? body.from ?? body.automationRun ?? body.memorySource)
+    !(body.typedBy ?? body.asker ?? body.from ?? body.automationRun ?? body.memorySource) &&
+    !body.askedBy?.length
   )
 }
 
@@ -74,6 +75,7 @@ export function typedInOrcaByPerson(item: AgentJournalRenderItem, sends: PersonS
     !body.from &&
     body.origin === undefined &&
     !body.asker &&
+    !body.askedBy?.length &&
     !body.memorySource &&
     !body.automationRun &&
     // Sent by an agent through Orca (its CLI stamps it): never a person, whatever its source says.

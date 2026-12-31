@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveBotPermissionMode } from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
@@ -237,32 +238,41 @@ export function botChatSessions(deps: BotChatDependencies) {
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
    *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
    *  `requestedBy`: the chat whose agent asked, when one did. With `firstMessage`, the new Home admits
-   *  it as its first message under this same lock, so a reset queued behind cannot take it; its
-   *  settlement is awaited outside the lock. The host sends it because the asking chat's process
-   *  stops with the retired Home. */
+   *  it as its first message, before carried cards and under this same lock, so a reset queued behind
+   *  cannot take it and it dispatches first; its settlement is awaited outside the lock. `askedBy`
+   *  keeps the resetting turn's askers on it, so a Member's first turn stays theirs. The host sends it
+   *  because the asking chat's process stops with the retired Home. */
   const reset = async (
     botId: string,
     of: BotHomeOf,
     requestedBy?: string,
-    firstMessage?: string
+    firstMessage?: string,
+    askedBy?: readonly BotRequestAsker[]
   ): Promise<string> => {
     let delivered: Promise<Delivered> | undefined
     const sessionId = await underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
-      const replaceHome = () => replace(host, bot, of, requestedBy, place)
-      const next = await place.show(
-        bot,
-        await runKeyedSerializedOperation(queues, key, replaceHome)
-      )
-      if (firstMessage === undefined) {
-        return next
-      }
-      const { admitting, admitted } = admittingTurnHost(host)
-      delivered = deliver(host, admitting, botId, next, firstMessage)
-      await Promise.race([admitted, delivered])
-      return next
+      const replaceHome = () =>
+        firstMessage === undefined
+          ? replace(host, bot, of, requestedBy, place)
+          : replace(host, bot, of, requestedBy, place, async (next) => {
+              const { admitting, admitted } = admittingTurnHost(host)
+              const sending = deliver(
+                host,
+                admitting,
+                botId,
+                next,
+                firstMessage,
+                undefined,
+                undefined,
+                askedBy
+              )
+              delivered = sending
+              await Promise.race([admitted, sending.catch(() => undefined)])
+            })
+      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
     if (delivered !== undefined) {
       const { outcome } = await delivered

@@ -37,12 +37,14 @@ export function firstMessageActsFor(
   }
   const carried = carriedAskersOf(body, lookups.conversationWorkspaceId)
   // A run acts for whom its automation was made for: a teammate's, them.
-  const own: BotRequestAsker[] = body.asker
-    ? [stampedPerson(body.asker, lookups.conversationWorkspaceId)]
-    : body.origin === 'connector' && !body.memorySource
-      ? [{ kind: 'unknown' }]
-      : body.automationRun
-        ? [...runActsFor(body.automationRun, lookups.personName ?? (() => null))]
-        : [...OWNER_ACTS_FOR]
+  const own: BotRequestAsker[] = body.askedBy?.length
+    ? distinctAskers(body.askedBy)
+    : body.asker
+      ? [stampedPerson(body.asker, lookups.conversationWorkspaceId)]
+      : body.origin === 'connector' && !body.memorySource
+        ? [{ kind: 'unknown' }]
+        : body.automationRun
+          ? [...runActsFor(body.automationRun, lookups.personName ?? (() => null))]
+          : [...OWNER_ACTS_FOR]
   return carried.length > 0 ? distinctAskers([...own, ...carried]) : own
 }

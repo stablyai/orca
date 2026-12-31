@@ -199,6 +199,10 @@ const createStoredAsker = () =>
     asked: z.literal(true).optional()
   })
 
+export const storedBotAsker = lazyZodSchema(() =>
+  createStoredAsker().extend({ notOwner: z.literal(true).optional() })
+)
+
 /** What a run's message or its Couldn't start card keeps: the run as delivered. */
 export const storedAutomationRun = lazyZodSchema(() =>
   z.object({

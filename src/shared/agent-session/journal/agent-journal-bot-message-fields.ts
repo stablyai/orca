@@ -1,4 +1,4 @@
-import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
+import type { AutomationTriggeredBy, BotRequestAsker } from '../../bots/access/bot-acts-for'
 import type { BotItemOwner } from '../../bots/items/bot-item-owner'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
@@ -52,6 +52,9 @@ export type AgentJournalBotMessageFields = {
   tookOver?: TookOverNotice
   /** Beside `origin`: who asked and where, for the chat's tag on the message. Host-written. */
   asker?: ConnectorMessageAsker
+  /** Who asked a message the host sends for another turn (a reset Home Chat's first message), so the
+   *  turn it opens reads that person as its asker, a Member included. Host-written, never sent to the agent. */
+  askedBy?: readonly BotRequestAsker[]
   /** The conversation whose delivery this message is, as it was when delivered; never rewritten, so
    *  a turn it opens stays that conversation's though the chat is later linked elsewhere.
    *  Host-written, never sent to the agent. */

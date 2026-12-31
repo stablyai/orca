@@ -38,7 +38,7 @@ import {
 const noName = (): null => null
 
 type ItemReading =
-  | { kind: 'asker'; asker: BotRequestAsker; wokenAt?: BotWakingPlace | null }
+  | { kind: 'asker'; askers: readonly BotRequestAsker[]; wokenAt?: BotWakingPlace | null }
   /** A person's own message or an automation's prompt: it acts for the conversation, except an
    *  automation's run (`run`), which acts for whom it was made for in whichever chat it lands. */
   | {
@@ -79,8 +79,12 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
     const messageIds = botRequestIdsOf(body, lookups.requestIdsOf)
     return messageIds.length > 0 ? { kind: 'request', messageIds } : { kind: 'agent' }
   }
+  if (body.askedBy?.length) {
+    return { kind: 'asker', askers: body.askedBy }
+  }
   if (body.asker) {
-    return { kind: 'asker', ...stampedAsker(body.asker, lookups.conversationWorkspaceId) }
+    const { asker, wokenAt } = stampedAsker(body.asker, lookups.conversationWorkspaceId)
+    return { kind: 'asker', askers: [asker], wokenAt }
   }
   const wokenAt = body.memorySource
     ? (lookups.automationPlace?.(body.automationRun) ?? null)
@@ -88,12 +92,12 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   // A person's connector message whose asker didn't parse is someone Orca can't name, never the owner;
   // an event no one asked through acts for its conversation, like an automation's prompt.
   if (body.origin === 'connector' && !body.memorySource) {
-    return { kind: 'asker', asker: unreadSender(lookups), ...(wokenAt ? { wokenAt } : {}) }
+    return { kind: 'asker', askers: [unreadSender(lookups)], ...(wokenAt ? { wokenAt } : {}) }
   }
   // A teammate typing in any chat of a shared agent (the owner's included) asks as themself.
   const typist = body.memorySource ? null : botMessageTypist(lookups.bot ?? null, body.typedBy)
   if (typist && typist !== 'owner') {
-    return { kind: 'asker', asker: typist }
+    return { kind: 'asker', askers: [typist] }
   }
   return {
     kind: 'conversation',
@@ -107,7 +111,9 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
 /** The typist `readItem` found among the people the agent is shared with; a connector's is no typist. */
 function isSharedTeammate(reading: ItemReading): boolean {
   return (
-    reading.kind === 'asker' && reading.asker.kind === 'person' && reading.asker.source === 'orca'
+    reading.kind === 'asker' &&
+    reading.askers.length > 0 &&
+    reading.askers.every((asker) => asker.kind === 'person' && asker.source === 'orca')
   )
 }
 
@@ -171,7 +177,7 @@ function turnIsFor(
   const carried = carriedBy(body, lookups)
   const from: readonly BotRequestAsker[] =
     reading.kind === 'asker'
-      ? [reading.asker]
+      ? reading.askers
       : reading.kind === 'request'
         ? records.flatMap(
             (record) =>
@@ -188,7 +194,7 @@ function turnIsFor(
   // A chat app's message without its sender, another account's device, or a request Orca can't read.
   const notOwner =
     carried.some(unnamed) ||
-    (reading.kind === 'asker' && unnamed(reading.asker)) ||
+    (reading.kind === 'asker' && reading.askers.some(unnamed)) ||
     (from.every(unnamed) && typedBy !== undefined && 'own' in typedBy && typedBy.own === false) ||
     records.some((record) => !record?.askers.length)
   // A person the connector named asks for themself, and an automation's run is for whom it was made,
@@ -274,7 +280,7 @@ export function turnWriters(
     const reading = readItem(body, lookups)
     switch (reading.kind) {
       case 'asker':
-        return [reading.asker]
+        return reading.askers
       case 'request':
         // Another assistant wrote it, for whoever asked there.
         return reading.messageIds.flatMap((id) =>
@@ -341,7 +347,7 @@ export function readTurnWindow(
       record && record.askers.length > 0 ? record.askers : [{ kind: 'unknown' }]
     )
     const stamped = readings.flatMap((entry) =>
-      entry.reading.kind === 'asker' ? [entry.reading.asker] : []
+      entry.reading.kind === 'asker' ? entry.reading.askers : []
     )
     // A teammate's automation run steered into it acts for them too; the owner's adds no one narrower.
     const teammateRuns = readings.flatMap((entry) =>
@@ -380,8 +386,8 @@ export function readTurnWindow(
   )
   const opener = openers[0]
   if (opener) {
-    const stamped = openers.flatMap((entry): BotRequestAsker[] =>
-      entry.reading.kind === 'asker' ? [entry.reading.asker] : []
+    const stamped = openers.flatMap((entry): readonly BotRequestAsker[] =>
+      entry.reading.kind === 'asker' ? entry.reading.askers : []
     )
     // An event's automation prompt acts for the automation's creator; the event itself is content.
     const [origin] = openers.flatMap((entry) =>
@@ -410,7 +416,7 @@ export function readTurnWindow(
     // as someone it can't name.
     const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
       entry.reading.kind === 'asker'
-        ? [entry.reading.asker]
+        ? entry.reading.askers
         : entry.reading.kind === 'conversation' && entry.reading.run
           ? runActsFor(entry.reading.run, personName)
           : entry.item.body.kind === 'message' && entry.item.body.memorySource

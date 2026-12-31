@@ -545,3 +545,19 @@ describe('a handoff many people in a chat app on a paired computer asked for', (
     ).toBe(true)
   })
 })
+
+describe('a host message stamped with who asked it', () => {
+  it('reads the stamped askers as who asked its turn', () => {
+    const hostAsked = { ...message, askedBy: [DANA] }
+    const turn = readChat([DANA], hostAsked, [])
+    expect(turn.askedBy).toEqual([DANA])
+    expect(turn.askers).toEqual([DANA])
+    expect(turnActsForOwner(turn)).toBe(false)
+    expect(
+      firstMessageActsFor([journalRow('m1', hostAsked)], {
+        botRequestAskers: () => null,
+        conversationWorkspaceId: 'T1'
+      })
+    ).toEqual([DANA])
+  })
+})

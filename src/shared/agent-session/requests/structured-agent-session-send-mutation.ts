@@ -72,6 +72,7 @@ export function agentSessionMessagePayload(body: AgentJournalMessageItem): Agent
     quoted: _quoted,
     origin: _origin,
     asker: _asker,
+    askedBy: _askedBy,
     connectorConversation: _connectorConversation,
     leaveEligible: _leaveEligible,
     connectorDelivery: _connectorDelivery,

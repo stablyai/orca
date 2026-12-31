@@ -70,13 +70,15 @@ export function botHomeLifecycle(
     BotHomeHandover
 ) {
   /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home.
-   *  `requestedBy`: the chat whose agent asked, when one did. */
+   *  `requestedBy`: the chat whose agent asked, when one did. `beforeCarry` runs once the new Home
+   *  exists and is saved, before carried cards land, so its first message dispatches first. */
   const replace = async (
     host: BotChatHost,
     bot: Bot,
     of: BotHomeOf,
     requestedBy?: string,
-    place?: BotHomePlace
+    place?: BotHomePlace,
+    beforeCarry?: (sessionId: string) => Promise<void>
   ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
@@ -143,6 +145,7 @@ export function botHomeLifecycle(
     } finally {
       releaseQuestions()
     }
+    await beforeCarry?.(sessionId)
     await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
     await nameNewHome(host, saved, of, sessionId, replaced)

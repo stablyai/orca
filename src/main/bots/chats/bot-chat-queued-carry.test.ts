@@ -21,6 +21,7 @@ import { replyEventsOf } from '../../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../../connector-cloud/connector-reply-outcome-sentence'
 import { botChatSessions } from './bot-chat-session'
 import { withBotHome } from '../../../shared/bots/chats/bot-home-of'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -100,6 +101,56 @@ describe('replacing a chat carries its unsent queued messages', () => {
       expect(attached).toMatchObject({ ok: true })
     }
     const closedQueued: { sessionId: string; texts: string[] }[] = []
+    // A new Home's first message now starts its turn at once; answer it so reset's settlement wait ends.
+    const settleFirstMessage = async (sessionId: string, clientMessageId: string) => {
+      try {
+        for (let attempt = 0; attempt < 500; attempt += 1) {
+          const { journal } = await current.host.conversation(sessionId)
+          const submission = await journal.reads.submission(clientMessageId)
+          if (submission && submission.dispatchState !== 'pending') {
+            return
+          }
+          if (submission?.handedOverAt !== undefined) {
+            await current.host.mutations.settleLateDispatch({
+              sessionId,
+              clientMessageId,
+              providerIdentity: {
+                provider: 'codex',
+                threadId: `thread-${sessionId}`,
+                turnId: `turn-${clientMessageId}`,
+                ordinal: 0
+              }
+            })
+            return
+          }
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 5).unref?.()
+          })
+        }
+      } catch {
+        // The chat closed before its first message settled, as a later reset may retire it.
+      }
+    }
+    const baseHost = agents ? withAgents(current.host, agents) : current.host
+    const answeringHost: StructuredAgentSessionHost = Object.create(baseHost)
+    Object.defineProperty(answeringHost, 'send', {
+      value: async (
+        caller: Parameters<StructuredAgentSessionHost['send']>[0],
+        params: Parameters<StructuredAgentSessionHost['send']>[1]
+      ) => {
+        const result = await baseHost.send(caller, params)
+        const { sessionId, clientOperationId } = params.envelope
+        if (
+          result.ok &&
+          sessionId !== HOST_TEST_SESSION &&
+          'submission' in result.value &&
+          result.value.submission?.dispatchState === 'pending'
+        ) {
+          await settleFirstMessage(sessionId, clientOperationId)
+        }
+        return result
+      }
+    })
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
@@ -108,14 +159,20 @@ describe('replacing a chat carries its unsent queued messages', () => {
           return bot
         }
       },
-      host: async () => (agents ? withAgents(current.host, agents) : current.host),
+      host: async () => answeringHost,
       createChat: async (_bot, sessionId) => (createChat ?? attach)(sessionId),
       showTab: async () => {},
       closeChat: async (sessionId) => {
         const { journal } = await current.host.conversation(sessionId)
+        const sent = (await readTestJournalItems(journal)).flatMap(({ body }) =>
+          body.kind === 'message' && body.role === 'user' ? [textOf(body)] : []
+        )
         closedQueued.push({
           sessionId,
-          texts: (await journal.queuedMessages.list()).map((card) => textOf(card.body))
+          texts: [
+            ...sent,
+            ...(await journal.queuedMessages.list()).map((card) => textOf(card.body))
+          ]
         })
         await current.host.close(sessionId, 'user-close')
         // Someone opens the closed chat from its history and starts editing a card.
@@ -238,6 +295,42 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect(bodies.map(textOf)).toContain('resume from the handoff')
     expect(bodies.filter((body) => textOf(body) === 'resume from the handoff')).toHaveLength(1)
     expect((await received(HOST_TEST_SESSION)).map(textOf)).not.toContain('resume from the handoff')
+  })
+
+  it('dispatches the first message ahead of carried cards and keeps its askers', async () => {
+    const { chats } = await setup()
+    const askers: BotRequestAsker[] = [
+      {
+        kind: 'person',
+        source: 'orca',
+        userId: 'lea',
+        name: 'Lea',
+        workspaceId: null,
+        role: 'member'
+      }
+    ]
+    const next = await chats.reset('bot-1', 'owner', undefined, 'handoff first', askers)
+    const { journal } = await rig!.host.conversation(next)
+    const sent = (await readTestJournalItems(journal)).flatMap(({ body }) =>
+      body.kind === 'message' && body.role === 'user' ? [body] : []
+    )
+    expect(sent.map(textOf)[0]).toBe('handoff first')
+    expect(sent[0]?.askedBy).toEqual(askers)
+    expect((await received(next)).map(textOf)).toEqual([
+      'handoff first',
+      'owner text',
+      'run result',
+      'look at this',
+      'maybe sent',
+      'plan it first'
+    ])
+    const carried = await queuedTexts(next)
+    expect(carried.map(textOf)).toEqual([
+      'run result',
+      'look at this',
+      'maybe sent',
+      'plan it first'
+    ])
   })
 
   it('admits each reset’s first message to its own Home before a queued reset replaces it', async () => {
