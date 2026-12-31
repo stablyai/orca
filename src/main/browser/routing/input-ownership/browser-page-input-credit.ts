@@ -60,29 +60,35 @@ export class BrowserPageInputCredit {
   }
 
   /** Activating input reached the page; the running command's paired client, if any, owns what it opens. */
-  creditInput(browserTabId: string, browserPageId: string, { printable = true } = {}): void {
+  creditInput(
+    browserTabId: string,
+    browserPageId: string,
+    { printable = true }: { printable?: boolean | (() => boolean) } = {}
+  ): void {
     const pairedDeviceId = this.runnerByPageId.get(browserPageId)?.pairedDeviceId ?? null
     if (!pairedDeviceId) {
       this.withdraw(browserTabId)
       return
     }
     const now = this.now()
-    // Unconsumed credits for tabs that opened nothing would otherwise pile up.
+    // Keep maps oldest-first on re-insert so expiry stops at the first live entry.
     for (const [tabId, credit] of this.creditByTabId) {
-      if (!isRecentBrowserGuestPopupInput(credit.at, now)) {
-        this.creditByTabId.delete(tabId)
+      if (isRecentBrowserGuestPopupInput(credit.at, now)) {
+        break
       }
+      this.creditByTabId.delete(tabId)
     }
     for (const [tabId, credit] of this.printCreditByTabId) {
-      if (!isRecentBrowserGuestInput(credit.at, now)) {
-        this.printCreditByTabId.delete(tabId)
+      if (isRecentBrowserGuestInput(credit.at, now)) {
+        break
       }
+      this.printCreditByTabId.delete(tabId)
     }
+    this.creditByTabId.delete(browserTabId)
     this.creditByTabId.set(browserTabId, { pairedDeviceId, at: now })
-    if (printable) {
+    this.printCreditByTabId.delete(browserTabId)
+    if (typeof printable === 'function' ? printable() : printable) {
       this.printCreditByTabId.set(browserTabId, { pairedDeviceId, at: now })
-    } else {
-      this.printCreditByTabId.delete(browserTabId)
     }
   }
 

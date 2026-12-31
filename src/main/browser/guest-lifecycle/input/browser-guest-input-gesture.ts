@@ -12,9 +12,8 @@ import {
 
 // Window-open details lack user activation; track browser-process input instead of page events.
 const ACTIVATING_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp'])
+const ACTIVATING_KEY_TYPES: ReadonlySet<string> = new Set(['keyDown'])
 const ACTIVATING_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
-  'keyDown',
-  'rawKeyDown',
   'char',
   'touchStart',
   'touchEnd',
@@ -44,16 +43,11 @@ type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
 // Why no releases or char: a press observed after the press that caused something (a toolbar
 // click or Enter opening a popup) must not also undo it.
 const PRESS_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown'])
-const PRESS_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
-  'rawKeyDown',
-  'keyDown',
-  'touchStart',
-  'gestureTap'
-])
+const PRESS_KEY_TYPES: ReadonlySet<string> = new Set(['keyDown'])
+const PRESS_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set(['touchStart', 'gestureTap'])
 
 const GESTURE_START_TYPES: ReadonlySet<string> = new Set([
   'mouseDown',
-  'rawKeyDown',
   'keyDown',
   'touchStart',
   'pointerDown'
@@ -67,26 +61,35 @@ type BrowserInputListener = (
     | [kind: 'other', input: OtherBrowserInput]
 ) => void
 
+function isAutoRepeatInput(input: OtherBrowserInput): boolean {
+  return (
+    ('isAutoRepeat' in input && input.isAutoRepeat === true) ||
+    ('modifiers' in input && input.modifiers?.includes('isautorepeat') === true)
+  )
+}
+
 function onBrowserInputOfTypes(
   contents: WebContents,
   mouseTypes: ReadonlySet<string>,
+  keyTypes: ReadonlySet<string>,
   otherTypes: ReadonlySet<string>,
   listener: BrowserInputListener
 ): () => void {
   // Why: input-event only sees the main frame's widget, so clicks and keys in out-of-process
   // (cross-site or sandboxed) frames reach before-mouse-event and before-input-event alone.
+  // Keys use before-input-event only so main-frame presses are not delivered twice.
   const onMouse = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
     if (mouseTypes.has(mouse.type)) {
       listener('mouse', mouse)
     }
   }
   const onBeforeInput = (_event: Electron.Event, input: Electron.Input): void => {
-    if (otherTypes.has(input.type)) {
+    if (keyTypes.has(input.type) && !isAutoRepeatInput(input)) {
       listener('other', input)
     }
   }
   const onInput = (_event: Electron.Event, input: Electron.InputEvent): void => {
-    if (otherTypes.has(input.type)) {
+    if (otherTypes.has(input.type) && !isAutoRepeatInput(input)) {
       listener('other', input)
     }
   }
@@ -112,6 +115,7 @@ export function onActivatingBrowserGuestInput(
   return onBrowserInputOfTypes(
     contents,
     ACTIVATING_MOUSE_TYPES,
+    ACTIVATING_KEY_TYPES,
     ACTIVATING_OTHER_INPUT_TYPES,
     listener
   )
@@ -125,6 +129,7 @@ export function onBrowserInputPress(
   return onBrowserInputOfTypes(
     contents,
     PRESS_MOUSE_TYPES,
+    PRESS_KEY_TYPES,
     PRESS_OTHER_INPUT_TYPES,
     (kind, _input) => listener(kind)
   )
@@ -181,13 +186,6 @@ export function getLastDesktopUserInputStartedAt(guest: WebContents): number | n
   return lastDesktopUserInputStartedAtByGuest.get(guest) ?? null
 }
 
-function isAutoRepeatInput(input: Electron.MouseInputEvent | OtherBrowserInput): boolean {
-  return (
-    ('isAutoRepeat' in input && input.isAutoRepeat === true) ||
-    ('modifiers' in input && input.modifiers?.includes('isautorepeat') === true)
-  )
-}
-
 function noteSessionInput(
   contents: WebContents,
   input: Electron.MouseInputEvent | OtherBrowserInput,
@@ -195,18 +193,13 @@ function noteSessionInput(
   byAgent: boolean,
   startedAt = at
 ): void {
-  let gestureStartedAt = startedAt
   if (!byAgent && GESTURE_START_TYPES.has(input.type)) {
-    if (isAutoRepeatInput(input)) {
-      gestureStartedAt = lastDesktopUserInputStartedAtByGuest.get(contents) ?? startedAt
-    } else {
-      lastDesktopUserInputStartedAtByGuest.set(contents, startedAt)
-    }
+    lastDesktopUserInputStartedAtByGuest.set(contents, startedAt)
   }
   if (contents.session) {
     lastInputBySession.set(contents.session, {
       at,
-      startedAt: gestureStartedAt,
+      startedAt,
       byAgent,
       guestWebContentsId: contents.id
     })

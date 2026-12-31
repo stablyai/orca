@@ -2,50 +2,50 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const electronMocks = vi.hoisted((): { focusedWindow: unknown; windowEvents: string[] } => ({
-  focusedWindow: null,
-  windowEvents: []
-}))
+type ViewBounds = { x: number; y: number; width: number; height: number }
+
+type ChildViewSnapshot = { webContents: WebContents; bounds: ViewBounds | null }
+
+type ShowSnapshot = {
+  childViews: ChildViewSnapshot[]
+  title: string
+}
+
+type FakePopupWindowRecord = {
+  isDestroyed: () => boolean
+  showSnapshots: ShowSnapshot[]
+  childViews: ChildViewSnapshot[]
+  title: string
+}
+
+const electronMocks = vi.hoisted(
+  (): {
+    focusedWindow: unknown
+    windows: FakePopupWindowRecord[]
+    onShow: (() => void) | null
+  } => ({
+    focusedWindow: null,
+    windows: [],
+    onShow: null
+  })
+)
 
 vi.mock('electron', async () => {
   const { EventEmitter: NodeEventEmitter } = await import('node:events')
-  class FakeBaseWindow extends NodeEventEmitter {
-    static getFocusedWindow = () => electronMocks.focusedWindow
-    private destroyed = false
-    readonly contentView = Object.assign(new NodeEventEmitter(), {
-      addChildView: () => {
-        electronMocks.windowEvents.push('addChildView')
-      }
-    })
-    getBounds = () => ({ x: 0, y: 0, width: 800, height: 634 })
-    getContentBounds = () => ({ x: 0, y: 0, width: 800, height: 634 })
-    setPosition = () => {}
-    setTitle = () => {
-      electronMocks.windowEvents.push('setTitle')
-    }
-    show = () => {
-      electronMocks.windowEvents.push('show')
-    }
-    showInactive = () => {
-      electronMocks.windowEvents.push('showInactive')
-    }
-    moveTop = () => {}
-    isDestroyed = () => this.destroyed
-    close = () => {
-      this.destroyed = true
-      this.emit('closed')
-    }
-  }
   class FakeWebContentsView {
     readonly webContents: WebContents
+    bounds: ViewBounds | null = null
     constructor(options?: { webContents?: WebContents }) {
       if (options?.webContents) {
         this.webContents = options.webContents
       } else {
+        let destroyed = false
         const wc = Object.assign(new NodeEventEmitter(), {
           id: 999,
-          isDestroyed: () => false,
-          close: () => {},
+          isDestroyed: () => destroyed,
+          close: () => {
+            destroyed = true
+          },
           loadURL: async () => {},
           executeJavaScript: async () => {},
           getURL: () => 'about:blank'
@@ -54,8 +54,48 @@ vi.mock('electron', async () => {
         this.webContents = wc as unknown as WebContents
       }
     }
-    setBounds = () => {
-      electronMocks.windowEvents.push('setBounds')
+    setBounds = (bounds: ViewBounds) => {
+      this.bounds = bounds
+    }
+  }
+  class FakeBaseWindow extends NodeEventEmitter {
+    static getFocusedWindow = () => electronMocks.focusedWindow
+    private destroyed = false
+    title: string
+    readonly childViews: FakeWebContentsView[] = []
+    readonly showSnapshots: ShowSnapshot[] = []
+    readonly contentView = Object.assign(new NodeEventEmitter(), {
+      addChildView: (view: FakeWebContentsView) => {
+        this.childViews.push(view)
+      }
+    })
+    constructor(options?: { title?: string }) {
+      super()
+      this.title = options?.title ?? ''
+      electronMocks.windows.push(this)
+    }
+    getBounds = () => ({ x: 0, y: 0, width: 800, height: 634 })
+    getContentBounds = () => ({ x: 0, y: 0, width: 800, height: 634 })
+    setPosition = () => {}
+    setTitle = (title: string) => {
+      this.title = title
+    }
+    show = () => {
+      electronMocks.onShow?.()
+      this.showSnapshots.push({
+        childViews: this.childViews.map((view) => ({
+          webContents: view.webContents,
+          bounds: view.bounds ? { ...view.bounds } : null
+        })),
+        title: this.title
+      })
+    }
+    showInactive = () => {}
+    moveTop = () => {}
+    isDestroyed = () => this.destroyed
+    close = () => {
+      this.destroyed = true
+      this.emit('closed')
     }
   }
   return {
@@ -88,20 +128,24 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
   electronMocks.focusedWindow = null
-  electronMocks.windowEvents = []
+  electronMocks.windows = []
+  electronMocks.onShow = null
 })
 
 function createFakeGuest(id = 42): { guest: WebContents; emitter: EventEmitter } {
   const emitter = new EventEmitter()
+  let destroyed = false
   const fake: unknown = Object.assign(emitter, {
     id,
     session: {},
-    isDestroyed: () => false,
+    isDestroyed: () => destroyed,
     setIgnoreMenuShortcuts: () => {},
     getURL: () => 'https://accounts.google.com/o/oauth2/auth',
     setWindowOpenHandler: () => {},
     stop: () => {},
-    close: () => {},
+    close: () => {
+      destroyed = true
+    },
     loadURL: async () => {}
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the WebContents subset read by trackBrowserGuestInputGesture, BrowserGuestPopups, openPopupWithOriginBar, and withAgentInputInjection.
@@ -204,12 +248,19 @@ describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
 })
 
 describe('trackBrowserGuestInputGesture before-input-event and popup window', () => {
-  it('tracks OOPIF keyDown, ignores keyUp and auto-repeat start updates, and marks agent keys', async () => {
+  it('tracks OOPIF keyDown once, rejects auto-repeat renewal after spend, and marks agent keys', async () => {
     let clock = 1_000
+    const activations: boolean[] = []
     const { guest, emitter } = createFakeGuest(101)
-    const gesture = trackBrowserGuestInputGesture(guest, { now: () => clock })
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      now: () => clock,
+      onActivatingInput: (byAgent) => activations.push(byAgent)
+    })
 
+    // Main-frame keyDown + rawKeyDown only activates once.
     emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
+    emitter.emit('input-event', {}, { type: 'rawKeyDown', modifiers: [] })
+    expect(activations).toEqual([false])
     expect(getLastDesktopUserInputStartedAt(guest)).toBe(1_000)
     expect(gesture.consume()).toEqual({
       byAgent: false,
@@ -221,12 +272,28 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
     clock = 1_200
     emitter.emit('before-input-event', {}, { type: 'keyUp', key: 'Enter', isAutoRepeat: false })
     emitter.emit('before-input-event', {}, { type: 'mouseMove', isAutoRepeat: false })
+    expect(activations).toEqual([false])
     expect(gesture.consume()).toBeNull()
 
-    clock = 1_500
-    emitter.emit('before-input-event', {}, { type: 'keyDown', key: ' ', isAutoRepeat: true })
+    // Auto-repeat after a spent press must not renew consume/consumeForPopup, session timestamp, or callback.
+    clock = 6_000
+    emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: true })
+    emitter.emit('input-event', {}, { type: 'char', modifiers: ['isautorepeat'] })
+    expect(activations).toEqual([false])
     expect(getLastDesktopUserInputStartedAt(guest)).toBe(1_000)
-    expect(getLastBrowserGuestInputInSession(guest.session)?.startedAt).toBe(1_000)
+    expect(getLastBrowserGuestInputInSession(guest.session)).toEqual({
+      at: 1_000,
+      startedAt: 1_000,
+      byAgent: false,
+      guestWebContentsId: 101
+    })
+    expect(gesture.consume()).toBeNull()
+    expect(gesture.consumeForPopup()).toBeNull()
+
+    // Non-key input-event types (touch) remain active.
+    clock = 7_000
+    emitter.emit('input-event', {}, { type: 'touchStart', modifiers: [] })
+    expect(activations).toEqual([false, false])
     expect(gesture.consume()).toEqual({
       byAgent: false,
       fromThisDesktop: true,
@@ -234,19 +301,27 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
     })
 
     const { guest: repeatOnlyGuest, emitter: repeatOnlyEmitter } = createFakeGuest(102)
-    const repeatOnlyGesture = trackBrowserGuestInputGesture(repeatOnlyGuest, { now: () => clock })
+    const repeatOnlyActivations: boolean[] = []
+    const repeatOnlyGesture = trackBrowserGuestInputGesture(repeatOnlyGuest, {
+      now: () => clock,
+      onActivatingInput: (byAgent) => repeatOnlyActivations.push(byAgent)
+    })
     repeatOnlyEmitter.emit(
       'before-input-event',
       {},
       { type: 'keyDown', key: ' ', isAutoRepeat: true }
     )
+    expect(repeatOnlyActivations).toEqual([])
     expect(getLastDesktopUserInputStartedAt(repeatOnlyGuest)).toBeNull()
+    expect(getLastBrowserGuestInputInSession(repeatOnlyGuest.session)).toBeNull()
+    expect(repeatOnlyGesture.consumeForPopup()).toBeNull()
     repeatOnlyGesture.dispose()
 
-    clock = 2_000
+    clock = 8_000
     await withAgentInputInjection(guest, async () => {
       emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
     })
+    expect(activations).toEqual([false, false, true])
     expect(gesture.consume()).toEqual({
       byAgent: true,
       fromThisDesktop: false,
@@ -255,6 +330,7 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
 
     gesture.dispose()
     emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
+    expect(activations).toEqual([false, false, true])
     expect(gesture.consume()).toBeNull()
   })
 
@@ -438,33 +514,47 @@ describe('BrowserGuestPopups managed popup presentation', () => {
   })
 })
 
-describe('openPopupWithOriginBar show ordering', () => {
-  it('calls window.show() only after child views, prepareContent, and renderOrigin, and never if prepareContent throws', () => {
+describe('openPopupWithOriginBar lifecycle before show', () => {
+  it('attaches views, sets bounds, prepares content, and sets origin title before show, and closes window and children on rejection or throw', () => {
     vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
     vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
     vi.stubEnv('ORCA_E2E_HEADLESS', '')
     vi.stubEnv('ORCA_E2E_HEADFUL', '')
 
     const { guest: contentGuest } = createFakeGuest(301)
-    electronMocks.windowEvents = []
+    Object.assign(contentGuest, {
+      mainFrame: {
+        url: 'https://accounts.google.com/o/oauth2/auth',
+        origin: 'https://accounts.google.com'
+      }
+    })
+    let preparedReturned = false
+    let preparedAtShow = false
+    electronMocks.onShow = () => {
+      preparedAtShow = preparedReturned
+    }
     openPopupWithOriginBar(
       { webContents: contentGuest, showWhenAppActive: false },
       'https://accounts.google.com/o/oauth2/auth',
       () => {
-        electronMocks.windowEvents.push('prepareContent')
+        preparedReturned = true
         return true
       }
     )
 
-    const showIndex = electronMocks.windowEvents.indexOf('show')
-    expect(showIndex).toBeGreaterThan(-1)
-    expect(showIndex).toBeGreaterThan(electronMocks.windowEvents.lastIndexOf('addChildView'))
-    expect(showIndex).toBeGreaterThan(electronMocks.windowEvents.lastIndexOf('setBounds'))
-    expect(showIndex).toBeGreaterThan(electronMocks.windowEvents.indexOf('prepareContent'))
-    expect(showIndex).toBeGreaterThan(electronMocks.windowEvents.indexOf('setTitle'))
+    const shownWindow = electronMocks.windows.at(-1)
+    expect(shownWindow?.isDestroyed()).toBe(false)
+    expect(shownWindow?.showSnapshots).toHaveLength(1)
+    expect(preparedAtShow).toBe(true)
+    const snapshot = shownWindow?.showSnapshots[0]
+    expect(snapshot?.title).toBe('https://accounts.google.com')
+    expect(snapshot?.childViews).toHaveLength(2)
+    expect(snapshot?.childViews[0]?.webContents).toBe(contentGuest)
+    expect(snapshot?.childViews[0]?.bounds).toEqual({ x: 0, y: 34, width: 800, height: 600 })
+    expect(snapshot?.childViews[1]?.bounds).toEqual({ x: 0, y: 0, width: 800, height: 34 })
 
+    electronMocks.onShow = null
     const { guest: throwingGuest } = createFakeGuest(302)
-    electronMocks.windowEvents = []
     expect(() =>
       openPopupWithOriginBar(
         { webContents: throwingGuest, showWhenAppActive: false },
@@ -474,15 +564,22 @@ describe('openPopupWithOriginBar show ordering', () => {
         }
       )
     ).toThrow('prepare failed')
-    expect(electronMocks.windowEvents).not.toContain('show')
+    const throwingWindow = electronMocks.windows.at(-1)
+    expect(throwingWindow?.showSnapshots).toHaveLength(0)
+    expect(throwingWindow?.isDestroyed()).toBe(true)
+    expect(throwingGuest.isDestroyed()).toBe(true)
+    expect(throwingWindow?.childViews[1]?.webContents.isDestroyed()).toBe(true)
 
     const { guest: rejectedGuest } = createFakeGuest(303)
-    electronMocks.windowEvents = []
     openPopupWithOriginBar(
       { webContents: rejectedGuest, showWhenAppActive: false },
       'https://accounts.google.com/o/oauth2/auth',
       () => false
     )
-    expect(electronMocks.windowEvents).not.toContain('show')
+    const rejectedWindow = electronMocks.windows.at(-1)
+    expect(rejectedWindow?.showSnapshots).toHaveLength(0)
+    expect(rejectedWindow?.isDestroyed()).toBe(true)
+    expect(rejectedGuest.isDestroyed()).toBe(true)
+    expect(rejectedWindow?.childViews[1]?.webContents.isDestroyed()).toBe(true)
   })
 })

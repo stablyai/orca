@@ -196,10 +196,16 @@ export function openPopupWithOriginBar(
   layoutViews()
 
   const contentWebContents = contentView.webContents
-  if (
-    (!options.webContents && !options.loadInitialUrl) ||
-    (prepareContent && !prepareContent(contentWebContents))
-  ) {
+  let prepared = Boolean(options.webContents || options.loadInitialUrl)
+  if (prepared && prepareContent) {
+    try {
+      prepared = prepareContent(contentWebContents)
+    } catch (error) {
+      closeUnpreparedPopup(window, contentWebContents, originBarWebContents)
+      throw error
+    }
+  }
+  if (!prepared) {
     return closeUnpreparedPopup(window, contentWebContents, originBarWebContents)
   }
   popupWindowByContents.set(contentWebContents, window)
