@@ -650,7 +650,6 @@
       "compaction": "Bağlam sıkıştırıldı",
       "contextCleared": "Bağlam temizlendi",
       "plan": "Plan",
-      "modelRequiresCliVersion": "{{model}} için {{cli}} {{minVersion}} veya sonraki bir sürüm gerekir.",
       "modelRequiresNewerCli": "{{model}} için daha yeni bir {{cli}} sürümü gerekir.",
       "cliUpdatedSendAgain": "{{cli}} güncellendi. Tekrar gönderin.",
       "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",

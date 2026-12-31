@@ -24956,10 +24956,10 @@
         "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
         "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
-        "modelRequiresCliVersion": "{{model}} requer {{cli}} {{minVersion}} ou posterior.",
-        "modelRequiresNewerCli": "{{model}} requer uma versão mais recente de {{cli}}.",
-        "cliUpdatedSendAgain": "{{cli}} atualizada. Envie novamente.",
-        "cliUpdatedNewChat": "{{cli}} atualizada. Inicie um novo chat para usar a nova versão."
+        "modelNeedsUpdate": "{{model}} precisa de uma atualização do {{cli}}.",
+        "modelUpdateBlocked": "O Orca não consegue atualizá-lo em {{host}}. Escolha outro modelo para continuar.",
+        "cliUpdatedSendAgain": "{{cli}} foi atualizado. Envie novamente.",
+        "cliUpdatedNewChat": "{{cli}} foi atualizado. Inicie um novo chat para usar a nova versão."
       },
       "composer": {
         "planMode": "Planejar",

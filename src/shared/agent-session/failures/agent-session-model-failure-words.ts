@@ -21,7 +21,7 @@ export function ownCliTooOld(fact: AgentSessionFailureFact | undefined): OwnCliT
 
 /** Which sentence the card says, and what fills it. */
 export function modelCliTooOldWords(
-  { model, agent, minVersion }: OwnCliTooOld,
+  { model, agent }: OwnCliTooOld,
   {
     updated = false,
     backgroundWork = false,
@@ -33,7 +33,6 @@ export function modelCliTooOldWords(
     goesOn?: 'turn' | 'unsent'
   } = {}
 ) {
-  const needs = minVersion ? ('requiresVersion' as const) : ('requiresNewer' as const)
   // Only an idle Codex is replaced by the updated one before the next message.
   const settled = goesOn
     ? goesOn === 'turn' && !backgroundWork
@@ -43,11 +42,10 @@ export function modelCliTooOldWords(
       ? ('updated' as const)
       : ('updatedNewChat' as const)
   return {
-    copy: updated ? settled : needs,
+    copy: updated ? settled : ('needsUpdate' as const),
     values: {
       model,
-      cli: agent === 'claude' ? 'Claude Code' : 'Codex CLI',
-      minVersion: minVersion ?? ''
+      cli: agent === 'claude' ? 'Claude' : 'Codex'
     }
   }
 }
@@ -84,10 +82,8 @@ export function modelUnavailableSentence(
   // The host's English, which a client without the card prints; the card has its own translations.
   const own = ownCliTooOld(fact)
   if (own) {
-    const { model, cli, minVersion } = modelCliTooOldWords(own).values
-    return minVersion
-      ? `${model} requires ${cli} ${minVersion} or later.`
-      : `${model} requires a newer ${cli}.`
+    const { model, cli } = modelCliTooOldWords(own).values
+    return `${model} needs a ${cli} update.`
   }
   const words = {
     ...agent(say, context),

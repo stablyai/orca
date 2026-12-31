@@ -698,7 +698,6 @@
       "contextCleared": "Kontext geleert",
       "plan": "Plan",
       "botCreated": "Bot erstellt",
-      "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
       "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
       "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende die Nachricht erneut.",
       "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",

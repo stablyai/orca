@@ -23958,8 +23958,8 @@
         "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
-        "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更新版本。",
-        "modelRequiresNewerCli": "{{model}} 需要較新版本的 {{cli}}。",
+        "modelNeedsUpdate": "{{model}} 需要更新 {{cli}}。",
+        "modelUpdateBlocked": "Orca 無法在 {{host}} 上更新。請選擇其他模型以繼續。",
         "cliUpdatedSendAgain": "{{cli}} 已更新。請重新傳送。",
         "cliUpdatedNewChat": "{{cli}} 已更新。開始新對話即可使用新版本。"
       },

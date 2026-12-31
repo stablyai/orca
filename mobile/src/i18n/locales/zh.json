@@ -626,7 +626,6 @@
       "contextCleared": "上下文已清除",
       "plan": "计划",
       "botCreated": "Bot 已创建",
-      "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更高版本",
       "modelRequiresNewerCli": "{{model}} 需要更高版本的 {{cli}}",
       "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
       "cliUpdatedNewChat": "{{cli}} 已更新。请开始新聊天以使用新版本。",
