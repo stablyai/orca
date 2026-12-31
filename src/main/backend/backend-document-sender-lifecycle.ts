@@ -1,3 +1,10 @@
+import { closePlainSshTerminalsOwnedBy } from '../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
+import {
+  createBackendSyntheticSenderRegistry,
+  type BackendSyntheticSenderRegistry
+} from './backend-core-ipc-host'
+import type { BackendDocumentDelivery } from './backend-document-delivery'
+import { isDocumentPushChannel } from '#shared/backend/backend-document-ipc'
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
@@ -8,7 +15,14 @@ const durable = new Set<string>([
 ])
 
 export class BackendDocumentSenderLifecycle {
-  private readonly live = new Map<number, { id: string; port?: BackendDocumentBinding }>()
+  private readonly deviceSenders = new WeakMap<
+    BackendDocumentDelivery,
+    BackendSyntheticSenderRegistry
+  >()
+  private readonly live = new Map<
+    number,
+    { id: string; port?: BackendDocumentBinding; delivery?: BackendDocumentDelivery }
+  >()
 
   constructor(
     private readonly cleanup: (senderId: number, port?: BackendDocumentBinding) => void
@@ -25,20 +39,69 @@ export class BackendDocumentSenderLifecycle {
     }
   }
 
-  admit(port: BackendDocumentBinding): boolean {
+  admit(port: BackendDocumentBinding, delivery?: BackendDocumentDelivery): boolean {
     const owner = this.live.get(port.webContentsId)
     if (!owner || owner.id !== port.documentId) {
       return false
     }
+    if (owner.port) {
+      this.retire(owner.port)
+    }
     owner.port = port
+    owner.delivery = delivery
     return true
+  }
+
+  fullDelivery(senderId: number): BackendDocumentDelivery | undefined {
+    const owner = this.live.get(senderId)
+    return owner?.port?.trust === 'full' ? owner.delivery : undefined
+  }
+
+  delivery(port: BackendDocumentBinding): BackendDocumentDelivery | undefined {
+    const owner = this.live.get(port.webContentsId)
+    return owner?.port === port ? owner.delivery : undefined
+  }
+
+  // A stream ends even when only the port is replaced and the same document reconnects.
+  deviceSender(port: BackendDocumentBinding): Electron.WebContents | undefined {
+    const delivery = this.delivery(port)
+    if (!delivery || delivery.signal.aborted || port.trust !== 'full') {
+      return
+    }
+    let senders = this.deviceSenders.get(delivery)
+    if (!senders) {
+      senders = createBackendSyntheticSenderRegistry({
+        push: (id, channel, args) => this.push(id, channel, args)
+      })
+      this.deviceSenders.set(delivery, senders)
+      delivery.signal.addEventListener('abort', senders.dispose, { once: true })
+    }
+    return senders.get(port.webContentsId)
   }
 
   retire(port: BackendDocumentBinding): void {
     const owner = this.live.get(port.webContentsId)
     if (owner?.port === port) {
+      if (owner.delivery) {
+        closePlainSshTerminalsOwnedBy(port.webContentsId)
+      }
       owner.port = undefined
+      owner.delivery?.close()
+      owner.delivery = undefined
     }
+  }
+
+  broadcast(channel: string, args: unknown[]): void {
+    for (const id of this.live.keys()) {
+      this.push(id, channel, args)
+    }
+  }
+
+  push(senderId: number, channel: string, args: unknown[]): boolean {
+    if (!isDocumentPushChannel(channel)) {
+      return false
+    }
+    return !!this.fullDelivery(senderId)?.send({ t: 'push', c: channel, p: args })
   }
 
   authorize(params: unknown): unknown {
@@ -63,6 +126,7 @@ export class BackendDocumentSenderLifecycle {
     const owner = this.live.get(senderId)
     if (owner && owner.id === id) {
       this.live.delete(senderId)
+      owner.delivery?.close()
       this.cleanup(senderId, owner.port)
     }
   }

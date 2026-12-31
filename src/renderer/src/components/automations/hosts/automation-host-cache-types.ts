@@ -1,13 +1,13 @@
 /** Rows retain captured owners, null when unqualified; requests retain all three generations required by their commit fence. */
 
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationListItemSelector } from '../../../../../shared/automations/ownership/automation-list-scope'
-import type { LegacyAutomationSelector } from '../../../../../shared/automations/ownership/automation-legacy-list-partition'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationListItemSelector } from '#shared/automations/ownership/automation-list-scope'
+import type { LegacyAutomationSelector } from '#shared/automations/ownership/automation-legacy-list-partition'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
+} from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationUsageSummary } from '#shared/automations/history/automation-usage-summary'
 
 /** A legacy SSH row carries no registration generation, which is why it can never be fenced. */
 export type AutomationHostRowSelector = AutomationListItemSelector | LegacyAutomationSelector

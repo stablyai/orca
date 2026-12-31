@@ -8,7 +8,7 @@ import {
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,
@@ -28,7 +28,7 @@ import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 

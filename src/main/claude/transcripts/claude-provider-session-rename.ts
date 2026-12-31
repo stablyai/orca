@@ -56,7 +56,7 @@ export async function renameClaudeTranscript(
 }
 
 /** Starts on a fresh line, so a crash-torn last line can't swallow the title. */
-export async function appendTranscriptEntries(
+async function appendTranscriptEntries(
   path: string,
   entries: readonly SessionStoreEntry[]
 ): Promise<void> {

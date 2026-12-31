@@ -362,7 +362,7 @@ describe('Hermes state.db subagent reader and observer', () => {
         status: 'in_progress'
       })
       parentTurnOpen = false
-      await vi.advanceTimersByTimeAsync(90_000)
+      await vi.advanceTimersByTimeAsync(200_000)
       const orphanSettled = translator.subagents.drainEvidence()
       expect(orphanSettled.at(-1)).toMatchObject({
         type: 'ended',
@@ -432,6 +432,87 @@ describe('Hermes state.db subagent reader and observer', () => {
       expect(suppressedPolls).toBe(0)
       expect(emittedWhenNative).toEqual([])
       nativeObserver.dispose()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps a silent child running while its heartbeat advances and settles it once the heartbeat stops', async () => {
+    vi.useFakeTimers()
+    const { dbPath, db } = createHermesStateDb()
+    try {
+      db.prepare(
+        `INSERT INTO sessions (id, source, started_at) VALUES ('root-quiet', 'acp', 1000)`
+      ).run()
+      const insertChild = db.prepare(
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+         VALUES (?, 'subagent', 'root-quiet', ?, 1001)`
+      )
+      for (const id of ['finishes', 'dies']) {
+        insertChild.run(
+          id,
+          JSON.stringify({ _delegate_from: 'root-quiet', _subagent_id: `sa-${id}` })
+        )
+      }
+
+      const translator = new AcpTimelineTranslator({
+        sessionId: 'root-quiet',
+        dialect: HERMES_ACP_DIALECT
+      })
+      translator.openPrompt('msg-1', 2000)
+      const observer = createHermesChildSessionObserver(
+        {
+          launch: { args: ['acp'], env: {} },
+          providerSessionId: 'root-quiet',
+          isParentTurnOpen: () => false,
+          emit: (method, params) => {
+            translator.notification(method, params, 2100)
+          },
+          now: () => Date.now()
+        },
+        {
+          dbPath,
+          readSubagents: async (query) =>
+            parseHermesSubagentsReadResult(readHermesSubagents(query))!
+        }
+      )
+      observer.observeUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'del-quiet',
+        title: 'delegate_task',
+        status: 'in_progress'
+      })
+
+      const saveHeartbeat = db.prepare(
+        `UPDATE sessions SET last_activity_at = ? WHERE parent_session_id = 'root-quiet'`
+      )
+      for (let minute = 0; minute < 10; minute += 1) {
+        saveHeartbeat.run(Date.now() / 1000)
+        await vi.advanceTimersByTimeAsync(60_000)
+      }
+      const quietEvidence = translator.subagents.drainEvidence()
+      expect(quietEvidence.filter((e) => e.type === 'live')).toHaveLength(2)
+      expect(quietEvidence.filter((e) => e.type === 'ended')).toEqual([])
+
+      db.prepare(
+        `UPDATE sessions SET ended_at = 3000, end_reason = 'agent_close' WHERE id = 'finishes'`
+      ).run()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(translator.subagents.drainEvidence().filter((e) => e.type === 'ended')).toEqual([
+        expect.objectContaining({
+          handle: expect.objectContaining({ id: 'sa-finishes' }),
+          outcome: 'succeeded'
+        })
+      ])
+
+      await vi.advanceTimersByTimeAsync(200_000)
+      expect(translator.subagents.drainEvidence().filter((e) => e.type === 'ended')).toEqual([
+        expect.objectContaining({
+          handle: expect.objectContaining({ id: 'sa-dies' }),
+          outcome: 'unknown'
+        })
+      ])
+      observer.dispose()
     } finally {
       db.close()
     }

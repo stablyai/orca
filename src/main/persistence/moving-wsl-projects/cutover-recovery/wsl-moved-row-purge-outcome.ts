@@ -1,5 +1,5 @@
 /** How this run's last moved-row purge pass ended, for the daily WSL usage snapshot. */
-export type WslMovedRowPurgeOutcome =
+type WslMovedRowPurgeOutcome =
   | 'off'
   | 'unprovable'
   | 'nothing_retained'

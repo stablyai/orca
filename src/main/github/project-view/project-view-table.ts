@@ -1,10 +1,10 @@
-import type { GetProjectViewTableArgs } from '../../../shared/github/projects/project-request-types'
-import type { GetProjectViewTableResult } from '../../../shared/github/projects/project-result-types'
-import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import type { GetProjectViewTableArgs } from '#shared/github/projects/project-request-types'
+import type { GetProjectViewTableResult } from '#shared/github/projects/project-result-types'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import {
   type GitHubProjectTable,
   isRenderableProjectViewLayout
-} from '../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 
 import { assertPositiveInt, assertSlug } from './project-argument-validation'
 import {

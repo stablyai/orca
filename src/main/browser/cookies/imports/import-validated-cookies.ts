@@ -56,15 +56,17 @@ function planValidatedCookies(cookies: ValidatedCookie[]) {
   }
 }
 
-export function countImportableCookieSites(cookies: ValidatedCookie[]): number {
+export function previewCookieFile(cookies: ValidatedCookie[]) {
   const { plan } = planValidatedCookies(cookies)
   const domains: string[] = []
+  let lastExpiry = 0
   for (const cookie of plan.writes) {
     if (!isExpiredImportRow(cookie) && !chromiumRejectsCookiePair(cookie.name, cookie.value)) {
       domains.push(cookie.domain)
+      lastExpiry = Math.max(lastExpiry, cookie.expirationDate ?? Infinity)
     }
   }
-  return countCookieImportSites(domains)
+  return { count: countCookieImportSites(domains), cookiesExpireAt: lastExpiry * 1000 }
 }
 
 export async function importValidatedCookies(

@@ -3,7 +3,7 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/local-account-runtime'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
@@ -14,7 +14,7 @@ import { isWslDistroRefusal } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
 import { wslDistroUnverifiableMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,

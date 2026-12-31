@@ -1,5 +1,5 @@
 import type { IImageAddonOptions } from '@xterm/addon-image'
-import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '#shared/terminal/images/terminal-inline-images-settings'
 
 // Cap each encoded sequence at 8MB to bound decoder memory/parser work while allowing normal images.
 const IMAGE_SEQUENCE_SIZE_LIMIT = 8 * 1024 * 1024

@@ -145,7 +145,7 @@ export function readLinearIssue(issue: LinearIssue, run?: LinearRun) {
   }
 }
 
-export type LinearSearch = { text?: string; state?: string; assignee?: string; label?: string }
+type LinearSearch = { text?: string; state?: string; assignee?: string; label?: string }
 
 /** A team's or the workspace's issues matching a search, latest activity first. Words match as
  *  substrings here; Linear ranks them by relevance, which no recording can stand in for. */

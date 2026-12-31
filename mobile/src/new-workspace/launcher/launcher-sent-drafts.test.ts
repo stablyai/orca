@@ -1,5 +1,10 @@
 // Guards against losing a task whose create failed after the launcher closed, or sending it twice.
 import { beforeEach, expect, it, vi } from 'vitest'
+import {
+  launcherMessage,
+  readLauncherFiles,
+  sendableLauncherPhotoBytes
+} from './launcher-bot-photos'
 
 const storage = vi.hoisted(() => ({ readable: true, writable: true }))
 const store = vi.hoisted(() => new Map<string, unknown>())
@@ -76,8 +81,23 @@ it('puts back a branch picked without text only along with its project', async (
     forkPushWarning: null
   }
   const app = await launchApp()
-  const { hasRestoredSource } = await import('./launcher-restored-source')
+  const { hasRestoredSource, holdLauncherSource } = await import('./launcher-restored-source')
   const blank = { prompt: '', note: '', attachments: '' }
+  const release = holdLauncherSource(row.key)
+  await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
+  // The open form's branch was typed for another project.
+  expect(saved()).toBeUndefined()
+  expect(hasRestoredSource(row.key)).toBe(false)
+
+  // Without its project, the text would be saved under whichever one the open form shows.
+  const task = { prompt: 'fix the bug', note: '', attachments: '' }
+  await app.sendLauncherDraft(row, task, 'project A', source).finish({ restore: 'all' })
+  expect(saved()).toEqual({ project: 'project A', prompt: 'fix the bug' })
+  expect(hasRestoredSource(row.key)).toBe(false)
+  app.type('project', '')
+  app.type('prompt', '')
+  release()
+
   await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
   expect(saved()).toEqual({ project: 'project A' })
   expect(hasRestoredSource(row.key)).toBe(true)
@@ -184,4 +204,52 @@ it('restores the original checkout when a later create finishes first', async ()
   await second.finish({})
   await first.finish({ restore: 'all' })
   expect(saved()).toEqual({ project: 'checkout:["runtime:server","first"]', prompt: 'fix the bug' })
+})
+
+const photo = (path: string, bytes = 1, bot = 'bot A') => ({
+  name: 'Image',
+  path,
+  target: 'host',
+  photo: { bot, bytes }
+})
+
+it('attaches only the chosen photo when the same path is also typed', () => {
+  const typed = 'compare @/store/a.jpg'
+  const { photos, prompt } = launcherMessage([photo('/store/a.jpg')], typed, 'host', 'bot A')
+  expect([photos.paths, photos.text()]).toEqual([['/store/a.jpg'], typed])
+  expect(prompt).toBe(`${typed}\n@"/store/a.jpg"`)
+})
+
+it.each(['bot B', null])('keeps a restored photo from recipient %s', async (recipient) => {
+  const app = await launchApp()
+  const attachments = JSON.stringify([photo('/store/a.jpg')])
+  app.type('attachments', attachments)
+  await app.sendLauncherDraft(row, { ...text, attachments }).finish({ restore: 'all' })
+  const { readDurableDraftFields } = await import('../../drafts/durable-draft-fields')
+  const files = readLauncherFiles(readDurableDraftFields(row.key).attachments ?? '')
+  expect(launcherMessage(files, 'hi', 'host', recipient)).toMatchObject({
+    prompt: 'hi',
+    photos: { paths: [] },
+    otherBotPhotos: true
+  })
+  expect(launcherMessage(files, 'hi', 'host', 'bot A').photos.paths).toEqual(['/store/a.jpg'])
+})
+
+// Agents refuse the whole message past either limit, or later once a chat holds many large images.
+it('holds photos to what one message can carry', () => {
+  const over = (count: number, bytes: number) =>
+    launcherMessage(Array(count).fill(photo('/a.png', bytes)), '', 'host', 'bot A').overLimit
+  const mib = 1024 * 1024
+  expect([over(20, 1), over(21, 1)]).toEqual([null, 'count'])
+  expect([over(16, 4 * mib), over(17, 4 * mib)]).toEqual([null, 'bytes'])
+
+  const png = (width: number) => {
+    const bytes = Buffer.from('89504e470d0a1a0a0000000d4948445200000000000000010806000000', 'hex')
+    bytes.writeUInt32BE(width, 16)
+    return bytes.toString('base64')
+  }
+  expect(sendableLauncherPhotoBytes(png(2000), [])).toBe(29)
+  expect(sendableLauncherPhotoBytes(png(2001), [])).toBeNull()
+  expect(sendableLauncherPhotoBytes(png(2000).slice(0, 24), [])).toBeNull()
+  expect(sendableLauncherPhotoBytes(png(2000), Array(20).fill(photo('/a.png')))).toBeNull()
 })

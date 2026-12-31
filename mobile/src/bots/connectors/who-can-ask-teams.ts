@@ -1,14 +1,11 @@
 // Who can ask's lists for Microsoft Teams, one per company, as the desktop's use-teams-who-can-ask builds
 // them. Teams is set up on the computer; here each company's people can be added, seen and removed.
-import { botTeamsCompanies, teamsMembersOf } from '../../../../src/shared/bot-types'
-import { teamsPeopleFound } from '../../../../src/shared/bots/access/bot-people-found'
-import {
-  botConnectorTitles,
-  teamsTitleParts
-} from '../../../../src/shared/bots/connectors/bot-connector-titles'
-import { botIsInTeams } from '../../../../src/shared/connectors/chat-app-registry'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
+import { teamsPeopleFound } from '#shared/bots/access/bot-people-found'
+import { botConnectorTitles, teamsTitleParts } from '#shared/bots/connectors/bot-connector-titles'
+import { botIsInTeams } from '#shared/connectors/chat-app-registry'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

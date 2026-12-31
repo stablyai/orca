@@ -1,7 +1,7 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
-import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
-import { clampToMaxLength } from './text-control-max-length'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { getUtf8ChunkEndIndex } from '#shared/text/utf8-byte-limits'
+import { clampToMaxLength, toStoredLineBreaks } from './text-control-max-length'
 import {
   createTextControlCancelledResult,
   createTextControlPastedResult,
@@ -144,9 +144,17 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
-// setRangeText places the caret by the raw replacement length, not by the line breaks the control stores.
-function toStoredLineBreaks(target: HTMLInputElement | HTMLTextAreaElement, text: string): string {
-  return text.replace(/\r\n?|\n/g, target.type === 'textarea' ? '\n' : '')
+// Breaks at either end separate no pasted words, so a one-line field gets no space for them.
+function trimEdgeLineBreaks(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && '\r\n'.includes(text[start])) {
+    start += 1
+  }
+  while (end > start && '\r\n'.includes(text[end - 1])) {
+    end -= 1
+  }
+  return text.slice(start, end)
 }
 
 function defaultNow(): number {
@@ -218,9 +226,10 @@ async function executeTextControlPaste(
     target.focus()
 
     const { start, end } = getSelectionRange(target)
+    const controlText = target.type === 'textarea' ? text : trimEdgeLineBreaks(text)
     // Trimmed dictation would still report 'pasted', skipping its clipboard fallback and losing the rest.
     const insertText =
-      source === 'programmatic' ? text : clampToMaxLength(target, text, end - start)
+      source === 'programmatic' ? controlText : clampToMaxLength(target, controlText, end - start)
 
     if (byteLength <= directMaxBytes) {
       if (isEmailInput) {
@@ -238,6 +247,7 @@ async function executeTextControlPaste(
           )
         }
       } else {
+        // setRangeText places the caret by the raw length, so convert line breaks first.
         target.setRangeText(toStoredLineBreaks(target, insertText), start, end, 'end')
         dispatchTextControlInputEvent(target, insertText, inputType)
       }

@@ -42,6 +42,8 @@ export type ServeParkRecord = {
   desktopRestart?: true
   sourceVersion?: string
   targetVersion?: string
+  /** Explicit --user-data-dir of the restarting app; the macOS installer reopens without arguments. */
+  userDataDir?: string
 }
 
 /** The .app bundle an executable runs from (Contents/MacOS/<name>); only these take part in install parks. */
@@ -113,17 +115,22 @@ function nonEmptyStringProperty(value: object, key: string): string | undefined 
 
 function parseDesktopRestartMetadata(
   value: object
-): Pick<ServeParkRecord, 'committedAt' | 'desktopRestart' | 'sourceVersion' | 'targetVersion'> {
+): Pick<
+  ServeParkRecord,
+  'committedAt' | 'desktopRestart' | 'sourceVersion' | 'targetVersion' | 'userDataDir'
+> {
   const committedAt = finiteNumberProperty(value, 'committedAt')
   const desktopRestart =
     'desktopRestart' in value && value.desktopRestart === true ? true : undefined
   const sourceVersion = nonEmptyStringProperty(value, 'sourceVersion')
   const targetVersion = nonEmptyStringProperty(value, 'targetVersion')
+  const userDataDir = nonEmptyStringProperty(value, 'userDataDir')
   return {
     ...(committedAt !== undefined ? { committedAt } : {}),
     ...(desktopRestart ? { desktopRestart } : {}),
     ...(sourceVersion !== undefined ? { sourceVersion } : {}),
-    ...(targetVersion !== undefined ? { targetVersion } : {})
+    ...(targetVersion !== undefined ? { targetVersion } : {}),
+    ...(userDataDir !== undefined ? { userDataDir } : {})
   }
 }
 

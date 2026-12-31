@@ -10,11 +10,11 @@ import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile
 } from '@/lib/files/open/terminal-host-workspace-file'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   resolveServedSshRuntimeChannel,
   sshFileChannelUnavailableMessage,

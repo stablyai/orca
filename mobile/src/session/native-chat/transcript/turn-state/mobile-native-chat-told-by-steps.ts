@@ -5,11 +5,11 @@ import {
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   normalizeBackgroundTaskState,
   withoutBackgroundTaskRows
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 
 /** A failed task (the durable record settles it as blocked) or one whose status was lost keeps its
  *  own row: both have news its step's row doesn't tell. */
@@ -23,7 +23,7 @@ function backgroundTaskKeepsRow(block: NativeChatBlock): boolean {
 
 /** A row of background tasks whose starting steps are all drawn says nothing those steps don't: each
  *  step's row carries its task's state. A failed or unavailable task keeps its row. */
-export function mobileNativeChatTasksToldBySteps(
+function mobileNativeChatTasksToldBySteps(
   message: NativeChatMessage,
   stepDrawn: (callId: string, task: NativeChatBackgroundTaskBlock) => boolean
 ): boolean {

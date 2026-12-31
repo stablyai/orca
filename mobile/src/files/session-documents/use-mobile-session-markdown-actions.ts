@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
+import { useLeaveSession } from '../../session/use-leave-session'
 import { markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -117,27 +118,23 @@ export function useMobileSessionMarkdownActions(
     return drafts
   }, [markdownDocs, sessionTabs, t])
 
-  const leaveSession = useCallback(() => {
-    const s = scopeRef.current
-    // A standalone session has no list beneath; the page's Back hands the exit to the shell.
-    if (s.route.router.canGoBack() || s.route.standalone) {
-      s.route.router.back()
-      return
-    }
-    // Why: Android back can fire at the root route; replace avoids React Navigation's dev-only GO_BACK warning.
-    s.route.router.replace(`/h/${s.route.hostId}`)
-  }, [])
+  const leaveSession = useLeaveSession(scope.route)
 
-  // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
-  const leaveSessionDroppingDrafts = useCallback(
+  // Given up in the sheet, so none is offered back next time.
+  const dropMarkdownDrafts = useCallback(
     (drafts: readonly DirtyMarkdownDraft[]) => {
       for (const draft of drafts) {
         dropMarkdownTabDraft(draftScope, draft.tabId)
         scopeRef.current.tabApplication.forgetIndexedMarkdownDraft(draft.tabId)
       }
-      leaveSession()
     },
-    [draftScope, leaveSession]
+    [draftScope]
+  )
+
+  /** Whether Back would leave at once, with nothing unsaved to ask about first. */
+  const canLeaveSession = useCallback(
+    () => !dictationHoldsLeave && getDirtyMarkdownDrafts().length === 0,
+    [dictationHoldsLeave, getDirtyMarkdownDrafts]
   )
 
   const requestLeaveSession = useCallback(
@@ -151,7 +148,7 @@ export function useMobileSessionMarkdownActions(
         return
       }
       Keyboard.dismiss()
-      scopeRef.current.documents.setLeaveDrafts(dirtyDrafts)
+      scopeRef.current.documents.setUnsavedNotes({ drafts: dirtyDrafts, proceed: leaveSession })
     },
     [getDirtyMarkdownDrafts, holdLeaveForDictation, leaveSession]
   )
@@ -293,8 +290,9 @@ export function useMobileSessionMarkdownActions(
     updateMarkdownLocalContent,
     copyMarkdownText,
     getDirtyMarkdownDrafts,
+    canLeaveSession,
     leaveSession,
-    leaveSessionDroppingDrafts,
+    dropMarkdownDrafts,
     requestLeaveSession,
     discardMarkdownLocalContent,
     confirmDiscardMarkdown,

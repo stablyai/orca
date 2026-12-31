@@ -78,6 +78,7 @@ export {
 import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,
+  noteKeptProviderRelayAttach,
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
 export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
@@ -92,6 +93,7 @@ import { relayedChild } from './provider-relay-launch-child'
 import { relayedManagedProcess } from './relayed-managed-process'
 import * as unattached from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { providerRelaySpawnAbsence } from './provider-relay-refusal'
 import * as frontPins from './provider-relay-front-pins'
 
 export type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
@@ -118,7 +120,11 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     connected
   ) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
-    const attach = await child.start(info.ackedSeq).catch(() => null)
+    noteKeptProviderRelayAttach(info.relayId)
+    const attach = await child.start(info.ackedSeq).catch((error: unknown) => {
+      noteKeptProviderRelayAttach(info.relayId, error)
+      return null
+    })
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.
     endedSince =
       (attach?.exit ?? null) !== null && !inventory.providerRelayAgentOpensEnded(info.agent)
@@ -288,12 +294,25 @@ async function launchRelayed(
               : {}
           )
         }
-        const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
+        const refusal =
+          'refused' in spawned
+            ? { code: `background service ${spawned.refused}`, message: spawned.message }
+            : spawned.spawnError
         return frontPins.refuseUnrelayedFront(
           relay,
           front,
-          traceProviderRelayLaunchFallback('relay spawn refused', why),
-          'refused' in spawned && spawned.refused === 'unavailable' ? spawned.noSpawn : undefined
+          traceProviderRelayLaunchFallback(
+            'relay spawn refused',
+            [refusal.code, refusal.message].join(' ').trim()
+          ),
+          'refused' in spawned && spawned.refused === 'unavailable' ? spawned.noSpawn : undefined,
+          front === null
+            ? undefined
+            : {
+                ...refusal,
+                command: launch.command,
+                absence: await providerRelaySpawnAbsence(refusal, launch.command, launch.cwd)
+              }
         )
       }
       await relay.recordSpawn?.(spawned.relayId, spawned.pid)

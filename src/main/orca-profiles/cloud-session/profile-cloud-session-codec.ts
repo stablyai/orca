@@ -34,7 +34,7 @@ export type PersistedPlaintextSession = {
   session: OrcaCloudSession
 }
 
-function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
+export function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
   if (
     !isPlainRecord(value) ||
     !isPlainRecord(value.capabilities) ||
@@ -169,7 +169,7 @@ function decodeStoredOrcaCloudSessionWith<
         : undefined
     if (!secrets.isEncryptionAvailable(format)) {
       return {
-        status: 'decrypt-failed',
+        status: format ? 'unreadable' : 'decrypt-failed',
         persistence: 'none',
         error: translate(
           'orcaProfiles.session.errors.osEncryptionUnavailable',

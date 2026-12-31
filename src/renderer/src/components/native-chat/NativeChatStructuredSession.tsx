@@ -91,6 +91,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
   const { stagedTargetSelection: staged } = hostExecution
+  const switchesAgent = staged ? staged.agent !== activeAgent : undefined
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
@@ -117,7 +118,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
-  const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
+  const submits = useSubmitReveal(
+    controller,
+    provisionalLaunch.retry,
+    hostHeld,
+    focusComposer,
+    switchesAgent
+  )
   const { steerHead, editNewest } = submits.queuedMessages
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
@@ -182,7 +189,18 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   // Somebody else's chat keeps its agent: without a switch the pill only shows it.
   const harnessSwitch = controller.rewind.memberReason ? null : agentSwitch
-  const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  const install = useNativeChatInstallSlot(
+    {
+      ...activeProps,
+      worktreeId: ownerWorktreeId,
+      startFoundNone:
+        controller.unavailable?.reason === 'cliMissing' ||
+        startFailures.some((fact) => fact.kind === 'cliMissing')
+    },
+    installLayout,
+    sessionActive,
+    harnessSwitch
+  )
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -280,7 +298,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             className="relative"
           >
             <NativeChatSubagentSheetLayer {...subagents.layer}>
-              {nativeChatPaneHeader(activeProps, ownerWorktreeId, surface.appearance.colorScheme)}
+              {nativeChatPaneHeader(
+                activeProps,
+                ownerWorktreeId,
+                surface.appearance.colorScheme,
+                handOff
+              )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
               <NativeChatDockTranscript>
                 <NativeChatWorkerChipHost chip={subagents.chip}>
@@ -400,7 +423,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     statedFailures: startFailures,
                     steerHeld: bot.stopControls.stopping || hostHeld,
                     hideSwitchBadge: hidePreWorkSwitchUi,
-                    retrySwitches: staged ? staged.agent !== activeAgent : undefined,
+                    retrySwitches: switchesAgent,
                     focusComposer,
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}

@@ -38,7 +38,7 @@ type RunningAgentSendTargetEligibility = {
   disabledReason?: string
 }
 
-export type TerminalAgentSendTarget = RunningAgentSendTargetEligibility & {
+type TerminalAgentSendTarget = RunningAgentSendTargetEligibility & {
   kind: 'terminal'
   paneKey: string
   tabId: string
@@ -48,7 +48,7 @@ export type TerminalAgentSendTarget = RunningAgentSendTargetEligibility & {
   ptyId: string | null
 }
 
-export type StructuredAgentSendTarget = RunningAgentSendTargetEligibility & {
+type StructuredAgentSendTarget = RunningAgentSendTargetEligibility & {
   kind: 'structured-session'
   paneKey: string
   /** The chat's workspace tab; it never appears in `tabsByWorktree`. */

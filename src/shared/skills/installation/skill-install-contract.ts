@@ -145,9 +145,11 @@ export type ManagedSkillInstall = {
   state: 'unchanged' | 'modified' | 'missing'
   /** Set when its WSL distro wasn't running, so `state` is as saved. Older clients ignore it. */
   unchecked?: { distro: string; stopped: boolean }
+  /** Discovery ids of the managed copies; absent when missing, `unchecked` or in WSL. */
+  discoveredSkillIds?: string[]
 }
 
-export const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZodSchema(() =>
+const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZodSchema(() =>
   z.object({
     name: SkillNameSchema,
     packageId: z.string(),
@@ -163,7 +165,8 @@ export const ManagedSkillInstallSchema: z.ZodType<ManagedSkillInstall> = lazyZod
     providers: SkillInstallProvidersSchema.optional(),
     installedAt: z.string(),
     state: z.enum(['unchanged', 'modified', 'missing']),
-    unchecked: z.object({ distro: z.string(), stopped: z.boolean() }).optional()
+    unchecked: z.object({ distro: z.string(), stopped: z.boolean() }).optional(),
+    discoveredSkillIds: z.array(z.string()).max(64).optional()
   })
 )
 

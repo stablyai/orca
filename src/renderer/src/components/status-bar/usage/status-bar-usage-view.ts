@@ -8,7 +8,6 @@ export type StatusBarUsageView = Pick<
   | 'anyVisible'
   | 'availableUsageProviders'
   | 'expectedUsageProviders'
-  | 'hasVisibleUsageMeters'
   | 'isEmptyUsageState'
   | 'isRefreshing'
   | 'pendingUsageProviders'

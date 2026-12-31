@@ -1,6 +1,6 @@
-import { normalizeSshConfigAlias } from '../../../../../../shared/remote-runtime/ssh/ssh-config-alias'
-import { isSshConfigSourcedTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-target-source'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { normalizeSshConfigAlias } from '#shared/remote-runtime/ssh/ssh-config-alias'
+import { isSshConfigSourcedTarget } from '#shared/remote-runtime/ssh/ssh-target-source'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 
 export type SshTargetIdentity = Pick<
   SshTarget,

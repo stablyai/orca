@@ -20,7 +20,7 @@ import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
 } from '../../routing/input-ownership/remote-cli-page-admission'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class CdpWsProxy {
   private httpServer: Server | null = null

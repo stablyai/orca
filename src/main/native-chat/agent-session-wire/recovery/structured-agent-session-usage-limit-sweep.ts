@@ -1,5 +1,5 @@
 import type { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import * as disp from './structured-agent-session-usage-limit-disposition'
 import type { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
@@ -114,6 +114,17 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
+function deferSwitchForChildWork(
+  sw: UsageLimitSweepDeps['accountSwitch'],
+  id: string,
+  read: HostUsageLimitCut | null
+) {
+  if (read && sw?.active() && sw.isSwitchedPending(id, read)) {
+    return sw.releaseSwitched(id, read, 'blocked')
+  }
+  return undefined
+}
+
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
@@ -145,7 +156,8 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => continuable(id, cut) && holds.movedAndDue(id, cut, deps.now()),
     attributionCurrent,
-    scopedIds
+    scopedIds,
+    (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
   for (const id of candidates) {
@@ -160,12 +172,14 @@ export async function runUsageLimitContinueSweep(args: {
     const read = activeCut(id, rawRead)
     resetContinue?.observe(id, read)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
+    let childWorkActive: boolean | undefined
     if (read) {
       args.noteLimitReached?.(id, read)
-      if (!deps.accountSwitch?.wasSwitched(id, read) && !automatic?.collect(id, read)) {
-        deps.accountSwitch?.limits.attempt(id, read, deps.now(), 'not_eligible')
+      const candidate = !deps.accountSwitch?.wasSwitched(id, read) && automatic?.collect(id, read)
+      childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
+      if (candidate) {
+        candidate.childWorkActive = childWorkActive
       }
-      await holds.attribute(id, deps.host, read, deps.now())
       if (deps.accountSwitch?.isSwitchedPending(id, read) && !attributionCurrent(id)) {
         resetContinue?.report(id, 'switch_pending')
         continue
@@ -237,9 +251,16 @@ export async function runUsageLimitContinueSweep(args: {
       cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
       continuable(id, { ...cut, chain: 0 })
     )
-    const canTry = cont && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
+    const canTry = cont && disp.canRetryUsageLimitAttempt(attempt)
     if (read && (cont || chainLim)) {
       resetContinue?.observe(id, read, true)
+    }
+    const sw = deps.accountSwitch
+    const deferred = childWorkActive && canTry && deferSwitchForChildWork(sw, id, read)
+    if (deferred) {
+      await deferred
+      resetContinue?.report(id, 'switch_pending')
+      continue
     }
     if (cut && canTry) {
       holds.askForRelaunchRoom(id, cut, deps.now())
@@ -257,7 +278,6 @@ export async function runUsageLimitContinueSweep(args: {
           !cont ? (chainLim ? 'chain_limit' : 'ended') : !canTry ? 'send_refused' : manual
         )
       }
-      const sw = deps.accountSwitch
       if (read && (sw?.isSwitchedPending(id, read) || sw?.tracking(id, read))) {
         const signedOut = read.signedOut && (read.signedOut.cause ?? 'signed-out') === 'signed-out'
         const waiting = canTry && manual() === 'not_eligible'
@@ -267,7 +287,7 @@ export async function runUsageLimitContinueSweep(args: {
       continue
     }
     const now = deps.now()
-    const readiness = holds.readiness(id, cut, now, retryAt)
+    const readiness = holds.readiness(id, cut, now, { retryAt })
     if (readiness === 'ready') {
       due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0 })
     } else {

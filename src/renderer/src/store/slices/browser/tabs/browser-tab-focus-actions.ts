@@ -1,10 +1,10 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   afterPendingEntityTabs,
   hasPendingEntityTab

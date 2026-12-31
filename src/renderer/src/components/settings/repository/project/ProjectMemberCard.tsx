@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
 import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
+import type { ProjectMember } from '#shared/project/project-types'
 import { getProjectRemoteDisplay } from '@/components/repo/project-peek/project-remote-display'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'

@@ -198,6 +198,7 @@ export function StartPageComposer({
     contact,
     draftScopeKey,
     noProject: props.noProject,
+    projectCount: props.projectChips?.ranked.length || (props.projectOptions?.length ?? 0),
     disabled: busy || Boolean(disabledReason || props.projectLocked)
   })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
@@ -339,10 +340,10 @@ export function StartPageComposer({
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
-          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          contact || props.projectLocked ? 'pb-7' : 'pb-8',
-          // A one-line menu or the dictation pill would cut the headline in half.
-          '[[data-dictation-open]_&]:opacity-0',
+          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-[opacity,translate] duration-150 motion-reduce:transition-opacity md:text-[1.75rem]',
+          // Without the project row, the dictation pill rises past pb-7; lift the headline clear of it.
+          contact || props.projectLocked ? 'pb-7 [[data-dictation-open]_&]:-translate-y-6' : 'pb-8',
+          // A one-line menu would cut the headline in half.
           source?.menu && 'opacity-0'
         )}
       >
@@ -354,6 +355,7 @@ export function StartPageComposer({
       <div
         ref={box}
         data-start-page-box=""
+        data-native-chat-notes-root=""
         onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
@@ -391,6 +393,8 @@ export function StartPageComposer({
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,
+            skillHostId: task.skillHostId,
+            skillRepoId: task.skillRepoId,
             hostId: task.hostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,

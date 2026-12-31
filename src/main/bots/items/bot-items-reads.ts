@@ -14,6 +14,7 @@ import {
   itemRecordOf,
   linkRecordOf,
   optionalInteger,
+  optionalText,
   statusOf,
   text
 } from './bot-items-rows'
@@ -40,8 +41,8 @@ import { readItemSlackOrigin } from './bot-item-slack-intents'
 
 import {
   peopleScope,
-  readPlainUrlsOfPr,
   readStatusEvents,
+  readUrlsNaming,
   type BotItemListQuery
 } from './bot-items-list-read'
 
@@ -114,6 +115,16 @@ export class BotItemsReads {
   /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
   itemSlackOrigin = (uid: string) => readItemSlackOrigin(this.db, uid)
 
+  /** The title the item had at an event: what the first rename after it replaced (empty if that wasn't
+   *  saved), else today's. */
+  titleWhen(uid: string, eventId: number): string | null {
+    const sql = `SELECT COALESCE((SELECT COALESCE(json_extract(data, '$.fields.title.from'), '')
+      FROM item_events WHERE item_uid = i.uid AND id > ? AND kind = 'edited'
+      AND json_type(data, '$.fields.title') IS NOT NULL ORDER BY id LIMIT 1), title) AS title
+      FROM items i WHERE uid = ?`
+    return optionalText(this.db.prepare(sql).get(eventId, uid) ?? {}, 'title')
+  }
+
   /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
   madeActsFor(uid: string): BotRequestAsker[] | null {
     const raw = this.madeField(uid, '$.actsFor')
@@ -155,19 +166,22 @@ export class BotItemsReads {
       : query.viaHandoff
         ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
-    const prUrls = query.link?.kind === 'pr' ? readPlainUrlsOfPr(this.db, query.link.ref) : []
+    const urls = query.link ? readUrlsNaming(this.db, query.link) : []
     const link = query.link
-      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${prUrls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
+      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${urls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const awake =
+      query.awakeAt === undefined ? '' : ' AND (snoozed_until IS NULL OR snoozed_until <= ?)'
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${awake}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),
-      ...(prUrls.length > 0 ? [JSON.stringify(prUrls)] : [])
+      ...(urls.length > 0 ? [JSON.stringify(urls)] : []),
+      ...(query.awakeAt === undefined ? [] : [query.awakeAt])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {

@@ -3,11 +3,11 @@ import { basename, dirname, join } from 'node:path'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
@@ -21,9 +21,9 @@ import {
   encodeClaudeProjectPaths,
   isClaudeProjectOwnBucketName
 } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { grokEncodedCwdDirName } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { grokEncodedCwdDirName } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { unwrapMuseLogRecords } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
-import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 import { museSessionIdFromFilePath } from '../../../ai-vault/scanners/muse/session-scanner-muse-paths'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
 import {

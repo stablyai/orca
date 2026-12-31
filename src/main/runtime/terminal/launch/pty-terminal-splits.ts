@@ -45,7 +45,7 @@ export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageVie
   preAllocatedHandle?: string
 }
 
-export type PtyTerminalSplitsHost = {
+type PtyTerminalSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   getNotifier(): Pick<RuntimeNotifier, 'revealTerminalSession'> | null

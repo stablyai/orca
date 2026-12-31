@@ -1,7 +1,7 @@
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** A window event that names the host it's about; listeners hear only their own host's. */
 export function hostWindowEvent(name: string): {

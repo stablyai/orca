@@ -24,6 +24,7 @@ import {
   structuredAgentSessionOptionAvailability,
   createStructuredAgentSessionOptionsWriteOwner
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
@@ -40,7 +41,7 @@ export function useMobileStructuredAgentOptions(args: {
   hasTurn?: boolean
   unloadedTurnRevisions: number | undefined
   mutate: MobileStructuredAgentMutate
-  /** Shows a pick held before attach that the chat refused once attached. */
+  /** Shows a held pick the chat refused, or a pick not saved for new chats. */
   onOptionError?: (message: string) => void
   optionStamp?: string
   hostSupport: Pick<
@@ -108,7 +109,8 @@ export function useMobileStructuredAgentOptions(args: {
     sendSelection: hostSupport?.sendSelection === true,
     newLaunch: createdHere !== undefined,
     worktree: createdHere?.worktree,
-    coherentCatalog: hostSupport?.coherentModelCatalog === true
+    coherentCatalog: hostSupport?.coherentModelCatalog === true,
+    onOptionError: args.onOptionError
   })
 
   // The chat's own options read answers whether its agent takes images; until it does (again), the
@@ -225,6 +227,10 @@ export function useMobileStructuredAgentOptions(args: {
       record: optionStateRef.current.record,
       view,
       snapshot: readBaseOptionSnapshot(),
+      savedEffort: () =>
+        client && sessionId && hostSupport?.statusFeed
+          ? mobileStructuredSessionStatusFeed(client).getSnapshot().get(sessionId)?.effort
+          : undefined,
       ready: acceptsPicks,
       providerStarting,
       existingChat: createdHere === undefined || args.hasTurn === true,

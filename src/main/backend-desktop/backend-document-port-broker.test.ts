@@ -1,3 +1,7 @@
+import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
+import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-test-harness'
+import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
@@ -337,15 +341,21 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   const pair = createMockPortPair()
   const received: string[] = []
   const retired: [string, string][] = []
-  const peers = new BackendDocumentPeers('one', async (_binding, method) => method, undefined, {
-    invoke: async (_binding, method) => method,
-    onRetire: (binding, reason) => retired.push([binding.id, reason]),
-    onStream: (_binding, frame) => received.push(frame.c)
-  })
+  const peers = new BackendDocumentPeers(
+    'one',
+    async (_binding, method, params) => (method === 'runtime-ipc.invoke' ? params : method),
+    undefined,
+    {
+      invoke: async (_binding, method) => method,
+      onRetire: (binding, reason) => retired.push([binding.id, reason]),
+      onStream: (_binding, frame) => received.push(frame.c)
+    }
+  )
   const document = {
     id: crypto.randomUUID(),
     webContentsId: 1,
     windowKey: 'key',
+    documentId: 'page',
     role,
     kind: role === 'main' ? 'main' : role === 'space' ? 'space' : 'dashboard',
     windowId: 10,
@@ -365,8 +375,44 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   return { port, rpc, received, peers, retired, document }
 }
 
+it('admits only window Git calls and binds them to the page main admitted', async () => {
+  const { rpc } = openDocument('main')
+  const invoke = (channel: string) =>
+    rpc.call('runtime-ipc.invoke', {
+      channel,
+      args: [],
+      senderId: 0,
+      senderWindow: { windowKey: 'other' },
+      documentId: 'other'
+    })
+  for (const channel of ['desktop:core', 'windowHost:core', 'app:stageBeforeUnloadCheckpoint']) {
+    await expect(invoke(channel)).rejects.toThrow('not available')
+  }
+  await expect(invoke('git:status')).resolves.toEqual({
+    channel: 'git:status',
+    args: [],
+    senderId: 1,
+    documentId: 'page',
+    senderWindow: { windowKey: 'key', kind: 'main', windowId: 10 }
+  })
+  rpc.close()
+})
+
+it('keeps unlisted runtime writes off the disposable document port', async () => {
+  const { rpc } = openDocument('main')
+  const request = { method: 'future.save', subscriptionId: 'desktop-1' }
+  for (const method of ['runtime-call.dispatch', 'runtime-subscribe.start']) {
+    expect(isDocumentRuntimeMethod(method, request.method)).toBe(false)
+    await expect(rpc.call(method, request)).rejects.toThrow('not available')
+  }
+  rpc.close()
+})
+
 it.each(['popout', 'space'] as const)('restricts %s documents on both paths', async (role) => {
   const { port, rpc, received, peers } = openDocument(role)
+  await expect(rpc.call('runtime-ipc.invoke', { channel: 'git:status', args: [] })).rejects.toThrow(
+    'not available'
+  )
   await expect(rpc.call('pty:writeAccepted')).rejects.toThrow('not available')
   const preview = rpc.call('terminalPreview:connect')
   await (role === 'space'
@@ -396,18 +442,123 @@ it.each([
   expect(received).toEqual([])
 })
 
-it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
+function mockPtyPorts() {
   vi.resetModules()
   vi.useFakeTimers()
   const pair = createMockPortPair()
+  const replacement = createMockPortPair()
+  let current = pair
   const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
-  vi.doMock('#shared/backend/desktop-core-owner-switch', () => ({
+  vi.doMock(import('#shared/backend/desktop-core-owner-switch'), async (importOriginal) => ({
+    ...(await importOriginal()),
     ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
-  vi.doMock('../../preload/backend/acquire-backend-port', () => ({
-    acquireBackendPort: async () => ({ port: pair.rendererSide, incarnation: 'one' })
+  vi.doMock(import('../../preload/backend/acquire-backend-port'), async (importOriginal) => ({
+    ...(await importOriginal()),
+    acquireBackendPort: async () => ({
+      port: current.rendererSide,
+      incarnation: current === pair ? 'one' : 'two'
+    })
   }))
+  return {
+    pair,
+    replacement,
+    ipc,
+    replace: () => {
+      current = replacement
+    }
+  }
+}
+
+it('blocks a broken preview command and reports the next loss without a full terminal stream', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
+  try {
+    const { terminalPreviewApi } =
+      await import('../../preload/api/terminal/terminal-preview-bridge')
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const off = terminalPreviewApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    replace()
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    expect(ptyApi.refuseUnboundInput?.('t', 'missing')).toBe(true)
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ptyApi.refuseLineSuffix?.('t', 'suffix')).toBe(true)
+    expect(ptyApi.refuseLineSuffix?.('t', '\r')).toBe(true)
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    expect(ptyApi.refuseUnboundInput?.('t', 'second')).toBe(true)
+    off()
+  } finally {
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('keeps typing in order after a phone refuses a key, Escape or paste and hands back control', async () => {
+  const { pair, replacement } = mockPtyPorts()
+  const { ipc, main, fakeProvider, admission, setDriver, cleanup } = setupDriverWriteHarness(
+    't',
+    'mobile'
+  )
+  const peers = new BackendDocumentPeers('one', async () => false, undefined, {
+    onAdmit: (_b, send) => void (main.webContents.send = (c, p) => void send({ t: 'pty', c, p })),
+    onStream: (_b, f) => {
+      if (f.t === 'pty') {
+        ipc.emitFrom(main.webContents, f.c, f.p)
+      }
+    },
+    invoke: async (_b, m, p) => ipc.invokeFrom(main.webContents, m, p)
+  })
+  try {
+    expect(peers.admit(admission, pair.backendSide.toBackendPort(), true)).toBe(true)
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const lost: string[] = []
+    const off = ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
+    const offData = ptyApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    ptyApi.write('t', 'x', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    setDriver('desktop')
+    ptyApi.write('t', 'fresh', 'driving')
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fakeProvider.writes.map((w) => w.data)).toEqual(['fresh', '\r'])
+    expect(lost).toEqual([])
+    setDriver('mobile')
+    await expect(ptyApi.writeAccepted('t', '\x1b', 'driving')).resolves.toBe(false)
+    await expect(ptyApi.writeAccepted('t', 'pasted text', 'driving')).resolves.toBe(false)
+    expect(
+      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', {
+        id: 't',
+        data: 'v',
+        inputKind: 'driving',
+        requireWriteSettlement: 'typing'
+      })
+    ).toBe(false)
+    setDriver('desktop')
+    ptyApi.write('t', 'after-paste', 'driving')
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fakeProvider.writes.map((w) => w.data)).toEqual(['fresh', '\r', 'after-paste', '\r'])
+    expect(lost).toEqual([])
+    fakeProvider.state.refuseWrites = true
+    await expect(ptyApi.writeAccepted('t', 'drop', 'driving')).resolves.toBe(false)
+    expect(lost).toEqual(['t'])
+    offData()
+    off?.()
+  } finally {
+    peers.closeAll()
+    cleanup()
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
   try {
     const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
     const frames: unknown[] = []
@@ -433,10 +584,46 @@ it('refuses disconnected input and old delivery reports and probes only outstand
       expect.objectContaining({ ping: expect.any(String) })
     ])
     expect(ipc.send).toHaveBeenCalledOnce()
-    offData()
-    off?.()
+    ptyApi.write('b', 'lost', 'driving')
+    ptyApi.write('moved', 'late', 'driving')
+    ptyApi.write('c', 'confirmed', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    const confirmed = frames.at(-1)
+    expect(confirmed).toMatchObject({ c: 'pty:write', p: { id: 'c', seq: 1 } })
+    pair.backendSide.postMessage({
+      t: 'pty',
+      c: 'pty:inputSettled',
+      p: { id: 'c', seq: 1, ok: true }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    pair.backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 'moved' } })
+    pair.backendSide.postMessage({
+      t: 'pty',
+      c: 'pty:inputSettled',
+      p: { id: 'moved', seq: 1, ok: false }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(refused).toEqual(['a', 'moved'])
+    replace()
+    const replay: unknown[] = []
+    replacement.backendSide.toBackendPort().onMessage((frame) => replay.push(frame))
     pair.backendSide.close()
     await expect(pending).rejects.toThrow()
+    ptyApi.write('b', 'middle', 'driving')
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(refused).toEqual(['a', 'moved', 'a', 'b'])
+    ptyApi.write('b', 'end', 'driving')
+    ptyApi.write('b', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(replay).toEqual([])
+    ptyApi.write('b', 'whole\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(replay).toMatchObject([{ p: { id: 'b', data: 'whole\r' } }])
+    expect(refused).toEqual(['a', 'moved', 'a', 'b'])
+    offData()
+    off?.()
+    replacement.backendSide.close()
   } finally {
     pair.backendSide.close()
     vi.useRealTimers()
@@ -621,4 +808,39 @@ it('preserves a page across port loss and releases its sender in either close or
   expect(pages.admit(last)).toBe(false)
   expect(pages.current(1)).toBeUndefined()
   expect(senders.count()).toBe(0)
+})
+
+it('retires server output and keeps the replacement page out of the old stream', () => {
+  const events: unknown[] = []
+  const first = new BackendDocumentDelivery((frame) => !!events.push(frame.p))
+  const old = serverStreamEndpoint(first, 'stream')
+  const replacement = new BackendDocumentDelivery(() => true)
+  const next = serverStreamEndpoint(replacement, 'stream')
+  const controls = serverSubscriptionControls({
+    pendingSubscriptions: new Map(),
+    remoteRuntimeSubscriptions: new Map([
+      [
+        'stream',
+        {
+          ownerWebContentsId: old.hostId,
+          environmentId: 'server',
+          requestId: 'request',
+          setupController: new AbortController(),
+          disposeRendererLifetime() {},
+          notifyClosed() {},
+          sendBinary: () => true,
+          close() {}
+        }
+      ]
+    ])
+  })
+  const input = { subscriptionId: 'stream', bytes: new Uint8Array([65]) }
+  expect(controls.sendBinaryToOwnedSubscription(old.hostId, input)).toBe(true)
+  expect(controls.sendBinaryToOwnedSubscription(next.hostId, input)).toBe(false)
+  expect(controls.unsubscribe(next.hostId, 'stream').unsubscribed).toBe(false)
+  old.send('runtimeEnvironments:subscriptionEvent', input)
+  first.close()
+  expect(old.watchRetirement().signal.aborted).toBe(true)
+  old.send('runtimeEnvironments:subscriptionEvent', input)
+  expect(events).toEqual([input])
 })

@@ -55,6 +55,7 @@ export function connectWindowOwnership(
       getPairedServerRows: () => sidebar.ownershipRows,
       getRemoteServerLayouts: () => remoteServerLayouts,
       getCachedResolvedWorktrees: () => catalog.resolvedWorktrees.peek()?.worktrees,
+      hasCurrentResolvedWorktrees: () => catalog.worktreeCatalog.isCurrent(),
       refreshResolvedWorktrees: () => catalog.listResolvedWorktrees(),
       getPendingCreatedWorktrees: () => workspaceCreation.pendingCreatedWorktrees,
       getOwnInstallationId: () => host.ownStoreInstallationId,
@@ -102,7 +103,7 @@ function watchClaimedMembership(
     resolvedWorktrees.onInvalidate = (rows) => membershipScan.read(rows)
     stopRows = watchFallbackOwnershipRows({
       listResolvedWorktrees: () => catalog.listResolvedWorktrees(),
-      hasResolvedWorktrees: () => Boolean(resolvedWorktrees.peek()),
+      hasCurrentResolvedWorktrees: () => catalog.worktreeCatalog.isCurrent(),
       onRefreshed: () => workspaceCreation.prunePendingCreatedWorktreesFromScan(),
       onScheduleReconcile: reconcile,
       onClientEvent: (listener, options) => events.clientEvents.on(listener, options),

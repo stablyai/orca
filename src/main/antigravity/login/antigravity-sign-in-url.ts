@@ -1,7 +1,7 @@
 // `agy login --no-browser` (and `agy acp --login` on an older agy) prints Google's sign-in link on
 // its own line, then reads the code (or the address of the page Google lands on) from stdin. Only
-// Google's own link back to agy's callback page is shown or opened, and only one line is ever
-// written back.
+// Google's own link back to agy's callback page is shown or opened, and the pasted answer stays on
+// one line so it cannot answer a later plan question.
 
 import { pastedReturnAddress } from '#shared/pasted-return-address'
 

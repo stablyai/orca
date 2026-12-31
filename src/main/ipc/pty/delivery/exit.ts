@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
@@ -170,17 +170,18 @@ function finalizePtyExitForRenderer(
       session.schedulePendingDataAfterCreditReport(true)
     }
   }
-  const intentionalStops =
-    session.runtime?.parts.records.intentionalPtyStops.claimExit(
-      payload.id,
-      payload.incarnationId
-    ) ?? []
+  const stops = session.runtime?.parts.records.intentionalPtyStops
+  const intentionalStops = stops?.claimExit(payload.id, payload.incarnationId) ?? []
+  const sleptLate = stops?.endedLateBySleep(payload.id, payload.incarnationId) === true
   try {
     if (slot) {
       slot.webContents.send('pty:exit', {
         ...payload,
         hostId: resolvePtyExecutionHost(payload.id),
-        ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
+        ...(intentionalStops.includes('reversible') && !sleptLate
+          ? { preserveRendererBinding: true }
+          : {}),
+        ...(sleptLate ? { sleptLate: true } : {}),
         ...(isReplacedIntentionalStop(intentionalStops) ? { replacedByRestart: true } : {})
       })
     }

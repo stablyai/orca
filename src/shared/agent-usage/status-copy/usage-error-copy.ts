@@ -131,6 +131,7 @@ export function getProviderUsageStatusLabel(
       case 'keychain-unavailable':
         return t('auto.components.status.bar.tooltip.bf2e739f18', 'Sign-in unavailable')
       case 'cli-unavailable':
+      case 'no-subscription':
       case 'usage-unavailable':
         return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
       // Why: the host reports this only for a selected account whose own profile has no login.
@@ -138,7 +139,6 @@ export function getProviderUsageStatusLabel(
         return t('accounts.claude.usageSignInLabel', 'Sign in again')
       case 'missing-scope':
       case 'network':
-      case 'no-subscription':
       case 'parse':
       case 'rate-limited':
       case 'server':
@@ -283,13 +283,13 @@ export function getProviderUsageErrorMessage(
         return t('accounts.claude.usageSignInMessage', 'This account needs you to sign in again.')
       case 'server':
       case 'parse':
+      case 'no-subscription':
       case 'usage-unavailable':
       case 'cli-unavailable':
         return t(
           'auto.components.status.bar.tooltip.a7517cccb6',
           'Claude usage is unavailable right now.'
         )
-      case 'no-subscription':
       case 'rate-limited':
       case 'unknown':
       case undefined:

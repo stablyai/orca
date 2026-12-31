@@ -7,19 +7,19 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { formatUiNarrowDuration, formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { formatCheckTimestamp } from '@/components/github/pr-check-presentation'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 /** What a row shows that only changes with its data; the age is derived from it on each clock tick. */
-export type CheckRunTimeFacts = {
+type CheckRunTimeFacts = {
   /** When the check last moved: its finish, or its start while it still runs. */
   whenMs: number | null
   running: boolean
-  /** The duration and earlier-commit note, joined for the row. */
-  fixedText: string
+  earlierCommit: string | null
+  duration: string | null
   details: string[]
 }
 
@@ -69,7 +69,7 @@ function formatRunDuration(durationMs: number, intlLocale?: string): string {
   return formatUiNarrowDuration(seconds, 'second', intlLocale)
 }
 
-export function getCheckRunTimeFacts(
+function getCheckRunTimeFacts(
   check: Pick<PRCheckDetail, 'status' | 'startedAt' | 'completedAt' | 'notLatestCommitSha'>,
   t: Translate = translate,
   intlLocale?: string
@@ -115,19 +115,20 @@ export function getCheckRunTimeFacts(
     whenMs !== null && !running && startedMs !== null && completedMs !== null
       ? completedMs - startedMs
       : null
-  const fixedText = [
-    notLatestCommitSha
+  return {
+    whenMs,
+    running,
+    earlierCommit: notLatestCommitSha
       ? t('auto.components.right.sidebar.checks.panel.runTime.notLatestCommit', 'Earlier commit')
       : null,
     // Under a second (skipped and instant runs report equal times) says nothing useful.
-    durationMs !== null && durationMs >= 1000 ? formatRunDuration(durationMs, intlLocale) : null
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  return { whenMs, running, fixedText, details }
+    duration:
+      durationMs !== null && durationMs >= 1000 ? formatRunDuration(durationMs, intlLocale) : null,
+    details
+  }
 }
 
-export function formatCheckRunAge(
+function formatCheckRunAge(
   facts: CheckRunTimeFacts,
   nowMs: number,
   t?: Translate,
@@ -157,6 +158,21 @@ function useCheckRunNow(enabled: boolean): number {
   return Math.max(useNow(30_000, enabled), mountedAt)
 }
 
+/** How long the check ran, or has been running, and the exact times behind it. */
+export function useCheckRunDuration(check: PRCheckDetail): { text: string; details: string[] } {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const facts = getCheckRunTimeFacts(check, t, intlLocale)
+  const running = facts?.running === true && facts.whenMs !== null
+  const nowMs = useCheckRunNow(running)
+  const duration =
+    facts && running ? formatCheckRunAge(facts, nowMs, t, intlLocale) : facts?.duration
+  return {
+    text: [facts?.earlierCommit, duration].filter(Boolean).join(' | '),
+    details: facts?.details ?? []
+  }
+}
+
 export function CheckRunTime({ check }: { check: PRCheckDetail }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -175,14 +191,15 @@ export function CheckRunTime({ check }: { check: PRCheckDetail }): React.JSX.Ele
     return null
   }
   const age = formatCheckRunAge(facts, nowMs, t, intlLocale)
+  const fixedText = [facts.earlierCommit, facts.duration].filter(Boolean).join(' · ')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Rows narrower than this keep only the icon, name and link; wider ones give up the duration before the age. */}
         <span className="hidden min-w-0 items-center overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums @[19rem]:flex">
-          {facts.fixedText && (
+          {fixedText && (
             <span className="min-w-0 truncate">
-              {facts.fixedText}
+              {fixedText}
               {age ? ' ·\u00a0' : null}
             </span>
           )}

@@ -11,10 +11,12 @@ import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
+import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
-import { SentWorkspaceCards } from '../new-workspace/sent/SentWorkspaceCards'
+import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
+import { SentWorkspaceTray } from '../new-workspace/sent/SentWorkspaceTray'
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
@@ -27,7 +29,7 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { noticeParam, routeNotice, setDismissedNotice, state } = controller
+  const { noticeParam, routeNotice, dismissRouteNotice, state } = controller
   // The update notice takes this spot while it shows.
   const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
   const { actionError, serverNotice, setActionError, setServerNotice } = state
@@ -45,8 +47,8 @@ function HostNoticeToast({
         setActionError('')
       } else if (serverNotice) {
         setServerNotice(null)
-      } else {
-        setDismissedNotice(noticeParam ?? null)
+      } else if (noticeParam) {
+        dismissRouteNotice(noticeParam)
       }
     }, NOTICE_TOAST_MS)
     return () => clearTimeout(timer)
@@ -57,7 +59,7 @@ function HostNoticeToast({
     setActionError,
     setServerNotice,
     noticeParam,
-    setDismissedNotice
+    dismissRouteNotice
   ])
   return <TransientToast message={notice} bottomInset={bottomBarHeight} />
 }
@@ -78,6 +80,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const botGroupEditor = useMobileBotGroupEditor(controller)
+  const sent = useSentWorkspaces()
   if (controller.state.error) {
     return (
       <View style={styles.container}>
@@ -96,14 +99,19 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         <HostScreenHeader controller={controller} />
       </SafeAreaView>
       <HostWorkspaceListWhenVisible
+        // Each computer has its own first open.
+        key={controller.hostId}
         hidden={controller.hidden}
         controller={controller}
         botGroupEditor={botGroupEditor}
         bottomBarHeight={bottomBarHeight}
       />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <SentWorkspaceCards
+      <SentWorkspaceTray
+        sent={sent}
         bottomInset={bottomBarHeight}
+        overSearchBar
+        hidden={controller.hidden}
         onOpen={controller.actions.navigateFromHostList}
         onEdit={controller.actions.openLauncherOn}
       >
@@ -113,7 +121,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
             <HostScreenOverlays controller={controller} bottomBarHeight={toastInset} />
           </>
         )}
-      </SentWorkspaceCards>
+      </SentWorkspaceTray>
       {botGroupEditor.sheets}
     </View>
   )
@@ -132,8 +140,9 @@ export function HostRowSheets(props: {
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
   onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
+  onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => ReturnType<OnRowPatched>
 }) {
-  const { press, paused, onOpenChange, onRowTaken } = props
+  const { press, paused, onOpenChange, onRowTaken, onRowPatched } = props
   const { hostId } = press
   const controller = useHostScreenController({
     hostId,
@@ -141,6 +150,10 @@ export function HostRowSheets(props: {
     onRowTaken: useCallback(
       (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
       [hostId, onRowTaken]
+    ),
+    onRowPatched: useCallback<OnRowPatched>(
+      (...patched) => onRowPatched(hostId, ...patched),
+      [hostId, onRowPatched]
     )
   })
   const { actions, state } = controller

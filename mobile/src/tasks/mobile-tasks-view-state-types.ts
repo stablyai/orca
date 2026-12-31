@@ -1,10 +1,11 @@
 import type { DetailComment } from './mobile-tasks-provider-detail-types'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import type { TaskProvider } from '../../../src/shared/work-items/task-providers'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { GitHubProjectSettings } from './project-board/github-project-reference'
-import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../src/shared/github/projects/project-identity'
-import type { GitHubProjectSortDirection } from '../../../src/shared/github/projects/project-types'
-import type { JiraIssueFilter } from '../../../src/shared/jira/jira-types'
+import type { GitHubProjectIdentity as GitHubProjectRef } from '#shared/github/projects/project-identity'
+import type { GitHubProjectSortDirection } from '#shared/github/projects/project-types'
+import type { JiraIssueFilter } from '#shared/jira/jira-types'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 
 export type GitHubTaskKind = 'issues' | 'prs'
 
@@ -16,7 +17,7 @@ export type GitLabFilter = 'opened' | 'merged' | 'closed' | 'all'
 
 export type LinearFilter = 'assigned' | 'created' | 'all' | 'completed'
 
-export type LinearGroupBy = 'none' | 'status' | 'assignee' | 'priority' | 'team'
+export type LinearGroupBy = 'status' | 'assignee' | 'priority' | 'team'
 
 export type LinearOrderBy = 'priority' | 'updated' | 'identifier'
 
@@ -55,6 +56,7 @@ export type RuntimeTaskSettings = {
   defaultRepoSelection?: string[] | null
   defaultLinearTeamSelection?: string[] | null
   githubProjects?: GitHubProjectSettings
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }
 
 export type LinearWorkspace = {
@@ -98,7 +100,7 @@ export type GitHubProjectField =
       }>
     }
 
-export type GitHubProjectSort = {
+type GitHubProjectSort = {
   direction: GitHubProjectSortDirection
   field: GitHubProjectField
 }

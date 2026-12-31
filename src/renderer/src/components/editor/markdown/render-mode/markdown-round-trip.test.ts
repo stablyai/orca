@@ -524,6 +524,17 @@ describe('rich markdown table cell pipes', () => {
   }
 
   it.each([
+    ['`alpha-beta`', 'alpha\\|beta'],
+    ['\\``alpha-beta`', '`alpha\\|beta']
+  ])('keeps a literal pipe typed into table code in %s', (input, expected) => {
+    const saved = markdownAfterTextReplace(table(input), '-', '\\|')
+    expect(cellTexts(saved).at(-1)).toEqual(['x', expected])
+    expect(getMarkdownRichModeUnsupportedReason(saved)).toBeNull()
+    expect(roundTripMarkdown(saved)).toBe(saved)
+    expect(markdownAfterTextReplace(saved, '\\|', '-')).toContain('`alpha-beta`')
+  })
+
+  it.each([
     ['a typed pipe', table('z'), 'z', 'z | w', '| x   | z \\| w |', 'z | w'],
     ['an escaped pipe', table('z \\| w'), 'z', 'q', '| x   | q \\| w |', 'q | w'],
     ['a pipe in a code span', table('`a | b`'), 'a | b', 'a | c', '| x   | `a \\| c` |', 'a | c'],
@@ -679,7 +690,8 @@ describe('rich markdown links around inline HTML', () => {
 
 describe('rich markdown underline', () => {
   it('keeps saved underlines and reads no underline between the pluses of other text', () => {
-    const source = '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`)'
+    const source =
+      '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`), un++believ++able C++14 and C++draft [C++17](https://a.b), i++, j++'
     const editor = new Editor({
       element: null,
       extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
@@ -688,7 +700,11 @@ describe('rich markdown underline', () => {
     })
     try {
       expect(editor.getMarkdown()).toBe(source)
-      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual(['<u>under </u>', '<u>bold</u>'])
+      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual([
+        '<u>under </u>',
+        '<u>bold</u>',
+        '<u>believ</u>'
+      ])
     } finally {
       editor.destroy()
     }

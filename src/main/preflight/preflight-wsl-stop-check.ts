@@ -7,8 +7,12 @@ import {
   noteWslDistroMayHaveStopped,
   wasWslDistroMayHaveStoppedSince
 } from '../wsl/discovery/wsl-background-distro-gate'
-import { WSL_STOP_CONFIRM_MS } from '../wsl/discovery/wsl-distro-stop-window'
-import { isWslUserActFor } from '../wsl/discovery/wsl-user-act-scope'
+import { WSL_STOP_CONFIRM_MS, wslRunningProofFloor } from '../wsl/discovery/wsl-distro-stop-window'
+import {
+  activeWslDefaultUserActDistro,
+  isWslUserActFor,
+  UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+} from '../wsl/discovery/wsl-user-act-scope'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 
 /** `canStart` for a preflight run: throws the refusal, so it never reads as "not installed". */
@@ -38,17 +42,28 @@ const silentFailures = new Set<string>()
 const FALSE_ALARM_PAUSE_MS = 60_000
 const falseAlarmAt = new Map<string, number>()
 
+function effectivePreflightWslDistro(target: WslPreflightTarget): string | undefined {
+  const activeDefault = activeWslDefaultUserActDistro()
+  return (
+    target.distro?.trim() ||
+    (activeDefault && activeDefault !== UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+      ? activeDefault
+      : undefined)
+  )
+}
+
 function silentFailureKey(distro: string, command: string): string {
   return `${distro.toLowerCase()}\0${command}`
 }
 
-export function notePreflightWslWorked({ distro }: WslPreflightTarget, command: string): void {
-  silentFailures.delete(silentFailureKey(distro ?? '', command))
+export function notePreflightWslWorked(target: WslPreflightTarget, command: string): void {
+  silentFailures.delete(silentFailureKey(effectivePreflightWslDistro(target) ?? '', command))
 }
 
 /** Right after a stop sign `canStart` waits for a list that proves the distro runs. */
-export function preflightWslBudgetMs({ distro }: WslPreflightTarget, budgetMs: number): number {
-  return distro && wasWslDistroMayHaveStoppedSince(distro, performance.now() - WSL_STOP_CONFIRM_MS)
+export function preflightWslBudgetMs(target: WslPreflightTarget, budgetMs: number): number {
+  const distro = effectivePreflightWslDistro(target)
+  return distro && wslRunningProofFloor(distro) > performance.now()
     ? budgetMs + WSL_STOP_CONFIRM_MS
     : budgetMs
 }
@@ -64,21 +79,22 @@ export async function assertWslFailureWasNotStop(
   if (code === 127) {
     return
   }
-  const { distro } = target
+  const distro = effectivePreflightWslDistro(target)
   const stopSignDuringRun = distro ? wasWslDistroMayHaveStoppedSince(distro, run.startedAt) : false
   const exited = typeof code === 'number' && !failure.timedOut
   const spoke = Boolean(failure.stdout?.trim() || failure.stderr?.trim())
   // A killed wsl.exe says nothing, and WSL still lists a stopping distro for a while.
   const silent = exited && !spoke
+  const distroKey = distro?.toLowerCase() ?? ''
   const key = silentFailureKey(distro ?? '', run.command)
   const notes =
     silent &&
     !silentFailures.has(key) &&
-    performance.now() - (falseAlarmAt.get(distro ?? '') ?? -Infinity) > FALSE_ALARM_PAUSE_MS
+    performance.now() - (falseAlarmAt.get(distroKey) ?? -Infinity) > FALSE_ALARM_PAUSE_MS
   if (distro && notes) {
     noteWslDistroMayHaveStopped(distro)
   }
-  await assertWslDistroRunningForExec(distro, { fresh: true })
+  await assertWslDistroRunningForExec(target.distro, { fresh: true })
   // A user act passes without a list, so it proves nothing.
   if (!distro || isWslUserActFor(distro)) {
     return
@@ -88,7 +104,7 @@ export async function assertWslFailureWasNotStop(
   }
   // Not for a known silent tool: each check would renew the pause.
   if (notes) {
-    falseAlarmAt.set(distro, performance.now())
+    falseAlarmAt.set(distroKey, performance.now())
   }
   if (stopSignDuringRun && !(exited && spoke)) {
     throw new WslDistroUnverifiableError(distro)

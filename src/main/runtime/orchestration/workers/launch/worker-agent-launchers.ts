@@ -24,7 +24,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { TerminalWorkspaceLaunchScope } from '../../terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { resolveConfiguredWorkerAgent } from './configured-worker-agent-selector'
 
-export type WorkerAgentLaunchersHost = {
+type WorkerAgentLaunchersHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
