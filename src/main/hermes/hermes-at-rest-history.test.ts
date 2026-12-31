@@ -386,6 +386,17 @@ describe('Hermes at-rest history refresh', () => {
       `UPDATE messages SET display_order = 2, timestamp = ?, message_uid = 'row-' || id
        WHERE session_id = ? AND content = 'List all messages'`
     ).run(BASE_TS + 2, providerSessionId)
+    // Compaction carries a copy of each correction. Hermes gave copies from before UIDs different ones.
+    db.exec('UPDATE messages SET display_order = 100 + id WHERE display_order IS NULL')
+    db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content, display_order, message_uid)
+       SELECT session_id, role, content, timestamp, display_kind, api_content, display_order, 'copy-' || id
+       FROM messages WHERE session_id = ? AND display_kind = 'steer' ORDER BY id`
+    ).run(providerSessionId)
+    db.prepare(
+      `UPDATE messages SET active = 0, compacted = 1
+       WHERE session_id = ? AND display_kind = 'steer' AND message_uid NOT LIKE 'copy-%'`
+    ).run(providerSessionId)
 
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([

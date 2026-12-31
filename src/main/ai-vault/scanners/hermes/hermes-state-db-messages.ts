@@ -28,9 +28,10 @@ export type MessageIdentity = {
   active: number
   compacted: number
   display_order: number | null
-  is_steer: number
   message_uid: string | null
   session_id: string
+  /** A correction whose content repeats the turn's prompt; only its sidecar has these words. */
+  sidecar_steer: string | null
 }
 
 /** One logical displayed row after compaction-generation folding, carrying stable and folded IDs. */
@@ -102,8 +103,8 @@ export function readMessageIdentities(
     db.prepare(`SELECT m.id, m.session_id, m.role, m.timestamp, ${has('active') ? 'm.active' : '1 AS active'},
       ${has('compacted') ? 'm.compacted' : '0 AS compacted'},
       ${has('display_order') ? 'm.display_order' : 'NULL AS display_order'},
-      ${has('display_kind') ? "m.role = 'user' AND m.display_kind IS 'steer'" : '0'} AS is_steer,
-      ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'}
+      ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'},
+      ${steerColumn(schema, `CASE WHEN ${STEER_CONTENT_WORDS} IS NULL THEN ${steerSidecarWords(schema)} END`)} AS sidecar_steer
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
       ${visibleSummaryClause(schema)}
@@ -145,16 +146,19 @@ export function displayedMessages(
   const groupOf = new Map<string, number>()
   for (const row of identities) {
     const removed = row.active === 0 && row.compacted === 0
-    // Older steers shared the prompt's slot and timestamp. Only a matching UID
-    // identifies the same correction across compactions.
+    // A sidecar-only correction shares the prompt's slot and timestamp; its words tell them apart.
+    const slot =
+      row.sidecar_steer !== null
+        ? `steer:${row.timestamp}:${row.sidecar_steer}`
+        : row.display_order !== null
+          ? `slot:${row.session_id}:${row.display_order}`
+          : null
     const keys = [
-      ...(!row.is_steer && row.display_order !== null
-        ? [`slot:${row.session_id}:${row.display_order}`]
-        : []),
+      ...(slot !== null ? [slot] : []),
       ...(row.message_uid ? [`uid:${row.message_uid}`] : [])
     ]
     // Stores from before display identities: a carried copy keeps its role and timestamp.
-    if (keys.length === 0 && !row.is_steer) {
+    if (keys.length === 0) {
       keys.push(`copy:${row.role}:${row.timestamp}`)
     }
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
@@ -208,21 +212,23 @@ function steerWords(source: string): string {
       AND substr(rtrim(substr(body, 1, opening - 1), char(13)), -1) = ']')`
 }
 
-function steerText(schema: HermesSchema): string {
-  if (!schema.messages.has('display_kind')) {
-    return 'NULL'
-  }
-  const text = `CASE WHEN ${MULTIMODAL_ARRAY} THEN (
+const STEER_CONTENT_WORDS = steerWords(`CASE WHEN ${MULTIMODAL_ARRAY} THEN (
     SELECT group_concat(CASE
       WHEN p.type = 'text' THEN p.value
       WHEN p.type = 'object' THEN CASE
         WHEN coalesce(json_extract(p.value, '$.type'), 'text') IN ('text', 'input_text', 'output_text')
         THEN json_extract(p.value, '$.text') END
       END, char(10)) FROM json_each(${PARTS}) p
-  ) ELSE m.content END`
-  const sidecar = schema.messages.has('api_content') ? steerWords('m.api_content') : 'NULL'
-  return `CASE WHEN m.role = 'user' AND m.display_kind = 'steer'
-    THEN coalesce(${steerWords(text)}, ${sidecar}) END`
+  ) ELSE m.content END`)
+
+function steerSidecarWords(schema: HermesSchema): string {
+  return schema.messages.has('api_content') ? steerWords('m.api_content') : 'NULL'
+}
+
+function steerColumn(schema: HermesSchema, words: string): string {
+  return schema.messages.has('display_kind')
+    ? `CASE WHEN m.role = 'user' AND m.display_kind = 'steer' THEN ${words} END`
+    : 'NULL'
 }
 
 function bodyColumns(
@@ -253,7 +259,7 @@ function bodyColumns(
       : '0 AS compressed_summary',
     // Multimodal content is JSON whose text a cut would lose; only plain text is cut.
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${limited(text)} END AS content`,
-    `${limited(steerText(schema))} AS steer_text`,
+    `${limited(steerColumn(schema, `coalesce(${STEER_CONTENT_WORDS}, ${steerSidecarWords(schema)})`))} AS steer_text`,
     full
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
