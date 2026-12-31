@@ -1,3 +1,4 @@
+import { isBackendOutcomeUnknown } from '../../backend/backend-document-ipc'
 import type { GitStatusEntry } from '../../git/status/git-status-types'
 
 export type DiscardAllArea = 'staged' | 'unstaged' | 'untracked'
@@ -150,7 +151,11 @@ export async function runDiscardAllForArea(
         aborted: false,
         kept: []
       }
-    } catch {
+    } catch (error) {
+      if (isBackendOutcomeUnknown(error)) {
+        deps.onError?.(error)
+        return { discarded: [], failed: [...paths], aborted: false, kept: [] }
+      }
       // Older SSH relays may lack bulk discard; fall back to the established per-file calls.
     }
   }
