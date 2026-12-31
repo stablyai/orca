@@ -134,8 +134,6 @@ export function MountedBottomDrawer({
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
-  const scrollRange = useSharedValue(0)
-  const scrollSize = useRef({ content: 0, viewport: 0 })
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [overflows, setOverflows] = useState(false)
   const pagerScroll = useMemo<PagerScroll>(
@@ -292,26 +290,19 @@ export function MountedBottomDrawer({
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   const { claimPageBack, goBack } = useDrawerBack(visible && interactive, dismiss)
 
-  const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
-    {
+  const { scrollHandler, scrollGesture, scrollMeasure, handlePanGesture, contentPanGesture } =
+    useBottomDrawerDrag({
       ...motion,
       sheetHeight,
       screenHeight: stageHeight,
       scrollOffsetY,
-      scrollRange,
       contentDrags,
       onDismiss: onClose,
       onDragDismissChange: dismissal?.onDrag,
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible,
       onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
-    }
-  )
-
-  const measureScroll = (size: Partial<typeof scrollSize.current>) => {
-    Object.assign(scrollSize.current, size)
-    scrollRange.value = scrollSize.current.content - scrollSize.current.viewport
-  }
+    })
 
   useSheetContentPullDown(
     scrollRef,
@@ -372,8 +363,7 @@ export function MountedBottomDrawer({
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
-            onLayout={({ nativeEvent }) => measureScroll({ viewport: nativeEvent.layout.height })}
-            onContentSizeChange={(_width, content) => measureScroll({ content })}
+            {...scrollMeasure}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >

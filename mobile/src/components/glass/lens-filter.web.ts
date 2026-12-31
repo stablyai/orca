@@ -1,7 +1,8 @@
 // The bend at a lens's edge, as an SVG filter over the lens's own content. WebKit paints nothing for
-// userSpaceOnUse regions or a sized feImage, so the filter fills the element's box and so does the map. A box
-// reaching past the screen's left edge shifts its map there, so the lens's own box is all it gets.
+// userSpaceOnUse regions or a sized feImage, so the filter fills the element's box and so does the map.
 
+/** Content drawn past the lens on every side, for the bend to pull in. */
+export const LENS_BLEED = 14
 /** How far in from the rim the bend reaches; an item's icon and name stand clear of it. */
 export const LENS_EDGE = 13
 const SCALE = 46
@@ -15,8 +16,8 @@ const made = new Map<string, string>()
 
 function bendMap(width: number, height: number): string {
   const canvas = document.createElement('canvas')
-  const w = Math.round(width * MAP_DENSITY)
-  const h = Math.round(height * MAP_DENSITY)
+  const w = Math.round((width + 2 * LENS_BLEED) * MAP_DENSITY)
+  const h = Math.round((height + 2 * LENS_BLEED) * MAP_DENSITY)
   canvas.width = w
   canvas.height = h
   // Kept in memory: read back from the graphics chip, it held the page still under the first touch.
@@ -28,8 +29,8 @@ function bendMap(width: number, height: number): string {
   const radius = Math.min(width, height) / 2
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
-      const x = (i + 0.5) / MAP_DENSITY
-      const y = (j + 0.5) / MAP_DENSITY
+      const x = (i + 0.5) / MAP_DENSITY - LENS_BLEED
+      const y = (j + 0.5) / MAP_DENSITY - LENS_BLEED
       const dx = x - Math.min(Math.max(x, radius), width - radius)
       const dy = y - height / 2
       const distance = Math.hypot(dx, dy) || 1

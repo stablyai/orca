@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Platform } from 'react-native'
+import { Platform, type LayoutChangeEvent } from 'react-native'
 import { Gesture } from 'react-native-gesture-handler'
 import {
   ReduceMotion,
@@ -250,8 +250,6 @@ export function useBottomDrawerDrag(
     sheetHeight: SharedValue<number>
     screenHeight: number
     scrollOffsetY: SharedValue<number>
-    /** How far the content scrolls in all. */
-    scrollRange: SharedValue<number>
     onDismiss: () => void
     onDragDismissChange?: (dismissing: boolean) => void
     /** False leaves the sheet in place under every drag, e.g. while it is busy. */
@@ -261,7 +259,7 @@ export function useBottomDrawerDrag(
     contentDrags: boolean
   }
 ) {
-  const { scrollOffsetY, scrollRange, contentDrags } = args
+  const { scrollOffsetY, contentDrags } = args
   const enabled = args.dismissible !== false || args.onDismissBlocked !== undefined
   const drag = useDrawerDrag({
     ...args,
@@ -283,6 +281,22 @@ export function useBottomDrawerDrag(
   const scrollHandler = useAnimatedScrollHandler((event) => {
     scrollOffsetY.value = Math.max(event.contentOffset.y, 0)
   })
+
+  /** How far the content scrolls in all. */
+  const scrollRange = useSharedValue(0)
+  const scrollMeasure = useMemo(() => {
+    let [content, viewport] = [0, 0]
+    return {
+      onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+        viewport = nativeEvent.layout.height
+        scrollRange.value = content - viewport
+      },
+      onContentSizeChange: (_width: number, height: number) => {
+        content = height
+        scrollRange.value = content - viewport
+      }
+    }
+  }, [scrollRange])
 
   const scrollGesture = useMemo(() => Gesture.Native(), [])
   const handlePanGesture = useMemo(
@@ -349,5 +363,5 @@ export function useBottomDrawerDrag(
     [contentDrags, dismissible, drag, leftToContent, scrollGesture, scrollOffsetY, scrollRange]
   )
 
-  return { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture }
+  return { scrollHandler, scrollGesture, scrollMeasure, handlePanGesture, contentPanGesture }
 }
