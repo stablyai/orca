@@ -22,6 +22,7 @@ let snapshot: { state: 'received'; byAgent: Map<string, { chatProgram: string }>
 }
 
 vi.mock('../../../hooks/use-now', () => ({ useAppActive: () => state.active }))
+vi.mock('../../../platform/haptics/haptics', () => ({ triggerError: vi.fn() }))
 vi.mock('../../../platform/external-links/external-link', () => ({ openExternalLink: vi.fn() }))
 vi.mock('../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback

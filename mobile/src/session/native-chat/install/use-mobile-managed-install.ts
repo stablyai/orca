@@ -1,7 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
-import { createListenerSet } from '#shared/collections/listener-set'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 export type MobileManagedInstall = Pick<
@@ -45,7 +44,7 @@ type ManagedInstallFeed = {
   getSnapshot: () => MobileManagedInstall | null
 }
 
-// One per connection and agent, kept: a phone cannot end a single subscription on its computer.
+// One per connection and agent; subscribed on the host only while at least one view listens.
 const feeds = new WeakMap<RpcClient, Map<string, ManagedInstallFeed>>()
 
 export function mobileManagedInstallFeed(client: RpcClient, agent: string): ManagedInstallFeed {
@@ -55,27 +54,58 @@ export function mobileManagedInstallFeed(client: RpcClient, agent: string): Mana
   if (existing) {
     return existing
   }
-  const listeners = createListenerSet()
+  const listeners = new Set<() => void>()
   let state: MobileManagedInstall | null = null
-  let open = false
+  let release: (() => void) | null = null
+  let generation = 0
+  const notify = (): void => {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+  const close = (): void => {
+    generation += 1
+    const stop = release
+    release = null
+    stop?.()
+  }
+  const open = (): void => {
+    const token = ++generation
+    const stop = client.subscribe('managedRuntime.subscribe', { agent }, (frame) => {
+      if (token !== generation) {
+        return
+      }
+      const parsed = stateSchema.safeParse(frame)
+      if (parsed.success) {
+        state = parsed.data
+        notify()
+      } else if (streamOverSchema.safeParse(frame).success) {
+        // The next visit asks again.
+        generation += 1
+        release = null
+        queueMicrotask(() => stop())
+      }
+    })
+    if (token === generation) {
+      release = stop
+    } else {
+      queueMicrotask(() => stop())
+    }
+  }
   const feed: ManagedInstallFeed = {
     subscribe: (listener) => {
-      const stop = listeners.subscribe(listener)
-      if (!open) {
-        open = true
-        const release = client.subscribe('managedRuntime.subscribe', { agent }, (frame) => {
-          const parsed = stateSchema.safeParse(frame)
-          if (parsed.success) {
-            state = parsed.data
-            listeners.notify()
-          } else if (streamOverSchema.safeParse(frame).success) {
-            // The next visit asks again.
-            open = false
-            queueMicrotask(() => release())
-          }
-        })
+      listeners.add(listener)
+      if (!release) {
+        open()
       }
-      return stop
+      return () => {
+        if (!listeners.delete(listener)) {
+          return
+        }
+        if (listeners.size === 0) {
+          close()
+        }
+      }
     },
     getSnapshot: () => state
   }

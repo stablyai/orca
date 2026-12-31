@@ -1094,6 +1094,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'managedRuntime.install': CALLERS_1,
   'managedRuntime.remove': CALLERS_0,
   'managedRuntime.subscribe': CALLERS_1,
+  'managedRuntime.unsubscribe': CALLERS_1,
   'managedServer.cancelStop': CALLERS_0,
   'managedServer.forget': CALLERS_0,
   'managedServer.recover': CALLERS_0,
