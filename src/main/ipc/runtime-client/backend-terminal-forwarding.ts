@@ -8,6 +8,10 @@ import {
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
 } from '#shared/backend/backend-runtime-contract'
+import {
+  validateTerminalViewAttributes,
+  type TerminalViewAttributes
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
@@ -17,6 +21,7 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 type BackendTerminalForwarder = {
   register(): void
+  onConnectionChanged(connected: boolean): void
   dispose(): void
 }
 
@@ -54,6 +59,8 @@ export function createBackendTerminalForwarder(
   options: BackendTerminalForwarderOptions
 ): BackendTerminalForwarder {
   const activeControllers = new Set<AbortController>()
+  let connected = false
+  let viewAttributes: TerminalViewAttributes | null = null
 
   const forwardInvoke = async (
     channel: BackendTerminalInvokeChannel,
@@ -131,6 +138,16 @@ export function createBackendTerminalForwarder(
     }
   }
 
+  const notify = (
+    channel: BackendTerminalNotifyChannel,
+    args: unknown[],
+    senderId: number
+  ): void => {
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, { channel, args, senderId })
+      .catch(() => {})
+  }
+
   const forwardNotify = (
     channel: BackendTerminalNotifyChannel,
     event: IpcMainEvent,
@@ -140,13 +157,17 @@ export function createBackendTerminalForwarder(
       return
     }
     options.trackSender(event.sender)
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
-      .catch(() => {})
+    if (channel === 'pty:terminalViewAttributes') {
+      const attributes = validateTerminalViewAttributes(args[0])
+      if (!attributes) {
+        return
+      }
+      viewAttributes = attributes
+      if (!connected) {
+        return
+      }
+    }
+    notify(channel, args, event.sender.id)
   }
 
   const removeHandlers = (): void => {
@@ -169,7 +190,16 @@ export function createBackendTerminalForwarder(
       }
     },
 
+    onConnectionChanged(next): void {
+      connected = next
+      // The window deduplicates unchanged palettes across core restarts.
+      if (connected && viewAttributes) {
+        notify('pty:terminalViewAttributes', [viewAttributes], 0)
+      }
+    },
+
     dispose(): void {
+      viewAttributes = null
       for (const controller of activeControllers) {
         controller.abort()
       }

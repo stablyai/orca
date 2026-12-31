@@ -358,6 +358,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    terminalForwarder.onConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
