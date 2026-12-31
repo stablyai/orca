@@ -1896,6 +1896,7 @@
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
       "unreachable": "無法連線至你的電腦。請重試。",
+      "stillLoading": "電腦上的 Orca 仍在載入中，請稍後再試。",
       "denied": "你的電腦未授予 Orca 此權限。",
       "exists": "已有同名項目。",
       "missing": "此內容已不在你的電腦上。",
@@ -2129,7 +2130,7 @@
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "正在檢查主機相容性"
+      "checkingCompatibility": "正在檢查電腦"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "關閉通知"
@@ -5141,7 +5142,7 @@
     },
     "presentation": {
       "loadingTabs": "正在載入分頁",
-      "tapToRetry": "{{status}} — 點一下以重試"
+      "tapToRetry": "{{status}} · 重試"
     },
     "documentReaders": {
       "markdownFailed": "無法載入 Markdown",
@@ -6733,7 +6734,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "正在檢查主機",
+      "checkingHost": "正在檢查電腦",
       "connectToDownload": "連線至此主機以下載最新版應用程式",
       "documentLoadFailed": "無法開啟已下載的應用程式。",
       "downloadFailed": "無法從此主機下載最新版應用程式。",
@@ -9259,6 +9260,7 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
+        "workspaceLimit": "此 bot 已在 {{count}} 個 Slack 工作區中，達到上限。請先將其從其中一個工作區移除，然後重試。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"

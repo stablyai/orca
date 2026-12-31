@@ -2026,6 +2026,7 @@
       "title": "Não foi possível carregar",
       "generic": "Algo deu errado. Tente novamente.",
       "unreachable": "Não foi possível conectar ao seu computador. Tente novamente.",
+      "stillLoading": "O Orca ainda está carregando no seu computador. Tente novamente em instantes.",
       "denied": "Seu computador não deu permissão ao Orca para isso.",
       "exists": "Já existe algo com este nome.",
       "missing": "Isso não está mais no seu computador.",
@@ -2268,7 +2269,7 @@
       "serverTooLarge": "{{name}}: espaços de trabalho demais para listar"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Verificando a compatibilidade do host"
+      "checkingCompatibility": "Verificando o computador"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Descartar aviso"
@@ -4275,7 +4276,7 @@
       "base": "Base",
       "searchBranches": "Buscar branches",
       "branchSearchFailed": "Falha ao buscar branches",
-      "noBranches": "Nenhuma ramificação correspondente",
+      "noBranches": "Nenhuma branch correspondente",
       "title": "Crie {{reviewLabel}}",
       "titleLabel": "Título",
       "descriptionLabel": "Descrição",
@@ -5344,7 +5345,7 @@
     },
     "presentation": {
       "loadingTabs": "Carregando guias",
-      "tapToRetry": "{{status}} — toque para tentar novamente"
+      "tapToRetry": "{{status}} · Tentar novamente"
     },
     "documentReaders": {
       "markdownFailed": "Não foi possível carregar o Markdown.",
@@ -6974,7 +6975,7 @@
       "megabytes": "{{received}} de {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "Verificando host",
+      "checkingHost": "Verificando o computador",
       "connectToDownload": "Conecte-se a este host para baixar a versão mais recente do app",
       "documentLoadFailed": "Não foi possível abrir o app baixado.",
       "downloadFailed": "Não foi possível baixar a versão mais recente do app deste host.",
@@ -7021,7 +7022,7 @@
       "existingHint": "Novos commits são adicionados a esta branch.",
       "newHint": "Criar uma nova branch local",
       "newName": "Nome da nova branch",
-      "title": "Branch para esta árvore de trabalho"
+      "title": "Branch para esta worktree"
     },
     "activity": {
       "permission": "Precisa de permissão"
@@ -10078,6 +10079,7 @@
         "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente novamente em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
+        "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."

@@ -32,6 +32,8 @@ export function LensBar(props: LensBarProps) {
     onPick: props.onPick
   })
   const { paint, layout } = splitBarStyle(props.style)
+  // Opaque, so the bend mixes colours and never see-through edges.
+  const lit = scheme === 'dark' ? (props.litDark ?? LIT_DARK) : '#ffffff'
   const inset = { left: padding, top: padding, bottom: padding }
   return (
     <View
@@ -52,11 +54,15 @@ export function LensBar(props: LensBarProps) {
         {props.children({ inLens: false, lifted: lens.lifted })}
       </View>
       <View ref={lens.refs.lens} pointerEvents="none" aria-hidden style={styles.lens}>
-        <View
-          ref={lens.refs.bend}
-          style={[styles.bend, scheme === 'dark' && { backgroundColor: props.litDark ?? LIT_DARK }]}
-        >
-          <View ref={lens.refs.copy} style={[styles.copy, { paddingHorizontal: bleed + padding }]}>
+        <View ref={lens.refs.bend} style={[styles.bend, { backgroundColor: lit }]}>
+          {/* WebKit fits the bend to what is drawn around the lens, so past the bar's ends too it needs something. */}
+          <View
+            ref={lens.refs.copy}
+            style={[
+              styles.copy,
+              { paddingHorizontal: bleed + padding, boxShadow: `0 0 0 120px ${lit}` }
+            ]}
+          >
             {props.children(IN_LENS)}
           </View>
         </View>
@@ -95,8 +101,7 @@ const stylesSheet = themedStyleSheet((_colors, scheme) => {
       backgroundColor: dark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.85)'
     },
     lens: { ...topLeft, ...hidden, overflow: 'hidden' },
-    // Opaque, so the bend mixes colours and never see-through edges.
-    bend: { ...topLeft, backgroundColor: '#ffffff' },
+    bend: topLeft,
     base: { ...topLeft, borderRadius: 999 },
     edge: {
       boxShadow: dark

@@ -17,6 +17,8 @@ import {
   resolveBunAotTarget
 } from '../bun-runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../bun-runtime/bun-aot-runtime-boot'
+import { selectDaemonJitForOptIn } from '../bun-runtime/bun-aot-staged-rollout'
+import { deliverDaemonJitNow } from '../bun-runtime/daemon-jit-delivery'
 import {
   createInitialEarlyBunAotSafetyState,
   disableBunAotForFutureSpawns,
@@ -246,6 +248,15 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       policyChannel,
       isEnabled,
       isExplicitOptOut,
+      onOptedIn: async () => {
+        await selectDaemonJitForOptIn({
+          userDataPath,
+          appVersion,
+          isPackaged: app.isPackaged(),
+          isOptedOut: isExplicitOptOut
+        })
+        await deliverDaemonJitNow()
+      },
       hydrateCachedPolicy,
       syncMarker
     })
