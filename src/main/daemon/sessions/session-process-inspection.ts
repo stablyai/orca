@@ -1,5 +1,7 @@
-import { prepareShellLifecycleStateLease } from '../../managed-shell-lifecycle-state-file'
-import type { HandoverSessionRecord } from './session-handover-state'
+import {
+  prepareShellLifecycleStateLease,
+  validateShellLifecycleStateLease
+} from '../../managed-shell-lifecycle-state-file'
 import type { ManagedShellLifecycleHandoverState } from '../../managed-shell-lifecycle'
 import { ManagedShellLifecycle } from '../../managed-shell-lifecycle'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -48,18 +50,16 @@ export abstract class SessionProcessInspection {
     }
   }
 
-  prepareShellLifecycleHandover(): HandoverSessionRecord['shellLifecycle'] {
-    const filter = this.shellLifecycle.exportHandoverState()
-    if (!filter) {
+  async prepareShellLifecycleHandoverLease() {
+    if (!this.subprocess.shellLifecycleBinding) {
       return undefined
     }
     this.lifecycleHandoverLease ??= prepareShellLifecycleStateLease(
       this.subprocess.shellLifecycleStatePath
     )
-    return {
-      filter,
-      ...(this.lifecycleHandoverLease ? { lease: this.lifecycleHandoverLease.receipt } : {})
-    }
+    const receipt = this.lifecycleHandoverLease?.receipt
+    // A temp cleaner can retire the producer file without retiring its live PTY.
+    return receipt ? validateShellLifecycleStateLease(receipt).catch(() => undefined) : undefined
   }
 
   async abortShellLifecycleHandover(): Promise<void> {

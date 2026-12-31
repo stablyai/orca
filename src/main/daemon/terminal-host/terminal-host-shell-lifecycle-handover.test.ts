@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, writeFile, lstat } from 'node:fs/promises'
+import { readFile, writeFile, rename, rm, symlink, chmod } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import * as stateFiles from '../../managed-shell-lifecycle-state-file'
@@ -349,31 +349,96 @@ describe.skipIf(process.platform === 'win32')('private lifecycle handover', () =
     }
   )
 
-  it('rejects a changed lease identity before adopting the Rust controller', async () => {
-    const f = await fixture()
-    try {
-      const bundlePath = await f.export()
-      const bundle = await readBundle(bundlePath)
-      const file = await lstat(f.path!, { bigint: true }),
-        dir = await lstat(dirname(f.path!), { bigint: true })
-      bundle.version = 3
-      bundle.sessions[0].shellLifecycle = {
-        filter: { binding: f.binding, tail: '', dropping: false, sequence: 0 },
-        lease: {
-          path: f.path,
-          dev: String(file.dev),
-          ino: String(file.ino + 1n),
-          dirDev: String(dir.dev),
-          dirIno: String(dir.ino)
+  it.each(['missing', 'replaced', 'public', 'symlink'])(
+    'keeps both terminals and private filtering when one state file is %s',
+    async (fault) => {
+      const healthy = await createShellLifecycleHandoverFixture(controllers, true, 2)
+      const f = await fixture()
+      const state = f.path!
+      try {
+        f.oldAccess.sessions.set(healthy.oldSession.sessionId, healthy.oldSession)
+        f.receiver.initialSessions.push(...healthy.receiver.initialSessions)
+        f.receiver.adoptPty = ({ ptyId }) => (ptyId === 1 ? f.newPty : healthy.newPty)
+        if (fault === 'public') {
+          await chmod(state, 0o644)
+        } else {
+          await rename(state, `${state}.old`)
+          if (fault === 'replaced') {
+            await writeFile(state, '', { mode: 0o600 })
+          }
+          if (fault === 'symlink') {
+            await symlink(healthy.path!, state)
+          }
         }
+        const frame = f.frame(1)
+        f.oldPty.handleData(f.oldPty.pid, Buffer.from(frame.slice(0, 35)))
+        const bundle = await f.export()
+        const { sessions } = await readBundle(bundle)
+        expect(sessions[0].shellLifecycle).not.toHaveProperty('lease')
+        expect(sessions[1].shellLifecycle.lease.path).toBe(healthy.path)
+        expect(await f.import(bundle)).toEqual({ importedCount: 2, failedCount: 0 })
+        detachTerminalHostSessionsForHandover(f.oldAccess)
+        const adopted = f.newAccess.sessions.get(f.oldSession.sessionId)!
+        let output = ''
+        adopted.attachClient({
+          onData(data) {
+            output += data
+          },
+          onExit() {}
+        })
+        f.newPty.handleData(f.newPty.pid, Buffer.from(`${frame.slice(35)}VISIBLE`))
+        await vi.waitFor(() => expect(output).toBe('VISIBLE'))
+        expect(await adopted.shellLifecycle.observe('no-children')).toMatchObject({
+          phase: 'unknown'
+        })
+        const other = f.newAccess.sessions.get(healthy.oldSession.sessionId)!
+        await writeFile(healthy.path!, `${healthy.binding};1;prompt\n`)
+        healthy.newPty.handleData(healthy.newPty.pid, Buffer.from(healthy.frame(1)))
+        await vi.waitFor(async () =>
+          expect(await other.shellLifecycle.observe('no-children')).toMatchObject({
+            phase: 'prompt'
+          })
+        )
+      } finally {
+        await f.dispose()
+        await healthy.dispose()
+        await rm(dirname(state), { recursive: true, force: true })
       }
-      await writeBundle(bundlePath, bundle)
-      await expect(f.import(bundlePath)).rejects.toThrow('Invalid shell lifecycle lease')
-      expect(controllers.adopted).toBe(false)
-    } finally {
-      await f.dispose()
     }
-  })
+  )
+
+  it.each(['identity', 'path', 'filter', 'missing after export'])(
+    'rejects invalid handover data before controller adoption (%s)',
+    async (fault) => {
+      const f = await fixture()
+      try {
+        const bundlePath = await f.export()
+        const bundle = await readBundle(bundlePath)
+        const lifecycle = bundle.sessions[0].shellLifecycle
+        if (fault === 'identity') {
+          lifecycle.lease.ino = String(BigInt(lifecycle.lease.ino) + 1n)
+        }
+        if (fault === 'missing after export') {
+          await rm(f.path!)
+        }
+        if (fault === 'path') {
+          lifecycle.lease.path = join(dirname(f.path!), 'unexpected')
+          await rename(f.path!, lifecycle.lease.path)
+        }
+        if (fault === 'filter') {
+          lifecycle.filter.sequence = -1
+        }
+        await writeBundle(bundlePath, bundle)
+        await expect(f.import(bundlePath)).rejects.toThrow(
+          fault === 'filter' ? 'Invalid shell lifecycle handover' : 'Invalid shell lifecycle lease'
+        )
+        expect(controllers.adopted).toBe(false)
+      } finally {
+        await f.dispose()
+        await rm(dirname(f.path!), { recursive: true, force: true })
+      }
+    }
+  )
 
   it.each([1, 2])('imports unbound v%i sessions and preserves output', async (version) => {
     const f = await fixture(false)

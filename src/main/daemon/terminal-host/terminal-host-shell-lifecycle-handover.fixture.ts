@@ -18,7 +18,8 @@ import {
 
 export async function createShellLifecycleHandoverFixture(
   controllers: { current: unknown; receiver: unknown; adopted: boolean },
-  bound = true
+  bound = true,
+  ptyId = 1
 ) {
   const home = await mkdtemp(join(tmpdir(), 'orca-handover-lifecycle-'))
   const endpoint = {
@@ -36,8 +37,8 @@ export async function createShellLifecycleHandoverFixture(
   }
   const makePty = () =>
     new RustPtyHandle({
-      handleId: 1,
-      pid: 2147483000,
+      handleId: ptyId,
+      pid: 2147483000 - ptyId,
       cols: 80,
       rows: 24,
       shellPath: '/bin/bash',
@@ -58,13 +59,13 @@ export async function createShellLifecycleHandoverFixture(
       env,
       startupCommandDeliveredInShellArgs: false,
       reportsChildExitStatus: true,
-      sessionId: 'handover-fixture',
+      sessionId: `handover-fixture-${ptyId}`,
       isAgent: false,
       startupAgentRecognition: null
     })
   )
   const oldSession = new Session({
-    sessionId: 'handover-fixture',
+    sessionId: `handover-fixture-${ptyId}`,
     cols: 80,
     rows: 24,
     subprocess: handle,
@@ -81,9 +82,9 @@ export async function createShellLifecycleHandoverFixture(
     newAccess = access()
   oldAccess.sessions.set(oldSession.sessionId, oldSession)
   const receiver = {
-    initialSessions: [{ ptyId: 1, pid: oldPty.pid }],
+    initialSessions: [{ ptyId, pid: oldPty.pid }],
     initialExitedSessions: [],
-    adoptPty: () => newPty,
+    adoptPty: (_pty: { ptyId: number }) => newPty,
     resumeStream: async (_timeout?: number, _onGap?: (ptyId: number) => void) => {}
   }
   const sender = {

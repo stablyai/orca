@@ -1,3 +1,4 @@
+import type { SessionProcessInspection } from './session-process-inspection'
 import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
@@ -95,7 +96,6 @@ export async function exportSessionHandoverRecord(
   session: {
     readonly isAlive: boolean
     readonly isTerminating: boolean
-    prepareShellLifecycleHandover(): HandoverSessionRecord['shellLifecycle']
     readonly shellState: string
     readonly sessionId: string
     readonly incarnationId: string
@@ -104,7 +104,7 @@ export async function exportSessionHandoverRecord(
     readonly launchNote: { forHandover: DaemonLaunchNote | null }
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
-  },
+  } & Pick<SessionProcessInspection, 'prepareShellLifecycleHandoverLease' | 'shellLifecycle'>,
   meta: RustPtySubprocessMeta | undefined,
   isDisposed: boolean,
   outputPlane: SessionOutputPlane
@@ -118,6 +118,8 @@ export async function exportSessionHandoverRecord(
   ) {
     return null
   }
+  // Finish disk I/O before capturing the output and its private frame filter together.
+  const lease = await session.prepareShellLifecycleHandoverLease()
   await outputPlane.flushParsedWrites()
   const output = outputPlane.exportHandoverState()
   if (!output) {
@@ -136,8 +138,8 @@ export async function exportSessionHandoverRecord(
     output,
     meta
   })
-  const shellLifecycle = session.prepareShellLifecycleHandover()
-  return shellLifecycle ? { ...record, shellLifecycle } : record
+  const filter = session.shellLifecycle.exportHandoverState()
+  return filter ? { ...record, shellLifecycle: { filter, ...(lease ? { lease } : {}) } } : record
 }
 
 export function detachSessionResourcesForHandover(ctx: {
