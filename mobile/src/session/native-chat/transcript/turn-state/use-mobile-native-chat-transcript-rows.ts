@@ -21,18 +21,18 @@ import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
 } from '../projection/mobile-native-chat-row-gaps'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import { rowDrawsNothing } from '#shared/bots/items/bot-item-note-runs'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import {
   nativeChatRowRendersProse,
   nativeChatRowSpeaksOrActs
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-trailing-run'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatWorkRunMember,
   nativeChatWorkRunSpans
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
+} from '#shared/native-chat/transcript/folding/native-chat-work-run'
 
 type TranscriptRows = {
   rows: readonly NativeChatMessage[]

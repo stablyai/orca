@@ -1,12 +1,12 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   PairingOfferSchema,
   type PairingOffer
-} from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { normalizePairingBase64 } from '../../../src/shared/remote-runtime/pairing/mobile-pairing-base64'
-import { cleanPastedPairingCode } from '../../../src/shared/remote-runtime/pairing/pasted-pairing-code'
-import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../src/shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { normalizePairingBase64 } from '#shared/remote-runtime/pairing/mobile-pairing-base64'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
+import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 
 // Keep parsing aligned with src/shared/remote-runtime/pairing/pairing.ts; use mobile base64 APIs instead of Node Buffer.
 

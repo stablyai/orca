@@ -189,7 +189,7 @@ export function DiscordAccountSettings(p: {
               )
             : t(
                 'bots.discord.account.unlinked',
-                'Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account.'
+                'Add Discord from Connectors or Settings › Orca Account › Linked accounts to link your account.'
               )}
         </p>
       )}

@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../../mobile-web-shell/page-storage/page-storage-keys'
 import { persistMirrored, readMirroredKeyOrStore } from '../../storage/mirrored-storage-keys'
 import {
@@ -10,7 +10,7 @@ import {
   routeExecutionHostOf,
   type LastVisitedWorktreeOnHost
 } from '../row-presentation/host-list-highlight'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 // Bound history below the page-store frame cap; forgotten hosts never write again.
 const MAX_REMEMBERED_HOSTS = 16

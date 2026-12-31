@@ -5,6 +5,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
+import { usageLimitRefusal } from '../delivery/structured-agent-session-queued-gate'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
@@ -94,10 +95,11 @@ export function startStructuredAgentSessionIdleCompaction(
       return false
     }
     const { journal } = await context.conversation(sessionId)
-    const [turn, pending, queued] = await Promise.all([
+    const [turn, pending, queued, limited] = await Promise.all([
       journal.reads.newestTurn(),
       journal.reads.pendingSubmissions(),
-      journal.queuedMessages.list()
+      journal.queuedMessages.list(),
+      usageLimitRefusal(context, { sessionId, journal }, record)
     ])
     const used = turn?.contextUsage?.used
     if (
@@ -105,6 +107,7 @@ export function startStructuredAgentSessionIdleCompaction(
       turn.state !== 'completed' ||
       pending.length > 0 ||
       queued.length > 0 ||
+      limited !== null ||
       // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
       (used?.kind === 'report' && used.autoCompactAtTokens === undefined)
     ) {

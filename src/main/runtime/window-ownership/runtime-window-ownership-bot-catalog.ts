@@ -45,9 +45,7 @@ export function collectLocalBotIdsByHome(
   return existingBotIdsByHome
 }
 
-export type CatalogBotGroupsSource =
-  | readonly CatalogBotGroupRef[]
-  | (() => readonly CatalogBotGroupRef[])
+type CatalogBotGroupsSource = readonly CatalogBotGroupRef[] | (() => readonly CatalogBotGroupRef[])
 
 function resolveBotGroups(source?: CatalogBotGroupsSource): readonly CatalogBotGroupRef[] {
   return typeof source === 'function' ? source() : (source ?? [])
@@ -85,7 +83,7 @@ export function collectLocalBotGroupHomes(
   return homes
 }
 
-export function hasCatalogBot(
+function hasCatalogBot(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,
@@ -119,7 +117,7 @@ export function hasCatalogBot(
   )
 }
 
-export function isCatalogBotHome(
+function isCatalogBotHome(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,

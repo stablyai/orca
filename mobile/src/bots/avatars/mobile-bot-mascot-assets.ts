@@ -1,5 +1,5 @@
 import type { ImageSourcePropType } from 'react-native'
-import type { BotMascotId } from '../../../../src/shared/bot-avatar'
+import type { BotMascotId } from '#shared/bot-avatar'
 
 // The desktop's mascot pictures at 256 px, like their rims: mobile draws them at most 88 pt, so desktop's 512 px set
 // would only add page bytes. Literal paths, which the bundler follows; read on use, so code that never draws a bot

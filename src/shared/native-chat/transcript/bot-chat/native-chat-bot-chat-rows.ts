@@ -144,5 +144,6 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return 'update'
   }
   // A run that couldn't finish is a failure, which stays on its own row.
-  return notice.automationResult?.outcome === 'finished' ? 'update' : 'kept'
+  const outcome = notice.automationResult?.outcome
+  return outcome === 'finished' || outcome === 'sentHere' ? 'update' : 'kept'
 }
