@@ -4,7 +4,8 @@ import {
   botItemPicksText,
   botItemQuestionShape,
   botItemQuickReplyText,
-  botItemSplitMultiAnswer
+  botItemSplitMultiAnswer,
+  type BotItemQuickReply
 } from '#shared/bots/items/bot-item-ask'
 import { botItemAnswersText, botItemNamedAnswers } from '#shared/bots/items/bot-item-answer-lines'
 import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
@@ -72,12 +73,20 @@ export async function resolveBotItemRuntimeHostId(): Promise<string | null> {
   }
 }
 
-/** Where a pick-several answer lists its ticks: its first line, without image marks or file pills. */
-function tickedOptionsLine(words: string, imageCount: number): string {
-  const typed = botItemCommentFiles(stripSentImagePromptMarkers(words, imageCount)).words
-  const line = typed.trim().split('\n', 1)[0]!.trimEnd()
+/** The option labels a pick-several answer lists before its typed words. */
+function tickedOptions(
+  replies: readonly BotItemQuickReply[],
+  answer: string,
+  imageCount: number
+): Set<string> {
+  const typed = botItemCommentFiles(stripSentImagePromptMarkers(answer, imageCount)).words.trim()
   // A mark or pill taken from after ", " leaves its comma.
-  return line.endsWith(',') ? line.slice(0, -1) : line
+  const labelsIn = (words: string): Set<string> =>
+    botItemSplitMultiAnswer(replies, words.trimEnd().replace(/,$/, '')).labels
+  const whole = labelsIn(typed)
+  const firstLine = labelsIn(typed.split('\n', 1)[0]!)
+  // A label may hold a line break, so the first line counts only when it lists more.
+  return firstLine.size > whole.size ? firstLine : whole
 }
 
 /** The answer that closed a question, for its Slack card: which options, never typed words. Its
@@ -108,7 +117,7 @@ export async function slackAnswerGiven(
       // Typed words after a pick-several's ticked options hide them all from the read above.
       const ticked =
         multi && picked.length === 0
-          ? botItemSplitMultiAnswer(replies, tickedOptionsLine(words[at] ?? '', imageCount)).labels
+          ? tickedOptions(replies, words[at] ?? '', imageCount)
           : new Set(picked.map((reply) => reply.label))
       return replies.flatMap((reply, index) => (ticked.has(reply.label) ? [index] : []))
     })
