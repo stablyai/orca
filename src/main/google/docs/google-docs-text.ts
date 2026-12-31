@@ -225,7 +225,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
 }
 
 /** A stretch of the doc's exact text and the doc position of each of its characters. */
-export type DocText = {
+type DocText = {
   tabId?: string
   text: string
   at: number[]
