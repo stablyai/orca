@@ -113,11 +113,14 @@ function switchFailureText(clearing: boolean, failure?: AgentSessionWriteFailure
 type DraftPick = ReturnType<typeof readNativeChatComposerTargetSelection>
 
 type Fence = number | null
-type PickFenceStamp = { watermark: Fence; providerFence: Fence }
 
 // Newer requests may still hold a rejected or cleared pick as their rollback target.
 const discardedPicks = new WeakMap<NonNullable<DraftPick>, DraftPick>()
-const pickedAtFence = new WeakMap<NonNullable<DraftPick>, PickFenceStamp>()
+const pickedAtFence = new WeakMap<
+  NonNullable<DraftPick>,
+  { watermark: Fence; providerFence: Fence }
+>()
+const optimisticAnchors = new WeakMap<object, number>()
 
 function retainedPick(pick: DraftPick): DraftPick {
   let current = pick
@@ -158,19 +161,20 @@ function useHarnessSwitchRequests(key: string, activeAgent: string, fence: Fence
   }, [])
   useLayoutEffect(() => {
     mounted.current = true
-    // Activity reconnects effects when the same chat is shown again.
-    const prev = requests.current
-    const fenceAdvanced = prev.watermark !== null && fence !== null && fence > prev.watermark
-    if (prev.key !== key || fenceAdvanced) {
-      requests.current = { key, watermark: wm, latest: prev.latest + 1, lastClear: 0 }
-    } else if (prev.watermark === null && fence !== null) {
-      prev.watermark = fence
-    }
     return () => {
       mounted.current = false
       clearFailure()
     }
-  }, [key, fence, wm, clearFailure])
+  }, [key, clearFailure])
+  useLayoutEffect(() => {
+    // Activity reconnects effects when the same chat is shown again.
+    const prev = requests.current
+    if (prev.key !== key || (prev.watermark !== null && fence !== null && fence > prev.watermark)) {
+      requests.current = { key, watermark: wm, latest: prev.latest + 1, lastClear: 0 }
+    } else if (prev.watermark === null && fence !== null) {
+      prev.watermark = fence
+    }
+  }, [key, fence, wm])
   const beginSwitch = useCallback(
     (agent: string, hasPick: boolean) => {
       clearFailure()
@@ -247,11 +251,9 @@ export function useNativeChatHarnessSwitch(args: {
 
   const switchFence = providerSwitchFence ?? null
   const pickWatermark =
-    switchFence !== null && fence != null
-      ? Math.max(switchFence, fence)
-      : (switchFence ?? fence ?? null)
+    switchFence === null ? (fence ?? null) : Math.max(switchFence, fence ?? switchFence)
   const [optimistic, setOptimistic] = useState<
-    (OptimisticHarnessSwitchState & { fromWatermark: Fence }) | null
+    (OptimisticHarnessSwitchState & { fromWatermark: Fence; anchor: object }) | null
   >(null)
   const { trackRequest, beginSwitch } = useHarnessSwitchRequests(
     JSON.stringify([scopeKey, hostId, activeAgent]),
@@ -268,6 +270,7 @@ export function useNativeChatHarnessSwitch(args: {
     (switchFence === null ||
       switchFence <=
         (optimistic.fromWatermark ??
+          optimisticAnchors.get(optimistic.anchor) ??
           (optimistic.target ? pickedAtFence.get(optimistic.target)?.watermark : null) ??
           Infinity)) &&
     (optimistic.pending ||
@@ -278,25 +281,27 @@ export function useNativeChatHarnessSwitch(args: {
   useEffect(() => {
     latestHostStagedRef.current = stagedTargetSelection
     if (optimistic && !optimisticValid) {
-      setOptimistic(null)
+      setOptimistic((cur) => (cur === optimistic ? null : cur))
+    } else if (optimistic && switchFence !== null && optimistic.fromWatermark === null) {
+      const a = optimistic.anchor
+      optimisticAnchors.set(a, optimisticAnchors.get(a) ?? switchFence)
     }
-  }, [stagedTargetSelection, optimistic, optimisticValid])
+  }, [stagedTargetSelection, optimistic, optimisticValid, switchFence])
   const activeOptimistic = optimisticValid ? optimistic : null
 
   const pickedStamp = switchFence !== null && picked ? pickedAtFence.get(picked) : undefined
-  const staleForSwitchFence =
-    switchFence !== null && (pickedStamp?.watermark ?? Infinity) < switchFence
-  const hostBehindPickedFence =
-    switchFence !== null && (pickedStamp?.providerFence ?? -Infinity) > switchFence
+  const staleForFence = switchFence !== null && (pickedStamp?.watermark ?? Infinity) < switchFence
+  const behindPick = switchFence !== null && (pickedStamp?.providerFence ?? -Infinity) > switchFence
   useEffect(() => {
-    if (!watchesPick || !picked || hostBehindPickedFence) {
+    if (!watchesPick || !picked || behindPick) {
       return
     }
-    const staleForAgent =
-      picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent || staleForSwitchFence
-    const clearedByHost =
-      stagedTargetSupported && stagedTargetSelection === null && !activeOptimistic
-    if (staleForAgent || clearedByHost) {
+    if (
+      picked.agent === activeAgent ||
+      picked.pickedFromAgent !== activeAgent ||
+      staleForFence ||
+      (stagedTargetSupported && stagedTargetSelection === null && !activeOptimistic)
+    ) {
       if (readNativeChatComposerDraft(scopeKey).targetSelection === picked) {
         setNativeChatComposerTargetSelection(scopeKey, undefined)
       }
@@ -306,10 +311,7 @@ export function useNativeChatHarnessSwitch(args: {
       const stamp = pickedAtFence.get(picked)
       if (!stamp) {
         pickedAtFence.set(picked, { watermark: switchFence, providerFence: switchFence })
-      } else if (
-        (stamp.providerFence ?? -Infinity) < switchFence &&
-        switchFence <= (stamp.watermark ?? Infinity)
-      ) {
+      } else if ((stamp.providerFence ?? -Infinity) < switchFence) {
         stamp.watermark = stamp.watermark ?? switchFence
         stamp.providerFence = switchFence
       }
@@ -317,18 +319,18 @@ export function useNativeChatHarnessSwitch(args: {
   }, [
     activeAgent,
     activeOptimistic,
-    hostBehindPickedFence,
+    behindPick,
     picked,
     switchFence,
     scopeKey,
     stagedTargetSelection,
     stagedTargetSupported,
-    staleForSwitchFence,
+    staleForFence,
     watchesPick
   ])
 
-  const effectivePicked = staleForSwitchFence ? undefined : picked
-  const staged = hostBehindPickedFence ? undefined : stagedTargetSelection
+  const effectivePicked = staleForFence ? undefined : picked
+  const staged = behindPick ? undefined : stagedTargetSelection
   const current = useMemo(
     () =>
       resolveHarnessSwitchCurrent({
@@ -390,6 +392,7 @@ export function useNativeChatHarnessSwitch(args: {
         hostId,
         fromAgent: activeAgent,
         fromWatermark: pickWatermark,
+        anchor: {},
         target: nextDraft ?? null,
         pending: true
       }
