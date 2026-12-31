@@ -7,7 +7,7 @@ import {
   matchInsertedListMarkers,
   onlyDropsTrailingListItemSpaces
 } from './rich-markdown-list-marker-style'
-import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
+import { createTablePaddingMatcher, isPipeTable } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.
@@ -80,6 +80,8 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
+  // Escapes can make every row differ from its source, which leaves a diff nothing to align by.
+  let alignsByPosition = isPipeTable(mergeOurs)
   const merge = (
     base: string,
     edit: string,
@@ -92,16 +94,10 @@ export function reconcileSerializedMarkdown({
       matchTablePadding(edit),
       budget,
       editFirst,
+      alignsByPosition,
       onMeetAtLineEnd
     )
   const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
-  let meetAtLineEnd = false
-  const mergedLf = merge(tightBase, tightEdit, false, () => {
-    meetAtLineEnd = true
-  })
-  if (mergedLf === null) {
-    return restoreEol(editedLf, eol)
-  }
   let reopenedEdit: string | null | undefined
   const tried = new Set<string>()
   const provedSource = (sourceLf: string): string | null => {
@@ -143,17 +139,32 @@ export function reconcileSerializedMarkdown({
   }
   // Typed right where the source goes on unseen: a blank line, spaces, a cell too many.
   const provedEditFirstMerge = (): string | null => provedMerge(merge(tightBase, tightEdit, true))
-  // Each failed proof reopens the file, so the likelier order goes first.
-  const triesEditFirst = roundTrip !== null && meetAtLineEnd
-  const provedLf =
-    provedIndentedMerge(false) ??
-    (triesEditFirst ? provedEditFirstMerge() : null) ??
-    provedMerge(mergedLf) ??
-    (triesEditFirst ? null : provedEditFirstMerge()) ??
-    // Without the blank line, some edits would turn the list below into text.
-    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
-    // Last: an item that moves keeps its own padding, which can differ from its new level's.
-    provedIndentedMerge(true)
+  const provedAlignment = (): string | null => {
+    let meetAtLineEnd = false
+    const mergedLf = merge(tightBase, tightEdit, false, () => {
+      meetAtLineEnd = true
+    })
+    if (mergedLf === null) {
+      return null
+    }
+    // Each failed proof reopens the file, so the likelier order goes first.
+    const triesEditFirst = roundTrip !== null && meetAtLineEnd
+    return (
+      provedIndentedMerge(false) ??
+      (triesEditFirst ? provedEditFirstMerge() : null) ??
+      provedMerge(mergedLf) ??
+      (triesEditFirst ? null : provedEditFirstMerge()) ??
+      // Without the blank line, some edits would turn the list below into text.
+      (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
+      // Last: an item that moves keeps its own padding, which can differ from its new level's.
+      provedIndentedMerge(true)
+    )
+  }
+  let provedLf = provedAlignment()
+  if (provedLf === null && alignsByPosition) {
+    alignsByPosition = false
+    provedLf = provedAlignment()
+  }
   return restoreEol(provedLf ?? editedLf, eol)
 }
 
@@ -355,12 +366,25 @@ function applyLineEdits(
   return out.join('')
 }
 
+function alignLines(
+  baseLines: string[],
+  oursLines: string[],
+  budget: DiffBudget
+): ChangeObject<string[]>[] | undefined {
+  const baseNorm = baseLines.map(normalizeLineForAlignment)
+  const oursNorm = oursLines.map(normalizeLineForAlignment)
+  return diffWithinBudget(budget, Math.min(baseNorm.length, oursNorm.length), (maxEditLength) =>
+    diffArrays(baseNorm, oursNorm, { maxEditLength })
+  )
+}
+
 function mergeLines3Way(
   base: string,
   ours: string,
   theirs: string,
   budget: DiffBudget,
   theirsFirst: boolean,
+  alignsByPosition: boolean,
   onMeetAtLineEnd?: () => void
 ): string | null {
   const baseLines = splitLinesKeepNewline(base)
@@ -375,13 +399,10 @@ function mergeLines3Way(
     return ours
   }
 
-  const baseNorm = baseLines.map(normalizeLineForAlignment)
-  const oursNorm = oursLines.map(normalizeLineForAlignment)
-  const oursChanges = diffWithinBudget(
-    budget,
-    Math.min(baseNorm.length, oursNorm.length),
-    (maxEditLength) => diffArrays(baseNorm, oursNorm, { maxEditLength })
-  )
+  const oursChanges =
+    alignsByPosition && baseLines.length === oursLines.length
+      ? [{ value: baseLines, count: baseLines.length, added: false, removed: false }]
+      : alignLines(baseLines, oursLines, budget)
   if (!oursChanges) {
     return null
   }
