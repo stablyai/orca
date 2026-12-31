@@ -180,7 +180,7 @@ function createRelistHarness(
     return true
   })
   const service = createAgentModelCatalogService({
-    store: new AgentModelCatalogStore({ now: () => 1_000_000 }),
+    store: new AgentModelCatalogStore(),
     getConversation: () => undefined,
     getRecord: () => undefined,
     drivesRecord: () => true,
@@ -230,6 +230,10 @@ describe('model_catalog_relist regressions', () => {
     const lateFinish = Promise.withResolvers<void>()
     let codexRuns = 0
     let opencodeRuns = 0
+    let claudeMissing = false
+    let claudeRuns = 0
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
     const { events, service } = createRelistHarness({
       codex: async () => {
         const run = ++codexRuns
@@ -248,7 +252,26 @@ describe('model_catalog_relist regressions', () => {
           return testModels(['opencode-full'])
         }
         throw new AgentModelCatalogProbeError('opencode exited 1', 'exit')
-      }
+      },
+      claude: Object.assign(async () => testModels([]), {
+        resolve: async () => {
+          const command = claudeMissing ? 'claude' : '/opt/claude'
+          return {
+            inputStamp: `s-${command}`,
+            identity: { command },
+            run: async () => {
+              if (claudeMissing) {
+                throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
+              }
+              if (++claudeRuns === 1) {
+                return testModels(['claude-saved'])
+              }
+              await lateFinish.promise
+              return testModels(['claude-new'])
+            }
+          }
+        }
+      })
     })
     try {
       const codexRead = { agent: 'codex', waitForListing: true } as const
@@ -264,10 +287,23 @@ describe('model_catalog_relist regressions', () => {
         listingInProgress: true
       })
 
+      const claudeRead = { agent: 'claude', waitForListing: true } as const
+      await service.read(claudeRead)
+      now += 10
+      claudeMissing = true
+      await service.read({ ...claudeRead, relist: true })
+      now += 10
+      claudeMissing = false
+      expect(await service.read({ ...claudeRead, relist: true })).toMatchObject({
+        origin: 'probe',
+        listingInProgress: true
+      })
+
       expect(events).toEqual([
         { agent_kind: 'codex', outcome: 'failed' },
         { agent_kind: 'codex', outcome: 'unfinished' },
-        { agent_kind: 'opencode', outcome: 'succeeded' }
+        { agent_kind: 'opencode', outcome: 'succeeded' },
+        { agent_kind: 'claude-code', outcome: 'unfinished' }
       ])
     } finally {
       lateFinish.resolve()

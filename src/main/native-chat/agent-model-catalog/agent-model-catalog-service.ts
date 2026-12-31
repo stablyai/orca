@@ -137,6 +137,7 @@ export function createAgentModelCatalogService(
       const trackRelist = Boolean(initialFp && deps.store.hasActiveFailure(initialFp))
       const prior =
         initialFp && trackRelist ? deps.store.observation(initialFp)?.discovered : undefined
+      const startedAt = Date.now()
       let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
       let aborted = false
       const done = (answer: AgentSessionModelCatalogResult) => {
@@ -149,6 +150,7 @@ export function createAgentModelCatalogService(
             !failed &&
             !!entry?.discovered &&
             entry.discovered !== prior &&
+            entry.discovered.at >= startedAt &&
             !entry.startupFallback
               ? 'succeeded'
               : answer.waitExpired
