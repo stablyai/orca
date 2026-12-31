@@ -59,6 +59,7 @@ export class DesktopCore {
   repoMaintenanceShutdown: Promise<void> = Promise.resolve()
   watcherShutdownDone = false
   automations: AutomationServiceHandle | null = null
+  stopDailyUsageTelemetry: (() => void) | null = null
   pluginService: PluginService | null = null
   ensurePluginsInitialized:
     | ((options?: {
