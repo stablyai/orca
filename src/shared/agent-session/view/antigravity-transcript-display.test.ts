@@ -147,6 +147,46 @@ it('unwraps echoed Antigravity orchestration mail envelopes while preserving fen
   ])
 })
 
+it('ends an Antigravity reply at NO_REPLY before a cut-off request, and keeps any possible answer', () => {
+  const request = '<USER_REQUEST>\n──── From: W (w) (worker_done) ────\nSubject: Done\n@Ops ship it'
+  const closed = `${request}\n</USER_REQUEST>`
+  const shown = (text: string, fields?: Partial<AgentJournalRenderItem>) => {
+    const item = assistantMsg(text, fields)
+    const row = projectStructuredItemsToNativeChat([item])[0]
+    return [row?.blocks, rootAssistantProse(item)]
+  }
+  const whole = (text: string) => [[{ type: 'text', text }], text]
+  for (const cutOff of [
+    'us',
+    'user\n<USER_REQ',
+    `user\n${request}`,
+    `user\r\n${request.replaceAll('\n', '\r\n')}`,
+    `user\n${closed}\n<ADDITIONAL_META`,
+    `user\n${closed}\n<ADDITIONAL_METADATA>\nlocal time`
+  ]) {
+    expect(shown(`NO_REPLY\n${cutOff}`)).toEqual(whole('NO_REPLY'))
+  }
+  for (const answer of [
+    'NO_REPLY\nusers can sign in again.',
+    'NO_REPLY\nuser\nis the role to pick.',
+    `NO_REPLY\n${request}`,
+    `NO_REPLY means silence.\nuser\n${request}`,
+    `Shipped.\nNO_REPLY\nuser\n${request}`,
+    `NO_REPLY\n\`\`\`\nuser\n${request}\n\`\`\``,
+    `\`\`\`NO_REPLY\nuser\n${request}\n\`\`\``,
+    `NO_REPLY\nuser\n${request}\nmodel\nShipped.`,
+    `NO_REPLY\nuser\n${closed}\nShipped.`
+  ]) {
+    expect(shown(answer)).toEqual(whole(answer))
+  }
+  const ended = `user\n${closed}\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>`
+  expect(shown(`NO_REPLY\n${ended}\nShipped.\nuser\n${closed}`)).toEqual(
+    whole('NO_REPLY\n\nShipped.')
+  )
+  const otherAgent = `NO_REPLY\nuser\n${request}`
+  expect(shown(otherAgent, { itemId: 'claude:sess-1:msg-1' })).toEqual(whole(otherAgent))
+})
+
 it('unwraps echoed Antigravity background-task notices across surfaces while preserving prose, code, and guards', () => {
   const preamble =
     'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'

@@ -233,6 +233,9 @@ export function AutomationManager(props: {
         catalog.setRows((previous) =>
           previous.filter((entry) => entry.automation.id !== selected.automation.id)
         )
+        if (runFilters.scope?.automationId === selected.automation.id) {
+          runFilters.selectAutomation('')
+        }
         setTab('automations')
         stack.leaveDetail()
       }

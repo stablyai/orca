@@ -2,6 +2,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
 import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
+import { withoutPastedUrlWrapping } from './pasted-url-wrapping'
 import {
   classifySchemeLessDomainPortAddress,
   isTypedNumberPair,
@@ -324,7 +325,8 @@ export function resolveBrowserNavigationTarget(
     return { url: domainPortAddress.toString(), isSearch: false }
   }
   try {
-    const parsed = new URL(trimmed)
+    // Typed input only: a URL copied out of JSON, code or Markdown keeps its quotes or brackets.
+    const parsed = new URL(searchEnabled ? withoutPastedUrlWrapping(trimmed) : trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.
     if (
       parsed.protocol === 'http:' ||
