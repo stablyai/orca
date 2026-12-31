@@ -9,6 +9,7 @@ import type {
 import { agentSessionPromptQuestions } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { formatAskAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { structuredQuestionCard } from '#shared/native-chat/input/questions/structured-agent-question-card'
+import { ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX } from '#shared/orchestration/approvals/worker-approval-payload'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { canonicalJson } from '#shared/json/canonical-json'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -176,9 +177,10 @@ function settleClosedPromptWords(
     body?.kind === 'question' || body?.kind === 'approval' ? body.resolution : undefined
   // Hosts that predate `cancelCause` still name who dismissed the prompt.
   const byPerson =
-    resolution?.state === 'resolved' ||
-    resolution?.cancelCause === 'dismissed' ||
-    typeof resolution?.resolvedBy === 'string'
+    !resolution?.resolvedBy?.startsWith(ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX) &&
+    (resolution?.state === 'resolved' ||
+      resolution?.cancelCause === 'dismissed' ||
+      typeof resolution?.resolvedBy === 'string')
   const words = byPerson ? '' : unsentWords(body, stored.otherText)
   const composerScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
   // Added before cleared: a crash in between adds them again, which the message box ignores.

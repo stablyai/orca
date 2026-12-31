@@ -224,6 +224,14 @@ it('moves an unsent answer to the message box once when its agent went away', as
   expect(storage.drafts.has(SCOPE)).toBe(false)
 })
 
+it('moves the words typed on an approval to the message box when a coordinator answered it', () => {
+  const approval = openApproval('push')
+  act(() => approval.current?.onChange('keep the old page'))
+  const resolvedBy = 'trusted-local:orchestration:approval:coordinator:dispatch-1'
+  showChat(host(['ask'], { push: { state: 'resolved', resolvedBy } }))
+  expect(messageBox()).toBe('keep the old page')
+})
+
 it('keeps several typed answers under their own questions', () => {
   writeNativeChatQuestionAnswerDraft(
     { sessionId: 'session-1', promptKey: 'form:1', asked: 'both' },
