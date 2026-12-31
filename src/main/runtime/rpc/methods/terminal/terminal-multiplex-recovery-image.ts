@@ -236,6 +236,7 @@ function takeEscapeBefore(
   const { output, reader } = unreadOutput
   // The image can have been ahead of the output.
   output.noteImageEscape(openEscape, recoveryImage?.seq ?? Infinity)
+  // The app holds back an ESC at the end of a block, so its terminal has yet to run a string that ends in one.
   const escape = output.openEscapeAt(Math.max(reader.settledSeq, seq - displayLength))
   if (escape === openEscape) {
     return null
