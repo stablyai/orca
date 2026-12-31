@@ -121,6 +121,7 @@ export type BackendBootstrap = {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
     movedProjects: 'keep' | 'bring-back'
+    autoMove?: { atLaunch: number; confirmed: boolean; liveCap: number | null }
     bridgeOffline?: boolean
   }
   desktopOwner?: BackendDesktopOwner
