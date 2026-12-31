@@ -147,17 +147,38 @@ it('restores focus to the same live working control after a live-row reorder dro
   })
   expect(document.activeElement).toBe(alphaButton)
 
-  // Mirror Chromium dropping focus to document.body when React moves a keyed DOM node on reorder.
-  const origInsertBefore = liveList.insertBefore.bind(liveList)
-  liveList.insertBefore = (<T extends Node>(node: T, child: Node | null): T => {
+  // Mirror a reorder focus drop reaching layout effects (intercept both insertBefore and appendChild,
+  // and ignore React's own no-arg resetAfterCommit focus() so the hook's recovery branch is exercised).
+  let focusDrops = 0
+  let dropPendingRecovery = false
+  const origFocus = alphaButton.focus.bind(alphaButton)
+  alphaButton.focus = ((options?: FocusOptions): void => {
+    if (dropPendingRecovery && options?.preventScroll !== true) {
+      return
+    }
+    dropPendingRecovery = false
+    origFocus(options)
+  }) as typeof alphaButton.focus
+  const dropFocusOnMove = (): void => {
     if (
       document.activeElement instanceof HTMLElement &&
       liveList.contains(document.activeElement)
     ) {
       document.activeElement.blur()
+      focusDrops++
+      dropPendingRecovery = true
     }
+  }
+  const origInsertBefore = liveList.insertBefore.bind(liveList)
+  liveList.insertBefore = (<T extends Node>(node: T, child: Node | null): T => {
+    dropFocusOnMove()
     return origInsertBefore(node, child)
   }) as typeof liveList.insertBefore
+  const origAppendChild = liveList.appendChild.bind(liveList)
+  liveList.appendChild = (<T extends Node>(node: T): T => {
+    dropFocusOnMove()
+    return origAppendChild(node)
+  }) as typeof liveList.appendChild
 
   view.rerender(
     list('live-reorder', {
@@ -168,6 +189,140 @@ it('restores focus to the same live working control after a live-row reorder dro
     })
   )
 
+  expect(focusDrops).toBeGreaterThan(0)
   expect(document.activeElement).toBe(alphaButton)
   expect(alphaButton.closest<HTMLElement>('[data-bot-live-index]')?.dataset.botLiveIndex).toBe('1')
+})
+
+it('recovers keyboard focus outside search when a focused live working row disappears', () => {
+  const rowA: BotLiveWorkingRow = {
+    key: 'live:local\u0000live-remove:chat:s-a',
+    kind: 'chat',
+    hostId: 'local',
+    botId: 'live-remove',
+    botName: 'CoS',
+    agent: 'codex',
+    title: 'Alpha task',
+    sessionId: 's-a',
+    startedAt: NOW - 10_000,
+    target: { kind: 'session', botId: 'live-remove', sessionId: 's-a' }
+  }
+  const rowB: BotLiveWorkingRow = {
+    key: 'live:local\u0000live-remove:chat:s-b',
+    kind: 'chat',
+    hostId: 'local',
+    botId: 'live-remove',
+    botName: 'CoS',
+    agent: 'codex',
+    title: 'Beta task',
+    sessionId: 's-b',
+    startedAt: NOW - 20_000,
+    target: { kind: 'session', botId: 'live-remove', sessionId: 's-b' }
+  }
+  const emptyGroups = grouped('working', 0)
+  const fallback = document.createElement('div')
+  fallback.tabIndex = -1
+  document.body.appendChild(fallback)
+  const outsideButton = document.createElement('button')
+  outsideButton.textContent = 'Outside control'
+  document.body.appendChild(outsideButton)
+
+  try {
+    const focusFallback = { current: fallback }
+    // 1. Two live rows -> focused first live row leaves -> focus moves to surviving live row.
+    const view = render(
+      list('live-remove', {
+        groups: emptyGroups,
+        liveWorking: [rowA, rowB],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    const alphaButton = screen.getByRole('button', { name: /Alpha task/ })
+    act(() => {
+      alphaButton.focus()
+    })
+    expect(document.activeElement).toBe(alphaButton)
+
+    view.rerender(
+      list('live-remove', {
+        groups: emptyGroups,
+        liveWorking: [rowB],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    const betaButton = screen.getByRole('button', { name: /Beta task/ })
+    expect(document.activeElement).toBe(betaButton)
+
+    // 2. Last live row replaced by matching persisted working item -> focus moves to that item row.
+    const matchingGroups = grouped('working', 1)
+    view.rerender(
+      list('live-remove', {
+        groups: matchingGroups,
+        liveWorking: [],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    const persistedOpen = screen
+      .getByRole('list', { name: 'In progress' })
+      .querySelector<HTMLElement>('[data-bot-item-open]')
+    expect(persistedOpen).not.toBeNull()
+    expect(document.activeElement).toBe(persistedOpen)
+
+    // 3. Last live row finishes and In progress empties -> focus moves to panel fallback, not body.
+    view.rerender(
+      list('live-remove', {
+        groups: emptyGroups,
+        liveWorking: [rowA],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    const alphaAgain = screen.getByRole('button', { name: /Alpha task/ })
+    act(() => {
+      alphaAgain.focus()
+    })
+    expect(document.activeElement).toBe(alphaAgain)
+
+    view.rerender(
+      list('live-remove', {
+        groups: emptyGroups,
+        liveWorking: [],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    expect(document.activeElement).toBe(fallback)
+
+    // 4. Intentional focus move outside the list is preserved when the live row later disappears.
+    view.rerender(
+      list('live-remove', {
+        groups: emptyGroups,
+        liveWorking: [rowA],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    const alphaThird = screen.getByRole('button', { name: /Alpha task/ })
+    act(() => {
+      alphaThird.focus()
+      outsideButton.focus()
+    })
+    expect(document.activeElement).toBe(outsideButton)
+
+    view.rerender(
+      list('live-remove', {
+        groups: emptyGroups,
+        liveWorking: [],
+        focusFallback,
+        onOpenLiveWorking: () => {}
+      })
+    )
+    expect(document.activeElement).toBe(outsideButton)
+  } finally {
+    fallback.remove()
+    outsideButton.remove()
+  }
 })

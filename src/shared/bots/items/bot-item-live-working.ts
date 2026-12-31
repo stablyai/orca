@@ -1,16 +1,10 @@
 // Live working chats, workers and runs that have no matching `working` bot item yet,
 // merged into the In progress group of both single-bot and group Items panels.
-import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
-import { isAgentStatusFresh } from '../../agent-status/contracts/agent-status-freshness'
-import { isLeadDoneUnderMonitoring } from '../../agent-status/lifecycle/agent-lead-status-fold'
-import { getToneForAutomationRunStatus } from '../../automation-last-run'
 import type { ExternalConversationLink } from '../../connectors/external-conversation-link'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
-import { sessionWorkerIsWorking } from '../../orchestration-session-workers'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../execution-host/execution-host'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { botActivityRowChat, type BotChatLookup } from '../groups/bot-group-items-scope'
 import { botHostKey } from '../hosts/bot-host-key'
-import { botActivityRowWaitsOnOwner } from '../needs-you/bot-now'
 import { scopeBotActivityForStatus, type BotOthersWorkScope } from '../sharing/bot-others-work'
 import {
   indexText,
@@ -18,8 +12,17 @@ import {
   parseBotSearchQuery,
   type BotSearchRange
 } from '../sidebar/bot-sidebar-search'
-import type { BotActivity, BotSessionActivityRow, BotWorkerRow } from '../work/bot-activity-model'
+import type { BotActivity, BotWorkerRow } from '../work/bot-activity-model'
+import {
+  isLiveWorkingAgentStatus,
+  isLiveWorkingRunRow,
+  isLiveWorkingThreadRow,
+  isLiveWorkingWorkerRow,
+  type BotLiveSessionStatus
+} from './bot-item-live-working-rules'
 import type { BotItem } from './bot-items'
+
+export type { BotLiveSessionStatus }
 
 const LIVE_TITLE_MAX = 200
 
@@ -57,25 +60,6 @@ export type BotLiveWorkingRow = {
 
 export type BotLiveWorkingItemRef = Pick<BotItem, 'owner' | 'chat' | 'madeBy' | 'links' | 'status'>
 
-export type BotLiveSessionStatus = Pick<
-  AgentStatusEntry,
-  | 'state'
-  | 'workingMode'
-  | 'commandOnly'
-  | 'prompt'
-  | 'updatedAt'
-  | 'evidenceObservedAt'
-  | 'mirroredEvidenceReceivedAt'
-  | 'stateStartedAt'
-  | 'turnStartedAt'
-  | 'agentType'
-  | 'interrupted'
-  | 'sessionBoundary'
-  | 'restoredUnconfirmed'
-  | 'structuredHostOwned'
-  | 'mainAgent'
->
-
 export type BotLiveSessionInput = {
   sessionId: string
   /** Canonical chatId when /clear moved `sessionId` past the original chat record. */
@@ -108,6 +92,8 @@ export type BotLiveWorkingInput = {
   others?: BotOthersWorkScope
   workerChatOf?: BotChatLookup['workerChatOf']
   itemOfDispatch?: BotChatLookup['itemOf']
+  /** Maps a `/clear` successor session ID back to its canonical chat ID when known from the chat tree. */
+  canonicalChatOf?: (sessionId: string) => string | null
   now: number
 }
 
@@ -130,66 +116,6 @@ function validStartedAt(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
-/** True only when a renderer/feed session entry represents active foreground work (never waiting on
- *  owner, done, interrupted, background-only monitoring, command-only, or stale). */
-function isLiveWorkingAgentStatus(
-  status: BotLiveSessionStatus | null | undefined,
-  now: number
-): boolean {
-  if (!status || status.state !== 'working') {
-    return false
-  }
-  if (
-    status.sessionBoundary === true ||
-    status.interrupted === true ||
-    status.commandOnly === true
-  ) {
-    return false
-  }
-  if (!isAgentStatusFresh(status, now)) {
-    return false
-  }
-  if (isLeadDoneUnderMonitoring(status)) {
-    return false
-  }
-  const lead = status.mainAgent
-  if (lead) {
-    if (lead.state === 'blocked' || lead.state === 'waiting') {
-      return false
-    }
-    if (lead.state === 'done' && (lead.outcome === 'failure' || lead.outcome === 'cancellation')) {
-      return false
-    }
-  }
-  return true
-}
-
-function isLiveWorkingWorkerRow(row: BotWorkerRow): boolean {
-  if (botActivityRowWaitsOnOwner(row.dot)) {
-    return false
-  }
-  if (row.dot !== 'working' && row.dot !== 'monitoring') {
-    return false
-  }
-  if (row.worker && !sessionWorkerIsWorking(row.worker)) {
-    return false
-  }
-  return true
-}
-
-type BotRunActivityRow = Extract<BotSessionActivityRow, { kind: 'run' }>
-type BotThreadActivityRow = Extract<BotSessionActivityRow, { kind: 'thread' }>
-
-function isLiveWorkingRunRow(row: BotRunActivityRow): boolean {
-  if (getToneForAutomationRunStatus(row.status) !== 'running') {
-    return false
-  }
-  if (row.dot === null) {
-    return true
-  }
-  return !botActivityRowWaitsOnOwner(row.dot) && (row.dot === 'working' || row.dot === 'monitoring')
-}
-
 function isSessionExplicitlyNotWorking(
   session: BotLiveSessionInput | undefined,
   now: number
@@ -200,10 +126,6 @@ function isSessionExplicitlyNotWorking(
       session.closed === true ||
       (session.status !== null && !isLiveWorkingAgentStatus(session.status, now)))
   )
-}
-
-function isLiveWorkingThreadRow(row: BotThreadActivityRow): boolean {
-  return !botActivityRowWaitsOnOwner(row.dot) && (row.dot === 'working' || row.dot === 'monitoring')
 }
 
 type WorkingDedupeIndex = {
@@ -270,13 +192,24 @@ function compareLiveWorkingRows(a: BotLiveWorkingRow, b: BotLiveWorkingRow): num
 /** Collects read-only live working rows for one bot, deduplicated against its `working` items and
  *  across `bots.activity` and renderer/feed live sessions using stable identifiers. */
 export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWorkingRow[] {
-  const { bot, workingItems, sessions, chatIds, others, workerChatOf, itemOfDispatch, now } = input
+  const {
+    bot,
+    workingItems,
+    sessions,
+    chatIds,
+    others,
+    workerChatOf,
+    itemOfDispatch,
+    canonicalChatOf,
+    now
+  } = input
   if (chatIds !== null && chatIds !== undefined && chatIds.length === 0) {
     return []
   }
 
   const dedupe = buildWorkingDedupeIndex(workingItems)
   const ownerKey = botHostKey(bot.hostId, bot.id)
+  const isLocalHost = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const activity = others
     ? scopeBotActivityForStatus(input.activity, others, bot.hostId)
     : input.activity
@@ -306,7 +239,7 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     const dispatchId = workerRow.dispatchId || null
     const paneKey = workerRow.paneKey ?? workerRow.worker?.paneKey ?? null
 
-    if (!isLiveWorkingWorkerRow(workerRow)) {
+    if (!isLiveWorkingWorkerRow(workerRow, now, isLocalHost)) {
       // Prevent resting/waiting/background-waiting worker chats from leaking via renderer sessions.
       if (workerSessionId) {
         coveredSessions.add(botSessionKey(bot.id, workerSessionId))
@@ -365,26 +298,38 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     if (activityRow.kind === 'run') {
       const sessionId = activityRow.sessionId
       const sessionEntry = sessionId ? sessionById.get(sessionId) : undefined
-      if (!isLiveWorkingRunRow(activityRow) || isSessionExplicitlyNotWorking(sessionEntry, now)) {
+      const canonicalChatId =
+        sessionEntry?.chatId ?? (sessionId ? (canonicalChatOf?.(sessionId) ?? null) : null)
+      const isHomeRun =
+        sessionEntry?.isHomeChat === true ||
+        (bot.chatSessionId !== null &&
+          (sessionId === bot.chatSessionId || canonicalChatId === bot.chatSessionId))
+      const markRunSessionsCovered = (): void => {
         if (sessionId) {
           coveredSessions.add(botSessionKey(bot.id, sessionId))
         }
+        if (canonicalChatId) {
+          coveredSessions.add(botSessionKey(bot.id, canonicalChatId))
+        }
+      }
+      if (!isLiveWorkingRunRow(activityRow) || isSessionExplicitlyNotWorking(sessionEntry, now)) {
+        markRunSessionsCovered()
         continue
       }
 
       const coveredByItem =
         dedupe.botAutomations.has(botAutomationKey(bot.id, activityRow.automationId)) ||
-        (sessionId !== null && coveredSessions.has(botSessionKey(bot.id, sessionId)))
+        (sessionId !== null && coveredSessions.has(botSessionKey(bot.id, sessionId))) ||
+        (canonicalChatId !== null && coveredSessions.has(botSessionKey(bot.id, canonicalChatId))) ||
+        (isHomeRun && dedupe.homeBotIds.has(bot.id))
 
-      if (sessionId) {
-        coveredSessions.add(botSessionKey(bot.id, sessionId))
-      }
+      markRunSessionsCovered()
 
       if (coveredByItem) {
         continue
       }
 
-      if (!matchesChatScope(chatIds, [sessionId])) {
+      if (!matchesChatScope(chatIds, [sessionId, canonicalChatId])) {
         continue
       }
 
@@ -416,17 +361,27 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     // External thread row
     const sessionId = activityRow.sessionId
     const sessionEntry = sessionById.get(sessionId)
+    const canonicalChatId = sessionEntry?.chatId ?? canonicalChatOf?.(sessionId) ?? null
     if (!isLiveWorkingThreadRow(activityRow) || isSessionExplicitlyNotWorking(sessionEntry, now)) {
       coveredSessions.add(botSessionKey(bot.id, sessionId))
+      if (canonicalChatId) {
+        coveredSessions.add(botSessionKey(bot.id, canonicalChatId))
+      }
       continue
     }
 
-    if (coveredSessions.has(botSessionKey(bot.id, sessionId))) {
-      continue
-    }
+    const threadCovered =
+      coveredSessions.has(botSessionKey(bot.id, sessionId)) ||
+      (canonicalChatId !== null && coveredSessions.has(botSessionKey(bot.id, canonicalChatId)))
     coveredSessions.add(botSessionKey(bot.id, sessionId))
+    if (canonicalChatId) {
+      coveredSessions.add(botSessionKey(bot.id, canonicalChatId))
+    }
+    if (threadCovered) {
+      continue
+    }
 
-    if (!matchesChatScope(chatIds, [sessionId])) {
+    if (!matchesChatScope(chatIds, [sessionId, canonicalChatId])) {
       continue
     }
 

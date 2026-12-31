@@ -103,7 +103,12 @@ const MemberReader = memo(function MemberReader({
   // The list's parts, not the object the hook builds each render, so a report goes up only on change.
   const { read: listRead, scoped, items: listItems, shown, staleDays } = list
   const { closedTotal, loadMoreClosed, closedEnded, closedEndAt } = list
-  const groupRooms = useMemo(() => botGroupMemberSeats(group, bot.id), [group, bot.id])
+  const botId = bot.id
+  const botHostId = bot.hostId
+  const groupRooms = useMemo(
+    () => botGroupMemberSeats(group, { id: botId, hostId: botHostId }),
+    [group, botId, botHostId]
+  )
   const workingItems = useMemo(
     () =>
       listItems.filter(
@@ -119,7 +124,6 @@ const MemberReader = memo(function MemberReader({
     activity,
     chatIds,
     enabled: !emptyScope && listRead !== null && seenEventId !== null,
-    group,
     groupRooms,
     itemOfDispatch,
     now

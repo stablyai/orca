@@ -3,9 +3,11 @@
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { botTarget } from '@/lib/bot-hosts'
+import { botHostTarget, botTarget } from '@/lib/bot-hosts'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotGroup } from '@/lib/bot-group-catalog'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
+import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
@@ -13,6 +15,7 @@ import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '#shared/bot-types'
@@ -25,16 +28,22 @@ import {
   type BotLiveWorkingItemRef,
   type BotLiveWorkingRow
 } from '#shared/bots/items/bot-item-live-working'
+import {
+  botGroupMemberSeats as collectBotGroupMemberSeats,
+  botGroupsMemberSeats,
+  movedBotGroupMemberSeats,
+  type BotLiveGroupRoomSeat
+} from '#shared/bots/items/bot-item-live-working-rules'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import type { BotActivity } from '#shared/bots/work/bot-activity-model'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { openBotAutomation } from '../../automations/bot-automation-open'
 import { useBotChatTree } from '../../chat-tree/use-bot-chat-tree'
 import { openBotSession } from '../../chats/bot-session-open'
 import {
   agentStatusEntryFromSessionSummary,
-  movedRoomFeed,
   subscribeRoomFeed,
   useBotHomeFeedAgentStatusEntries
 } from '../../home-chat/bot-feed-home-status'
@@ -48,49 +57,37 @@ const NO_ENTRIES: readonly AgentStatusEntry[] = Object.freeze([])
 const NO_LIVE_ROWS: readonly BotLiveWorkingRow[] = Object.freeze([])
 const NO_EXTRA_SESSIONS: readonly string[] = Object.freeze([])
 
-type BotLiveGroupRoomSeat = {
-  sessionId: string
-  groupId: string
-  threadId?: string
-  roomLabel: string
-}
-
-export function botGroupMemberSeats(group: BotGroup, botId: string): BotLiveGroupRoomSeat[] {
-  const seats: BotLiveGroupRoomSeat[] = []
-  for (const member of group.members) {
-    if (member.botId === botId) {
-      seats.push({ sessionId: member.sessionId, groupId: group.id, roomLabel: group.name })
-    }
-  }
-  for (const thread of group.threads ?? []) {
-    for (const member of thread.members) {
-      if (member.botId === botId) {
-        seats.push({
-          sessionId: member.sessionId,
-          groupId: group.id,
-          threadId: thread.id,
-          roomLabel: botGroupRoomLabel(group, thread.id)
-        })
-      }
-    }
-  }
-  return seats
+export function botGroupMemberSeats(
+  group: BotGroup,
+  bot: Pick<Bot, 'id' | 'hostId'>
+): BotLiveGroupRoomSeat[] {
+  return collectBotGroupMemberSeats(group, bot, botGroupRoomLabel)
 }
 
 function useMovedGroupRoomFeedEntries(
-  group: BotGroup | null | undefined,
+  botHostId: ExecutionHostId,
   botId: string,
   seats: readonly BotLiveGroupRoomSeat[] | undefined,
   enabled: boolean
 ): readonly AgentStatusEntry[] {
   const ownership = useWindowOwnershipSnapshot()
+  const movedSeats = useMemo(
+    () =>
+      enabled
+        ? movedBotGroupMemberSeats(seats, botHostId, (wsId, hostId) =>
+            isWorkspaceOwnedByThisWindow(folderWorkspaceKey(wsId), hostId, ownership)
+          )
+        : [],
+    [enabled, seats, botHostId, ownership]
+  )
+  const hasMovedSeats = movedSeats.length > 0
   const feed = useMemo(
-    () => (enabled && group && seats && seats.length > 0 ? movedRoomFeed(group, ownership) : null),
-    [enabled, group, seats, ownership]
+    () => (hasMovedSeats ? getStructuredAgentSessionStatusFeed(botHostTarget(botHostId)) : null),
+    [hasMovedSeats, botHostId]
   )
   const roomMembers = useMemo(
-    () => (seats ?? []).map((seat) => ({ botId, sessionId: seat.sessionId })),
-    [botId, seats]
+    () => movedSeats.map((seat) => ({ botId, sessionId: seat.sessionId })),
+    [botId, movedSeats]
   )
   const cacheRef = useRef<{
     feed: typeof feed
@@ -132,12 +129,10 @@ function useMovedGroupRoomFeedEntries(
 function useBotLiveSessionSources({
   bot,
   active,
-  group = null,
   groupRooms
 }: {
   bot: Bot
   active: boolean
-  group?: BotGroup | null
   groupRooms?: readonly BotLiveGroupRoomSeat[]
 }) {
   const others = useBotOthersWorkScope(active ? bot : null)
@@ -200,7 +195,7 @@ function useBotLiveSessionSources({
     homeWorkspaceId,
     active && !ownedHere
   )
-  const groupFeedEntries = useMovedGroupRoomFeedEntries(group, bot.id, groupRooms, active)
+  const groupFeedEntries = useMovedGroupRoomFeedEntries(bot.hostId, bot.id, groupRooms, active)
 
   const sessions = useMemo(() => {
     if (!active) {
@@ -295,8 +290,22 @@ function useBotLiveSessionSources({
   ])
 
   const workers = useMemo(() => (active ? botWorkerChatMap(chats) : null), [active, chats])
+  const canonicalChatBySessionId = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const chat of chats) {
+      map.set(chat.chatId, chat.chatId)
+      if (chat.liveSessionId) {
+        map.set(chat.liveSessionId, chat.chatId)
+      }
+    }
+    return map
+  }, [chats])
+  const canonicalChatOf = useCallback(
+    (sessionId: string) => canonicalChatBySessionId.get(sessionId) ?? null,
+    [canonicalChatBySessionId]
+  )
 
-  return { others, sessions, workers }
+  return { others, sessions, workers, canonicalChatOf }
 }
 
 export function useBotLiveWorking({
@@ -305,7 +314,6 @@ export function useBotLiveWorking({
   activity,
   chatIds = null,
   enabled = true,
-  group = null,
   groupRooms,
   itemOfDispatch,
   now
@@ -315,17 +323,15 @@ export function useBotLiveWorking({
   activity: Pick<BotActivity, 'workers' | 'inProgress'>
   chatIds?: readonly string[] | null
   enabled?: boolean
-  group?: BotGroup | null
   groupRooms?: readonly BotLiveGroupRoomSeat[]
   itemOfDispatch?: (dispatchId: string) => Pick<BotItem, 'chat' | 'madeBy'> | null
   now: number
 }): { rows: readonly BotLiveWorkingRow[]; extraWorkingSessions: readonly string[] } {
   const scopeActive = chatIds === null || chatIds.length > 0
   const listActive = enabled && scopeActive
-  const { others, sessions, workers } = useBotLiveSessionSources({
+  const { others, sessions, workers, canonicalChatOf } = useBotLiveSessionSources({
     bot,
     active: scopeActive,
-    group,
     groupRooms
   })
 
@@ -342,6 +348,7 @@ export function useBotLiveWorking({
       others,
       workerChatOf: (workerKey) => workers.get(workerKey)?.chatId ?? null,
       itemOfDispatch,
+      canonicalChatOf,
       now
     })
     return next.length > 0 ? next : NO_LIVE_ROWS
@@ -355,6 +362,7 @@ export function useBotLiveWorking({
     others,
     workers,
     itemOfDispatch,
+    canonicalChatOf,
     now
   ])
 
@@ -370,10 +378,22 @@ export function useBotLiveWorking({
       others,
       workerChatOf: (workerKey) => workers.get(workerKey)?.chatId ?? null,
       itemOfDispatch,
+      canonicalChatOf,
       now
     })
     return next.length > 0 ? next : NO_EXTRA_SESSIONS
-  }, [scopeActive, bot, activity, sessions, chatIds, others, workers, itemOfDispatch, now])
+  }, [
+    scopeActive,
+    bot,
+    activity,
+    sessions,
+    chatIds,
+    others,
+    workers,
+    itemOfDispatch,
+    canonicalChatOf,
+    now
+  ])
 
   return { rows, extraWorkingSessions }
 }
@@ -398,7 +418,18 @@ export function useBotPanelLiveWorking({
   now: number
 }): { liveWorking: readonly BotLiveWorkingRow[]; headerExtraWorking: number } {
   const listActive = listEnabled && (chatIds === null || chatIds.length > 0)
-  const { others, sessions, workers } = useBotLiveSessionSources({ bot, active: true })
+  const allGroups = useBotGroups()
+  const botId = bot.id
+  const botHostId = bot.hostId
+  const groupRooms = useMemo(
+    () => botGroupsMemberSeats(allGroups, { id: botId, hostId: botHostId }, botGroupRoomLabel),
+    [allGroups, botId, botHostId]
+  )
+  const { others, sessions, workers, canonicalChatOf } = useBotLiveSessionSources({
+    bot,
+    active: true,
+    groupRooms
+  })
 
   const liveWorking = useMemo(() => {
     if (!listActive || !workers) {
@@ -413,6 +444,7 @@ export function useBotPanelLiveWorking({
       others,
       workerChatOf: (workerKey) => workers.get(workerKey)?.chatId ?? null,
       itemOfDispatch,
+      canonicalChatOf,
       now
     })
     return rows.length > 0 ? rows : NO_LIVE_ROWS
@@ -426,6 +458,7 @@ export function useBotPanelLiveWorking({
     sessions,
     others,
     itemOfDispatch,
+    canonicalChatOf,
     now
   ])
 
@@ -441,9 +474,10 @@ export function useBotPanelLiveWorking({
       others,
       workerChatOf: (workerKey) => workers.get(workerKey)?.chatId ?? null,
       itemOfDispatch,
+      canonicalChatOf,
       now
     }).length
-  }, [workers, bot, activity, sessions, others, itemOfDispatch, now])
+  }, [workers, bot, activity, sessions, others, itemOfDispatch, canonicalChatOf, now])
 
   return { liveWorking, headerExtraWorking }
 }
@@ -466,15 +500,20 @@ export function openBotLiveWorkingRow(
     case 'session':
       openBotSession(bot, target.sessionId)
       return
-    case 'group-room':
-      if (group && group.id === target.groupId) {
-        void openBotGroup(group, target.threadId ?? group.id).catch(() =>
+    case 'group-room': {
+      const targetGroup =
+        group && group.id === target.groupId
+          ? group
+          : (readBotGroupsOnHost(bot.hostId)?.find((entry) => entry.id === target.groupId) ?? null)
+      if (targetGroup) {
+        void openBotGroup(targetGroup, target.threadId ?? targetGroup.id).catch(() =>
           openBotSession(bot, target.sessionId)
         )
       } else {
         openBotSession(bot, target.sessionId)
       }
       return
+    }
     case 'worker':
       void botWorkerRowOpener(target.row, botTarget(bot))?.()
       return

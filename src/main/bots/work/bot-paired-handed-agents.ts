@@ -127,7 +127,13 @@ export async function readPairedHandedAgents(
             ...(agent.workingMode ? { workingMode: agent.workingMode } : {}),
             prompt: agent.prompt,
             stateStartedAt: agent.stateStartedAt,
-            ...(agent.toolName ? { toolName: agent.toolName } : {})
+            ...(agent.toolName ? { toolName: agent.toolName } : {}),
+            ...(agent.agentType ? { agentType: agent.agentType } : {}),
+            ...(agent.restoredUnconfirmed !== undefined
+              ? { restoredUnconfirmed: agent.restoredUnconfirmed }
+              : {}),
+            ...(agent.structuredHostOwned ? { structuredHostOwned: true as const } : {}),
+            ...(agent.mainAgent ? { mainAgent: agent.mainAgent } : {})
           },
           worktreeId: row.worktreeId,
           ...(agent.taskTitle ? { taskTitle: agent.taskTitle } : {}),

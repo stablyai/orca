@@ -79,7 +79,20 @@ function activityStatus(row: AgentStatusIpcPayload | undefined): BotActivityStat
         prompt: row.prompt,
         stateStartedAt: row.stateStartedAt,
         ...(row.toolName ? { toolName: row.toolName } : {}),
-        ...(row.toolInput ? { toolInput: row.toolInput } : {})
+        ...(row.toolInput ? { toolInput: row.toolInput } : {}),
+        ...(row.agentType !== undefined ? { agentType: row.agentType } : {}),
+        updatedAt: row.receivedAt,
+        ...(row.evidenceObservedAt !== undefined
+          ? { evidenceObservedAt: row.evidenceObservedAt }
+          : {}),
+        ...(row.restoredUnconfirmed !== undefined
+          ? { restoredUnconfirmed: row.restoredUnconfirmed }
+          : {}),
+        ...(row.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
+        ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
+        ...(row.claudeTaskWakeupPending !== undefined
+          ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
+          : {})
       }
     : null
 }
@@ -247,7 +260,8 @@ export async function readBotActivity(
     automations,
     runs,
     automationChats,
-    sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId)))
+    sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId))),
+    now: readAt
   })
   const upNext = host.upNext?.(bot)
   return { ...activity, readAt, ...(upNext ? { upNext } : {}) }

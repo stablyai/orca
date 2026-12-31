@@ -211,12 +211,13 @@ function readSectionControl(
   return null
 }
 
-/** Keeps search focus from falling to the page when a group empties, its last persisted item row
- *  unmounts while live rows remain, or a focused live row leaves. */
+/** Keeps keyboard focus from falling to the page when a search group empties, its last persisted
+ *  item row unmounts while live rows remain, or a focused live row reorders or leaves (in or out of search). */
 export function useSearchGroupFocusRecovery({
   section,
   list,
   liveContainer,
+  focusFallback,
   searching,
   present,
   itemsCount,
@@ -226,6 +227,7 @@ export function useSearchGroupFocusRecovery({
   section: React.RefObject<HTMLElement | null>
   list: React.RefObject<HTMLDivElement | null>
   liveContainer: React.RefObject<HTMLDivElement | null>
+  focusFallback?: React.RefObject<HTMLElement | null>
   searching: boolean
   present: boolean
   itemsCount: number
@@ -274,7 +276,7 @@ export function useSearchGroupFocusRecovery({
   }
 
   const onBlur = (event: React.FocusEvent<HTMLElement>): void => {
-    if (!searching && liveCount === 0) {
+    if (!searching && liveCount === 0 && heldRef.current === null) {
       return
     }
     if (event.relatedTarget instanceof Node) {
@@ -295,7 +297,8 @@ export function useSearchGroupFocusRecovery({
   useLayoutEffect(() => {
     const prev = prevSection.current
     prevSection.current = section.current
-    if (!searching && liveCount === 0) {
+    const held = heldRef.current
+    if (!searching && liveCount === 0 && held?.liveIndex == null) {
       return
     }
     const focusSearchInput = (): void => {
@@ -304,14 +307,51 @@ export function useSearchGroupFocusRecovery({
         ?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
         ?.focus({ preventScroll: true })
     }
-    if (!present) {
+    const focusPanelFallback = (): void => {
+      const target =
+        focusFallback?.current ??
+        list.current?.closest<HTMLElement>('[data-bot-items-scroller]') ??
+        null
+      target?.focus({ preventScroll: true })
+    }
+    const focusFallbackTarget = (): void => {
+      if (searching) {
+        focusSearchInput()
+      } else {
+        focusPanelFallback()
+      }
+    }
+    const focusFirstItemRow = (sectionEl: HTMLElement): boolean => {
       if (
+        focusBotItemGroupEdge(
+          sectionEl.querySelector<HTMLElement>('[data-bot-item-group]'),
+          'first'
+        )
+      ) {
+        return true
+      }
+      const firstRow = sectionEl.querySelector<HTMLElement>('[data-bot-item-row]')
+      if (!firstRow) {
+        return false
+      }
+      focusBotItemRow(firstRow, undefined, false, true)
+      return Boolean(document.activeElement && firstRow.contains(document.activeElement))
+    }
+    if (!present) {
+      const liveDropped =
+        held !== null &&
+        held.liveIndex !== null &&
+        focusedAtRender === held.control &&
+        focusedAtRender !== document.activeElement &&
+        !focusedAtRender?.isConnected &&
+        focusFellToNothing()
+      const searchDropped =
         searching &&
         prev?.contains(focusedAtRender) &&
         !focusedAtRender?.isConnected &&
         focusFellToNothing()
-      ) {
-        focusSearchInput()
+      if (liveDropped || searchDropped) {
+        focusFallbackTarget()
       }
       forget()
       return
@@ -327,7 +367,6 @@ export function useSearchGroupFocusRecovery({
       }
       return
     }
-    const held = heldRef.current
     const dropped =
       held !== null &&
       focusedAtRender === held.control &&
@@ -363,7 +402,7 @@ export function useSearchGroupFocusRecovery({
         forget()
         return
       }
-      if (!searching || focusedAtRender?.isConnected) {
+      if (focusedAtRender?.isConnected) {
         return
       }
       if (
@@ -379,14 +418,11 @@ export function useSearchGroupFocusRecovery({
         heldRef.current = readSectionControl(el, document.activeElement)
         return
       }
-      if (
-        itemsCount > 0 &&
-        focusBotItemGroupEdge(el.querySelector<HTMLElement>('[data-bot-item-group]'), 'first')
-      ) {
+      if (itemsCount > 0 && focusFirstItemRow(el)) {
         forget()
         return
       }
-      focusSearchInput()
+      focusFallbackTarget()
       forget()
       return
     }

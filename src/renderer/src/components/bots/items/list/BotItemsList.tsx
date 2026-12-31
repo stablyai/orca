@@ -362,6 +362,7 @@ function BotItemGroup({
     section,
     list: listRef,
     liveContainer: liveGroupRef,
+    focusFallback,
     searching,
     present,
     itemsCount: shownItems.length,
