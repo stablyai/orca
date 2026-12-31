@@ -1,4 +1,4 @@
-export type BranchCompareOidResult = { ok: true; oid: string } | { ok: false; error: unknown }
+type BranchCompareOidResult = { ok: true; oid: string } | { ok: false; error: unknown }
 
 type BranchCompareHeadReaders = {
   readCompareRef: () => Promise<string>
@@ -7,7 +7,7 @@ type BranchCompareHeadReaders = {
   readBaseOid: (resolvedBaseRef: string) => Promise<string>
 }
 
-export type BranchCompareHead = {
+type BranchCompareHead = {
   compareRef: string
   resolvedBaseRef: string
   headOidResult: BranchCompareOidResult

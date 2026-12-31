@@ -1,5 +1,5 @@
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import type { PRCheckRunDetails } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
 
 export function CheckRunOutputSection({
   details: { title, summary, text }

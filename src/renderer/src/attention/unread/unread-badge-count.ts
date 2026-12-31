@@ -3,12 +3,10 @@ import {
   filterProjectGroupsForVisibleHosts
 } from '../../../../shared/sidebar-list/hosts/host-filtering'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
-import {
-  isThreadHomeOpen,
-  selectListedThreadHomes
-} from '@/components/sidebar/worktree-list/listing/no-project-rows'
+import { selectListedThreadHomes } from '@/components/sidebar/worktree-list/listing/no-project-rows'
 import { worktreeMatchesVisibleHost } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
 import type { AppState } from '@/store/types'
+import { isThreadHomeOpen } from '@/store/workspaces/catalog/folders-on-offer'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   filterFolderWorkspacesFromOtherDevices,

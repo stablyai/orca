@@ -376,6 +376,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       releaseAndCloseIfUnused,
       closeIfUnused,
       forceReconnect,
+      redialsRefused: true,
       refreshHostClient,
       forgetHostClient,
       disconnectHostClient,
@@ -383,6 +384,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       hasPendingAcquisition: (hostId) => pendingAcquisitionsRef.current.has(hostId),
       getKnownState: (hostId) =>
         isHostUserDisconnected(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
+      isUserDisconnected: isHostUserDisconnected,
       subscribeHostState,
       getAllClients,
       subscribeAllHosts,

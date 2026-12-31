@@ -350,11 +350,6 @@ export function createClaudeModelCatalogProbe(
           if (outcome.executableMissing) {
             throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
           }
-          if (deferred) {
-            signal?.throwIfAborted()
-            holdListingWithoutOwnLogin(deferred.launch)
-            throw deferred.error
-          }
           throw outcome
         }
         const replies = readClaudeControlResponses(outcome)

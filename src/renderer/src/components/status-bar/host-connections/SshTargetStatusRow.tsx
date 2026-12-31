@@ -17,7 +17,7 @@ import {
   isSshConnectInFlight,
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { appStoreActions } from '@/store/actions'
 
 export async function connectSshTargetFromStatusMenu(targetId: string): Promise<void> {

@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { useAppStore } from '@/store/index'
 import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
 import {

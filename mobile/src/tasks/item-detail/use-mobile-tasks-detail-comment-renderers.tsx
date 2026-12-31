@@ -1,12 +1,10 @@
-import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
+import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
-import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { Pressable, Text, View } from 'react-native'
 import type { ReactNode } from 'react'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
-import { SHOW_MOBILE_COMMENT_THREAD_TOOLS } from '../task-list/mobile-tasks-options'
 import {
   commentAuthor,
   commentSourceLabel,
@@ -30,35 +28,7 @@ function TaskCommentAge({ at }: { at: string }): ReactNode {
 export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsModel) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const {
-    actionItem,
-    detailPayload,
-    expandedResolvedCommentGroups,
-    itemReplyDrafts,
-    mutatingStatus,
-    replyToGitHubComment,
-    setExpandedResolvedCommentGroups,
-    setItemReplyDrafts,
-    toggleGitHubReviewThread
-  } = model
-  const renderCommentComposer = (args: {
-    value: string
-    onChangeText: (next: string) => void
-    onSubmit: () => void
-    disabled?: boolean
-  }): ReactNode => (
-    <MessageBox
-      style={styles.stackedInput}
-      value={args.value}
-      onChangeText={args.onChangeText}
-      placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
-      editable={!args.disabled}
-      onSend={args.onSubmit}
-      canSend={!args.disabled && args.value.trim().length > 0}
-      sendAccessibilityLabel={t('tasks.detailCommentRenderers.sendComment', 'Send comment')}
-    />
-  )
-
+  const { expandedResolvedCommentGroups, setExpandedResolvedCommentGroups } = model
   const renderDetailComment = (
     comment: DetailComment,
     options: { nested?: boolean } = {}
@@ -68,7 +38,8 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       style={[
         styles.commentBlock,
         options.nested && styles.commentReplyBlock,
-        comment.isResolved && styles.commentResolvedBlock
+        comment.isResolved && styles.commentResolvedBlock,
+        comment.sending && styles.commentSending
       ]}
     >
       {comment.path ? (
@@ -87,44 +58,6 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
         imageUrls={comment.bodyImageUrls}
       />
       {renderCommentReactions(styles, comment)}
-      {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
-      actionItem?.provider === 'github' &&
-      detailPayload?.provider === 'github' ? (
-        <View style={styles.commentControls}>
-          {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
-          actionItem?.provider === 'github' &&
-          detailPayload?.provider === 'github' ? (
-            <>
-              {actionItem.source.type === 'pr' && comment.threadId ? (
-                <Pressable
-                  style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
-                  disabled={mutatingStatus}
-                  onPress={() => void toggleGitHubReviewThread(actionItem, comment)}
-                >
-                  <Text style={styles.inlineSaveText}>
-                    {comment.isResolved
-                      ? t('tasks.detailCommentRenderers.reopenThread', 'Reopen thread')
-                      : t('tasks.detailCommentRenderers.resolveThread', 'Resolve thread')}
-                  </Text>
-                </Pressable>
-              ) : null}
-              <MessageBox
-                value={itemReplyDrafts[String(comment.id)] ?? ''}
-                onChangeText={(next) =>
-                  setItemReplyDrafts((current) => ({
-                    ...current,
-                    [String(comment.id)]: next
-                  }))
-                }
-                placeholder={t('tasks.detailCommentRenderers.reply', 'Reply')}
-                onSend={() => void replyToGitHubComment(actionItem, comment)}
-                canSend={!mutatingStatus && !!(itemReplyDrafts[String(comment.id)] ?? '').trim()}
-                sendAccessibilityLabel={t('tasks.detailCommentRenderers.reply', 'Reply')}
-              />
-            </>
-          ) : null}
-        </View>
-      ) : null}
     </View>
   )
 
@@ -143,6 +76,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       return (
         <Pressable
           key={id}
+          accessibilityRole="button"
           style={({ pressed }) => [styles.resolvedCommentSummary, pressed && pressedStyle]}
           onPress={() =>
             setExpandedResolvedCommentGroups((current) => {
@@ -191,8 +125,6 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
   }
   return {
     ...model,
-    renderCommentComposer,
-    renderDetailComment,
     renderDetailCommentGroup
   }
 }

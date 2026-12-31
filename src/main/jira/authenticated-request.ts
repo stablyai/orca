@@ -1,7 +1,7 @@
 import { ensureElectronProxyFromEnvironment } from '../network/proxy-settings'
 import { getMainHttpClient } from '../network/http-client'
 import { withSpan } from '../observability/tracer'
-import type { JiraAuthType, JiraSite } from '../../shared/jira/jira-types'
+import type { JiraAuthType, JiraSite } from '#shared/jira/jira-types'
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
 import { JiraApiError, toJiraApiError } from './jira-api-error'
 
@@ -9,8 +9,8 @@ export { JiraApiError } from './jira-api-error'
 import {
   readFetchResponseBytesWithinLimit,
   readFetchResponseJsonWithinLimit
-} from '../../shared/network/fetch-response-body'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/network/fetch-response-body'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Electron's Chrome UA triggers Atlassian XSRF rejection on token-authenticated writes; no-check does not bypass it.
 const JIRA_API_USER_AGENT = 'Orca'

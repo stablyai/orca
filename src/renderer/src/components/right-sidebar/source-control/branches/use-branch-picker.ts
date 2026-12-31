@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   listRuntimeGitBranches,
@@ -11,7 +12,7 @@ import {
 import type {
   RuntimeGitLocalBranches,
   RuntimeRepoSearchRefs
-} from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { branchPickerRows, indexLocalBranchRows, type BranchPickerRow } from './branch-picker-rows'
 import { branchPickerReadError } from './branch-picker-read-error'
 
@@ -210,7 +211,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
           {
             description:
               failure instanceof Error
-                ? failure.message
+                ? hostRpcErrorText(failure)
                 : translate(
                     'sourceControl.branchPicker.switchFailed',
                     "Orca couldn't switch branches. Try again."

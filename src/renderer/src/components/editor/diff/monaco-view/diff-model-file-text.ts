@@ -8,7 +8,7 @@ import {
   BYTE_ORDER_MARK,
   hasByteOrderMark,
   withoutByteOrderMark
-} from '../../../../../../shared/text/byte-order-mark'
+} from '#shared/text/byte-order-mark'
 
 /** Monaco compares the prop to BOM-less getValue(). A typed U+FEFF stays in the text. */
 export function diffModelText(text: string, modelHasBom: boolean): string {

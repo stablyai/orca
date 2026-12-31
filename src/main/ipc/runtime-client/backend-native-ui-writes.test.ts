@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -211,7 +212,10 @@ describe('backend-native-ui-writes', () => {
     const disposeCalls = registerBackendDesktopCoreCalls({
       registrar: coreIpc.registrar,
       store,
-      runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } } },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
+      runtime: {
+        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } }
+      } as OrcaRuntimeService,
       services: {
         codexRuntimeHome: {
           syncForCurrentSelection: () => {
@@ -224,6 +228,7 @@ describe('backend-native-ui-writes', () => {
       }
     })
     const desktopCore = createBackendDesktopCoreCalls({
+      readRuntimeControl: async () => null,
       callRuntimeControl: async (_method, params, signal) => {
         if (
           typeof params === 'object' &&

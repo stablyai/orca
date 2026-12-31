@@ -1,7 +1,6 @@
 # Exports in src/ and mobile/ that nothing reads, as "<file name> <export>" so a folder move changes nothing.
 # RATCHET: this list may only SHRINK. Compile-time proofs have no reader by design; the rest wait for a decision.
 # Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune
-AppPageScreen.tsx AppPageScreen
 acp-kept-agent-state.ts acpKeptSessionIds
 acp-kept-temp-folders.ts acpSharedRelayAttemptId
 acp-kept-temp-folders.ts adoptAcpKeptTempFolderForRelay
@@ -20,9 +19,6 @@ agy-non-google-auth.ts agyAdminSettingsUsesGateway
 agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
 antigravity-profile-login.ts disconnectedAntigravityAccount
-app-page-generation.ts installNewestAppPage
-app-page-generation.ts openRecordedAppPage
-app-page-record.ts saveAppPageRecord
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
@@ -41,17 +37,12 @@ bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
 bot-pr-watch-triggers.ts watchedExplicitPrSubject
-bot-recipient.test-fixture.ts askedBy
-bot-recipient.test-fixture.ts dispatchWorker
-bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
 bridge-page-route-grants.ts BridgePageRouteGrants
-browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
 browser-page-prompt-held-state.ts hasHeldWorktreeBrowserPrompt
 browser-screencast-binary-control-test-harness.ts createJpegBase64
-browser-target-window.ts resolveBrowserTargetWindowId
 bun-aot-rollout-policy-live-update.ts bunAotRolloutPolicyCacheFileName
 bun-aot-runtime-download.ts BunAotDownloadErrorCode
 bun-aot-runtime-lifecycle.ts FALLBACK_CIRCUIT_BREAKER_THRESHOLD
@@ -84,7 +75,6 @@ electron-fixture-window.ts letFixtureWindowPaint
 external-conversation-runtime-host.ts countClaudeBackgroundTasks
 filesystem-file-watch-entry.ts getFileWatchCount
 github-cache-persistence.ts _internals
-home-spare-page.ts bootAppPage
 host-app-version-store.ts loadHostAppVersion
 host-app-version-store.web.ts loadHostAppVersion
 host-copy.ts GitHostCopyCode
@@ -102,7 +92,6 @@ journal-outcome-format-3.ts OutcomeFormat3DeclaresPauseKeys
 journal-storage-row-schema.ts JournalRowsAreDeclared
 journal-storage-schema.ts StoredValuesAreDeclared
 label-colors.ts normalizeGitHubLabelList
-launch-reopened.ts markLaunchReopened
 layout-owner-pane-intents.ts hasHeldDragEnds
 main-owned-session-rows.ts ExternalRowChangeDeps
 mcp-servers-params.ts McpServerAddParams
@@ -163,10 +152,6 @@ session-scanner-antigravity-metadata.ts antigravityWorkspacePath
 session-workers-method.ts workerResultSummary
 session-write-trace.ts SessionWriteTraceOp
 setup-script-prompt-inspection-cache.ts clearSetupScriptPromptInspectionCache
-shared-app-page.ts appPageShownFor
-shared-app-page.ts decideSharedAppPage
-shared-app-page.ts refuseAppPageScreen
-shared-app-page.ts setSharedAppPage
 shared-bot-host-catalog.ts isSharedBotHostOnceListed
 sidebar-inputs-feed.test-fixture.ts TestPhone
 sidebar-inputs-feed.test-fixture.ts truthOf
@@ -207,7 +192,6 @@ testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
-use-page-recovery.ts buildIsAtFault
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 well-formed-uri-component.ts encodeWellFormedURI
 window-group-claims.ts diffGroupOwners
@@ -229,7 +213,6 @@ worktree-identity-metadata.ts WorktreeMetaHostEntry
 wsl-move-dialog-store.ts WslMoveReloadState
 wsl-move-dispositions.ts PERSISTED_STATE_DISPOSITIONS
 wsl-move-main-startup.ts ensureWslMoveStartupRegisteredInMain
-wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 wsl-move-orchestrator-transitions.ts WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT
 wsl-move-orchestrator-types.ts WslMoveOrchestratorStateKind
 wsl-move-preflight.ts preflightWslMovePaths

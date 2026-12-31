@@ -1,5 +1,7 @@
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
 import {
+  defaultHostProbes,
   getGlabConfiguredHosts,
   getGlabHostWebLocations,
   getGlabKnownHosts,
@@ -105,19 +107,25 @@ async function readGlabDefaultHost(
       return envHost
     }
   }
-  try {
-    const { stdout } = await glabExecFileAsync(['config', 'get', 'host'], {
-      timeout: GLAB_DEFAULT_HOST_TIMEOUT_MS,
-      ...(connectionId ? {} : { allowDefaultWslFallback: false }),
-      ...(!connectionId && localGitOptions.wslDistro
-        ? { wslDistro: localGitOptions.wslDistro }
-        : {}),
-      ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
-    })
-    return parseHostFromValue(stdout)
-  } catch {
-    return null
-  }
+  return runCoalescedProbe(
+    defaultHostProbes,
+    knownHostsExecutionKey(connectionId, localGitOptions),
+    async () => {
+      try {
+        const { stdout } = await glabExecFileAsync(['config', 'get', 'host'], {
+          timeout: GLAB_DEFAULT_HOST_TIMEOUT_MS,
+          ...(connectionId ? {} : { allowDefaultWslFallback: false }),
+          ...(!connectionId && localGitOptions.wslDistro
+            ? { wslDistro: localGitOptions.wslDistro }
+            : {}),
+          ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
+        })
+        return parseHostFromValue(stdout)
+      } catch {
+        return null
+      }
+    }
+  )
 }
 
 /**

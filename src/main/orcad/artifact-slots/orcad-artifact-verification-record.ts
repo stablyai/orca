@@ -4,7 +4,7 @@ import type { BigIntStats } from 'node:fs'
 import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // Cache retention ignores dot-prefixed records.
 export const ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME = '.verified-sources.json'

@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 
+import { DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES } from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import type {
   RecoveryReload,
   RecoveryReloadMilestone,
@@ -47,12 +48,20 @@ export function shouldWaitForRendererExit(
   contents: WebContents
 ): boolean {
   const mac = process.platform === 'darwin'
-  // Linux can reject a blank load just before reporting another renderer crash.
+  // A blank load can fail just before the next renderer exit schedules its own recovery.
   const linuxCrash = process.platform === 'linux' && reload.details.reason === 'crashed'
+  // Only defer while another automatic recovery is available. A prompt's count can be stale.
+  const windowsKill =
+    process.platform === 'win32' &&
+    reload.trigger === 'automatic' &&
+    reload.details.reason === 'killed' &&
+    reload.details.exitCode === 1 &&
+    reload.recentRecoveryCount < DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES
+  const waitForBlank = (mac || linuxCrash || windowsKill) && canRetryBlank(reload)
   return (
     (!reload.exitRecovery || (!mac && reload.exitRecovery === 'followup')) &&
     !isWindowsLaunch(reload) &&
-    (reload.milestone === 'committed' || ((mac || linuxCrash) && canRetryBlank(reload))) &&
+    (reload.milestone === 'committed' || waitForBlank) &&
     errorCode === 'ERR_FAILED' &&
     !contents.isDestroyed() &&
     contents.getOSProcessId() === 0

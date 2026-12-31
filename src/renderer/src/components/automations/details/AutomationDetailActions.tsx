@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { COMPACT_HEADER_WIDTH_PX } from '../AutomationsPageFrame'

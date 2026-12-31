@@ -14,14 +14,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readHostBots, subscribeToBotChanges, useHostBots } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botChangeConcerns } from '../../../../../shared/bots/core/bot-change-scope'
-import { BOTS_ITEM_REASSIGN_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import {
-  botItemAssignee,
-  isOpenBotItemStatus,
-  type BotItem
-} from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { botChangeConcerns } from '#shared/bots/core/bot-change-scope'
+import { BOTS_ITEM_REASSIGN_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botItemAssignee, isOpenBotItemStatus, type BotItem } from '#shared/bots/items/bot-items'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { botHostTakes } from '../hosts/bot-host-capability'
 import { botErrorMessage } from '../core/bot-presentation'

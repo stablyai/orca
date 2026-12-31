@@ -16,7 +16,7 @@ import { MachineGlyph } from '../../home/MobileHomeDesktopRow'
 import { sortHostsByLastConnected } from '../../host-catalog/host-catalog-selection'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
-import { loadHostCatalog, peekHostCatalog } from '../../host-catalog/host-store'
+import { loadHostCatalog, peekHostCatalog, rereadHostCatalog } from '../../host-catalog/host-store'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
@@ -166,9 +166,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
     >
       <SettingsSection first footer={'detail' in verdict ? verdict.detail : undefined}>
         <ListRow
-          title={
-            display.machineLine ?? display.descriptorLine ?? hostEndpointLabel(host.endpoint, t)
-          }
+          title={display.machineLine ?? display.descriptorLine ?? hostEndpointLabel(host, t)}
           wrapTitle
           subtitle={status}
           subtitleIcon={<StatusDot state={state} verdict={verdict} />}
@@ -207,14 +205,15 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
             leading={<RefreshCw size={18} color={colors.accentBlue} />}
             accent
             disabled={removing}
-            onPress={() => void clients.forceReconnect?.(id)}
+            onPress={() => void clients.forceReconnect(id)}
           />
         )}
-        {host.profile && !disconnected ? (
+        {/* Stays in place while disconnected, so Remove computer never moves up under the finger. */}
+        {host.profile && verdict.kind !== 'auth-failed' ? (
           <ListRow
             title={t('hostScreen.hostListActionSheetActions.disconnect', 'Disconnect')}
             leading={<PowerOff size={18} color={colors.textSecondary} />}
-            disabled={removing}
+            disabled={removing || disconnected}
             onPress={() => clients.disconnectHostClient(id)}
           />
         ) : null}
@@ -257,11 +256,11 @@ export default function HostSettingsScreen() {
   const catalog = useShown(stored)
   const [failed, setFailed] = useState(false)
   const revision = useRef(0)
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (read = loadHostCatalog) => {
     const request = ++revision.current
     setFailed(false)
     try {
-      const hosts = await loadHostCatalog()
+      const hosts = await read()
       if (request === revision.current) {
         setCatalog((previous) => (previous ? replaceEqualDeep(previous, hosts) : hosts))
       }
@@ -281,13 +280,14 @@ export default function HostSettingsScreen() {
     }, [refresh])
   )
   useFollowedComputers(id ? [id] : (catalog ?? []).map((item) => item.id))
+  const retry = (): void => void refresh(rereadHostCatalog)
   const host = catalog?.find((item) => item.id === id)
   if (host) {
-    return <HostDetails key={host.id} host={host} retry={refresh} />
+    return <HostDetails key={host.id} host={host} retry={retry} />
   }
   return (
     <SettingsScreen
-      title={t('diagnostics.useTroubleshootDiagnostics.hosts', 'Hosts')}
+      title={t('diagnostics.useTroubleshootDiagnostics.hosts', 'Computers')}
       onBack={() => router.back()}
     >
       <SettingsSection first separatorInset={LIST_LEADING_INSET}>
@@ -295,11 +295,11 @@ export default function HostSettingsScreen() {
           <ListRow
             title={t(
               'settings.notificationDisplayTest.loadFailed',
-              'Could not load paired desktops.'
+              'Could not load your computers.'
             )}
             value={t('common.retry', 'Retry')}
             wrapTitle
-            onPress={refresh}
+            onPress={retry}
           />
         ) : !catalog ? (
           <SettingsEmptyRow>{t('common.loading', 'Loading…')}</SettingsEmptyRow>

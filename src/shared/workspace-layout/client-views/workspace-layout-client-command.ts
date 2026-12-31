@@ -27,7 +27,7 @@ type GroupPlacement = {
 }
 
 /** A command the sender may not give: it names a group hidden from it, as if the group were unknown. */
-export type ClientCommandRefusal = { readonly type: 'refused'; readonly code: 'group_not_found' }
+type ClientCommandRefusal = { readonly type: 'refused'; readonly code: 'group_not_found' }
 
 const HIDDEN_GROUP: ClientCommandRefusal = { type: 'refused', code: 'group_not_found' }
 

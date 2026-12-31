@@ -1,12 +1,12 @@
 import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 import { canReopenThread } from '../can-reopen-thread'
-import { snoozeOf } from './snooze-history'
 import { editSnooze, orderSnoozes } from './snooze-order'
 import { noClosedChoices, type ClosedChoices } from './closed-choices'
 import { closedThread } from '../closed-thread'
 import {
   closedDeadline,
   completionDeadline,
+  settled,
   type SavedThread,
   type SidebarThread
 } from '../thread-record'
@@ -24,7 +24,7 @@ const completions = new WeakMap<SavedThread, SavedThread>()
 function completed(row: SavedThread, deadline: number) {
   let record = completions.get(row)
   if (!record) {
-    record = { ...row, ...snoozeOf(), done: true, completionAt: deadline }
+    record = settled(row, deadline)
     completions.set(row, record)
   }
   return record
@@ -64,8 +64,8 @@ function project(
       next = deadline
     }
     const record = deadline <= now ? completed(row, deadline) : row
-    // An unreachable protected pane can appear done without persisting that choice.
-    if (record !== row && completionDeadline(row) <= now) {
+    // An unreachable protected pane or a chat still marked unused can appear done without persisting that choice.
+    if (record !== row && !row.unused && completionDeadline(row) <= now) {
       updates.push(record)
     }
     const repo =

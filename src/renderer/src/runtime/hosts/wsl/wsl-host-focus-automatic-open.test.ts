@@ -5,8 +5,14 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installFocusedHostGestureWake } from '@/runtime/rpc/calls/focused-host-gesture-wake'
+import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '@/store/index'
+import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '@/store/types'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
 
 vi.mock('@/runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({ selectWslHostsConnect: () => true }))
@@ -21,9 +27,11 @@ const row = (name: string) => ({
   branch: name,
   linkedIssue: null
 })
+type InputStub = { isTrusted: boolean; repeat?: boolean }
 const reports: { environmentId: string | null; automatic?: boolean }[] = []
 const unsubs: (() => void)[] = []
-const inputListeners = new Map<string, (event: { isTrusted: boolean }) => void>()
+const inputListeners = new Map<string, (event: InputStub) => void>()
+let terminalsGone = true
 const sent: { method: string; wake?: boolean }[] = []
 
 beforeEach(() => {
@@ -31,14 +39,23 @@ beforeEach(() => {
   sent.length = 0
   vi.stubGlobal('window', {
     dispatchEvent: () => true,
-    addEventListener: (type: string, listener: (event: { isTrusted: boolean }) => void) =>
+    addEventListener: (type: string, listener: (event: InputStub) => void) =>
       inputListeners.set(type, listener),
     removeEventListener: () => {},
     api: {
       runtimeEnvironments: {
         call: async (request: (typeof sent)[number]) => {
           sent.push(request)
-          throw new Error('stopped')
+          return {
+            id: '1',
+            ok: false,
+            error: {
+              code: RUNTIME_IDLE_STOPPED_ERROR_CODE,
+              message: 'stopped',
+              data: { terminalsGone }
+            },
+            _meta: { runtimeId: null }
+          }
         },
         wslHosts: {
           onStatusChanged: () => () => {},
@@ -98,6 +115,28 @@ it('reports a restored workspace as automatic until the user picks it', () => {
   expect(reports.slice(1)).toEqual([{ environmentId: 'wsl:qarun', automatic: false }])
 })
 
+it('replays same-ID workspace visits on their own hosts', () => {
+  const paired = row('restored')
+  const local = makeWorktree({ ...paired, hostId: 'local' })
+  const state = useAppStore.getState()
+  useAppStore.setState({ worktreesByRepo: { repo: [...state.worktreesByRepo.repo, local] } })
+
+  activateAndRevealWorktree(paired.id, { executionHostId: 'local' })
+  activateAndRevealWorktree(paired.id, { executionHostId: hostId })
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(hostId)
+
+  state.goBackWorktree()
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('local')
+  state.goForwardWorktree()
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(hostId)
+
+  state.goBackWorktree()
+  useAppStore.setState({ worktreesByRepo: { repo: [local] } })
+  state.goForwardWorktree()
+  expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('local')
+  expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
+})
+
 it("reports a deletion's successor as automatic, and an unmarked open as the user's", () => {
   activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
   expect(reports).toEqual([{ environmentId: 'wsl:qarun', automatic: false }])
@@ -143,6 +182,51 @@ it("counts no click made before Orca's own switch as one on the stopped host it 
   expect(await wakes()).toBe(false)
   activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
   expect(await wakes()).toBe(true)
+
+  // Closing a tab is no wish to start the next one, however long its key is held.
+  const ptyId = toRemoteRuntimePtyId('term_1', 'wsl:qarun')
+  useAppStore.setState({
+    tabsByWorktree: {
+      'repo::/restored': ['first', 'second', 'next'].map((id) =>
+        makeTab({ id, worktreeId: 'repo::/restored' })
+      )
+    },
+    // One slept tab, and one whose terminal still counts as live.
+    terminalLayoutsByTabId: {
+      first: { root: null, activeLeafId: null, expandedLeafId: null, ptyIdsByLeafId: { a: ptyId } }
+    },
+    ptyIdsByTabId: { second: [ptyId] }
+  })
+  const openTabs = (): string[] =>
+    (useAppStore.getState().tabsByWorktree['repo::/restored'] ?? []).map((tab) => tab.id)
+
+  sent.length = 0
+  closeTerminalTab('first', { reason: 'user' })
+  await vi.waitFor(() => expect(openTabs()).toEqual(['second', 'next']))
+  expect(sent.map((request) => request.method)).toContain('status.get')
+  expect(sent.filter((request) => request.wake)).toEqual([])
+  expect(await wakes()).toBe(false)
+  inputListeners.get('keydown')?.({ isTrusted: true, repeat: true })
+  expect(await wakes()).toBe(false)
+  inputListeners.get('keydown')?.({ isTrusted: true })
+  expect(await wakes()).toBe(true)
+
+  // A click made while the host is still being asked is newer than the close.
+  closeTerminalTab('second', { reason: 'user' })
+  inputListeners.get('pointerdown')?.({ isTrusted: true })
+  await vi.waitFor(() => expect(openTabs()).toEqual(['next']))
+  expect(await wakes()).toBe(true)
+
+  // A host that stopped without proving its programs ended: ask before one is lost.
+  terminalsGone = false
+  useAppStore.setState({ ptyIdsByTabId: { next: [ptyId] } })
+  closeTerminalTab('next', { reason: 'user' })
+  await vi.waitFor(() =>
+    expect(
+      useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
+    ).not.toBeNull()
+  )
+  expect(openTabs()).toEqual(['next'])
 
   // A host that is no WSL host keeps counting the click.
   useAppStore.setState({ activeWorktreeId: null, runtimeEnvironments: [] })

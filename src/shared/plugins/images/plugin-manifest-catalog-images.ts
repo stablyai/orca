@@ -22,10 +22,7 @@ const manifestImagesSchema = lazyZodSchema(() =>
 type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
 /** Reads one repository file; null when missing or larger than `maxBytes`. */
-export type PluginRepositoryFileReader = (
-  path: string,
-  maxBytes: number
-) => Promise<Uint8Array | null>
+type PluginRepositoryFileReader = (path: string, maxBytes: number) => Promise<Uint8Array | null>
 
 /**
  * The catalog `images` for a plugin whose files live in the catalog repository, built from the

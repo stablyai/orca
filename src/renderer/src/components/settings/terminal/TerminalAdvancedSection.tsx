@@ -1,18 +1,18 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   TERMINAL_DEFAULT_WORD_SEPARATOR,
   formatTerminalWordSeparatorForEditing,
   parseTerminalWordSeparatorDraft
-} from '../../../../../shared/terminal/input/terminal-word-separator'
+} from '#shared/terminal/input/terminal-word-separator'
 import {
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
   DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
   normalizeDesktopTerminalScrollbackRows,
   DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS as SCROLLBACK_PRESETS_ROWS
-} from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
+} from '#shared/terminal/replay/terminal-scrollback-policy'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'

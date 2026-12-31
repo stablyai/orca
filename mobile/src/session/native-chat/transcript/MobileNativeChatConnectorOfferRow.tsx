@@ -6,10 +6,10 @@ import {
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource
-} from '../../../../../src/shared/bots/connectors/bot-connector-offer'
+} from '#shared/bots/connectors/bot-connector-offer'
 import { useHostBotById, useHostBotsEntry } from '../../../bots/core/host-bot-store'
 import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
-import { botLinearWorkspaces } from '../../../../../src/shared/bot-types'
+import { botLinearWorkspaces } from '#shared/bot-types'
 import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
 import type { PhoneBot } from '../../../bots/core/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
@@ -24,7 +24,7 @@ import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer
 import { MobileConnectorLogo } from '../../../bots/connectors/MobileConnectorSourceIcon'
 import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGhSignedOutLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
-import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
+import { ghSignedOut } from '#shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
@@ -36,7 +36,7 @@ export function isConnectorCardOffer(offer: ConnectorOffer): offer is ConnectorC
 }
 
 /** As the desktop's card: Slack and Linear cards are always unscoped; GitHub org names are read on the computer. */
-export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
+function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
   // The phone can't see the computer's Google sign-in, so the owner's toggle is all it reads.
   if (offer.source === 'google') {
     return bot?.google === true

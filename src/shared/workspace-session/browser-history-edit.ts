@@ -26,6 +26,11 @@ export type BrowserHistoryEdit =
   | { removed: BrowserHistoryRemoval; removedUrls?: string[] }
   | { restored: RemovedBrowserHistory }
 
+export type BrowserHistoryRequest =
+  | BrowserHistoryEdit
+  | { captured: RemovedBrowserHistory }
+  | { imported: [normalizedUrl: string, lastVisitedAt: number][] }
+
 export type BrowserHistoryRow = BrowserHistoryEntry | WorkspaceDocHistoryEntry
 
 export function removalCovers(removal: BrowserHistoryRemoval, row: BrowserHistoryRow): boolean {

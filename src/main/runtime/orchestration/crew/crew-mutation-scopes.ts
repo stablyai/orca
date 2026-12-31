@@ -1,6 +1,6 @@
 // Which crews a mutation can change: the Dispatches it wrote, and the parties of what it created.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export const dispatchOf = (value: unknown): string | undefined =>

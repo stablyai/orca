@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi, onTestFinished } from 'vitest'
-import type { BotTools, BotToolProblem } from '../../../shared/bot-tools'
-import type { ComposioConnection } from '../../../shared/composio/composio-apps'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import type { BotTools, BotToolProblem } from '#shared/bot-tools'
+import type { ComposioConnection } from '#shared/composio/composio-apps'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -40,6 +40,9 @@ import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
 import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
+vi.hoisted(() => {
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
+})
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
@@ -78,7 +81,8 @@ vi.mock('../../lark/lark-register-client', async (importOriginal) => ({
     verificationUriComplete: 'https://accounts.example/qr',
     intervalSec: 5,
     expiresAt: 4_000_000_000_000,
-    region: 'lark'
+    region: 'lark',
+    pollRegion: 'feishu'
   }))
 }))
 vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
@@ -414,7 +418,7 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
-it('refuses a teammate “It’s me” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
+it('refuses a teammate “Link Orca account” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
   const handled = vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(null)
   // Called straight, whatever a screen hides.
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')
@@ -552,7 +556,8 @@ const LINKS: { [Field in BotWakeConnectionField]-?: Bot[Field] } = {
     { companyId: TEAMS_COMPANY, state: 'installed', since: 1, ownerUserId: 'SECRET' }
   ],
   telegramBots: [{ telegramBotId: '7001', botUsername: 'scout_bot', ownerUserId: 'SECRET' }],
-  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }]
+  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }],
+  pluginAccounts: [{ id: 'acme.my-app/my-app//7', pluginKey: 'acme.my-app', appName: 'My App' }]
 }
 const OTHER: Bot = makeTestBot({
   id: 'owners-other-agent',
@@ -846,5 +851,10 @@ it('never lets a teammate overwrite unreadable credentials, which every agent sh
   expect(await call(TEAMMATE, 'bots.lark.startQr', { botId: LINKED.id, region: 'lark' })).toEqual(
     refused
   )
+  runtime.parts.bots.chatAppHostLifecycle = fake(lifecycle)
+  onTestFinished(() => void (runtime.parts.bots.chatAppHostLifecycle = null))
+  const login = { pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
+  const replace = { botId: LINKED.id, ...login, replaceUnreadable: true }
+  expect(await call(TEAMMATE, 'bots.plugin.connect', replace)).toEqual(refused)
   expect(recoverWith).not.toHaveBeenCalled()
 })

@@ -1,7 +1,7 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { app } from 'electron'
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import { BrowserError } from '../../browser-error'
 import {
   parseAgentBrowserJsonOutput,
@@ -194,7 +194,11 @@ export class AgentBrowserHelperProcess {
           }
 
           if (error && (error as NodeJS.ErrnoException & { killed?: boolean }).killed) {
-            if (execOptions?.timeoutError && !execOptions.connectOnly) {
+            // Best-effort probes report their timeout without a strike; the device connection counts one.
+            if (
+              execOptions?.timeoutError &&
+              (!execOptions.connectOnly || execOptions.interceptStep)
+            ) {
               reject(execOptions.timeoutError)
               return
             }

@@ -7,9 +7,9 @@ import type { AgentHookEventPayload } from '../listener-event'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../agent-status/contracts/agent-status-freshness'
 
-export const MAX_AGENT_HOOK_STATUS_CACHE_PANES = 500
+const MAX_AGENT_HOOK_STATUS_CACHE_PANES = 500
 
-export type AgentHookStatusCacheEviction = {
+type AgentHookStatusCacheEviction = {
   paneKey: string
   entry: AgentHookEventPayload
 }

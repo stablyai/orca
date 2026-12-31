@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { WorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { WorkspaceCleanupUIState } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { UiUpdateFieldsSchema } from './client-ui-schemas'
 import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-schema-parity'
 
@@ -39,6 +39,11 @@ type MainOwnedUIState =
   | 'teammateActivityMarks'
   // The execution host changes these only through notifications.setThreadSnooze.
   | 'threadNotificationSnoozes'
+  // Written by the execution host itself as threads close, and through the threads methods.
+  | 'threadRecords'
+  | 'threadRecordsFloor'
+  // Written only through mobileAnnouncements.seen.
+  | 'mobileAnnouncementsSeen'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

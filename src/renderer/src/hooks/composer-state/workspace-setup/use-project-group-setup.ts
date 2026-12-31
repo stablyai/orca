@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { GroupHookCheckResult } from '../../../../../shared/project/groups/project-group-hooks'
-import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { GroupHookCheckResult } from '#shared/project/groups/project-group-hooks'
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { buildSetupAgentStartupHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
+import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 export function useProjectGroupSetup(
   group: ProjectGroup | null | undefined,
@@ -41,6 +41,8 @@ export function useProjectGroupSetup(
   )
   const groupId = group?.id
   const hostId = group ? getRepoExecutionHostId(group) : null
+  // Changes with every save of the group, here or elsewhere, so the inspection is read again.
+  const storedSettings = group?.hookSettings
   useEffect(() => {
     if (!inspect || !context || !groupId || !hostId || support !== 'supported') {
       return
@@ -49,14 +51,18 @@ export function useProjectGroupSetup(
     void checkRuntimeGroupHooks(hostId, groupId, { background: true })
       .then((result) => {
         if (!cancelled && !result.unavailable) {
-          setInspection({ context, result })
+          // Answers during a startup policy save may be older than the choice; its end brings a new one.
+          const saving = policySaves.current.has(context)
+          setInspection((shown) =>
+            saving && shown?.context === context ? shown : { context, result }
+          )
         }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [context, groupId, hostId, support, inspect])
+  }, [context, groupId, hostId, support, inspect, storedSettings])
   const ready = inspection?.context === context
   const inspectedGroup =
     group && ready ? { ...group, hookSettings: inspection.result.hookSettings } : group
@@ -88,9 +94,14 @@ export function useProjectGroupSetup(
     ...derived,
     support,
     commitHooks: (result: GroupHookCheckResult) => {
-      if (context) {
-        setInspection({ context, result })
+      if (!context) {
+        return
       }
+      // Only the answer of another group selected by now stays; one left from before must not block this.
+      const selected = selectedContext.current
+      setInspection((stored) =>
+        selected !== context && stored?.context === selected ? stored : { context, result }
+      )
     },
     decision,
     setDecision,
@@ -127,7 +138,7 @@ export function useProjectGroupSetup(
           .then(async () => {
             const saved = await useAppStore
               .getState()
-              .updateProjectGroup(group.id, { hookSettings }, { hostId })
+              .updateProjectGroup(group.id, { setupAgentStartupPolicy: policy }, { hostId })
               .catch(() => false)
             if (!saved) {
               const latest = await checkRuntimeGroupHooks(hostId, group.id, {

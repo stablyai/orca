@@ -1,5 +1,5 @@
 import { Bookmark, LoaderCircle, Pencil, Trash2 } from 'lucide-react'
-import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
