@@ -4,12 +4,16 @@ import type {
   EphemeralVmRecipeDoctorCheck,
   EphemeralVmRecipeDoctorResult
 } from './ephemeral-vm-recipes'
-import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
+import type {
+  OrcaVmRecipe,
+  OrcaVmRecipeDiagnostic
+} from '../../workspace-setup/orca-yaml-hook-types'
 
 export function doctorEphemeralVmRecipe(args: {
   repoPath: string
   recipeId: string
   recipes: readonly OrcaVmRecipe[]
+  diagnostics?: readonly OrcaVmRecipeDiagnostic[]
   localExecutionSupported?: boolean
 }): EphemeralVmRecipeDoctorResult {
   const checks: EphemeralVmRecipeDoctorCheck[] = []
@@ -30,6 +34,16 @@ export function doctorEphemeralVmRecipe(args: {
       remediation: 'Pass the local repo that contains orca.yaml.'
     })
     return buildDoctorResult(args.recipeId, args.repoPath, checks)
+  }
+
+  for (const diagnostic of args.diagnostics ?? []) {
+    if (diagnostic.recipeId === args.recipeId) {
+      checks.push({
+        id: `orca_yaml.recipe.${diagnostic.field ?? 'entry'}`,
+        status: 'warn',
+        message: diagnostic.message
+      })
+    }
   }
 
   const recipe = args.recipes.find((entry) => entry.id === args.recipeId)

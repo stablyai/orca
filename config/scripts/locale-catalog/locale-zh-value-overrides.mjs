@@ -93,7 +93,7 @@ export const ZH_VALUE_OVERRIDES = {
   'Repository action recipes. Global settings are used until this repository customizes them.':
     '仓库操作方案。在此仓库自定义之前，将使用全局设置',
   'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.':
-    '为源代码控制的提交、拉取请求、分支命名和修复操作添加操作方案',
+    '为源代码控制的提交、PR、分支命名和修复操作添加操作方案',
   // Picker siblings are translated; English pins here would regenerate half-Chinese UI.
   Play: '播放',
   Flag: '标记',
@@ -134,9 +134,9 @@ export const ZH_VALUE_OVERRIDES = {
     '永久删除远程 Git 工作树及其分支。此操作不可撤销',
   'Clears them from Orca only. Remote files, worktrees, and branches are left untouched.':
     '仅从 Orca 中清除。远程文件、工作树和分支均不受影响',
-  'GitHub reports this pull request is blocked': 'GitHub 报告此拉取请求已被阻塞',
+  'GitHub reports this pull request is blocked': 'GitHub 报告此 PR 已被阻塞',
   'GitHub requires review approval before this pull request can merge':
-    'GitHub 需要评审批准才能合并此拉取请求',
+    'GitHub 需要评审批准才能合并此 PR',
   'Used by repositories that inherit global hosted-review defaults.':
     '由继承全局托管评审默认值的仓库使用',
   'Use review template when available': '可用时使用评审模板',
@@ -237,7 +237,7 @@ export const ZH_VALUE_OVERRIDES = {
   'Claude caches your conversation to reduce costs. When idle too long the cache expires and the next message resends full context at higher cost. This shows a countdown so you know when to resume.':
     'Claude 会缓存对话以降低成本。空闲过久后缓存会过期，下一条消息将以更高成本重新发送完整上下文。此倒计时可帮助你了解何时继续',
   'from Orca. It is still on your disk.': '来自 Orca。它仍保留在你的磁盘上',
-  'Pull request reopened': '拉取请求已重新打开',
+  'Pull request reopened': 'PR 已重新打开',
   'Reopen PR': '重新打开 PR',
   'Reopened MR !{{value0}}': '已重新打开 MR !{{value0}}',
   reopen: '重新打开',

@@ -147,7 +147,7 @@ export function PrReviewersSheet({
                 count: approvals
               })
         }
-        trailing={{ label: t('common.done', 'Done'), onPress: tab.closeSheet }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: tab.closeSheet }}
       />
       <View style={sheetStyles.body}>
         <MobileSearchField

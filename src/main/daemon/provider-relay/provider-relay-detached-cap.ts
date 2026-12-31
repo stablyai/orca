@@ -9,7 +9,7 @@ import type { ProviderProcessExit } from '../../provider-process/managed-provide
 export type ProviderRelayStop = 'idle' | 'cap' | 'cap-finished' | null
 
 /** A cap stop whose work had all ended is finished, as an idle stop is; its kept output says cap. */
-export function providerRelayStopFlags(
+function providerRelayStopFlags(
   stop: ProviderRelayStop
 ): Pick<ProviderRelayExit, 'idleStopped' | 'capStopped'> {
   return {
@@ -39,7 +39,7 @@ export function providerRelayExit(
 /** A detached agent held only by output no app took, or by work the idle stop can't see, ends after this. */
 export const RELAY_DETACHED_CAP_MS = 24 * 60 * 60 * 1000
 /** A spawned agent no app attached this soon was lost with its spawn reply: nothing will claim it. */
-export const RELAY_UNCLAIMED_MS = 60_000
+const RELAY_UNCLAIMED_MS = 60_000
 /** How soon a capped agent whose tools left a job running is asked about it again. */
 export const RELAY_JOB_RECHECK_MS = 60 * 60 * 1000
 

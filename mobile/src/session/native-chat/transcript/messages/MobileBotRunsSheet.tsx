@@ -284,7 +284,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   dayLabel: { color: colors.textSecondary },
   dayCount: { color: colors.textMuted, fontWeight: '400' },
-  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
+  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.group, overflow: 'hidden' },
   run: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,7 +297,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'absolute',
     top: 0,
     left: spacing.lg + 20 + spacing.md,
-    right: 0,
+    right: spacing.lg,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   },

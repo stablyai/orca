@@ -1,11 +1,11 @@
 import { installBrowserGuestNativeToolKeys } from './browser/element-grab/browser-guest-native-tool-keys'
+import { subscribeToMacShortcutLayout } from './keyboard/mac-shortcut-layout-subscription'
+import { setMacShortcutLayout } from '#shared/keybindings/mac-shortcut-layout'
 import { installBrowserGuestExecution } from './browser/element-grab/browser-guest-execution'
 import type { ContextBridge, IpcRenderer, WebFrame } from 'electron'
 import { installBrowserPasswordDetector } from './browser/passwords/browser-password-detector'
-import {
-  installBrowserWindowCloseGuard,
-  PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL
-} from './browser/window-controls/browser-window-close-installation'
+import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-window-close'
+import { installBrowserWindowCloseGuard } from './browser/window-controls/browser-window-close-installation'
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
@@ -32,7 +32,7 @@ import {
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendToHost' | 'sendSync' | 'on'>
+  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendToHost' | 'sendSync' | 'on' | 'removeListener'>
   webFrame: WebFrame
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
@@ -40,6 +40,7 @@ installNativeChatVisualGuestTheme(ipcRenderer, electron.webFrame)
 
 // Subframe window.close() is already inert; preserve the frame's own implementation.
 if (process.isMainFrame) {
+  subscribeToMacShortcutLayout(ipcRenderer, setMacShortcutLayout)
   const retireNativePolicy = installBrowserGuestNativeToolKeys({
     send: (channel, payload) => ipcRenderer.send(channel, payload),
     on: (channel, listener) =>
@@ -67,7 +68,7 @@ if (process.isMainFrame) {
   installBrowserGuestPinchZoom(ipcRenderer)
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
-    args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
+    args: [() => ipcRenderer.sendToHost(BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
 // Guest events never reach the embedder. Signal the copy without exposing any clipboard data.

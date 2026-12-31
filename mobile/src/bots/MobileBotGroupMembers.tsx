@@ -59,6 +59,18 @@ export function MobileBotGroupMembers({
     () => group?.members.map((member) => member.botId) ?? []
   )
   const [name, setName] = useState(group?.name ?? '')
+  // A group that changes meanwhile keeps what was changed here, on top of how it is now.
+  const [base, setBase] = useState(group)
+  if (group && base && group.revision !== base.revision) {
+    const before = base.members.map((member) => member.botId)
+    const now = group.members.map((member) => member.botId)
+    setBase(group)
+    setName((current) => (current === base.name ? group.name : current))
+    setSelected((current) => [
+      ...now.filter((id) => current.includes(id) || !before.includes(id)),
+      ...current.filter((id) => !before.includes(id) && !now.includes(id))
+    ])
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
@@ -146,11 +158,13 @@ export function MobileBotGroupMembers({
         }
         leading={{
           label: t('bots.groups.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: onClose,
           disabled: busy
         }}
         trailing={{
           label: group ? t('bots.groups.save', 'Save') : t('bots.groups.create', 'Create'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: missing !== null || unchanged,
           busy

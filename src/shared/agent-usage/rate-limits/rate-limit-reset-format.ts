@@ -33,12 +33,6 @@ export function formatResetDuration(
     : formatUnit(hours, 'hour')
 }
 
-/** "Resets in 3h 54m" / "Resets now" for a window's time-until-reset (ms). */
-export function formatResetCountdown(ms: number): string {
-  const duration = formatResetDuration(ms)
-  return duration === 'now' ? 'Resets now' : `Resets in ${duration}`
-}
-
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS

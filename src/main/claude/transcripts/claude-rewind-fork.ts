@@ -79,7 +79,7 @@ export async function readClaudePromptParentUuid(input: {
 }
 
 /** Search the prompt's source session so rewinds across earlier forks still find it. */
-export async function resolveClaudeRewindFork(input: {
+async function resolveClaudeRewindFork(input: {
   orcaSessionId: string
   rewindOperationId: string
   head: AgentSessionProviderHandle
