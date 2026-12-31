@@ -3834,7 +3834,7 @@
               }
             }
           },
-          "createdWithoutParentNesting": "Créé sans imbrication sous \"{{value0}}\"",
+          "createdWithoutParentNesting": "Créé sans imbrication sous « {{value0}} »",
           "createdWithoutParentNestingUnnamed": "Créé sans imbrication sous le parent sélectionné",
           "createdWithoutParentNestingDetail": "L'espace de travail parent n'était plus disponible. Vous pouvez le définir à partir du menu de l'espace de travail.",
           "localBaseRefRefreshDisable": "Désactiver",
@@ -5338,7 +5338,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Logo Orca",
         "c1cf168479": "Masquer",
-        "00cee697c1": "Exécutez \"gh auth login\" dans un terminal pour connecter votre compte GitHub.",
+        "00cee697c1": "Exécutez « gh auth login » dans un terminal pour connecter votre compte GitHub.",
         "9f96d018b7": "GitHub CLI n'est pas authentifiée",
         "73e1ad4282": "Orca utilise la GitHub CLI (gh) pour afficher les pull requests, les tickets et les vérifications.",
         "5beaef5f9e": "GitHub CLI n'est pas installée",
@@ -12139,7 +12139,7 @@
           "linearDescription": "Fonctionnement de Linear dans Orca, checklist de configuration, skill d'agent et exemples de prompts.",
           "tasksDescription": "Connectez des fournisseurs, installez le skill Linear et choisissez ce qui apparaît dans Tâches.",
           "remoteServersDescription": "Travaillez sur une autre machine depuis ici.",
-          "noSettingsFoundForQuery": "Aucun paramètre trouvé pour \"{{value0}}\"",
+          "noSettingsFoundForQuery": "Aucun paramètre trouvé pour « {{value0}} »",
           "045db77e21": "Hôtes SSH",
           "c0900fa64a": "Sources de tâches",
           "129ae9859c": "Émulateur mobile",
@@ -12418,8 +12418,8 @@
           "870377082f": "Désactivé",
           "84bd22f2cd": "Activé",
           "bc9ff84d61": "Auto",
-          "4b1f29598e": "Auto - désactivées pour \"{{value0}}\".",
-          "400e950ca5": "Auto - activées pour \"{{value0}}\".",
+          "4b1f29598e": "Auto - désactivées pour « {{value0}} ».",
+          "400e950ca5": "Auto - activées pour « {{value0}} ».",
           "04569feb07": "Toujours désactivées, même pour les polices qui en proposent.",
           "7234abcd08": "Toujours activées. Les polices sans ligatures s'affichent simplement telles quelles.",
           "855a76343a": "Importer depuis Ghostty",
@@ -17983,16 +17983,16 @@
                   "49ac4fec10": "Vérifications échouées",
                   "22b7e50621": "GitLab signale des conflits de fusion",
                   "96b05e374c": "Conflits",
-                  "d63bb6f76e": "Cette demande de fusion est encore au stade de brouillon",
+                  "d63bb6f76e": "Cette merge request est encore au stade de brouillon",
                   "b2715092c6": "Brouillon",
-                  "2388413f28": "Cette demande de fusion est fermée",
+                  "2388413f28": "Cette merge request est fermée",
                   "88d044c42f": "Fermée",
-                  "ee482a2bad": "Cette demande de fusion est déjà fusionnée",
+                  "ee482a2bad": "Cette merge request est déjà fusionnée",
                   "fae95ae20d": "Fusionnée",
                   "5105b0e584": "Approbation requise",
                   "46dc85711b": "GitLab exige une approbation avant que cette MR puisse être fusionnée",
                   "893a999c8c": "Modifications demandées",
-                  "c65408a99d": "Un relecteur a demandé des modifications sur cette demande de fusion",
+                  "c65408a99d": "Un relecteur a demandé des modifications sur cette merge request",
                   "01ab632a21": "Fils non résolus",
                   "4191fdfcec": "GitLab exige que les discussions non résolues soient résolues avant la fusion",
                   "bf628700f6": "Les vérifications doivent passer",
@@ -18001,9 +18001,9 @@
                   "382c70faeb": "En retard",
                   "2c61100b3a": "Mettez à jour la branche avant de merger",
                   "195917574e": "Vérification",
-                  "ff6db2db63": "GitLab calcule encore le statut de cette demande de fusion",
+                  "ff6db2db63": "GitLab calcule encore le statut de cette merge request",
                   "4ecc0d90ee": "Bloquée",
-                  "a0f3de7023": "GitLab signale que cette demande de fusion est bloquée",
+                  "a0f3de7023": "GitLab signale que cette merge request est bloquée",
                   "804ecf93e8": "GitLab n'a pas communiqué de statut de fusion final",
                   "a5c049afe4": "GitLab indique que cette MR peut être fusionnée"
                 }
@@ -21264,7 +21264,7 @@
             "756bfc25c9": "Ouvrir",
             "09a9489aa5": "Afficher",
             "2a4c4b8e1f": "Copier",
-            "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt \"Ouvrir dans le navigateur Orca\" sur le fichier."
+            "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt « Ouvrir dans le navigateur Orca » sur le fichier."
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "Annuler",
@@ -25300,7 +25300,8 @@
         "rewindStays": "Les messages déjà dans Slack y restent.",
         "switch": "Publier ce chat dans Slack",
         "tooltipOff": "Vos messages restent dans Orca",
-        "tooltipOn": "Vos messages et les réponses envoyées par {{bot}} sont aussi publiés dans ce fil Slack"
+        "tooltipOn": "Vos messages et les réponses envoyées par {{bot}} sont aussi publiés dans ce fil Slack",
+        "changeFailed": "Impossible de modifier l’option de publication dans Slack. Réessayez."
       },
       "typedBy": {
         "anotherComputer": "un autre ordinateur",
@@ -30143,6 +30144,7 @@
       "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez."
     },
     "archiveTrust": {
+      "changedKept": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script.",
       "deletedApproveTitle": "Approuver le script d’archivage de {{repo}} ?",
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",

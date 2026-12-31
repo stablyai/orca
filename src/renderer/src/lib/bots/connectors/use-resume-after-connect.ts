@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import type { BotRef } from './bot-hosts'
-import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
+import type { BotRef } from '@/lib/bot-hosts'
+import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-routing'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
 import {
   connectAnotherAccount,
