@@ -140,6 +140,7 @@ export function NativeChatMessageList({
     journalItems,
     journalSubmissions,
     latestTurn,
+    hasOlder: hasMore,
     isWorking
   })
   const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
@@ -214,6 +215,7 @@ export function NativeChatMessageList({
     unresolvedRowIds: turnRows.unresolvedRowIds,
     turnKeys,
     partialTurnKey: turnRows.partialTurnKey,
+    cutTurnKey: turnRows.cutTurnKey,
     liveTurnKey,
     receipts,
     turnStatuses: tail.turnBars,
