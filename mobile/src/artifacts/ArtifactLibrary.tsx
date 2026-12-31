@@ -115,7 +115,9 @@ export function ArtifactLibrary({
   const retry = t('artifacts.retry', 'Try again')
   // What was already read stays up through a lost connection.
   const offline = !connected && !pages
-  const failed = connected && query.isError && !query.isFetchNextPageError
+  // A refresh the connection cut short is made again on return, over the rows already here.
+  const rereading = pages !== undefined && query.isFetching
+  const failed = connected && query.isError && !query.isFetchNextPageError && !rereading
   return (
     <ArtifactClock.Provider value={now}>
       <NavBar

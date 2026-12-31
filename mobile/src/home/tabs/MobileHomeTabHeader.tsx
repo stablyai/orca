@@ -32,6 +32,8 @@ export function MobileHomeTabHeader(props: {
   tabTitle: MobileHomeTabTitleState
   /** At most two NavBarButtons. */
   trailing?: ReactNode
+  /** Words beside the title, cut short before it. */
+  note?: ReactNode
   computer?: HomeTabComputer | null
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -43,10 +45,15 @@ export function MobileHomeTabHeader(props: {
         <View style={[styles.column, inColumn && { maxWidth: contentMaxWidth }]}>
           <View style={styles.row}>
             {props.title === undefined ? null : (
-              <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+              <Text
+                style={[styles.title, props.note ? styles.titleBesideNote : null]}
+                numberOfLines={1}
+                accessibilityRole="header"
+              >
                 {props.title}
               </Text>
             )}
+            {props.note ? <View style={styles.note}>{props.note}</View> : null}
             {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
           </View>
           {props.computer ? (
@@ -84,6 +91,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0
   },
+  titleBesideNote: { flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
+  note: { flexShrink: 1, minWidth: 0 },
   trailing: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -8,21 +8,30 @@ type ScrollToIndexFailure = { averageItemLength: number; index: number }
 const ROW_HEIGHT = 63
 // The bars above and below the rows.
 const CHROME_HEIGHT = 200
-// The list shows wherever it is by then: unmeasured rows never hold it back longer.
-const PLACE_WITHIN_MS = 300
+// Not there by then, the list opens at its top: unmeasured rows never hold it back longer. A page still
+// starting up spends much of this before its first try.
+const PLACE_WITHIN_MS = 700
+// Drawn in one go on the way to the active row; one further down takes more goes.
+const PLACE_AT_ONCE = 80
+// Drawn past it, to fill the screen below.
+const ROWS_BELOW = 10
+
+type Target = { worktreeId: string; index: number }
 
 /** Where the active row sits, or null when the list's first screen already shows it. */
 function activeRowBelow(
   sections: readonly { data: readonly WithId[] }[],
   firstScreen: number
-): string | null {
+): Target | null {
   let above = 0
   for (const section of sections) {
     const at = section.data.findIndex((item) => item.row.isActive)
     if (at !== -1) {
-      return above + at + 1 > firstScreen ? section.data[at]!.row.worktreeId : null
+      const index = above + at + 1
+      return index > firstScreen ? { worktreeId: section.data[at]!.row.worktreeId, index } : null
     }
-    above += section.data.length + 1
+    // Its header and footer are items too.
+    above += section.data.length + 2
   }
   return null
 }
@@ -40,15 +49,18 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
   cancelScrollRetry: () => void
   /** The list is still on its way to its first place, so it stays unseen. */
   placing: boolean
+  /** How much the list draws at a time: more while unseen, to be there in fewer goes. */
+  drawing: { initialNumToRender: number; maxToRenderPerBatch: number; windowSize: number }
 } {
   const sectionListRef = useRef<SectionList<T, S>>(null)
   const { height } = useWindowDimensions()
-  const [opened, setOpened] = useState<{ target: string | null } | null>(null)
+  const [opened, setOpened] = useState<{ target: Target | null } | null>(null)
   if (enabled && opened === null && sections.some((section) => section.data.length > 0)) {
     const firstScreen = Math.floor((height - CHROME_HEIGHT) / ROW_HEIGHT)
     setOpened({ target: activeRowBelow(sections, firstScreen) })
   }
-  const target = enabled ? (opened?.target ?? null) : null
+  const place = enabled ? (opened?.target ?? null) : null
+  const target = place?.worktreeId ?? null
   const settle = useCallback(
     () => setOpened((last) => (last?.target ? { target: null } : last)),
     []
@@ -66,7 +78,7 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
     }
     const until = Date.now() + PLACE_WITHIN_MS
     let frame = 0
-    const place = () => {
+    const step = () => {
       const rowsOf = sectionsRef.current
       const sectionIndex = rowsOf.findIndex(({ data }) =>
         data.some((item) => item.row.worktreeId === target)
@@ -83,12 +95,15 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
         })
       }
       if (missed.current && Date.now() < until) {
-        frame = requestAnimationFrame(place)
-      } else {
-        settle()
+        frame = requestAnimationFrame(step)
+        return
       }
+      if (missed.current) {
+        sectionListRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false })
+      }
+      settle()
     }
-    frame = requestAnimationFrame(place)
+    frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
   }, [target, settle])
 
@@ -106,6 +121,13 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
     sectionListRef,
     onScrollToIndexFailed,
     cancelScrollRetry: settle,
-    placing: target !== null
+    placing: place !== null,
+    drawing: place
+      ? {
+          initialNumToRender: Math.min(place.index + ROWS_BELOW, PLACE_AT_ONCE),
+          maxToRenderPerBatch: PLACE_AT_ONCE,
+          windowSize: 21
+        }
+      : { initialNumToRender: 16, maxToRenderPerBatch: 12, windowSize: 7 }
   }
 }
