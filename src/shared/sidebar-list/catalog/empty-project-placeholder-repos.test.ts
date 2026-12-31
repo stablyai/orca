@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Repo } from '../../repository/repo-types'
 import { NO_HIDDEN_PROJECTS } from '../../project/catalog/hidden-projects'
 import type { Worktree } from '../../worktree/types'
-import { getEmptyProjectPlaceholderRepoIds } from './empty-project-placeholder-repos'
+import { getEmptyProjectPlaceholderRepos } from './empty-project-placeholder-repos'
 
 const repo = {
   id: 'repo',
@@ -33,7 +33,7 @@ const worktree = {
   lastActivityAt: 0
 } satisfies Worktree
 
-describe('getEmptyProjectPlaceholderRepoIds', () => {
+describe('getEmptyProjectPlaceholderRepos', () => {
   const bareStore: Worktree = { ...worktree, id: 'bare', isBare: true, isMainWorktree: true }
   const placeholders = (
     listed: Worktree[],
@@ -43,16 +43,19 @@ describe('getEmptyProjectPlaceholderRepoIds', () => {
       swept = false
     }: { projectGroupId?: string | null; swept?: boolean } = {}
   ): Set<string> =>
-    getEmptyProjectPlaceholderRepoIds({
-      groupBy: 'repo',
-      repos: [{ ...repo, projectGroupId }],
-      worktreesByRepo: { [repo.id]: listed },
-      visibleWorktrees,
-      filterRepoIds: [],
-      sweepsSleepingMainWorktrees: swept,
-      hideDefaultBranchWorkspace: false,
-      hiddenProjects: NO_HIDDEN_PROJECTS
-    })
+    new Set(
+      getEmptyProjectPlaceholderRepos({
+        groupBy: 'repo',
+        repos: [{ ...repo, projectGroupId }],
+        worktreesByRepo: { [repo.id]: listed },
+        visibleWorktrees,
+        filterRepoIds: [],
+        sweepsSleepingMainWorktrees: swept,
+        hideDefaultBranchWorkspace: false,
+        repoOf: () => undefined,
+        hiddenProjects: NO_HIDDEN_PROJECTS
+      }).keys()
+    )
 
   it('keeps a project listed once whether its bare store is unused, open or beside a checkout', () => {
     expect(placeholders([bareStore], [])).toEqual(new Set(['repo']))
@@ -67,6 +70,31 @@ describe('getEmptyProjectPlaceholderRepoIds', () => {
     expect(placeholders([bareStore], [], { swept: true, projectGroupId: 'group' })).toEqual(
       new Set(['repo'])
     )
+  })
+
+  it('gives a hidden default branch its listed host, whatever another host has', () => {
+    const local: Repo = { ...repo, executionHostId: 'local' }
+    const remote: Repo = { ...repo, executionHostId: 'ssh:box' }
+    const main: Worktree = { ...worktree, id: 'main', hostId: 'local', isMainWorktree: true }
+    const remoteMain: Worktree = { ...main, hostId: 'ssh:box' }
+    const remoteFeature: Worktree = { ...worktree, id: 'feature', hostId: 'ssh:box' }
+    const registrations = (repos: Repo[], listed: Worktree[]): Repo[] => [
+      ...getEmptyProjectPlaceholderRepos({
+        groupBy: 'repo',
+        repos,
+        worktreesByRepo: { [repo.id]: listed },
+        visibleWorktrees: [],
+        filterRepoIds: [],
+        sweepsSleepingMainWorktrees: false,
+        hideDefaultBranchWorkspace: true,
+        repoOf: ({ hostId }) => (hostId === 'local' ? local : remote),
+        hiddenProjects: NO_HIDDEN_PROJECTS
+      }).values()
+    ]
+    expect(registrations([local], [main, remoteMain, remoteFeature])).toEqual([local])
+    expect(registrations([remote], [main, remoteMain, remoteFeature])).toEqual([])
+    expect(registrations([local, remote], [main, remoteMain, remoteFeature])).toEqual([])
+    expect(registrations([local], [remoteMain])).toEqual([])
   })
 
   it('adds no placeholder for a filtered-out project with a main checkout', () => {

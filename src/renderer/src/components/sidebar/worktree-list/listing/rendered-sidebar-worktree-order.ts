@@ -15,6 +15,7 @@ import {
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AppState } from '@/store/types'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -54,7 +55,7 @@ import {
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { folderWorkspacesForRows } from './rank-folder-workspaces'
-import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
+import { getEmptyProjectPlaceholderRepos } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { getHiddenMainCheckouts } from '#shared/sidebar-list/selection/hidden-main-checkouts'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -205,9 +206,10 @@ export function computeRenderedSidebarRows(
     settings: state.settings,
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
-  const placeholderRepoIds = projectWindowScope
-    ? new Set<string>()
-    : getEmptyProjectPlaceholderRepoIds({
+  const repoOf = createHostScopedRepoOf(state.repos, repoMap)
+  const placeholderRepos = projectWindowScope
+    ? new Map<string, Repo>()
+    : getEmptyProjectPlaceholderRepos({
         groupBy: state.groupBy,
         repos: visibleRepos,
         worktreesByRepo,
@@ -218,6 +220,7 @@ export function computeRenderedSidebarRows(
           alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace
         }),
         hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+        repoOf,
         hiddenProjects,
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds
       })
@@ -249,7 +252,7 @@ export function computeRenderedSidebarRows(
       hasFilters: visibility?.hasFilters ?? false,
       visibleWorktreeCount: visibleWorktrees.length,
       visibleFolderWorkspaceCount: folderWorkspaces.length,
-      placeholderRepoCount: placeholderRepoIds.size,
+      placeholderRepoCount: placeholderRepos.size,
       importedWorktreeCardCount: importedWorktreesByRepo.size
     })
   ) {
@@ -261,7 +264,6 @@ export function computeRenderedSidebarRows(
   const workspaceStatuses = selectWorkspaceBoardStatuses(state)
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const hostScoped = visibleHostIdSet !== null
-  const repoOf = createHostScopedRepoOf(state.repos, repoMap)
   const plan = planSidebarRows({
     groupBy,
     sortBy,
@@ -289,7 +291,7 @@ export function computeRenderedSidebarRows(
           { repos: hostVisibleRepos, folderWorkspaces: hostFolders },
           { repos: visibleRepos, folderWorkspaces: foldersHere }
         ),
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
     pendingCreations,

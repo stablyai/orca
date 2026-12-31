@@ -5,6 +5,7 @@ import {
   type ExecutionHostScope
 } from '../../execution-host/execution-host'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
+import type { Repo } from '../../repository/repo-types'
 import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
 import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
@@ -31,7 +32,7 @@ import {
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
-import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
+import { getEmptyProjectPlaceholderRepos } from '../catalog/empty-project-placeholder-repos'
 import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption } from '../hosts/host-section-rows'
@@ -87,7 +88,7 @@ export type SidebarFeedPlan = {
   plan: ReturnType<typeof planSidebarRows>
   worktreeMap: Map<string, Worktree>
   lineageById: Record<string, WorktreeLineage>
-  placeholderRepoIds: Set<string>
+  placeholderRepos: Map<string, Repo>
   visibleProjectGroups: readonly ProjectGroup[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
   workspaceHostOrder: readonly ExecutionHostId[]
@@ -234,9 +235,9 @@ export function planSidebarFeedRows(
     { repos: visibleRepos, folderWorkspaces: foldersHere }
   )
   const hostOptions = buildFeedHostOptions(domains, repos, view)
-  const placeholderRepoIds = projectWindowScope
-    ? new Set<string>()
-    : getEmptyProjectPlaceholderRepoIds({
+  const placeholderRepos = projectWindowScope
+    ? new Map<string, Repo>()
+    : getEmptyProjectPlaceholderRepos({
         groupBy,
         repos: visibleRepos,
         worktreesByRepo,
@@ -244,6 +245,7 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace,
+        repoOf: index.repoOf,
         // The row filter's own reader, so a header stands in exactly for the rows it hid.
         isDefaultBranch,
         hiddenProjects
@@ -270,7 +272,7 @@ export function planSidebarFeedRows(
     worktreeMap,
     nestLineage: true,
     projectGroups: visibleProjectGroups,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo: filterRepoCandidateMapForProjectWindow(
       extras.importedWorktreesByRepo,
       projectWindowScope
@@ -314,7 +316,7 @@ export function planSidebarFeedRows(
     plan,
     worktreeMap,
     lineageById,
-    placeholderRepoIds,
+    placeholderRepos,
     visibleProjectGroups,
     visibleFolderWorkspaces,
     workspaceHostOrder,
