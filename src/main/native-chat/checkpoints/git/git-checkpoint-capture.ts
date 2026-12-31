@@ -92,6 +92,26 @@ async function capturePopulatedSubmodules(
   }
 }
 
+function trackChildExits(
+  target: CheckpointGitTarget,
+  pending: Set<Promise<void>>
+): CheckpointGitTarget {
+  if (target.terminationBarrier) {
+    return target
+  }
+  return {
+    ...target,
+    onChildTermination: (ended) => {
+      target.onChildTermination?.(ended)
+      pending.add(ended)
+      const forget = (): void => {
+        pending.delete(ended)
+      }
+      void ended.then(forget, forget)
+    }
+  }
+}
+
 async function captureOnce(
   rawTarget: CheckpointGitTarget,
   checkpointRef: string,
@@ -110,19 +130,7 @@ async function captureOnce(
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
   const pendingChildExits = new Set<Promise<void>>()
-  const target: CheckpointGitTarget = rawTarget.terminationBarrier
-    ? rawTarget
-    : {
-        ...rawTarget,
-        onChildTermination: (ended) => {
-          rawTarget.onChildTermination?.(ended)
-          pendingChildExits.add(ended)
-          const forget = (): void => {
-            pendingChildExits.delete(ended)
-          }
-          void ended.then(forget, forget)
-        }
-      }
+  const target = trackChildExits(rawTarget, pendingChildExits)
   const lfsStorageConfig = ['-c', `lfs.storage=${privateLfs}`] as const
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
