@@ -70,6 +70,7 @@ export function MobileNativeChatSystemLead({
       onLongPress={onLongPress}
       cardId={message.id}
       timestamp={message.timestamp}
+      messageNotSent={message.answersUnsent}
     />
   )
 }

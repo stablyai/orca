@@ -96,6 +96,28 @@ function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay)
   return CARD_OF_PROBLEM[startProblem?.reason ?? 'other']
 }
 
+/** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
+const START_FAILURE_ENDINGS: readonly AgentSessionStartNoticeContext['recorded'][] = [
+  {},
+  { messageSubmitted: false },
+  { command: 'clear' },
+  { command: 'compact' }
+]
+
+/** What a host wrote `text` for, only when it is a whole sentence for this failure. */
+export function recordedStartFailure(
+  text: string,
+  fact: AgentSessionFailureFact,
+  agentNames: readonly (string | undefined)[]
+): AgentSessionStartNoticeContext['recorded'] | undefined {
+  return START_FAILURE_ENDINGS.find((context) =>
+    // Some hosts record these words without the agent's name.
+    [...agentNames, undefined].some(
+      (agentName) => text === agentSessionFailureSentence(fact, 'row', { ...context, agentName })
+    )
+  )
+}
+
 /** The card's words and its Details, or undefined where the failure keeps its own sentence. */
 export function agentSessionStartNotice(
   fact: AgentSessionFailureFact,

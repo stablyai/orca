@@ -4582,6 +4582,19 @@
       "commitFiles_many": "{{count}} arquivos",
       "uncommittedFiles_many": "{{count}} não confirmados"
     },
+    "startNotice": {
+      "notSent": "Sua mensagem não foi enviada.",
+      "sendItAgain": "Envie-a novamente.",
+      "tookTooLong": "Demorou demais.",
+      "tookTooLongNotSent": "Demorou demais, então sua mensagem não foi enviada.",
+      "mayStillBeClosing": "{{agent}} ainda pode estar fechando. Aguarde um momento e tente novamente.",
+      "closeOtherCodexChats": "Feche seus outros chats do Codex, aguarde dois minutos e tente novamente.",
+      "programMissing": "Falta um programa necessário em {{host}}.",
+      "notAllowed": "Verifique as permissões do Orca em {{host}}.",
+      "storageFull": "Libere espaço de armazenamento em {{host}}.",
+      "folderNotPrivate": "Outros usuários podem abrir a pasta de dados do Orca em {{host}}.",
+      "couldNotContinue": "{{agent}} não conseguiu continuar após a reinicialização."
+    },
     "failure": {
       "forkOriginalMissing": "{{agent}} não encontrou esta resposta no chat original. Abra-o e faça o fork a partir de lá.",
       "forkOriginalUnavailable": "{{agent}} não consegue fazer fork desta resposta no chat original. Abra-o e faça o fork a partir de lá.",

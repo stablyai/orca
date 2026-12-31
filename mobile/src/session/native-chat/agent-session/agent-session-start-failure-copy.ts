@@ -3,6 +3,11 @@ import {
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues
 } from '#shared/agent-session/failures/agent-session-failure-copy'
+import {
+  AGENT_SESSION_START_NOTICE_COPY as NOTICE,
+  type AgentSessionStartNoticeCopyId,
+  type AgentSessionStartNoticeSay
+} from '#shared/agent-session/failures/agent-session-start-notice-words'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import {
   offlineWslDriveProjectText,
@@ -304,4 +309,30 @@ export function startFailureCopy(t: Translate) {
   } satisfies Partial<
     Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>
   >
+}
+
+export function mobileAgentSessionStartNoticeSay(t: Translate): AgentSessionStartNoticeSay {
+  const copy: Record<
+    AgentSessionStartNoticeCopyId,
+    (values: { agent?: string; host?: string }) => string
+  > = {
+    notSent: () => t('session.startNotice.notSent', NOTICE.notSent),
+    sendItAgain: () => t('session.startNotice.sendItAgain', NOTICE.sendItAgain),
+    tookTooLong: () => t('session.startNotice.tookTooLong', NOTICE.tookTooLong),
+    tookTooLongNotSent: () =>
+      t('session.startNotice.tookTooLongNotSent', NOTICE.tookTooLongNotSent),
+    mayStillBeClosing: (values) =>
+      t('session.startNotice.mayStillBeClosing', NOTICE.mayStillBeClosing, values),
+    closeOtherCodexChats: () =>
+      t('session.startNotice.closeOtherCodexChats', NOTICE.closeOtherCodexChats),
+    programMissing: (values) =>
+      t('session.startNotice.programMissing', NOTICE.programMissing, values),
+    notAllowed: (values) => t('session.startNotice.notAllowed', NOTICE.notAllowed, values),
+    storageFull: (values) => t('session.startNotice.storageFull', NOTICE.storageFull, values),
+    folderNotPrivate: (values) =>
+      t('session.startNotice.folderNotPrivate', NOTICE.folderNotPrivate, values),
+    couldNotContinue: (values) =>
+      t('session.startNotice.couldNotContinue', NOTICE.couldNotContinue, values)
+  }
+  return (id, values = {}) => copy[id](values)
 }

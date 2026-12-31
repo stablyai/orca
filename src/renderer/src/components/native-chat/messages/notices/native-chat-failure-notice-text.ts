@@ -8,15 +8,17 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure-copy'
 import {
   ANTIGRAVITY_RESTART as restart,
-  agentSessionFailureSentence,
-  type AgentSessionFailureWordsContext
+  agentSessionFailureSentence
 } from '#shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { sayAgentSessionStartNoticeTranslated } from '@/lib/agent-session/failure-text/agent-session-start-failure-words-text'
-import { agentSessionStartNotice } from '#shared/agent-session/failures/agent-session-start-notice-words'
+import {
+  agentSessionStartNotice,
+  recordedStartFailure
+} from '#shared/agent-session/failures/agent-session-start-notice-words'
 import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
 
 const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
@@ -36,14 +38,6 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'sessionRestoredWithHistory',
   'sessionReplacedForMcpServers'
 ])
-
-/** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
-const START_FAILURE_ENDINGS = [
-  {},
-  { messageSubmitted: false },
-  { command: 'clear' },
-  { command: 'compact' }
-] as const satisfies readonly AgentSessionFailureWordsContext[]
 
 const FAILURE_SURFACES = ['row', 'rejection'] as const
 
@@ -93,14 +87,7 @@ export function nativeChatFailureNotice(args: FailureNoticeArgs): {
 /** The short card, only over a sentence a host wrote whole from this fact; any other text stays. */
 function startFailureNotice(args: FailureNoticeArgs) {
   const { text, failure, agentName, messageNotSent } = args
-  const recorded =
-    failure &&
-    START_FAILURE_ENDINGS.find((context) =>
-      [agentName, args.hostAgentName, undefined].some(
-        (name) =>
-          text === agentSessionFailureSentence(failure, 'row', { ...context, agentName: name })
-      )
-    )
+  const recorded = failure && recordedStartFailure(text, failure, [agentName, args.hostAgentName])
   const hostName = structuredAgentSessionHostPlace(args.remoteHost, args.hostLabel, args.t)
   return (
     recorded &&

@@ -4582,6 +4582,19 @@
       "uncommittedFiles_other": "{{count}} sin confirmar",
       "viewedOfCount": "{{viewedCount}} de {{count}} vistos"
     },
+    "startNotice": {
+      "notSent": "Tu mensaje no se envió.",
+      "sendItAgain": "Envíalo de nuevo.",
+      "tookTooLong": "Tardó demasiado.",
+      "tookTooLongNotSent": "Tardó demasiado, así que tu mensaje no se envió.",
+      "mayStillBeClosing": "Es posible que {{agent}} todavía se esté cerrando. Espera un momento y vuelve a intentarlo.",
+      "closeOtherCodexChats": "Cierra tus otros chats de Codex, espera dos minutos y vuelve a intentarlo.",
+      "programMissing": "Falta un programa necesario en {{host}}.",
+      "notAllowed": "Revisa los permisos de Orca en {{host}}.",
+      "storageFull": "Libera espacio de almacenamiento en {{host}}.",
+      "folderNotPrivate": "Otros usuarios pueden abrir la carpeta de datos de Orca en {{host}}.",
+      "couldNotContinue": "{{agent}} no pudo continuar después del reinicio."
+    },
     "failure": {
       "accountSwitchInProgress": "La configuración de {{agent}} está cambiando en este host. Vuelve a intentarlo cuando termine.",
       "agentCommandNotRunnable": "El Comando de {{agent}} en Ajustes → Agentes debe empezar con un programa que Orca pueda encontrar. No se admiten variables, tuberías ni otra sintaxis de shell; usa el ajuste Entorno para las variables. Cámbialo o restablécelo.",

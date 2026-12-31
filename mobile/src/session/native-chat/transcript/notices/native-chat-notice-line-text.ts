@@ -6,6 +6,11 @@ import {
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionStartNotice,
+  recordedStartFailure
+} from '#shared/agent-session/failures/agent-session-start-notice-words'
+import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
 import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '#shared/bots/look-around/bot-look-around-off-note'
@@ -15,6 +20,7 @@ import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
 import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
+import { mobileAgentSessionStartNoticeSay } from '../../agent-session/agent-session-start-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '#shared/bots/turns/bot-context-note'
 import type { NativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
@@ -42,8 +48,34 @@ export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate
     .join('\n')
 }
 
+/** A notice's words and its Details: the short card for a failed start, else the line and the failure's own detail. */
+export function noticeWords(
+  notice: NativeChatTextBlock,
+  names: MobileNativeChatNoticeView,
+  messageNotSent: boolean | undefined,
+  t: Translate
+): { text: string; details?: string } {
+  const failure = readWholeAgentSessionFailureFact(notice.failure)
+  const { agentName } = names
+  const recorded = failure && recordedStartFailure(notice.text, failure, [agentName])
+  const say = mobileAgentSessionFailureSay(t)
+  const hostName = names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer')
+  return (
+    (recorded &&
+      agentSessionStartNotice(
+        failure,
+        { agentName, hostName, messageNotSent, recorded },
+        say,
+        mobileAgentSessionStartNoticeSay(t)
+      )) ?? {
+      text: noticeLineText(notice, names, t),
+      details: agentSessionFailureDetails(failure, say)
+    }
+  )
+}
+
 // The phone always reads its Orca host as remote.
-export function noticeLineText(
+function noticeLineText(
   notice: NativeChatTextBlock,
   names: MobileNativeChatNoticeView,
   t: Translate
