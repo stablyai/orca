@@ -87,8 +87,8 @@ describe('backend conversation reference bridge', () => {
           throw new Error(`Unexpected method: ${method}`)
         }
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(rawParams)
-        if (parsed.op === 'send') {
-          throw new Error('Unexpected send op')
+        if (parsed.op === 'send' || parsed.op === 'plugin') {
+          throw new Error(`Unexpected ${parsed.op} op`)
         }
         return handleDesktopHostAction(parsed, undefined, signal)
       },
