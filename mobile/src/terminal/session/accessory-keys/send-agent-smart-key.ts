@@ -12,7 +12,7 @@ import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs
 // By then the agent has taken an answer, or asks the same thing still.
 const ANSWER_LANDS_MS = 2_000
 
-/** What the terminal's agent waits on a person for; the same command asked again is another question. */
+/** What the terminal's agent waits on a person for; the same command in a later wait is another question. */
 function terminalAgentAsk(tab: MobileSessionTab | null | undefined): string | null {
   const status = tab?.type === 'terminal' ? tab.agentStatus : null
   return status && hookRowAgentPhase(status) === 'needs-you'

@@ -28,8 +28,7 @@ export function MobileNativeChatStopCircle({
   const colors = useMobileColors()
   const color = tone === 'red' ? colors.statusRed : colors.textSecondary
   return (
-    // Keyed: the next one that runs can take this one's place.
-    <ReadFirst key={accessibilityLabel}>
+    <ReadFirst>
       <MobilePendingButton
         label={accessibilityLabel}
         accessibilityLabel={accessibilityLabel}

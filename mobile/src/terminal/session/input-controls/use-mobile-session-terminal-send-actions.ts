@@ -163,8 +163,7 @@ export function useMobileSessionTerminalSendActions(
       activeSessionTabType: activeSessionTabTypeRef.current,
       connState: connStateRef.current,
       bytes: encoded.bytes,
-      deviceToken: deviceTokenRef.current,
-      requireInteractivePrompt: encoded.requireInteractivePrompt
+      deviceToken: deviceTokenRef.current
     })
     if (accessorySeq !== null) {
       if (accepted) {
@@ -229,7 +228,8 @@ export function useMobileSessionTerminalSendActions(
           terminal: handle,
           text,
           enter: false,
-          deviceToken: deviceTokenRef.current
+          deviceToken: deviceTokenRef.current,
+          requireInteractivePrompt: enqueue?.requireInteractivePrompt
         }),
         TERMINAL_INPUT_SEND_OPTIONS,
         enqueue

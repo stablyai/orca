@@ -29,8 +29,8 @@ let edges: IntersectionObserver | undefined
 /** When the page last changed: rows can slide for a moment after it. */
 let changedAt = -Infinity
 let scrollingAt = -Infinity
-/** Whether the finger's own scroll moved things since the last look. */
-let byHand = false
+/** The lists the finger has scrolled since the last look: what lies in them moved with it. */
+const scrolled = new Set<EventTarget>()
 
 function isInSight(element: Element, box: DOMRect): boolean {
   const x = box.left + box.width / 2
@@ -75,6 +75,7 @@ function look(wait: number, anew = false): void {
     }
     watching = true
     const box = element.getBoundingClientRect()
+    const byHand = [...scrolled].some((list) => list instanceof Node && list.contains(element))
     const isRead = sight.since !== null && now - sight.since >= sight.ms
     if ((anew || !isRead) && !isInSight(element, box)) {
       sight.since = null
@@ -89,7 +90,7 @@ function look(wait: number, anew = false): void {
     }
     settled &&= sight.since !== null && now - sight.since >= sight.ms
   }
-  byHand = false
+  scrolled.clear()
   if (watching && now - changedAt < SECOND_TAP_MS) {
     timer = setTimeout(look, LOOK_AGAIN_MS, LOOK_AGAIN_MS)
   } else if (!settled && wait < LAST_LOOK_MS) {
@@ -115,10 +116,10 @@ function startWatching(): IntersectionObserver {
   document.addEventListener('wheel', noteScrolling, listen)
   document.addEventListener(
     'scroll',
-    () => {
-      if (performance.now() - scrollingAt < GLIDING_MS) {
+    ({ target }) => {
+      if (target && performance.now() - scrollingAt < GLIDING_MS) {
         noteScrolling()
-        byHand = true
+        scrolled.add(target)
         noteChange()
       }
     },

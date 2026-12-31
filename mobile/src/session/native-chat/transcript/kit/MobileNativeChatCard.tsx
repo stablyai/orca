@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, Clock, X } from 'lucide-react-native'
 import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
+import { ALIKE_TAP_MS } from '../../../../components/motion/sheet-motion-values'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
@@ -348,7 +349,10 @@ export function MobileNativeChatCardActions({
   fontScale: number
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
-  const wasRead = useReadBeforePress([asks, ...actions.map(({ label }) => label)].join('\0'))
+  const wasRead = useReadBeforePress(
+    [asks, ...actions.map(({ label }) => label)].join('\0'),
+    ALIKE_TAP_MS
+  )
   if (actions.length === 0) {
     return null
   }
