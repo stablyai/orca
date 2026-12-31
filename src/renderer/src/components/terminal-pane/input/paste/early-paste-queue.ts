@@ -103,6 +103,20 @@ function isAttaching(inner: PtyTransport, holding: boolean, painted?: boolean): 
   return painted === false || (!inner.isConnected() && (!holding || painted === undefined))
 }
 
+/** True while the pane attaches, or while its shell has not said how it takes a line break. */
+function mustWait(
+  inner: PtyTransport,
+  shell: ReturnType<typeof createStartingShell>,
+  needsShell: boolean
+): boolean {
+  const bound = inner.getPtyId() !== null
+  const holding = inner.isHoldingInput?.() === true
+  return (
+    (bound && isAttaching(inner, holding, shell.painted)) ||
+    (needsShell && !shell.ready && !shell.pasteMode() && (bound ? shell.fresh : holding))
+  )
+}
+
 /** Sends one chunk at a time and waits for its ack, as long as a paste at a ready prompt would. */
 function createChunkSender(inner: PtyTransport) {
   let current = new AbortController()
@@ -267,15 +281,8 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       const ptyId = inner.getPtyId()
       if (opening) {
         shell.noteState()
-        const holding = inner.isHoldingInput?.() === true
-        const attaching = ptyId !== null && isAttaching(inner, holding, shell.painted)
-        const shellUnknown =
-          needsShell &&
-          !shell.ready &&
-          !shell.pasteMode() &&
-          (ptyId === null ? holding : shell.fresh)
         // cmd.exe never says it is ready, so a paste at its prompt would wait for nothing.
-        if (!opens || !(attaching || shellUnknown) || deps.isWindowsHost()) {
+        if (!opens || !mustWait(inner, shell, needsShell) || deps.isWindowsHost()) {
           return false
         }
       }
