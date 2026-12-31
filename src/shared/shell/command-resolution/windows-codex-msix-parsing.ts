@@ -54,7 +54,9 @@ export function createBoundedAsyncCache<T>() {
         const created = new PromiseSettlementWaiters(
           load()
             .then((value) => {
-              writeEntry(key, value, Date.now())
+              if (inFlight.get(key) === created) {
+                writeEntry(key, value, Date.now())
+              }
               return value
             })
             .finally(() => {

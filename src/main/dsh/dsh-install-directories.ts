@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   createBoundedAsyncCache,
   isLocalWindowsDrivePath
@@ -26,7 +27,7 @@ async function queryRegistry(signal: AbortSignal, key: string, ...args: string[]
       signal
     })
     return result.code === 0 && !result.timedOut && result.stdoutBytes
-      ? await decodeRegExeOutput(result.stdoutBytes)
+      ? await waitForPromiseWithSignal(decodeRegExeOutput(result.stdoutBytes), signal)
       : ''
   } catch {
     return ''
@@ -51,13 +52,19 @@ async function registeredDshDirs(root: string, signal: AbortSignal): Promise<str
       continue
     }
     const values = await queryRegistry(signal, subkey, '/v', 'InstallLocation')
+    if (signal.aborted) {
+      break
+    }
     const location = /^[ \t]*InstallLocation[ \t]+REG_SZ[ \t]+(.+?)[ \t]*$/im.exec(values)?.[1]
     // Each entry becomes one directory on the search path. Never add a share or a second entry.
     if (!location || !isLocalWindowsDrivePath(location) || /[;\0\r\n"]/.test(location)) {
       continue
     }
     const bin = join(location, 'resources', 'runtime', 'cli', 'bin')
-    const launcher = await stat(join(bin, 'dsh.cmd')).catch(() => null)
+    // A drive letter can point to a disconnected share. Bound the wait even though stat cannot abort.
+    const launcher = await waitForPromiseWithSignal(stat(join(bin, 'dsh.cmd')), signal).catch(
+      () => null
+    )
     if (launcher?.isFile()) {
       dirs.push(bin)
     }
