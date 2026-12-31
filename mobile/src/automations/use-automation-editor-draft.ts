@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDraftEdits, newAutomationDraft, type AutomationDraft } from './automation-draft'
 import {
+  keptTextStarts,
   replacesOtherText,
+  textStarts,
   useTextStarts,
   type AutomationTextField
-} from './bot-automation-kept-text'
+} from './automation-text-starts'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
 import {
   discardAutomationEditorDraft,
   laySavedEdits,
   readAutomationEditorDraft,
-  readAutomationEditorStarts,
   saveAutomationEditorDraft,
   watchAutomationEditorDraft
 } from './automation-editor-draft-row'
@@ -56,10 +57,12 @@ export function useAutomationEditorDraft(
   const original = useRef(opened)
   const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftKey)))
   const [draft, setDraft] = useState(() => initialDraft ?? { ...opened, ...saved })
+  // Until the computer is read, `original` is what a list held: a start for new typing, never a newer one.
+  const confirmed = useRef(false)
   const [starts, setStarts] = useTextStarts(
     draft,
-    original.current,
-    saved ? readAutomationEditorStarts(draftKey) : {}
+    confirmed.current ? original.current : null,
+    () => ({ ...textStarts(opened, opened, {}), ...keptTextStarts(draftKey, saved ?? {}) })
   )
   // The user's choices, even where one equals the form it was opened on.
   const chosen = useRef(new Set(Object.keys(saved ?? {})))
@@ -70,21 +73,21 @@ export function useAutomationEditorDraft(
       (edits) => {
         Object.keys(edits).forEach((field) => chosen.current.add(field))
         setDraft((form) => laySavedEdits(form, original.current, edits))
-        setStarts((now) => ({ ...now, ...readAutomationEditorStarts(draftKey) }))
+        setStarts((now) => ({ ...now, ...keptTextStarts(draftKey, edits) }))
       },
       (edits, before) => {
         // A choice equal to what the form opened on is no edit, so it is this editor's alone.
         const own = [...chosen.current].filter((field) => !(field in before))
         chosen.current = new Set([...own, ...Object.keys(edits)])
         setDraft({ ...original.current, ...edits })
-        setStarts(readAutomationEditorStarts(draftKey))
+        setStarts((now) => ({ ...now, ...keptTextStarts(draftKey, edits) }))
       }
     )
   }, [draftKey])
 
   useEffect(() => {
     saveAutomationEditorDraft(draftKey, automationDraftEdits(original.current, draft), starts)
-  }, [draft, draftKey, starts])
+  }, [draft, draftKey])
 
   return {
     draft,
@@ -95,6 +98,7 @@ export function useAutomationEditorDraft(
       const before = new Map(Object.entries(original.current))
       const kept = new Set(chosen.current)
       original.current = { ...form }
+      confirmed.current = true
       setDraft((now) => {
         const edits = Object.entries(now).filter(
           ([field, value]) => kept.has(field) || value !== before.get(field)

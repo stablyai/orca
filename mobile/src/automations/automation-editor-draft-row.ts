@@ -3,12 +3,16 @@ import { canonicalJson } from '#shared/json/canonical-json'
 import {
   durableDraftRow,
   durableDraftRowKey,
-  fitsDeviceStore,
   pageDraftRowBackend,
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
 import type { AutomationDraft } from './automation-draft'
-import type { TextStarts } from './bot-automation-kept-text'
+import {
+  markTextStarts,
+  readTextStarts,
+  saveTextStarts,
+  type TextStarts
+} from './automation-text-starts'
 
 // Only the fields the user changed are kept, so a field edited elsewhere since then is not reverted.
 type AutomationDraftEdits = Partial<AutomationDraft>
@@ -37,16 +41,8 @@ const editsSchema = z
   } satisfies Record<keyof AutomationDraft, z.ZodType>)
   .partial()
 
-// Beside the edits in the row.
-const startsSchema = z.object({
-  starts: z.object({ name: z.string(), prompt: z.string() }).partial()
-})
-const savedStarts = (saved: unknown): TextStarts => startsSchema.safeParse(saved).data?.starts ?? {}
-
 type Slot = {
   edits: AutomationDraftEdits | null
-  /** Which saved text an edited name or prompt started from. */
-  starts: TextStarts
   // A drop before the row was read: the stored copy is what was dropped, so it never comes back.
   dropped: boolean
   // Dropped since the editor opened: that editor's later typing is not saved (its automation may exist now).
@@ -85,41 +81,33 @@ export function laySavedEdits(
   return untouched.length ? { ...form, ...Object.fromEntries(untouched) } : form
 }
 
-// Without the starts where the store has room for the edits alone.
-function rowOf({ edits, starts }: Slot) {
-  const row = { ...edits, starts }
-  return edits && Object.keys(starts).length > 0 && fitsDeviceStore(row) ? row : edits
-}
-
 function slotFor(key: string): Slot {
   let slot = slots.get(key)
   if (!slot) {
     const created: Slot = {
       edits: null,
-      starts: {},
       dropped: false,
       closed: false,
       onRestore: null,
       onReplace: null,
       row: durableDraftRow(key, {
         backend: () => pageDraftRowBackend(key),
-        snapshot: () => rowOf(created),
+        snapshot: () => created.edits,
+        saved: (unchanged) => unchanged || saveTextStarts(key),
         restore: (saved) => {
           const parsed = editsSchema.safeParse(saved)
           if (created.dropped || !parsed.success || Object.keys(parsed.data).length === 0) {
             return
           }
           // Fields typed before the read landed win over the saved copy.
-          created.starts = { ...savedStarts(saved), ...created.starts }
           created.edits = { ...parsed.data, ...created.edits }
           created.onRestore?.(created.edits)
         },
         // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
         adopt: (saved, before) => {
-          if (canonicalJson(rowOf(created)) === canonicalJson(before)) {
+          if (canonicalJson(created.edits) === canonicalJson(before)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
-            created.starts = savedStarts(saved)
             created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
@@ -146,6 +134,7 @@ export function watchAutomationEditorDraft(
   slot.closed = false
   slot.onRestore = onRestore
   slot.onReplace = onReplace
+  void readTextStarts(key)
   void slot.row.load()
   return () => {
     if (slot.onRestore === onRestore) {
@@ -153,11 +142,6 @@ export function watchAutomationEditorDraft(
       slot.onReplace = null
     }
   }
-}
-
-/** Which saved text the kept name and prompt started from, where that is known. */
-export function readAutomationEditorStarts(key: string): TextStarts {
-  return slotFor(key).starts
 }
 
 export function saveAutomationEditorDraft(
@@ -169,13 +153,7 @@ export function saveAutomationEditorDraft(
   if (slot.closed) {
     return
   }
-  // Only a new edit brings its start along, so opening the form never rewrites the row.
-  const startOf = (field: 'name' | 'prompt') => {
-    const text = edits?.[field]
-    const start = text === slot.edits?.[field] ? slot.starts[field] : starts[field]
-    return text === undefined || start === undefined ? {} : { [field]: start }
-  }
-  slot.starts = { ...startOf('name'), ...startOf('prompt') }
+  markTextStarts(key, edits ?? {}, starts)
   slot.edits = edits
   slot.row.save(edits ? 'deferred' : 'immediate')
 }

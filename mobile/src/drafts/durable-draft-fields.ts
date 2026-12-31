@@ -11,12 +11,6 @@ import {
 // A row's typed text fields; an empty field is left out, and a row with none is removed.
 type DraftFields = Readonly<Record<string, string>>
 
-/** Names a field the store leaves out when the row is too big with it, so the typed text still fits. */
-export const spareDraftField = (name: string): string => `~${name}`
-
-const withoutSpareFields = (fields: DraftFields): DraftFields =>
-  Object.fromEntries(Object.entries(fields).filter(([name]) => !name.startsWith('~')))
-
 const savedFieldsSchema = z.record(z.string(), z.string())
 
 type Slot = {
@@ -31,6 +25,12 @@ type Slot = {
 
 // The page's copy of each row, so a form that closes and reopens shows its text without a read.
 const slots = new Map<string, Slot>()
+
+const landed = new Map<string, () => void>()
+
+/** Calls `listener` whenever changed text of the row has landed in the store. */
+export const onDurableDraftFieldsSaved = (key: string, listener: () => void) =>
+  void landed.set(key, listener)
 
 function notify(slot: Slot): void {
   for (const listener of slot.listeners) {
@@ -50,6 +50,7 @@ function slotFor(key: string, hostId?: string): Slot {
     listeners: new Set(),
     row: durableDraftRow(key, {
       backend: () => (hostId ? hostDraftBackend(key) : pageDraftRowBackend(key)),
+      saved: (unchanged) => unchanged || landed.get(key)?.(),
       // Text too big for the store stays in memory and removes the row, so an older, smaller draft can't come back.
       snapshot: () => {
         if (Object.keys(slot.fields).length === 0) {
@@ -59,9 +60,8 @@ function slotFor(key: string, hostId?: string): Slot {
         if (length >= slot.overCap) {
           return null
         }
-        const fitting = [slot.fields, withoutSpareFields(slot.fields)].find(fitsDeviceStore)
-        if (fitting) {
-          return fitting
+        if (fitsDeviceStore(slot.fields)) {
+          return slot.fields
         }
         slot.overCap = length
         return null

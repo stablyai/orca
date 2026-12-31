@@ -41,7 +41,7 @@ import {
   useAutomationEditorDraft,
   type AutomationEditorSection
 } from './use-automation-editor-draft'
-import type { AutomationTextField } from './bot-automation-kept-text'
+import type { AutomationTextField } from './automation-text-starts'
 import { useAutomationTargetDrafts } from './use-automation-target-drafts'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import type { PresentAutomationSheet } from './AutomationSheets'
