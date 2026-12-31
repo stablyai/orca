@@ -10405,7 +10405,7 @@
         "IntegrationsPane": {
           "3ba07f933b": "작업을 탐색하고 연결된 이슈 세부 정보로 워크스페이스를 시작합니다.",
           "70e885705b": "작업 공급자",
-          "1683acbac4": "풀 리퀘스트, MR, 검사 및 리뷰에 사용할 호스트를 연결합니다.",
+          "1683acbac4": "PR, MR, 검사 및 리뷰에 사용할 호스트를 연결합니다.",
           "298c65ecac": "리뷰 공급자"
         },
         "KagiSessionLinkForm": {
@@ -14528,7 +14528,7 @@
           "connectedHint": "워크스페이스와 키는 활성 런타임에 저장됩니다. 언제든 액세스를 더 추가할 수 있습니다.",
           "recheck": "연결 다시 확인",
           "skillTitle": "Linear 에이전트 스킬 설치",
-          "skillDescription": "에이전트가 /orca-linear로 이슈를 읽고 업데이트하며 풀 리퀘스트 또는 MR을 연결하도록 합니다.",
+          "skillDescription": "에이전트가 /orca-linear로 이슈를 읽고 업데이트하며 PR 또는 MR을 연결하도록 합니다.",
           "skillBlocked": "먼저 Linear를 연결한 다음 에이전트용 스킬을 설치하세요.",
           "skillPanelTitle": "Linear 스킬",
           "showDescription": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다."
@@ -29467,6 +29467,7 @@
       "taskUnavailable": "Orca가 모든 저장소를 확인하지 못했습니다. 누락된 체크아웃을 원래 경로로 복원한 후 다시 시도하세요."
     },
     "archiveTrust": {
+      "changedKept": "아카이브 스크립트가 실행되지 않았습니다. 승인한 후 orca.yaml이 변경되었습니다. 워크스페이스는 유지되었습니다. 새 스크립트를 검토하려면 다시 삭제하세요.",
       "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
       "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
@@ -35364,12 +35365,6 @@
       "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요.",
       "agentDisabledWithAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 이 호스트에서 사용할 수 있는 에이전트: {{agents}}.",
       "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다."
-    },
-    "lookAroundEvery": {
-      "every4h": "오전 8시~오후 8시, 4시간마다",
-      "every2h": "오전 8시~오후 8시, 2시간마다",
-      "twiceDaily": "하루 두 번, 오전 8시와 오후 1시",
-      "mornings": "매일 아침 오전 8시"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

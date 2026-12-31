@@ -28915,7 +28915,7 @@
       }
     },
     "toastFallbacks": {
-      "worktreeCreateFailed": "Não foi possível criar a árvore de trabalho.",
+      "worktreeCreateFailed": "Não foi possível criar a worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
       "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a branch base padrão deste repositório.",
@@ -30089,6 +30089,7 @@
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
     "archiveTrust": {
+      "changedKept": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script.",
       "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
@@ -30228,7 +30229,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branch para esta árvore de trabalho",
+      "title": "Branch para esta worktree",
       "existing": "Branch existente",
       "existingHint": "Novos commits são adicionados a esta branch.",
       "new": "Nova branch",
@@ -35556,12 +35557,6 @@
       "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los.",
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
       "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
-    },
-    "lookAroundEvery": {
-      "every4h": "A cada 4 horas, das 8h às 20h",
-      "every2h": "A cada 2 horas, das 8h às 20h",
-      "twiceDaily": "Duas vezes ao dia, às 8h e às 13h",
-      "mornings": "Toda manhã às 8h"
     },
     "google": {
       "bot": {

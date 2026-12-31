@@ -29523,6 +29523,7 @@
       "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut."
     },
     "archiveTrust": {
+      "changedKept": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen.",
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
@@ -30451,7 +30452,7 @@
       "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne den Arbeitsbereich dort aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
       "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne den Arbeitsbereich aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
-      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Arbeitsbereiche wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Arbeitsbereiche dann auf seinen Host, oder entferne sie aus Orca.",
       "folderPausedWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus, und das Verschieben auf WSL-Hosts ist derzeit pausiert. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
@@ -35220,12 +35221,6 @@
       "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
       "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
-    },
-    "lookAroundEvery": {
-      "every4h": "Alle 4 Stunden, 8 bis 20 Uhr",
-      "every2h": "Alle 2 Stunden, 8 bis 20 Uhr",
-      "twiceDaily": "Zweimal täglich, um 8 und 13 Uhr",
-      "mornings": "Jeden Morgen um 8 Uhr"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
