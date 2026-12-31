@@ -16,12 +16,12 @@ import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
-} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { makeReading, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
-import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
+import * as fbCd from '#shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as telemetryClient from '../../telemetry/client'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'

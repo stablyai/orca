@@ -5,7 +5,7 @@ export type ConnectorClaimCut = JournalConnectorReplyCut & { failedTurnId?: stri
 
 /** What a continuation about to be sent for a cut claims of the connector requests the cut owed:
  *  the reply outbox's recovery answers it, when connectors run. */
-export type ConnectorClaimSource = (
+type ConnectorClaimSource = (
   sessionId: string,
   cut: ConnectorClaimCut
 ) => Promise<AgentJournalConnectorClaim | undefined>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -17,7 +17,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
 import { LauncherSearchSheet } from './LauncherSearchSheet'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import {
   LauncherPickerHome,
   LauncherPickerOption,
@@ -153,10 +152,10 @@ export function LauncherModelPicker(props: {
           {...(page === 'home'
             ? {}
             : { onBack: { label: t('common.back', 'Back'), onPress: goHome } })}
-          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
         />
         <View style={styles.pageTop} />
-        <RisenSheetRows style={searchesModels && styles.results}>
+        <View style={searchesModels && styles.results}>
           {page === 'home' ? (
             <LauncherPickerHome
               title={titles.agent}
@@ -218,7 +217,7 @@ export function LauncherModelPicker(props: {
               onInvokeAction={goHome}
             />
           )}
-        </RisenSheetRows>
+        </View>
       </BottomDrawer>
       <LauncherSearchSheet
         visible={visible && searching}

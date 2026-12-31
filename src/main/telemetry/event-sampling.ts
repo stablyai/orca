@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import {
   isWorkflowOutcomeEventName,
   isWorkflowOutcomeSampledInstallId,
   workflowOutcomeSlotFromProps
-} from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+} from '#shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import {
   isPullRequestSidebarSampledInstallId,
   PULL_REQUEST_SIDEBAR_SAMPLE_RATE
@@ -139,9 +139,7 @@ const BOT_CAPS = {
 }
 export type BotOutcomeEvent = keyof typeof BOT_CAPS
 const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
-let sessionGeneration = 0
 export const registerEventSamplingSessionReset = (fn: () => void) => void sessionResets.add(fn)
-export const getEventSamplingSessionGeneration = () => sessionGeneration
 export const hasBotOutcomeSessionBudget = (n: BotOutcomeEvent) =>
   (botCounts.get(n) ?? 0) < BOT_CAPS[n]
 const isBotOutcomeEvent = (n: EventName): n is BotOutcomeEvent => n in BOT_CAPS
@@ -182,7 +180,7 @@ export function telemetryEventSampleRate(
   props: Readonly<Record<string, unknown>>,
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
-): 0.1 | 0.01 | 0.001 | 0 | 1 {
+): 0.1 | 0.05 | 0.01 | 0.001 | 0 | 1 {
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)
@@ -201,6 +199,9 @@ export function telemetryEventSampleRate(
   }
   if (name === 'mac_daemon_start') {
     return props.outcome === 'launchd' && props.runtime === 'node' ? 0.1 : 1
+  }
+  if (name === 'bot_item_restore_outcome') {
+    return props.result === 'shown' ? HEALTH_SAMPLE_RATE : 1
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001
@@ -354,6 +355,5 @@ export function resetEventSamplingForSession(): void {
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()
   botCounts.clear()
-  sessionGeneration += 1
   sessionResets.forEach((fn) => fn())
 }

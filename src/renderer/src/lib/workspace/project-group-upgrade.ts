@@ -7,7 +7,7 @@ import {
 import { withRenamedPreviewOwners } from '@/store/slices/editor/file-ids/markdown-preview-owner-rename'
 import { useAppStore } from '@/store'
 
-export type MultiRepoProjectUpgradeResult = {
+type MultiRepoProjectUpgradeResult = {
   upgraded: boolean
   projectId?: string
   repoId?: string

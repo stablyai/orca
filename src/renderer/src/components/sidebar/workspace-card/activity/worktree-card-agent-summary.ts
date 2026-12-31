@@ -6,7 +6,7 @@ import { agentRowDisplayDotState as getAgentDotState } from '#shared/agent-row-d
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SummaryAgentGroup = {
+type SummaryAgentGroup = {
   state: AgentDotState
   agents: DashboardAgentRowData[]
 }

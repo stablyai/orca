@@ -1,4 +1,4 @@
-import type { AgentSenderPublications } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+import type { AgentSenderPublications } from '#shared/orchestration/mailbox/agent-sender-publication-patch'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   indexLiveTabs,

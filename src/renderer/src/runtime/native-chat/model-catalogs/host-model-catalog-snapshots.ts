@@ -19,12 +19,12 @@ const hostWideGenerations = new Map<string, number>()
 const agentGenerations = new Map<string, number>()
 const hostWideRefreshGenerations = new Map<string, number>()
 const agentRefreshGenerations = new Map<string, number>()
-export type HostModelCatalogForgetOptions = {
+type HostModelCatalogForgetOptions = {
   invalidateMenus?: boolean
   refreshChats?: boolean
   evictHost?: boolean
 }
-export type HostModelCatalogForgottenListener = (
+type HostModelCatalogForgottenListener = (
   hostKey: string,
   agents?: readonly string[],
   options?: HostModelCatalogForgetOptions

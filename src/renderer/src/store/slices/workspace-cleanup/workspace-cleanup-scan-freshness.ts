@@ -13,7 +13,7 @@ import {
 } from '../../workspaces/catalog/workspace-record-fields'
 
 /** Reopening Browse workspaces within this window reuses the last host-qualified fleet scan. */
-export const WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS = 2 * 60 * 1000
+const WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS = 2 * 60 * 1000
 
 export type WorkspaceCleanupFreshnessState = Pick<
   AppState,

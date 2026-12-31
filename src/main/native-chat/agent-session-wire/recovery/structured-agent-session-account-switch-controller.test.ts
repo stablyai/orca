@@ -9,6 +9,8 @@ it.each([
   ['claude', 'last'],
   ['opencode2', 'first'],
   ['antigravity', 'same quota'],
+  ['opencode2', 'held then failed'],
+  ['antigravity', 'late notice'],
   ['antigravity', 'long schedule']
 ] as const)('%s switch with a resume save (%s)', async (provider, scenario) => {
   const workers = provider === 'claude' ? 10 : 1
@@ -73,7 +75,7 @@ it.each([
     serialize: (_id: string, run: () => Promise<unknown>) => run(),
     conversation: async () => ({ journal: { appendItem: async () => {} } }),
     deps: {
-      adapter: { usageLimitWork: () => (scheduled ? 'schedule-or-workflow' : 'command') },
+      adapter: { usageLimitWork: () => ({ schedule: scheduled, command: !scheduled }) },
       store: {
         hostId: 'local',
         getConversation: () => ({ currentFence: 1 }),
@@ -129,10 +131,17 @@ it.each([
     }
     await sweep.apply()
   }
-  const waiting = waits()
+  let waiting = scenario === 'late notice' ? [] : waits()
   if (scheduled) {
     await run()
     expect(moved).toEqual([])
+    if (scenario === 'late notice') {
+      now += 60_000
+      await run()
+      waiting = waits()
+      await Promise.resolve()
+      expect(await Promise.race([waiting[0], 'pending'])).toBe('held')
+    }
     if (scenario === 'long schedule') {
       now += 59_000
       await run()
@@ -151,12 +160,23 @@ it.each([
     await run()
   }
   expect(moved).toEqual(ids)
+  if (scenario === 'held then failed') {
+    await controller.releaseSwitched('0', cut, 'blocked')
+    now += 60_000
+    await controller.releaseSwitched('0', cut, 'blocked')
+    expect(await waiting[0]).toBe('held')
+    await controller.failSwitched('0', cut, 'failed')
+    expect(await controller.awaitSwitch('0', cut.turnItemId)).toBe('stays')
+    expect(controller.isMoved('0', cut)).toBe(false)
+    expect(released).toEqual(['0', '0'])
+    return
+  }
   for (const id of moved) {
     expect(controller.isSwitchedPending(id, cut)).toBe(true)
     controller.confirmContinued(id, cut)
   }
   expect(released).toEqual([])
   expect(await Promise.all(waiting)).toEqual(
-    ids.map(() => (scenario === 'long schedule' ? 'held' : 'moved'))
+    ids.map(() => (scenario === 'long schedule' || scenario === 'late notice' ? 'held' : 'moved'))
   )
 })

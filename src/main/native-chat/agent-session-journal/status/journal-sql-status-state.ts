@@ -1,25 +1,25 @@
-import { nativeChatTaskListTool } from '../../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
+import { nativeChatTaskListTool } from '#shared/native-chat/input/task-lists/native-chat-task-list'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionWorkScope } from '#shared/agent-session/view/structured-agent-session-main-agent-working'
 import {
   isStructuredAgentSessionCommandOnlyWork,
   isStructuredAgentSessionMainAgentWorking
-} from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import { activeStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/view/structured-agent-session-main-agent-working'
+import { activeStructuredAgentSessionTurn } from '#shared/agent-session/view/structured-agent-session-live-turn'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   isStructuredAgentSessionToolAction,
   structuredAgentSessionToolCallBlock
-} from '../../../../shared/agent-session/view/messages/structured-agent-session-tool-call-block'
-import { nativeChatStatusRequestOutcome } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import { structuredAgentSessionStatusStartedAt } from '../../../../shared/agent-session/view/structured-agent-session-status-started-at'
+} from '#shared/agent-session/view/messages/structured-agent-session-tool-call-block'
+import { nativeChatStatusRequestOutcome } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { structuredAgentSessionStatusStartedAt } from '#shared/agent-session/view/structured-agent-session-status-started-at'
 import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   normalizeOptionalField
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { describeToolInput } from '../../../../shared/native-chat/tools/native-chat-tool-summary'
-import { connectorTurnCommand } from '../../../../shared/connectors/connector-turn-activity-line'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-types'
+import { describeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
+import { connectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlOrcaStopCut } from '../journal-sql-status-cuts'
 import {
@@ -27,8 +27,8 @@ import {
   readJournalSqlTurnFailure
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
-import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
-import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
+import { agentSessionCurrentContextBody } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { readJournalSqlQuietReplyEndedAt } from './journal-sql-quiet-answer'
 
 import type { JournalStatusState } from './journal-status-state'

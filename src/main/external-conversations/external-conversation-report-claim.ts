@@ -47,6 +47,7 @@ export async function claimReportCut(
   const submissionItemId = agentJournalSubmissionKey(cut.turnId)
   const window = await reads
     ?.operationWindow({
+      caller: 'report-claim',
       turnIds: [cut.turnId],
       itemIds: [cut.turnId, submissionItemId],
       anchorsOnly: true,

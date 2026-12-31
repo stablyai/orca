@@ -16,7 +16,7 @@ import { VmBuildFailureCard, type VmBuildFailure } from './VmBuildFailureCard'
 type VmBuildStep = { id: 'provision' | 'checks' | 'create'; state: WorktreeSetupStepState }
 
 /** Provision, then the VM's environment checks, then the workspace; a failed step keeps the steps before it done. */
-export function deriveVmBuildSteps(
+function deriveVmBuildSteps(
   entry: Pick<PendingWorktreeCreation, 'status' | 'environmentCheck'>
 ): VmBuildStep[] {
   const check = entry.environmentCheck?.status

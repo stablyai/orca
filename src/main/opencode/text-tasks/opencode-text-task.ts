@@ -1,8 +1,8 @@
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import { cleanAgentAnswer } from '../../text-generation/failures/source-control-agent-failure'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import { OpenCodeTextTaskError, runOwnedOpenCodeTextTask } from './opencode-owned-text-task'
 import { runOpenCodeWslTextTask } from './wsl/opencode-wsl-text-task'
 import { killSourceControlAgentProcess } from '../../text-generation/execution/source-control-agent-termination'
@@ -11,7 +11,7 @@ import {
   localGenerationLaneKey,
   setLocalGenerationCancelToken
 } from '../../text-generation/execution/source-control-generation-lanes'
-import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import type {
   InternalTextGenerationResult,

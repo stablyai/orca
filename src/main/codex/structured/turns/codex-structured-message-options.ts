@@ -65,7 +65,8 @@ export function readCodexMessageSteeringInputs(
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
     },
-    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {}),
+    sleepingUntil: session.sleepingUntil
   }
 }
 

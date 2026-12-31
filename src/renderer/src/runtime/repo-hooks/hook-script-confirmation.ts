@@ -68,7 +68,7 @@ export function isDesktopHookRepoTrusted(
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
-export type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
+type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
 
 /** A run carries the approved content's hash (empty content included) unless the whole repo is trusted. */
 export type HookTrustApproval = {

@@ -16,7 +16,7 @@ const FIELD_CONTROL_CLASS = 'border-input bg-input/30 shadow-xs dark:bg-input/30
 const AUTOMATION_CRON_FIELD_IDS = ['minute', 'hour', 'day', 'month', 'weekday'] as const
 
 /** Cron field headers in cron field order, in the configured UI language. */
-export function getAutomationCronFieldLabels(t: Translate = translate): readonly string[] {
+function getAutomationCronFieldLabels(t: Translate = translate): readonly string[] {
   return [
     t('auto.components.automations.AutomationCustomCronPanel.a226dbdd40', 'Minute'),
     t('auto.components.automations.AutomationCustomCronPanel.ec9c1e35df', 'Hour'),
@@ -26,7 +26,7 @@ export function getAutomationCronFieldLabels(t: Translate = translate): readonly
   ]
 }
 
-export function getCronScheduleStatusLabel(
+function getCronScheduleStatusLabel(
   schedule: string,
   validateSchedule: (schedule: string) => boolean,
   t: Translate = translate,
@@ -65,7 +65,7 @@ export function getCronScheduleStatusLabel(
   return { kind: 'valid', label: formatUiAutomationScheduleDescriptor(descriptor, t, intlLocale) }
 }
 
-export function getCronFieldValues(schedule: string): readonly string[] {
+function getCronFieldValues(schedule: string): readonly string[] {
   const parts = getAutomationCronExpressionFields(schedule)
   return AUTOMATION_CRON_FIELD_IDS.map((_, index) => parts[index] ?? '...')
 }

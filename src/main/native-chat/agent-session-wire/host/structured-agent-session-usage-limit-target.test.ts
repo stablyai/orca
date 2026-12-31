@@ -293,12 +293,13 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
         }
       }
     ])
-    await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt: NOW + 3600000, at: NOW + 1 })
-    const { turnItemId } = (await rig.journal().reads.usageLimitCut())!
     if (scenario === 'owed wake-up') {
       host.publishChildWorkEvidence(id, [], undefined, { owedTo: new Set(['finished']) })
     }
+    // The limited turn starts a background pass at once, so everything it reads must be set by now.
     clock += 1000
+    await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt: NOW + 3600000, at: NOW + 1 })
+    const { turnItemId } = (await rig.journal().reads.usageLimitCut())!
     await host.usageLimitContinue.tick()
     const verdict = host.usageLimitContinue.awaitLimitSwitch(id, turnItemId)
     if (scenario !== 'command') {

@@ -1,6 +1,6 @@
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
-import { monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
-import { errorMessage } from '../../shared/errors/error-message'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { errorMessage } from '#shared/errors/error-message'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { createChildProcessHost, isHelper, replaceWhenStalled } from './child-process-helper'

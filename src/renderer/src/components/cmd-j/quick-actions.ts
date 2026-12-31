@@ -31,7 +31,7 @@ import { getAppQuickActions } from './app-quick-actions'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
-export type CmdJQuickActionRunResult =
+type CmdJQuickActionRunResult =
   | { status: 'ok' }
   | {
       status: 'unavailable'

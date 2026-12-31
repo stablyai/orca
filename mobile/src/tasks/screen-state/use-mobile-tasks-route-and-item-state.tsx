@@ -6,7 +6,9 @@ import type {
 } from '../hosted-review/github-work-item-source-errors'
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
+import { readTaskRepos } from '../repositories/read-task-repos'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
@@ -17,7 +19,6 @@ import {
   type TaskProvider,
   normalizeVisibleTaskProviders
 } from '../../../../src/shared/work-items/task-providers'
-import { newTabRepoListRead } from '../../session/agent-launch/mobile-runtime-repo-operations'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useTaskHostRepos } from '../repositories/use-task-host-repos'
 import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-options'
@@ -43,9 +44,7 @@ import type {
   ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
-  PendingProjectGitHubMerge,
   HostedMergeStart,
-  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
 import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
@@ -56,6 +55,7 @@ import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/w
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
+  const queryClient = useQueryClient()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { client: desktopClient, state: connState } = useHostClient(hostId)
@@ -67,11 +67,7 @@ export function useMobileTasksRouteAndItemState() {
   const repoList = useHostRepoList<RepoSummary>(
     desktopClient,
     desktopClient && connState === 'connected'
-      ? async () => {
-          const reply = await newTabRepoListRead.request(desktopClient, { deferInlineIcons: true })
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-          return newTabRepoListRead.interpret(reply) as RepoSummary[]
-        }
+      ? (live) => readTaskRepos(queryClient, hostId, desktopClient, live)
       : null
   )
   // One routed client sends each server repo’s calls to its owner.
@@ -89,11 +85,13 @@ export function useMobileTasksRouteAndItemState() {
   // GitHub's paged list backs Issues and Pull requests; a board names its own source.
   const [provider, setProvider] = useState<TaskProvider>('github')
   const [createSource, setCreateSource] = useState<TaskProvider>('github')
+  const [githubMissing, setGithubMissing] = useState(false)
   const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
     normalizeVisibleTaskProviders(undefined)
   )
   const [linearConnected, setLinearConnected] = useState(false)
+  const [linearNeedsReconnect, setLinearNeedsReconnect] = useState(false)
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(client, connState)
   const jiraStatusRequestIdRef = useRef(0)
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
@@ -105,7 +103,7 @@ export function useMobileTasksRouteAndItemState() {
     setSelectedGitLabTodoRepoId(null)
   }
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
-  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
+  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('status')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
   const [linearDisplayProperties, setLinearDisplayProperties] = useState<
     ReadonlySet<LinearDisplayProperty>
@@ -198,9 +196,14 @@ export function useMobileTasksRouteAndItemState() {
   const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
   // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+    (
+      update: SetStateAction<string>,
+      item?: ActionableTaskItem,
+      action?: SideAction,
+      wanted?: string
+    ) => {
       if (item) {
-        failItem(item, typeof update === 'function' ? update('') : update, action)
+        failItem(item, typeof update === 'function' ? update('') : update, action, wanted)
       } else {
         setListError(update)
       }
@@ -221,10 +224,7 @@ export function useMobileTasksRouteAndItemState() {
     () => new Set()
   )
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
-  const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
-    useState<PendingProjectGitHubMerge | null>(null)
   const [pendingHostedStateChange, setPendingHostedStateChange] =
     useState<PendingHostedStateChange | null>(null)
   return {
@@ -254,6 +254,8 @@ export function useMobileTasksRouteAndItemState() {
     setHiddenSources,
     createSource,
     setCreateSource,
+    githubMissing,
+    setGithubMissing,
     gitlabMissing,
     setGitlabMissing,
     provider,
@@ -262,6 +264,8 @@ export function useMobileTasksRouteAndItemState() {
     setVisibleProviders,
     linearConnected,
     setLinearConnected,
+    linearNeedsReconnect,
+    setLinearNeedsReconnect,
     jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,
@@ -363,12 +367,8 @@ export function useMobileTasksRouteAndItemState() {
     clearItemFailure,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,
-    mergeMethodProjectRow,
-    setMergeMethodProjectRow,
     pendingHostedMerge,
     setPendingHostedMerge,
-    pendingProjectGitHubMerge,
-    setPendingProjectGitHubMerge,
     pendingHostedStateChange,
     setPendingHostedStateChange,
     copiedLinkKey,

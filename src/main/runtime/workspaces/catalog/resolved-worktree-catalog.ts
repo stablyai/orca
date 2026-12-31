@@ -65,7 +65,7 @@ import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-wo
 import { resolvedWorktreeRow, resolvedWorktreeForHost } from './resolved-worktree-row'
 
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
-export type ResolvedWorktreeCatalogHost = {
+type ResolvedWorktreeCatalogHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
 }

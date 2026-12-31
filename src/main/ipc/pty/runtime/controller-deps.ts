@@ -2,8 +2,8 @@ import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,

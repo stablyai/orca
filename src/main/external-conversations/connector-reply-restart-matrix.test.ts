@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { recordJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'

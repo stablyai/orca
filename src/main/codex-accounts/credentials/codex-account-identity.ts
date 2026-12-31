@@ -1,10 +1,10 @@
 import { hasChatGptCredential } from './codex-credential-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { CodexSystemDefaultIdentity } from '#shared/agent-accounts/managed-account-types'
 import {
   readCodexAuthIdentity,
   type CodexAuthIdentity as ResolvedCodexIdentity

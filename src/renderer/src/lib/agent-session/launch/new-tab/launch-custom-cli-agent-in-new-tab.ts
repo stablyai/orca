@@ -34,7 +34,7 @@ export function tryLaunchCustomCliAgentInNewTab(
 }
 
 /** Opens a terminal tab running a user-configured custom CLI agent. */
-export function launchCustomCliAgentInNewTab(
+function launchCustomCliAgentInNewTab(
   store: ReturnType<typeof agentTabLaunchStore>,
   args: LaunchAgentInNewTabArgs,
   config: CustomCliAgentConfig,
@@ -71,7 +71,7 @@ export function launchCustomCliAgentInNewTab(
     pendingStartup: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       command: plan.launchCommand,
-      ...(plan.env ? { env: plan.env } : {}),
+      env: plan.env,
       launchConfig: plan.launchConfig
     }
   })

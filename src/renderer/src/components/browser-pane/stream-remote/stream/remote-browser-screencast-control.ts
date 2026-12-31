@@ -42,7 +42,7 @@ export async function assertRemoteBrowserScreencastSupported(args: {
   }
 }
 
-export type RemoteBrowserScreencastControlChannel = {
+type RemoteBrowserScreencastControlChannel = {
   onReady: (ackSubscriptionId: string | null, binaryControl: boolean) => void
   attachBinarySender: (
     sendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void,

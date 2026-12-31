@@ -11,6 +11,8 @@ import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-
 
 import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import type { NativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
+import { markOrcaOpenedChatUsed } from '../orca-opened-chats'
+import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
 import { reconcileNativeChatStagedDraft } from './native-chat-draft-attachment-staging'
 // Memory owns drafts; storage keeps a copy shared by the API and persistence modules.
 
@@ -34,6 +36,106 @@ export type UnconfirmedDraftChange = {
 }
 
 export const records = new Map<string, DraftRecord>()
+// Sweep callers pass `<store>/<upload id>` and every attachment sits directly inside it.
+const draftScopesByImageDir = new Map<string, Map<string, number>>()
+
+export function draftScopesWithLocalImageIn(
+  uploadDir: string
+): ReadonlyMap<string, number> | undefined {
+  return draftScopesByImageDir.get(uploadDir)
+}
+
+function eligibleLocalImagePath(image: NativeChatComposerDraftImage): string | undefined {
+  if (image.unavailableName !== undefined || image.connectionId) {
+    return undefined
+  }
+  return image.path || undefined
+}
+
+function adjustDraftImageDir(scope: string, path: string, delta: number): void {
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  if (slash < 0) {
+    return
+  }
+  const dir = path.slice(0, slash)
+  let scopes = draftScopesByImageDir.get(dir)
+  const next = (scopes?.get(scope) ?? 0) + delta
+  if (next > 0) {
+    if (!scopes) {
+      scopes = new Map()
+      draftScopesByImageDir.set(dir, scopes)
+    }
+    scopes.set(scope, next)
+  } else if (scopes) {
+    scopes.delete(scope)
+    if (scopes.size === 0) {
+      draftScopesByImageDir.delete(dir)
+    }
+  }
+}
+
+function updateDraftImageDirIndex(
+  scope: string,
+  previous?: readonly NativeChatComposerDraftImage[],
+  next?: readonly NativeChatComposerDraftImage[]
+): void {
+  if (previous === next || (!previous?.length && !next?.length)) {
+    return
+  }
+  const prevList = previous ?? []
+  const nextList = next ?? []
+  let start = 0
+  const minLen = Math.min(prevList.length, nextList.length)
+  while (
+    start < minLen &&
+    eligibleLocalImagePath(prevList[start]) === eligibleLocalImagePath(nextList[start])
+  ) {
+    start++
+  }
+  let prevEnd = prevList.length
+  let nextEnd = nextList.length
+  while (
+    prevEnd > start &&
+    nextEnd > start &&
+    eligibleLocalImagePath(prevList[prevEnd - 1]) === eligibleLocalImagePath(nextList[nextEnd - 1])
+  ) {
+    prevEnd--
+    nextEnd--
+  }
+  if (start === prevEnd && start === nextEnd) {
+    return
+  }
+  if (start === prevEnd || start === nextEnd) {
+    const delta = start === prevEnd ? 1 : -1
+    const list = start === prevEnd ? nextList : prevList
+    const end = start === prevEnd ? nextEnd : prevEnd
+    for (let i = start; i < end; i++) {
+      const path = eligibleLocalImagePath(list[i])
+      if (path) {
+        adjustDraftImageDir(scope, path, delta)
+      }
+    }
+    return
+  }
+  const deltas = new Map<string, number>()
+  for (let i = start; i < prevEnd; i++) {
+    const path = eligibleLocalImagePath(prevList[i])
+    if (path) {
+      deltas.set(path, (deltas.get(path) ?? 0) - 1)
+    }
+  }
+  for (let i = start; i < nextEnd; i++) {
+    const path = eligibleLocalImagePath(nextList[i])
+    if (path) {
+      deltas.set(path, (deltas.get(path) ?? 0) + 1)
+    }
+  }
+  for (const [path, delta] of deltas) {
+    if (delta !== 0) {
+      adjustDraftImageDir(scope, path, delta)
+    }
+  }
+}
 export type NativeChatDraftPosition = (
   | { at: 'loaded' | 'end' }
   | { at: 'selection'; from: number; to: number }
@@ -70,6 +172,10 @@ export function installNativeChatDraftRecord(
     retireNativeChatDraftPosition(previous)
   }
   if (draft) {
+    const sessionId = structuredAgentSessionIdOfDraftScope(scope)
+    if (sessionId) {
+      markOrcaOpenedChatUsed(sessionId)
+    }
     if (position) {
       nativeChatDraftPositions.set(draft, position)
     }
@@ -77,6 +183,7 @@ export function installNativeChatDraftRecord(
   } else {
     records.delete(scope)
   }
+  updateDraftImageDirIndex(scope, previous?.images, draft?.images)
   reconcileNativeChatStagedDraft(scope, draft)
 }
 
@@ -228,6 +335,7 @@ export function clearDraftMemoryForTests(): void {
     retireNativeChatDraftPosition(draft)
   }
   records.clear()
+  draftScopesByImageDir.clear()
   dirtyScopes.clear()
   unconfirmed.clear()
   deferredRemovals.clear()

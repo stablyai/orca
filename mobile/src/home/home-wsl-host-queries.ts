@@ -3,8 +3,8 @@ import {
   MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+} from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { noteRowSnoozes } from '../agents/threads/thread-snooze-deadlines'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'
@@ -17,7 +17,7 @@ import {
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { ServerRowSnapshots } from '../worktree/execution-hosts/server-workspaces'
-import { acceptedDeletes } from '../worktree/catalog/accepted-deletes'
+import { acceptedRowWrites } from '../worktree/catalog/accepted-row-writes'
 import {
   HOME_ROWS_TOO_LARGE,
   homeWslHosts,
@@ -106,7 +106,7 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
 export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostRows>({
   family: 'relayHosts.homeWslHostRows',
   fetch: async (client, target, _input, _previous, { hostId }) => {
-    const deletesSeen = acceptedDeletes()
+    const writesSeen = acceptedRowWrites()
     const rows = await homeWslRowSnapshots.readOne(client, target.exec)
     // The desktop answers this without reading the server; Home shows the server unavailable, not failed.
     if (rows === null && homeWslRowSnapshots.isTooLarge(client, target.exec)) {
@@ -117,7 +117,7 @@ export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
       throw new Error('The WSL host’s rows could not be read.')
     }
     noteRowSnoozes(hostId, target.exec, rows.worktrees)
-    return { ...rows, deletesSeen }
+    return { ...rows, writesSeen }
   },
   // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.
   staleTime: Infinity,

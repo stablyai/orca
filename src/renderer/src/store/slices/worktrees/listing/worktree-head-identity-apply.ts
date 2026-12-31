@@ -5,7 +5,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
-export type WorktreeHeadIdentityApplyDeps = {
+type WorktreeHeadIdentityApplyDeps = {
   getWorktreesForRepo: (repoId: string) => Worktree[] | undefined
   updateWorktreeGitIdentity: (
     worktreeId: string,

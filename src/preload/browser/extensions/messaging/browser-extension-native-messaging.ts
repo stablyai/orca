@@ -1,6 +1,6 @@
 import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-main-world'
 
-export type BrowserExtensionNativeMessagingContext = 'page' | 'worker'
+type BrowserExtensionNativeMessagingContext = 'page' | 'worker'
 
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown

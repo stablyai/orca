@@ -48,7 +48,7 @@ import {
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
 
 /** How a terminal chat delivers a send: slash-like text alone is typed as a command; anything with images is a message. */
-export function nativeChatPtySendRoute(
+function nativeChatPtySendRoute(
   classification: NativeChatSendClassification,
   imageCount: number
 ): 'command' | 'message' {

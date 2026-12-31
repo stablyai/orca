@@ -79,7 +79,7 @@ function update(fields: Partial<GitHubInstallRecord>): void {
   }
 }
 
-export function readGitHubInstallRecord(): GitHubInstallRecord | null {
+function readGitHubInstallRecord(): GitHubInstallRecord | null {
   return record
 }
 

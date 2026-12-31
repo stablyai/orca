@@ -159,7 +159,7 @@ function streamedSlotHeight(
  * window rebuilds no transcript structure. Null when a streamed row would draw differently (its
  * first words, an image, a run's lead) or is drawn inside a note cluster, which needs a full build.
  */
-export function withStreamedRows(
+function withStreamedRows(
   slots: NativeChatTranscriptSlot[],
   built: readonly NativeChatMessage[],
   rows: readonly NativeChatMessage[],

@@ -7,7 +7,7 @@ import {
 import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
 import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 
-export type BrowserAddressBarSubmission =
+type BrowserAddressBarSubmission =
   | { status: 'navigate'; url: string }
   | { status: 'invalid'; loadError: BrowserLoadError }
 
@@ -42,7 +42,7 @@ export function resolveBrowserAddressBarSubmission(
       description: fileUrlUnsupported
         ? translate(
             'auto.components.browser.pane.BrowserPane.fileUrlUnsupported',
-            'This browser tab cannot open local files. Use "Open Preview to the Side" on the file instead.'
+            'This browser tab cannot open local files. Use "Open in Orca Browser" on the file instead.'
           )
         : translate(
             'auto.components.browser.pane.BrowserPane.87eb75f7d2',

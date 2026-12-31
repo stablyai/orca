@@ -10,7 +10,7 @@ import { sentenceSeparatorAfter } from '#shared/text/sentence-joining'
 import { Button } from '../../../ui/button'
 import { appStoreActions } from '@/store/actions'
 
-export const AGY_INSTALL_DOCS_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
+const AGY_INSTALL_DOCS_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
 
 /** agy on this host: Google's installer when it's missing, its Update when a newer agy is out.
  *  Renders nothing while agy is found and current. */

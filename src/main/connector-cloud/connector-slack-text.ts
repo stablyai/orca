@@ -1,23 +1,23 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
-import { botItemCommentImages } from '../../shared/bots/items/bot-items'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { botItemQuestionLine, botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
   type ConnectorItemAskContent,
   type ConnectorItemAskOption,
   type ConnectorItemAskQuestion
-} from '../../shared/connector-item-ask-contract'
+} from '#shared/connector-item-ask-contract'
 import {
   SLACK_CARD_LIMITS,
   type SlackCard,
   type SlackCardBlock
-} from '../../shared/connector-slack-card'
-import type { ConnectorReview } from '../../shared/connector-review-contract'
-import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
-import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
-import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/connector-slack-card'
+import type { ConnectorReview } from '#shared/connector-review-contract'
+import { isRefOf, slackChannelIdOf } from '#shared/connector-place-names'
+import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'

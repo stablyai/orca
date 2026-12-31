@@ -2,19 +2,19 @@ import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-w
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
   sealedStorageRefusal
 } from './profile-cloud-session-sealing'
-import { isUnreadableError, writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { isUnreadableError, writeSecureJsonFile } from '#shared/secure-storage/secure-file'
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
   OrcaCloudSessionPersistence
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { getOrcaProfileDirectory } from '../profile-storage-paths'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
 import {

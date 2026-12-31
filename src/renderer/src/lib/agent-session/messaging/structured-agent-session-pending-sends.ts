@@ -63,7 +63,7 @@ type SessionSends = {
   listeners: Set<() => void>
 }
 
-export const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
+const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
 const sessions = new Map<string, SessionSends>()
 
 function sessionSends(sessionId: string): SessionSends {

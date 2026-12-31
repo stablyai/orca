@@ -23,7 +23,7 @@ const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
 const NON_FINAL_I = /i./
 
-export type WorkspaceTabAgentSnippetMatch = {
+type WorkspaceTabAgentSnippetMatch = {
   text: string
   ranges: readonly MatchRange[]
   rank: PaletteDocumentRank

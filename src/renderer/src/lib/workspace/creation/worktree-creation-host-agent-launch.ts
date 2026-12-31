@@ -133,7 +133,7 @@ export function worktreeCreationAgentLaunchOptions(
   }
 }
 
-export class WorktreeLegacyPreparationError extends Error {
+class WorktreeLegacyPreparationError extends Error {
   constructor(readonly preparationError: unknown) {
     super('Workspace launch preparation failed', { cause: preparationError })
   }

@@ -6,12 +6,15 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { AgentListRow } from '../agent-list-rows'
 import { reopenThread } from './reopen-thread'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Opens a thread whose tab is gone, unless the user has left or picked another by the time it is back. */
 export function useReopenThread(
   clients: readonly { hostId: string; client: RpcClient }[],
   focused: boolean,
-  showToast: (message: string) => void
+  showToast: (message: string) => void,
+  /** Its tab is there again, whether or not the user is still waiting for it. */
+  onReopened: (row: AgentListRow) => void
 ): (row: AgentListRow, thread: ClosedThread) => Promise<void> {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
@@ -43,11 +46,14 @@ export function useReopenThread(
           thread
         }
       )
+      if (result.kind === 'opened') {
+        onReopened(row)
+      }
       if (own !== attempt.current) {
         return
       }
       if (result.kind === 'failed') {
-        showToast(result.message)
+        failToast(showToast, result.message)
         return
       }
       openMobileSession({
@@ -60,6 +66,6 @@ export function useReopenThread(
         ...(result.paneKey ? { paneKey: result.paneKey } : {})
       })
     },
-    [openMobileSession, showToast, t]
+    [onReopened, openMobileSession, showToast, t]
   )
 }

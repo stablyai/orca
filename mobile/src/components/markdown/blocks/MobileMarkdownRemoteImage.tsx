@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text } from 'react-native'
-import { BoundedMap } from '../../../../../src/shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { ImageFadeIn } from '../../motion/ImageFadeIn'
 import { MobileImageViewer } from '../../../files/media/presentation/MobileImageViewer'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'

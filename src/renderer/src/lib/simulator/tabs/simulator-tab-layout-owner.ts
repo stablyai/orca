@@ -9,7 +9,7 @@ import {
 import type { AppState } from '@/store/types'
 import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/frames/desktop-created-server-tabs'
 
-export type SimulatorTabOpen = {
+type SimulatorTabOpen = {
   worktreeId: string
   label: string
   /** The group the tab joins, or the group a new split goes beside. */

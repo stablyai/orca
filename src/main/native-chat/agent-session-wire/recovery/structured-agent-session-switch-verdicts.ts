@@ -27,7 +27,7 @@ import {
   AutomaticSwitchContinuationTracker,
   continuedReleaseResult
 } from '../../../telemetry/automatic-account-switch-telemetry'
-import type { AutomaticAccountSwitchContinuedResult as ContResult } from '../../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { AutomaticAccountSwitchContinuedResult as ContResult } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold }
@@ -80,7 +80,7 @@ export function createAccountSwitchVerdicts(
       insert(key, { sessionId, turnItemId, verdict, waiters: new Set() })
       return
     }
-    const wasPending = existing.verdict === undefined
+    const wasPending = existing.verdict === undefined || existing.verdict === 'held'
     existing.switched = false
     existing.verdict = verdict
     pending.delete(key)
@@ -102,6 +102,7 @@ export function createAccountSwitchVerdicts(
       insert(key, { sessionId, turnItemId, switched: true, waiters: new Set() })
       return true
     }
+    existing.blockedSince = undefined
     existing.switched = true
     if (existing.verdict !== undefined) {
       existing.verdict = undefined
@@ -117,9 +118,11 @@ export function createAccountSwitchVerdicts(
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
     if (existing && existing.verdict !== 'moved') {
-      continued.emit(key, 'turn_started', context.childWorkOpen(id, 'commands'))
+      const report = continued.takeStartReport(key, context.childWorkOpen(id, 'commands'))
       record(key, existing.sessionId, existing.turnItemId, 'moved')
+      return report
     }
+    return undefined
   }
 
   const holdExpired = (entry: SwitchVerdictEntry) =>
@@ -140,7 +143,7 @@ export function createAccountSwitchVerdicts(
         }
         continued.emit(key, result === 'blocked' ? 'waiting' : result)
       }
-      if (entry && entry.verdict === undefined && entry.switched) {
+      if (entry && (entry.switched || (entry.verdict === 'held' && result !== 'waiting'))) {
         entry.switchedAbandoned = true
         const verdict = result === 'blocked' ? 'held' : 'stays'
         record(key, entry.sessionId, entry.turnItemId, verdict, released)
@@ -155,10 +158,11 @@ export function createAccountSwitchVerdicts(
     await Promise.all([...released].map((id) => Promise.resolve(reobserveTurnEnd(id)).catch(warn)))
   }
 
-  const wait = (entry: SwitchVerdictEntry): Promise<AccountSwitchVerdict> =>
-    entry.verdict !== undefined
-      ? Promise.resolve(entry.verdict)
-      : new Promise((resolve) => entry.waiters.add(resolve))
+  const wait = (entry: SwitchVerdictEntry) =>
+    entry.verdict ??
+    (entry.blockedSince !== undefined && holdExpired(entry)
+      ? 'held'
+      : new Promise<AccountSwitchVerdict>((resolve) => entry.waiters.add(resolve)))
 
   const undecided = (id: string, entry?: SwitchVerdictEntry) => undecidedSwitchHold(deps, id, entry)
   const holdsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): AccountSwitchHold => {
@@ -311,6 +315,7 @@ export function createAccountSwitchVerdicts(
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
     deferSchedule(id: string, cut: HostUsageLimitCut): 'defer' {
+      holdsEnd(id, cut)
       const entry = entryFor(id, cut)
       // Release notices only. The next sweep must still be able to choose an account.
       if (entry && holdExpired(entry)) {

@@ -25,6 +25,8 @@ export type BotItemListQuery = {
   order?: 'desc' | 'asc'
   /** Only items whose effective activity (last_activity_at and any snooze wake) is at or before this time. */
   activeAtMost?: number
+  /** Leave out items snoozed past this time, counts included. */
+  awakeAt?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
   /** Also when each item's status began; first page only. */

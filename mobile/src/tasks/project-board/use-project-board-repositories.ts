@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { githubProjectHost } from '../../../../src/shared/github/projects/project-identity'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'

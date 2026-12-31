@@ -10,12 +10,13 @@ import {
   resumeHistorySessionInTerminal
 } from './resume-history-session'
 import { triggerError, triggerSelection } from '../platform/haptics/haptics'
-import type * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { getLiveWorktreeDisplayName } from '../worktree/row-presentation/worktree-display-name'
 import type { MobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 
 /** History's Resume: the session's own chat when one holds it, else a terminal the host prepared. */
@@ -60,7 +61,9 @@ export function useAgentHistorySessionResume({
         return
       }
       if (!client || connState !== 'connected') {
-        setResumeMessage(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        showResumeToast(
+          t('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+        )
         triggerError()
         return
       }
@@ -76,10 +79,10 @@ export function useAgentHistorySessionResume({
             client,
             session,
             hostId,
+            workspaceName: (id) => getLiveWorktreeDisplayName(worktrees, id),
             assertCurrentOwner,
-            opened: (href) => {
-              router.replace(href)
-            },
+            // Pushed, so Back returns to the list and its search.
+            opened: (href) => router.push(href),
             failed: (reason, workspaceKind) => {
               triggerError()
               const message = mobileStructuredSessionOpenMessage(
@@ -121,13 +124,15 @@ export function useAgentHistorySessionResume({
         if (!isStillShown()) {
           return
         }
-        setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent thread queued.'))
         if (isTopRoute()) {
           openResumedTerminal({
             worktreeId: resumed.worktreeId,
+            workspaceName: getLiveWorktreeDisplayName(worktrees, resumed.worktreeId),
             resumed: resumed.terminal,
             fromSession: origin === 'session' && resumed.worktreeId === worktreeId
           })
+        } else {
+          setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent thread queued.'))
         }
       } catch (err) {
         triggerError()
@@ -163,6 +168,7 @@ export function useAgentHistorySessionResume({
     resumeMessage,
     setResumeMessage,
     resumeToast,
+    showResumeToast,
     setBusySessionId,
     isBusy
   }

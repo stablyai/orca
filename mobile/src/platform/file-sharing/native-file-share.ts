@@ -2,10 +2,7 @@ import { getMediaLibraryPermissionsAsync, PermissionStatus } from 'expo-image-pi
 import { useMemo } from 'react'
 import { Platform } from 'react-native'
 import { saveImageToPhotos, shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
-import {
-  filePreviewExtension,
-  filePreviewForPath
-} from '../../../../src/shared/file-preview/file-preview-kind'
+import { filePreviewExtension, filePreviewForPath } from '#shared/file-preview/file-preview-kind'
 import { mobileFileMediaMime } from '../../files/media/mobile-file-media'
 import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { videoSaveParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-video-save-verb'

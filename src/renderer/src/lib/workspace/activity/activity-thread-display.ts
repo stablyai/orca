@@ -19,7 +19,7 @@ import { agentVerdictStatusLine } from '#shared/agent-status/presentation/agent-
 const TERSE_FOLLOW_UP_PATTERN =
   /^(yes|no|ok|yep|nope|sure|thanks|thank you|please|proceed|continue|go ahead|lgtm|done|looks good|ok proceed|hi|hey|hello|yo)\.?$/i
 
-export function isTerseAgentFollowUpPrompt(prompt: string): boolean {
+function isTerseAgentFollowUpPrompt(prompt: string): boolean {
   const trimmed = prompt.trim()
   if (!trimmed) {
     return true

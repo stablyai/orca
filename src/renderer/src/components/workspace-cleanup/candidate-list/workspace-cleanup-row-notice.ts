@@ -12,7 +12,7 @@ import {
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
-export type WorkspaceCleanupRowNotice = {
+type WorkspaceCleanupRowNotice = {
   /** Warning for local files at risk; plain for why a row cannot be deleted. */
   tone: 'warning' | 'plain'
   text: string

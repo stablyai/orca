@@ -9,7 +9,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 
 // Path scores must exceed every display-name score; choose an offset above realistic display-name lengths.
 const PATH_SCORE_OFFSET = 1000
-export const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 type RepoMatch = {
   repo: Repo

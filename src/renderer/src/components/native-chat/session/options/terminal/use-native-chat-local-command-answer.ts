@@ -10,7 +10,7 @@ import {
 } from '../../../usage/native-chat-context-usage-answer'
 import type { NativeChatPtySessionOptionsSurface } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 
-export type NativeChatModelContextWindow = (modelId: string) => number | null
+type NativeChatModelContextWindow = (modelId: string) => number | null
 
 export type NativeChatLocalCommandAnswer = (
   command: string,

@@ -1,10 +1,11 @@
+import { glassSurface } from '../components/glass/glass-surface'
 import { useContext, useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CircleAlert, Laptop, Smartphone } from 'lucide-react-native'
 import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
@@ -104,7 +105,7 @@ function MobileDictationPill({
   return (
     <View style={styles.pill}>
       <Pressable
-        style={styles.body}
+        style={({ pressed }) => [styles.body, pressed && pressedStyle]}
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={
@@ -191,7 +192,7 @@ function MobileDictationToast({
               accessibilityRole="button"
               hitSlop={8}
               // The message gives way; the action is never cut.
-              style={styles.toastActionPress}
+              style={({ pressed }) => [styles.toastActionPress, pressed && pressedStyle]}
               onPress={() => {
                 onDone()
                 ;(toast.open ?? toast.action?.onPress)?.()
@@ -245,7 +246,7 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
 
 const PILL_HEIGHT = 56
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   // Above every screen's own floating controls, below drawers and the host's pending cover (1000).
   layer: {
     position: 'absolute',
@@ -255,9 +256,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pill: {
     height: PILL_HEIGHT,
     borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    ...glassSurface('menu', scheme, {
+      backgroundColor: colors.bgRaised,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle
+    }),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -309,22 +312,26 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.md,
     maxWidth: 360,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
+    ...glassSurface('menu', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle
+    }),
+    borderRadius: radii.group,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
+    paddingVertical: spacing.md
   },
   toastText: {
     flexShrink: 1,
     color: colors.textPrimary,
-    fontSize: 13
+    fontSize: 15,
+    lineHeight: 20
   },
   toastActionPress: { flexShrink: 0 },
   toastAction: {
     color: colors.accentBlue,
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '600'
   }
 }))

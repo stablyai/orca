@@ -1,5 +1,6 @@
 // A launch the slot guard refused spawned nothing and changed nothing; name which check refused.
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { noteQuotedError } from './orcad-quoted-error'
 import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../install/orcad-loopback-owner-gone-script'
 import {
@@ -191,8 +192,9 @@ export function endOrcadLaunchBlockStreaksOn(
 export function orcadRecoveryRefusalError(refusal: {
   reason: string
   launchBlocked?: OrcadLaunchBlockedError
+  quotedError?: Error
 }): Error {
-  return refusal.launchBlocked ?? new Error(refusal.reason)
+  return refusal.launchBlocked ?? noteQuotedError(new Error(refusal.reason), refusal.quotedError)
 }
 
 /** Where the refused launch ran: inside an interrupted activation's recovery, or any other start. */

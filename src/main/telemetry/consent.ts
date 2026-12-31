@@ -119,7 +119,9 @@ export function telemetryWithOptIn(
     ...(turnsOn
       ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
       : {}),
-    ...(optedIn ? {} : { sharingWasOff: true, sidebarChoices: undefined })
+    ...(optedIn
+      ? {}
+      : { sharingWasOff: true, sidebarChoices: undefined, usageDailyPending: undefined })
   }
 }
 
@@ -135,9 +137,14 @@ export function telemetryAtLaunch(
   const on = resolveConsent(settings).effective === 'enabled'
   // A follow-up must not reveal a preference changed while sharing was off.
   if (!on) {
-    return telemetry.sharingWasOff && !telemetry.sidebarChoices
+    return telemetry.sharingWasOff && !telemetry.sidebarChoices && !telemetry.usageDailyPending
       ? null
-      : { ...telemetry, sharingWasOff: true, sidebarChoices: undefined }
+      : {
+          ...telemetry,
+          sharingWasOff: true,
+          sidebarChoices: undefined,
+          usageDailyPending: undefined
+        }
   }
   // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
   return telemetry.sharingWasOff === false
@@ -146,7 +153,8 @@ export function telemetryAtLaunch(
         ...telemetry,
         sharingWasOff: false,
         sharingResumedDay: formatLocalDay(now),
-        sidebarChoices: undefined
+        sidebarChoices: undefined,
+        usageDailyPending: undefined
       }
 }
 
