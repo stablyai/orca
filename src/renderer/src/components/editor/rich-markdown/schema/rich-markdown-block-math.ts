@@ -3,10 +3,6 @@ import { MARKDOWN_MATH_KATEX_SETTINGS } from '#shared/markdown/markdown-math-rul
 import { registerMarkdownOutsideCodeTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import { typesetMathOnceMounted } from './rich-markdown-inline-math'
 
-const OPENS_AT_LINE_END = /^[ \t]*\n/
-const CLOSES_AT_LINE_START = /\n[ \t]*$/
-const REST_OF_LINE_IS_BLANK = /^[ \t]*(?:\n|$)/
-const BLANK_LINE = /\n[ \t]*\n/
 // A backtick in `\text{…}` is a quote mark, so it opens no code span over the closing `$$`.
 const QUOTE_IN_BRACES = /\{[^{}]*`/
 const INDENT = /^ {1,3}(?=\$\$)/
@@ -27,15 +23,9 @@ function findBlockMathStart(source: string, isInlineCode = (_position: number) =
       if (source[lineStart - 1] === '\n') {
         return lineStart
       }
-      const latex = source.slice(position + 2, close)
       if (
         !isInlineCode(position) &&
-        (!isInlineCode(close) || QUOTE_IN_BRACES.test(latex)) &&
-        // Two paragraphs that each mention `$$` hold no formula, unless the markers end and start lines.
-        (!BLANK_LINE.test(latex) ||
-          (OPENS_AT_LINE_END.test(latex) &&
-            CLOSES_AT_LINE_START.test(latex) &&
-            REST_OF_LINE_IS_BLANK.test(source.slice(close + 2))))
+        (!isInlineCode(close) || QUOTE_IN_BRACES.test(source.slice(position + 2, close)))
       ) {
         return position
       }

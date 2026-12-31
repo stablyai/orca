@@ -56,7 +56,6 @@ it.each<[source: string, math: string[]]>([
 // A `$$` that opens no formula is text, so it must not start a new line in the saved paragraph.
 it.each([
   'The shell expands $$ to its own PID.',
-  'kill $$; echo done\n\nThen wait for $$ to exit.',
   '> the PID is $$ here',
   'first line\nPID $$ on the second'
 ])('keeps a lone $$ inside its line: %j', (source) => {
@@ -75,6 +74,12 @@ it('still reads display math after prose', () => {
   ).toBe('First: \n\n$$\nx = 1\n\ny = 2\n$$\n\nLong prose.\n\n## Heading\n\n$$\nz\n$$\n\nEnd.')
   expect(openAndSave('Eq: $$\n\na*b*c = \\{x\\} \\\\ \\, y_1\n\n$$').saved).toBe(
     'Eq: \n\n$$\na*b*c = \\{x\\} \\\\ \\, y_1\n$$'
+  )
+  expect(openAndSave('Eq: $$\nx\n\ny\n$$.\n\n## H\n\n$$\nz\n$$').saved).toBe(
+    'Eq: \n\n$$\nx\n\ny\n$$\n\n.\n\n## H\n\n$$\nz\n$$'
+  )
+  expect(openAndSave('The set is $$f = \\{a\\} \\, b\n\ng = 2$$ as shown.').saved).toBe(
+    'The set is \n\n$$\nf = \\{a\\} \\, b\n\ng = 2\n$$\n\n as shown.'
   )
   // Backticks around a formula on its own lines are quote marks.
   expect(openAndSave("The ``set'' is\n$$\nx = 1\ny = 2\n$$\nand the ``ring'' is not.").saved).toBe(
