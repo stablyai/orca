@@ -17,7 +17,11 @@ export function getMarkdownPreviewBlockRange(
   if (typeof startLine !== 'number' || typeof endLine !== 'number' || startLine < 1) {
     return null
   }
-  return { startLine, endLine: Math.max(startLine, endLine) }
+  return {
+    startLine,
+    endLine: Math.max(startLine, endLine),
+    quoteChildren: node?.tagName === 'blockquote' ? node.children : undefined
+  }
 }
 
 // Stop collecting once we exceed MAX_CARD_QUOTE_LENGTH (60) normalized code units so truncation triggers accurately.
@@ -112,4 +116,30 @@ export function hasMarkdownPreviewNestedBlock(
 ): boolean {
   const blockTags = new Set(['p', 'pre', 'table', 'blockquote', 'ul', 'ol'])
   return Boolean(node?.children?.some((child) => child.tagName && blockTags.has(child.tagName)))
+}
+
+// A quote keeps its own controls, but only the innermost annotated block shows the card.
+export function hasNestedAnnotationAtLine(
+  children: MarkdownPreviewPositionNode[],
+  line: number
+): boolean {
+  return children.some((child) => {
+    const { tagName } = child
+    if (!tagName) {
+      return false
+    }
+    const range = getMarkdownPreviewBlockRange(child)
+    if (range) {
+      if (line < range.startLine || line > range.endLine) {
+        return false
+      }
+      if (/^(p|pre|table|blockquote|h[1-6])$/.test(tagName)) {
+        return true
+      }
+      if (tagName === 'li' && !hasMarkdownPreviewNestedBlock(child)) {
+        return true
+      }
+    }
+    return child.children && hasNestedAnnotationAtLine(child.children, line)
+  })
 }
