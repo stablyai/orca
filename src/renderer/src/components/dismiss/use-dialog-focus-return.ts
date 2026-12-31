@@ -3,6 +3,9 @@ import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/
 
 type Opener = { element: HTMLElement | null; label: string | null }
 
+const labelOf = (element: HTMLElement | null | undefined): string | null =>
+  element?.ariaLabel ?? (element instanceof HTMLButtonElement ? element.textContent : null)
+
 /** What has focus as the dialog opens; for a menu item, which closes with its menu, the menu's button. */
 function dialogOpener(): Opener {
   let element = currentFocusTarget()
@@ -13,7 +16,7 @@ function dialogOpener(): Opener {
   ) {
     element = document.getElementById(menu.getAttribute('aria-labelledby') ?? '')
   }
-  return { element, label: element?.ariaLabel ?? null }
+  return { element, label: labelOf(element) }
 }
 
 /** `onCloseAutoFocus` for a dialog without a trigger: back to its opener, if that is still there and nothing else took focus. */
@@ -28,7 +31,7 @@ export function useDialogFocusReturn(open: boolean): () => void {
   }
   return () => {
     // The dialog can turn its opener into another button, such as Generate into Stop.
-    if (seen.opener?.element?.ariaLabel === seen.opener?.label) {
+    if (labelOf(seen.opener?.element) === seen.opener?.label) {
       returnFocusFromBody(seen.opener?.element)
     }
   }
