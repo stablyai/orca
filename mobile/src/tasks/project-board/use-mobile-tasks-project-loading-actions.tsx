@@ -22,6 +22,7 @@ import {
   githubProjectViewListRead,
   githubProjectViewTableRead
 } from './mobile-task-project-board-operations'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { ProjectBoardRepositories } from './use-project-board-repositories'
 import type { ProjectBoardRows } from './use-project-board-rows'
 import type { ProjectBoardSettings } from './use-project-board-settings'
@@ -125,6 +126,7 @@ export function useMobileTasksProjectLoadingActions(
   const projectAddRef = useRef<symbol | null>(null)
   // Only the latest table load may write the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
+  const shownBoardRef = useRef('')
   const clearActiveGitHubProject = useCallback(() => {
     projectTableLoadRef.current += 1
     projectSelectionRef.current = null
@@ -211,20 +213,24 @@ export function useMobileTasksProjectLoadingActions(
     async (
       options: { force?: boolean; queryOverride?: string; refresh?: boolean } = {}
     ): Promise<void> => {
+      if (!client || connState !== 'connected' || !tasksSupported) {
+        return
+      }
       const load = ++projectTableLoadRef.current
-      if (
-        !client ||
-        connState !== 'connected' ||
-        !tasksSupported ||
-        !activeGitHubProject ||
-        !activeGitHubProjectViewId
-      ) {
+      if (!activeGitHubProject || !activeGitHubProjectViewId) {
         setGithubProjectTable(null)
         // An older load still running no longer clears the spinner.
         setLoadingTable(null)
         return
       }
-      setLoadingTable(options.refresh ? 'refresh' : 'load')
+      const board = JSON.stringify([
+        githubProjectKey(activeGitHubProject),
+        activeGitHubProjectViewId,
+        options.queryOverride
+      ])
+      // The board already up is read again after a drop too.
+      const refresh = options.refresh || shownBoardRef.current === board
+      setLoadingTable(refresh ? 'refresh' : 'load')
       setGithubProjectError('')
       try {
         const reply = await githubProjectViewTableRead.request(
@@ -248,6 +254,7 @@ export function useMobileTasksProjectLoadingActions(
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `project.id` and the `selectedView` container the five reads below go through; nothing deeper, because the recorded table carries an empty `rows` and a `project` with no owner, so this corpus has no evidence for a deeper requirement.
         const data = result.data as GitHubProjectTable
+        shownBoardRef.current = board
         setGithubProjectTable(data)
         setGithubProjectSearch(options.queryOverride ?? data.selectedView.filter ?? '')
         setGithubProjectViews((current) =>
@@ -264,10 +271,17 @@ export function useMobileTasksProjectLoadingActions(
               ]
         )
       } catch (err) {
-        if (load !== projectTableLoadRef.current || latest.current.client !== client) {
+        if (
+          (await failedWithConnection(client)) ||
+          load !== projectTableLoadRef.current ||
+          latest.current.client !== client
+        ) {
           return
         }
-        setGithubProjectTable(null)
+        // A failed refresh leaves the board it was asked over.
+        if (!refresh) {
+          setGithubProjectTable(null)
+        }
         setGithubProjectError(
           err instanceof Error
             ? err.message
