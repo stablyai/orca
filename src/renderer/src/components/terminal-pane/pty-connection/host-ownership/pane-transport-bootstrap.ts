@@ -63,7 +63,11 @@ type PaneTransportBootstrapSession = PaneTransportOptionsSession &
   PaneConnectionContext &
   Pick<
     ConnectPanePtySession,
-    'dropsInput' | 'predictiveEcho' | 'replayWriteQueue' | 'requestRecoveryForUndeliverableInput'
+    | 'dropsInput'
+    | 'captureAgentPreReadyInput'
+    | 'predictiveEcho'
+    | 'replayWriteQueue'
+    | 'requestRecoveryForUndeliverableInput'
   >
 
 export function installPaneTransport(session: PaneTransportBootstrapSession): void {

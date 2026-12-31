@@ -76,7 +76,8 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'gridDriftProbe'
   >
 
-type InputBlockSession = PaneSessionBase & Pick<PtyInputForward, 'dropsInput'>
+type InputBlockSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'dropsInput' | 'captureAgentPreReadyInput'>
 
 function isPaneInputBlocked(session: PaneSessionBase): boolean {
   const { tabId, worktreeId } = session.deps
@@ -89,9 +90,13 @@ function isPaneInputBlocked(session: PaneSessionBase): boolean {
   )
 }
 
-/** For a paste that skips `forwardPtyInput`. Ask once per paste: a drop can end the quarantine. */
+/** For a paste that skips `forwardPtyInput`. Ask once per paste: it can end the quarantine or join a typed draft. */
 export function dropsBlockedPaste(session: InputBlockSession, text: string): boolean {
-  return isPaneInputBlocked(session) || session.dropsInput(session.transport.getPtyId(), text, true)
+  return (
+    isPaneInputBlocked(session) ||
+    session.dropsInput(session.transport.getPtyId(), text, true) ||
+    session.captureAgentPreReadyInput(text, true)
+  )
 }
 
 // One subscription per document. Refuse before a paste or a pre-ready draft can queue it.
