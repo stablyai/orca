@@ -77,6 +77,7 @@ export function startStructuredAgentSessionIdleCompaction(
     if (
       !record ||
       store.isSessionExplicitlyClosed(sessionId) ||
+      context.deps.chatPaused?.(sessionId) ||
       usageLimitAutoContinue?.isWorkspaceAsleep(
         record.location.workspaceId,
         record.location.executionHostId
