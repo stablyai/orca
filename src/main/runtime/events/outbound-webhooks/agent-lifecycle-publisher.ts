@@ -83,9 +83,9 @@ function mapTerminalEventType(row: AgentStatusIpcPayload): {
       return null
     }
     // TerminalAgentTurnNews already filtered out non-turn rests; a plain `done` row without a
-    // provider outcome (e.g. Kimi Stop) is a finished turn, unless marked interrupted.
+    // provider outcome (e.g. Kimi Stop) is a finished turn, unless marked interrupted (user cancellation).
     if (row.interrupted) {
-      return { type: 'agent.failed', state: 'done', outcome: 'interruption', isAttention: false }
+      return { type: 'agent.cancelled', state: 'done', outcome: 'cancellation', isAttention: false }
     }
     return { type: 'agent.completed', state: 'done', isAttention: false }
   }

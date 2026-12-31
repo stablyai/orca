@@ -104,7 +104,9 @@ export class HostPairingIdentity {
       if (!registry || !registry.isReadable()) {
         return false
       }
-      const device = registry.getDevice(deviceId)
+      const device = registry
+        .listDevices({ fresh: true })
+        .find((entry) => entry.deviceId === deviceId)
       return Boolean(device && device.grants?.includes('outbound-webhooks'))
     }
     // Always install fail-closed runtime authorization, but persist revocation reconciliation
