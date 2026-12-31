@@ -56,18 +56,25 @@ import {
 } from '../../web-session-tabs-sync/state'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 
-const needsClientHostedPlacementRefresh = (s: AppState, envId: string, wtId: string): boolean =>
-  (s.browserTabsByWorktree[wtId] ?? []).some(
-    (t) =>
-      t.clientHost?.desktopOnly !== true &&
-      (s.browserPagesByWorkspace[t.id] ?? []).some((p) => {
-        const h = s.remoteBrowserPageHandlesByPageId[p.id]
-        const own = p.browserRuntimeEnvironmentId !== null && (!h || h.environmentId === envId)
-        const c = t.clientHost || p.remoteBrowserPageClientHosted
-        const hosted = c || (h && isClientHostedBrowserPageHandle(h))
-        return Boolean(own && hosted && (!h?.placement || h.restoredFromSession === true))
-      })
-  )
+const needsClientHostedPlacementRefresh = (s: AppState, e: string, w: string, skip?: string) => {
+  const rows: [string, boolean][] = []
+  for (const t of s.browserTabsByWorktree[w] ?? []) {
+    for (const p of t.clientHost?.desktopOnly ? [] : (s.browserPagesByWorkspace[t.id] ?? [])) {
+      const c = Boolean(t.clientHost || p.remoteBrowserPageClientHosted)
+      void (p.browserRuntimeEnvironmentId !== null && rows.push([p.id, c]))
+    }
+  }
+  const pages = rows.map(([id, c]) => `${id}:${c ? 1 : 0}`).join('\0')
+  if (skip === pages) {
+    return null
+  }
+  const ids = rows.flatMap(([id, c]) => {
+    const h = s.remoteBrowserPageHandlesByPageId[id]
+    const ok = (!h || h.environmentId === e) && (c || (h && isClientHostedBrowserPageHandle(h)))
+    return ok && (!h?.placement || h.restoredFromSession === true) ? [id] : []
+  })
+  return [ids.sort().join('\0'), pages] as const
+}
 
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
@@ -154,13 +161,12 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  let replayed = new Map<string, { dirty: boolean }>()
+  let replayed = new Map<string, { sig: string; pages: string; rev: number; dirty: boolean }>()
   const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
     selectForFrame = undefined
-    replayed = new Map()
-    checkedRev.clear()
+    void ((replayed = new Map()), checkedRev.clear())
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
@@ -200,12 +206,12 @@ function openServerFrames(
         const liveKeys = new Set(translated.workspaces.map((ws) => ws.key))
         replayed.forEach((e, k) => (liveKeys.has(k) ? (e.dirty = true) : replayed.delete(k)))
         checkedRev.clear()
-      } else if (translated.type === 'workspace' || translated.type === 'removed') {
-        const { key, type } = translated
-        const e = type === 'removed' ? (replayed.delete(key), null) : replayed.get(key)
-        void (e && (e.dirty = true), checkedRev.delete(key))
-      } else if (translated.type === 'records') {
-        for (const c of translated.workspaces) {
+      } else {
+        const ws =
+          translated.type === 'records'
+            ? translated.workspaces
+            : [{ key: translated.key, change: translated.type, tabs: true, browserTabs: true }]
+        for (const c of ws) {
           const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
           const hit = c.change !== 'records' || c.tabs || c.browserTabs
           void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
@@ -236,27 +242,29 @@ function openServerFrames(
       translator.markHydrated(keys)
       awaited.noteDrawn(keys)
       const [state, envRev] = [store.getState(), readBrowserPageHandlesEnvRevision(environmentId)]
-      const [opts, snaps] = [
-        { background: true, errorMode: 'throw' as const },
-        latestSessionTabsSnapshotByWorktree
-      ]
+      const opts = { background: true, errorMode: 'throw' as const }
       for (const key of keys) {
         const fKey = sessionTabsFreshnessKey(environmentId, key)
-        if (replayed.has(key) || checkedRev.get(key) === envRev || !snaps.has(fKey)) {
+        if (checkedRev.get(key) === envRev || !latestSessionTabsSnapshotByWorktree.has(fKey)) {
           continue
         }
-        if (needsClientHostedPlacementRefresh(state, environmentId, key)) {
-          const [active, entry] = [replayed, { dirty: false }]
-          void (active.set(key, entry), checkedRev.delete(key))
-          acceptReplayedWebSessionTabsSnapshot(environmentId, key)
-          const pending = refreshWebRuntimeSessionTabsSnapshot(environmentId, key, opts)
-          void Promise.resolve(pending).catch(() => {
-            const same = replayed === active && active.get(key) === entry
-            void (same && (active.delete(key), !entry.dirty && checkedRev.set(key, envRev)))
-          })
-        } else {
-          checkedRev.set(key, envRev)
+        const prev = replayed.get(key)
+        const skip = prev?.rev === envRev ? prev.pages : undefined
+        const res = needsClientHostedPlacementRefresh(state, environmentId, key, skip)
+        if (!res || !res[0] || prev?.sig === res[0]) {
+          void (res && !res[0] && (replayed.delete(key), checkedRev.set(key, envRev)))
+          void (res?.[0] && prev && ((prev.rev = envRev), (prev.pages = res[1])))
+          continue
         }
+        const entry = { sig: res[0], pages: res[1], rev: envRev, dirty: false }
+        const active = replayed
+        void (active.set(key, entry), checkedRev.delete(key))
+        acceptReplayedWebSessionTabsSnapshot(environmentId, key)
+        const req = refreshWebRuntimeSessionTabsSnapshot(environmentId, key, opts)
+        void Promise.resolve(req).catch(() => {
+          const same = replayed === active && active.get(key) === entry
+          void (same && (active.delete(key), !entry.dirty && checkedRev.set(key, envRev)))
+        })
       }
     },
     arrivingFiles: translator.arrivingFiles,
@@ -332,8 +340,7 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
-      replayed = new Map()
-      checkedRev.clear()
+      void ((replayed = new Map()), checkedRev.clear())
       selectForFrame = undefined
       if (returnWorkspaces) {
         handBack()

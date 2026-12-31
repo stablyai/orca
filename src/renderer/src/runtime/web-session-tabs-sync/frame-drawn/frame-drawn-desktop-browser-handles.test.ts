@@ -181,18 +181,17 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
       10
     )
     const ownH = own.remoteBrowserPageHandlesByPageId?.['page-dev']
-    expect([ownH?.environmentId, ownH?.remotePageId, ownH?.placedHere, mocks.reclaimed]).toEqual([
-      ENV,
-      'page-dev',
-      true,
-      [ENV]
-    ])
+    const got = [ownH?.environmentId, ownH?.remotePageId, ownH?.placedHere, mocks.reclaimed]
+    expect(got).toEqual([ENV, 'page-dev', true, [ENV]])
     mocks.reclaimed.length = 0
     const foreign = makeSnapshot('desktop-other', 2, 2)
     const p1 = applyWebSessionTabsSnapshotWithContext({ ...empty, ...own }, foreign, ENV, 20)
     const p2 = adoptFrameDrawnClientHostedBrowserHandles(makeState(ownH), foreign, ENV, WT)
-    const h1 = p1.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere
-    const h2 = p2.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere
-    expect([h1, h2, mocks.reclaimed]).toEqual([undefined, undefined, []])
+    const res = [
+      p1.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere,
+      p2.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere,
+      mocks.reclaimed
+    ]
+    expect(res).toEqual([undefined, undefined, []])
   })
 })

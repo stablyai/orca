@@ -71,11 +71,9 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     this.freed.set(browserPageId, entry)
     this.settleDeferred(browserPageId)
   }
-
   settleDeferred(id?: string): void {
     for (const key of id === undefined ? [...this.deferredWaiters.keys()] : [id]) {
-      this.deferredWaiters.get(key)?.resolve()
-      this.deferredWaiters.delete(key)
+      void (this.deferredWaiters.get(key)?.resolve(), this.deferredWaiters.delete(key))
     }
   }
 
@@ -134,12 +132,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     })
   }
 
-  wake(
-    id: string,
-    targetId?: number,
-    expectedGen?: number,
-    freedOnly = false
-  ): Promise<boolean> | null {
+  wake(id: string, targetId?: number, expectedGen?: number, freedOnly = false) {
     return resolveWakePlan(
       {
         waking: this.waking,
@@ -340,8 +333,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       return Promise.resolve()
     }
     const w = this.deferredWaiters.get(id) ?? Promise.withResolvers<void>()
-    this.deferredWaiters.set(id, w)
-    return awaitWithSignal(w.promise, signal)
+    return (this.deferredWaiters.set(id, w), awaitWithSignal(w.promise, signal))
   }
 
   private async awaitReopen(browserPageId: string, signal: AbortSignal): Promise<void> {

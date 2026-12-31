@@ -10,30 +10,16 @@ vi.mock('./browser-client-host-identity', () => ({ readBrowserClientHostId: () =
 
 const ENV = 'env-1'
 const hasReq = expect.objectContaining({ selector: ENV, preference: 'client', requireStatus: true })
-const ownHandle = {
-  environmentId: ENV,
-  remotePageId: 'page-1',
-  placedHere: true as const,
-  placement: {
-    kind: 'client' as const,
-    browserHostClientId: 'desktop-own',
-    browserHostGeneration: 1,
-    pageHostGeneration: 1
-  }
-}
+const PL = { kind: 'client' as const, browserHostClientId: 'desktop-own', browserHostGeneration: 1 }
+const H0 = { environmentId: ENV, remotePageId: 'page-1', placedHere: true as const }
+const ownHandle = { ...H0, placement: { ...PL, pageHostGeneration: 1 } }
 const stub = (re: Record<string, unknown>) =>
   vi.stubGlobal('window', {
     api: { runtimeEnvironments: { onBrowserClientHostLost: () => () => {}, ...re } }
   })
+const ST0 = { rendererGraphEpoch: 0, graphStatus: 'ready' as const, authoritativeWindowId: null }
 const entry = (runtimeId: string, g: number) => ({
-  status: {
-    runtimeId,
-    rendererGraphEpoch: 0,
-    graphStatus: 'ready' as const,
-    authoritativeWindowId: null,
-    liveTabCount: 0,
-    liveLeafCount: 0
-  },
+  status: { ...ST0, runtimeId, liveTabCount: 0, liveLeafCount: 0 },
   checkedAt: g,
   connectionGeneration: g,
   hostContactEpoch: 1
@@ -88,19 +74,17 @@ describe('restored client-hosted browser host attach', () => {
     const statuses = new Map([[ENV, entry('rt-1', 1)]])
     const rest = { environmentId: ENV, remotePageId: 'page-1', restoredClientHosted: true as const }
     type Handle = typeof ownHandle | typeof rest
-    const mk = (remoteBrowserPageHandlesByPageId: Record<string, Handle>) => ({
-      remoteBrowserPageHandlesByPageId,
+    const mk = (h: Record<string, Handle>) => ({
+      remoteBrowserPageHandlesByPageId: h,
       runtimeStatusByEnvironmentId: statuses
     })
     const s = mk(new Proxy({ 'page-1': ownHandle }, { get }))
     const [a1, before, a2] = [onContact(s, ENV), slots, onContact(s, ENV)]
-    expect(slots).toBe(before)
-    await (d2.resolve({ kind: 'client' }), Promise.all([a1, a2]))
-    const b1 = onContact(s, ENV)
+    await (expect(slots).toBe(before), d2.resolve({ kind: 'client' }), Promise.all([a1, a2]))
+    const b1 = (statuses.set(ENV, entry('rt-1', 1)), onContact(s, ENV))
     statuses.set(ENV, entry('rt-2', 2))
     await (d3.resolve({ kind: 'client' }), Promise.all([b1, onContact(s, ENV)]))
-    await Promise.all([onContact(s, ENV), onContact(s, ENV)])
-    await adv(4_000)
+    await (Promise.all([onContact(s, ENV), onContact(s, ENV)]), adv(4_000))
     const [u1, u2] = [onContact(mk({ p: rest }), ENV), onContact(mk({ p: ownHandle }), ENV)]
     await (d4.resolve({ kind: 'server' }), Promise.all([u1, u2]))
     const autoReq = expect.objectContaining({ selector: ENV, preference: 'auto' })

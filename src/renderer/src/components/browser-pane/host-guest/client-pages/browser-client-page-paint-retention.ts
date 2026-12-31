@@ -174,15 +174,12 @@ export function whenBrowserClientPageContainerShown(
     }
   }
   if (typeof Node === 'undefined' || container instanceof Node) {
-    const ctors = [
-      typeof ResizeObserver === 'undefined' ? null : ResizeObserver,
-      typeof IntersectionObserver === 'undefined' ? null : IntersectionObserver
-    ]
-    for (const Obs of ctors) {
+    const ro = typeof ResizeObserver === 'undefined' ? null : ResizeObserver
+    const io = typeof IntersectionObserver === 'undefined' ? null : IntersectionObserver
+    for (const Obs of [ro, io]) {
       if (Obs) {
         const obs = new Obs(check)
-        obs.observe(container)
-        observers.push(obs)
+        void (obs.observe(container), observers.push(obs))
       }
     }
     if (typeof MutationObserver !== 'undefined') {

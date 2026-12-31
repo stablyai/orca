@@ -566,6 +566,20 @@ describe('paired server layout frames lifecycle', () => {
       await (p.reject(new Error('fail')), settle()).then(redraw).then(redraw)
       expect(mocks.refresh.mock.calls.length).toBe(n0 + 2)
     }
+    const [n1, tab2] = [
+      mocks.refresh.mock.calls.length,
+      { ...serverTerminalTab('b2', LEAF_ID, 'p2'), kind: 'browser' as const }
+    ]
+    const layoutB: PublishedWorkspaceLayout = {
+      ...serverLayout([tab, tab2]),
+      browserTabs: [bt, { ...bt, id: 'b2', pageIds: ['page-2'] }]
+    }
+    await send(s(layouts))
+    const afterDupA = mocks.refresh.mock.calls.length
+    await send({ type: 'workspace', key: WT, layout: layoutB, seq: ++seq })
+    const afterNewB = mocks.refresh.mock.calls.length
+    await send(s({ [WT]: layoutB }))
+    expect([afterDupA, afterNewB, mocks.refresh.mock.calls.length]).toEqual([n1, n1 + 1, n1 + 1])
     const a = { remotePageId: 'a', environmentId: 'a' }
     Object.defineProperty(a, 'environmentId', { enumerable: true, get: () => (reads++, 'a') })
     const [hA, hAB] = [{ a }, { a, e: { environmentId: 'e', remotePageId: 'e' } }]

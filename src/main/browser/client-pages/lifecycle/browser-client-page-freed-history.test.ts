@@ -8,20 +8,21 @@ import {
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 import { createFreedPageFromRestore } from './browser-client-page-freed-record'
 import { BrowserClientPageMemorySaver } from './browser-client-page-memory-saver'
-
 type Inv = BrowserClientHostedPageInventory
 const CMD = createCommand('createPage')
 const PROF = { browserProfileId: 'profile-a', executionHostKey: 'execution-host-a' }
-const makeInv = (
-  browserPageId: string,
-  pageHostGeneration: number,
-  state: Inv['state'] = 'active'
-): Inv => ({ ...CMD, ...PROF, browserPageId, pageHostGeneration, state })
-const makeFreed = (browserPageId: string, pageHostGeneration: number, url: string) =>
+const BASE = { ...CMD, ...PROF }
+const makeInv = (id: string, g: number, state: Inv['state'] = 'active'): Inv => ({
+  ...BASE,
+  browserPageId: id,
+  pageHostGeneration: g,
+  state
+})
+const makeFreed = (id: string, g: number, url: string) =>
   createFreedPageFromRestore({
     ...CMD,
-    browserPageId,
-    pageHostGeneration,
+    browserPageId: id,
+    pageHostGeneration: g,
     command: { type: 'restorePage', ...PROF, url }
   })
 const makeSaver = (
@@ -29,18 +30,20 @@ const makeSaver = (
   depsArg?: BrowserClientPageCommandExecutorDependencies
 ) => {
   const h = createHarness()
-  const deps = depsArg ?? h.dependencies
-  const pages = new Map<string, BrowserClientRetainedPage>()
-  const failedPages = new Map<string, Inv>()
-  const noop = async () => {}
+  const [dependencies, pages, failedPages] = [
+    depsArg ?? h.dependencies,
+    new Map<string, BrowserClientRetainedPage>(),
+    new Map<string, Inv>()
+  ]
+  const [noop, creatingPages] = [async () => {}, new Map()]
   const saver = new BrowserClientPageMemorySaver({
     pages,
-    creatingPages: new Map(),
+    creatingPages,
     deferredPages,
     failedPages,
     maxPages: () => 8,
-    dependencies: deps,
-    authority: () => deps,
+    dependencies,
+    authority: () => dependencies,
     isSettled: () => true,
     assertAvailable: () => {},
     retireSupersededExecutionHostPages: noop,
@@ -125,7 +128,6 @@ describe('freed client page history', () => {
     void (a.deferredPages.delete('page-def'), b.saver.cancelWakes())
     await c.saver.close()
     expect(await Promise.all([w1, w2, w3])).toEqual([true, false, false])
-
     const two = (idA: number, idB: number) => {
       const { dependencies, renderer } = createHarness()
       const r = (id: number) => ({ ...renderer, rendererWebContentsId: id, isCurrent: () => true })
@@ -135,11 +137,9 @@ describe('freed client page history', () => {
     const wakes = [moved.saver.wake('page-move', 10, 5), moved.saver.wake('page-move', 20, 5)]
     moved.saver.admitDeferred('page-move', makeFreed('page-move', 5, 'https://example.com/moved'))
     moved.deferredPages.delete('page-move')
-    expect([
-      await Promise.all(wakes),
-      moved.pages.get('page-move')?.renderer.rendererWebContentsId
-    ]).toEqual([[true, true], 20])
-
+    const ok = await Promise.all(wakes)
+    const owner = moved.pages.get('page-move')?.renderer.rendererWebContentsId
+    expect([ok, owner]).toEqual([[true, true], 20])
     const { saver, pages, failedPages } = makeSaver(undefined, two(1, 2))
     const rows = [
       ['live', 3, 2],
@@ -157,19 +157,16 @@ describe('freed client page history', () => {
     expect([await saver.wake('live', 2, 3), await saver.wake('ret', 1, 3)]).toEqual([true, true])
     pages.get('ret')!.retiring = new Promise(() => {})
     failedPages.set('fail', makeInv('fail', 7, 'outcomeUnknown'))
-    const bad = [
-      saver.wake('live', 1, 3, true),
-      saver.wake('ret', 1, 3, true),
-      saver.wake('for', 1, 4, true),
-      saver.wake('fail', 1, 7, true)
-    ]
-    expect([bad, await saver.wake('own', 1, 6, true)]).toEqual([[null, null, null, null], true])
-
+    const w = (id: string, g: number) => saver.wake(id, 1, g, true)
+    expect([[w('live', 3), w('ret', 3), w('for', 4), w('fail', 7)], await w('own', 6)]).toEqual([
+      [null, null, null, null],
+      true
+    ])
     const h2 = createHarness()
     const gate = Promise.withResolvers<{ webContentsId: number }>()
     h2.renderer.mountPage.mockReturnValueOnce(gate.promise)
-    const guestBinding = { ...h2.dependencies.guestBinding, bindReplacement: vi.fn() }
-    const s2 = makeSaver(undefined, { ...h2.dependencies, guestBinding })
+    const gb = { ...h2.dependencies.guestBinding, bindReplacement: vi.fn() }
+    const s2 = makeSaver(undefined, { ...h2.dependencies, guestBinding: gb })
     s2.saver.admitDeferred('page-a', makeFreed('page-a', 7, 'https://example.com/stale-old'))
     const nav = { ...CMD, command: { type: 'navigate' as const, url: 'https://example.com/new' } }
     const cmd = s2.saver.executeCommand(nav, new AbortController().signal, async () => 'done')

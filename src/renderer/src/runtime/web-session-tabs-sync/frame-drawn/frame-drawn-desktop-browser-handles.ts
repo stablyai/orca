@@ -14,7 +14,6 @@ import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/r
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { mirrorWorkspaceFromActivePage } from '@/store/slices/browser/pages/browser-page-records'
 import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/web-session-browser-placement'
-import { findBrowserWorkspaceForRemotePage } from '../tab-projection/mirrored-browser-tabs'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
 import { resolveClientHostedPageOwnership } from '../snapshots/apply-browser-records'
@@ -43,20 +42,21 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
   let handles = state.remoteBrowserPageHandlesByPageId
   let pagesByWorkspace = state.browserPagesByWorkspace
   const hydratedWorkspaceIds = new Set<string>()
+  let pageIndex: ReturnType<typeof indexFrameWorktreePages> | undefined
+  let handlesMutated = false
   for (const tab of snapshot.tabs) {
     if (!isReadyBrowserTab(tab) || tab.placement?.kind !== 'client') {
       continue
     }
     // A frame names its page by the server's id, so a page it drew has no handle to match by.
-    const matched =
-      findBrowserWorkspaceForRemotePage(state, worktreeId, environmentId, tab.browserPageId) ??
-      frameWorkspaceForPage(state, worktreeId, tab.browserPageId)
+    const idx = (pageIndex ??= indexFrameWorktreePages(state, worktreeId, environmentId))
+    const matched = idx.byR.get(tab.browserPageId) ?? idx.byP.get(tab.browserPageId)
     if (!matched) {
       continue
     }
     const { workspace, page } = matched
     const pageId = page.id
-    const handle = handles[pageId]
+    const handle = handlesMutated ? handles[pageId] : matched.handle
     if (
       handle &&
       !handle.staged &&
@@ -104,7 +104,7 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
       reclaimBrowserClientHostForAdoptedPage(environmentId)
     }
     annotateBrowserPageHandles(handles, [pageId])
-    handles[pageId] = next.handle
+    handles[pageId] = ((handlesMutated = true), next.handle)
     markWebSessionBrowserPlacementAdopted({
       environmentId,
       worktreeId,
@@ -167,12 +167,13 @@ function buildUpdatedFrameClientHandle({
   const takesPlacement =
     !handle || takesPublishedPlacement(handle, environmentId, remotePageId, placement)
   const nextPlacement = takesPlacement ? placement : handle?.placement
+  const hostId = workspace.clientHost?.browserHostClientId
   const { placedHere, shouldReclaim } = resolveClientHostedPageOwnership(
     handle,
     environmentId,
     remotePageId,
     nextPlacement,
-    workspace.clientHost?.browserHostClientId,
+    hostId,
     ownHostId,
     relayedWsl
   )
@@ -243,18 +244,18 @@ function hydratePlaceholderClientPage(
   })
 }
 
-function frameWorkspaceForPage(
-  state: WebSessionTabsSyncState,
-  worktreeId: string,
-  pageId: string
-): { workspace: BrowserWorkspace; page: BrowserPage } | null {
-  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
-    const page = (state.browserPagesByWorkspace[workspace.id] ?? []).find(
-      (entry) => entry.id === pageId
-    )
-    if (page) {
-      return { workspace, page }
+function indexFrameWorktreePages(s: WebSessionTabsSyncState, wt: string, env: string) {
+  type H = { workspace: BrowserWorkspace; page: BrowserPage; handle?: RemoteBrowserPageHandle }
+  const [byR, byP] = [new Map<string, H>(), new Map<string, H>()]
+  for (const workspace of s.browserTabsByWorktree[wt] ?? []) {
+    for (const page of s.browserPagesByWorkspace[workspace.id] ?? []) {
+      const handle = s.remoteBrowserPageHandlesByPageId[page.id]
+      const e = handle ? handle.environmentId : page.browserRuntimeEnvironmentId
+      const r = handle ? handle.remotePageId : page.remoteBrowserPageId
+      const hit: H = { workspace, page, handle }
+      void (e === env && r != null && !byR.has(r) && byR.set(r, hit))
+      void (!byP.has(page.id) && byP.set(page.id, hit))
     }
   }
-  return null
+  return { byR, byP }
 }

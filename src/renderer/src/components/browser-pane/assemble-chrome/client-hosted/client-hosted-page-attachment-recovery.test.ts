@@ -44,25 +44,14 @@ vi.mock('@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 vi.mock('@/diagnostics/telemetry/remote-outcome-telemetry', () => ({
   observeRemoteOutcome: (key: string) => m.outcomes.push(key)
 }))
-
 const [ENV, PAGE] = ['env-1', 'page-1']
 const UNAVAIL = 'browser_client_page_renderer_visible_page_unavailable'
 const GUEST = 'browser_client_page_guest_unavailable'
 const FAIL = 'client_hosted_page_recover_wake_failed'
-const LIVE = {
-  runtimeId: 'rt-1',
-  rendererGraphEpoch: 0,
-  graphStatus: 'ready' as const,
-  authoritativeWindowId: null,
-  liveTabCount: 0,
-  liveLeafCount: 0
-}
-const P3 = {
-  kind: 'client' as const,
-  browserHostClientId: 'desktop-own',
-  browserHostGeneration: 1,
-  pageHostGeneration: 3
-}
+const L0 = { rendererGraphEpoch: 0, graphStatus: 'ready' as const, authoritativeWindowId: null }
+const LIVE = { ...L0, runtimeId: 'rt-1', liveTabCount: 0, liveLeafCount: 0 }
+const P0 = { kind: 'client' as const, browserHostClientId: 'desktop-own' }
+const P3 = { ...P0, browserHostGeneration: 1, pageHostGeneration: 3 }
 const CTX = { worktreeId: 'repo::/ws', mayHostHere: true }
 const step = async (fn: Fn) =>
   void (await act(async () => void (fn(), await new Promise((r) => setTimeout(r, 0)))))
@@ -87,24 +76,25 @@ const rtApi = {
     () => void m.viewerCbs.delete(cb)
   )
 }
-
 describe('client-hosted page attachment recovery lifecycle', () => {
   let el: HTMLDivElement
   beforeEach(() => {
     void (set(true, false), m.shownCbs.clear(), m.viewerCbs.clear())
-    m.wakes.length = m.outcomes.length = 0
-    m.refresh.mockReset().mockResolvedValue(undefined)
-    m.readViewer.mockReset().mockResolvedValue('own-computer')
-    el = document.body.appendChild(document.createElement('div'))
+    void (
+      (m.wakes.length = m.outcomes.length = 0),
+      m.refresh.mockReset().mockResolvedValue(undefined)
+    )
+    void (
+      m.readViewer.mockReset().mockResolvedValue('own-computer'),
+      (el = document.body.appendChild(document.createElement('div')))
+    )
     const h = { [PAGE]: { environmentId: ENV, remotePageId: PAGE, placement: P3 } }
     useAppStore.setState({
       remoteBrowserPageHandlesByPageId: annotateBrowserPageHandles(h, [PAGE])
     })
-    setContact(ENV, true)
-    vi.stubGlobal('window', { api: { runtimeEnvironments: rtApi } })
+    void (setContact(ENV, true), vi.stubGlobal('window', { api: { runtimeEnvironments: rtApi } }))
   })
   afterEach(() => void (cleanup(), el.remove(), vi.unstubAllGlobals()))
-
   it('bounds reopen failures, fences hide/contact/revival/freedOnly, and ignores rejected viewer reads', async () => {
     const { result: r } = mount()
     const intent = (i: 'stop' | 'reload') => act(() => r.current.reloadRecovery.onGuestMissing?.(i))
