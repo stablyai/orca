@@ -2897,7 +2897,7 @@
       "windowsFirewall": "Windows: Defender 방화벽 → 앱 허용에서 개인 네트워크에 대해 Orca를 허용하세요."
     },
     "troubleshootView": {
-      "commonIssues": "일반적인 문제",
+      "commonIssues": "일반 문제",
       "allGood": "모두 정상",
       "problems_one": "문제 {{count}}개",
       "problems_other": "문제 {{count}}개",
