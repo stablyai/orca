@@ -143,20 +143,21 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
 
 /** `orca bot reply --choice` in the Telegram chat the bot answers; null for any other reply there. */
 async function offerTelegramChoices(
-  { sessionId, args }: ActRequest,
+  { sessionId, source, ref, args }: ActRequest,
   runtime: RpcContext['runtime']
 ): Promise<{ ok: true; result: { place?: string } } | null> {
   const { text, choices, postId } = args
   const paneKey = chatPaneKey(sessionId)
   const target = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)
-  if (target?.key.source !== 'telegram' || !text || !choices || !postId) {
+  const isElsewhere = ref !== undefined || (source !== undefined && source !== 'telegram')
+  if (target?.key.source !== 'telegram' || isElsewhere || !text || !choices || !postId) {
     return null
   }
   const refusal = botReplyRefusal(target, runtime.parts.bots.records.list())
   if (refusal || target.turnId === null) {
     throw new Error(refusal ?? 'no_current_turn')
   }
-  const { sendTelegramChoices } = await import('../../../../telegram/telegram-reply-choices')
+  const { sendTelegramChoices } = await import('../../../../telegram/telegram-send-choices')
   const { key, turnId, place } = target
   const reply = { paneKey, replyId: postId, key, text, turnId }
   const refused = await sendTelegramChoices(runtime, reply, choices)

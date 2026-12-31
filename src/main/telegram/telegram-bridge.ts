@@ -123,7 +123,7 @@ export class TelegramBridge {
       cards: this.prompts
     })
 
-  /** Whether the chat has the message, now or from an earlier try. */
+  /** False when the chat has not taken the message, so it can be tried again. */
   async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<boolean> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
@@ -213,7 +213,8 @@ export class TelegramBridge {
             })
             .catch((error: unknown) => console.warn('[telegram] refusal notice failed', error))
         }
-        return res.outcome === 'accepted'
+        // One whose fate is unknown may be there, and is never sent again.
+        return res.outcome !== 'refused'
       }
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {

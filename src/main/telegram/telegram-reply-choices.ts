@@ -1,19 +1,6 @@
 // `orca bot reply --choice` in Telegram: buttons under a reply, whose label comes back as its presser's message.
-import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { CONNECTOR_REPLY_CHOICE_MAX_CHARS } from '#shared/connector-action-contract'
 import { choiceNote } from '../connector-cloud/connector-delivery-notes'
-import {
-  LOCAL_REPORT_DELIVERY_PREFIX,
-  localPostRefusal,
-  localReplyDeliveryId,
-  queueLocalReply
-} from '../external-conversations/local-connector-replies'
-import {
-  wakeReplyDrainers,
-  type ReplyDrainers
-} from '../external-conversations/connector-replies-filled'
-import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
-import { localReplyJournal } from '../local-connectors/disconnect-replies'
-import { resolveTelegramHost } from './telegram-action-refs'
 import {
   isPrivateTelegramChatId,
   parseTelegramConversationExternalId,
@@ -27,38 +14,16 @@ import type { TelegramReplyChoices } from './telegram-state-codec'
 import type { TelegramStateStore } from './telegram-state-store'
 
 /** Names the reply in its buttons, within Telegram's 64 bytes. */
-const choicesToken = (deliveryId: string) => deliveryId.replace(LOCAL_REPORT_DELIVERY_PREFIX, '')
+export const choicesToken = (deliveryId: string) => deliveryId.slice(deliveryId.indexOf(':') + 1)
 
 const keyboardOf = (token: string, labels: readonly string[]) =>
   buildPromptKeyboard(
     token,
     labels.map((label) => ({ id: label, label })),
-    false
+    false,
+    // With the check mark.
+    CONNECTOR_REPLY_CHOICE_MAX_CHARS + 2
   )
-
-/** Saves the buttons, then the reply they go under, which the outbox posts; why Telegram refused it, or null. */
-export async function sendTelegramChoices(
-  runtime: LocalChatActionRuntime & ReplyDrainers,
-  reply: Parameters<typeof queueLocalReply>[1],
-  choices: readonly string[]
-): Promise<string | null> {
-  const host = await resolveTelegramHost(runtime)
-  const target = parseTelegramConversationExternalId(reply.key.externalId)
-  if (!host || !target) {
-    return "Nothing was posted: this bot's Telegram isn't connected."
-  }
-  const { stateStore } = host
-  const deliveryId = localReplyDeliveryId(reply)
-  await stateStore.saveReplyChoices(target.telegramBotId, choicesToken(deliveryId), {
-    externalId: reply.key.externalId,
-    labels: choices.map(redactPostText)
-  })
-  await stateStore.flush()
-  await queueLocalReply(localReplyJournal(), reply)
-  const refusal = localPostRefusal(deliveryId)
-  wakeReplyDrainers(runtime)
-  return refusal
-}
 
 export function telegramChoicesKeyboard(
   stateStore: TelegramStateStore,
@@ -104,7 +69,8 @@ export async function pressTelegramChoice(p: {
       botRef,
       message: { message_id, chat, date, from: query.from, text: label },
       externalId: saved.externalId,
-      target,
+      // A group that moved keeps its conversation, but has the question under its new id.
+      target: { ...target, chatId: chat.id },
       text: label,
       senderId,
       senderName,
