@@ -133,6 +133,7 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
+  let disposeSpeech: (() => void) | undefined
   const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
@@ -146,7 +147,7 @@ export function spawnBackendChild(args: {
       () => control,
       args.role === 'runtime' ? (params) => speech.handle(params) : undefined
     ),
-    undefined,
+    () => disposeSpeech?.(),
     undefined,
     {
       limits:
@@ -181,6 +182,7 @@ export function spawnBackendChild(args: {
     child,
     () => !!runtimeSession && args.isCurrent(child)
   )
+  disposeSpeech = speech.dispose
   const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,

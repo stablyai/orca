@@ -176,17 +176,23 @@ export function releaseSttSession(state: SttSessionState, session: SttSession): 
   }
   if (sttEngineUsers(state, engine).length === 0) {
     if (engine.onUnloaded.length > 0) {
-      void teardownSttEngine(state, engine)
+      void teardownSttEngine(state, engine).catch(logStopFailure)
     } else {
       scheduleSttIdleTeardown(state)
     }
   }
 }
 
-function notifyUnloaded(engine: SttEngine): void {
+function logStopFailure(error: unknown): void {
+  console.warn('[speech] Could not stop recognizer:', error)
+}
+
+function terminateEngine(engine: SttEngine): Promise<void> {
+  const exit = engine.worker.terminate().then(() => undefined)
   for (const unloaded of engine.onUnloaded.splice(0)) {
-    unloaded()
+    unloaded(exit)
   }
+  return exit
 }
 
 /** Ends every live session on a dead or hung process; stopping ones report through their own stop. */
@@ -205,7 +211,7 @@ export function failSttEngine(state: SttSessionState, engine: SttEngine, error: 
     session.sink({ type: 'error', error })
     session.sink({ type: 'stopped' })
   }
-  void engine.worker.terminate().finally(() => notifyUnloaded(engine))
+  void terminateEngine(engine).catch(logStopFailure)
 }
 
 export async function prepareSttModelForDeletion(
@@ -238,7 +244,7 @@ export function scheduleSttIdleTeardown(state: SttSessionState): void {
   }
   state.idleTeardownTimer = setTimeout(() => {
     state.idleTeardownTimer = null
-    void teardownIdleSttEngine(state)
+    void teardownIdleSttEngine(state).catch(logStopFailure)
   }, state.idleUnloadMs)
   state.idleTeardownTimer.unref?.()
 }
@@ -280,6 +286,5 @@ export async function teardownSttEngine(state: SttSessionState, engine: SttEngin
   }
   engine.detach()
   // Resolves once the process is gone, so its model files are free to delete.
-  await engine.worker.terminate()
-  notifyUnloaded(engine)
+  await terminateEngine(engine)
 }
