@@ -317,6 +317,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         segmentIds,
         startedAt,
         ...(endedAt !== undefined ? { endedAt } : {}),
+        ...(tip.last_activity_at !== null ? { lastActivityAt: tip.last_activity_at } : {}),
         state,
         ...(label ? { label } : {}),
         ...(error ? { error } : {}),
