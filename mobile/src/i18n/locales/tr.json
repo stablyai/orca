@@ -1909,7 +1909,8 @@
       "waitingFor": "{{host}} bekleniyor",
       "waiting": "Bilgisayarınız bekleniyor",
       "reconnect": "Yeniden bağlan",
-      "nothingChanged": "Bilgisayarınıza ulaşılamıyor. Hiçbir şey değiştirilmedi."
+      "nothingChanged": "Bilgisayarınıza ulaşılamıyor. Hiçbir şey değiştirilmedi.",
+      "mayHaveGoneThrough": "Bağlantı koptu. İşlem yine de tamamlanmış olabilir; yeniden denemeden önce kontrol edin."
     },
     "noMatch": {
       "title": "Eşleşme yok",
