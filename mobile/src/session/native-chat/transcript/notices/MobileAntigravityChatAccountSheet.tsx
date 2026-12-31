@@ -3,8 +3,8 @@ import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer
 import {
   ANTIGRAVITY_CLI_LOGIN_ID,
   antigravityCliLogin
-} from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
-import { cliLoginLabel } from '../../../../../../src/shared/agent-accounts/cli-login-label'
+} from '#shared/agent-accounts/antigravity/antigravity-cli-login'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
