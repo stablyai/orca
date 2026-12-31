@@ -83,22 +83,23 @@ function DockColumn({
   onRequestClose
 }: ColumnProps & { overlaid: boolean; entered: boolean }) {
   const mobilePrSidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
+  const hinge = useContext(PaneHingeContext)
   const { widthStyle, resizeGesture } = useMobileDockResize(
     availableWidth,
-    activePanel === 'items' ? ITEMS_DOCK_MIN_WIDTH : HOST_DOCK_MIN_WIDTH
+    activePanel === 'items' ? ITEMS_DOCK_MIN_WIDTH : HOST_DOCK_MIN_WIDTH,
+    hinge?.past
   )
   const slide = useMotionState(
     { translateX: entered ? 0 : HOST_DOCK_MAX_WIDTH },
     { duration: CONTENT_RESIZE_MS, curve: SHEET_CURVE }
   )
-  const hinge = useContext(PaneHingeContext)
   return (
     <Animated.View
       pointerEvents={entered ? 'auto' : 'none'}
       style={[
         styles.column,
         widthStyle,
-        hinge && { width: hinge.past, marginLeft: hinge.gap },
+        hinge && { marginLeft: hinge.gap },
         overlaid && styles.overlaid
       ]}
     >

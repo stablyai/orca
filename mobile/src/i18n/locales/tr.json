@@ -3840,7 +3840,7 @@
       "details": "Çalışma alanı ayarları",
       "removeTag": "{{name}} öğesini kaldır",
       "add": "Dosya, sorun ve daha fazlasını ekle",
-      "gitlab": "GitLab issue'ları ve MR'ları",
+      "gitlab": "GitLab sorunları ve MR'ları",
       "branches": "Branch'ler",
       "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
       "filesStayed": "Dosyalar hâlâ {{name}} üzerinde.",
@@ -6443,10 +6443,10 @@
     },
     "taskViewOptions": {
       "noLinearTasks": "Linear görevi yok",
-      "noClosedIssues": "Kapalı issue yok",
+      "noClosedIssues": "Kapalı sorun yok",
       "noClosedPullRequests": "Kapalı pull request yok",
       "noMergedPullRequests": "Birleştirilen pull request yok",
-      "noOpenIssues": "Açık issue yok",
+      "noOpenIssues": "Açık sorun yok",
       "noOpenPullRequests": "Açık pull request yok",
       "nothingForYou": "Size atanmış bir şey yok"
     },
@@ -6622,7 +6622,7 @@
       "yourPullRequests": "Pull request'leriniz",
       "needsYourReview": "İncelemenizi bekliyor",
       "openIssues": "Açık sorunlar",
-      "closedIssues": "Kapalı issue’lar",
+      "closedIssues": "Kapalı sorunlar",
       "closedPullRequests": "Kapalı pull request’ler",
       "mergedPullRequests": "Birleştirilen pull request’ler",
       "showMore": "Daha fazla göster"
@@ -6839,7 +6839,7 @@
     "branchChoice": {
       "automaticName": "Otomatik ad",
       "existing": "Mevcut branch",
-      "existingHint": "Yeni commitler bu branch'e eklenir.",
+      "existingHint": "Yeni commit'ler bu branch'e eklenir.",
       "newHint": "Yeni bir yerel branch oluştur",
       "newName": "Yeni branch adı",
       "title": "Bu worktree için branch"
