@@ -84,9 +84,14 @@ Cline, CodeBuddy, Cursor, Devin, Gemini, Jcode, Kiro, OpenClaw, Prime Agent, Qod
   managed server or a paired Remote Orca Server. The host needs a readable transcript and must
   support [conversation history
   resume](/docs/agents/native-chat#continue-a-conversation-in-chat-or-the-terminal) for that agent.
-  Direct SSH without the server and WSL network paths don't support this action. Claude, Droid and
-  Kimi need the original workspace. [Hermes](/docs/agents/native-chat#structured-chat) also needs
-  the original profile. Codex can resume in another workspace on the same host.
+  Direct SSH without the server and WSL network paths don't support this action.
+
+For Claude, DeepSeek Harness, Droid, Grok, Hermes, Kimi, Muse Code, OMP, OpenCode, OpenCode 2
+and Pi, open the session's working directory as your workspace. A parent directory also works
+if the host supports resuming sessions from subfolders.
+[Hermes](/docs/agents/native-chat#structured-chat) also needs the original profile.
+Codex can resume in another workspace on the same host.
+
 </Callout>
 
 ## Where the transcripts come from
