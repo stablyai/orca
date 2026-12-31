@@ -252,16 +252,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const timestamp =
     at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
   // The chevron takes the time's place here, so the checkmark appears before "+N" and moves nothing at rest.
-  // Beside a model chip its room is always kept, so hovering cannot push the chip out.
   const archiveBeforeBadges =
-    archive && hasChildDisclosure ? (
-      <span
-        className={cn(
-          'inline-flex shrink-0',
-          !showModelChip &&
-            'can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto'
-        )}
-      >
+    archive && hasChildDisclosure && !showModelChip ? (
+      <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
         <RowDoneButton running={archiveRunning} onArchive={archive} />
       </span>
     ) : null
@@ -367,6 +360,15 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     </>
   )
 
+  const childDisclosure = hasChildDisclosure ? (
+    <DashboardAgentChildDisclosure
+      childAgentCount={childAgentCount}
+      childAgentsExpanded={childAgentsExpanded}
+      onToggleChildAgents={onToggleChildAgents}
+      timestamp={timestamp}
+    />
+  ) : null
+
   const rowBody = (
     <>
       {modelChip ? (
@@ -378,13 +380,16 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       ) : (
         rowMain
       )}
-      {hasChildDisclosure ? (
-        <DashboardAgentChildDisclosure
-          childAgentCount={childAgentCount}
-          childAgentsExpanded={childAgentsExpanded}
-          onToggleChildAgents={onToggleChildAgents}
-          timestamp={timestamp}
-        />
+      {childDisclosure && archive && modelChip ? (
+        // Beside a model chip the button shares the time's place with the chevron, so hovering moves and covers nothing.
+        <span className="relative flex shrink-0 items-center gap-1">
+          <span className="flex can-hover:absolute can-hover:end-3 can-hover:z-10 can-hover:[&_button]:w-4">
+            <RowDoneButton running={archiveRunning} onArchive={archive} />
+          </span>
+          {childDisclosure}
+        </span>
+      ) : childDisclosure ? (
+        childDisclosure
       ) : archive ? (
         <RowDoneButton running={archiveRunning} onArchive={archive} time={timestamp} />
       ) : (
