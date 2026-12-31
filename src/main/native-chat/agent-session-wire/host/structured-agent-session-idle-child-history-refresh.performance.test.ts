@@ -64,8 +64,10 @@ afterEach(async () => {
 async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
   const history = createClaudeAtRestHistoryReconciler()
   const prove = vi.fn(history.proveAdvance)
+  const awaitsSchedule = vi.fn(() => false)
   const agents = claudeAndCodexAgents({
     ...claudeAndCodexAgents().registration('claude')!.adapter,
+    awaitsSchedule,
     proveExternalHistoryAdvance: prove,
     reconcileAtRestHistory: history.reconcile
   })
@@ -147,7 +149,7 @@ async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
       },
       SESSION
     )
-  return { rig, session, refresh, write, send, settle, prove }
+  return { rig, session, refresh, write, send, settle, prove, awaitsSchedule }
 }
 
 const outside = claudeTurn('1', 'd0', 10, 'Outside', 'Terminal reply')
@@ -292,6 +294,16 @@ it('sends once on the same agent when the refresh fails, and never checks a busy
   expect((await hostSend(rig, 'busy')).ok).toBe(true)
   expect(prove).toHaveBeenCalledTimes(1)
   expect(session.child).toBe(child)
+})
+
+it('keeps an agent whose own wakeup is due when a message is sent', async () => {
+  const { rig, session, write, send, awaitsSchedule } = await warmChat()
+  const child = session.child
+  await write(outside)
+  awaitsSchedule.mockReturnValue(true)
+  await send('while a wakeup is due', 2)
+  expect(session.child).toBe(child)
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
 })
 
 it('answers a repeated operation id without checking outside history again', async () => {

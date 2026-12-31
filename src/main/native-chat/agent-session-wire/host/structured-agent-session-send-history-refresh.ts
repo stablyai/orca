@@ -20,11 +20,14 @@ export async function refreshHistoryBeforeSend(
   const { deps, sessions, runtimeState, lifetime } = context
   const session = sessions.get(sessionId)
   const provider = deps.store.getConversation(sessionId)?.provider
+  const adapter = provider && deps.agents?.registration(provider)?.adapter
   if (
     session?.child?.phase !== 'ready' ||
     !session.lastProviderTurnCommit ||
-    !provider ||
-    !deps.agents?.registration(provider)?.adapter.proveExternalHistoryAdvance
+    !adapter ||
+    !adapter.proveExternalHistoryAdvance ||
+    // Retiring the agent would drop a wakeup it is about to start.
+    adapter.awaitsSchedule?.(sessionId, Date.now())
   ) {
     return
   }
