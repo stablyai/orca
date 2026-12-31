@@ -1,7 +1,6 @@
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
-import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
@@ -86,6 +85,30 @@ export function getCompactAgentSecondary(
   }
   return formatAgentTypeLabel(agent.agentType)
 }
+
+/** Beside a model chip the line asks for its title's full width. The status after it takes what is left,
+ *  or drops whole onto a clipped second line when that is under 2.5rem. */
+function classesBesideModelChip(
+  hasChip: boolean,
+  titleTrails: boolean
+): { line?: string; lead?: string; trail?: string } {
+  if (!hasChip) {
+    return {}
+  }
+  const lead = 'max-w-full shrink-0 truncate'
+  // "Stopping…" leads its line, so the title trails there.
+  return titleTrails
+    ? { line: 'flex flex-auto', lead, trail: 'min-w-0 flex-auto truncate' }
+    : {
+        line: 'flex h-[1lh] flex-auto flex-wrap',
+        lead,
+        // The percentage keeps this minimum out of the line's own size, so a status never costs the chip its place.
+        trail: 'w-0 min-w-[min(2.5rem,100%)] flex-1 truncate'
+      }
+}
+
+/** Starts with a no-break space, which also shows where the status is its own flex item. */
+const STATUS_SEPARATOR = '\u00a0- '
 
 function CompactAgentTime({
   at,
@@ -203,10 +226,13 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
   const shownNode = (text: string): React.ReactNode =>
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
-  const rowTitle = order
-    ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}`
-    : undefined
   const model = agent.entry.model?.trim() ?? ''
+  const showModelChip = showModel && model !== ''
+  // The chip gives way to a long title, so every tooltip keeps the model reachable.
+  const modelTitleSuffix = showModelChip ? ` · ${model}` : ''
+  const rowTitle = order
+    ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}${modelTitleSuffix}`
+    : undefined
   const at = agentRowTimeAt(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
@@ -227,40 +253,45 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
   // The chevron takes the time's place here, so the checkmark appears before "+N" and moves nothing at rest.
   const archiveBeforeBadges =
-    archive && hasChildDisclosure ? (
+    archive && hasChildDisclosure && !showModelChip ? (
       <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
         <RowDoneButton running={archiveRunning} onArchive={archive} />
       </span>
     ) : null
 
+  const besideChip = classesBesideModelChip(showModelChip, order?.trailingText === primary)
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
     isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-foreground/80',
-    highlighted && !isUnvisited && 'text-foreground'
+    highlighted && !isUnvisited && 'text-foreground',
+    besideChip.lead
+  )
+  const trailClassName = cn(
+    highlighted ? 'text-foreground/80' : 'text-muted-foreground',
+    besideChip.trail
   )
 
-  const modelChip =
-    showModel && model ? (
-      <span
-        className={cn(
-          'min-w-0 max-w-24 truncate font-mono text-3xs',
-          highlighted ? 'text-foreground/80' : 'text-muted-foreground'
-        )}
-        title={model}
-      >
-        {model}
-      </span>
-    ) : null
+  const modelChip = showModelChip ? (
+    <span
+      className={cn(
+        'max-w-24 shrink-0 truncate font-mono text-3xs',
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground'
+      )}
+      title={model}
+    >
+      {model}
+    </span>
+  ) : null
   const line = order && (
     <span
-      className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
+      className={cn('min-w-0 flex-1 truncate', besideChip.line)}
       title={sendTargetDisabledReason ? undefined : rowTitle}
     >
       <span className={leadClassName}>{shownNode(order.leadingText)}</span>
       {order.trailingText && (
-        <span className={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}>
-          {' '}
-          - {shownNode(order.trailingText)}
+        <span className={trailClassName}>
+          {STATUS_SEPARATOR}
+          {shownNode(order.trailingText)}
         </span>
       )}
     </span>
@@ -286,7 +317,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     </>
   )
 
-  const rowBody = (
+  const rowMain = (
     <>
       {agent.childRow ? (
         <>
@@ -295,15 +326,15 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             row={agent.childRow}
             now={now}
             leadClassName={leadClassName}
-            trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}
-            separator=" - "
+            trailClassName={trailClassName}
+            separator={STATUS_SEPARATOR}
             dotTitle={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
             lineTitle={!sendTargetDisabledReason}
-            lineClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
+            lineTitleSuffix={modelTitleSuffix}
+            lineClassName={besideChip.line}
           />
           {rowBadges}
-          {modelChip}
         </>
       ) : (
         <>
@@ -321,29 +352,45 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
               <AgentTypeIcon agentType={agent.agentType} size={13} />
             </span>
           )}
-          {modelChip ? (
-            <span className="flex min-w-0 flex-1 items-center gap-1">
-              {line}
-              {archiveBeforeBadges}
-              {rowBadges}
-              {modelChip}
-            </span>
-          ) : (
-            <>
-              {line}
-              {archiveBeforeBadges}
-              {rowBadges}
-            </>
-          )}
+          {line}
+          {archiveBeforeBadges}
+          {rowBadges}
         </>
       )}
-      {hasChildDisclosure ? (
-        <DashboardAgentChildDisclosure
-          childAgentCount={childAgentCount}
-          childAgentsExpanded={childAgentsExpanded}
-          onToggleChildAgents={onToggleChildAgents}
-          timestamp={timestamp}
-        />
+    </>
+  )
+
+  const childDisclosure = hasChildDisclosure ? (
+    <DashboardAgentChildDisclosure
+      childAgentCount={childAgentCount}
+      childAgentsExpanded={childAgentsExpanded}
+      onToggleChildAgents={onToggleChildAgents}
+      timestamp={timestamp}
+    />
+  ) : null
+
+  const rowBody = (
+    <>
+      {modelChip ? (
+        // A chip that does not fit beside the whole title wraps to a second line, which is clipped.
+        <span className="compact-agent-row-wrap flex h-6 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1 overflow-y-clip">
+          <span className="flex h-6 min-w-0 flex-auto items-center gap-1">{rowMain}</span>
+          {modelChip}
+        </span>
+      ) : (
+        rowMain
+      )}
+      {childDisclosure && archive && modelChip ? (
+        // Beside a model chip the button keeps its own place before the time, so hovering moves and covers nothing.
+        <span className="isolate flex shrink-0 items-center">
+          {/* Its edge reaches over the time's empty side, which would take the click. */}
+          <span className="z-10 flex">
+            <RowDoneButton running={archiveRunning} onArchive={archive} />
+          </span>
+          {childDisclosure}
+        </span>
+      ) : childDisclosure ? (
+        childDisclosure
       ) : archive ? (
         <RowDoneButton running={archiveRunning} onArchive={archive} time={timestamp} />
       ) : (
@@ -383,7 +430,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       role={agent.lineage ? 'treeitem' : undefined}
       aria-level={agent.lineage ? agent.lineage.depth + 1 : undefined}
       aria-expanded={hasChildDisclosure ? childAgentsExpanded : undefined}
-      title={sendTargetDisabledReason}
+      title={
+        sendTargetDisabledReason ? `${sendTargetDisabledReason}${modelTitleSuffix}` : undefined
+      }
     >
       {rowBody}
     </div>
