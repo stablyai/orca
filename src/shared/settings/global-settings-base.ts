@@ -157,9 +157,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntimeOptOut?: boolean
     /** Channel-scoped flag set once a remote rollout policy enrolls this install so disabled profiles skip boot disk I/O. */
     bunAotRolloutEnrolledChannels?: Partial<Record<'next' | 'stable', boolean>>
-    /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
-     *  access. Unset means no choice, so a later default can still apply. */
-    experimentalMacTerminalHostIdentity?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
     experimentalShallowCloneRepack?: boolean
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
