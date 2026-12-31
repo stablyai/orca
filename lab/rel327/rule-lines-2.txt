@@ -18,3 +18,5 @@ added until there are 40, without looking at the faults first. No round is run a
 TRIAL first: one job with one round for each server, only to see that the steps work. Its rounds don't count, but a fault in them is reported.
 Judged once.
 TRIAL run 53029811879: the Node round is right, 0 faults (not counted). The Bun round was VOID at its first reading, 428 rows: the driver now waits for the counter first. Only the Bun trial runs again.
+TRIAL run 53031493984: all five readings of the Bun round work, 0 faults (not counted). The round was marked failed only because the terminal daemon was another one after the move to Node. That is main's own new behaviour (#97423: the terminals move live to the
+daemon of the server that now runs, chats stay with the old one), and this rule never asked for the same daemon. The check is now that the counter still runs and its new numbers arrive. Written before any counted round.

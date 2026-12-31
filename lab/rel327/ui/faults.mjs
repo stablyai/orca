@@ -478,7 +478,10 @@ async function bunLineRounds(rounds, reset) {
       await judge(n, 'afterReconnect')
       await r.showChat()
       n.end = r.facts()
-      must(n.end.daemonPid === daemonPid, 'another daemon')
+      n.daemonWas = daemonPid
+      const tick = +hx('h1', 'cat /tmp/tick')
+      await sleep(3000)
+      must(+hx('h1', 'cat /tmp/tick') > tick && n.afterReconnect.two.last > n.afterReconnect.one.last, 'the counter stopped')
       log(`ROUND ${i}`, Object.fromEntries(Object.entries(n).filter(([, v]) => v?.stays).map(([k, v]) => [k, v.fresh])))
     })
 }
