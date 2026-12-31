@@ -81,11 +81,15 @@ export function toastHostedReviewWriteFailure(
   failure: HostedReviewWriteFailure,
   retry: (() => void) | null
 ): void {
+  if (failure.kind === 'unconfirmed') {
+    toast.error(outcomeUnknownText())
+    return
+  }
   toast.error(title, {
     description:
       failure.cause || failure.details ? <FailureDescription failure={failure} /> : undefined,
     action:
-      failure.kind !== 'permission' && failure.kind !== 'unconfirmed' && retry
+      failure.kind !== 'permission' && retry
         ? { label: translate('pullRequestSidebar.retry', 'Retry'), onClick: retry }
         : undefined
   })

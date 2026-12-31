@@ -319,7 +319,7 @@ export function createBackendCoreIpcForwarder(
         dispatch.sent &&
         isBackendUnavailable(error) &&
         !('code' in error) &&
-        mayHaveBeenDone(channel)
+        mayHaveBeenDone(channel, args[0])
       ) {
         if (answersLossAsValue(channel)) {
           return lostAnswerReply

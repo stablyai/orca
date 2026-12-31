@@ -49,6 +49,16 @@ export const outcomeUnknownText = (t: Translate = translate): string =>
     'Orca restarted before it could confirm this. It may have been done.'
   )
 
+/** Toast words: a title saying it failed would contradict a lost answer, so that sentence is the title. */
+export function failureToastText(
+  mayBeDone: boolean,
+  title: string,
+  description: string | undefined,
+  subject?: string
+): [title: string, words: { description?: string }] {
+  return mayBeDone ? [outcomeUnknownText(), { description: subject }] : [title, { description }]
+}
+
 export function unwrapIpcErrorMessage(
   message: string,
   t: Translate = translate
