@@ -49,14 +49,14 @@ export function AgentCliAutoUpdateHelpPopover(): React.JSX.Element {
             <p>
               {t(
                 'agentCliUpdate.autoHelpExplicitBody',
-                'Also includes verified OpenCode 2 installs, macOS Claude Code app bundles, and Codex via npm on Apple silicon Macs.'
+                'Also includes verified OpenCode 2 installs, macOS Claude Code app bundles, and Codex installed with npm under ~/.local on Apple silicon Macs.'
               )}
             </p>
           </div>
           <p>
             {t(
               'agentCliUpdate.autoHelpManualNote',
-              'Other CLIs, package-manager installs, and Windows update manually.'
+              'Other CLIs, other package-manager installs, and Windows update manually.'
             )}
           </p>
         </div>
