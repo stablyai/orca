@@ -21,11 +21,7 @@ import {
   type GrokBillingResponse,
   type GrokMoneyVal
 } from './grok-usage-result'
-import {
-  fetchGrokCliUsage,
-  refreshGrokCliSession,
-  type GrokCliCommandOptions
-} from './grok-cli-usage'
+import { fetchGrokCliUsage, type GrokCliCommandOptions } from './grok-cli-usage'
 
 // xAI requires the billing endpoint/headers used by Grok CLI.
 const GROK_CLI_PROXY_BASE =
@@ -228,7 +224,6 @@ async function fetchMonthlyUsageFallback(
 export async function fetchGrokRateLimits(
   options: GrokCliCommandOptions & {
     authReadResult?: GrokAuthReadResult
-    onBeforeAuthReread?: () => Promise<void>
   } = {}
 ): Promise<ProviderRateLimits> {
   const readResult = options.authReadResult ?? (await readGrokAuthSessionAsync())
@@ -238,8 +233,7 @@ export async function fetchGrokRateLimits(
   if (readResult.status === 'error') {
     return result('error', readResult.error)
   }
-  let session = readResult.session
-  let loginSession = session
+  const session = readResult.session
   let planRefused = false
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
@@ -257,29 +251,6 @@ export async function fetchGrokRateLimits(
       })
     }
   }
-  if (!planRefused && !isGrokAccessTokenFresh(session)) {
-    // Ask Grok CLI to silently refresh its expired xAI token once before surfacing delegated-refresh guidance (#36679).
-    const refreshedCli = await refreshGrokCliSession(session, options)
-    if (options.signal?.aborted) {
-      return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
-    }
-    if (refreshedCli) {
-      await options.onBeforeAuthReread?.()
-      if (options.signal?.aborted) {
-        return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
-      }
-      const refreshed = await readGrokAuthSessionAsync()
-      if (refreshed.status === 'missing') {
-        return result('unavailable', 'Not signed in to Grok — run grok login')
-      }
-      if (refreshed.status === 'ok') {
-        loginSession = refreshed.session
-        if (!refreshed.cursorIssued) {
-          session = refreshed.session
-        }
-      }
-    }
-  }
   if (!isGrokAccessTokenFresh(session)) {
     // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
     return result(
@@ -288,7 +259,7 @@ export async function fetchGrokRateLimits(
       {
         failureKind: 'delegated-refresh-required',
         source: 'oauth',
-        loginIdentity: grokLoginIdentity(loginSession),
+        loginIdentity: grokLoginIdentity(session),
         ...(planRefused && { grokPlanRefused: true })
       }
     )

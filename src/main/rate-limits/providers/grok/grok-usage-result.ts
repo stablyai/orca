@@ -114,10 +114,7 @@ export function billingUsageResult(
   }
 }
 
-export function grokHelpListsSubcommand(
-  help: string,
-  command: 'usage' | 'sessions' | 'models'
-): boolean {
+export function grokHelpListsUsage(help: string): boolean {
   const lines = stripAnsiEscapeSequences(help).split(/\r?\n/)
   let inCommands = false
   let sawCommandsHeader = false
@@ -132,7 +129,7 @@ export function grokHelpListsSubcommand(
         inCommands = false
         continue
       }
-      if (line.trim().split(/[ \t]+/, 1)[0] === command) {
+      if (line.trim().split(/[ \t]+/, 1)[0] === 'usage') {
         return true
       }
     }
@@ -141,7 +138,7 @@ export function grokHelpListsSubcommand(
     return false
   }
   for (const line of lines) {
-    if (/^[ \t]+/.test(line) && line.trim().split(/[ \t]+/, 1)[0] === command) {
+    if (/^[ \t]+/.test(line) && line.trim().split(/[ \t]+/, 1)[0] === 'usage') {
       return true
     }
   }
