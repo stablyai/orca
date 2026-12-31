@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { skillInstallProviderForAgent } from '../agent-skill-coverage'
 import type { BundledSkillTarget } from './bundled-skill-target'
 

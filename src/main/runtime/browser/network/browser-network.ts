@@ -10,7 +10,7 @@ import type {
   BrowserInterceptEnableResult,
   BrowserViewportResetResult,
   BrowserViewportResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserCommandTargetParams } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 

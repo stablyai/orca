@@ -1,7 +1,4 @@
-import {
-  isTerminalLeafId,
-  type TerminalLeafId
-} from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, type TerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { mintStablePaneId } from './pane-layout/mint-stable-pane-id'
 import type { ManagedPaneInternal } from './pane-manager-types'
 

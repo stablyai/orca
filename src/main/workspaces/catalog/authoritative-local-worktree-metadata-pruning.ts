@@ -2,12 +2,12 @@ import type { OptionalStorePartsPick } from '../../persistence/loading-store/sto
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../persistence/loading-store/store'

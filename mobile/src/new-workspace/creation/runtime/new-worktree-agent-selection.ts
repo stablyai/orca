@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { JiraIssueKeyCasing } from '../../../../../src/shared/ui-chrome/ui-chrome-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import { MOBILE_AGENT_CATALOG } from '../../../agents/mobile-agent-catalog'
 import {
   normalizeWorkspaceAgent,

@@ -3,14 +3,11 @@ import {
   FOLDER_WORKSPACE_PATH_STATUS_TTL_MS,
   type FolderWorkspacePathStatus,
   type FolderWorkspacePathStatusRequest
-} from '../../../../shared/folder-workspaces/folder-workspace-path-status'
+} from '#shared/folder-workspaces/folder-workspace-path-status'
 
-import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { getProjectGroupSubtreeIds } from '#shared/project/groups/project-groups'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   FolderWorkspacePathStatusCacheEntry,
   FolderWorkspacePathStatusRouteOptions
@@ -20,7 +17,7 @@ import {
   runtimeTargetForOwnerEnvironment
 } from '../../runtime/rpc/targets/runtime-client-target'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 type FolderPathStatusSnapshotState = Pick<

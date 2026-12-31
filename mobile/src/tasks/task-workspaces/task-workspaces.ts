@@ -1,8 +1,5 @@
-import {
-  gitLabMountProject,
-  repositoryUrlScope
-} from '../../../../src/shared/work-items/task-repository-scope'
-import { normalizeGitLabRemoteHost } from '../../../../src/shared/git/remotes/git-remote-host-alias'
+import { gitLabMountProject, repositoryUrlScope } from '#shared/work-items/task-repository-scope'
+import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
 import { hasGitHubIssueSourceChoice } from '../repositories/hosted-repo-selection'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import {
@@ -14,13 +11,10 @@ import {
   urlScope
 } from './task-workspace-project'
 import { hostRepoId, taskRepoId } from '../repositories/twin-repo-ids'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import { getWorkspaceAttachments } from '../../../../src/shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceAttachmentUrlScope } from '../../../../src/shared/workspace-attachments/workspace-attachment-normalization'
-import type { WorkspaceAttachment } from '../../../../src/shared/worktree/types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import {
   getWorktreeDotStatus,
   hasWorktreeAgentState

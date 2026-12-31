@@ -28,7 +28,7 @@ import {
 } from '../execution/wsl-running-witness'
 
 /** The part of a connect stop fence this registry uses. */
-export type HeldBackgroundStopFence = {
+type HeldBackgroundStopFence = {
   assertNotStopped(): void
   onDispose(release: () => void): void
 }
@@ -126,7 +126,7 @@ setWslRunningWitnessDemand(isBackgroundFenced)
  * Throws once a background sequence on `distro` heard a stop. A user act or user connect on it may
  * start it, so a check made inside or during one passes.
  */
-export function assertNoHeldBackgroundStop(distro: string): void {
+function assertNoHeldBackgroundStop(distro: string): void {
   if (exempt(distro)) {
     return
   }

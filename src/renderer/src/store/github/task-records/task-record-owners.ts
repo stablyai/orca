@@ -1,8 +1,8 @@
 import { deleteConfirmedListSnapshot } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { deleteLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AppState } from '../../types'
 import type { StoreApi } from 'zustand'
 import {
@@ -12,9 +12,9 @@ import {
 } from '@/lib/work-items/github/github-task-observation'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { mergeGitHubLabelColors } from '../../../../../shared/github/work-items/label-colors'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { mergeGitHubLabelColors } from '#shared/github/work-items/label-colors'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import {
   isHostIdentityContinued,

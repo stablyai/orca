@@ -10,12 +10,14 @@ function ensureTypeScript() {
 // How mobile modules refer to each other and which of their functions run a call synchronously.
 
 export function moduleId(fromRel, specifier) {
-  // mobile/tsconfig.json maps @/* to ./src/*.
+  // mobile/tsconfig.json maps @/* to ./src/* and #shared/* to ../src/shared/*.
   const target = specifier.startsWith('@/')
     ? path.posix.join('mobile/src', specifier.slice(2))
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(fromRel), specifier)
-      : null
+    : specifier.startsWith('#shared/')
+      ? path.posix.join('src', specifier.slice(1))
+      : specifier.startsWith('.')
+        ? path.posix.join(path.posix.dirname(fromRel), specifier)
+        : null
   if (!target) {
     return null
   }

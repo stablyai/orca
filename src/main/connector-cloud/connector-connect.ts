@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
-import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
 import type {
   ConnectorLinkedAccount,
   ConnectorTripResult
@@ -12,7 +12,7 @@ import {
   CONNECT_ACCOUNT_CHANGED,
   CONNECT_REPLACED,
   type ConnectorConnectSource
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -24,7 +24,7 @@ import {
   openConnectLogin,
   type ConnectLogin
 } from '../../../cloud/packages/connector-contract/src/connect-login-seal'
-import { englishTranslate } from '../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { botsCloudClient } from './bots-cloud-client'
 

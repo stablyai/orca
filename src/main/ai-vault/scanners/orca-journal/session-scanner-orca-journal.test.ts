@@ -13,7 +13,7 @@ import {
   nativeSearchableCoverage
 } from './session-scanner-orca-journal-coverage'
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
-import type { AiVaultSearchResponse } from '../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchResponse } from '#shared/ai-vault/search/ai-vault-search-types'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   searchSessionService,

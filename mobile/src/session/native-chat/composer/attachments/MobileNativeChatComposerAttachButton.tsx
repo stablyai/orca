@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
+import { useRef, useState, type RefObject } from 'react'
+import { ActivityIndicator, Keyboard, Pressable, type TextInputInstance } from 'react-native'
 import {
   AtSign,
   Goal,
@@ -14,6 +14,7 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -43,6 +44,7 @@ export function MobileNativeChatComposerAttachButton({
   structured,
   isAttaching,
   disabled,
+  field,
   menu,
   plan,
   onGoal
@@ -52,6 +54,8 @@ export function MobileNativeChatComposerAttachButton({
   structured: boolean
   isAttaching: boolean
   disabled: boolean
+  /** The field the add-to-message sheet gives the focus back to, if that had it. */
+  field?: { focused: boolean; ref: RefObject<TextInputInstance | null> }
   /** A structured chat's add-to-message sheet; without it the button opens the photo library. */
   menu?: AddSheet
   plan?: MobileNativeChatPlanSwitch
@@ -62,6 +66,9 @@ export function MobileNativeChatComposerAttachButton({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
+  // The tap itself must not take the focus: what had it is read as the button is pressed.
+  const keepsFocus = useKeyboardPersistingTaps('always')
+  const hadFocus = useRef(false)
   // A terminal-backed chat has only photos to add, so its + opens the library at once.
   const sheet = structured ? menu : undefined
   const open = sheet ? () => setAttachOpen(true) : onAttachImage
@@ -69,12 +76,15 @@ export function MobileNativeChatComposerAttachButton({
     return null
   }
   const attachPress = () => {
+    hadFocus.current = field?.focused === true
     Keyboard.dismiss()
     open()
   }
   return (
     <>
       <Pressable
+        ref={keepsFocus}
+        accessibilityRole="button"
         accessibilityLabel={
           sheet
             ? t('chat.composer.addToMessage', 'Add to message')
@@ -95,6 +105,11 @@ export function MobileNativeChatComposerAttachButton({
         <AddToMessageSheet
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
+          onDismissed={() => {
+            if (hadFocus.current) {
+              field?.ref.current?.focus()
+            }
+          }}
           sheet={sheet}
           onPhotos={onAttachImage}
           onFiles={onAttachFiles}
@@ -109,6 +124,7 @@ export function MobileNativeChatComposerAttachButton({
 function AddToMessageSheet({
   visible,
   onClose,
+  onDismissed,
   sheet,
   onPhotos,
   onFiles,
@@ -117,6 +133,8 @@ function AddToMessageSheet({
 }: {
   visible: boolean
   onClose: () => void
+  /** It leaves with nothing picked. */
+  onDismissed: () => void
   sheet: AddSheet
   onPhotos: (() => void) | undefined
   onFiles: (() => void) | undefined
@@ -127,12 +145,16 @@ function AddToMessageSheet({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [planPending, setPlanPending] = useState<boolean | null>(null)
-  // Pickers wait for the sheet to go: iOS cannot present them over its Modal.
+  // The phone's own pickers wait for the sheet to go: iOS cannot present them over its Modal.
   const afterCloseRef = useRef<(() => void) | null>(null)
-  const closeThen = (action: () => void) => () => {
-    afterCloseRef.current = action
-    onClose()
-  }
+  // The rest needs only the focus, which the sheet lets go of as it leaves.
+  const onLeaveRef = useRef<(() => void) | null>(null)
+  const closeThen =
+    (action: () => void, when = onLeaveRef) =>
+    () => {
+      when.current = action
+      onClose()
+    }
   const icon = (Icon: typeof Image) => <Icon size={16} color={colors.textSecondary} />
   const planOn = planPending ?? plan?.on === true
   const setPlan = (on: boolean) => {
@@ -147,9 +169,24 @@ function AddToMessageSheet({
     <BottomDrawer
       visible={visible}
       onClose={onClose}
+      onLeave={() => {
+        const run = onLeaveRef.current
+        onLeaveRef.current = null
+        if (run) {
+          run()
+        } else if (!afterCloseRef.current) {
+          onDismissed()
+        }
+      }}
       onAfterClose={() => {
-        const run = afterCloseRef.current
+        // A row tapped on the way out, too late for the other, still does what it says.
+        const picker = afterCloseRef.current
+        const run = picker ?? onLeaveRef.current
         afterCloseRef.current = null
+        onLeaveRef.current = null
+        if (picker) {
+          Keyboard.dismiss()
+        }
         run?.()
       }}
       dragContentToDismiss
@@ -162,7 +199,7 @@ function AddToMessageSheet({
               key="photos"
               title={t('session.nativeChatAttachActions.photos', 'Photos')}
               leading={icon(Image)}
-              onPress={closeThen(onPhotos)}
+              onPress={closeThen(onPhotos, afterCloseRef)}
             />
           ) : null}
           {onFiles ? (
@@ -170,7 +207,7 @@ function AddToMessageSheet({
               key="files"
               title={t('session.nativeChatAttachActions.files', 'Files')}
               leading={icon(Paperclip)}
-              onPress={closeThen(onFiles)}
+              onPress={closeThen(onFiles, afterCloseRef)}
             />
           ) : null}
         </ListGroup>

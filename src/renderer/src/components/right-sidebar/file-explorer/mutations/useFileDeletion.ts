@@ -38,7 +38,7 @@ import {
 import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
-} from '../../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   awaitUndoAfterFileOperation,
   useFileOperationConfirmation
@@ -54,7 +54,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  closeFile: (fileId: string) => void
+  closeFile: (fileId: string, opts?: { pinConfirmed?: boolean }) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
@@ -197,7 +197,7 @@ export function useFileDeletion({
                     permanent
                   })
                   for (const file of editors) {
-                    closeFile(file.id)
+                    closeFile(file.id, { pinConfirmed: true })
                   }
                   await refreshDir(parentDir)
                 }
@@ -208,7 +208,7 @@ export function useFileDeletion({
             options.onRecorded?.()
 
             for (const file of filesToClose) {
-              closeFile(file.id)
+              closeFile(file.id, { pinConfirmed: true })
             }
 
             if (activeWorktreeId) {

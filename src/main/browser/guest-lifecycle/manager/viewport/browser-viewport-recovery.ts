@@ -8,7 +8,7 @@ import type {
 
 const deferredFailuresByOptions = new WeakMap<ApplyViewportOptions, Set<'touch' | 'identity'>>()
 
-export function markDeferredSettingFailure(
+function markDeferredSettingFailure(
   presets: Map<string, ViewportPresetState>,
   tab: string,
   guest: Electron.WebContents,

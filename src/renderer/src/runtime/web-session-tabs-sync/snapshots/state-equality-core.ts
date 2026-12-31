@@ -23,7 +23,7 @@ export function sameStringArray(a: readonly string[], b: readonly string[]): boo
   return a.every((value, index) => value === b[index])
 }
 
-export function sameAgentStateHistory(
+function sameAgentStateHistory(
   a: AgentStatusEntry['stateHistory'],
   b: AgentStatusEntry['stateHistory']
 ): boolean {

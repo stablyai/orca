@@ -7,7 +7,7 @@ export const PI_GOAL_EVENT_PRESENTATION = 'pi-goal-event'
 export const PI_GOAL_EVENT_FRAME_PROVIDER = 'pi'
 export const PI_GOAL_EVENT_FRAME_KIND = 'custom:pi-goal-event'
 
-export const PI_GOAL_EVENT_KINDS = [
+const PI_GOAL_EVENT_KINDS = [
   'active',
   'continuation',
   'paused',
@@ -86,11 +86,11 @@ function normalizeObjective(value: unknown): string | undefined {
   return `${sliceAtCodeUnitLimit(cleaned, MAX_PI_GOAL_OBJECTIVE_CODE_UNITS - 1)}\u2026`
 }
 
-export function isPiGoalEventKind(value: unknown): value is PiGoalEventKind {
+function isPiGoalEventKind(value: unknown): value is PiGoalEventKind {
   return typeof value === 'string' && PI_GOAL_EVENT_KIND_SET.has(value)
 }
 
-export function piGoalEventStatusText(kind: PiGoalEventKind): string {
+function piGoalEventStatusText(kind: PiGoalEventKind): string {
   return PI_GOAL_EVENT_STATUS_LABELS[kind]
 }
 
@@ -120,7 +120,7 @@ export function formatPiGoalElapsed(seconds: number): string {
   return remMinutes ? `${hours}h ${remMinutes}m` : `${hours}h`
 }
 
-export function formatPiGoalUsage(usage: PiGoalEventUsage): string {
+function formatPiGoalUsage(usage: PiGoalEventUsage): string {
   if ('tokenBudget' in usage) {
     return `${formatPiGoalTokens(usage.tokensUsed)} / ${formatPiGoalTokens(usage.tokenBudget)} tokens`
   }

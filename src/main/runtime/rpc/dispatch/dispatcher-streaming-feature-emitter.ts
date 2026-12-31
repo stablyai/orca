@@ -1,4 +1,4 @@
-import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../core'
 import { scrubBrowserPasswordRpcResponse } from '../responses/browser-password-reply-response'

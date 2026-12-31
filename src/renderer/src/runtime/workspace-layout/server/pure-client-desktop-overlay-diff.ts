@@ -2,7 +2,7 @@
 
 import type { AppState } from '@/store/types'
 import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   pureClientDraftTabKey,
   type PureClientBrowserAnnotations,
@@ -10,12 +10,12 @@ import {
   type PureClientDesktopOverlayPatch,
   type PureClientDraft,
   type PureClientTabSelection
-} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   drawsServerWorkspaceFrames,
   frameDrawnServerWorkspaceIds

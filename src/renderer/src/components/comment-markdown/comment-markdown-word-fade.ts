@@ -2,7 +2,7 @@
 
 import type { Element, ElementContent, Root } from 'hast'
 import { getEmojiShortcodeReplacement } from '#shared/markdown/rehype-chat-emoji-shortcodes'
-import { SPACELESS_SCRIPT_RANGES } from '../../../../shared/native-chat/transcript/row-content/native-chat-text-reveal'
+import { SPACELESS_SCRIPT_RANGES } from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
 
 /** Elements whose renderers read their text, or that are faded in as a whole. */
 const UNSPLIT_TAGS = new Set(['a', 'code', 'pre', 'kbd', 'svg', 'math'])
