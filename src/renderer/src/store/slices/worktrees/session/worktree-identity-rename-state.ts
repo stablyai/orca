@@ -63,7 +63,7 @@ const HOST_QUALIFIED_MAP_KEYS = [
   'workspacesMarkedUnreadByUser'
 ] as const satisfies readonly (keyof AppState)[]
 
-// A type error here names the field a rename would lose: add it to a list above.
+// A type error here names a field no list mentions; layout fields are renameWorktreeLayoutKeys' job.
 type FieldLostByRename = Exclude<
   WorktreeKeyedField,
   | (typeof WORKTREE_ID_KEYED_MAP_KEYS)[number]

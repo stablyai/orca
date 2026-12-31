@@ -54,7 +54,7 @@ export const HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS = [
   'workspacesMarkedUnreadByUser'
 ] as const satisfies readonly (keyof AppState)[]
 
-/** Fields whose name or key type says they are keyed by worktree; other names must be listed by hand. */
+/** Fields whose name or record key type says they are keyed by worktree; others must be listed by hand. */
 export type WorktreeKeyedField = {
   [K in keyof AppState]-?: AppState[K] extends (...args: never[]) => unknown
     ? never
@@ -67,7 +67,7 @@ export type WorktreeKeyedField = {
           : never
 }[keyof AppState]
 
-// A type error here names the field a purge would leave behind: add it to a list above.
+// A type error here names a field no list mentions; layout fields are removeWorktreeLayout's job.
 type FieldLeftByPurge = Exclude<
   WorktreeKeyedField,
   | DirectPerWorktreeRecordKey
