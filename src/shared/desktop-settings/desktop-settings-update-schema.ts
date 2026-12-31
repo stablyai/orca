@@ -91,7 +91,7 @@ export function validateDesktopSettingsUpdate(
       !G.isReservedPrototypeKey(k) &&
       (v === undefined ? CLEARABLE.has(k) : isValidGlobalSettingValue(k, v, 'write', st))
     ) {
-      admitted[k] = v
+      admitted[k] = v === undefined ? v : (own(ALL_CHECKS, k)?.carry?.(v, st) ?? v)
     } else {
       invalid.push(k)
     }

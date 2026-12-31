@@ -566,29 +566,24 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     ).loadFromAuthority(json)
     return { rt, loaded }
   }
-
-  it('repairs damaged scalar and pre-normalized fields while preserving valid siblings and future top-level/nested keys without spurious saves', async () => {
+  const seedSettled = async () => {
     seedDamagedSqliteProfile({})
     await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
+    return JSON.parse(readPersistedStateJson())
+  }
 
-    const settled = JSON.parse(readPersistedStateJson())
+  it('repairs damaged scalar and pre-normalized fields while preserving valid siblings and future top-level/nested keys without spurious saves', async () => {
+    const settled = await seedSettled()
+    const acpFuture = [{ id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }]
     Object.assign(settled.settings, {
-      theme: 'corrupt-theme',
-      diffDefaultView: 'invalid-view',
-      branchPrefix: 'bogus',
+      ...Object.fromEntries(
+        'theme:corrupt-theme;diffDefaultView:invalid-view;branchPrefix:bogus;terminalFontWeight:not-a-weight;terminalInactivePaneOpacity:not-a-number;nestWorkspaces:yes;agentStatusHooksEnabled:nope;localAccountRuntime:mars;terminalGpuAcceleration:warp-drive;sourceControlViewMode:matrix;prAutoRefresh:every-microsecond;defaultTuiAgent:bogus-agent;appIcon:bogus-icon'
+          .split(';')
+          .map((p) => p.split(':'))
+      ),
       terminalFontSize: -999,
-      terminalFontWeight: 'not-a-weight',
-      terminalInactivePaneOpacity: 'not-a-number',
       editorAutoSaveDelayMs: null,
-      nestWorkspaces: 'yes',
-      agentStatusHooksEnabled: 'nope',
-      localAccountRuntime: 'mars',
-      terminalGpuAcceleration: 'warp-drive',
-      sourceControlViewMode: 'matrix',
-      prAutoRefresh: 'every-microsecond',
-      defaultTuiAgent: 'bogus-agent',
-      appIcon: 'bogus-icon',
       editorMinimapEnabled: true,
       terminalFontFamily: 'JetBrains Mono',
       futureTopLevelPref: { v: 2 },
@@ -597,9 +592,7 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       threadRowDisplay: { workspaceName: false, futureCol: true },
       worktreeVisibilityDefaults: { external: 'show', futureVis: true },
       automaticAccountSwitchingByProvider: { codex: false, future: false },
-      customAcpAgents: [
-        { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
-      ]
+      customAcpAgents: acpFuture
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
 
@@ -609,9 +602,10 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       terminalFontFamily: 'JetBrains Mono',
       futureTopLevelPref: { v: 2 },
       automaticAccountSwitchingByProvider: { codex: false, future: false },
-      customAcpAgents: [
-        { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
-      ]
+      customAcpAgents: acpFuture,
+      notifications: { futureNotifFlag: true },
+      unifiedSidebarView: { futureViewOpt: 1 },
+      threadRowDisplay: { futureCol: true }
     }
     const { rt: probeRuntime, loaded: probed } = loadAuthority()
     expect(probeRuntime.load.needsSave).toBe(true)
@@ -628,39 +622,30 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       appIcon: 'classic'
     })
     expect(probed.settings.terminalFontSize).toBeGreaterThan(0)
-    expect(typeof probed.settings.terminalFontWeight).toBe('number')
-    expect(typeof probed.settings.terminalInactivePaneOpacity).toBe('number')
-    expect(typeof probed.settings.editorAutoSaveDelayMs).toBe('number')
-    expect(typeof probed.settings.agentStatusHooksEnabled).toBe('boolean')
-    expect(Reflect.get(probed.settings.notifications, 'futureNotifFlag')).toBe(true)
-    expect(Reflect.get(probed.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
-    expect(Reflect.get(probed.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
+    expect(
+      [
+        probed.settings.terminalFontWeight,
+        probed.settings.terminalInactivePaneOpacity,
+        probed.settings.editorAutoSaveDelayMs,
+        probed.settings.agentStatusHooksEnabled
+      ].map((v) => typeof v)
+    ).toEqual(['number', 'number', 'number', 'boolean'])
 
     await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
-
-    // Reopening the repaired profile with preserved future top-level/nested keys must not schedule another repair save.
     const { rt: cleanRuntime, loaded: cleanLoaded } = loadAuthority()
     expect(cleanRuntime.load.needsSave).toBe(false)
     expect(cleanLoaded.settings).toMatchObject(expectedPreserved)
-    expect(Reflect.get(cleanLoaded.settings.notifications, 'futureNotifFlag')).toBe(true)
-    expect(Reflect.get(cleanLoaded.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
-    expect(Reflect.get(cleanLoaded.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
   })
 
   it('salvages valid map siblings when one entry is damaged and reloads cleanly', async () => {
-    seedDamagedSqliteProfile({})
-    await createStore().flushPendingOrThrowAsync()
-    await closeTestStores()
-
-    const settled = JSON.parse(readPersistedStateJson())
+    const settled = await seedSettled()
     Object.assign(settled.settings, {
       nativeChatSessionOptions: { claude: { model: 'a' }, codex: { model: 42 } },
       keybindings: { good: ['ctrl+z'], bad: 42 },
       providerAccountOrder: { claude: ['a'], codex: 123 }
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
-
     const expected = {
       nativeChatSessionOptions: { claude: { model: 'a' } },
       keybindings: { good: ['ctrl+z'] },
@@ -669,20 +654,15 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     const { rt: probeRuntime, loaded: probed } = loadAuthority()
     expect(probeRuntime.load.needsSave).toBe(true)
     expect(probed.settings).toMatchObject(expected)
-
     await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
-
     const { rt: cleanRuntime, loaded: cleanLoaded } = loadAuthority()
     expect(cleanRuntime.load.needsSave).toBe(false)
     expect(cleanLoaded.settings).toMatchObject(expected)
   })
 
   it('loads nested nativeChatSessionOptions and nested future ACP agent fields cleanly without repair', async () => {
-    seedDamagedSqliteProfile({})
-    await createStore().flushPendingOrThrowAsync()
-    await closeTestStores()
-    const base = JSON.parse(readPersistedStateJson())
+    const base = await seedSettled()
     const acp = [
       {
         id: 'myagent',
@@ -704,8 +684,10 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       for (let pass = 0; pass < 2; pass += 1) {
         const { rt, loaded } = loadAuthority(json)
         expect(rt.load.needsSave).toBe(false)
-        expect(loaded.settings.nativeChatSessionOptions).toEqual(opts)
-        expect(loaded.settings.customAcpAgents).toEqual(acp)
+        expect(loaded.settings).toMatchObject({
+          nativeChatSessionOptions: opts,
+          customAcpAgents: acp
+        })
       }
     }
   })

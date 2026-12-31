@@ -81,3 +81,42 @@ export const splitMatchesStored = (
     const pv = ownValue(prev, nk)
     return allEcho(ne, isActualPlainObject(pv) ? pv : undefined)
   })
+
+export const indexById = (st: unknown) =>
+  new Map(
+    Array.isArray(st)
+      ? st.flatMap((r) => (isActualPlainObject(r) && typeof r.id === 'string' ? [[r.id, r]] : []))
+      : []
+  )
+
+const carryObj = (cur: unknown, ex: Record<string, unknown>) =>
+  isActualPlainObject(cur)
+    ? Object.entries(ex).reduce<Record<string, unknown> | null>(
+        (o, [k, v]) => (v === undefined || Object.hasOwn(cur, k) ? o : { ...(o ?? cur), [k]: v }),
+        null
+      )
+    : null
+
+export function carryRowsById(
+  v: unknown,
+  st: unknown,
+  shape: Readonly<Record<string, unknown>>,
+  nested?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+): unknown {
+  const byId = indexById(st)
+  return Array.isArray(v) && byId.size > 0
+    ? v.map((raw) => {
+        const id = isActualPlainObject(raw) && typeof raw.id === 'string' ? raw.id.trim() : ''
+        const sp = isActualPlainObject(raw) ? splitKnownKeys(byId.get(id), shape, nested) : null
+        return !sp
+          ? raw
+          : (Object.entries(sp.nestedExtras).reduce<Record<string, unknown> | null>(
+              (out, [nk, ne]) => {
+                const m = carryObj(ownValue(raw, nk), ne)
+                return m ? { ...(out ?? raw), [nk]: m } : out
+              },
+              carryObj(raw, sp.extras)
+            ) ?? raw)
+      })
+    : v
+}

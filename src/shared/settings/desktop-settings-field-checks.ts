@@ -34,6 +34,7 @@ import * as G from '../validation/settings-object-guards'
 
 export type Check = ((v: unknown, strict: boolean, st?: unknown) => boolean) & {
   salvage?: V.Salvager<unknown>
+  carry?: (v: unknown, st: unknown) => unknown
 }
 type SplitW<S extends string, A extends string = never> = S extends `${infer H} ${infer T}`
   ? SplitW<T, A | H>
@@ -45,8 +46,6 @@ type Spec = Readonly<Record<string, Check>>
 
 const isBool = (v: unknown): boolean => typeof v === 'boolean'
 const isStr = (v: unknown): boolean => typeof v === 'string'
-const isNullOrStr = (v: unknown): boolean => v === null || typeof v === 'string'
-const isStrArray: Check = (v) => G.denseEvery(v, isStr)
 const anyKey = () => true
 const words = (s: string) => s.split(' ')
 function lit(x: unknown): Check {
@@ -107,7 +106,6 @@ function obj(s: Spec): Check {
 const isPluginId = (v: unknown): boolean =>
   typeof v === 'string' &&
   /^plugin:[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,63}$/.test(v)
-const isOrderedProvider = V.isOneOf(ORDERED_ACCOUNT_PROVIDERS)
 
 const ATOMS: Record<string, Check> = {
   '*': anyKey,
@@ -116,10 +114,11 @@ const ATOMS: Record<string, Check> = {
   n: isFiniteNumber,
   i: (v) => typeof v === 'number' && Number.isInteger(v),
   m: (v) => isFiniteNumber(v) && v >= 0,
-  ns: isNullOrStr,
-  sa: isStrArray,
+  ns: (v) => v === null || typeof v === 'string',
+  sa: arr(isStr),
   sm: rec(anyKey, isStr),
   nm: rec(anyKey, isFiniteNumber),
+  sb: rec(anyKey, rec(anyKey, or(isStr, isBool))),
   tc: rec(V.isOneOf(TERMINAL_COLOR_KEYS), opt(isStr)),
   hi: (v) => typeof v === 'string' && parseExecutionHostId(v) !== null,
   pi: isPluginId,
@@ -127,7 +126,7 @@ const ATOMS: Record<string, Check> = {
   t: isTuiAgent,
   t1: lit(true),
   p: V.isOneOf(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
-  op: isOrderedProvider,
+  op: V.isOneOf(ORDERED_ACCOUNT_PROVIDERS),
   sid: isStructuredAgentId,
   ht: isAgentHookTarget,
   pg: isProjectGroupingMode,
@@ -236,19 +235,16 @@ const SOURCE_AI: V.OpaqueShape = {
   prCreationDefaults: sw('draft useTemplate generateDetailsOnOpen openAfterCreate')
 }
 function hasOnlyKnownKeys(v: unknown, sh: V.OpaqueShape): boolean {
-  if (Array.isArray(v)) {
-    const it = sh['[]']
-    return it === true
+  const it = sh['[]']
+  return Array.isArray(v)
+    ? it === true
       ? G.denseEvery(v, G.noReservedDeep)
       : it !== undefined && G.denseEvery(v, (e) => hasOnlyKnownKeys(e, it))
-  }
-  return (
-    !V.isActualPlainObject(v) ||
-    Object.entries(v).every(([k, e]) => {
-      const s = V.isReservedPrototypeKey(k) ? undefined : (G.ownValue(sh, k) ?? sh['*'])
-      return s === true || (s !== undefined && hasOnlyKnownKeys(e, s))
-    })
-  )
+    : !V.isActualPlainObject(v) ||
+        Object.entries(v).every(([k, e]) => {
+          const s = V.isReservedPrototypeKey(k) ? undefined : (G.ownValue(sh, k) ?? sh['*'])
+          return s === true || (s !== undefined && hasOnlyKnownKeys(e, s))
+        })
 }
 const stripUndef = (v: unknown): unknown =>
   Array.isArray(v)
@@ -274,15 +270,9 @@ function checkAgents(
   limit: number,
   nested?: () => Readonly<Record<string, Readonly<Record<string, unknown>>>>
 ): Check {
-  return (v, strict, st) => {
+  const check: Check = (v, strict, st) => {
     const seen = new Set<string>()
-    const byId = new Map(
-      strict && Array.isArray(st)
-        ? st.flatMap((r) =>
-            G.isActualPlainObject(r) && typeof r.id === 'string' ? [[r.id, r] as const] : []
-          )
-        : []
-    )
+    const byId = strict ? G.indexById(st) : undefined
     const sub = nested?.()
     return (
       Array.isArray(v) &&
@@ -295,31 +285,20 @@ function checkAgents(
           id &&
           !seen.has(id) &&
           seen.add(id) &&
-          (!strict || G.splitMatchesStored(sp!, byId.get(id)))
+          (!strict || G.splitMatchesStored(sp!, byId?.get(id)))
         )
       })
     )
   }
+  check.carry = (v, st) => G.carryRowsById(v, st, schema.shape, nested?.())
+  return check
 }
 
-const sb = rec(anyKey, rec(anyKey, or(isStr, isBool)))
-const so2 = obj({ model: opt(isStr), valuesByModel: opt(sb) })
-const ncso = obj({
-  model: opt(isStr),
-  valuesByModel: opt(sb),
-  interactive: opt(so2),
-  interactiveByAccount: opt(rec(anyKey, so2))
-})
-Object.assign(ATOMS, {
-  ...Object.fromEntries(
-    'en>enabled:b;wcu>enabled:b afterDays:wcd;wci>enabled:b afterDays:wcd action:wca;glp>host:s path:s;glr>host:s path:s lastOpenedAt:s;ghr>owner:s ownerType:organization|user number:i host:s?;ghrc>owner:s ownerType:organization|user number:i host:s? lastOpenedAt:s;ghv>viewId:s;wcs>id:sr rootPath:ne;wsp>builtIn:bs=>ev? custom:sr=>ev?;hso>displayLabel:s? terminalRemotePredictiveEcho:auto|always|off?;alc>model:s? options:sm?;wah>distro:s previousWslDistro:ns'
-      .split(';')
-      .map((p) => [p.slice(0, p.indexOf('>')), spec(p.slice(p.indexOf('>') + 1))])
-  ),
-  pr: nil(spec('name:s address:s')),
-  rs: spec('host:ns wsl:*=>ns', { hostPick: opt(spec('id:ns by:person|automatic keep:t1?')) }),
-  ncso
-})
+for (const p of 'en>enabled:b;wcu>enabled:b afterDays:wcd;wci>enabled:b afterDays:wcd action:wca;glp>host:s path:s;glr>host:s path:s lastOpenedAt:s;ghr>owner:s ownerType:organization|user number:i host:s?;ghrc>owner:s ownerType:organization|user number:i host:s? lastOpenedAt:s;ghv>viewId:s;wcs>id:sr rootPath:ne;wsp>builtIn:bs=>ev? custom:sr=>ev?;hso>displayLabel:s? terminalRemotePredictiveEcho:auto|always|off?;alc>model:s? options:sm?;wah>distro:s previousWslDistro:ns;pr0>name:s address:s;hp>id:ns by:person|automatic keep:t1?;rs>host:ns wsl:*=>ns hostPick:hp?;so2>model:s? valuesByModel:sb?;ncso>model:s? valuesByModel:sb? interactive:so2? interactiveByAccount:*=>so2?'.split(
+  ';'
+)) {
+  ATOMS[p.slice(0, p.indexOf('>'))] = spec(p.slice(p.indexOf('>') + 1))
+}
 const cmdSpec = (x: string, e?: Spec) =>
   spec(`id:s label:s ${x}`, {
     scope: opt(or(spec('type:=global'), spec('type:=repo repoId:s'))),
@@ -331,7 +310,6 @@ const SIDEBAR_BASE =
   'workspaces:b? showProjectsSection:b? plainTerminals:b? closedThreads:b? reviews:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b? newChatsStartIn:last|new? threadGroupBy:none|repo|pr-status|agent-status'
 const sbStrict = spec(`${SIDEBAR_BASE}?`)
 const sbLoose = spec(`${SIDEBAR_BASE}|workspace-status?`)
-const optRng = (min: number, max: number) => opt(rng(min, max))
 
 export const SHARED_RPC_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
   ...checkTable(
@@ -348,9 +326,9 @@ export const SHARED_RPC_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
   ),
   customCliAgents: checkAgents(Cli.customCliAgentConfigSchema, Cli.MAX_CUSTOM_CLI_AGENTS)
 }
-export const READ_ONLY_SHARED_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
-  providerAccountOrder: rec(isOrderedProvider, isStrArray)
-}
+export const READ_ONLY_SHARED_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = checkTable(
+  'providerAccountOrder>op=>sa'
+)
 
 /** Main-owned protected keys ignored on desktop settings:set, validated on load. */
 export const PROT_CHECKS = {
@@ -369,7 +347,7 @@ export const PROT_CHECKS = {
 
 export const DESK_CHECKS = {
   ...checkTable(
-    'autoRenameBranchFromWorkDefaultedOn editorRemoteJsonSchemas primarySelectionMiddleClickPaste primarySelectionMiddleClickPasteDefaultedForLinux primarySelectionMiddleClickPasteDefaultedForTerminalDefaults claudeCodeThemeSync terminalTuiScrollSensitivityDefaultedToOne terminalCursorStyleDefaultedToBlock terminalEqualizeSplitsNoticePending terminalRightClickToPaste terminalRightClickToPasteDefaultedForPlatform terminalAllowOsc52Clipboard terminalAllowOsc52ClipboardDefaultedOnForAllUsers terminalBoldBrightColors terminalColorOverridesSplit terminalLinkActionPopoverEnabled terminalMacOptionAsAltMigrated terminalJISYenToBackslash terminalHiddenViewParking terminalSshViewParking terminalHiddenDeliveryGate terminalHiddenWorktreeRetentionBudget terminalMainSideEffectAuthority terminalModelQueryAuthority terminalHiddenOutputTailReplay localAccountRuntimeDefaultedToAutoForAllUsers electronHttp1CompatibilityMode localhostWorktreeLabelsEnabled openLinksInAppPreferencePrompted rightSidebarOpenByDefault artifactsEnabled showMobileButton floatingTerminalEnabled floatingTerminalCwdMigratedToAppWorkspace browserClientHostedRemoteEnabled browserSshWorkspaceRoutingEnabled browserExtensionsEnabled browserPasswordsOfferToSave browserSuggestSignInImport browserPasswordsFillRequiresReauth browserGuestWorktreeRetentionBudget agentBrowserUseEnabled diffGuessFileEncoding promptCacheTimerEnabled claudeCopiedSystemDefaultNoticeDismissed newWorkspaceSetupOnly claudeAgentTeamsDefaultDisabledMigrated skipCodexRateLimitResetConfirm visibleTaskProvidersDefaultedForJira claudeOAuthUsageEnabled agentYoloDefaultsMigrated agentStateRulesLiveUpdates codexSharedServerWarning experimentalMobile mobileEmulatorEnabled experimentalPet experimentalSidekick experimentalAgentDashboardPopout experimentalAgentDashboardEverEnabled experimentalOrchestrationPanel experimentalAppRail appRailAutoHide experimentalActivityCenter experimentalAgentDashboardShowIdle experimentalAgentHibernation experimentalPluginIsolatedFrames experimentalEphemeralVms experimentalWslHosts experimentalWslHostsDefaultedOn wslHostOfferDismissed experimentalCompactWorktreeCards voiceDictationModeDefaultedToAuto minimizeToTrayOnClose showMenuBarIcon linuxTilingWindowMode geminiCliOAuthEnabled automaticUpdates checkAgentCliUpdates mobileEmulatorAndroidClipboardSync mobileEmulatorIosClipboardSync sshRemoteCliControlExistingHostsMigrated agentDefaultSurfaceChosen nativeChatMarkNewMessages nativeChatComposerMarkdown nativeChatComposerDetails nativeChatContinueInTerminalButton experimentalSharedCodexServers nativeChatAutoContinueAfterUsageLimitDefaultedOn alwaysForceDeleteWorktrees alwaysForceDeletePreservedBranches worktreeCardProjectBadge worktreeCardProjectName pluginFileTypeSuggestions pluginSystemEnabled pluginSystemDefaultedOn showPluginsButton windowBackgroundBlur skipNewHomeChatConfirm skipBotAgentSwitchConfirm skipRemoveAccessConfirm nestedWorkerMaxDepthDefaultedToFour agentWorkspaceTrustEnabled agentWorkspaceTrustExistingReposMigrated languagePackSuggestionShown uiLanguagePortugueseMigrationApplied mobilePairingRelayLocalPath experimentalBunAotRuntime experimentalBunAotRuntimeOptOut experimentalMacTerminalHostIdentity experimentalUnifiedSidebar experimentalNewAgentLoader showProjectsSection showBotsSection showThreadsSection keepComputerAwakeWhileAgentsRun keepScreenOn skipRemovePhoneConfirm>b;terminalWindowsShell terminalDefaultShell httpProxyUrl httpProxyBypassRules nodeDistMirrorUrl floatingTerminalCwd opencodeSessionCookie opencodeWorkspaceId legacyOpencodeGoApiKeySupersededHash>s;terminalWindowsWslDistro localAccountWslDistro localAgentWslDistro activeCodexManagedAccountId activeClaudeManagedAccountId agentStateRulesPath mobileEmulatorDefaultDeviceUdid androidSdkPath mobilePairingCustomAddress>ns;terminalDefaultShellArgs browserSshWorkspaceRoutingDisabledTargetIds browserSshWorkspaceRoutingProbeSkippedTargetIds dismissedSkillFreshnessNudges mobilePairingCustomAddresses desktopBrowserBridgeNoticedTargetIds nativeChatHiddenMcpAppServers pluginDismissedFileTypes devPluginPaths pluginReplacementsOff perfNoticesOff wslBridgeRemovalNoticesDismissed wslDriveLegacyGitRepoIds wslRuntimeRetiredNoticeRepoIds wslMoveKeptEditsAnswered>sa;experimentalSharedCodexServersUserSet>t1;leftSidebarAppearanceMode>default|match-terminal|tinted;terminalFontWeightWindowsRegular>notice-pending|done;terminalGpuAcceleration>auto|on|off;claudeCodeThemeSyncOffer>pending|settled;localAccountRuntime>auto|host|wsl;localAgentRuntime>host|wsl;terminalWindowsPowerShellImplementation>auto|powershell.exe|pwsh.exe;claudeAgentTeamsMode>off|in-process|native-panes-shim;browserProfileScope>shared|repo|worktree;floatingTerminalTriggerLocation>floating-button|status-bar;terminalMacOptionAsAlt>auto|true|false|left|right;mobilePairingConnectionMode>automatic|local-only;experimentalAgentDashboardMode>in-window|popout;terminalRemotePredictiveEcho>auto|always|off;terminalRemotePredictiveEchoStyle>underline|dim|none;agentCliUpdateMode>off|remind|auto;mobileEmulatorOpeningMode>last-used|ask|specific;nativeChatSendShortcut>enter|mod-enter|shift-enter;nativeChatEscapeToStop>stop|confirm|ignore;claudeAccountSwitchRunningSessions antigravityAccountSwitchRunningSessions>ask|restart|keep;openLinksInAppPlacement>split|tab;pluginUpdatePolicy>auto|manual;windowMaterial>off|translucent|blur;editorKeybindings>default|vim;tabSwitchKeybindingSeed searchKeybindingSeed nonMacSearchKeybindingSeed>pending|done|legacy;agentHookPrompt>never|all;unifiedSidebarIntro>preview|dismissed;computerAwakeMode>on|off|auto;mobileAutoRestoreFitMs>~m;agentHibernationIdleMs>m;generatedAvatarDescriptions>sm;themeBeforePlugin>~system|dark|light;defaultWorktreeHostId>~hi;pluginAppTheme pluginIconTheme>~pi;pluginAppThemeLight pluginAppThemeDark>at;editorThemeLight editorThemeDark>et;terminalColorOverrides terminalColorOverridesLight>tc;mobilePairingInterface runtimePairingInterface>pr;activeCodexManagedAccountIdsByRuntime activeClaudeManagedAccountIdsByRuntime>rs;terminalQuickCommandsUnavailable>so[];nativeChatProviders>sid=>b;browserDefaultProfileIdByHostId>hi=>s;agentCmdOverrides>t=>s;keybindings>*=>sa;hostSettingOverrides>hi=>hso;nativeChatSessionOptions>*=>ncso;agentLaunchChoices>t=>alc;gitlabProjects>pinned:glp[] recent:glr[];aiVaultSearch>enabled:b historyDays:vd;wslDriveRuntimeAsk>notNowUntil:n? answeredProjectIds:sa? globalDefaultDeclined:b? accountHold:wah?;notifications>enabled:b? agentTaskComplete:b? agentNeedsInput:b? terminalBell:b? suppressWhenFocused:b? notifyHiddenWorkspaces:b? dockUnreadBadge:b? customSoundId:system|none|two-tone|bong|thump|blip|sonar|blop|ding|clack|beep|custom? customSoundPath:ns? customSoundVolume:0..100? mutedNotificationSourceIds:hi[]?;diffFileEncoding>dfe;automaticUpdateMode>aum;projectGroupingMode>pg;projectGroupingOverrides>*=>pg;mobileEmulatorAndroidGpu>ag;agentPermissionDefault>ap;agentPermissionOverrides>t=>ap;avatarGenerationAgent>ava;agentHookConsent>ht=>granted|declined;codexManagedAccounts>cxa[];claudeManagedAccounts>cla[];paneHeaderHiddenButtons>phb[];mobileEmulatorRecentDevices>[id:s name:s lastUsedAt:s backend:ios|android kind:avd|device];terminalPluginPalettes>[id:pi colors:tc];workspaceDirHistory>[path:s nestWorkspaces:b];terminalCustomThemes>[id:s name:s importedAt:s source:warp|ghostty|manual mode:dark|light|unknown terminal:tc sourceLabel:s? unsupportedFeatures:sa?];openInApplications>[id:s label:s command:s];codexSessionSourceHome>host:s? wsl:sm?;threadRowDisplay>projectBadge:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b?;bunAotRolloutEnrolledChannels>next:b? stable:b?;leftSidebarTintOpacity>0..1;updateDelayDays>0..90i;browserMemorySaverHours>bm'
+    `autoRenameBranchFromWorkDefaultedOn editorRemoteJsonSchemas primarySelectionMiddleClickPaste primarySelectionMiddleClickPasteDefaultedForLinux primarySelectionMiddleClickPasteDefaultedForTerminalDefaults claudeCodeThemeSync terminalTuiScrollSensitivityDefaultedToOne terminalCursorStyleDefaultedToBlock terminalEqualizeSplitsNoticePending terminalRightClickToPaste terminalRightClickToPasteDefaultedForPlatform terminalAllowOsc52Clipboard terminalAllowOsc52ClipboardDefaultedOnForAllUsers terminalBoldBrightColors terminalColorOverridesSplit terminalLinkActionPopoverEnabled terminalMacOptionAsAltMigrated terminalJISYenToBackslash terminalHiddenViewParking terminalSshViewParking terminalHiddenDeliveryGate terminalHiddenWorktreeRetentionBudget terminalMainSideEffectAuthority terminalModelQueryAuthority terminalHiddenOutputTailReplay localAccountRuntimeDefaultedToAutoForAllUsers electronHttp1CompatibilityMode localhostWorktreeLabelsEnabled openLinksInAppPreferencePrompted rightSidebarOpenByDefault artifactsEnabled showMobileButton floatingTerminalEnabled floatingTerminalCwdMigratedToAppWorkspace browserClientHostedRemoteEnabled browserSshWorkspaceRoutingEnabled browserExtensionsEnabled browserPasswordsOfferToSave browserSuggestSignInImport browserPasswordsFillRequiresReauth browserGuestWorktreeRetentionBudget agentBrowserUseEnabled diffGuessFileEncoding promptCacheTimerEnabled claudeCopiedSystemDefaultNoticeDismissed newWorkspaceSetupOnly claudeAgentTeamsDefaultDisabledMigrated skipCodexRateLimitResetConfirm visibleTaskProvidersDefaultedForJira claudeOAuthUsageEnabled agentYoloDefaultsMigrated agentStateRulesLiveUpdates codexSharedServerWarning experimentalMobile mobileEmulatorEnabled experimentalPet experimentalSidekick experimentalAgentDashboardPopout experimentalAgentDashboardEverEnabled experimentalOrchestrationPanel experimentalAppRail appRailAutoHide experimentalActivityCenter experimentalAgentDashboardShowIdle experimentalAgentHibernation experimentalPluginIsolatedFrames experimentalEphemeralVms experimentalWslHosts experimentalWslHostsDefaultedOn wslHostOfferDismissed experimentalCompactWorktreeCards voiceDictationModeDefaultedToAuto minimizeToTrayOnClose showMenuBarIcon linuxTilingWindowMode geminiCliOAuthEnabled automaticUpdates checkAgentCliUpdates mobileEmulatorAndroidClipboardSync mobileEmulatorIosClipboardSync sshRemoteCliControlExistingHostsMigrated agentDefaultSurfaceChosen nativeChatMarkNewMessages nativeChatComposerMarkdown nativeChatComposerDetails nativeChatContinueInTerminalButton experimentalSharedCodexServers nativeChatAutoContinueAfterUsageLimitDefaultedOn alwaysForceDeleteWorktrees alwaysForceDeletePreservedBranches worktreeCardProjectBadge worktreeCardProjectName pluginFileTypeSuggestions pluginSystemEnabled pluginSystemDefaultedOn showPluginsButton windowBackgroundBlur skipNewHomeChatConfirm skipBotAgentSwitchConfirm skipRemoveAccessConfirm nestedWorkerMaxDepthDefaultedToFour agentWorkspaceTrustEnabled agentWorkspaceTrustExistingReposMigrated languagePackSuggestionShown uiLanguagePortugueseMigrationApplied mobilePairingRelayLocalPath experimentalBunAotRuntime experimentalBunAotRuntimeOptOut experimentalMacTerminalHostIdentity experimentalUnifiedSidebar experimentalNewAgentLoader showProjectsSection showBotsSection showThreadsSection keepComputerAwakeWhileAgentsRun keepScreenOn skipRemovePhoneConfirm>b;terminalWindowsShell terminalDefaultShell httpProxyUrl httpProxyBypassRules nodeDistMirrorUrl floatingTerminalCwd opencodeSessionCookie opencodeWorkspaceId legacyOpencodeGoApiKeySupersededHash>s;terminalWindowsWslDistro localAccountWslDistro localAgentWslDistro activeCodexManagedAccountId activeClaudeManagedAccountId agentStateRulesPath mobileEmulatorDefaultDeviceUdid androidSdkPath mobilePairingCustomAddress>ns;terminalDefaultShellArgs browserSshWorkspaceRoutingDisabledTargetIds browserSshWorkspaceRoutingProbeSkippedTargetIds dismissedSkillFreshnessNudges mobilePairingCustomAddresses desktopBrowserBridgeNoticedTargetIds nativeChatHiddenMcpAppServers pluginDismissedFileTypes devPluginPaths pluginReplacementsOff perfNoticesOff wslBridgeRemovalNoticesDismissed wslDriveLegacyGitRepoIds wslRuntimeRetiredNoticeRepoIds wslMoveKeptEditsAnswered>sa;experimentalSharedCodexServersUserSet>t1;leftSidebarAppearanceMode>default|match-terminal|tinted;terminalFontWeightWindowsRegular>notice-pending|done;terminalGpuAcceleration>auto|on|off;claudeCodeThemeSyncOffer>pending|settled;localAccountRuntime>auto|host|wsl;localAgentRuntime>host|wsl;terminalWindowsPowerShellImplementation>auto|powershell.exe|pwsh.exe;claudeAgentTeamsMode>off|in-process|native-panes-shim;browserProfileScope>shared|repo|worktree;floatingTerminalTriggerLocation>floating-button|status-bar;terminalMacOptionAsAlt>auto|true|false|left|right;mobilePairingConnectionMode>automatic|local-only;experimentalAgentDashboardMode>in-window|popout;terminalRemotePredictiveEcho>auto|always|off;terminalRemotePredictiveEchoStyle>underline|dim|none;agentCliUpdateMode>off|remind|auto;mobileEmulatorOpeningMode>last-used|ask|specific;nativeChatSendShortcut>enter|mod-enter|shift-enter;nativeChatEscapeToStop>stop|confirm|ignore;claudeAccountSwitchRunningSessions antigravityAccountSwitchRunningSessions>ask|restart|keep;openLinksInAppPlacement>split|tab;pluginUpdatePolicy>auto|manual;windowMaterial>off|translucent|blur;editorKeybindings>default|vim;tabSwitchKeybindingSeed searchKeybindingSeed nonMacSearchKeybindingSeed>pending|done|legacy;agentHookPrompt>never|all;unifiedSidebarIntro>preview|dismissed;computerAwakeMode>on|off|auto;mobileAutoRestoreFitMs>~m;agentHibernationIdleMs>m;generatedAvatarDescriptions>sm;themeBeforePlugin>~system|dark|light;defaultWorktreeHostId>~hi;pluginAppTheme pluginIconTheme>~pi;pluginAppThemeLight pluginAppThemeDark>at;editorThemeLight editorThemeDark>et;terminalColorOverrides terminalColorOverridesLight>tc;mobilePairingInterface runtimePairingInterface>~pr0;activeCodexManagedAccountIdsByRuntime activeClaudeManagedAccountIdsByRuntime>rs;terminalQuickCommandsUnavailable>so[];nativeChatProviders>sid=>b;browserDefaultProfileIdByHostId>hi=>s;agentCmdOverrides>t=>s;keybindings>*=>sa;hostSettingOverrides>hi=>hso;nativeChatSessionOptions>*=>ncso;agentLaunchChoices>t=>alc;gitlabProjects>pinned:glp[] recent:glr[];aiVaultSearch>enabled:b historyDays:vd;wslDriveRuntimeAsk>notNowUntil:n? answeredProjectIds:sa? globalDefaultDeclined:b? accountHold:wah?;notifications>enabled:b? agentTaskComplete:b? agentNeedsInput:b? terminalBell:b? suppressWhenFocused:b? notifyHiddenWorkspaces:b? dockUnreadBadge:b? customSoundId:system|none|two-tone|bong|thump|blip|sonar|blop|ding|clack|beep|custom? customSoundPath:ns? customSoundVolume:0..100? mutedNotificationSourceIds:hi[]?;diffFileEncoding>dfe;automaticUpdateMode>aum;projectGroupingMode>pg;projectGroupingOverrides>*=>pg;mobileEmulatorAndroidGpu>ag;agentPermissionDefault>ap;agentPermissionOverrides>t=>ap;avatarGenerationAgent>ava;agentHookConsent>ht=>granted|declined;codexManagedAccounts>cxa[];claudeManagedAccounts>cla[];paneHeaderHiddenButtons>phb[];mobileEmulatorRecentDevices>[id:s name:s lastUsedAt:s backend:ios|android kind:avd|device];terminalPluginPalettes>[id:pi colors:tc];workspaceDirHistory>[path:s nestWorkspaces:b];terminalCustomThemes>[id:s name:s importedAt:s source:warp|ghostty|manual mode:dark|light|unknown terminal:tc sourceLabel:s? unsupportedFeatures:sa?];openInApplications>[id:s label:s command:s];codexSessionSourceHome>host:s? wsl:sm?;threadRowDisplay>projectBadge:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b?;bunAotRolloutEnrolledChannels>next:b? stable:b?;leftSidebarTintOpacity>0..1;updateDelayDays>0..90i;browserMemorySaverHours>bm;managedAccountDisplayNames>op=>sm?;nativeChatAppearance>fontFamily:s? width:comfortable|wide|full? matchTerminalInterface:b? contrast:50..150? fontSize:${NCA.MIN_NATIVE_CHAT_FONT_SIZE}..${NCA.MAX_NATIVE_CHAT_FONT_SIZE}? codeFontSize:${NCA.MIN_NATIVE_CHAT_CODE_FONT_SIZE}..${NCA.MAX_NATIVE_CHAT_CODE_FONT_SIZE}? lineHeight:${NCA.MIN_NATIVE_CHAT_LINE_HEIGHT}..${NCA.MAX_NATIVE_CHAT_LINE_HEIGHT}?`
   ),
   leftSidebarTintColor: (v) => typeof v === 'string' && HEX_COLOR_RE.test(v.trim()),
   appIcon: V.isOneOf([...APP_ICON_OPTIONS.map((o) => o.id), CUSTOM_APP_ICON_ID]),
@@ -382,18 +360,9 @@ export const DESK_CHECKS = {
     obj({ undo: spec('showProjectsSection:b? showBotsSection:b? showThreadsSection:b?') })
   ),
   uiLanguageBeforePlugin: nil((v) => typeof v === 'string' && normalizeUiLanguage(v) === v),
-  managedAccountDisplayNames: rec(isOrderedProvider, opt(ATOMS.sm)),
   terminalQuickCommands: arr(
     (v, s, st) =>
       V.isActualPlainObject(v) && (v.action === 'agent-prompt' ? isAgentCmd : isShellCmd)(v, s, st)
-  ),
-  nativeChatAppearance: spec(
-    'fontFamily:s? width:comfortable|wide|full? matchTerminalInterface:b? contrast:50..150?',
-    {
-      fontSize: optRng(NCA.MIN_NATIVE_CHAT_FONT_SIZE, NCA.MAX_NATIVE_CHAT_FONT_SIZE),
-      codeFontSize: optRng(NCA.MIN_NATIVE_CHAT_CODE_FONT_SIZE, NCA.MAX_NATIVE_CHAT_CODE_FONT_SIZE),
-      lineHeight: optRng(NCA.MIN_NATIVE_CHAT_LINE_HEIGHT, NCA.MAX_NATIVE_CHAT_LINE_HEIGHT)
-    }
   ),
   commitMessageAi: (v) => isStrictAi(v, V.salvageCommitMessageAiFields, COMMIT_AI, 'customPrompt'),
   sourceControlAi: (v) =>
