@@ -5,8 +5,18 @@ import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
 import { agentFailureSay } from '../i18n/agent-failure-say'
+import { mainI18n } from '../i18n/main-i18n'
 
 export type NotificationTranslator = (key: string, fallback: string) => string
+
+// The words' language on this computer's clock. An OS locale already in that language keeps its own format.
+function resetClockLocale(language: string): string | undefined {
+  const system = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
+  const [own, words] = [system.locale, language].map((tag) => new Intl.Locale(tag).maximize())
+  return own.language === words.language && own.script === words.script
+    ? undefined
+    : new Intl.Locale(language, { hourCycle: system.hourCycle }).toString()
+}
 
 // A failed turn's reason, in the chat's own words ("Codex hit its weekly limit. It resets at 6:39 PM.").
 export function buildAgentFailureNotificationText(
@@ -29,13 +39,19 @@ export function buildAgentFailureNotificationText(
         ? translate('components.native-chat.notices.orcaStopUnnamedServer', 'the remote server')
         : translate('components.native-chat.receipt.thisComputer', 'this computer')
       : undefined
+  // A language with no reset sentence (English, or a partial pack) reads the English fallback.
+  const language =
+    !useEnglishCopy && mainI18n.exists('components.native-chat.failureWords.usageLimitResetsAt')
+      ? mainI18n.language
+      : 'en'
   return agentSessionFailureSentence(
     fact,
     'row',
     {
       ...(agentName ? { agentName } : {}),
       ...(hostName ? { hostName } : {}),
-      usageLimitReset: (resetsAt) => formatUsageLimitResetClock(resetsAt)
+      usageLimitReset: (resetsAt) =>
+        formatUsageLimitResetClock(resetsAt, Date.now(), resetClockLocale(language))
     },
     useEnglishCopy ? sayAgentSessionFailureEnglish : agentFailureSay(translate)
   )
