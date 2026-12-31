@@ -65,7 +65,7 @@ export type LibprocAddon = {
 
 declare const __ORCA_BUN_AOT__: boolean | undefined
 
-export type LibprocReaderMode = 'helper' | 'addon' | 'off'
+type LibprocReaderMode = 'helper' | 'addon' | 'off'
 
 let cachedAddon: LibprocAddon | null | undefined
 let cachedLegacyAddon: LibprocAddon | null | undefined

@@ -1,21 +1,21 @@
 import { useEffect, useMemo } from 'react'
 import { CaseSensitive, LoaderCircle, Search } from 'lucide-react'
-import { findGitHubIssueOrPRLinkInText } from '../../../../../shared/github/repositories/links'
-import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
+import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import {
   isSmartWorkspaceLinearIssueIntentMatch,
   parseBoundedSmartWorkspaceLinearIssueInput,
   parseBoundedSmartWorkspaceLinearIssueUrlIntent,
   prioritizeSmartWorkspaceLinearIssueResults
-} from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
-import { resolveSmartWorkspaceCommandValue } from '../../../../../shared/new-workspace/smart-workspace-command-value'
+} from '#shared/new-workspace/smart-workspace-linear-intent'
+import { resolveSmartWorkspaceCommandValue } from '#shared/new-workspace/smart-workspace-command-value'
 import {
   buildSmartWorkspaceSourceRows,
   getVisibleBranchResults,
   getVisibleHeldProviderResults,
   isBlockingTaskUrlResolution
-} from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import { isSmartWorkspaceSourceQueryWithinLimit } from '#shared/new-workspace/smart-workspace-source-query'
 import {
   RESULT_LIMIT,
   type RowEntry

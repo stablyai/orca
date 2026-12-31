@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   buildRelativeImportCandidates,
   extractImportSpecifierAtColumn,
@@ -648,7 +648,7 @@ func m(store box, n store.New) {}
     '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
     '/repo/store/store_test.go':
       'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
-    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n',
+    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\nfunc (y) New() {}\n',
     '/repo/cb/cb.go':
       'package cb\n// extern int New();\nimport "C"\n//export New\nfunc New() int { return 8 }\nvar _ = C.New()\n',
     // `shop/cache` may be the module root or a nested folder, so both stay on offer.
@@ -659,7 +659,7 @@ func m(store box, n store.New) {}
     '/repo/ver/disk.go':
       'package ver\ntype box struct{}\nvar v2 box\nfunc (box) New() int { return 12 }\nfunc (box) v1() { var v1 box; _ = v1 }\n',
     '/repo/disk/v2/disk.go': 'package disk\nfunc New() int { return 13 }\n',
-    '/repo/core/v1/core.go': 'package v1\n\nfunc New() int { return 14 }\n',
+    '/repo/core/v1/core.go': 'package v1\n\nfunc New() int { return 14 }\nfunc f() {const New=1}\n',
     '/repo/cache.go': 'package cache\nfunc New() int { return 10 }\n',
     '/repo/internal/cache/cache.go': 'package cache\n\nfunc New() int { return 11 }\n',
     // More packages near the caller than the resolver reads.

@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { findCmdJTaskWorkspace, openCmdJTask } from '../../cmd-j/task-search-activation'
 import type { CmdJTaskSearchResult } from '../../cmd-j/task-search-results'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
 

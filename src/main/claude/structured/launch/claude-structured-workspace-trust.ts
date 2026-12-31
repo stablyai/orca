@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
-import { shouldPreTrustAgentWorkspace } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { shouldPreTrustAgentWorkspace } from '#shared/agent-launch/permissions/agent-workspace-trust-decision'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   applyStructuredChatWorkspaceTrust,
   type StructuredChatWorkspaceTrust

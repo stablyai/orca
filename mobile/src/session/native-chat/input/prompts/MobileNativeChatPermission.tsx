@@ -9,7 +9,7 @@ import {
   type LayoutChangeEvent
 } from 'react-native'
 import { Ellipsis } from 'lucide-react-native'
-import { isCommandToolName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
+import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
@@ -25,7 +25,7 @@ import {
   isUrlApprovalSubject,
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   isApprovalStopOption,
   splitTwoButtonApproval,
@@ -45,7 +45,7 @@ import {
 // Option sends are keyed by their payload; the cancel action by a key no payload can take.
 const CANCEL = '\0cancel'
 const CARD_PADDING = spacing.lg
-const BUTTON_MIN_HEIGHT = 46
+const BUTTON_MIN_HEIGHT = 48
 const MIN_TOUCH_TARGET = 44
 const MORE_ICON_SIZE = 18
 
@@ -215,7 +215,7 @@ function MobileNativeChatPermissionImpl({
       contentStyle={askStyles.rowBody}
       spinnerColor={
         primary
-          ? colors.bgBase
+          ? colors.onAccent
           : option.declines
             ? colors.answerCardDestructiveText
             : colors.textPrimary
@@ -377,12 +377,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   options: { marginTop: spacing.sm, gap: spacing.sm },
   option: {
     minHeight: BUTTON_MIN_HEIGHT,
-    borderRadius: radii.control,
+    // A capsule on one line, and still round once a long label wraps.
+    borderRadius: radii.group,
     backgroundColor: colors.answerCardRow
   },
-  optionPrimary: { backgroundColor: colors.surfaceBright },
+  optionPrimary: { backgroundColor: colors.accentBlue },
   optionTitle: { textAlign: 'center' },
-  optionTitlePrimary: { color: colors.bgBase, fontWeight: '600' },
+  optionTitlePrimary: { color: colors.onAccent, fontWeight: '600' },
   optionTitleDestructive: { color: colors.answerCardDestructiveText },
   footer: {
     marginTop: spacing.sm,

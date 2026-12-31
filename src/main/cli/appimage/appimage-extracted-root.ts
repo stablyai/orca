@@ -16,7 +16,7 @@ import {
   pruneAppImageExtractedRoots,
   trackAppImageExtraction
 } from './appimage-extraction-pruning'
-import type { AppImageDescriptor } from '../../updater/linux-package/appimage-descriptor'
+import type { AppImageDescriptor } from './appimage-descriptor'
 import {
   isAppImageStableLauncherReady,
   publishAppImageLauncherEndpoint,

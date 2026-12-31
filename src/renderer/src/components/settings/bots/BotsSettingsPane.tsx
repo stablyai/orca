@@ -17,7 +17,7 @@ import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGr
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
-import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
+import { BotAccountGroup, BotComputerGroups } from './BotSettingsGroups'
 import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 
 /** The bots switch and this computer's bot settings, then each Orca account and each computer with bots. */
@@ -139,11 +139,7 @@ export function BotsSettingsPane({
       {enabled
         ? accounts.map((account) => <BotAccountGroup key={account.email ?? ''} account={account} />)
         : null}
-      {enabled
-        ? computers.map((computer) => (
-            <BotComputerGroup key={computer.hostId} computer={computer} />
-          ))
-        : null}
+      {enabled ? <BotComputerGroups computers={computers} /> : null}
     </div>
   )
 }

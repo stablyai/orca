@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const CLOSE_TAB_NOTE =
   '--close-tab closes the emulator tab of every worktree using the device. If any is pinned, the command is refused with tab_pinned and nothing stops.'

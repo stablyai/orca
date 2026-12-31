@@ -1,10 +1,11 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import {
   answerLine,
+  approvalLook,
   connectorPromptText,
   promptCardEnd,
   type ConnectorPromptCards,
@@ -43,14 +44,8 @@ export function buildPromptKeyboard(
   for (let i = 0; i < options.length; i += 2) {
     rows.push(
       options.slice(i, i + 2).map((opt, off) => {
-        const key = `${opt.id} ${opt.label}`
-        const style = !isApproval
-          ? undefined
-          : /deny|reject|decline|cancel/i.test(key)
-            ? 'danger'
-            : /approve|allow|yes|accept/i.test(key)
-              ? 'success'
-              : undefined
+        const look = isApproval ? approvalLook(opt) : undefined
+        const style = look && (look === 'bad' ? 'danger' : 'success')
         return {
           text: sliceAtCodeUnitLimit(opt.label, 64),
           callback_data: `p:${token}:${i + off}`.slice(0, 64),

@@ -3,7 +3,7 @@ import { lstat } from 'node:fs/promises'
 import { runProfileStateBackup } from './profile-state-backup-worker'
 
 /** Failed backups must block data migration. */
-export type ProfileStatePreMigrationBackup = 'ready' | 'failed'
+type ProfileStatePreMigrationBackup = 'ready' | 'failed'
 
 /** Outside hourly rotation; retire this artifact and crash temporaries with the layout migration. */
 export function profileStatePreMigrationBackupPath(databaseFile: string): string {

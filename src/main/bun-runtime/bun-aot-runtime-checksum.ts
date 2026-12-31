@@ -1,4 +1,4 @@
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import {
   BunAotDownloadError,
   isRetriableHttpStatus,
@@ -33,7 +33,7 @@ export async function fetchChecksumText(
     try {
       let res: Response
       try {
-        res = await mainSessionFetch(url, { signal, redirect: 'follow' })
+        res = await cloudSessionFetch(url, { signal, redirect: 'follow' })
       } catch (error: unknown) {
         throwIfAborted(signal)
         throw new BunAotDownloadError(

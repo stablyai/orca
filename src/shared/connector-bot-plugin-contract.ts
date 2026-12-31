@@ -31,6 +31,8 @@ export type ConnectorPluginAccount = {
   text?: string
   /** Who proved to be the owner with the pair code. */
   owner?: { id: string; name?: string }
+  /** Of the login, what is no secret. */
+  typed?: Record<string, string>
 }
 
 export type ConnectorPluginState = {
@@ -56,7 +58,24 @@ export type ConnectorPluginRefusal = {
   message?: string
 }
 
-/** An account without an owner waits for `code` in a direct message. */
+/** The plugin signs somebody in with more than the fields of its entry. */
+export type ConnectorPluginSignIn = {
+  status: 'signing-in'
+  signIn: string
+  /** What the person has to do now. */
+  step?: {
+    qr?: string
+    link?: string
+    code?: string
+    text?: string
+    /** Not a time, as the clock of another computer may be wrong. */
+    leftMs?: number
+  }
+  /** Boxes to fill in; without any the person only goes on. */
+  ask?: { id: string; fields: PluginChatAppField[] }
+}
+
+/** An account without an owner waits for `code` in a direct message to `name`, as it is called there. */
 export type ConnectorPluginClaim =
-  | { status: 'pending'; accountId: string; code: string }
+  | { status: 'pending'; accountId: string; code: string; name?: string }
   | { status: 'claimed'; accountId: string; owner: { id: string; name?: string } }

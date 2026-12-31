@@ -23,7 +23,7 @@ function isLocalPersistedPtyId(ptyId: string | null | undefined): boolean {
   return host === null || host === LOCAL_EXECUTION_HOST_ID
 }
 
-export function hasPersistedLocalPtys(store: Store): boolean {
+function hasPersistedLocalPtys(store: Store): boolean {
   const partitionIds: readonly WorkspaceSessionPartitionId[] =
     typeof store.getAllWorkspaceSessionPartitionIds === 'function'
       ? store.getAllWorkspaceSessionPartitionIds()

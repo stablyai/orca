@@ -20,7 +20,7 @@ import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import { APPROVAL_DOCK_DARK_FRAME } from '../prompts/native-chat-approval-card-frame'
 import { NativeChatApprovalRecord } from '../prompts/NativeChatApprovalRecord'
-import { workerApprovalTimeLeft } from '../../../../../shared/orchestration/approvals/worker-approval-time-left'
+import { workerApprovalTimeLeft } from '#shared/orchestration/approvals/worker-approval-time-left'
 import {
   isWorkerApprovalDecision,
   workerApprovalCard,
@@ -30,14 +30,14 @@ import {
   useNativeChatWorkerApprovalReceipts,
   type NativeChatWorkerApproval
 } from './native-chat-worker-approval-feed'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatTimedRow } from '../conversation/slots/native-chat-timed-rows'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { WorkerApprovalAnswerDecision } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { WorkerApprovalAnswerDecision } from '#shared/orchestration/approvals/worker-approval-payload'
+import { errorMessage } from '#shared/errors/error-message'
 
 // The person's own Deny: the worker gets this, word for word where its agent takes a message.
 const OWNER_DENY_REASON = 'Denied by the owner.'

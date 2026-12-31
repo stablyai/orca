@@ -21,7 +21,7 @@ type RegistrationRuntime = {
 }
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
-export type TerminalSubscriptionTeardown = (release: { ptyExited: boolean }) => void
+type TerminalSubscriptionTeardown = (release: { ptyExited: boolean }) => void
 
 /** One `terminal.subscribe` request, addressable from admission until it is released. */
 export type TerminalSubscriptionRegistration = {

@@ -31,6 +31,8 @@ export type FullSaveOptions = {
   requireContinuityProof?: boolean
   keepLogUnlessDurable?: boolean
   holdsDeepSlot?: boolean
+  /** After this time the newest rows are saved without the older ones they would be joined to. */
+  joinsUntil?: number
 }
 
 export type SnapshotCheckpointResult = {

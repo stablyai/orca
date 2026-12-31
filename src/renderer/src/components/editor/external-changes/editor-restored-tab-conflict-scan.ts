@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
-import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
+import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   getRuntimeTargetForFileOwner,
@@ -15,7 +15,7 @@ import {
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
@@ -31,7 +31,7 @@ const VERIFY_SLOW_RETRY_MS = 15_000
 const VERIFY_FAST_ATTEMPTS = 30
 // Bound startup RPC concurrency so many restored drafts cannot overwhelm connection recovery.
 const MAX_CONCURRENT_VERIFY_READS = 3
-export const MAX_VERIFY_ATTEMPTS = VERIFY_FAST_ATTEMPTS + 10
+const MAX_VERIFY_ATTEMPTS = VERIFY_FAST_ATTEMPTS + 10
 
 function needsDiskCheck(file: OpenFile): boolean {
   return (

@@ -1,5 +1,5 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { createSetActiveWorktree } from './set-active-worktree'
 import type { AppStoreGet, AppStoreSet } from '../../../types'

@@ -12,7 +12,7 @@ const MAX_QUERIED_PATHS = 64
 const MAX_QUERIED_PATH_CHARS = 4096
 
 /** One `diff-tree --raw` row: `baseOid` is null for an added path. */
-export type BranchTreeChange = {
+type BranchTreeChange = {
   path: string
   status: string
   baseMode: string

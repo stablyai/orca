@@ -11,7 +11,10 @@ export type RuntimeAccessGrant = {
   linkUsedUp?: true
 }
 
+// \p{Nd}: the date follows the host locale, which may not use ASCII digits.
+const DATED_RUNTIME_LINK_NAME = /^Runtime \p{Nd}/u
+
 /** The host names each link "Runtime <date>" until something better is known. */
 export function isPlaceholderRuntimeLinkName(name: string): boolean {
-  return /^Runtime \d/.test(name)
+  return DATED_RUNTIME_LINK_NAME.test(name)
 }

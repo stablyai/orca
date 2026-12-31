@@ -1,7 +1,7 @@
-import type { DesktopCore } from '../../core-desktop/desktop-core'
+import type { PluginStartupState } from './plugin-startup-state'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
-import type { PluginKillListEntry } from '../../../shared/plugins/catalog/plugin-kill-list'
+import type { PluginKillListEntry } from '#shared/plugins/catalog/plugin-kill-list'
 import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -12,7 +12,7 @@ export type PluginMarketplaceServicesPair = {
 }
 
 export function createLazyPluginMarketplaceServicesLoader(deps: {
-  core: DesktopCore
+  core: PluginStartupState
   store: Store
   pluginsDataDir: string
   userDataPath: string

@@ -22,7 +22,7 @@ import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-
 
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 export const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
-export type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
+type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
   getTerminalHandlesForPtyId(ptyId: string): string[]

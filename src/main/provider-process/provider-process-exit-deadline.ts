@@ -1,4 +1,4 @@
-export async function waitForProcessExitBeforeDeadline(
+async function waitForProcessExitBeforeDeadline(
   exitPromise: Promise<void>,
   timeoutMs: number
 ): Promise<boolean> {

@@ -1,14 +1,14 @@
 import { subscribeToPtyData } from '../../../../terminal-pane/pty-transport/delivery/pty-data-sidecar-subscriptions'
-import { isRemoteRuntimePtyId } from '../../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import {
   captureRemotePtyOwner,
   subscribeToRuntimeTerminalData,
   type RemotePtyOwner
 } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import { NATIVE_CHAT_SUBMIT } from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
+import { NATIVE_CHAT_SUBMIT } from '#shared/native-chat/input/composer/native-chat-paste-bytes'
 import { stripScrollbackAnsi } from '../../terminal/assembly/native-chat-scrape-fallback'
-import type { ClaudeModelSwitchOutcome } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
+import type { ClaudeModelSwitchOutcome } from '#shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 
 const DETECTION_TIMEOUT_MS = 5_000
 const MAX_OBSERVED_BYTES = 64 * 1024
@@ -23,7 +23,7 @@ export type ClaudeModelSwitchConfirmationObserver = {
   dispose(): void
 }
 
-export function hasClaudeModelSwitchConfirmation(buffer: string): boolean {
+function hasClaudeModelSwitchConfirmation(buffer: string): boolean {
   const text = compactTerminalText(buffer)
   return (
     text.includes('switchmodel?') && text.includes('thisconversationiscachedforthecurrentmodel')

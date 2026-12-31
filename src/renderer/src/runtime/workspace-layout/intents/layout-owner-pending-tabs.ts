@@ -4,9 +4,10 @@
 type Outcome = string | null
 
 /** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it;
- *  `wrapsTab`: a placement awaiting another pending tab's outcome, drawing no tab itself. */
+ *  `wrapsTab`: a placement awaiting another pending tab's outcome, drawing no tab itself;
+ *  `willShow`: whether its group shows the tab once main answers. */
 type PendingAsk =
-  | { kind: 'open'; groupId?: string; wrapsTab?: true }
+  | { kind: 'open'; groupId?: string; wrapsTab?: true; willShow?: () => boolean }
   | { kind: 'close'; cleansFile?: true }
 
 type PendingTab = {
@@ -87,6 +88,14 @@ export function isPendingTab(tabId: string): boolean {
 export function pendingTabGroupId(tabId: string): string | undefined {
   const ask = pending.get(tabId)?.ask
   return ask?.kind === 'open' ? ask.groupId : undefined
+}
+
+/** The newest of these tabs that its group is about to show. */
+export function pendingShownTabId(tabIds: readonly string[]): string | undefined {
+  return [...pending.keys()].findLast((tabId) => {
+    const ask = pending.get(tabId)?.ask
+    return ask?.kind === 'open' && ask.willShow?.() === true && tabIds.includes(tabId)
+  })
 }
 
 /** Runs `run` once no open into this group is pending; at once when none is. */
