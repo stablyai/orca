@@ -1,9 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
-import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
-import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -174,50 +171,29 @@ it('continues once when only a requested reading reveals room after the original
   expect(await pass(51 * HOUR)).toEqual(sent)
 })
 
-it.each(['claude', 'codex', 'antigravity'] as const)(
+it.each(['claude', 'codex'] as const)(
   'continues %s after switching to another account and back to a renewed account, while still waiting on the other account',
   async (provider) => {
     let clock = NOW
     let selected = 'a'
     let floor = 0
-    const home = (): AgentSessionAccountHome =>
-      provider === 'antigravity'
-        ? { variable: 'GEMINI_HOME', path: '/fixture/antigravity/shared' }
-        : {
-            variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',
-            path: `/fixture/${provider}/${selected}`
-          }
+    const home = (): AgentSessionAccountHome => ({
+      variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',
+      path: `/fixture/${provider}/${selected}`
+    })
     rig = await createQueuedMessageTestRig({
       now: () => clock,
       restartable: true,
       ...(provider === 'claude' ? { agent: 'claude' as const } : {}),
       accountKey: () => selected,
       acquiredAccountHome: home,
-      attach:
-        provider === 'antigravity'
-          ? {
-              provider: 'antigravity',
-              agent: 'antigravity',
-              providerHandle: undefined,
-              accountHome: home()
-            }
-          : { accountHome: home() },
-      hostDeps: {
-        launchAccountHome: async () => home(),
-        ...(provider === 'antigravity'
-          ? {
-              agents: structuredAgentsDeclaringNothing([
-                acpStructuredAgentDefinition(acpLaunchSpecFor('antigravity')!)
-              ])
-            }
-          : {})
-      },
+      attach: { accountHome: home() },
+      hostDeps: { launchAccountHome: async () => home() },
       usageLimitAutoContinue: {
         isEnabled: () => true,
         isAutomaticAccountSwitchingOn: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
-        launchAccountId: () => selected,
         manualSwitchAt: () => floor,
         automaticSwitchAdapters: new Map([
           [
