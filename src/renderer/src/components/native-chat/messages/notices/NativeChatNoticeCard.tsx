@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
+import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import {
   AlertCircle,
   AlertTriangle,
@@ -44,7 +45,7 @@ export function NativeChatNoticeCard({
   const t = useTranslate()
   const locale = useIntlLocale()
   const panelId = useId()
-  const [open, setOpen] = useState(false)
+  const { open, setOpen } = useNativeChatDisclosure(messageId && `notice:${messageId}`, false)
   const { icon: Icon, color } = TONES[tone]
   const { title, detail } = typeof words === 'string' ? nativeChatNoticeWords(words, locale) : words
   const toggle = details ? (

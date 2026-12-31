@@ -1,6 +1,6 @@
 // An answered permission prompt as one quiet transcript line, drawn like the chat's other quiet rows:
 // shield, sentence with the tool as a chip, time on the right; the command and reason open under it.
-import { useState } from 'react'
+import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { Trans } from 'react-i18next'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX, SquareTerminal } from 'lucide-react'
 import { i18n } from '@/i18n/i18n'
@@ -69,7 +69,7 @@ export function NativeChatApprovalRecord({
   onOpenWorker?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const { open, setOpen } = useNativeChatDisclosure(undefined, false)
   const Icon = TONE_ICON[line.tone]
   const opens = Boolean(line.detail || line.reason)
   return (

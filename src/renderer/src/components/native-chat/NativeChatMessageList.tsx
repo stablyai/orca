@@ -175,6 +175,7 @@ export function NativeChatMessageList({
   })
   const {
     expandedTurnIds,
+    collapseTurns,
     expandTurn,
     onToggleExpandedTurn,
     turnToggleRevision,
@@ -420,6 +421,7 @@ export function NativeChatMessageList({
             // An older window's end isn't the latest, so the jump stays offered there.
             showJump={showJump || session.returnToLive !== undefined}
             onJump={navigation.jumpToLatest}
+            folds={{ slots, structuredAttachments, collapseTurns }}
             besideJump={
               isVisible && (
                 <NativeChatNeedsYouIsland

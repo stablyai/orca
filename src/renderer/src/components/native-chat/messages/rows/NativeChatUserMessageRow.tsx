@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
+import { NativeChatMessageSummary } from '../disclosure/NativeChatMessageSummary'
 import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -222,37 +223,39 @@ export function NativeChatUserMessageRow({
         />
       ) : (
         <NativeChatUserBubble className="select-text">
-          {temporary ? (
-            <PendingUserBubbleContent
-              messageId={message.id}
-              prose={prose}
-              markdown={markdown}
-              shownMarkdown={shownMarkdown}
-              drawn={drawn}
-              replyQuote={replyQuote}
-              structuredAttachments={structuredAttachments}
-              runtimeContext={runtimeContext}
-              pendingStagedScope={pendingStagedScope}
-              onRefolded={onRefolded}
-            />
-          ) : markdown ? (
-            <NativeChatUserMessageBody
-              messageId={message.id}
-              markdown={shownMarkdown}
-              drawnMarkdown={drawn}
-              structuredAttachments={structuredAttachments}
-              runtimeContext={runtimeContext}
-              onRefolded={onRefolded}
-              prose={prose}
-              replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
-            />
-          ) : (
-            <NativeChatImageAttachments
-              blocks={prose}
-              runtimeContext={runtimeContext}
-              enablePreview={runtimeContext !== undefined}
-            />
-          )}
+          <NativeChatMessageSummary messageId={message.id} text={shownMarkdown}>
+            {temporary ? (
+              <PendingUserBubbleContent
+                messageId={message.id}
+                prose={prose}
+                markdown={markdown}
+                shownMarkdown={shownMarkdown}
+                drawn={drawn}
+                replyQuote={replyQuote}
+                structuredAttachments={structuredAttachments}
+                runtimeContext={runtimeContext}
+                pendingStagedScope={pendingStagedScope}
+                onRefolded={onRefolded}
+              />
+            ) : markdown ? (
+              <NativeChatUserMessageBody
+                messageId={message.id}
+                markdown={shownMarkdown}
+                drawnMarkdown={drawn}
+                structuredAttachments={structuredAttachments}
+                runtimeContext={runtimeContext}
+                onRefolded={onRefolded}
+                prose={prose}
+                replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+              />
+            ) : (
+              <NativeChatImageAttachments
+                blocks={prose}
+                runtimeContext={runtimeContext}
+                enablePreview={runtimeContext !== undefined}
+              />
+            )}
+          </NativeChatMessageSummary>
         </NativeChatUserBubble>
       )}
       {message.sentAs === 'goal' ? (
